@@ -42,6 +42,13 @@ Tests, in the same directory:
 
 ## Part 2: cells and storage
 
+First, the fixes from the lead's review of part 1, each with tests that cite the rule:
+
+- Rule 5.13: `RunState.lastHlc` (set by the fold) and the `stamp-not-later` rejection in every command on an existing run.
+- Rule 5.4: `completeStep` rejects a `skipped` step with `not-pending`; it must be reopened first.
+- Rule 3.2: anomaly `conflicting-id` when two different events share an id.
+- Rule 6.7: `checkDefinition` reports an expected range on a pressure field, a step with no text, and a field with no label.
+
 Against the real content first: a full Assembly run for each generation driven through the commands, including the three timed steps, and `checkDefinition` on every checklist in the registry.
 
 Cells, in `src/engine/cells/`, all pure:
@@ -54,7 +61,8 @@ Storage, in `src/storage/`:
 
 - IndexedDB through a small internal promise wrapper. No runtime dependency. Schema version 1 with a migration hook: stores for run records, run events (indexed by run), cell records, cell events (indexed by cell), settings, step drafts (what the diver has typed but not completed), and device metadata (device id, last clock stamp).
 - A repository API the app calls: append and list events, read and write records, list runs with a summary (kind, generation, started, status, progress) kept in step with the log, drafts, settings, the device id, and a clock that never goes backwards across reloads.
-- Every record is validated when read. A malformed or newer-version record produces a typed error the app can show; it is never dropped, repaired, or overwritten silently. Follow the codec pattern in the sibling Barefoot Dive repository's `src/storage/`.
+- Every record is validated when read and when imported: shape, ids (UUIDv7), stamps (`parseHlc`), and instants (`isInstant`). A malformed or newer-version record produces a typed error the app can show; it is never dropped, repaired, or overwritten silently. Follow the codec pattern in the sibling Barefoot Dive repository's `src/storage/`.
+- The clock: every new stamp comes from `nextHlc` on the last stamp this device issued or observed, and importing or merging events calls `observeHlc` on the highest stamp seen, so rule 5.13 always holds.
 - Appending an event twice is harmless (same id, one record).
 - Export: one versioned JSON document of everything, and CSV of runs (one row per recorded value, values exactly as typed). Import of that JSON merges by the rules of the engine (events by id, records last write wins).
 - Tests with `fake-indexeddb`, including a reload in the middle of a run and an import into a store that already holds part of the data.

@@ -25,7 +25,7 @@ Contracts: `src/checklists/types.ts` (content), `src/engine/types.ts` (runs), `s
 ## 3. Canonical order
 
 1. Events are folded in ascending order of `hlc`, then of `id` as the tiebreak.
-2. Events with the same `id` are one event. The fold de-duplicates by `id` before sorting.
+2. Events with the same `id` are one event. The fold de-duplicates by `id` before sorting. Two different events that share an id should never exist; if they do, the fold keeps one by a fixed rule (the lower `hlc`, then the lower canonical JSON), so the choice never depends on arrival order, and reports anomaly `conflicting-id`.
 3. Arrival order, storage order, and array order never affect the result. A property test must prove this: every permutation and every duplication of an event set folds to a deeply equal state.
 
 ## 4. Fold rules
@@ -41,7 +41,7 @@ Applied to events in canonical order:
 7. `timer.started` sets `timerStartedAt` to the event's `at`, only while the step is `pending`. `timer.cancelled` clears it.
 8. `step.reverified` sets `reverifiedAt` and `reverifiedHlc`, only while the step is `completed`. It does not change `status` or `changedHlc`.
 9. `acknowledgement.recorded` and `note.added` append to their lists in canonical order. `run.resumed` sets the run's `resumedHlc` to its stamp.
-10. `lastEventAt` is the `at` of the last applied event.
+10. `lastEventAt` is the `at` of the last applied event. `lastHlc` is the highest stamp among the run's events, applied or not.
 11. The fold accepts events for step ids it does not know. Validation against content happens when a command is issued, not when history is read.
 12. `step.completed`, `step.reopened`, and `step.skipped` also set the step's `changedHlc` to their own stamp and clear `reverifiedAt` and `reverifiedHlc`.
 
@@ -56,20 +56,22 @@ The commands are `startRun`, `completeStep`, `skipStep`, `reopenStep`, `startTim
 3. `startRun` records the checklist's `ContentRef`, kind, and generation. It may also record a section scope: a non-empty list of the definition's section ids, without duplicates, otherwise it is rejected with `invalid-scope`. A scoped run covers only those sections. Post Dive uses this: the items for right after a dive and the items for the end of the day are run separately.
 4. `completeStep` is rejected when:
    - the step id is not in the definition (`unknown-step`), or the step does not apply under rule 6.6 (`step-not-applicable`);
-   - the step is already `completed` (`already-completed`); it must be reopened first. A `skipped` step can be completed directly;
+   - the step is `completed` (`already-completed`) or `skipped` (`not-pending`); it must be reopened first;
    - a visible required field has no value (`missing-value`, naming the fields);
-   - a number does not parse (`invalid-number`, naming the fields), a choice is not one of the field's options (`invalid-choice`), or text exceeds `maxLength` (`text-too-long`);
+   - a number does not parse (`invalid-number`, naming the fields), a choice is not one of the field's options (`invalid-choice`), text exceeds `maxLength` (`text-too-long`), or a value has the wrong kind or unit for its field (`invalid-value`);
    - a value is given for a field that is not visible (`unexpected-value`);
    - the step has a timer that was never started (`timer-not-started`);
    - the timer's minimum has not elapsed and no override reason is given (`timer-minimum-not-met`, with the seconds remaining). An override reason must contain at least 3 non-space characters.
 5. `completeStep` records the value of every visible field that was given one, the `TimerRecord` for a timed step (`endedAt` is `now`; `override` is present only when the minimum had not elapsed), and, for fields with a cell binding, the id of the cell that currently sits in that position (passed in as a position-to-cell map).
-6. `skipStep` requires a `pending` step that applies and a reason of at least 3 non-space characters. `reopenStep` requires the step to be `completed` or `skipped`.
-7. `startTimer` requires a `pending` step that applies and has a timer. Starting again restarts it. `cancelTimer` requires a running timer.
+6. `skipStep` requires a `pending` step that applies (`not-pending`) and a reason of at least 3 non-space characters (`reason-too-short`). `reopenStep` requires the step to be `completed` or `skipped` (`not-reopenable`). `addNote` requires text (`empty-note`).
+7. `startTimer` requires a `pending` step that applies and has a timer (`no-timer`). Starting again restarts it. `cancelTimer` requires a running timer (`timer-not-running`).
 8. `completeRun` is rejected with `steps-outstanding` (naming them) unless every step that applies is `completed` or `skipped`.
 9. Range checks never reject a command. A value outside its expected range is recorded exactly as typed and flagged.
 10. A completed step is **stale** when it applies and a step it depends on through a condition (`appliesWhen`, a field's `visibleWhen`, or a text variant) changed state after it was completed: that step's `changedHlc` is later than this step's `completedHlc`. Its recorded answer was given under a premise that may no longer hold. `staleSteps(definition, text, state)` lists them, and `completeRun` is rejected with `steps-stale` (naming them) until each is reopened and completed again. Completing a step again always clears its staleness, so this rule cannot block a run for good.
 11. A completed step that no longer applies is neither stale nor required. Its completion stays in the record, shown as no longer applying.
 12. Merging events from two devices can leave an ended run with a step that is pending or stale, for example when one device reopened a step while another finished the run. `outstandingSteps` and `staleSteps` therefore work on ended runs too, and the record shows such a run as completed with open steps, never as plainly completed.
+13. Every command on an existing run is rejected with `stamp-not-later` unless `context.hlc` is later than `lastHlc`. A command is checked against the state it was given, so its event must sort after everything in that state. The storage clock guarantees this in normal use; the check catches a clock that was not advanced after a merge.
+14. Commands also reject a definition that is not the content version the run started with (`content-mismatch`), a malformed context (`invalid-context`), and a start on a run that already exists (`run-already-started`).
 
 ## 6. Values
 
@@ -79,7 +81,7 @@ The commands are `startRun`, `completeStep`, `skipStep`, `reopenStep`, `startTim
 4. Pressure values keep the unit they were entered in. Changing the unit setting later does not convert stored values.
 5. A condition holds when the named choice field currently holds the named option. For a field in the step being completed, the current value is the one in the command's input. For a field in any other step, it is the value in that step's standing completion; a step that is not completed holds no value, so the condition does not hold.
 6. A field is visible when it has no `visibleWhen` or its condition holds. A step applies when its section is in the run's scope (a run with no scope covers every section) and it has no `appliesWhen` or its condition holds. A step that does not apply is not shown, cannot be completed or skipped, and is not required by `completeRun`.
-7. Content is valid only if every condition names a choice field and one of its options, and that field is in the same step (for a field's `visibleWhen` or a text variant) or in a step earlier in the checklist's order (for all three kinds). `appliesWhen` never refers to its own step. This rules out cycles, which rule 5.10 relies on. `checkDefinition(definition, text)` returns every violation, along with duplicate step, field, and section ids; a test runs it on every checklist the app ships.
+7. Content is valid only if every condition names a choice field and one of its options, and that field is in the same step (for a field's `visibleWhen` or a text variant) or in a step earlier in the checklist's order (for all three kinds). `appliesWhen` never refers to its own step. This rules out cycles, which rule 5.10 relies on. A pressure field carries no expected range, because a range has no unit. `checkDefinition(definition, text)` returns every violation, along with duplicate step, field, and section ids; a test runs it on every checklist the app ships.
 
 ## 7. Timers
 

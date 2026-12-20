@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
 import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
 import type { CellPoint, CellState } from "../../engine";
-import { describeExpiry, describeLinearityResult, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
+import { describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport } from "../cellCheck";
@@ -361,6 +361,13 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
     const flag = describeLinearityResult(runLinearity(run.content.definition, run.state, thresholds(settings))).flags[0];
     return flag === undefined ? undefined : severityTone(flag.severity);
   };
+  // A reading the run could not measure, with no usable air and oxygen pair, was never checked:
+  // it says so in its own treatment, never "No flag", which would read as a clean check.
+  const checkCell = (point: CellPoint) => {
+    if (point.ratio === undefined) return <StatusBadge tone={severityTone(POSITION_NOT_CHECKED.severity)}>{POSITION_NOT_CHECKED.text}</StatusBadge>;
+    if (point.flags.length > 0) return <StatusBadge tone={flagTone(point) ?? "neutral"}>{CELLS.flagged}</StatusBadge>;
+    return <span className="bf-readings__none">{CELLS.noFlag}</span>;
+  };
   return (
     <section aria-labelledby="cell-readings" className="bf-panel">
       <h2 className="bf-panel__title" id="cell-readings">{CELLS.readingsTitle}</h2>
@@ -388,7 +395,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
                     <td className="bf-reading" data-label={CELLS.columnPosition}>{point.position}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnAir}>{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnOxygen}>{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
-                    <td data-label={CELLS.columnCheck}>{point.flags.length > 0 ? <StatusBadge tone={flagTone(point) ?? "neutral"}>{CELLS.flagged}</StatusBadge> : <span className="bf-readings__none">{CELLS.noFlag}</span>}</td>
+                    <td data-label={CELLS.columnCheck}>{checkCell(point)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -33,7 +33,8 @@
  * Recording the version on a run would change the event model, which is the owner's decision.
  *
  * Nothing has been released. Version 1 is the wording as of 20 December 2026, after the
- * independent wording review of 19 December 2026 was applied.
+ * independent wording review of 19 December 2026 was applied. Version 2 adds the check a cell's
+ * page shows for a reading the run could not measure (`POSITION_NOT_CHECKED`).
  */
 
 export interface AlertWordingEntry {
@@ -43,6 +44,9 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 1;
+export const ALERT_WORDING_VERSION = 2;
 
-export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [{ version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" }];
+export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
+  { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
+  { version: 2, hash: "1d9daa17d67611899793d96d6ad272a10f85657cf065322edc809abecd0eac9a" },
+];

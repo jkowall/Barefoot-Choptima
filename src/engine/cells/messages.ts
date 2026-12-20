@@ -121,6 +121,14 @@ const REPLACE_SUSPECT_CELL = "Replace a suspect cell before diving.";
  */
 export const REPLACEMENT_RULE_NOTE: Notice = { severity: "caution", text: REPLACE_SUSPECT_CELL };
 
+/**
+ * The check for one cell in one run, on the cell's page, when the run recorded a reading of the
+ * cell that could not be measured: no air reading and oxygen reading, both above zero and from the
+ * same cell, to divide. It reads "Not checked", never "No flag", in the caution of a recorded
+ * reading that went unchecked (documentation/cells.md, the severity table).
+ */
+export const POSITION_NOT_CHECKED: Notice = { severity: "caution", text: "Not checked" };
+
 /** The standing note shown with every linearity result and beside every cell chart. */
 export const SURFACE_CHECK_NOTE: Notice = {
   severity: "note",

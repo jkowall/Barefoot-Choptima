@@ -18,7 +18,7 @@ Those documents are authoritative. This document restates the facts it needs in 
 ### 1.1 What the manufacturer states
 
 - The cells are Analytical Industries cells. The label carries two dates counted from manufacture: sell by, at 4 months, and do not use after, at 16 months.
-- A cell past the do-not-use-after date on its label is discarded, whatever its time in service and however it appears to behave.
+- A cell is discarded once the do-not-use-after date on its label is reached, whatever its time in service and however it appears to behave (Oxygen Sensor Care, in both manuals).
 - The manufacturer recommends a limit of 12 months of use per cell, counted from the day the cell leaves its original packaging, however many dives it has done. A cell installed for longer is replaced before diving, even if the unit sat unused.
 - A cell suspected of current limiting is replaced before diving. A cell that responds slowly compared with the others is replaced.
 
@@ -40,12 +40,12 @@ From the cell record: `unpackagedOn` (a calendar date), `doNotUseAfter` (a calen
 | Clock | Applies when | `expiresOn` | `clock` value |
 | --- | --- | --- | --- |
 | A | `unpackagedOn` is entered | `unpackagedOn` plus 12 calendar months | `unpackaged-12-months` |
-| B | `doNotUseAfter` is entered | A full date: the next day. A month: the first day of the following month. | `label-do-not-use-after` |
+| B | `doNotUseAfter` is entered | A full date: that day. A month: the first day of that month. | `label-do-not-use-after` |
 | C | `manufactureMonth` is entered and `doNotUseAfter` is not | The first day of the month 16 months after `manufactureMonth` | `manufacture-16-months` |
 
 1. Clock A counts the anniversary itself as expired. A cell unpackaged on March 10 counts as expired from March 10 of the next year. This is early by at most one day, on the cautious side.
-2. Clock B reads the label as the last day or the last month the cell may be used.
-3. Clock C stands in for a label that was not entered. It takes the earliest day the label month could mean, so it expires up to one month before the label would. It is never used when the label is entered, because the label is the authority.
+2. Clock B reads the label as the first day the cell may not be used. Both manuals say, in Oxygen Sensor Care, that the sensor is discarded once its do-not-use-after date is reached, so the cell is due on the printed date itself. A label that prints only a month is read as its first day, the earliest day the month could mean, on the cautious side. This is the owner's ruling of 20 December 2026; before it, Clock B gave the day after a full date and the first day of the following month.
+3. Clock C stands in for a label that was not entered. The label's do-not-use-after month is 16 months after manufacture, and Clock C gives the first day of that month: the same date Clock B gives for a label printing that month. It is never used when the label is entered, because the label is the authority.
 4. The earliest `expiresOn` among the clocks that apply wins. When two clocks give the same date, the precedence is B, then A, then C.
 5. `estimated` is true only when Clock C sets the date.
 6. `missing` lists, in this order: `unpackagedOn` when it is not entered; `doNotUseAfter` when it is not entered; `manufactureMonth` when neither it nor `doNotUseAfter` is entered. A manufacture month adds nothing once the label is entered, so it is not asked for then.
@@ -79,20 +79,20 @@ The four warnings (60 days, 30 days, 7 days, and the day) are the four moments t
 | E1 | 2025-03-10 | | | 2026-03-10 | unpackaged-12-months | false | doNotUseAfter, manufactureMonth |
 | E2 | 2024-02-29 | | | 2025-02-28 | unpackaged-12-months | false | doNotUseAfter, manufactureMonth |
 | E3 | 2025-12-31 | | | 2026-12-31 | unpackaged-12-months | false | doNotUseAfter, manufactureMonth |
-| E4 | | 2026-05 | | 2026-06-01 | label-do-not-use-after | false | unpackagedOn |
-| E5 | | 2026-05-15 | | 2026-05-16 | label-do-not-use-after | false | unpackagedOn |
-| E6 | | 2026-12-31 | | 2027-01-01 | label-do-not-use-after | false | unpackagedOn |
-| E7 | | 2026-12 | | 2027-01-01 | label-do-not-use-after | false | unpackagedOn |
-| E8 | | 2028-02-29 | | 2028-03-01 | label-do-not-use-after | false | unpackagedOn |
+| E4 | | 2026-05 | | 2026-05-01 | label-do-not-use-after | false | unpackagedOn |
+| E5 | | 2026-05-15 | | 2026-05-15 | label-do-not-use-after | false | unpackagedOn |
+| E6 | | 2026-12-31 | | 2026-12-31 | label-do-not-use-after | false | unpackagedOn |
+| E7 | | 2026-12 | | 2026-12-01 | label-do-not-use-after | false | unpackagedOn |
+| E8 | | 2028-02-29 | | 2028-02-29 | label-do-not-use-after | false | unpackagedOn |
 | E9 | | | 2025-01 | 2026-05-01 | manufacture-16-months | true | unpackagedOn, doNotUseAfter |
 | E10 | | | 2025-09 | 2027-01-01 | manufacture-16-months | true | unpackagedOn, doNotUseAfter |
 | E11 | 2025-03-10 | 2026-05 | 2025-01 | 2026-03-10 | unpackaged-12-months | false | none |
-| E12 | 2025-09-20 | 2026-05 | | 2026-06-01 | label-do-not-use-after | false | none |
-| E13 | 2025-06-01 | 2026-05 | | 2026-06-01 | label-do-not-use-after (tie, B before A) | false | none |
+| E12 | 2025-09-20 | 2026-05 | | 2026-05-01 | label-do-not-use-after | false | none |
+| E13 | 2025-05-01 | 2026-05 | | 2026-05-01 | label-do-not-use-after (tie, B before A) | false | none |
 | E14 | 2025-03-10 | | 2025-01 | 2026-03-10 | unpackaged-12-months | false | doNotUseAfter |
 | E15 | 2025-08-01 | | 2025-01 | 2026-05-01 | manufacture-16-months | true | doNotUseAfter |
 | E16 | 2025-05-01 | | 2025-01 | 2026-05-01 | unpackaged-12-months (tie, A before C) | false | doNotUseAfter |
-| E17 | | 2026-05 | 2025-01 | 2026-06-01 | label-do-not-use-after (Clock C not used) | false | unpackagedOn |
+| E17 | | 2026-05 | 2025-01 | 2026-05-01 | label-do-not-use-after (Clock C not used; it would give the same date) | false | unpackagedOn |
 | E18 | | | | undefined | undefined | false | unpackagedOn, doNotUseAfter, manufactureMonth |
 | E19 | 2025-02-30 (not a date) | | | undefined | undefined | false | unpackagedOn, doNotUseAfter, manufactureMonth |
 | E20 | | | 2025-13 (not a month) | undefined | undefined | false | unpackagedOn, doNotUseAfter, manufactureMonth |

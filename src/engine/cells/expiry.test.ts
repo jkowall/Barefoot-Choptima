@@ -13,20 +13,20 @@ const VECTORS: readonly (readonly [string, ExpiryInput, string | undefined, Expi
   ["E1", { unpackagedOn: "2025-03-10" }, "2026-03-10", "unpackaged-12-months", false, ["doNotUseAfter", "manufactureMonth"]],
   ["E2", { unpackagedOn: "2024-02-29" }, "2025-02-28", "unpackaged-12-months", false, ["doNotUseAfter", "manufactureMonth"]],
   ["E3", { unpackagedOn: "2025-12-31" }, "2026-12-31", "unpackaged-12-months", false, ["doNotUseAfter", "manufactureMonth"]],
-  ["E4", { doNotUseAfter: "2026-05" }, "2026-06-01", "label-do-not-use-after", false, ["unpackagedOn"]],
-  ["E5", { doNotUseAfter: "2026-05-15" }, "2026-05-16", "label-do-not-use-after", false, ["unpackagedOn"]],
-  ["E6", { doNotUseAfter: "2026-12-31" }, "2027-01-01", "label-do-not-use-after", false, ["unpackagedOn"]],
-  ["E7", { doNotUseAfter: "2026-12" }, "2027-01-01", "label-do-not-use-after", false, ["unpackagedOn"]],
-  ["E8", { doNotUseAfter: "2028-02-29" }, "2028-03-01", "label-do-not-use-after", false, ["unpackagedOn"]],
+  ["E4", { doNotUseAfter: "2026-05" }, "2026-05-01", "label-do-not-use-after", false, ["unpackagedOn"]],
+  ["E5", { doNotUseAfter: "2026-05-15" }, "2026-05-15", "label-do-not-use-after", false, ["unpackagedOn"]],
+  ["E6", { doNotUseAfter: "2026-12-31" }, "2026-12-31", "label-do-not-use-after", false, ["unpackagedOn"]],
+  ["E7", { doNotUseAfter: "2026-12" }, "2026-12-01", "label-do-not-use-after", false, ["unpackagedOn"]],
+  ["E8", { doNotUseAfter: "2028-02-29" }, "2028-02-29", "label-do-not-use-after", false, ["unpackagedOn"]],
   ["E9", { manufactureMonth: "2025-01" }, "2026-05-01", "manufacture-16-months", true, ["unpackagedOn", "doNotUseAfter"]],
   ["E10", { manufactureMonth: "2025-09" }, "2027-01-01", "manufacture-16-months", true, ["unpackagedOn", "doNotUseAfter"]],
   ["E11", { unpackagedOn: "2025-03-10", doNotUseAfter: "2026-05", manufactureMonth: "2025-01" }, "2026-03-10", "unpackaged-12-months", false, []],
-  ["E12", { unpackagedOn: "2025-09-20", doNotUseAfter: "2026-05" }, "2026-06-01", "label-do-not-use-after", false, []],
-  ["E13", { unpackagedOn: "2025-06-01", doNotUseAfter: "2026-05" }, "2026-06-01", "label-do-not-use-after", false, []],
+  ["E12", { unpackagedOn: "2025-09-20", doNotUseAfter: "2026-05" }, "2026-05-01", "label-do-not-use-after", false, []],
+  ["E13", { unpackagedOn: "2025-05-01", doNotUseAfter: "2026-05" }, "2026-05-01", "label-do-not-use-after", false, []],
   ["E14", { unpackagedOn: "2025-03-10", manufactureMonth: "2025-01" }, "2026-03-10", "unpackaged-12-months", false, ["doNotUseAfter"]],
   ["E15", { unpackagedOn: "2025-08-01", manufactureMonth: "2025-01" }, "2026-05-01", "manufacture-16-months", true, ["doNotUseAfter"]],
   ["E16", { unpackagedOn: "2025-05-01", manufactureMonth: "2025-01" }, "2026-05-01", "unpackaged-12-months", false, ["doNotUseAfter"]],
-  ["E17", { doNotUseAfter: "2026-05", manufactureMonth: "2025-01" }, "2026-06-01", "label-do-not-use-after", false, ["unpackagedOn"]],
+  ["E17", { doNotUseAfter: "2026-05", manufactureMonth: "2025-01" }, "2026-05-01", "label-do-not-use-after", false, ["unpackagedOn"]],
   ["E18", {}, undefined, undefined, false, ALL],
   ["E19", { unpackagedOn: "2025-02-30" }, undefined, undefined, false, ALL],
   ["E20", { manufactureMonth: "2025-13" }, undefined, undefined, false, ALL],
@@ -38,6 +38,25 @@ describe("expiry vectors (cells.md 1.7)", () => {
     it(`${id}`, () => {
       const expected: CellExpiry = { ...(expiresOn === undefined ? {} : { expiresOn }), ...(clock === undefined ? {} : { clock }), estimated, missing };
       expect(cellExpiry(input)).toEqual(expected);
+    });
+  }
+});
+
+describe("Clock B: the cell is due on the printed date (cells.md 1.4, note 2)", () => {
+  const CASES: readonly (readonly [string, string, string, number, ExpiryLevel])[] = [
+    ["2027-03-15", "2027-03-14", "2027-03-15", 1, "within-7-days"],
+    ["2027-03-15", "2027-03-15", "2027-03-15", 0, "expired"],
+    ["2027-03-15", "2027-03-01", "2027-03-15", 14, "within-30-days"],
+    ["2027-03", "2027-02-28", "2027-03-01", 1, "within-7-days"],
+    ["2027-03", "2027-03-01", "2027-03-01", 0, "expired"],
+    ["2027-03", "2027-03-14", "2027-03-01", -13, "expired"],
+  ];
+  for (const [label, today, expiresOn, left, level] of CASES) {
+    it(`label ${label} on ${today}: due ${expiresOn}, ${left} days left, ${level}`, () => {
+      const expiry = cellExpiry({ doNotUseAfter: label });
+      expect(expiry.expiresOn).toBe(expiresOn);
+      expect(daysLeft(expiry, today)).toBe(left);
+      expect(expiryLevel(expiry, today)).toBe(level);
     });
   }
 });

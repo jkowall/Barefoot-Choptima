@@ -2,19 +2,24 @@
  * Cell expiry (documentation/cells.md section 1): three clocks, the earliest wins, and a level
  * from the days left. `today` is the diver's local calendar date, passed in by the caller.
  */
-import { addMonths, daysBetween, firstOfMonthAfter, formatYmd, nextDay, parseCalendarDate, parseYearMonth } from "./dates";
+import { addMonths, daysBetween, firstOfMonthAfter, formatYmd, parseCalendarDate, parseYearMonth } from "./dates";
 import type { Ymd } from "./dates";
 import type { CalendarDate, CellExpiry, CellRecord, ExpiryClock, ExpiryLevel } from "./types";
 
 export type ExpiryInput = Pick<CellRecord, "unpackagedOn" | "doNotUseAfter" | "manufactureMonth">;
 
-/** Clock B: a full label date expires the next day, a label month on the first of the next month. */
+/**
+ * Clock B: the cell is due on the printed "Do not use after" date itself, and a month-only label
+ * on the first day of that month. Both manuals say the sensor is discarded once that date is
+ * reached (Oxygen Sensor Care), so the printed date is read as the first day the cell may not be
+ * used. The first day of a printed month is the earliest day the label could mean, as for Clock C.
+ */
 function labelExpiry(value: string | undefined): Ymd | undefined {
   if (value === undefined) return undefined;
   const date = parseCalendarDate(value);
-  if (date !== undefined) return nextDay(date);
+  if (date !== undefined) return date;
   const month = parseYearMonth(value);
-  return month === undefined ? undefined : firstOfMonthAfter(month.year, month.month, 1);
+  return month === undefined ? undefined : firstOfMonthAfter(month.year, month.month, 0);
 }
 
 /** 1.4: the expiry date, the clock that set it, whether it is estimated, and what is missing. */

@@ -17,7 +17,7 @@
     "check:deploy": "wrangler deploy --dry-run"
   },
   "dependencies": {
-    "@capacitor/core": "9.1.1",
+    "@capacitor/core": "9.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -123,6 +123,22 @@ Read `documentation/storage.md` again: its Settings, Import, and clock sections 
 - **A deleted cell's readings.** `positionSeries(runs, thresholds, existingCellIds)` takes the ids of the cells that exist now. Readings a deleted cell took appear in their position's series, with no cell.
 - **Range flag words.** `src/engine/rangeMessages.ts`, from the content follow-up. Import it by its path, take the severity from it, and remove `rangeText`, `rangeFlagText`, and `RANGE_ORIGIN` from `words.ts`.
 
+### Carried from the review of the fixes
+
+The twelve fixes are reviewed and committed. Four findings came out of that review. Do them first in pass A, with tests.
+
+1. **A stale build outranks where the diver is in the day.** `suggestNext` checks the stale build before it looks at the latest run. Two things go wrong. A Preflight started on a stale build, with the acknowledgement recorded, is followed by "Assembly" as the suggestion, so the after-dive items for the dive that follows are never suggested. And after the after-dive items with a stale build, the end-of-day items are not offered. The latest completed run decides where the diver is, and the stale build changes only which list comes before the next dive:
+   - No completed build: Assembly, with Survival as the alternative.
+   - Latest is a Preflight: the after-dive items, whatever the age of the build. Alternatives: Assembly and Survival, because a new diving day starts with a build. No time window decides between them: both are offered, and the reason line says both.
+   - Latest is a Post Dive run that includes the end-of-day items, alone or with the after-dive items: the day is closed. Assembly, with Survival as the alternative.
+   - Latest is a Post Dive run with the after-dive items only, build not stale: Survival, with Preflight and the end-of-day items as alternatives, as today.
+   - The same, build stale: Assembly, with Survival and the end-of-day items as alternatives. The reason line says the build is older than the diver's setting and that the end-of-day items close the day.
+   - Latest is a build: Preflight, or Assembly with Survival as the alternative when the build is stale, as today.
+   Test each row, and the Preflight row with a stale build in the browser: the summary and Today both suggest the after-dive items. Update `documentation/flows.md`.
+2. **A generation is never assumed.** `Today.tsx` falls back to the second generation when the settings hold none. The settings type allows that, and an imported record can be in that state. A settings record with no generation sends the diver to setup, and no screen picks a generation on its own.
+3. **State follows what was stored.** `saveSettings` puts its own object in app state after the write. Put the record the repository returns there, so the screen can never show a setting that was not written.
+4. **Step list rows at phone width.** With the status word, the time, the arrow, and the "Why" button on one line, the action text is left a column about 110 pixels wide and runs to five lines. At phone width the status word and the time move to the line beneath the action, so the action text has the row's width.
+
 ### Pass A: cells, settings, first run, export and import
 
 **Cells.** The four positions with the cell in each, spares, and retired cells. Add and edit a cell (serial, type, manufacture month, label date, date unpackaged); typing a serial offers the manufacture month from its date code as a suggestion to confirm against the label. Install at a position, remove, mark suspect with a reason, clear, retire with a reason. Each cell shows its expiry and which clock set it, its history, its readings exactly as typed, and the latest cell check with the standing note about what a surface check cannot show. The checklists work with no cells entered; readings are then recorded without a cell.
@@ -145,6 +161,7 @@ Each control states its bounds, and a value outside them is refused at the field
 **Import.** An import is all or nothing, and the screen shows the counts the repository reports.
 
 - A refused file changes nothing, and the screen says so with the reason the repository gives: not an export of this app, made by a newer version, or malformed.
+- A file larger than 50 MB is refused before it is read, with the size limit in the message. Years of records are a few megabytes, and reading a mistaken file of any size would freeze the tab.
 - `future-stamps` with `overridable` true: the screen says the file holds times ahead of this device's clock, shows the latest one as a date and time and how many there are, and tells the diver to check this device's date and time first. It then offers "Import anyway" behind the irreversible confirmation (neutral confirm, focus on Cancel, caution treatment), which says what follows: until the real time passes that time, this device orders its new records after the imported ones.
 - `future-stamps` with `overridable` false: the file holds a time more than 10 years ahead and cannot be imported. No way through is offered.
 - After an import every screen reads its data again.

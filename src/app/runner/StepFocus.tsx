@@ -1,0 +1,278 @@
+import { useState } from "react";
+import { addNote, cancelTimer, cellsByPosition, completeStep, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
+import type { CellState, CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
+import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
+import { primeSignal } from "../../platform/signal";
+import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
+import type { StepVisualState } from "../../ui";
+import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, type RunContent } from "../content";
+import { formatTime } from "../format";
+import { deleteSpentDrafts, draftsSettled, issue, useApp, type LoadedRun } from "../store";
+import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
+import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { commandErrorText, RUNNER } from "../words";
+import { StepFields, visibleFields } from "./StepFields";
+import { recordedEntries } from "./values";
+
+export interface StepFocusProps {
+  readonly run: LoadedRun;
+  readonly content: RunContent;
+  readonly stepId: string;
+  readonly now: number;
+  readonly inputs: Readonly<Record<string, FieldInput>>;
+  readonly onInput: (stepId: string, fieldId: string, value: FieldInput) => void;
+  readonly stale: boolean;
+  readonly position: { readonly index: number; readonly total: number };
+  /** After a completion or a skip. A completion has recorded what was typed, so its draft is gone. */
+  readonly onCompleted: (stepId: string, how: "completed" | "skipped") => void;
+}
+
+type Dialog = "skip" | "reopen" | "override" | "note" | "stop" | "restart" | undefined;
+
+/**
+ * A timer that has run this long is not thrown away at one tap: Stop and Restart ask first. Under
+ * it they act at once, so a timer started by mistake is easy to clear.
+ */
+export const CONFIRM_TIMER_AFTER_SECONDS = 10;
+
+/** The latest state of this run in the store, so a command is checked against what is stored. */
+function latestState(runId: string, fallback: RunState): RunState {
+  return useApp.getState().runs.find((candidate) => candidate.runId === runId)?.state ?? fallback;
+}
+
+function cellMap(): Partial<Record<"1" | "2" | "3C" | "3H", string>> {
+  const states: Record<string, CellState> = {};
+  for (const entry of useApp.getState().cells) states[entry.record.id] = entry.state;
+  return cellsByPosition(states);
+}
+
+/** Only the visible fields' inputs go to the engine; a field hidden by a condition holds no value. */
+function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string, FieldInput>>): Record<string, FieldInput> {
+  const values: Record<string, FieldInput> = {};
+  for (const id of visibleIds) {
+    const value = inputs[id];
+    if (value !== undefined) values[id] = value;
+  }
+  return values;
+}
+
+export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted }: StepFocusProps) {
+  const { definition, text } = content;
+  const { settings, busy } = useApp();
+  const [dialog, setDialog] = useState<Dialog>(undefined);
+  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
+  const located = findStep(definition, stepId);
+  const state = run.state;
+  const stepState = state.steps[stepId];
+  const status = stepState?.status ?? "pending";
+  const nowIso = new Date(now).toISOString();
+  const timer = located ? timerStatus(located.step, stepState, nowIso) : ({ kind: "none" } as const);
+  // Reaching the minimum is a visible change in the Timer. The tone and vibration come from
+  // useTimerSignals at the app's root, so they sound on any screen, not only this one.
+
+  // No screen assumes a pressure unit: first run guarantees the settings record, and with none the step renders nothing.
+  if (located === undefined || settings === undefined) return null;
+  const { step, sectionId } = located;
+  const stepText = text.steps[stepId];
+  const wording = stepText ? stepWording(stepText, state, status === "pending" ? { stepId, values: inputs } : undefined) : { action: stepId };
+  const label = RUNNER.stepLabel(step.officialNumber, position.index);
+  const visible = status === "pending" ? visibleFields(step, state, inputs) : [];
+  const given = inputsFor(visible.map((field) => field.id), inputs);
+  const check = status === "pending" ? valuesForCompletion(definition, state, { stepId, values: given, cellsByPosition: {} }) : undefined;
+  const visual: StepVisualState = status === "pending" ? "active" : status === "skipped" ? "skipped" : stale ? "stale" : "completed";
+
+  const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult): Promise<boolean> => {
+    setError(undefined);
+    const outcome = await issue((context) => make(context, latestState(run.runId, state)));
+    setError(outcomeMessage(outcome));
+    return outcome.ok;
+  };
+
+  const complete = async (overrideReason?: string) => {
+    await draftsSettled();
+    const done = await run1((context, current) =>
+      completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context),
+    );
+    if (done) {
+      // What comes next is decided before the stored draft is deleted: the run already shows the
+      // completion, and waiting on the delete would show the next step before a pause point. Only a
+      // draft this completion spent is deleted: one typed since, after a reopen in another tab, stays.
+      onCompleted(stepId, "completed");
+      await deleteSpentDrafts(run.runId, [stepId]);
+    }
+  };
+
+  // Why the primary action is unavailable, when it is: the engine's own value check, and the timer.
+  let blocked: string | undefined;
+  if (status === "pending" && check !== undefined && !check.ok) {
+    if (check.error.code === "missing-value") {
+      const labels = check.error.fieldIds.map((id) => {
+        const field = step.fields.find((candidate) => candidate.id === id);
+        return field ? fieldLabel(text, stepId, field) : id;
+      });
+      blocked = RUNNER.missingValues(labels.join(", "));
+    } else {
+      blocked = commandErrorText(check.error);
+    }
+  } else if (status === "pending" && timer.kind === "running" && !timer.minimumMet) {
+    blocked = RUNNER.timerWaiting;
+  }
+
+  const slowMarked = (status === "pending"
+    ? step.fields.filter((field) => field.role === "cell-slow-response" && given[field.id]?.kind === "toggle" && (given[field.id] as { on: boolean }).on)
+    : step.fields.filter((field) => field.role === "cell-slow-response" && stepState?.values[field.id]?.kind === "toggle" && (stepState.values[field.id] as { on: boolean }).on)
+  ).length > 0;
+
+  const elapsedSeconds = timer.kind === "running" ? Math.floor(timer.elapsedMs / 1000) : 0;
+  const askFirst = elapsedSeconds >= CONFIRM_TIMER_AFTER_SECONDS;
+  const restart = () => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); };
+  const stop = () => { void run1((context, current) => cancelTimer(definition, current, { stepId }, context)); };
+
+  let timerElement = null;
+  if (step.timer !== undefined && stepText?.timerLabel !== undefined) {
+    const record = timer.kind === "recorded" ? timer.record : undefined;
+    const startedAt = timer.kind === "running" || timer.kind === "unreadable" ? Date.parse(timer.startedAt) : record ? Date.parse(record.startedAt) : undefined;
+    const endedAt = record ? Date.parse(record.endedAt) : undefined;
+    const overrideReason = record?.override?.reason;
+    const running = timer.kind === "running";
+    timerElement = (
+      <Timer
+        actions={status === "pending" && running ? (
+          <>
+            {!timer.minimumMet && <Button disabled={busy} icon={<TimerIcon />} onClick={() => setDialog("override")} variant="secondary">{RUNNER.finishEarly}</Button>}
+            <Button disabled={busy} onClick={() => { if (askFirst) setDialog("restart"); else restart(); }} variant="quiet">{RUNNER.restartTimer}</Button>
+            <Button disabled={busy} onClick={() => { if (askFirst) setDialog("stop"); else stop(); }} variant="quiet">{RUNNER.stopTimer}</Button>
+          </>
+        ) : undefined}
+        label={stepText.timerLabel}
+        minimumSeconds={step.timer.minimumSeconds}
+        now={now}
+        {...(startedAt === undefined || Number.isNaN(startedAt) ? {} : { startedAt })}
+        {...(endedAt === undefined || Number.isNaN(endedAt) ? {} : { endedAt })}
+        {...(overrideReason === undefined ? {} : { overrideReason })}
+      />
+    );
+  }
+
+  let primary = null;
+  if (status === "pending") {
+    primary = step.timer !== undefined && timer.kind === "not-started"
+      ? <Button disabled={busy} icon={<TimerIcon />} onClick={() => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); }} size="large" variant="primary">{RUNNER.startTimer}</Button>
+      : <Button disabled={busy || blocked !== undefined} onClick={() => void complete()} size="large" variant="primary">{(stepState?.completions ?? 0) > 0 ? RUNNER.completeAgain(step.officialNumber) : RUNNER.complete(step.officialNumber)}</Button>;
+  } else if (status === "completed" && stale) {
+    primary = <Button disabled={busy} icon={<RedoIcon />} onClick={() => setDialog("reopen")} size="large" variant="primary">{RUNNER.redo}</Button>;
+  }
+
+  const secondary = (
+    <>
+      {status === "pending" && <Button disabled={busy} icon={<SkipIcon />} onClick={() => setDialog("skip")} variant="secondary">{RUNNER.skip}</Button>}
+      {status !== "pending" && !(status === "completed" && stale) && <Button disabled={busy} icon={<RedoIcon />} onClick={() => setDialog("reopen")} variant="secondary">{RUNNER.reopen}</Button>}
+      <Button disabled={busy} icon={<NoteIcon />} onClick={() => setDialog("note")} variant="quiet">{RUNNER.addNote}</Button>
+    </>
+  );
+
+  const sectionTitle = text.sections[sectionId]?.title;
+  const note = stepNote(definition.id, stepId);
+  const added = addedMark(step, text);
+  const ran = timer.kind === "running" ? formatDuration(Math.floor(timer.elapsedMs / 1000)) : "0:00";
+
+  return (
+    <>
+      <OutcomeCallout message={error} />
+      <StepCard
+        action={wording.action}
+        {...(added ? { added } : {})}
+        {...(stepState?.completedAt ? { completedAt: formatTime(stepState.completedAt) } : {})}
+        detail={wording.detail ? <p>{wording.detail}</p> : undefined}
+        listTitle={text.title}
+        {...(note ? { note } : {})}
+        notices={(blocked || slowMarked) ? (
+          <>
+            {slowMarked && <Callout title={SLOW_RESPONSE_NOTE.text} tone={severityTone(SLOW_RESPONSE_NOTE.severity)} />}
+            {blocked && <InlineFlag tone="info">{blocked}</InlineFlag>}
+          </>
+        ) : undefined}
+        officialNumber={step.officialNumber}
+        position={position}
+        primaryAction={primary}
+        recorded={stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : undefined}
+        {...(allFieldsAddedNote(step) === undefined ? {} : { recordedNote: allFieldsAddedNote(step) })}
+        secondaryActions={secondary}
+        {...(sectionTitle ? { sectionTitle } : {})}
+        {...(stepState?.skippedReason ? { skippedReason: stepState.skippedReason } : {})}
+        staleNote={stale ? <Callout title={RUNNER.staleTitle} tone="caution">{RUNNER.staleBody}</Callout> : undefined}
+        state={visual}
+        timer={timerElement}
+      >
+        {status === "pending" && step.fields.length > 0 && (
+          <StepFields
+            inputs={inputs}
+            onChange={(fieldId, value) => onInput(stepId, fieldId, value)}
+            pressureUnit={settings.pressureUnit}
+            state={state}
+            step={step}
+            text={text}
+          />
+        )}
+      </StepCard>
+
+      <ReasonDialog
+        confirmLabel={RUNNER.skipConfirm}
+        description={RUNNER.skipDescription}
+        maxLength={REASON_MAX_LENGTH}
+        onCancel={() => setDialog(undefined)}
+        onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => skipStep(definition, current, { stepId, reason }, context)).then((done) => { if (done) onCompleted(stepId, "skipped"); }); }}
+        open={dialog === "skip"}
+        title={RUNNER.skipTitle(label)}
+      />
+      <ReasonDialog
+        confirmLabel={RUNNER.reopenConfirm}
+        description={RUNNER.reopenDescription}
+        maxLength={REASON_MAX_LENGTH}
+        onCancel={() => setDialog(undefined)}
+        onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => reopenStep(definition, current, { stepId, ...(reason === "" ? {} : { reason }) }, context)); }}
+        open={dialog === "reopen"}
+        required={false}
+        title={RUNNER.reopenTitle(label)}
+      />
+      <ReasonDialog
+        confirmLabel={RUNNER.overrideConfirm}
+        description={RUNNER.overrideDescription(ran, formatDuration(step.timer?.minimumSeconds ?? 0))}
+        maxLength={REASON_MAX_LENGTH}
+        onCancel={() => setDialog(undefined)}
+        onConfirm={(reason) => { setDialog(undefined); void complete(reason); }}
+        open={dialog === "override"}
+        title={RUNNER.overrideTitle}
+      />
+      <ConfirmDialog
+        body={RUNNER.stopTimerBody(formatDuration(elapsedSeconds))}
+        confirmLabel={RUNNER.stopTimerConfirm}
+        confirmTone="irreversible"
+        onCancel={() => setDialog(undefined)}
+        onConfirm={() => { setDialog(undefined); stop(); }}
+        open={dialog === "stop"}
+        title={RUNNER.stopTimerTitle}
+      />
+      <ConfirmDialog
+        body={RUNNER.restartTimerBody(formatDuration(elapsedSeconds))}
+        confirmLabel={RUNNER.restartTimerConfirm}
+        confirmTone="irreversible"
+        onCancel={() => setDialog(undefined)}
+        onConfirm={() => { setDialog(undefined); restart(); }}
+        open={dialog === "restart"}
+        title={RUNNER.restartTimerTitle}
+      />
+      <ReasonDialog
+        confirmLabel={RUNNER.noteConfirm}
+        description={RUNNER.noteDescription}
+        label={RUNNER.noteLabel}
+        maxLength={NOTE_MAX_LENGTH}
+        onCancel={() => setDialog(undefined)}
+        onConfirm={(value) => { setDialog(undefined); void run1((context, current) => addNote(definition, current, { text: value, stepId }, context)); }}
+        open={dialog === "note"}
+        required={false}
+        title={RUNNER.noteTitle}
+      />
+    </>
+  );
+}

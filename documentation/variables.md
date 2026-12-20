@@ -1,10 +1,11 @@
 # Variables and secrets
 
-No environment variables, runtime credentials, or secrets are required today. The client bundle contains no keys or endpoints.
+No environment variables, runtime credentials, or secrets are required today. The client bundle contains no keys or endpoints. The documentation site build reads one optional variable, `DOCS_BASE`.
 
 | Name or source | Used by | Scope | Notes |
 | --- | --- | --- | --- |
-| `package.json` version (`0.1.0`) | Placeholder page version display | Client | Change for a release |
+| `package.json` version (`0.1.0`) | Version shown in Settings, About, and in the documentation site's navigation | Client and documentation site | Change for a release ([releasing.md](releasing.md)) |
+| `DOCS_BASE` (optional) | Base path of the documentation site (`documentation/.vitepress/config.mts`) | Documentation build | Defaults to `/Barefoot-Choptima/` for GitHub Pages; set it only if the site moves to a custom domain |
 | `wrangler.jsonc` | Worker name, asset directory, custom domain | Build and deployment | Review with deployment changes |
 | `capacitor.config.ts` | App ID and name for the future native shells | Build | App ID is fixed so store and sign-in records can be created against it |
 | `.node-version` | Node version for local use and CI | Build | Node 24 |

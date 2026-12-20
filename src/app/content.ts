@@ -1,0 +1,152 @@
+/**
+ * Content lookups the screens share: the definition and text a run started with, the step notes,
+ * and the unit a number field records in. Every word comes from src/checklists.
+ */
+import {
+  ADDED_FIELD_MARK,
+  ADDED_FIELD_NOTE,
+  ADDED_STEP_MARK,
+  ALL_FIELDS_ADDED_NOTE,
+  allFieldsAdded,
+  isAddedField,
+  STEP_NOTE_WORDS,
+  getChecklist,
+  getChecklistById,
+  getChecklistNotes,
+  getChecklistText,
+  getTextPack,
+} from "../checklists";
+import type {
+  ChecklistDefinition,
+  ChecklistKind,
+  ChecklistText,
+  ContentRef,
+  FieldDefinition,
+  NumberField,
+  StepDefinition,
+  TextPack,
+  UnitGeneration,
+} from "../checklists/types";
+import type { NumberUnit, PressureUnit } from "../engine";
+import type { ContentLookup } from "../storage";
+import type { AddedStepView, FieldMarkView, StepNoteView } from "../ui";
+
+/** The text pack new runs use. "official" exists only once the owner authorizes it. */
+export const TEXT_PACK_ID = "original" as const;
+
+export function textPack(): TextPack {
+  const pack = getTextPack(TEXT_PACK_ID);
+  if (pack === undefined) throw new Error("The original text pack is missing");
+  return pack;
+}
+
+export interface RunContent {
+  readonly definition: ChecklistDefinition;
+  readonly text: ChecklistText;
+}
+
+/** The content a run started with, or undefined when this app does not hold that version. */
+export const contentFor: ContentLookup = (ref: ContentRef) => {
+  const definition = getChecklistById(ref.checklistId);
+  const text = getChecklistText(ref.checklistId, ref.textPackId);
+  if (definition === undefined || text === undefined) return undefined;
+  if (definition.structureVersion !== ref.structureVersion || text.textVersion !== ref.textVersion) return undefined;
+  return { definition, text };
+};
+
+/** The checklist and its text for a list the diver may start now. */
+export function currentContent(kind: ChecklistKind, generation: UnitGeneration): RunContent {
+  const definition = getChecklist(kind, generation);
+  const text = textPack().checklists[definition.id];
+  if (text === undefined) throw new Error(`No text for ${definition.id}`);
+  return { definition, text };
+}
+
+/** Every step with its section, in official order. */
+export function stepsOf(definition: ChecklistDefinition): readonly { readonly step: StepDefinition; readonly sectionId: string }[] {
+  return definition.sections.flatMap((section) => section.steps.map((step) => ({ step, sectionId: section.id })));
+}
+
+export function findStep(definition: ChecklistDefinition, stepId: string): { readonly step: StepDefinition; readonly sectionId: string } | undefined {
+  return stepsOf(definition).find((entry) => entry.step.id === stepId);
+}
+
+const FIXED_UNITS: Readonly<Record<Exclude<NumberField["quantity"], "pressure">, NumberUnit>> = {
+  millivolts: "mV",
+  volts: "V",
+  percent: "%",
+  minutes: "min",
+};
+
+const UNIT_NAMES: Readonly<Record<NumberUnit, string>> = {
+  mV: "millivolts",
+  V: "volts",
+  "%": "percent",
+  min: "minutes",
+  bar: "bar",
+  psi: "pounds per square inch",
+};
+
+/** The unit a number field records in. Pressure follows the diver's setting. */
+export function fieldUnit(field: NumberField, pressureUnit: PressureUnit): NumberUnit {
+  return field.quantity === "pressure" ? pressureUnit : FIXED_UNITS[field.quantity];
+}
+
+export function unitName(unit: NumberUnit): string {
+  return UNIT_NAMES[unit];
+}
+
+/** The note view for a step, or undefined when the step has no note (no control is then shown). */
+export function stepNote(checklistId: string, stepId: string): StepNoteView | undefined {
+  const note = getChecklistNotes(checklistId)?.steps[stepId];
+  if (note === undefined) return undefined;
+  return {
+    label: STEP_NOTE_WORDS.control,
+    heading: STEP_NOTE_WORDS.heading,
+    text: note.why,
+    provenance: STEP_NOTE_WORDS.provenance,
+    sourcesLabel: STEP_NOTE_WORDS.sources,
+    newTabLabel: STEP_NOTE_WORDS.newTab,
+    sources: note.sources.map((source) => ({ title: source.title, url: source.url, ...(source.where === undefined ? {} : { where: source.where }) })),
+  };
+}
+
+/** The mark for a step this app added, with its origin note; undefined for a manufacturer step. */
+export function addedMark(step: StepDefinition, text: ChecklistText): AddedStepView | undefined {
+  if (step.origin !== "app") return undefined;
+  const note = text.steps[step.id]?.originNote;
+  return note === undefined ? { label: ADDED_STEP_MARK } : { label: ADDED_STEP_MARK, note };
+}
+
+/** The mark for the step with this id when this app added it; undefined for a manufacturer step or an id the content lacks. */
+export function addedMarkFor(content: RunContent, stepId: string): AddedStepView | undefined {
+  const located = findStep(content.definition, stepId);
+  return located === undefined ? undefined : addedMark(located.step, content.text);
+}
+
+/**
+ * The mark for a field this app added, in the content's words. Undefined for a manufacturer's
+ * field, and for every field of a step whose fields are all added: that step shows
+ * `allFieldsAddedNote` once instead. `explained` adds the content's note, shown on request; it is
+ * used in one place only, the field as the diver types into it.
+ */
+export function fieldMark(step: StepDefinition, field: FieldDefinition, explained = false): FieldMarkView | undefined {
+  if (!isAddedField(field) || allFieldsAdded(step)) return undefined;
+  return explained ? { label: ADDED_FIELD_MARK, note: ADDED_FIELD_NOTE } : { label: ADDED_FIELD_MARK };
+}
+
+/** The content's one sentence for a step in which every field is added; undefined otherwise. */
+export function allFieldsAddedNote(step: StepDefinition): string | undefined {
+  return allFieldsAdded(step) ? ALL_FIELDS_ADDED_NOTE : undefined;
+}
+
+export function fieldLabel(text: ChecklistText, stepId: string, field: FieldDefinition): string {
+  return text.steps[stepId]?.fields?.[field.id]?.label ?? field.id;
+}
+
+/** The list's title, with the section title when the run covers one section (Post Dive). */
+export function runTitle(text: ChecklistText, sectionIds: readonly string[] | undefined): string {
+  if (sectionIds === undefined || sectionIds.length !== 1) return text.title;
+  const section = text.sections[sectionIds[0] ?? ""];
+  return section === undefined ? text.title : `${text.title}: ${section.title}`;
+}

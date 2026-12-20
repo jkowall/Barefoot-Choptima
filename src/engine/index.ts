@@ -1,0 +1,79 @@
+/**
+ * The run engine's public API (documentation/engine.md). Everything here is pure except
+ * `systemIdSource`, which reads the device clock and random source for the app to pass in. No
+ * export completes more than one step (rule 5.1); `index.test.ts` pins this list.
+ */
+export type * from "./types";
+export type { Result } from "./result";
+
+export { formatHlc, nextHlc, observeHlc, parseHlc } from "./hlc";
+export type { HlcError, HlcParts } from "./hlc";
+
+export { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES, isDeviceId, isUuidV7, newDeviceId, systemIdSource, uuidv7 } from "./ids";
+export type { IdError, SystemIdSource } from "./ids";
+
+export { checkDefinition } from "./content";
+export type { ConditionSite, DefinitionViolation } from "./content";
+
+export { conditionHolds, fieldVisible, parseDecimal, sectionInScope, stepApplies } from "./values";
+export type { CurrentInput, FieldInput } from "./values";
+
+export { canonicalJson, foldRun } from "./fold";
+export { compareInstants, isInstant } from "./instant";
+
+export {
+  abandonRun,
+  acknowledge,
+  addNote,
+  cancelTimer,
+  completeRun,
+  completeStep,
+  reasonIsSufficient,
+  reopenStep,
+  resumeRun,
+  reverifyStep,
+  skipStep,
+  startRun,
+  startTimer,
+} from "./commands";
+export type { CommandContext, CommandError, CommandResult, CompleteStepInput, StartRunInput } from "./commands";
+
+export {
+  idleGapSeconds,
+  nextStep,
+  noLongerApplying,
+  orderedSteps,
+  outstandingSteps,
+  progress,
+  rangeFlags,
+  reverificationKind,
+  runOutcome,
+  staleSteps,
+  stepWording,
+  stepsToReverify,
+  timerStatus,
+  valuesForCompletion,
+} from "./views";
+export type { CompletionValuesInput, Progress, RangeFlag, RunOutcome, StepView, TimerStatus, ValueError } from "./views";
+
+// Cells. The linearity check of a run is reached only through `runLinearity`, so the thresholds
+// always follow rule 6.8.
+export { cellsByPosition, foldCells, spareCell } from "./cells/fold";
+export { cellExpiry, daysLeft, expiryLevel } from "./cells/expiry";
+export type { ExpiryInput } from "./cells/expiry";
+export { suggestManufactureMonth } from "./cells/dateCode";
+export { AIR_OXYGEN_FRACTION, CELL_POSITIONS, DEFAULT_LINEARITY_THRESHOLDS, ratioBand } from "./cells/linearity";
+export { runCellReadings, runLinearity, runThresholds, valueByRole } from "./cells/readings";
+export type * from "./cells/types";
+
+// Statistics for the Status dashboard.
+export { PSI_PER_BAR, convertPressure, pressureSeries, roleSeries } from "./stats/series";
+export type { PressurePoint, SeriesPoint } from "./stats/series";
+export { cellSeries, positionSeries, recordedCellIds } from "./stats/cells";
+export type { CellPoint, ReadingPoint } from "./stats/cells";
+export { activity } from "./stats/activity";
+export type { Activity, LatestRun, RunCounts } from "./stats/activity";
+export { scrubberFacts } from "./stats/scrubber";
+export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
+export { liveRuns } from "./stats/types";
+export type { StatsRun } from "./stats/types";

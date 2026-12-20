@@ -14,6 +14,16 @@
       </p>
 
       <section>
+        <h2>User guide</h2>
+        <p>
+          The <a href="https://jkowall.github.io/Barefoot-Choptima/guide/getting-started">user guide</a>
+          explains each screen, what the app records, and what it does not do. The
+          <a href="https://jkowall.github.io/Barefoot-Choptima/changelog">release notes</a> list what
+          changed in each version.
+        </p>
+      </section>
+
+      <section>
         <h2>Bug reports and requests</h2>
         <p>
           Open an issue at
@@ -21,6 +31,35 @@
           Issues are public, so leave out personal information. Include the app version, your platform,
           and the steps to reproduce the problem.
         </p>
+      </section>
+
+      <section>
+        <h2>Keeping your records</h2>
+        <p>
+          Your runs, cells, and settings live in one browser on one device. Nothing is sent anywhere, and
+          nothing is synced. A browser can delete what a site has stored, so browser storage is not a
+          backup.
+        </p>
+        <ul>
+          <li>
+            Safari deletes a site's stored data after seven days of Safari use without a visit to the
+            site, and counts a Home Screen web app on its own use
+            (<a href="https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/">WebKit, March 2020</a>).
+          </li>
+          <li>
+            WebKit also deletes site data when the device is short of storage, and decides requests for
+            persistent storage by heuristics, such as whether the site is a Home Screen web app
+            (<a href="https://webkit.org/blog/14403/updates-to-storage-policy/">WebKit, August 2023</a>).
+          </li>
+          <li>
+            Installing the app to your Home Screen and asking the browser to keep the data make deletion
+            less likely. Neither is a promise. The button is under Storage in Settings.
+          </li>
+          <li>
+            An exported file is the only copy outside the browser. Export and Import are in Settings.
+            Export everything as JSON to be able to restore it, and keep the file somewhere you control.
+          </li>
+        </ul>
       </section>
 
       <section>

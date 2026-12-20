@@ -1,7 +1,11 @@
 name: CodeQL
 
+# A pull request that changes only documents has no code to scan. Pushes to main and the weekly
+# run scan everything.
 on:
   pull_request:
+    paths-ignore:
+      - "**/*.md"
   push:
     branches:
       - main

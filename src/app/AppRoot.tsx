@@ -1,0 +1,75 @@
+import { useEffect } from "react";
+import "../styles/screens.css";
+import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui";
+import { FirstRun } from "./FirstRun";
+import { navigate, useRoute } from "./hooks";
+import { Cells } from "./cells/Cells";
+import { History } from "./history/History";
+import { Status } from "./status/Status";
+import { SettingsScreen } from "./settings/Settings";
+import { Runner } from "./runner/Runner";
+import { firstRunComplete, openApp, useApp } from "./store";
+import { useTimerSignals } from "./timerSignals";
+import { Today } from "./Today";
+import { ERRORS, LOADING, NAV } from "./words";
+
+const NAVIGATION: readonly NavigationItem[] = [
+  { key: "today", label: NAV.today },
+  { key: "run", label: NAV.run },
+  { key: "cells", label: NAV.cells },
+  { key: "status", label: NAV.status },
+  { key: "history", label: NAV.history },
+];
+
+let opening: Promise<void> | undefined;
+
+/**
+ * The application: first run until it is done, then the shell with its fixed hash routes. The
+ * address bar only ever holds a route name; the open run is kept in app state.
+ */
+export function AppRoot() {
+  const { phase, settings, storageError } = useApp();
+  const route = useRoute();
+  useTimerSignals();
+
+  useEffect(() => {
+    opening ??= openApp();
+  }, []);
+
+  if (phase === "loading") return <p className="bf-sr-only" role="status">{LOADING}</p>;
+  if (phase === "error") {
+    return (
+      <main className="bf-first-run">
+        <Callout title={ERRORS.storageTitle} tone="alert">
+          <p>{ERRORS.storageBody}</p>
+          {storageError && <p className="bf-reading">{storageError.code}</p>}
+        </Callout>
+        <UnofficialNotice />
+      </main>
+    );
+  }
+  // First run cannot be bypassed: whatever the address, nothing else shows until the settings record
+  // holds an acceptance of the current notice and a unit generation.
+  if (!firstRunComplete(settings)) return <main><FirstRun /></main>;
+
+  const active = route === "gallery" ? "today" : route;
+  return (
+    <AppShell
+      active={active}
+      footer={<UnofficialNotice variant="compact" />}
+      navigation={NAVIGATION}
+      onNavigate={(key, event) => {
+        event.preventDefault();
+        navigate(key);
+      }}
+      title={NAV[active]}
+    >
+      {active === "today" && <Today />}
+      {active === "run" && <Runner />}
+      {active === "cells" && <Cells />}
+      {active === "status" && <Status />}
+      {active === "history" && <History />}
+      {active === "settings" && <SettingsScreen />}
+    </AppShell>
+  );
+}

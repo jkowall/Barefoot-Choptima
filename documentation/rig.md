@@ -1,0 +1,110 @@
+# Rig explorer
+
+Open **Today > Explore in 3D** or go to **Status**. The Today shortcut, the runner's step preview, and the explorer each say that the model is an illustration only and cannot verify installation. The illustration uses the generation chosen in Settings. The charts below it still use the diver's recorded values. The model cannot assess fit, verify installation or show live instrument readings. The manufacturer's current documentation and training remain authoritative.
+
+## Inspect the model
+
+- Choose **Unit**, **Rig** or **Diver**. The four visibility controls independently show the rebreather, tanks, BCD and diver. At least one layer stays visible.
+- Drag to orbit, pinch or scroll to zoom, or use the camera buttons. With the canvas focused, use arrow keys, plus, minus and Home. **Rear view** turns the model around. The same button offers **Front view** when facing the rear. The front is the side with the cutter and optional skid plate. Side labels use the diver's perspective.
+- In **Unit**, selecting a valve shows its side. The pocket controls turn the camera to the corresponding zipper. If other layers obscure the rear pocket, its control isolates the bag. **Show all** restores the other layers.
+- **Open cover** switches to the assembled Unit view and turns toward the rear buckles. The back of the scrubber wrap and lower straps fold away from the canister. The front fabric, optional skid plate and scooter ring stay in place.
+- Selecting a part frames its visible geometry and fades obstructing surfaces for interior views. Display close-ups frame the instrument independently of its cable. Drag, pinch or use the camera controls to interrupt a move. **Focus part** returns to the close-up. **Reset camera** fits the visible scene again.
+- In **Parts**, pick a component on the model or from the list. **Explode** spaces out assemblies while attached hardware moves with its parent. The slider controls the spacing. **Isolate** frames a group, and the eight shortcuts open common assemblies. **Scrubber** offers separate cartridge and granular previews.
+- **Detach** puts a removable selection in the temporary tray. A translucent shape marks a selected part's location. **Attach** returns it. If both a group and a detail are detached, returning the group leaves the detail in the tray. **Restore all** clears the tray. Moving the slider, changing the camera, and switching stages leave the tray alone. Leaving Status or reloading clears it.
+- The layout is an illustration. Spacing, ordering and grouping do not describe a disassembly procedure or identify work the diver can perform.
+
+## What can be selected
+
+All 20 groups remain inspectable in the illustrated unit. The tray and the exploded view use the same rule for removable details. Seals, including all O-rings, stay on their parts. Movement is a visual preview, with no installation, pressure, or electrical state inferred from it.
+
+| Group | Interaction in the model |
+| --- | --- |
+| 1. Oxygen cells | Remove 1, 2, 3C and 3H separately. Select a cell to link to its position on Status and its history if installed. |
+| 2. Batteries | Separate batteries and caps for SOLO and OBOE. The Petrel has a removable battery and cap. |
+| 3. Scrubber | Canister with fixed center tube, bore plug nut, combined filter disc and bottom mesh. Cartridge or loose fill, with a plate and spring for granular. Use the fill and empty controls for loose material. |
+| 4. Lid | Rotating end cap and separate water trap with its seal. |
+| 5. Mouthpiece and DSV | Separate mouthpiece and two mushroom valves. The barrel moves in the body. |
+| 6. Breathing hoses | Two hoses, each with captive fittings and seals. The ends disconnect independently. |
+| 7. Counterlungs | The bag and counterlungs stay together. The cutaway shows the long hollow inhale and exhale water trap tubes inside the lungs. Each tube can be removed separately. |
+| 8. Head | Remove the sensor plate and premix tube separately. The retaining screw follows the plate and the tube carries its O-ring. The harness stays with the head. |
+| 9. Oxygen cylinder | The horizontal bottle carries its valve and downward-facing handwheel. Offboard omits the onboard cylinder and regulator. |
+| 10. First stage and SPG | The first stage rises on the diver-facing side. The outward-facing gauge, HP hose and supply hose move with it. |
+| 11. Gas hoses | Y-block with both outgoing hoses, separate safety clip and separate diluent hose. Moving the couplings does not separate the fittings from their hoses. |
+| 12. Oxygen MAV | Attached on the diver's right, with a movable button and disconnectable hose. |
+| 13. Diluent ADV/MAV | Attached on the diver's left, with diaphragm, shutoff and hose controls. |
+| 14. Loop OPV | Attached below the oxygen MAV on the diver's right. Dial, button and Gen 2 pull cord move. |
+| 15. Solenoid | Moves with the electronics head. The supply hose disconnects. |
+| 16. Controller | Petrel 3 on the right wrist or NERD 2 at the right of the DSV. The cable travels with the controller. |
+| 17. Secondary display | Left LED HUD or NERD 2 monitor, with removable bracket. |
+| 18. Electronics | Open cover reveals the paired SOLO and OBOE canisters between the upper bag and scrubber. They slide independently with their tethers attached. |
+| 19. Bag | The sheathed cutter stays above the horizontal front zipper. The rear zipper runs between the straps to just above the lower seam. Opening it reveals the display leads. The two zippers move independently. |
+| 20. Mounts | Two shoulder and two waist bolt snaps move independently. The cam buckles move with their straps. The optional front skid plate and scooter ring can go in the tray separately. |
+
+## Equipment and data
+
+**Equipment > Tanks & BCD** starts with independent steel LP50 doubles and a generic backplate and wing. Choose a single back cylinder, doubles with or without a manifold, or sidemount. Independent doubles and sidemount start matched. **Unlink** lets each side have its own size and material. Left and right always refer to the diver. When the sides differ, **Relink** asks which side to copy. A manifold uses a matched pair.
+
+The **BCD** menu keeps four generic choices (backplate and wing, jacket, back inflate and sidemount harness). **Halcyon · Blue carbon plate** pairs a blue carbon-fiber backplate with a black wing. The rebreather bag color is independent. **View BCD only** shows the harness side without the diver, tanks or rebreather obscuring it. **Show full rig** restores the unit, tanks and BCD. These visibility changes are temporary. Choices are visual comparisons only.
+
+**Equipment > Unit setup** changes the bag color (black SuperFabric, red, blue, olive drab, pink or white), oxygen source (AL13, AL20, steel LP13, LP15, LP27, HP32 or offboard), diluent fitting (standard LP or QC-6), right controller, left display, skid plate and scooter ring. The defaults are black, AL13, standard LP, Petrel 3 and LED HUD without accessories. Changing tank layouts retains the unit choices. Fabric pigments belong to the physical model only. They have no checklist meaning.
+
+The optional [settings](storage.md) field `rig` holds one mount, manifold and matching flags, two cylinder profiles, a BCD, optional media and optional unit choices. Only the active setup is saved to IndexedDB and included in JSON exports. A single cylinder uses the left profile and mirrors it into the right field. Layout drafts during a visit, selected parts, tray, moving controls, stage, layers and camera stay in memory. Older records without `rig` use the defaults. No equipment field goes into run headers, readings, CSV or history.
+
+## Checklist previews
+
+**Checklist** on Status follows an active list for the displayed generation. The runner's optional **Show 3D** follows the step in focus using the generation recorded for the run. The mapping in `src/rig/parts.ts` uses stable step IDs. A step that covers several parts highlights each of them: the ADV step in Preflight lights the diluent ADV and the oxygen MAV, seen from the front so both show. Filling the cylinders and analyzing their gases, Assembly steps 2 and 3, light the oxygen cylinder and the diver's tanks. The runner's preview shows the tanks for those steps, and on Status a note says when the Tanks layer is hidden. A step without a specific mapping has a whole-unit preview. The Assembly preview uses the run's recorded media when available and falls back to the equipment setting. This leaves the saved setup unchanged. Only the runner records readings, timers and completions.
+
+Ten Assembly steps have short illustrations. The camera frames the full travel of the parts. **Pause**, **Play**, **Replay** and the position slider control the illustration. Playback waits for the model to come into view. With reduced motion, camera changes are immediate and the model starts in its final pose. The slider remains available for manual inspection.
+
+| Assembly step | Illustrated movement |
+| --- | --- |
+| 9 | Cartridge and canister cutaway. Loose media has a static preview. |
+| 11, 12 | Head and lid with their attached details |
+| 16, 17 | Water trap tubes in the bag cutaway, then the assembled canister |
+| 19, 20 | Hose ends at the DSV and bag |
+| 21 | Display plugs and tethered electronics |
+| 22 | Oxygen hose couplings |
+| 23 | Rear cover and straps, onboard bottle and regulator. Offboard omits this illustration. |
+
+Each illustration is independent. Hiding the unit or putting a related part in the tray suppresses its motion on Status. Manual controls return to their previous positions on leaving Checklist. Camera position and playback progress are temporary. The motions are approximate visualizations and cannot verify assembly, perform a test, enter a reading or complete a step.
+
+## Model sources and limits
+
+The modeled tube lengths are visual estimates based on the available space in each counterlung. Both start at their original collar positions and extend higher into the bag. The direction of the rear cover motion reflects owner feedback. The tube profiles, rear fabric pattern and fold line have not been measured on a physical unit.
+
+The Halcyon option uses the [standard plate dimensions](https://www.halcyon.net/products/halcyon-carbon-fiber-backplate-with-cinch) of 304.8 mm across the base and 393 mm in height. The [Evolve doubles wing](https://halcyon.net/products/halcyon-evolve-wing) informed the outline. The single-cylinder illustration narrows the wing. Slot positions, contour, weave, color and wing volume are estimates. No specific lift rating is assumed.
+
+The [counterlung bag reference](https://manuals.diverite.com/?manuals=o2ptima-cm%2Fcomponent-features-functions%2Fcounterlungs) and [electronics reference](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/mounting-the-electronics-battery-canisters/) inform the rear opening, internal cable storage and canister sleeves. The zipper lengths, cutter position and Gen 1 side fitting height reflect owner feedback. Gen 2 retains its top inlets. The display cables follow the hoses to the bag, with the remaining slack illustrated inside. The wiring paths are estimates.
+
+The illustrated valve sides follow the manufacturer's references for the [oxygen MAV](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/oxygen-manual-addition-valve-mav/), [OPV](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/overpressure-dump-valve-opv/) and [diluent valve](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/automatic-diluent-addition-valve-adv-manual-addition-valve-mav/). Sizes and spacing are illustrative.
+
+The [cover and cylinder reference](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/installing-the-oxygen-cylinder-regulator-and-hoses/) informs the wrap and straps. Both models use the owner's oxygen layout. The [skid plate gallery](https://diverite.com/products/o2ptima/o2ptima-cm-skid-plate/) shows the smooth curved face, top webbing, eyelets and lower tabs. The plate spans the front of each modeled sleeve, with its width and bend adapted to that generation. These shapes, the hinge motion and the hose paths are estimates.
+
+The models are original procedural geometry. The diver's pose comes from the project logo. The body proportions, elbow shapes, counterlungs and dump valve vary by generation. See the [Gen 1 manual](https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf), [Gen 2 overview](https://diverite.com/products/o2ptima/o2ptima-cm/) and manufacturer references for [cartridge](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-install-a-micropore-extendair-cartridge/) and [granular](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-pack-the-scrubber/) variants. References include the [controller](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/controller/), [secondary display](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/hud/), [NERD 2 body](https://shearwater.com/products/nerd-2), [electronics sleeves](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/mounting-the-electronics-battery-canisters/), [harness](https://manuals.diverite.com/manuals/o2ptima-cm/basic-operation-use/harness-attachment/) and [oxygen cylinder options](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/cylinders-valve/). The AL13, AL20 and LP27 body envelopes use [Catalina S13](https://www.catalinacylinders.com/product/s13/), [S20 chart](https://greatdivers.com/scuba-gear/tank-size-chart/) and [Faber LP27](https://bluesteelscuba.com/wp-content/uploads/2025/09/Blue-Steel-Faber-Steel-Cylinder-Specifications-2025.pdf). The LP13, LP15 and HP32 silhouettes are estimates. The displays show no readings. The gauge has tick marks without a pointer or pressure values.
+
+The following examples set diameter and body length in inches before conversion to meters. Actual dimensions depend on manufacturer and model. The example doubles use [8.5 inch center spacing](https://www.divegearexpress.com/dgx-premium-doubles-bands-set-w-bolts). The geometry has not been checked against a physical unit or manufacturer CAD. Connections, hose paths, fasteners, body and wing fit, and hidden surfaces are approximate. A selectable combination makes no claim about compatibility.
+
+| Nominal cu ft | [Faber steel](https://bluesteelscuba.com/wp-content/uploads/2025/09/Blue-Steel-Faber-Steel-Cylinder-Specifications-2025.pdf) | Aluminum |
+| --- | --- | --- |
+| 50 | LP50, 5.51 × 25.20 | [Catalina S50](https://www.catalinacylinders.com/product/s50/), 6.89 × 19.40 |
+| 80 | FX80, 7.24 × 20.87 | [Catalina S80](https://www.catalinacylinders.com/product/s80/), 7.25 × 25.90 |
+| 100 | FX100, 7.24 × 25.39 | [Luxfer P3413V](https://www.luxfercylinders.com/product/l6x-aluminium-cylinder/), 7.99 × 26.93 |
+
+### Gen 2 photo references
+
+The black Gen 2 study uses the [manufacturer's gallery](https://diverite.com/products/o2ptima/o2ptima-cm/). The model uses original meshes and generated surface textures. Reference photos, logos and product labels are excluded from the app. The oxygen hose and handwheel have neutral finishes to preserve the app's color conventions.
+
+| Reference | Visible features used in the study |
+| --- | --- |
+| [Front with cylinder](https://diverite.com/wp-content/uploads/2026/10/Gen-2-Front-o2-tank.jpg) and [without cylinder](https://diverite.com/wp-content/uploads/2026/10/Gen-2-Front-No-o2.jpg) | Relative widths of the loop and case, angled top fittings, offset display, pocket, eyelets, bands, lower cords and bolt snaps |
+| [Side profile](https://diverite.com/wp-content/uploads/2026/10/Gen-2-side.jpg) and [detail with bottle](https://diverite.com/wp-content/uploads/2026/10/Choptima-2.jpg) | Side-mounted valves, curved shroud seam and relative bottle position |
+| [Rear oblique](https://diverite.com/wp-content/uploads/2026/10/New-Chop-Back.jpg) | Upper webbing and buckles, exposed rear of the scrubber, cable retainers and raised fabric texture |
+| [Upright unit](https://diverite.com/wp-content/uploads/2026/10/Choptima-1.jpg) and [worn unit](https://diverite.com/wp-content/uploads/2026/10/Choptima-3.jpg) | Overall proportions and how the loop, controller and mounting hardware change position on the diver |
+
+The two poses share component identities. The Gen 2 pull cord and the display positions reflect owner input. The cover hinge, accessory positions and hose motion are illustrative. The gallery provides no common calibrated scale or complete view of the diver's left side, concealed routing and attachment points on a specific harness. Those dimensions and routes remain estimates. Control positions are transient and independent of the checklist.
+
+## Runtime and verification
+
+`src/rig/Viewport.tsx` loads the Three.js scene when the preview enters view. Highlights take `--bf-accent` and the translucent shape of a removed part takes `--bf-text-muted` from the active theme in `src/styles/tokens.css`, and the scene repaints them when the theme changes. Lighting and equipment finishes stay fixed, because they depict the equipment and carry no state meaning. The PWA precaches the scene bundle. Geometry, textures and lighting are generated locally. Fabric folds, raised stitching, brushed metal and textured bellows share the moving geometry. The shadow map fits visible geometry and expands to include both ends of a motion. The scene renders on demand and respects reduced motion. When WebGL 2 is unavailable, the component list, equipment controls and checklist remain available. Retry creates a fresh canvas after context loss.
+
+Run `npm run check` and `npm run test:ui`. For visual review, compare both generations, both scrubber variants, independent and manifolded doubles, an unlinked sidemount pair and the diver on phone, tablet and desktop. Check the tray after switching stages, then reload offline to check the last equipment selection.

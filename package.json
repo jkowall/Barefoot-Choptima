@@ -1,10 +1,22 @@
 {
   "name": "barefoot-choptima",
   "version": "0.1.0",
+  "description": "An unofficial digital checklist for the Dive Rite O2ptima CM rebreather",
   "license": "Apache-2.0",
+  "homepage": "https://jkowall.github.io/Barefoot-Choptima/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jkowall/Barefoot-Choptima.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jkowall/Barefoot-Choptima/issues"
+  },
   "private": true,
   "packageManager": "npm@11.12.1",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -14,29 +26,39 @@
     "test:watch": "vitest",
     "test:ui": "playwright test --project=smoke-desktop",
     "check": "npm run lint && npm run test && npm run build",
-    "check:deploy": "wrangler deploy --dry-run"
+    "check:deploy": "wrangler deploy --dry-run",
+    "docs:dev": "vitepress dev documentation",
+    "docs:build": "vitepress build documentation",
+    "docs:preview": "vitepress preview documentation"
   },
   "dependencies": {
-    "@capacitor/core": "9.1.1",
+    "@capacitor/core": "9.2.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "9.1.1",
+    "@capacitor/cli": "9.2.0",
     "@eslint/js": "^10.0.1",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@fontsource/jost": "^5.3.1",
     "@playwright/test": "^1.65.2",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fake-indexeddb": "^6.2.9",
+    "fast-check": "^5.0.1",
     "globals": "^17.15.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1",
     "vite-plugin-pwa": "^1.3.0",
+    "vitepress": "^1.6.4",
     "vitest": "^4.1.12",
     "wrangler": "4.171.0"
   }

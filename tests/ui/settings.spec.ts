@@ -1,0 +1,411 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { acceptAndSetUp, activeCard, completeActive, deliverChanges, expectDraftsSaved, fillValues, holdableChanges, holdChanges, openFresh, overviewRow, runToFinish, runUntil, START, SURVIVAL_VALUES } from "./app";
+
+async function openSettings(page: Page): Promise<void> {
+  await page.goto("/#/settings");
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+}
+
+/** Saves one number setting from its own group. */
+async function saveNumber(page: Page, group: string, label: string, value: string): Promise<void> {
+  const region = page.getByRole("region", { name: group });
+  await region.getByLabel(label).fill(value);
+  await region.getByLabel(label).locator("xpath=ancestor::div[contains(@class,'bf-setting')][1]").getByRole("button", { name: "Save" }).click();
+}
+
+/** Browser answers about storage, set before the app loads. */
+async function stubStorage(page: Page, persisted: boolean): Promise<void> {
+  await page.addInitScript((value) => {
+    Object.defineProperty(navigator.storage, "persisted", { configurable: true, value: () => Promise.resolve(value) });
+    Object.defineProperty(navigator.storage, "persist", { configurable: true, value: () => Promise.resolve(false) });
+    const original = window.matchMedia.bind(window);
+    window.matchMedia = (query: string) => (query.includes("display-mode") ? { ...original(query), matches: false, media: query } : original(query));
+  }, persisted);
+}
+
+async function settingsRecord(page: Page): Promise<Record<string, unknown>> {
+  return page.evaluate(() => new Promise<Record<string, unknown>>((resolve, reject) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const request = open.result.transaction("settings").objectStore("settings").get("settings");
+      request.onsuccess = () => { resolve((request.result as { value: Record<string, unknown> }).value); open.result.close(); };
+    };
+  }));
+}
+
+test("keeps every setting across a reload, stores a name trimmed, and refuses a threshold out of bounds at its field", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await openSettings(page);
+  const unit = page.getByRole("region", { name: "Your unit" });
+  // A change of generation asks first; the stored generation stays until the diver confirms.
+  await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
+  const confirm = page.getByRole("dialog", { name: "Use the first generation lists?" });
+  await expect(confirm).toContainText("Runs already started keep theirs.");
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  expect((await settingsRecord(page)).generation).toBe("gen2");
+  await confirm.locator("[data-dialog-cancel]").click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  expect((await settingsRecord(page)).generation).toBe("gen2");
+  await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
+  await confirm.getByRole("button", { name: "Use the first generation lists" }).click();
+  await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
+  // The pressure unit writes on one tap.
+  await unit.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
+  await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  const people = page.getByRole("region", { name: "Diver and unit" });
+  await people.getByLabel("Diver name").fill("  Ana Diver  ");
+  await people.getByLabel("Unit serial").fill(" CM-0042 ");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("Saved.")).toBeVisible();
+  await saveNumber(page, "Time limits", "Idle gap before a recheck", "45");
+  await saveNumber(page, "Time limits", "A build counts as stale after", "12");
+  await saveNumber(page, "Cell check thresholds", "Between cells", "4");
+  await saveNumber(page, "Cell check thresholds", "Against the expected ratio", "6.5");
+  const signals = page.getByRole("region", { name: "Timer signals" });
+  await signals.getByRole("switch", { name: "Sound" }).click();
+  await expect(signals.getByRole("switch", { name: "Sound" })).not.toBeChecked();
+  await signals.getByRole("switch", { name: "Vibration" }).click();
+  await expect(signals.getByRole("switch", { name: "Vibration" })).not.toBeChecked();
+
+  // Out of bounds: refused at the field with the bounds, in the caution treatment, and nothing written.
+  await saveNumber(page, "Cell check thresholds", "Between cells", "12");
+  const thresholds = page.getByRole("region", { name: "Cell check thresholds" });
+  await expect(thresholds.locator('.bf-field[data-flagged="caution"]')).toHaveCount(1);
+  await expect(thresholds.locator('.bf-field[data-flagged="alert"]')).toHaveCount(0);
+  await expect(thresholds).toContainText("Not saved. Type a percentage from 1 to 10");
+
+  await page.reload();
+  await openSettings(page);
+  await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await expect(people.getByLabel("Diver name")).toHaveValue("Ana Diver");
+  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0042");
+  await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Idle gap before a recheck")).toHaveValue("45");
+  await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("A build counts as stale after")).toHaveValue("12");
+  await expect(thresholds.getByLabel("Between cells")).toHaveValue("4");
+  await expect(thresholds.getByLabel("Against the expected ratio")).toHaveValue("6.5");
+  await expect(signals.getByRole("switch", { name: "Sound" })).not.toBeChecked();
+  await expect(signals.getByRole("switch", { name: "Vibration" })).not.toBeChecked();
+  const stored = await settingsRecord(page);
+  expect(stored.diverName).toBe("Ana Diver");
+  expect(stored.linearityThresholds).toEqual({ betweenCells: 0.04, absolute: 0.065 });
+  expect(stored.staleBuildThresholdSeconds).toBe(43_200);
+});
+
+test("goes straight to Today once the notice is accepted, and shows it again for a record without an acceptance", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "First generation", "psi");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  const stored = await settingsRecord(page);
+  expect(stored.acknowledgement).toMatchObject({ noticeVersion: 1 });
+  // Remove the acceptance from the stored record, as a record from an older build would be.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onsuccess = () => {
+      const store = open.result.transaction("settings", "readwrite").objectStore("settings");
+      const request = store.get("settings");
+      request.onsuccess = () => {
+        const record = request.result as { v: number; value: Record<string, unknown> };
+        delete record.value.acknowledgement;
+        store.put(record, "settings").onsuccess = () => { open.result.close(); resolve(); };
+      };
+    };
+  }));
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
+  await expect(page.getByText("Your unit settings on this device are kept.")).toBeVisible();
+  await page.getByRole("button", { name: "I have read this and accept it" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await openSettings(page);
+  await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "First generation" })).toBeChecked();
+  await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+});
+
+test("exports everything, and an import on a cleared device restores the same runs, cells, and settings", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/cells");
+  await page.getByRole("button", { name: "Add a cell" }).click();
+  await page.getByRole("textbox", { name: /^Serial/ }).fill("R-1");
+  await page.getByRole("button", { name: "Save the cell" }).click();
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await completeActive(page, SURVIVAL_VALUES);
+  await openSettings(page);
+  const exportRegion = page.getByRole("region", { name: "Export" });
+  await expect(exportRegion).toContainText("None yet on this device.");
+  const downloading = page.waitForEvent("download");
+  await exportRegion.getByRole("button", { name: "Export everything (JSON)" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("barefoot-choptima-2026-12-19.json");
+  const path = await download.path();
+  const before = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  await expect(exportRegion).not.toContainText("None yet on this device.");
+
+  // Clear the site's storage, as a browser can.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    localStorage.clear();
+    const request = indexedDB.deleteDatabase("barefoot-choptima");
+    request.onsuccess = () => resolve();
+    request.onblocked = () => resolve();
+  }));
+  await page.goto("/");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
+  await page.getByRole("button", { name: "I have read this and accept it" }).click();
+  await page.getByText("Restoring records?").click();
+  await page.locator('input[type="file"]').setInputFiles(path);
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "In progress" })).toContainText("Survival");
+
+  await openSettings(page);
+  const again = page.waitForEvent("download");
+  await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Export everything (JSON)" }).click();
+  const after = JSON.parse(readFileSync(await (await again).path(), "utf8")) as Record<string, unknown>;
+  for (const key of ["runRecords", "runEvents", "cellRecords", "cellEvents", "settings"]) expect(after[key]).toEqual(before[key]);
+});
+
+test("refuses a file stamped two days ahead, changes nothing, and imports it only after the confirmation", async ({ browser }) => {
+  // A device whose clock runs two days ahead makes the file.
+  const ahead = await browser.newContext();
+  const maker = await ahead.newPage();
+  await openFresh(maker, new Date(START.getTime() + 2 * 86_400_000));
+  await acceptAndSetUp(maker, "Second generation");
+  await maker.goto("/#/cells");
+  await maker.getByRole("button", { name: "Add a cell" }).click();
+  await maker.getByRole("textbox", { name: /^Serial/ }).fill("F-2");
+  await maker.getByRole("button", { name: "Save the cell" }).click();
+  await maker.goto("/#/settings");
+  const downloading = maker.waitForEvent("download");
+  await maker.getByRole("button", { name: "Export everything (JSON)" }).click();
+  const file = await (await downloading).path();
+
+  const here = await browser.newContext();
+  const page = await here.newPage();
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await openSettings(page);
+  const importRegion = page.getByRole("region", { name: "Import" });
+  await importRegion.locator('input[type="file"]').setInputFiles(file);
+  await expect(importRegion).toContainText("Times ahead of this device's clock");
+  await expect(importRegion).toContainText("Check this device's date and time first.");
+  await expect(importRegion).toContainText("Nothing on this device was changed.");
+  await page.goto("/#/cells");
+  await expect(page.getByRole("button", { name: /^Serial F-2 / })).toHaveCount(0);
+
+  await openSettings(page);
+  await importRegion.locator('input[type="file"]').setInputFiles(file);
+  await importRegion.getByRole("button", { name: "Import anyway" }).click();
+  const confirm = page.getByRole("dialog", { name: "Import with times ahead of this device?" });
+  await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
+  await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+  await confirm.getByRole("button", { name: "Import anyway" }).click();
+  await expect(importRegion).toContainText("Imported");
+  await page.goto("/#/cells");
+  await expect(page.getByRole("button", { name: /^Serial F-2 / })).toBeVisible();
+  await ahead.close();
+  await here.close();
+});
+
+test("shows the storage line on Today while not installed and not persistent, and Settings shows the same facts", async ({ page }) => {
+  await stubStorage(page, false);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  // Nothing recorded yet: no line.
+  await expect(page.getByRole("region", { name: "Keeping your records" })).toHaveCount(0);
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.goto("/#/today");
+  const line = page.getByRole("region", { name: "Keeping your records" });
+  await expect(line).toContainText("Your records are kept only in this browser");
+  await expect(line.locator('[data-tone="caution"], [data-tone="alert"]')).toHaveCount(0);
+  await line.getByRole("link", { name: "Keeping your records" }).click();
+  const storage = page.getByRole("region", { name: "Storage" });
+  await expect(storage).toContainText("A browser tab");
+  await expect(storage).toContainText("Not granted");
+  await expect(page.getByRole("heading", { level: 2, name: "Storage" })).toBeFocused();
+  await storage.getByRole("button", { name: "Ask the browser to keep this data" }).click();
+  await expect(storage).toContainText("The browser did not grant persistent storage.");
+});
+
+test("shows no storage line when storage is persistent", async ({ page }) => {
+  await stubStorage(page, true);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.goto("/#/today");
+  await expect(page.getByRole("region", { name: "Suggested next" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Keeping your records" })).toHaveCount(0);
+  await openSettings(page);
+  await expect(page.getByRole("region", { name: "Storage" })).toContainText("Granted by the browser");
+});
+
+test("shows a step completed in one tab in a second tab without a reload", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(first)).toBeVisible();
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  const progress = second.locator(".bf-runner__count");
+  await expect(progress).toContainText(/^0 of/);
+  await completeActive(first, SURVIVAL_VALUES);
+  await expect(progress).toContainText(/^1 of/);
+});
+
+test("what a tab typed for a step that another tab completes is dropped, so reopening it asks again", async ({ context }) => {
+  const typed = { "oxygen-o2": "99.5", "diluent-o2": "21" };
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "3");
+  await fillValues(first, typed);
+  await expectDraftsSaved(first, typed);
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 3:/);
+  await fillValues(second, { "oxygen-o2": "98.0", "diluent-o2": "21" });
+  await activeCard(second).getByRole("button", { name: "Complete step 3" }).click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 4:/);
+  await first.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(first, 3).locator(".bf-step-row__hit").click();
+  await first.getByRole("button", { name: "Reopen to correct" }).click();
+  await first.getByRole("dialog", { name: "Reopen step 3" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(first).locator('input[name="oxygen-o2"]')).toHaveValue("");
+  await expect(activeCard(first).locator('input[name="diluent-o2"]')).toHaveValue("");
+  await expect(activeCard(first).getByRole("button", { name: "Complete step 3 again" })).toBeDisabled();
+  // What is typed after the reopen stays when another step's completion in the other tab reloads the run.
+  await fillValues(first, { "oxygen-o2": "99.6" });
+  await expectDraftsSaved(first, { "oxygen-o2": "99.6" });
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 4).locator(".bf-step-row__hit").click();
+  await completeActive(second);
+  await expect(first.locator(".bf-runner__count")).toContainText(/^3 of/);
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(first).locator('input[name="oxygen-o2"]')).toHaveValue("99.6");
+});
+
+test("a tab that learns late of a completion keeps what another tab typed after reopening the step", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "3");
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 3:/);
+  // The first tab hears nothing of what the second writes, as a tab in the background can.
+  await holdChanges(first);
+  await fillValues(second, { "oxygen-o2": "98.0", "diluent-o2": "21" });
+  await activeCard(second).getByRole("button", { name: "Complete step 3" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 4:/);
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 3).locator(".bf-step-row__hit").click();
+  await second.getByRole("button", { name: "Reopen to correct" }).click();
+  await second.getByRole("dialog", { name: "Reopen step 3" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 3:/);
+  await fillValues(second, { "oxygen-o2": "99.7" });
+  await expectDraftsSaved(second, { "oxygen-o2": "99.7" });
+  // The first tab reads the completion and the reopen at once. What was typed after the reopen is
+  // newer than the completion: it stays stored, and the first tab shows it as a reload would.
+  await deliverChanges(first);
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(first).locator('input[name="oxygen-o2"]')).toHaveValue("99.7");
+  await expectDraftsSaved(first, { "oxygen-o2": "99.7" });
+  await second.reload();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(second).locator('input[name="oxygen-o2"]')).toHaveValue("99.7");
+});
+
+test("run details show a field changed in another tab, and an edit here keeps it", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(first)).toBeVisible();
+  await first.getByRole("button", { name: "All steps" }).click();
+  await first.locator("summary", { hasText: "Run details" }).click();
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await second.getByRole("button", { name: "All steps" }).click();
+  await second.locator("summary", { hasText: "Run details" }).click();
+  await second.getByRole("textbox", { name: "Buddy" }).fill("Sam");
+  await expect(first.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+  await first.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  // The edit is written once typing pauses.
+  await first.clock.runFor(1_000);
+  await expect(second.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
+  await expect(second.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+  await second.reload();
+  await second.getByRole("button", { name: "All steps" }).click();
+  await second.locator("summary", { hasText: "Run details" }).click();
+  await expect(second.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+  await expect(second.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
+});
+
+test("run details keep a field whose save failed, and save it with the next change", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+  // The device refuses run record writes while the flag is set, as a full disk would.
+  await page.evaluate(() => {
+    const flag = window as unknown as { refuseRunRecords: boolean };
+    flag.refuseRunRecords = true;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (this.name === "runRecords" && flag.refuseRunRecords) throw new DOMException("The device is full.", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await page.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  await page.clock.runFor(1_000);
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved" });
+  await expect(alert).toBeVisible();
+  await page.evaluate(() => { (window as unknown as { refuseRunRecords: boolean }).refuseRunRecords = false; });
+  await page.getByRole("textbox", { name: "Buddy" }).fill("Sam");
+  await page.clock.runFor(1_000);
+  // The warning goes only once the next write saved both fields.
+  await expect(alert).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+  await expect(page.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
+  await expect(page.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+});
+
+test("after a Preflight on a stale build, the summary and Today both suggest the after-dive items", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await runToFinish(page, SURVIVAL_VALUES);
+  await page.getByRole("button", { name: "Finish Survival" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+  // Two days later the build is stale; the diver still runs Preflight and dives.
+  await page.clock.fastForward("48:00:00");
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
+  await page.getByRole("dialog", { name: "Start Preflight with no recent build?" }).getByRole("button", { name: "Record the acknowledgement and start" }).click();
+  await runToFinish(page);
+  await page.getByRole("button", { name: "Finish Preflight" }).click();
+  const reason = "A Preflight was completed. After the dive, run the after-dive items.";
+  const summaryNext = page.getByRole("region", { name: "Suggested next" });
+  await expect(summaryNext).toContainText(reason);
+  const suggested = (await summaryNext.locator(".bf-suggestion__list, .bf-summary__next-list").first().textContent()) ?? "";
+  await page.getByRole("button", { name: "Go to Today" }).click();
+  const todayNext = page.getByRole("region", { name: "Suggested next" });
+  await expect(todayNext).toContainText(reason);
+  await expect(todayNext.locator(".bf-suggestion__list")).toHaveText(suggested);
+});

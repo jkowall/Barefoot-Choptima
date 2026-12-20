@@ -2,22 +2,30 @@
 
 Barefoot Choptima is in development. Phases are ordered, not dated. The aim is to get a free, on-brand web version public early, then add sync and the native apps.
 
-## Phase 0: foundation (current)
+## Phase 0: foundation (done)
 
-Repository, build and test tooling, CI, deployment configuration, public legal pages, and project documentation. A placeholder page is the only screen. The logo is pending.
+Repository, build and test tooling, CI, deployment configuration, public legal pages, project documentation, and the logo. A placeholder page was the only screen until phase 1 replaced it.
 
-## Phase 1: first public web release
+## Phase 1: first public web release (on `main`, unreleased)
 
 - Design system: tokens, type, color roles, and the step-runner and Today layouts.
 - Checklist structure and original step wording for Gen 1 and Gen 2, with a link to the official document on every list.
 - Engine: step gating, timers, range flags, and an append-only run log.
 - Cell core: inventory, expiry, and build-time linearity flags.
-- Local-only web app with run history and export.
+- Status dashboard: each cell's millivolt readings and oxygen-to-air ratio over time, battery voltages, pressures, scrubber use, and activity counts, as charts and tables of what was recorded.
+- Step notes: on each step, a short "why this matters" explanation in this app's words, with its sources. Purpose only; the procedure stays with the manufacturer's manual.
+- 3D rig explorer: an illustrative model of both generations on Status, with a shortcut on Today, a step preview in the runner, and short motion illustrations for ten Assembly steps (the owner's decision).
+- Local-only web app with run history, a printable build sheet, and export and import.
+- Documentation site with a user guide and feature list, published to GitHub Pages from `main`, and releases tagged from the changelog.
+
+Delivered on `main`: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the fixes from the second independent wording review, the owner's proofread of content and notes and of the rig explorer's step map and motion illustrations, owner sign-off on screenshots of the app and the documentation site, and the deployment connection.
 
 ## Phase 2: cells, reminders, and polish
 
-- Cell trends and drift estimates.
+- Close the known gap: the content registry holds one version of each list, so a run made with a version the build no longer holds cannot show its steps. Keep every released version beside the new one before the first content change after the first public release.
+- Drift estimates on the cell trends, and readings normalized for barometric pressure.
 - Maintenance reminders, a Due panel, and calendar export.
+- Cell order reminders: a lead time you set before a cell is due, so there is time to order a replacement.
 - Themes, an accessibility pass, and visual regression baselines.
 
 ## Phase 3: accounts and sync
@@ -48,5 +56,15 @@ In order of intent:
 6. NFC or QR tag that opens Preflight.
 7. Links to the other Barefoot apps, such as analyzed gas from Blender and bailout gases checked against a Dive plan.
 8. Photo evidence per step and dive-time import.
+9. In-water cell comparison from the dive-time import, where the controller's log records each cell: each cell charted against the others through the dive, with possible divergence flagged.
+10. Regulators on the tank setups in the 3D rig explorer.
+11. Bailout and stage cylinders in the 3D rig explorer, with their own regulators and gas labels.
+12. Unit history report: one PDF of service records, cell history, and recent build sheets, for the annual service or a sale.
+13. Anomaly log for the unit: a cell warning in the water, a flood, or a solenoid fault, recorded with the date and dive. It records only and gives no advice.
+14. Lock-screen timers: a Live Activity on iOS and an ongoing notification on Android for the timed steps.
 
 Each v1.x item starts from a brief in `documentation/briefs/`.
+
+## An app for another unit
+
+Not planned. If one starts, its first step is moving the engine, storage, sync, and design system into a shared package, so the new app is mostly content.

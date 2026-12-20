@@ -1,0 +1,134 @@
+# Local storage
+
+Runs, cells, drafts, and settings are kept on the device in IndexedDB, through the repository in `src/storage/`. The engine stays pure: storage injects the wall clock and random bytes, and the engine's rules decide how data merges.
+
+**Local storage is not a backup.** Clearing site data, uninstalling the app, a browser's storage eviction, or losing the device removes everything stored here. The JSON export is the only copy the diver can keep elsewhere until sync arrives in phase 3.
+
+## Database
+
+- Name `barefoot-choptima`, schema version 1. `src/storage/schema.ts` holds the stores and the migration list: entry `n` upgrades version `n` to `n + 1` inside the version-change transaction, and existing entries never change.
+- A database created by a newer app version opens with the typed error `newer-database`; nothing is read or changed.
+- Another tab that upgrades the schema makes this connection close, so the upgrade is never blocked by a stale tab.
+
+| Store | Key | Index | Holds |
+| --- | --- | --- | --- |
+| `runRecords` | run id | | `RunRecord`: the mutable run header and tombstone |
+| `runEvents` | event id | `runId` | `RunEvent`: the append-only run log |
+| `cellRecords` | cell id | | `CellRecord`: the mutable facts about a cell |
+| `cellEvents` | event id | `cellId` | `CellEvent`: the append-only cell log |
+| `settings` | `"settings"` | | `Settings`: the diver's settings (see Settings below) |
+| `drafts` | `[runId, stepId]` | `runId` | `StepDraft`: what the diver typed for a step but has not completed |
+| `device` | `"device"` | | `DeviceMeta`: this installation's device id and the last clock stamp it issued or observed |
+
+## Records and versioning
+
+Every value is stored in an envelope `{ v, value }`. `v` is the record format version (1 in this build).
+
+- Every record is validated when it is read and when it is imported (`src/storage/codec.ts`): its shape, its ids (UUIDv7), its stamps (`parseHlc`), its instants (`isInstant`), and a cell's dates. A cell date must be one the cell form and the expiry math accept (`parseCalendarDate`, `parseYearMonth`): a date that does not exist, such as `2026-02-30`, is refused, because the expiry math would ignore it and lose that expiry clock.
+- A record that fails is reported as `invalid-record` with the store and every bad key. A record with a newer `v` is reported as `newer-record`. The read fails as a whole, so the app never shows a partial list as if it were complete. The record is never dropped, repaired, or overwritten: a write that would replace it fails with the same error.
+- A `run.completed` or `run.abandoned` event may carry the cell check thresholds the run ended with (engine.md 5.15 and 6.8). They are stored, exported, and imported unchanged. Each must be a finite number above 0 and at most 1; a stored event with malformed thresholds is an `invalid-record` like any other.
+- A record handed to the repository that fails validation is rejected as `invalid-input`, with the problems listed, and nothing is written.
+- Keys the codec does not know are kept as they are, in storage, in the export, and on import. The codec checks the keys it knows and copies nothing out, so an event's content, and its canonical JSON, is the same on every device that holds it. Whether unknown keys should be rejected is decided together with sync.
+- Every operation runs in one transaction. A failure aborts it, so nothing is left half written.
+
+## Merging
+
+- **Events** are keyed by id. Appending the same event again is harmless: one record, reported as `present`. An event whose id is already stored with different content is rejected as `conflicting-event` (engine.md 3.2), and the stored event is kept.
+- **Cell events** follow the same storage rule. If two different cell events sharing an id still reach the cell fold (for example both in one list handed to it), the fold settles it the way the run fold does: the lower stamp is kept, then the lower canonical JSON. The cell fold does not report it yet, because `CellState` has no anomaly list.
+- **Records** (run records, cell records, drafts, settings) merge last write wins by their `updated` stamp. A stored record with an equal or later stamp is kept. The exception is the tombstone, below.
+
+## Deleting
+
+Deleting a run is the diver removing their own data, and it is the one case where events leave the device (engine.md 1.3).
+
+- `deleteRun(runId)` writes the run's tombstone and removes the run's events and drafts in one transaction. The tombstone keeps the run id, a new stamp, and `deleted: true`; its header is emptied. Deleting a deleted run changes nothing.
+- `deleteCell(cellId)` does the same for a cell: its tombstone, with serial, sensor type, notes, and dates emptied, and the removal of its cell events. Its installs go with them, so a cell that one of them took out of service is in service again; the delete confirmation names that cell (flows.md, Cells). Importing a cell's tombstone does the same with no confirmation. How sync settles it is a phase 3 design question. The readings the cell took stay in their runs with its id, because a run's events never change; the statistics show them in their position's series (`positionSeries` takes the set of cell ids that exist).
+- A tombstone is final. A stored tombstone is never replaced by a record that is not deleted, whatever the stamps, and a tombstone replaces a record that is not deleted whatever the stamps, so every device that learns of it ends with the same record. Between two tombstones the later stamp wins.
+- Writing or importing a tombstone for a run or cell this device holds removes its events (and a run's drafts) in the same transaction.
+- An event of a deleted run or cell is not stored: `appendEvent` and `appendCellEvent` report `skipped-deleted`, and an import counts it. The app treats `skipped-deleted` as nothing recorded, never as a success; so is an edit of a cell whose stored record is a tombstone. A draft of a deleted run is not stored either.
+- The tombstone itself stays, so the deletion reaches other devices and an older export cannot bring the run back.
+- Run summaries (kind, generation, start, status, progress, open steps, anomaly count) are folded from the stored log each time runs are listed, so they cannot drift from it. Progress needs the content version the run started with; a run whose content this app does not hold is listed without it.
+
+## The clock
+
+- The device id is created once, from 16 random bytes, and kept in the `device` store.
+- Every new stamp comes from `nextHlc` on the last stamp this device issued or observed, and that stamp is saved in the same transaction. The clock therefore never goes backwards across reloads, even when the wall clock does.
+- Appending an event or writing a record with a later stamp, and importing, call `observeHlc` on the highest stamp seen. Every command then stamps after everything already stored, as engine.md 5.13 requires.
+- Because the clock follows the highest stamp it observes, an import whose stamps are ahead of this device's wall clock moves the clock ahead for good. Imports are therefore taken in three bands, by how far the document's latest stamp is ahead of the wall clock:
+  - **Up to 24 hours** (`IMPORT_CLOCK_TOLERANCE_MS`): imported as usual. Clocks on different devices drift and time zones are set wrong; a day covers that.
+  - **Past 24 hours and up to 10 years** (`IMPORT_CLOCK_LIMIT_MS`, 10 years of 365.25 days): refused with `future-stamps` and `overridable: true`, and nothing is written. Importing again with `allowFutureStamps: true` goes through. This band keeps a diver's own export recoverable when the device that made it had the wrong date, or when this device's clock is behind.
+  - **Past 10 years**: always refused, with `overridable: false`, whatever the option. No real device date is that far off, and a stamp near the clock's maximum (year 2286) would leave this device unable to issue a stamp, so no step could be recorded.
+- After an import accepted with `allowFutureStamps`, the clock has observed the latest stamp. Until the real time passes it, this device stamps every new event and record just after that time, so new records sort after the imported ones. Their instants (`at`) still come from the wall clock. The report says how many stamps were ahead (`futureStampsAccepted`).
+- `commandContext(threshold)` returns what a command needs in one call: the instant, a fresh stamp, a fresh UUIDv7, and the idle-gap threshold.
+
+## Export
+
+`exportAll()` returns one JSON document:
+
+```json
+{
+  "format": "barefoot-choptima-export",
+  "version": 1,
+  "exportedAt": "2026-12-19T12:00:00.000Z",
+  "sourceDeviceId": "k3j9...",
+  "runRecords": [],
+  "runEvents": [],
+  "cellRecords": [],
+  "cellEvents": [],
+  "settings": {},
+  "drafts": []
+}
+```
+
+- Records appear without their storage envelopes. `settings` is absent when none were saved.
+- The JSON export is the exact record: every value as stored, nothing escaped or reformatted.
+- A deleted run or cell appears only as its tombstone. None of its events, drafts, or values are exported.
+- `sourceDeviceId` is for the record only. Importing never adopts it, so two devices never share an id.
+
+`exportRunsCsv()` returns CSV (RFC 4180, CRLF line ends) with one row per recorded value, exactly as typed. Columns: `run_id`, `checklist_id`, `generation`, `run_status`, `run_started_at`, `step_id`, `official_number`, `completed_at`, `completion`, `field_id`, `role`, `value_kind`, `value`, `unit`, `cell_id`.
+
+- Every completion in the log is exported. `completion` is `standing` for the completion that stands, `superseded` for one replaced by a reopen or a later completion, and `not-applied` for one the fold reported as an anomaly. Nothing in the record is hidden.
+- `value` is the stored string: a number as typed (`09,0` stays `09,0`), a choice's option id, a text as typed, or `on`/`off` for a toggle.
+- **Formula guard.** A spreadsheet runs a cell that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return as a formula. In every cell of the CSV, not only `value`, such a cell gets a leading apostrophe, unless it parses as a plain decimal (`parseDecimal`): a number as typed, a negative one included, is never changed. This is the one place the CSV differs from the stored text; the JSON export is the exact record.
+- Fields that hold a comma, a quote, a line break, or a leading or trailing space are quoted. Nothing else is changed, so a spreadsheet may still reformat a value when it opens the file.
+- A deleted run has no row.
+- `role` and `official_number` come from the content and are empty when this app does not hold the run's content version.
+
+## Import
+
+`importAll(document)` merges an export by the rules above.
+
+- The document is validated in full first. A malformed document or record is rejected as `invalid-import` with every problem listed. A newer version is rejected as `newer-import`. Two different events that share an id within the document are rejected as `conflicting-event`.
+- Every stamp counts for the bands above: an event's `hlc`, and a record's, draft's, or settings' `updated`. A refused document gives `{ code: "future-stamps", latestMs, count, overridable }`, a different error from `invalid-import`, so a screen can offer the way through. `count` is the number of stamps more than 24 hours ahead.
+- Records merge first, so a tombstone in the document takes effect before its run's events are considered. Events and drafts of a run or cell deleted here or in the document are not stored.
+- A draft typed before a later completion of its step, in the events as merged, is spent: the completion recorded the values, and the runner deletes the draft then. Such a draft in the document is not stored, and one already stored for a run the document touches is removed, so an older export never brings back readings that reopening the step would offer again. A draft typed after the completion, once the step was reopened, is newer and is kept. `listDrafts` never returns a spent draft either, which also covers a crash between a completion and the deletion of its draft. The runner deletes drafts with `deleteSupersededDrafts(runId, stepIds)`, which reads the run's events in the same transaction and deletes only the drafts they spend, so a tab that learns of a completion late never deletes a draft typed after it; it returns the drafts that stay.
+- The merge is all or nothing. A conflicting event, or an unreadable record already stored, aborts it and nothing is written.
+- The report counts events added, events already present, events skipped because their run or cell is deleted, drafts skipped for the same reason, spent drafts not stored or removed (`draftsSuperseded`), records written, and records kept because the stored copy won the merge.
+- After an import the clock has observed the highest stamp in the document.
+
+## Settings
+
+One record, keyed `"settings"`, last write wins by `updated` as a whole record. If the older of two records wins on a device, a field set only in the newer one is lost there; that is accepted for one diver on a few devices, and per-field merging can come with sync. No default is stored: readers apply the exported defaults. Every field added after the first record format is optional, so an older record still reads.
+
+| Field | Rule | Default for readers |
+| --- | --- | --- |
+| `pressureUnit` | `bar` or `psi` | chosen by the app |
+| `idleGapThresholdSeconds` | whole number from 600 to 86,400 (`IDLE_GAP_MIN_SECONDS`, `IDLE_GAP_MAX_SECONDS`) | chosen by the app |
+| `generation` | optional, `gen1` or `gen2` | none |
+| `rig` | optional, one [equipment preview](rig.md) validated by `isRig` in `src/rig/config.ts`. The `bcd` field accepts `wing`, `halcyon`, `jacket`, `backInflate` or `sidemount`. | matched independent steel LP50 doubles, generic backplate and wing, cartridge, black bag, AL13, standard LP, Petrel 3 and LED HUD |
+| `linearityThresholds` | optional, each a number above 0 and at most 1 | `DEFAULT_LINEARITY_THRESHOLDS` in the engine |
+| `diverName` | optional text, no surrounding space, at most 80 characters | none |
+| `unitSerial` | optional text, no surrounding space, at most 40 characters | none |
+| `staleBuildThresholdSeconds` | optional whole number from 3,600 to 604,800 | `DEFAULT_STALE_BUILD_SECONDS` (86,400) |
+| `signals` | optional `{ sound, vibration }`, two booleans | `DEFAULT_SIGNALS` (both on) |
+| `acknowledgement` | optional `{ at, noticeVersion }`: an instant and a whole number of at least 1 | none: the app decides which notice version is current |
+
+- The codec checks every field when the record is written, read, and imported, and names the field in the problem. A record with a field out of bounds is refused like any other invalid record. Text that is not trimmed is refused, not trimmed: the writer trims it.
+- `diverName` and `unitSerial` go on the printed build sheet. They are personal data: they stay on this device and in the diver's own exports, and are sent nowhere.
+- Both exports carry the settings in the JSON document. The CSV of runs does not include settings.
+
+## What local storage is not
+
+- It is not a backup. See the top of this page.
+- It is not synced. Each device holds its own data until phase 3.
+- It is not shared between browsers or profiles on the same device.

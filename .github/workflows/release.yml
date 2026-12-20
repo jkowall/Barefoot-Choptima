@@ -1,0 +1,73 @@
+name: Release
+
+# Runs when the owner pushes a signed tag such as v0.1.0. See documentation/releasing.md.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Check and publish the release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out the tag with history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # A release is a signed, annotated tag. The tag is fetched again because a checkout may hold
+      # only the commit it points to. The keyring and allowed signers hold only the signing keys
+      # registered on the repository owner's GitHub account, so a good signature means the owner's.
+      - name: Check the tag is signed by the repository owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" != "tag" ]; then
+            echo "::error::$GITHUB_REF_NAME is a lightweight tag. A release needs a signed tag (git tag -s)."
+            exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gh api "users/$OWNER/gpg_keys" --jq '.[].raw_key // empty' > "$RUNNER_TEMP/owner-keys.asc"
+          if [ -s "$RUNNER_TEMP/owner-keys.asc" ]; then gpg --batch --quiet --import "$RUNNER_TEMP/owner-keys.asc"; fi
+          gh api "users/$OWNER/ssh_signing_keys" --jq '.[].key | "* namespaces=\"git\" " + .' > "$RUNNER_TEMP/allowed-signers"
+          if ! git -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed-signers" verify-tag "$GITHUB_REF_NAME"; then
+            echo "::error::$GITHUB_REF_NAME is not signed by a key registered on the $OWNER GitHub account."
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check the tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Check the tag against package.json and CHANGELOG.md
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run repository gate
+        run: npm run check
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Barefoot Choptima ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/release-notes.md"

@@ -1,0 +1,735 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  acceptAndSetUp,
+  activeCard,
+  activeStepKey,
+  AFTER_DIVE_VALUES,
+  completeActive,
+  expectDraftsSaved,
+  expectFixedRoute,
+  fillValues,
+  openFresh,
+  overviewRow,
+  runToFinish,
+  runUntil,
+  SURVIVAL_VALUES,
+} from "./app";
+import { ALL_FIELDS_ADDED_NOTE } from "../../src/checklists";
+
+function collectProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
+  page.on("pageerror", (error) => problems.push(error.message));
+  return problems;
+}
+
+async function startList(page: Page, name: string): Promise<void> {
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
+}
+
+test("first run cannot be bypassed", async ({ page }) => {
+  await openFresh(page);
+  for (const route of ["#/today", "#/run", "#/settings", "#/history"]) {
+    await page.goto(`/${route}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "I have read this and accept it" }).click();
+  // Setup has no default: saving with nothing chosen keeps the diver on setup.
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your unit" })).toBeVisible();
+  // A message with an icon on each group, tied to it, and focus on the first group without a choice.
+  await expect(page.getByText("Choose one to continue.")).toHaveCount(2);
+  await expect(page.locator('.bf-choice__message [data-tone="caution"]')).toHaveCount(2);
+  await expect(page.getByRole("radio", { name: "First generation" })).toBeFocused();
+  await expect(page.getByRole("group", { name: "Unit generation" })).toHaveAccessibleDescription(/Choose one to continue\./);
+  await page.getByRole("radio", { name: "Second generation" }).check({ force: true });
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("radio", { name: "bar", exact: true })).toBeFocused();
+  // Nothing is stored until setup is saved, so a reload starts over at the acknowledgement.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
+  await acceptAndSetUp(page, "Second generation");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+});
+
+for (const generation of ["First generation", "Second generation"] as const) {
+  test(`runs a full Assembly, ${generation.toLowerCase()}, with each timer run to its minimum`, async ({ page }) => {
+    const problems = collectProblems(page);
+    await openFresh(page);
+    await acceptAndSetUp(page, generation);
+    await startList(page, "Start Assembly");
+    // A timed step cannot complete before its minimum: checked on the first timer, step 24.
+    await runUntil(page, "24");
+    await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+    await page.clock.runFor(10_000);
+    await expect(activeCard(page).getByRole("timer")).toBeVisible();
+    await page.clock.runFor(21_000);
+    await expect(activeCard(page).getByText("Minimum reached")).toBeVisible();
+    await expect(activeCard(page).getByRole("button", { name: "Complete step 24" })).toBeEnabled();
+    await activeCard(page).getByRole("button", { name: "Complete step 24" }).click();
+    await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
+    await runToFinish(page);
+    await page.getByRole("button", { name: "Finish Assembly" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
+    const counts = page.locator(".bf-counts");
+    await expect(counts.locator("div", { hasText: "Completed" }).locator("dd")).toHaveText("30");
+    await expect(counts.locator("div", { hasText: "Skipped" }).locator("dd")).toHaveText("0");
+    await expect(counts.locator("div", { hasText: "Timers finished early" }).locator("dd")).toHaveText("0");
+    // Values appear exactly as typed, trailing zero included.
+    await expect(page.getByText("57.0 mV").first()).toBeVisible();
+    // The summary never declares a verdict.
+    await expect(page.getByRole("main")).not.toContainText(/safe to dive|\bpass(ed)?\b|\bgood\b|all clear/i);
+    // With no flags, the suggested next list is within the first three phone screens, and the
+    // list of every step is closed until the diver opens it.
+    await page.setViewportSize({ width: 375, height: 812 });
+    const suggestionTop = await page.getByRole("region", { name: "Suggested next" }).evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+    expect(suggestionTop).toBeLessThan(3 * 812);
+    const steps = page.locator("details.bf-disclosure");
+    await expect(steps).not.toHaveAttribute("open");
+    await expect(steps.locator("summary")).toHaveText("All 30 steps");
+    await steps.locator("summary").click();
+    await expect(steps.locator("li.bf-step-row")).toHaveCount(30);
+    await page.setViewportSize({ width: 1440, height: 1024 });
+    expectFixedRoute(page);
+    await page.getByRole("button", { name: "Go to Today" }).click();
+    await expect(page.getByRole("region", { name: "Last build" })).toContainText(/Assembly\s*\d+ s ago/);
+    expect(problems).toEqual([]);
+  });
+}
+
+test("finishes a timer early only with a reason, and records the override", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "24");
+  await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+  await page.clock.runFor(12_000);
+  await activeCard(page).getByRole("button", { name: "Finish early" }).click();
+  const dialog = page.getByRole("dialog", { name: "Finish the timer early" });
+  // A reason under 3 characters is refused: the dialog stays open and nothing is recorded.
+  await dialog.getByRole("textbox").fill("ok");
+  await dialog.getByRole("button", { name: "Record the override and complete" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 24:/);
+  await dialog.getByRole("textbox").fill("Loop flooded at the mouthpiece");
+  await dialog.getByRole("button", { name: "Record the override and complete" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
+  // Abandoning: a neutral button, and a confirmation with no gold button that opens on Cancel.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  const confirm = page.getByRole("dialog", { name: "Abandon this run?" });
+  await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
+  await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+  await confirm.getByRole("button", { name: "Abandon the run" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Assembly abandoned" })).toBeVisible();
+  await expect(page.locator(".bf-counts div", { hasText: "Timers finished early" }).locator("dd")).toHaveText("1");
+  await expect(page.getByText("Loop flooded at the mouthpiece").first()).toBeVisible();
+  // The override records how long the timer ran and its minimum, not only the reason.
+  await expect(page.getByText("Ran 0:12 of the 0:30 minimum")).toBeVisible();
+});
+
+test("skips a step with a reason, and reopens and corrects a completed step", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "First generation");
+  await startList(page, "Start Assembly");
+  await activeCard(page).getByRole("button", { name: "Skip" }).click();
+  const skip = page.getByRole("dialog", { name: "Skip step 1" });
+  await skip.getByRole("textbox").fill("Disinfected after the last dive day");
+  await skip.getByRole("button", { name: "Record the skip" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 2:/);
+  await completeActive(page);
+  // Step 3: a value recorded, then corrected after completion.
+  await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "21" });
+  await activeCard(page).getByRole("button", { name: "Complete step 3" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 1)).toContainText("Skipped");
+  await expect(overviewRow(page, 1)).toContainText("Disinfected after the last dive day");
+  await expect(overviewRow(page, 3)).toContainText("21 %");
+  await overviewRow(page, 3).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("dialog", { name: "Reopen step 3" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 3:/);
+  await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "20.9" });
+  await activeCard(page).getByRole("button", { name: "Complete step 3 again" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 3)).toContainText("20.9 %");
+  await expect(overviewRow(page, 3)).not.toContainText("diluent): O2 % 21 %");
+});
+
+test("reopening a completed step asks for its readings again, as after a reload", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "3");
+  await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "21" });
+  await activeCard(page).getByRole("button", { name: "Complete step 3" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 3).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("dialog", { name: "Reopen step 3" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("");
+  await expect(activeCard(page).locator('input[name="diluent-o2"]')).toHaveValue("");
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 3 again" })).toBeDisabled();
+});
+
+test("the build sheet marks a step to redo when an answer it depends on changed after it was completed", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  // Steps 8 and 9 are completed with an EAC; then step 8 is corrected to sorb, which step 9's wording depends on.
+  await runUntil(page, "10");
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 8).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("dialog", { name: "Reopen step 8" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 8:/);
+  await activeCard(page).getByRole("radio", { name: "Sorb" }).check({ force: true });
+  await activeCard(page).getByRole("radio", { name: "New" }).check({ force: true });
+  await fillValues(page, { "sorb-type": "Sofnolime 797" });
+  await activeCard(page).getByRole("button", { name: "Complete step 8 again" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 9)).toContainText("Redo");
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  const sheetStep = (number: number) => page.locator("li.bf-sheet__step").filter({ has: page.locator(".bf-sheet__number", { hasText: new RegExp(`^${String(number)}$`) }) });
+  await expect(sheetStep(9)).toHaveAttribute("data-status", "stale");
+  await expect(sheetStep(9).locator(".bf-sheet__status")).toHaveText("Redo");
+  await expect(sheetStep(9)).toContainText("An earlier answer changed after this step was completed");
+  await expect(sheetStep(8).locator(".bf-sheet__status")).toHaveText("Done");
+  await expect(sheetStep(8)).toContainText("Sofnolime 797");
+});
+
+test("flags a value outside its range at once and still records it as typed", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "4");
+  await fillValues(page, { "cell-1-mv": "12.1", "cell-2-mv": "11.8", "cell-3c-mv": "9.40" });
+  await expect(activeCard(page).getByText(/Below the expected range: 10 to 14 mV/)).toBeVisible();
+  expectFixedRoute(page);
+  expect(page.url()).not.toContain("9.40");
+  await activeCard(page).getByRole("button", { name: "Complete step 4" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 4)).toContainText("9.40 mV");
+  await expect(overviewRow(page, 4)).toContainText("Below the expected range");
+});
+
+test("says when what was typed could not be saved, and keeps it on screen", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "3");
+  // The device refuses every draft write, as a full disk would.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (this.name === "drafts") throw new DOMException("The device is full.", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await fillValues(page, { "oxygen-o2": "99.5" });
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved" });
+  await expect(alert).toContainText("What you typed is still on screen but was not saved on this device");
+  await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("99.5");
+});
+
+test("keeps saying a step's typing is not saved until that step's draft is, whatever another step saves", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "3");
+  // The device refuses draft writes until the test lets them through.
+  await page.evaluate(() => {
+    const device = { full: true };
+    (window as unknown as { device: typeof device }).device = device;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (this.name === "drafts" && device.full) throw new DOMException("The device is full.", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await fillValues(page, { "oxygen-o2": "99.5" });
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved" });
+  await expect(alert).toContainText("What you typed is still on screen but was not saved on this device");
+  await page.evaluate(() => { (window as unknown as { device: { full: boolean } }).device.full = false; });
+  // Step 4's draft saves, but what was typed for step 3 is still only on screen.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 4).locator(".bf-step-row__hit").click();
+  await fillValues(page, { "cell-1-mv": "12.1" });
+  await expectDraftsSaved(page, { "cell-1-mv": "12.1" });
+  await expect(alert).toBeVisible();
+  // Step 3's next keystroke saves its draft, and the alert goes.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 3).locator(".bf-step-row__hit").click();
+  await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("99.5");
+  await fillValues(page, { "diluent-o2": "21" });
+  await expectDraftsSaved(page, { "oxygen-o2": "99.5", "diluent-o2": "21" });
+  await expect(alert).toHaveCount(0);
+});
+
+test("signals a timer's minimum once, also while the list of steps is open", async ({ page }) => {
+  await page.addInitScript(() => {
+    const calls: unknown[] = [];
+    Object.defineProperty(window, "vibrations", { value: calls });
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: (pattern: unknown) => { calls.push(pattern); return true; } });
+  });
+  const vibrations = () => page.evaluate(() => (window as unknown as { vibrations: unknown[] }).vibrations.length);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "24");
+  await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+  await expect(activeCard(page).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.clock.runFor(31_000);
+  await expect.poll(vibrations).toBe(1);
+  await page.getByRole("button", { name: "Back to the step" }).click();
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 24" })).toBeEnabled();
+  await page.clock.runFor(5_000);
+  expect(await vibrations()).toBe(1);
+});
+
+test("keeps what was typed, and a running timer, across a reload", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "3");
+  await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "18" });
+  await expectDraftsSaved(page, { "oxygen-o2": "99.5", "diluent-o2": "18" });
+  await page.reload();
+  await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("99.5");
+  await expect(activeCard(page).locator('input[name="diluent-o2"]')).toHaveValue("18");
+  await activeCard(page).getByRole("button", { name: "Complete step 3" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 4:/);
+  await runUntil(page, "25");
+  await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+  // The timer runs once its start is written; a reload before that would abort the write.
+  await expect(activeCard(page).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
+  await page.clock.runFor(30_000);
+  await page.reload();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
+  await expect(activeCard(page).getByRole("timer")).toBeVisible();
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 25" })).toBeDisabled();
+  await page.clock.runFor(91_000);
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 25" })).toBeEnabled();
+});
+
+test("reloads offline in the middle of a list and finishes it", async ({ page, context }) => {
+  await openFresh(page);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Survival");
+  await completeActive(page, SURVIVAL_VALUES);
+  await completeActive(page, SURVIVAL_VALUES);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(activeCard(page)).toBeVisible();
+  await runToFinish(page, SURVIVAL_VALUES);
+  await page.getByRole("button", { name: "Finish Survival" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Cell check" })).toBeVisible();
+  await context.setOffline(false);
+});
+
+test("holds a run after an idle gap until the return is recorded and each step is rechecked", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  // Past the 30 minute default, the engine refuses everything but the return.
+  await page.clock.runFor(31 * 60_000);
+  await expect(page.getByRole("heading", { name: "This run sat idle" })).toBeVisible();
+  await expect(page.locator(".bf-resume__figures")).toContainText("31 min");
+  await expect(page.locator(".bf-resume__figures")).toContainText("2");
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  // Most recent first: step 14, then step 13.
+  await page.getByRole("button", { name: "Confirm step 14 again" }).click();
+  // Step 13 is offered once the confirmation of step 14 is written; a reload before that would abort it.
+  await expect(page.getByRole("button", { name: "Confirm step 13 again" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm step 14 again" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Confirm step 13 again" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 13)).toContainText("Done");
+});
+
+test("the build sheet marks a step awaiting a recheck after a gap, and keeps what it recorded", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  const sheetStep = (number: number) => page.locator("li.bf-sheet__step").filter({ has: page.locator(".bf-sheet__number", { hasText: new RegExp(`^${String(number)}$`) }) });
+  for (const number of [13, 14]) {
+    await expect(sheetStep(number)).toHaveAttribute("data-status", "reverify");
+    await expect(sheetStep(number).locator(".bf-sheet__status")).toHaveText("Recheck");
+    await expect(sheetStep(number)).toContainText("Awaits a recheck after an idle gap");
+    await expect(sheetStep(number)).toContainText("Done at");
+  }
+  await expect(sheetStep(12).locator(".bf-sheet__status")).toHaveText("Done");
+});
+
+test("after a gap a step with a timer is reopened and run again, never confirmed", async ({ page }) => {
+  // Walking 26 steps with three timers is long under a loaded machine; the default 30 s is not enough.
+  test.setTimeout(90_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "26");
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  const heading = page.getByRole("heading", { name: "Recheck before you continue" });
+  await expect(heading).toBeVisible();
+  const card = page.locator('article.bf-step-card[data-state="reverify"]');
+  // A definite state, read without waiting: the label of the step being rechecked, "done" once the
+  // recheck is over and a step is in focus, or "" while the screen is between the two.
+  const recheckState = async (): Promise<string> => {
+    const labels = await card.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label") ?? ""));
+    if (labels.length > 0) return labels[0] ?? "";
+    if (!(await heading.isVisible()) && (await activeCard(page).count()) > 0) return "done";
+    return "";
+  };
+  let current = "";
+  await expect.poll(async () => (current = await recheckState()), { timeout: 15_000 }).not.toBe("");
+  // Work through the list: a timed step offers only the reopen; any other is confirmed.
+  const reopened: string[] = [];
+  for (let guard = 0; guard < 20 && current !== "done"; guard += 1) {
+    const number = /^Step (\d+):/.exec(current)?.[1] ?? "";
+    expect(number).not.toBe("");
+    if (number === "24" || number === "25") {
+      await expect(card.getByRole("button", { name: /again$/ }).filter({ hasText: /^Confirm/ })).toHaveCount(0);
+      await card.getByRole("button", { name: `Reopen step ${number} to run it again` }).click();
+      await page.getByRole("dialog").getByRole("button", { name: /^Reopen/ }).click();
+      reopened.push(number);
+    } else {
+      await card.getByRole("button", { name: `Confirm step ${number} again` }).click();
+    }
+    // Wait for the next definite state: another step to recheck, or the recheck over.
+    const before = current;
+    await expect.poll(async () => { current = await recheckState(); return current !== "" && current !== before; }, { timeout: 15_000 }).toBe(true);
+  }
+  expect(current).toBe("done");
+  expect(reopened.sort()).toEqual(["24", "25"]);
+  // The first reopened step is back in the runner with its timer not started, and the run cannot finish yet.
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 24:/);
+  await expect(activeCard(page).getByRole("button", { name: "Start the timer" })).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 25)).not.toContainText("Done");
+  await expect(page.getByRole("heading", { name: "Every step is done or skipped" })).toHaveCount(0);
+});
+
+test("asks for an acknowledgement before a Preflight with no recent build, and records it", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start Preflight with no recent build?" });
+  await expect(dialog.locator("[data-dialog-cancel]")).toBeFocused();
+  await dialog.getByRole("button", { name: "Record the acknowledgement and start" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
+  await expect(activeCard(page)).toBeVisible();
+  // The summary shows the acknowledgement in words, never its raw keys or a count of seconds.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  const acknowledgements = page.getByRole("region", { name: "Acknowledgements" });
+  await expect(acknowledgements).toContainText("Started with no recent build");
+  await expect(acknowledgements).toContainText("No build was recorded on this device. The stale-build setting was 24 h.");
+  await expect(acknowledgements).not.toContainText(/staleBuildSeconds|86400|lastBuild/);
+});
+
+test("asks before Stop or Restart throws away a timer that has run 10 seconds", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "25");
+  const card = activeCard(page);
+  await card.getByRole("button", { name: "Start the timer" }).click();
+  // Under 10 seconds, Stop acts at once.
+  await page.clock.runFor(4_000);
+  await card.getByRole("button", { name: "Stop the timer" }).click();
+  await expect(card.getByRole("button", { name: "Start the timer" })).toBeVisible();
+  await card.getByRole("button", { name: "Start the timer" }).click();
+  await page.clock.runFor(75_000);
+  for (const [action, title, confirmLabel] of [["Stop the timer", "Stop the timer?", "Stop the timer"], ["Restart", "Restart the timer?", "Restart the timer"]] as const) {
+    await card.getByRole("button", { name: action, exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: title });
+    await expect(confirm).toContainText("The timer has run 1:15");
+    await expect(confirm).toContainText("will not count");
+    await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
+    await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+    // The elapsed time in the body changes every second; a screen reader must not announce it each time.
+    expect(await confirm.evaluate((dialog) => {
+      const live = '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"], [role="marquee"]';
+      return dialog.querySelector(live) === null && dialog.closest(live) === null;
+    })).toBe(true);
+    await expect(confirm.getByRole("button", { name: confirmLabel })).toBeVisible();
+    await confirm.locator("[data-dialog-cancel]").click();
+    // Cancel keeps the timer running.
+    await expect(card.getByRole("button", { name: "Finish early" })).toBeVisible();
+  }
+  await card.getByRole("button", { name: "Restart", exact: true }).click();
+  await page.getByRole("dialog", { name: "Restart the timer?" }).getByRole("button", { name: "Restart the timer" }).click();
+  await expect(card.getByRole("timer")).toHaveText("2:00");
+});
+
+test("keeps the sample Assembly summary short at phone width", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await completeActive(page);
+  await activeCard(page).getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("dialog", { name: "Skip step 2" }).getByRole("textbox").fill("Cylinders filled and labeled yesterday");
+  await page.getByRole("dialog", { name: "Skip step 2" }).getByRole("button", { name: "Record the skip" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 3:/);
+  await runUntil(page, "15", {
+    "3": { "oxygen-o2": "99.5", "diluent-o2": "21" },
+    "4": { "cell-1-mv": "12.1", "cell-2-mv": "11.8", "cell-3c-mv": "9.40" },
+    "5": { "external-volts": "9.22", "internal-volts": "6.16" },
+  });
+  await fillValues(page, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "47.0" });
+  await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
+  await expect(page.locator('article.bf-step-card[data-state="active"][aria-label^="Step 15:"]')).toHaveCount(0);
+  await runUntil(page, "24");
+  await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+  await page.clock.runFor(18_000);
+  await activeCard(page).getByRole("button", { name: "Finish early" }).click();
+  await page.getByRole("dialog", { name: "Finish the timer early" }).getByRole("textbox").fill("Loop vented at the mouthpiece; repeated by hand");
+  await page.getByRole("dialog", { name: "Finish the timer early" }).getByRole("button", { name: "Record the override and complete" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
+  await runToFinish(page);
+  await page.getByRole("button", { name: "Finish Assembly" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  expect(height).toBeLessThan(5000);
+});
+
+test("the last step of a section hands over to its pause point without showing the next step first", async ({ page }) => {
+  type Probe = { screens: string[]; sampling: boolean; holding: boolean };
+  const typed = { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" };
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  await fillValues(page, typed);
+  await expectDraftsSaved(page, typed);
+  // Sample what the runner shows once per task, the grain at which a screen can be painted, and
+  // hold the drafts store, so deleting the step's stored draft waits for as long as the hold lasts.
+  // The hold is a read: it holds back a write to the drafts store and nothing else. Recent Chrome
+  // (159 on GitHub's runner) runs one write at a time across a database, so a held write would
+  // also hold back recording the completion.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const probe = window as unknown as Probe;
+    probe.screens = [];
+    probe.sampling = true;
+    probe.holding = true;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const card = document.querySelector('article.bf-step-card[data-state="active"]');
+      const screen = document.getElementById("pause-title") !== null ? "pause" : (card?.getAttribute("aria-label") ?? "none").split(":")[0] ?? "none";
+      if (probe.screens.at(-1) !== screen) probe.screens.push(screen);
+      if (probe.sampling) channel.port2.postMessage(null);
+    };
+    channel.port2.postMessage(null);
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => { reject(open.error ?? new Error("open failed")); };
+    open.onsuccess = () => {
+      const db = open.result;
+      const store = db.transaction("drafts", "readonly").objectStore("drafts");
+      store.transaction.oncomplete = () => { db.close(); };
+      let held = false;
+      const spin = () => {
+        store.count().onsuccess = () => {
+          if (!held) { held = true; resolve(); }
+          if (probe.holding) spin();
+        };
+      };
+      spin();
+    };
+  }));
+  await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Probe).screens.some((screen) => screen === "pause" || screen === "Step 16"))).toBe(true);
+  await page.evaluate(() => { (window as unknown as Probe).holding = false; });
+  await expect(page.locator("#pause-title")).toBeVisible();
+  const screens = await page.evaluate(() => {
+    const probe = window as unknown as Probe;
+    probe.sampling = false;
+    return probe.screens;
+  });
+  expect(screens).toEqual(["Step 15", "pause"]);
+});
+
+test("a completion saved after the list of steps opens leaves the list open", async ({ page }) => {
+  type Probe = { holding: boolean };
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 1:/);
+  // Hold the run events store with a read, so recording the completion waits for as long as the
+  // hold lasts, and open the list of steps in that time. The store update and the runner's
+  // handling of the completion land in one task, so a list closed by that handling never shows
+  // the step as completed.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const probe = window as unknown as Probe;
+    probe.holding = true;
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => { reject(open.error ?? new Error("open failed")); };
+    open.onsuccess = () => {
+      const db = open.result;
+      const store = db.transaction("runEvents", "readonly").objectStore("runEvents");
+      store.transaction.oncomplete = () => { db.close(); };
+      let held = false;
+      const spin = () => {
+        store.count().onsuccess = () => {
+          if (!held) { held = true; resolve(); }
+          if (probe.holding) spin();
+        };
+      };
+      spin();
+    };
+  }));
+  await activeCard(page).getByRole("button", { name: /^Complete step 1$/ }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 1)).toBeVisible();
+  await page.evaluate(() => { (window as unknown as Probe).holding = false; });
+  await expect(overviewRow(page, 1)).toHaveAttribute("data-state", "completed");
+  await expect(page.getByRole("button", { name: "Back to the step" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 2:/);
+});
+
+test("marks the step this app added in the second generation Post Dive, in the card and the overview", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Post Dive: Right after the dive");
+  await runUntil(page, "#7", AFTER_DIVE_VALUES);
+  await expect(activeCard(page)).toContainText("Added by this app");
+  await page.getByRole("button", { name: "All steps" }).click();
+  // One step carries the step mark; the after-dive values step says its fields are added, which is a different mark.
+  await expect(page.locator("li.bf-step-row .bf-step-row__added")).toHaveCount(1);
+  await expect(page.locator("li.bf-step-row", { has: page.locator(".bf-step-row__added") })).toContainText("Added by this app");
+  await expect(page.locator(".bf-step-row__origin")).toHaveCount(1);
+});
+
+// The start of the origin note on the second generation power-down step.
+const POWER_OFF_ORIGIN = "The printed Gen 2 list has no such item";
+
+test("marks the added step on Today, at the hold point after an idle gap, and when it awaits a recheck", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Post Dive: Right after the dive");
+  await runUntil(page, "#7", AFTER_DIVE_VALUES);
+  // Today names the run's next step, which is the added one.
+  await page.goto("/#/today");
+  const run = page.locator("li.bf-run-card");
+  await expect(run).toContainText("Switch off the controller and the HUD.");
+  await expect(run).toContainText("Added by this app");
+  await expect(run.locator(".bf-origin-note")).toContainText(POWER_OFF_ORIGIN);
+  await run.getByRole("button", { name: "Continue" }).click();
+  await expect(activeCard(page)).toBeVisible();
+  // After an idle gap the hold point names it too.
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  const held = page.locator(".bf-resume-held");
+  await expect(held).toContainText("Switch off the controller and the HUD.");
+  await expect(held).toContainText("Added by this app");
+  await expect(held.locator(".bf-origin-note")).toContainText(POWER_OFF_ORIGIN);
+  // Items 6 and 1 await a recheck, most recent first. Neither is an added step.
+  await expect(page.locator("li.bf-step-row .bf-step-row__added")).toHaveCount(0);
+  await page.getByRole("button", { name: "Confirm item 6 again" }).click();
+  await page.getByRole("button", { name: "Confirm item 1 again" }).click();
+  // Once done, the added step is the first to recheck after the next gap.
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await expect(page.getByRole("heading", { name: "Every step is done or skipped" })).toBeVisible();
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  const recheck = page.locator('article.bf-step-card[data-state="reverify"]');
+  await expect(recheck).toContainText("Switch off the controller and the HUD.");
+  await expect(recheck).toContainText("Added by this app");
+  await expect(recheck).toContainText(POWER_OFF_ORIGIN);
+  await expect(page.getByRole("button", { name: "Confirm item 7 again" })).toBeVisible();
+});
+
+test("marks the added step in the rows that await a recheck below the step in focus", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Post Dive: Right after the dive");
+  await runUntil(page, "#6", AFTER_DIVE_VALUES);
+  // The added step is done before item 6, so after a gap item 6 comes first and the added step waits below it.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("li.bf-step-row", { has: page.locator(".bf-step-row__added") }).locator("button.bf-step-row__hit").click();
+  await expect(activeCard(page)).toContainText("Switch off the controller and the HUD.");
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await expect.poll(() => activeStepKey(page)).toBe("#6");
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await expect(page.getByRole("heading", { name: "Every step is done or skipped" })).toBeVisible();
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("button", { name: "Confirm item 6 again" })).toBeVisible();
+  const row = page.locator("li.bf-step-row", { has: page.locator(".bf-step-row__added") });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Switch off the controller and the HUD.");
+  await expect(row.locator(".bf-step-row__origin")).toContainText(POWER_OFF_ORIGIN);
+});
+
+test("marks the added step beside a note on it, in the summary and on the build sheet", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Post Dive: Right after the dive");
+  await runUntil(page, "#7", AFTER_DIVE_VALUES);
+  await activeCard(page).getByRole("button", { name: "Add a note" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a note" });
+  await dialog.getByRole("textbox").fill("The HUD stayed dark.");
+  await dialog.getByRole("button", { name: "Add the note" }).click();
+  await expect(dialog).toBeHidden();
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await page.getByRole("button", { name: /^Finish / }).click();
+  const notes = page.locator('section[aria-labelledby="summary-notes"]');
+  await expect(notes).toContainText("Switch off the controller and the HUD.");
+  await expect(notes).toContainText(`Added by this app. ${POWER_OFF_ORIGIN}`);
+  await expect(notes).toContainText("The HUD stayed dark.");
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  const sheet = page.locator('section[aria-labelledby="sheet-notes"]');
+  await expect(sheet).toContainText(`Added by this app. ${POWER_OFF_ORIGIN}`);
+  await expect(sheet).toContainText("The HUD stayed dark.");
+});
+
+test("an added field is marked beside its label and explains itself on request", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "4");
+  // Step 4: cell 3H is added; cells 1, 2, and 3C are the manufacturer's.
+  const marks = activeCard(page).locator(".bf-field-mark");
+  await expect(marks).toHaveCount(1);
+  const field = activeCard(page).locator(".bf-field").filter({ has: page.locator(".bf-field-mark") });
+  await expect(field).toContainText("3H");
+  const note = field.locator(".bf-field-mark__note");
+  await expect(note).toBeHidden();
+  await field.locator(".bf-field-mark__summary").click();
+  await expect(note).toBeVisible();
+  await expect(note).not.toHaveText("");
+});
+
+test("a step whose fields are all added says so once, and no field carries its own mark", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Survival");
+  await runUntil(page, "#4", SURVIVAL_VALUES);
+  await expect(activeCard(page).locator(".bf-fields-note")).toHaveCount(1);
+  await expect(activeCard(page).locator(".bf-fields-note")).toHaveText(ALL_FIELDS_ADDED_NOTE);
+  await expect(activeCard(page).locator(".bf-field-mark")).toHaveCount(0);
+});

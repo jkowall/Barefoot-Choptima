@@ -1,0 +1,435 @@
+import { expect, test, type Page } from "@playwright/test";
+import { acceptAndSetUp, activeStepNumber, completeActive, runUntil } from "./app";
+
+const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment" });
+const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });
+const group = (page: Page, name: string) => equipment(page).getByRole("group", { name, exact: true });
+
+async function explore(page: Page) {
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  const shortcut = page.getByRole("button", { name: "Explore equipment in Status" });
+  await expect(shortcut).toContainText("Illustration only. The model cannot verify installation.");
+  await expect(shortcut).toHaveAccessibleDescription("Illustration only. The model cannot verify installation.");
+  await shortcut.click();
+  await expect(equipment(page)).toContainText("Gen 2");
+}
+
+test("camera moves change the rendered unit and picking selects geometry", async ({ page }) => {
+  await explore(page);
+  const supported = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+  test.skip(!supported, "This browser has no WebGL 2 context. The fallback has a separate test.");
+  await expect(group(page, "Camera")).toBeVisible();
+  const canvas = equipment(page).locator("canvas");
+  const capture = () => canvas.screenshot();
+  const before = await capture();
+  await button(page, "Zoom in").click();
+  await expect.poll(async () => (await capture()).equals(before)).toBe(false);
+  const zoomed = await capture();
+  await button(page, "Rotate left").click();
+  await expect.poll(async () => (await capture()).equals(zoomed)).toBe(false);
+  await button(page, "Reset camera").click();
+  await canvas.click();
+  await expect(button(page, "Isolate")).toBeVisible();
+  await expect(equipment(page).getByRole("combobox", { name: /Component/ })).not.toHaveValue("");
+  // Exercise real context loss when the browser offers the WebGL testing extension.
+  const lost = await canvas.evaluate(element => {
+    const gl = (element as HTMLCanvasElement).getContext("webgl2");
+    const extension = gl?.getExtension("WEBGL_lose_context");
+    extension?.loseContext();
+    return !!extension;
+  });
+  if (lost) {
+    await button(page, "Retry 3D").click();
+    await expect(group(page, "Camera")).toBeVisible();
+    await expect(button(page, "Isolate")).toBeVisible();
+  }
+});
+
+test("the unit, pockets, and valves open on their corresponding faces", async ({ page }) => {
+  await explore(page);
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await expect(group(page, "Camera")).toBeVisible();
+  const rig = equipment(page);
+  const face = rig.locator(".rig-caption span").first();
+  const choose = (name: string) => rig.getByRole("combobox", { name: /Component/ }).selectOption(name);
+  const press = (name: string) => button(page, name).click();
+  await press("Equipment");
+  await expect(face).toHaveText("Rear");
+  await press("Unit");
+  await expect(face).toHaveText("Front");
+  await press("Parts");
+  await choose("bag");
+  await press("Unzip rear pocket");
+  await expect(face).toHaveText("Rear");
+  await press("Front view");
+  await expect(face).toHaveText("Front");
+  await press("Rear view");
+  await press("Unzip front pocket");
+  await expect(face).toHaveText("Front");
+  await expect(button(page, "Zip rear pocket")).toHaveAttribute("aria-pressed", "true");
+  await choose("opv");
+  await expect(face).toHaveText("Diver’s right");
+  await press("Reset camera");
+  await expect(face).toHaveText("Front");
+  await press("Focus part");
+  await expect(face).toHaveText("Diver’s right");
+  await choose("oxygenMav");
+  await expect(face).toHaveText("Diver’s right");
+  await choose("diluent");
+  await expect(face).toHaveText("Diver’s left");
+  await choose("electronics");
+  await press("Open cover");
+  await expect(face).toHaveText("Rear");
+  await choose("bag");
+  await expect(button(page, "Close cover")).toHaveAttribute("aria-pressed", "true");
+  await press("Front view");
+  await press("Focus part");
+  await expect(face).toHaveText("Rear");
+  await press("Close cover");
+  await expect(button(page, "Open cover")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("assembly playback follows the focused step without advancing it or writing to the tray", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await runUntil(page, "9");
+  await page.getByRole("button", { name: "Show 3D" }).click();
+  const preview = page.locator(".rig-step");
+  const position = page.getByRole("slider", { name: "Assembly preview position" });
+  await expect(preview).toContainText("Cartridge preview from this checklist");
+  await expect(position).toHaveValue("100");
+  await expect(preview.getByRole("button", { name: /assembly motion/ })).toHaveCount(0);
+  const canvas = preview.locator("canvas");
+  const seated = await canvas.screenshot();
+  await position.press("Home");
+  await expect(position).toHaveValue("0");
+  await expect.poll(async () => (await canvas.screenshot()).equals(seated)).toBe(false);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await preview.getByRole("button", { name: "Play assembly motion" }).click();
+  const pause = preview.getByRole("button", { name: "Pause assembly motion" });
+  await pause.click();
+  await expect(preview.getByRole("button", { name: "Play assembly motion" })).toBeVisible();
+  await position.press("End");
+  const replay = preview.getByRole("button", { name: "Replay assembly motion" });
+  await replay.click();
+  await expect(pause).toBeVisible();
+  await expect(replay).toBeVisible({ timeout: 8000 });
+  expect(await activeStepNumber(page)).toBe(9);
+  await completeActive(page);
+  await expect(preview).toContainText("Bore plug nut");
+  await expect(position).toHaveCount(0);
+  await completeActive(page);
+  await expect(preview).toContainText("Head & connections");
+  await expect(position).toBeVisible();
+  await page.goto("/#/status");
+  await button(page, "Checklist").click();
+  await expect(equipment(page)).toContainText("Step 11 · Head & connections");
+  await position.press("Home");
+  await button(page, "Parts").click();
+  await expect(position).toHaveCount(0);
+  await expect(equipment(page).locator(".rig-tray")).toHaveCount(0);
+  await button(page, "Checklist").click();
+  await button(page, "Return to checklist").click();
+  expect(await activeStepNumber(page)).toBe(11);
+  expect(errors).toEqual([]);
+});
+
+test("detached parts stay in the tray through stage changes, inspection and reassembly", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await explore(page);
+  const rig = equipment(page);
+  const component = rig.getByRole("combobox", { name: /Component/ });
+  await expect(component.locator("option")).toHaveCount(21);
+  await button(page, "Explode").click();
+  await expect(rig.getByRole("slider")).toHaveValue("100");
+  await component.selectOption("cells");
+  await button(page, "Isolate").click();
+  const individual = rig.getByRole("combobox", { name: "Individual part" });
+  await individual.selectOption("Cell 1");
+  await button(page, "Detach").click();
+  const attach = button(page, "Attach · Oxygen cells · Cell 1");
+  await expect(attach).toBeEnabled();
+  await component.selectOption("head");
+  await individual.selectOption("Sensor plate");
+  await button(page, "Detach").click();
+  await expect(rig).toContainText("Parts tray · 2");
+  await expect(button(page, "Oxygen cells · Cell 1")).toBeDisabled();
+  await group(page, "View stage").getByRole("button", { name: "Diver" }).click();
+  await group(page, "Visible layers").getByRole("button", { name: "Diver" }).click();
+  await expect(group(page, "View stage").getByRole("button", { name: "Rig" })).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Assemble").click();
+  await button(page, "Attach · Head & connections · Sensor plate").click();
+  await expect(rig).toContainText("Parts tray · 1");
+  await attach.click();
+  await expect(rig.locator(".rig-tray")).toHaveCount(0);
+  await component.selectOption("solenoid");
+  await expect(button(page, "Detach")).toHaveCount(0);
+  await button(page, "Isolate").click();
+  await expect(button(page, "Rebreather")).toBeDisabled();
+  await expect(rig.getByRole("slider")).toBeHidden();
+  await button(page, "Tanks").click();
+  await expect(button(page, "Tanks")).toHaveAttribute("aria-pressed", "true");
+  expect(errors).toEqual([]);
+});
+
+test("integrated assemblies stay attached while their controls and removable details work", async ({ page }) => {
+  await explore(page);
+  const rig = equipment(page);
+  const component = rig.getByRole("combobox", { name: /Component/ });
+  const individual = rig.getByRole("combobox", { name: "Individual part" });
+  const press = (name: string) => button(page, name).click();
+  for (const part of ["bag", "mounts", "opv", "oxygenMav", "diluent", "solenoid", "electronics", "counterlungs"]) {
+    await component.selectOption(part);
+    await expect(button(page, "Detach")).toHaveCount(0);
+  }
+  await expect(individual.locator("option")).toHaveCount(3);
+  await expect(individual).not.toContainText(/counterlung|O-ring/i);
+  await component.selectOption("bag");
+  await press("Unzip front pocket");
+  await expect(button(page, "Unzip rear pocket")).toHaveAttribute("aria-pressed", "false");
+  await press("Unzip rear pocket");
+  await press("Zip front pocket");
+  await expect(button(page, "Zip rear pocket")).toHaveAttribute("aria-pressed", "true");
+  await press("Zip rear pocket");
+  await press("Open cover");
+  await component.selectOption("mounts");
+  for (const position of ["left shoulder", "right shoulder", "left waist", "right waist"]) {
+    await press("Unclip " + position);
+    await expect(button(page, "Clip " + position)).toHaveAttribute("aria-pressed", "true");
+  }
+  await component.selectOption("bag");
+  await press("Close cover");
+  await component.selectOption("opv");
+  await press("Pull cord");
+  await component.selectOption("electronics");
+  await press("Slide out SOLO");
+  await press("Slide out OBOE");
+  await expect(rig.locator(".rig-tray")).toHaveCount(0);
+  await component.selectOption("head");
+  await expect(individual).not.toContainText(/O-ring|seal/);
+  await individual.selectOption("Premix tube");
+  await press("Detach");
+  await expect(button(page, "Attach · Head & connections · Premix tube")).toBeVisible();
+  await component.selectOption("gasLines");
+  await expect(button(page, "Slide O₂ shutoff")).toBeDisabled();
+  await individual.selectOption("Safety clip");
+  await press("Detach");
+  await individual.selectOption("Y-block & hoses");
+  await press("Slide O₂ shutoff");
+  await press("Disconnect solenoid");
+  await press("Disconnect MAV");
+  await press("Restore all");
+  await expect(button(page, "Slide O₂ shutoff")).toBeDisabled();
+  await component.selectOption("scrubber");
+  await press("Granular");
+  await individual.selectOption("Granular absorbent");
+  await expect(button(page, "Detach")).toHaveCount(0);
+  await press("Empty granules");
+  await press("Fill granules");
+});
+
+test("saves only the selected unit setup, including the display roles and bag color", async ({ page }) => {
+  await explore(page);
+  const rig = equipment(page);
+  const field = (name: string) => rig.getByRole("combobox", { name });
+  const press = (name: string) => button(page, name).click();
+  await press("Equipment");
+  await press("Unit setup");
+  await expect(field("Oxygen cylinder")).toHaveValue("AL13");
+  await expect(field("Diluent fitting")).toHaveValue("lp");
+  await expect(field("Bag color")).toHaveValue("black");
+  await expect(field("Controller · right")).toHaveValue("petrel3");
+  await expect(field("Secondary display · left")).toHaveValue("hud");
+  await field("Controller · right").selectOption("nerd2");
+  await field("Bag color").selectOption("blue");
+  await field("Diluent fitting").selectOption("qc6");
+  await field("Oxygen cylinder").selectOption("LP15");
+  await rig.getByLabel("Skid plate").check();
+  await press("Tanks & BCD");
+  await press("Sidemount");
+  await press("Unit setup");
+  await field("Oxygen cylinder").selectOption("offboard");
+  await press("Tanks & BCD");
+  await press("Doubles");
+  await expect(rig).toContainText("Blue · Offboard O₂ · NERD 2 + LED HUD");
+  await page.reload();
+  await expect(rig).toContainText("Blue · Offboard O₂ · NERD 2 + LED HUD");
+  await expect(rig.locator('option[value="oxygen"]')).toBeDisabled();
+  await expect(rig.locator('option[value="regulator"]')).toBeDisabled();
+  await press("Batteries");
+  await expect(field("Individual part")).not.toContainText("Controller battery");
+  await press("Equipment");
+  await press("Unit setup");
+  await expect(field("Diluent fitting")).toHaveValue("qc6");
+  await expect(rig.getByLabel("Skid plate")).toBeChecked();
+});
+
+test("the optional Halcyon BCD survives reload independently of the bag and tanks", async ({ page }) => {
+  await explore(page);
+  const rig = equipment(page);
+  const bcd = rig.getByRole("combobox", { name: "BCD" });
+  await button(page, "Equipment").click();
+  await expect(bcd).toHaveValue("wing");
+  for (const name of ["Backplate & wing", "Jacket", "Back inflate", "Sidemount harness"]) {
+    await expect(bcd.getByRole("option", { name, exact: true })).toHaveCount(1);
+  }
+  await bcd.selectOption("halcyon");
+  await expect(rig).toContainText("Independent doubles · 2 × LP50 · Halcyon");
+  await expect(rig).toContainText("Blue carbon-fiber backplate with a black Halcyon wing.");
+  await button(page, "View BCD only").click();
+  const layers = group(page, "Visible layers");
+  for (const name of ["Rebreather", "Tanks", "Diver", "BCD"]) {
+    await expect(layers.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", String(name === "BCD"));
+  }
+  await button(page, "Show full rig").click();
+  await expect(button(page, "Rig")).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(rig).toContainText("Independent doubles · 2 × LP50 · Halcyon");
+  await button(page, "Equipment").click();
+  await expect(bcd).toHaveValue("halcyon");
+  await button(page, "Unit setup").click();
+  await expect(rig.getByRole("combobox", { name: "Bag color" })).toHaveValue("black");
+});
+
+test("only the last setup persists, with independent cylinders and explicit relinking", async ({ page }) => {
+  await explore(page);
+  const rig = equipment(page);
+  const press = (name: string) => button(page, name).click();
+  await press("Equipment");
+  await expect(rig).toContainText("Independent doubles · 2 × LP50");
+  await press("Unlink");
+  await press("Right · LP50");
+  await press("Aluminum");
+  await press("80");
+  await expect(rig).toContainText("L LP50 / R AL80");
+  await press("Relink");
+  await press("Cancel");
+  await press("Manifold");
+  await expect(rig).toContainText("Manifolded doubles · 2 × LP50");
+  await expect(button(page, "Unlink")).toHaveCount(0);
+  await press("Sidemount");
+  await expect(rig).toContainText("Sidemount harness");
+  await press("Doubles");
+  await expect(button(page, "Manifold")).toHaveAttribute("aria-pressed", "true");
+  await press("No manifold");
+  await press("Tanks");
+  await rig.getByRole("combobox", { name: "BCD" }).selectOption("backInflate");
+  await expect(button(page, "Tanks")).toHaveAttribute("aria-pressed", "false");
+  await expect(rig).toContainText("L LP50 / R AL80 · Back inflate");
+  await press("Parts");
+  await press("Equipment");
+  await press("Single");
+  await expect(button(page, "Manifold")).toHaveCount(0);
+  await press("Doubles");
+  await expect(rig).toContainText("L LP50 / R AL80");
+  await page.reload();
+  await expect(rig).toContainText("Independent doubles · L LP50 / R AL80 · Back inflate");
+  await press("Equipment");
+  await press("Relink");
+  await press("Use right · AL80");
+  await expect(rig).toContainText("2 × AL80");
+  await press("Sidemount");
+  await expect(rig).toContainText("Sidemount · 2 × AL80");
+});
+
+test("checklist preview follows the active step and never completes it", async ({ page }) => {
+  await page.goto("/");
+  await acceptAndSetUp(page, "First generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await page.getByRole("button", { name: "Show 3D" }).click();
+  await expect(page.locator(".rig-step")).toContainText("Whole unit");
+  expect(await activeStepNumber(page)).toBe(1);
+  await completeActive(page);
+  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve");
+  await page.goto("/#/status");
+  await expect(equipment(page)).toContainText("Gen 1");
+  await button(page, "Checklist").click();
+  await expect(equipment(page)).toContainText("Step 2 · Oxygen cylinder & valve");
+  await button(page, "Inspect part").click();
+  await button(page, "Detach").click();
+  await button(page, "Checklist").click();
+  await expect(equipment(page)).toContainText("Part in tray");
+  await button(page, "Return to checklist").click();
+  await expect(page.locator("article.bf-step-card[data-state=active]")).toBeVisible();
+  expect(await activeStepNumber(page)).toBe(2);
+});
+
+test("phone without WebGL can still use the parts list and change equipment", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...args]);
+      },
+    });
+  });
+  await explore(page);
+  await expect(button(page, "Retry 3D")).toBeVisible();
+  await button(page, "Scrubber").click();
+  const part = equipment(page).getByRole("combobox", { name: "Individual part" });
+  await expect(part).toContainText("Absorbent cartridge");
+  await expect(part).not.toContainText("Wave spring");
+  await button(page, "Granular").click();
+  await expect(part).toContainText("Wave spring");
+  await expect(part).not.toContainText("Absorbent cartridge");
+  await part.selectOption("Wave spring");
+  await button(page, "Detach").click();
+  await button(page, "Restore all").click();
+  await button(page, "Equipment").click();
+  await button(page, "Sidemount").click();
+  await expect(equipment(page)).toContainText("Sidemount · 2 × LP50");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.reload();
+  await button(page, "Scrubber").click();
+  await expect(part).toContainText("Granular absorbent");
+  await expect(equipment(page).locator(".rig-tray")).toHaveCount(0);
+});
+
+test("filling and analyzing cylinders light the oxygen cylinder and the tanks, shown or noted as hidden", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await runUntil(page, "2");
+  await page.getByRole("button", { name: "Show 3D" }).click();
+  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
+  await completeActive(page);
+  expect(await activeStepNumber(page)).toBe(3);
+  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
+  await page.goto("/#/status");
+  await button(page, "Checklist").click();
+  await expect(equipment(page)).toContainText("Step 3 · Oxygen cylinder & valve, Tanks");
+  await expect(equipment(page).locator(".rig-caption")).toContainText("Oxygen cylinder & valve, Tanks");
+  await expect(equipment(page)).toContainText("Tanks hidden");
+  await group(page, "Visible layers").getByRole("button", { name: "Tanks", exact: true }).click();
+  await expect(equipment(page)).not.toContainText("Tanks hidden");
+  expect(errors).toEqual([]);
+});
+
+test("the ADV step in Preflight lights both manual add valves", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
+  await page.getByRole("dialog", { name: "Start Preflight with no recent build?" })
+    .getByRole("button", { name: "Record the acknowledgement and start" }).click();
+  await runUntil(page, "#2");
+  await page.getByRole("button", { name: "Show 3D" }).click();
+  await expect(page.locator(".rig-step")).toContainText("Diluent ADV / MAV, Oxygen MAV");
+  await page.goto("/#/status");
+  await button(page, "Checklist").click();
+  await expect(equipment(page)).toContainText("Diluent ADV / MAV, Oxygen MAV");
+  expect(errors).toEqual([]);
+});

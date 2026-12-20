@@ -21,11 +21,13 @@ Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-moun
 
 Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative, and this app never replaces training or the manufacturer's documentation.
 
-### What exists today (phase 0)
+### What exists today
 
-A client-only React 19, strict TypeScript, Vite 8 PWA that shows a placeholder page, plus the repository scaffolding around it: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
+Phase 0 laid the repository scaffolding: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
 
-There is no checklist content, no engine, no cell or reminder logic, no storage, no backend, no accounts, no sync, no subscription, and no native shell yet. `public/icon.svg` is a placeholder until the logo is chosen. Never describe a planned item as existing in code, comments, tests, or documentation.
+Phase 1 is on `main` and unreleased: no version is tagged, and the app is not deployed. Landed so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
+
+There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -36,14 +38,17 @@ Work proceeds in phases. Phase 1 is the design system, checklist content for bot
 Today:
 
 - React 19 and strict TypeScript 6
+- Zustand for app state and IndexedDB (through `src/storage/`) for records
 - Vite 8 with `vite-plugin-pwa`
+- Three.js for the 3D rig explorer, loaded only when a 3D view opens
 - Vitest for unit tests, Playwright for browser smoke tests
-- Vanilla CSS: `src/index.css` imports `src/styles/` (tokens, base, placeholder); IBM Plex Sans and Mono are bundled locally
-- Capacitor 9.1.1, core and CLI only; no native shells yet
+- Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
+- Capacitor 9, core and CLI only; no native shells yet
 - Wrangler for Cloudflare Workers Static Assets
+- VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: Zustand for state, IndexedDB storage with versioned migrations, a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
+Planned, by phase: a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
 
 There are currently no accounts, analytics SDKs, subscriptions, provider credentials, or network dependencies. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
@@ -51,20 +56,29 @@ There are currently no accounts, analytics SDKs, subscriptions, provider credent
 
 ```text
 src/
-├── platform/       # PWA and native platform boundary (pwa.ts)
-├── styles/         # tokens.css, base.css, placeholder.css
-├── App.tsx         # Placeholder page
+├── app/            # Screens, app state (Zustand), words
+├── checklists/     # Content for both generations, notes/, the content manifest
+├── engine/         # Pure run engine, cells/, stats/, alert wording pin
+├── storage/        # IndexedDB repository, codec, export and import
+├── platform/       # PWA boundary, wake lock, signals, storage facts, tab messages
+├── rig/            # 3D rig explorer (Three.js, loaded on demand)
+├── ui/             # Design system components
+├── gallery/        # Component gallery (development only)
+├── styles/         # tokens.css, base.css, and the component and screen styles
+├── App.tsx         # Gallery switch and app root
 ├── main.tsx        # Entry point and PWA registration
 └── index.css       # Style entry; imports src/styles/
-tests/ui/           # Playwright smoke tests
-public/             # _headers, icon.svg, legal.css, privacy/, terms/, support/
-documentation/      # Architecture, deployment, tests, variables, permissions, briefs/
-.github/            # CI, CodeQL, Dependabot, issue templates
+tests/ui/           # Playwright browser tests
+public/             # _headers, derived logo files, legal.css, privacy/, terms/, support/
+assets/             # logo.png (master) and logo-transparent.png
+scripts/            # derive-icons.mjs: every logo size; release-notes.mjs: the release check
+documentation/      # The documentation site (.vitepress/), user guide (guide/), technical documents, briefs/
+.github/            # CI, CodeQL, Docs, and Release workflows, Dependabot, issue and PR templates, CODEOWNERS
 .claude/agents/     # Subagent definitions that mirror the model and effort policy
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/checklists/`, `src/engine/`, `src/storage/`, `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
+Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
 
 ## Development commands
 
@@ -79,6 +93,9 @@ npm run build          # TypeScript no-emit check plus production and PWA build
 npm run preview        # Serve the production build
 npm run check          # lint, Vitest, and build
 npm run check:deploy   # Wrangler dry run of the deployment package
+npm run docs:dev       # Documentation site development server
+npm run docs:build     # Build the documentation site; a dead link fails the build
+npm run docs:preview   # Serve the built documentation site
 ```
 
 No other scripts exist. Do not document or call a script that is not in `package.json`.
@@ -105,13 +122,22 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - The manufacturer's current checklist and manual are authoritative. Every list links to the official document.
 - Dive Rite's checklist text is never reproduced verbatim. Step text is original wording keyed to the official step numbers, with identical values (voltages, pressures, times, ranges). A data-file swap to official text happens only after the owner says it is authorized.
 - Any change to step wording, values, or alert wording requires a content version bump in the same change and the owner's proofread before release.
+- A released content version is never edited or removed. The new version is added beside it, so a run made with the old one can still be shown as it was run.
 - Use no Dive Rite logo, wordmark, or product photos. Never claim affiliation.
+
+### Step notes and added steps
+
+- A step note says why a step matters: what it protects against and how the mechanism works. It never says how to perform the step, and it adds no value, limit, or interval its sources do not state. The procedure stays with the manufacturer's manual, which the note links to.
+- Every note is original wording with at least one public source that carries its claim. A reason with no source is not written. No note attributes a statistic or a support experience to Dive Rite, or to anyone else, without a public source.
+- A note is this app's explanation in every text pack, and the screen says so. It is shown on request, is never needed to complete a step, and never reassures. It may say what a step cannot rule out.
+- A change to a note requires a notes version bump in the same change and the owner's proofread before release.
+- A step that the official list for a generation does not have is marked as added by this app wherever it is shown, with where it comes from. Adding or removing one is the owner's decision.
 
 ### Verdicts and claims
 
 - The app never shows a "safe to dive" verdict, a pass-the-whole-checklist badge, or any equivalent. It shows completion time and what was recorded.
 - The prebreathe timer is labeled an oxygen-control check. It is never described as a CO2 or scrubber test.
-- Cell flags say "possible", list likely causes in order, and repeat the rule that a suspect cell is replaced before diving. A clean result reads "no flag up to 1.0 bar" and is never called "good". Every threshold is visible beside its flag.
+- Cell flags say "possible", list likely causes in order, and repeat the rule that a suspect cell is replaced before diving. A clean result reads "no flag up to 1.0 bar", with a lower figure when the oxygen used for the check was weaker, and is never called "good". Every threshold is visible beside its flag.
 - A standing note states that surface readings cannot rule out a current-limited cell.
 - Do not create a public safety, validation, or compatibility claim without documented evidence and separate owner authorization.
 
@@ -121,20 +147,32 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - A step with a reading cannot complete until the observed value is typed. Responses state the value; they are not bare confirmations.
 - Entered values are never rounded or normalized for storage. Display formatting must not change the stored value.
 - Finishing a timed test early requires an override that is written to the run log.
+- After an idle gap, a timed step that the content marks for a recheck is reopened and run again, never confirmed: the engine refuses a confirmation of it, and no text states a condition under which an earlier timed test still counts. In Assembly the two pressure tests are marked only while step 26 is pending, so a repeat keeps the official order with the oxygen closed. The prebreathe is not marked (owner's decision, 20 December 2026).
 - The unit generation (Gen 1 or Gen 2) is explicit, and content is selected by it.
 
 ### Color meaning
 
 Color is a safety signal on this checklist. Take every color from `src/styles/tokens.css`.
 
-- Red is for brand chrome and for failed or out-of-range states only. Never use red for a primary button or for decoration.
-- Gold marks the active step, timers, and the primary action.
-- Green means confirmed.
-- Neutral means pending.
+- Red is for brand chrome and for failed or out-of-range states only: a value outside its range, an expired cell, a cell flag. Never use red for a button, a delete action included, or for decoration.
+- Gold marks the active step, timers, and the primary action. A timer stays gold when its minimum is reached. Deleting a record and abandoning a run are never gold: each is a neutral button, and its confirmation has no gold button and opens with the focus on Cancel.
+- Green means the diver confirmed it. Nothing turns green on its own, and no cell result or summary is green.
+- Violet means caution: a close expiry, an override, a skipped or stale step, a step awaiting re-verification, a check that could not run.
+- Neutral means pending, and information.
+- Color never carries meaning alone. Every state also has its own shape and word.
+- The severity of a cell message comes from `src/engine/cells/messages.ts`, and the severity of a range flag from `src/engine/rangeMessages.ts`. A screen never chooses it.
+
+### The 3D rig explorer
+
+- The explorer is an illustration of the unit. It never verifies fit, installation, or a step, and it records and completes nothing. Wherever it is shown, it says it is an illustration. In the runner it opens on request and is never needed to complete a step.
+- Its motion illustrations for Assembly steps are the owner's decision (20 December 2026) and the only place the app shows parts going together. Each one is approximate and states no value, limit, or interval. The step-note rule is unchanged: a note never says how to perform a step.
+- Adding, changing, or removing a motion illustration, or changing which part a step points to (`src/rig/parts.ts`, `src/rig/guide.ts`), needs the owner's review before release.
+- Highlights in the model follow the color rules above and take their colors from `src/styles/tokens.css`. The model's physical finishes (fabric, metal, rubber, lighting) depict equipment and carry no state meaning; the bag colors a diver can choose are the `--bf-rig-*` tokens.
+- Equipment names, such as a controller, BCD, or cylinder model, describe the diver's choices. The model carries no third-party logo, label, or product photo.
 
 ### Unofficial notice
 
-The text "not affiliated with or endorsed by Dive Rite; the manufacturer's current checklist is authoritative" appears on first run, in Settings, in store listings, and in the README. The placeholder page already carries a form of it; a smoke test checks it.
+The text "not affiliated with or endorsed by Dive Rite; the manufacturer's current checklist is authoritative" appears on first run, in Settings, in store listings, in the README, and in the documentation site's footer. First run and the app shell carry it; a smoke test checks it.
 
 ## Architecture rules for planned work
 
@@ -144,6 +182,7 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 - Service-worker registration is skipped on native platforms (`src/platform/pwa.ts`). Preserve that rule.
 - Reminders are computed and scheduled on the device. The server adds no reminder component in v1.
 - Until phase 3 there is no backend. `localStorage` or IndexedDB is not a backup and must never be described as one.
+- The 3D rig explorer reads checklist progress and never writes run events. Its only saved state is the optional `rig` settings field.
 
 ## Verification matrix
 
@@ -152,6 +191,7 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 - Inspect links, commands, and changed claims against the files in this repository.
 - Search for em dashes, en dashes, and claims about features that do not exist yet.
 - Run `git diff --check` once files are tracked.
+- Run `npm run docs:build` when a page under `documentation/`, a root file it includes, or the site's configuration changes. A dead link fails it.
 - Run code gates only when documentation changes a command or configuration contract.
 
 ### Code, styling, or application wiring
@@ -170,6 +210,10 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 - `npm run test` (the CSP test requires `/legal.css`, no `<style>` elements, and no `style=` attributes in the three pages)
 - `npm run test:ui` (the smoke test checks each page's h1)
 
+### Release workflow or changelog
+
+- `npm run test` (`scripts/release-notes.test.mjs` checks the release script and the changelog's format)
+
 ### PWA or native wiring
 
 Native gates arrive with the native shells in phase 4. Until then, use `npm run check` and `npm run test:ui`.
@@ -179,13 +223,15 @@ Native gates arrive with the native shells in phase 4. Until then, use `npm run 
 1. Describing a planned feature as shipped.
 2. Reproducing manufacturer checklist text, even a short phrase of a step.
 3. Showing a verdict, a "good" cell state, or a green summary that implies safety.
-4. Using red for a primary action or gold for a failure.
+4. Using red for a button, gold for a failure, or green for anything the diver did not confirm.
 5. Rounding an entered reading, or storing a display-formatted value.
 6. Letting `index.html` and `public/_headers` drift apart on the CSP.
 7. Adding an inline style, `<style>` element, or third-party script and breaking the strict CSP.
 8. Registering a service worker in the native WebView.
 9. Committing build output, signing material, local SDK paths, or secrets.
 10. Quoting or paraphrasing `private/` in a public file.
+11. Writing how-to text or an unsourced claim into a step note.
+12. Calling the 3D model a check, or letting it record or complete a step.
 
 ## Protected areas
 
@@ -197,6 +243,7 @@ Do not change these unless the request explicitly requires it and the relevant v
 - Auth, sessions, and sync merge rules (once they exist)
 - The Content-Security-Policy: `index.html` and `public/_headers` must stay in step, and `src/contentSecurityPolicy.test.ts` enforces it
 - The PWA and native registration boundary in `src/platform/pwa.ts`
+- The rig explorer's step-to-part map (`src/rig/parts.ts`) and Assembly motion cues (`src/rig/guide.ts`)
 - Capacitor app identity (`com.trimixblender.barefootchoptima`) and Worker name
 - `private/`, which is git-ignored and holds the build plan, handoff notes, and drafts
 
@@ -230,10 +277,12 @@ Rules:
 
 ## Deployment and release rules
 
-- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is not connected yet. See `documentation/deployment.md`.
+- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is not connected yet. Phase 1 is on `main`, so connecting it deploys phase 1 at once: connect it only when the owner authorizes the first release. See `documentation/deployment.md`.
 - Once connected, a push to `main` deploys to production. Work happens on branches. Other branches create preview versions only.
 - A local build, a green CI check, a dry run, or a model completion message is not a deployment or a release.
 - Native release and test artifacts are built locally by default, not by GitHub Actions, once native shells exist. Signing identities, provisioning profiles, keystores, and store consoles stay with the owner.
+- The documentation site deploys to GitHub Pages from `main` through the Docs workflow. Pull requests build it without deploying, and the `github-pages` environment accepts only `main`.
+- A release is a signed `vX.Y.Z` tag on `main`. Pushing it needs the owner's explicit authorization, like any push. The Release workflow checks the tag against `package.json` and `CHANGELOG.md`, runs `npm run check`, and publishes the GitHub release. See `documentation/releasing.md`.
 - Do not add services, permissions, signing material, or deployment configuration without explicit scope.
 
 ## Secrets
@@ -256,11 +305,16 @@ Rules:
 ## Documentation map
 
 - `README.md`: what the project is, status, quickstart
+- `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`: how to contribute, how to report a vulnerability, and the conduct policy
 - `design.md`: brand, palette, color-meaning rules, type, tokens
 - `ROADMAP.md`: phases and the v1.x list
 - `CHANGELOG.md`: user-visible changes
+- `documentation/index.md`, `documentation/guide/`, `features.md`, `developers.md`: the documentation site's home, user guide, feature list, and contributor overview, published at https://jkowall.github.io/Barefoot-Choptima/ (configuration in `documentation/.vitepress/`)
 - `documentation/architecture.md`: what exists, then planned architecture
-- `documentation/deployment.md`: Cloudflare Workers Builds and verification
+- `documentation/flows.md`, `storage.md`, `engine.md`, `cells.md`, `checklist-content.md`, `step-notes.md`: screens, storage, engine, cells, content, and notes
+- `documentation/deployment.md`: Cloudflare Workers Builds, the documentation site deploy, and verification
+- `documentation/releasing.md`: versions, the changelog, tags, and what deploys when
+- `documentation/rig.md`: the 3D rig explorer
 - `documentation/tests.md`: commands, current coverage, planned coverage
 - `documentation/variables.md`: configuration and secrets inventory
 - `documentation/permissions.md`: data and permission boundary

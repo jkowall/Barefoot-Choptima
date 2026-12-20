@@ -1,9 +1,17 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { defineConfig } from "@playwright/test";
 
+// On a Mac, local runs use Chrome Beta when it is installed, then Chrome. Beta is never older than
+// the CI runner's Chrome, so a local run meets a browser change no later than CI does.
+// PLAYWRIGHT_CHROME_EXECUTABLE picks any other build; CI sets it to the runner's Chrome.
+const MAC_CHROMES = [
+  "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+];
 const chrome = process.env.PLAYWRIGHT_CHROME_EXECUTABLE
-  ?? (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : undefined);
+  ?? (process.platform === "darwin" ? MAC_CHROMES.find((path) => existsSync(path)) : undefined);
 
 // Parallel worktrees must never test, or shut down, each other's preview server. Each checkout
 // prefers a port in 4200-4999 derived from its path and moves to the next port when that one
@@ -54,6 +62,13 @@ async function previewPort(): Promise<number> {
   throw new Error(`Every preview port from ${FIRST_PORT} to ${FIRST_PORT + PORT_COUNT - 1} is in use or reserved; set PLAYWRIGHT_PORT.`);
 }
 
+// GitHub's runners have no GPU, so the 3D explorer renders WebGL in software there, five to ten
+// times slower than on a workstation. On CI the tests run on two workers, one per two of the
+// runner's four cores, with longer limits for each test and each wait, and WebGL antialiasing off:
+// in software it takes about a fifth of the 3D tests' time, and no smoke test looks at edges.
+// Locally nothing changes.
+const ci = !!process.env.CI;
+
 const port = await previewPort();
 process.env.PLAYWRIGHT_PORT = String(port);
 const baseURL = `http://127.0.0.1:${port}`;
@@ -61,10 +76,13 @@ const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: "./tests/ui",
   fullyParallel: false,
+  workers: ci ? 2 : undefined,
   retries: 0,
+  timeout: ci ? 120_000 : 30_000,
   reporter: "line",
   outputDir: "test-results/playwright",
   expect: {
+    timeout: ci ? 15_000 : 5_000,
     toHaveScreenshot: {
       animations: "disabled",
       maxDiffPixelRatio: 0.01,
@@ -73,7 +91,10 @@ export default defineConfig({
   use: {
     baseURL,
     browserName: "chromium",
-    launchOptions: chrome ? { executablePath: chrome } : undefined,
+    launchOptions: {
+      ...(chrome ? { executablePath: chrome } : {}),
+      ...(ci ? { args: ["--webgl-antialiasing-mode=none"] } : {}),
+    },
     locale: "en-US",
     timezoneId: "America/New_York",
     colorScheme: "dark",

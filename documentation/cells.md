@@ -464,7 +464,7 @@ The mapping is the lead's decision. The lines marked "added" were not in the lea
 | A cell marked suspect | `alert` | The same rule. |
 | An expired cell, in service or spare | `alert` | A date limit is passed. A spare can be installed, so an expired spare is an alert like a cell in service. |
 | Expiry within 60, 30, or 7 days, for a cell in service or a spare | `caution` | Nothing has failed. The diver needs to act before the date. |
-| A retired cell's expiry, at every level: expired, within 60, 30, or 7 days, further out, or unknown | `note` | The lead's ruling. Red marks a state the diver must act on, and a retired cell is out of the unit for good, so its date is information. Every retired cell expires in time, and a list of retired cells that turns red over the years teaches the diver to look past red. The words do not change: they still state the date and whether it has passed. |
+| A retired cell's expiry, at every level: expired, within 60, 30, or 7 days, further out, or unknown | `note` | The lead's ruling. Red marks a state the diver must act on, and a retired cell is out of the unit for good, so its date is information. Every retired cell expires in time, and a list of retired cells that turns red over the years teaches the diver to look past red. The headline, the date, the basis, and the missing-date lines do not change: they still state the date and whether it has passed. The action line is empty, as the paragraph under this table says. |
 | An in-service cell whose expiry is unknown | `caution` | Its dates are missing, so the app cannot say it is inside them. |
 | A spare whose expiry is unknown | `note` | Added. The cell is not in the unit. The caution appears when it goes into service. |
 | "Not checked", when the run recorded cell readings that could not be measured | `caution` | The diver expected a check and did not get one. |
@@ -483,9 +483,7 @@ The mapping is the lead's decision. The lines marked "added" were not in the lea
 
 The shape is one pattern. A message with parts (`CellMessage`, `ExpiryMessage`, `LinearityReport`) has a `severity` field. A single line that a screen shows as its own message is a `Notice`: `{ severity, text }`. The standing constants and the caption functions return a `Notice`, and a report's notes are a list of them, each with its own severity. The replacement rule as bare text is not exported, so a screen cannot show it without a severity.
 
-`describeExpiry` takes the cell's status, and the status changes the severity and never a word. A retired cell is a note at every level. A spare with a date reads as a cell in service does, and an unknown expiry is a caution for a cell in service and a note for a spare. It defaults to in service, the stronger signal.
-
-For the owner's proofread: because the status never changes a word, a retired cell still gets the action line of its level. An expired retired cell reads "Expired", its date, and "Replace this cell before diving.", in the neutral treatment. Whether a retired cell should show an action line at all is a wording question the ruling left open, and it is not changed here.
+`describeExpiry` takes the cell's status, and the status changes the severity and the action line, and nothing else. A retired cell is a note at every level and has no action line, by the lead's ruling: it is out of the unit, so there is nothing to replace, order, or plan, and with no dates there is nothing to enter. An expired retired cell reads "Expired", its date, its basis, and any date not entered, in the neutral treatment. A spare with a date reads as a cell in service does, action line included, and an unknown expiry is a caution for a cell in service and a note for a spare. The status defaults to in service, the stronger signal.
 
 ### 7.5 Status dashboard notes
 

@@ -12,6 +12,8 @@ import cellsDocument from "../../documentation/cells.md?raw";
 import contentDocument from "../../documentation/checklist-content.md?raw";
 import messagesSource from "../engine/cells/messages.ts?raw";
 import messagesTestSource from "../engine/cells/messages.test.ts?raw";
+import rangeMessagesSource from "../engine/rangeMessages.ts?raw";
+import rangeMessagesTestSource from "../engine/rangeMessages.test.ts?raw";
 import statsMessagesSource from "../engine/stats/messages.ts?raw";
 import statsMessagesTestSource from "../engine/stats/messages.test.ts?raw";
 import { ADDED_STEP_MARK, CHECKLISTS, CONTENT_MANIFEST, getChecklistText } from "./index";
@@ -121,6 +123,8 @@ describe("no em dashes or en dashes in any file this work owns", () => {
     "documentation/cells.md": cellsDocument,
     "src/engine/cells/messages.ts": messagesSource,
     "src/engine/cells/messages.test.ts": messagesTestSource,
+    "src/engine/rangeMessages.ts": rangeMessagesSource,
+    "src/engine/rangeMessages.test.ts": rangeMessagesTestSource,
     "src/engine/stats/messages.ts": statsMessagesSource,
     "src/engine/stats/messages.test.ts": statsMessagesTestSource,
   };

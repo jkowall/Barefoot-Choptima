@@ -261,6 +261,7 @@ Everything below is added by this project and is not in an official list.
 | Structured scrubber fields | Assembly step 8 | The official step is a line of blanks. The app records the kind, the sorb type, the condition, and the minutes used as separate fields. |
 | Wording variants by scrubber kind | Assembly step 9 | The official step covers sorb and EAC in one line. The app shows the part that applies once the kind is recorded in step 8, and both parts before that. |
 | Hints that restate a range or a minimum | Cell fields and the external battery field | So the value is beside the box where it is typed. The values are the official list's. |
+| The words shown for a value outside its expected range | Every field with a range: the cell fields and the external battery field, in Assembly and Survival | The official lists state the ranges and have no words for a value outside one. The app flags the value and records it as typed. The words and where each is shown are in section 7.1. |
 | "Type the decimal when the display shows one." | Every cell millivolt field, in Assembly and Survival | The cell check divides the oxygen reading by the air reading. Readings typed in whole millivolts are too coarse for its 3% threshold; tenths are not (`documentation/cells.md`, section 3.7). The hint asks for what the display shows and names no screen, so it holds for any handset. See decision D17. |
 | "This is an oxygen-control check." | Assembly step 28; Preflight position 4 | Required by the project's safety rules, so the prebreathe is never read as a scrubber or CO2 test. |
 | Five pause points in Assembly | Sections `preparation`, `scrubber`, `calibration`, `loop`, `tests` | The official list has no groups. The pause points never reorder or renumber a step. |
@@ -271,6 +272,47 @@ Everything below is added by this project and is not in an official list.
 | The power-down step on a second generation unit | Post Dive, Gen 2, last in `after-dive` | The printed second generation list has no item for switching the electronics off. The post-dive section of the same manual describes it, the HUD it describes has wet contacts that switch it on, and the first generation list has the item. The owner decided on 19 December 2026 to add it (decision D19). It is the only step in any list that the manufacturer's list for that generation does not have. |
 | The mark "Added by this app" and the origin note | Wherever the added step is shown | The project's rules require a step the official list does not have to be marked as added by this app wherever it is shown, with where it comes from. The words for the mark are one exported constant (`ADDED_STEP_MARK`), so no screen writes them, and they are the same in every text pack. The origin note is the step's own sentence in the text pack. |
 | Re-verification after an idle gap, and the text shown for it | Section 8 | An app design choice, not a manufacturer rule. Every text is this project's wording and has no official counterpart. The texts add no number. |
+
+### 7.1 Words for a value outside its expected range
+
+A number typed into a field that has an expected range is compared with the range. A value outside it raises a flag, is recorded exactly as typed, and never blocks the step (`documentation/engine.md`, section 5, rule 9). The official lists state the ranges and have no words for a value outside one, so the words of the flag are this project's and have no official counterpart. They are in `src/engine/rangeMessages.ts`. A test (`src/engine/rangeMessages.test.ts`) fails when a line in the tables below differs from the code, and when the content holds a range that the first table of lines does not show.
+
+**What the words do.** They state the fact (below or above), the range, where the range comes from, and that the value is recorded as typed. They do not say what the value means for the unit, they call nothing failed, and they give no instruction. The numbers are the content's own, joined with the unit and never rounded or converted. The typed value is not repeated in the line, because the screen shows it beside the line. Every line has the severity `alert`, the red treatment: a value outside its range is one of the states the color rules keep red for.
+
+**The forms, and where each one is for.**
+
+| Form | Where it is for |
+| --- | --- |
+| The full line | Beside the field while the value is typed. Beside the recorded value of a completed step, also when the step is shown again after an idle gap. In the run summary. |
+| The short line | The row of a completed step in the list of steps, after the field's label. It has no colon and no closing period, so it reads after a label and a colon. |
+| The range alone | For a screen that names a field's range by itself. No screen does today. |
+
+**Not on the screens yet.** On 19 December 2026 the screens still take the words of the flag from screen code (`src/app/words.ts`): "Below the expected range: 10 to 14 mV, from the manufacturer's checklist. Recorded as typed.", in every place the table above names, the row in the list of steps included. They switch to this module in the next part of the screen work, and this paragraph goes then. Three things differ from those words:
+
+- "Recorded as typed." is now "The value is recorded as typed." The flag also shows while the value is being typed, before anything is recorded, so the sentence is in the present tense and names its subject.
+- A range this app chose read "a default this app chose". It now reads "set by this app, not by the manufacturer". That says outright that the manufacturer does not state the range, and it does not suggest a setting the diver can change. No content has such a range today.
+- The row in the list of steps showed the full line. It now has a short line of its own.
+
+**Every line the content can raise today.** The content has three ranges, all stated by the manufacturer's Assembly list: 10 to 14 mV for a cell in air, 50 to 62 mV for a cell in oxygen, and at least 7.6 V for the external battery. Survival carries the same three (section 7). A value equal to a bound raises no flag. The external battery has a minimum only, so no value there is above its range.
+
+| Field | Typed value | Full line | Short line |
+| --- | --- | --- | --- |
+| A cell in air: Assembly step 4, Survival position 4 | Below 10 mV | Below the expected range: 10 to 14 mV, from the manufacturer's checklist. The value is recorded as typed. | Below the expected range (10 to 14 mV) |
+| The same fields | Above 14 mV | Above the expected range: 10 to 14 mV, from the manufacturer's checklist. The value is recorded as typed. | Above the expected range (10 to 14 mV) |
+| A cell in oxygen: Assembly step 15, Survival position 5 | Below 50 mV | Below the expected range: 50 to 62 mV, from the manufacturer's checklist. The value is recorded as typed. | Below the expected range (50 to 62 mV) |
+| The same fields | Above 62 mV | Above the expected range: 50 to 62 mV, from the manufacturer's checklist. The value is recorded as typed. | Above the expected range (50 to 62 mV) |
+| External battery: Assembly step 5, Survival position 4 | Below 7.6 V | Below the expected range: at least 7.6 V, from the manufacturer's checklist. The value is recorded as typed. | Below the expected range (at least 7.6 V) |
+
+The range alone reads "10 to 14 mV", "50 to 62 mV", and "at least 7.6 V".
+
+**Forms no content uses today.** The content's types allow a range with an upper bound only and a range this app chose, so the words for both exist and need the same proofread. The numbers in these two rows are made up for the example and belong to no step.
+
+| Case | Full line | Short line |
+| --- | --- | --- |
+| An upper bound only | Above the expected range: at most 20 min, from the manufacturer's checklist. The value is recorded as typed. | Above the expected range (at most 20 min) |
+| A range this app chose | Below the expected range: 1 to 2 V, set by this app, not by the manufacturer. The value is recorded as typed. | Below the expected range (1 to 2 V) |
+
+**One limit of "from the manufacturer's checklist".** The content records where a range comes from as the manufacturer or this app, and no more. All three ranges are printed in the manufacturer's Assembly list. The Survival list prints no numbers, so on a Survival run the line names a checklist of the manufacturer's that is not the list being run. It is question Q9 in section 10.2.
 
 ## 8. Re-verification: marks, scope, texts, and reasons
 
@@ -393,6 +435,7 @@ Each has what the content does now and a recommendation.
 - **Q6. The purpose lines** (section 2) drive the Today screen's suggestions. *Recommendation:* review the wording.
 - **Q7. The reading words on Survival and Post Dive.** The official items say to check the voltages and readings; the app's wording says to record or read them, because the app has fields there. *Recommendation:* review.
 - **Q8. The re-verification texts, the timer labels, and the words on the added step.** They are this project's wording, with no official text to compare against. The re-verification texts tell a diver when a confirmation is honest. The mark "Added by this app" and the origin note tell a diver that one step is not in the printed list for their unit. *Now:* as shown in section 3, for the reasons in section 8. *Recommendation:* proofread each one as a diver would read it at the unit. Two points to rule on: whether "moved, opened, or left unattended" is the right test for a loop test and a prebreathe, and whether the calibration check names oxygen only.
+- **Q9. The words for a value outside its expected range** (section 7.1). They are this project's wording, with no official text to compare against, and they are shown in red. *Now:* as listed in section 7.1. *Recommendation:* proofread each line as a diver would read it beside the value. Four points to rule on: whether "The value is recorded as typed." says the right thing while the value is still being typed; whether "from the manufacturer's checklist" is right on a Survival run, where the numbers are the Assembly list's and the Survival list prints none; whether the battery line, whose range is a minimum, reads well as "Below the expected range: at least 7.6 V"; and the words for a range this app chose, which no content uses today.
 
 ## 11. Not verified
 
@@ -402,4 +445,4 @@ Each has what the content does now and a recommendation.
 - How long a capped canister holds its oxygen, and how fast a calibration drifts. Neither is sourced. The re-verification texts for steps 13 and 14 do not depend on a figure: they have the diver flush again and check against oxygen.
 - Whether a controller left on through an idle gap is still on. The step 28 text has the diver look.
 - The basis of the added power-down step was read in the text extract of the second generation manual: its description of the HUD and its post-dive section. Those two passages were not viewed as rendered pages. The lead reports the same reading.
-- Whose wet contacts switch what. The second generation manual says its HUD has wet contacts that switch it on, and its post-dive section speaks of the electronics coming back on. Whether the controller has wet contacts of its own was not checked. The added step's wording says "wet contacts" and has the diver check both devices, so it does not depend on the answer.
+- Whose wet contacts switch what, beyond what the manuals say. The earlier form of this paragraph said that the controller had not been checked. It was checked on 19 December 2026. Both manuals say the HUD has wet contacts that switch it on, and both name a DiveCAN Petrel 3 as the controller. The [Petrel 3 DiveCAN controller manual](https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf) (section 2.1, "Turning On", page 10) says the controller switches itself on when it is under water, and that the buttons of the Petrel 3 act as its wet contacts. So on a unit with that controller both devices have wet contacts. The lead confirmed the sentence in the text of the manual. Not verified: any hardware, the same pages as rendered, and a unit fitted with a different handset. The added step's wording says "wet contacts" and has the diver check both devices. It did not depend on the answer, and it does not change.

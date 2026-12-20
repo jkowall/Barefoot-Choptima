@@ -391,21 +391,36 @@ describe("severity", () => {
     expect(describeExpiry(dated, "expired", "spare").severity).toBe("alert");
   });
 
-  test("a retired cell's expiry is a note at every level, and status never changes a word", () => {
+  test("a retired cell's expiry is a note with no action line, and status changes nothing else", () => {
     const dated: CellExpiry = { expiresOn: "2026-03-10", clock: "label-do-not-use-after", estimated: false, missing: ["unpackagedOn"] };
     const none: CellExpiry = { estimated: false, missing: ["unpackagedOn", "doNotUseAfter", "manufactureMonth"] };
     for (const expiry of [dated, none]) {
       for (const level of EXPIRY_LEVELS) {
         const inService = describeExpiry(expiry, level, "in-service");
-        for (const status of CELL_STATUSES) {
-          // Only the severity may differ by status: the date, and whether it has passed, always show.
-          expect({ ...describeExpiry(expiry, level, status), severity: inService.severity }).toEqual(inService);
-        }
-        expect({ level, severity: describeExpiry(expiry, level, "retired").severity }).toEqual({ level, severity: "note" });
+        // A spare differs from a cell in service by its severity at most. Every word is the same.
+        expect({ ...describeExpiry(expiry, level, "spare"), severity: inService.severity }).toEqual(inService);
+        // A retired cell differs by its severity and its action line, and by nothing else: the
+        // headline, the date, the basis, and the missing-date lines are the same.
+        const retired = describeExpiry(expiry, level, "retired");
+        expect({ level, severity: retired.severity, action: retired.action }).toEqual({ level, severity: "note", action: "" });
+        expect({ ...retired, severity: inService.severity, action: inService.action }).toEqual(inService);
       }
     }
-    expect(describeExpiry(dated, "expired", "retired")).toMatchObject({ severity: "note", headline: "Expired", detail: "Expired on Mar 10, 2026." });
-    expect(describeExpiry(dated, "within-7-days", "retired")).toMatchObject({ severity: "note", headline: "Expires within 7 days", detail: "Expires on Mar 10, 2026." });
+    // The action lines a retired cell does not get are still there for a cell that can be dived.
+    expect(describeExpiry(dated, "expired", "in-service").action).toBe("Replace this cell before diving.");
+    expect(describeExpiry(dated, "expired", "spare").action).toBe("Replace this cell before diving.");
+    expect(describeExpiry(none, "unknown", "spare").action).toBe("Enter the dates from the cell label and the day you opened the package.");
+    expect(describeExpiry(dated, "expired", "retired")).toEqual({
+      severity: "note",
+      headline: "Expired",
+      detail: "Expired on Mar 10, 2026.",
+      basis: "Basis: the do-not-use-after date on the cell label.",
+      missing: ["Not entered: the day the cell left its packaging. The 12 months of use count from that day."],
+      action: "",
+    });
+    expect(describeExpiry(dated, "within-7-days", "retired")).toMatchObject({ severity: "note", headline: "Expires within 7 days", detail: "Expires on Mar 10, 2026.", action: "" });
+    expect(describeExpiry(none, "unknown", "retired")).toMatchObject({ severity: "note", headline: "Expiry unknown", detail: "", basis: "", action: "" });
+    expect(describeExpiry(none, "unknown", "retired").missing).toHaveLength(3);
   });
 
   test("an unknown expiry is a caution for a cell in service and a note for one that is not", () => {

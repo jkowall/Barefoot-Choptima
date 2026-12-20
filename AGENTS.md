@@ -146,7 +146,7 @@ Color is a safety signal on this checklist. Take every color from `src/styles/to
 - Violet means caution: a close expiry, an override, a skipped or stale step, a step awaiting re-verification, a check that could not run.
 - Neutral means pending, and information.
 - Color never carries meaning alone. Every state also has its own shape and word.
-- The severity of a cell message comes from `src/engine/cells/messages.ts`. A screen never chooses it.
+- The severity of a cell message comes from `src/engine/cells/messages.ts`, and the severity of a range flag from `src/engine/rangeMessages.ts`. A screen never chooses it.
 
 ### Unofficial notice
 

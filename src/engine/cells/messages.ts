@@ -69,7 +69,7 @@ export interface ExpiryMessage {
   readonly basis: string;
   /** One line per date the diver has not entered. */
   readonly missing: readonly string[];
-  /** What the diver does next. Empty when there is nothing to do. */
+  /** What the diver does next. Empty when there is nothing to do, and always empty for a retired cell. */
   readonly action: string;
 }
 
@@ -196,6 +196,7 @@ const EXPIRY_HEADLINES: Readonly<Record<Exclude<ExpiryLevel, "none" | "unknown">
   "within-60-days": "Expires within 60 days",
 };
 
+/** The action line for a cell in service and for a spare. A retired cell has none: see `describeExpiry`. */
 const EXPIRY_ACTIONS: Readonly<Record<Exclude<ExpiryLevel, "unknown">, string>> = {
   expired: "Replace this cell before diving.",
   "within-7-days": "Get the replacement cell now.",
@@ -234,16 +235,18 @@ const EXPIRY_SEVERITIES: Readonly<Record<Exclude<ExpiryLevel, "unknown">, Messag
  * A cell's expiry in words. With no date, the result is "Expiry unknown" whatever level is passed,
  * so a cell with no date is never shown as having time left.
  *
- * `status` changes the severity and never a word:
- * - A retired cell is a note at every level. It is out of the unit for good, so its date is
- *   information. The words still state the date and whether it has passed.
+ * `status` changes the severity and the action line, and nothing else:
+ * - A retired cell is a note at every level and has no action line. It is out of the unit for
+ *   good, so its date is information and there is nothing to replace, order, plan, or enter. The
+ *   headline, the date, the basis, and the missing-date lines are the same as for any other cell.
  * - A spare with a date reads as a cell in service does, because a spare can be installed. An
- *   expired spare is an alert.
+ *   expired spare is an alert, with its action line.
  * - An unknown expiry is a caution for a cell in service and a note for a spare.
  * It defaults to in service, the stronger signal.
  */
 export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel, status: CellStatus = "in-service"): ExpiryMessage {
   const missing = expiry.missing.map((name) => MISSING_DATES[name]);
+  const retired = status === "retired";
   if (expiry.expiresOn === undefined || level === "unknown") {
     return {
       severity: status === "in-service" ? "caution" : "note",
@@ -251,18 +254,18 @@ export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel, status: C
       detail: "",
       basis: "",
       missing,
-      action: "Enter the dates from the cell label and the day you opened the package.",
+      action: retired ? "" : "Enter the dates from the cell label and the day you opened the package.",
     };
   }
   const date = formatCalendarDate(expiry.expiresOn);
   const estimate = expiry.estimated ? " This date is an estimate." : "";
   return {
-    severity: status === "retired" ? "note" : EXPIRY_SEVERITIES[level],
+    severity: retired ? "note" : EXPIRY_SEVERITIES[level],
     headline: level === "none" ? `Expires ${date}` : EXPIRY_HEADLINES[level],
     detail: `${level === "expired" ? "Expired" : "Expires"} on ${date}.${estimate}`,
     basis: expiry.clock === undefined ? "" : CLOCK_BASIS[expiry.clock],
     missing,
-    action: EXPIRY_ACTIONS[level],
+    action: retired ? "" : EXPIRY_ACTIONS[level],
   };
 }
 

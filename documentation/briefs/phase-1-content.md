@@ -157,3 +157,65 @@ Part 4 and the step notes are reviewed and committed. Three items, all small.
 3. **The controller's wet contacts.** `documentation/checklist-content.md` says that whether the controller has wet contacts of its own was not checked. Your notes work answered it: the Petrel 3 DiveCAN manual, section 2.1, says its buttons act as wet contacts, and the lead confirmed the sentence in the manual's text. Correct that paragraph. The added step's wording does not change.
 
 Acceptance for this part: `npx tsc --noEmit`, `npx vitest run src/checklists src/engine`, `npx eslint src/checklists src/engine`. Another agent may be editing `src/storage/`, `src/engine/stats/`, and `src/app/` at the same time: report a failure there without fixing it.
+
+## Part 6: the independent wording review
+
+Part 5 is reviewed and committed. An independent reviewer from another model family then compared all of the wording with the manufacturer's documents and the note sources: 120 official items, 108 notes, and 43 message templates. It found no missing, extra, or reordered step, no wrong value, and no wrong section or page reference. Its findings are below as the lead's rulings. Where a ruling says "decide", decide, and give the reason in your report.
+
+Another agent is editing `src/app/**`, `src/ui/**`, `src/styles/**`, `src/gallery/**`, `src/platform/**`, and `tests/ui/**` while you work. Do not touch those paths, and report a failure there without fixing it. Keep every exported name that exists today, and add rather than rename: the screens import `describeExpiry`, `SLOW_RESPONSE_NOTE`, `describeRangeFlag`, and the rest by name.
+
+### 1. A range names the list that prints it
+
+All three ranges are printed in the manufacturer's Assembly list. The Survival list prints no number, and the Survival fields carry the same ranges as this app's addition. So on a Survival run "from the manufacturer's checklist" credits the range to a list that does not print it. You raised this as Q9, and the reviewer rates it a blocker.
+
+- The words for a manufacturer range name the Assembly checklist, on every list.
+- Decide how the words follow the data: a field on the range that names the list stating it, or words that name the Assembly list with a test that fails when the content holds a manufacturer range the Assembly list does not print. Take the smaller change that cannot go stale silently.
+- No line may credit a range to a list that does not print it. A test holds that for every range in the content.
+- Update section 7.1 and Q9 of the proofread document. Q9 becomes: ruled by the lead, for the owner to confirm. Leave the dated paragraph "Not on the screens yet" as it is: the lead removes it.
+
+### 2. A field the official item has no blank for is marked in the data
+
+The proofread document lists every addition in its section 7, but a diver sees only the screen, and there a field this app added looks like part of the official step. The rule for an added step now reaches fields.
+
+- `FieldDefinition` gains `origin?: "manufacturer" | "app"`, with the meaning it has on a step: absent or "manufacturer" means the official item has a blank for this value, and "app" means it does not.
+- Audit every field of every list, in both generations, against the governing document, and mark each one the official item has no blank for. The review names these: the 3H fields, the slow-to-respond marks, the leak-down pressures, every field on Survival, and the voltage fields on Post Dive. Check the rest yourself: the header fields, the scrubber fields of Assembly step 8 one by one, and the dive-time fields.
+- Export the words a screen will show: one mark for a field, and one sentence for a step in which every field is added. Use the words of the step mark for the field mark unless you have a reason not to, so a diver learns one phrase. The screens show them in a later part; you do not edit them.
+- The proofread document shows the mark on each added field in its step tables, and a test fails when the document and the data disagree about which fields are added.
+- The 3H range: the Assembly list prints the range for the three cells it records, and this app applies it to a fourth. Decide which origin that range carries and what its flag line then says, so that the line is true. Write the decision down.
+- The 3H hint stays conditional on a display that shows millivolts. Check that it asserts nothing about the standard HUD. What the owner's own HUD shows is still an open question to the owner.
+
+### 3. A timed test is run again after a gap, never confirmed
+
+The lead's ruling, which the owner may overrule. It answers the first point of Q8. The reviewer's top finding is that the re-verification texts for the negative test, the positive test, the prebreathe, and the Survival loop checks let a diver keep an earlier result when the unit was "not moved, opened, or left unattended". No source gives that test, so the app was supplying its own basis for treating a life-support test as still valid.
+
+- No text of this app states a condition under which an earlier loop test or prebreathe still counts.
+- The three timed Assembly steps: the text says what the test showed when it was run, that it shows nothing about the unit now, and that the step is reopened and the test run again. No "confirm only if". The engine will refuse to confirm a timed step after a gap; that is the implementer's follow-up, so write the text to stand beside a reopen action alone.
+- The Survival loop checks are not timed. Their text has the diver do the checks again now and then confirm, as the Preflight texts do, with no condition about what happened to the unit.
+- Read every other re-verification text for the same fault. A text that has the diver observe a state now ("look at the DSV now; confirm only if it is still shut") is sound: the diver looks again. A text that lets an earlier test stand on the diver's account of the time between is not. The calibration text has the diver check the PPO2 against oxygen now, as the manufacturer's own Survival item does, so it stays, and the second point of Q8 stays with the owner.
+- Remove a helper nothing uses. Update section 8 of the proofread document and Q8.
+
+### 4. Notes
+
+A notes version bump, by the rule.
+
+- `close-valves`: the second sentence sets the closed-valve fact beside a hypoxia statement that the controller manual makes about breathing at the 0.19 setpoint. Neither source says that a shut oxygen valve leads to that warning. Find a public source that itself connects a shut oxygen supply with hypoxia on the loop and cite the place that says so, or remove the sentence. Do not keep the pairing.
+- `flush-loop-parts`: the manual keeps the head out of the flush and gives no reason. The note takes a warning from another context and a fact from the cell maker and offers them as the reason. Say what each source says, and say that the manual gives no reason if the note speaks of the exclusion. That pattern is the fix wherever a source is silent on why.
+- `close-dsv`: no absolute. The manual has the DSV shut to prevent water entering the loop. The note says no more than that.
+- `wipe-head`: remove the sentence a diver can follow as a procedure, the one about pressing on the cell face.
+- Wording too close to a source: the reviewer names `assembly/fill-cylinders`, `inspect-loop-parts`, `dsv-stereo-check`, `bailout-regulators`, `preflight/bailout`, and in Post Dive `battery-voltages`, `disassemble-loop`, `sanitize-counterlungs`, `hang-to-dry`, and `dry-before-storage`. Compare each with its source passage and rewrite away from the source's own clauses while keeping the claim. Report each before and after.
+- Then read every note once more for the two faults the review found: two sourced facts placed so that they imply a reason no source gives, and an absolute.
+
+### 5. Cell messages
+
+- `SLOW_RESPONSE_NOTE` says a slow cell "is suspect". The mark is the diver's own observation and the rule is the manual's, so the message relays those two and gives no verdict of its own: the diver marked the cell slow to respond, and what the manual has done with a cell that responds slowly, stated in the scope the manual states it. Check the manual's sentence before you write. The severity stays as it is unless the new words call for another; say which and why.
+- The cause lines are full sentences that state a condition as fact ("The cell's output is limited in oxygen"). They are qualified only by the headline's "Possible" and by a title, "Likely causes, most likely first", that today lives in screen code. Move that title into the message module, on the message that carries the causes, so no screen writes it and none can show the causes without it. Then decide whether the cause lines should also be reworded so that one read alone cannot pass for a finding about the diver's cell, for example as noun phrases. Report the decision either way.
+- The clean headline gives the reach the check had, which is 1.0 bar only on pure oxygen at sea level. That is more honest than a fixed number, and the lead is widening the rule in `AGENTS.md` to say so. Update the module's header comment and `documentation/cells.md` where they state the fixed phrase. No string changes.
+
+### 6. Step wording
+
+- Assembly step 3 says to analyze every gas. The official item names its entries, and the fields cover those. Scope the action to what the official item names.
+- The pressure unit, the decimal hint, the leak-down fields, and the Post Dive voltage fields need no new wording: section 7 lists each one, and ruling 2 marks the fields.
+
+### Acceptance for this part
+
+`npx tsc --noEmit`, `npx vitest run src/checklists src/engine`, `npx eslint src/checklists src/engine`, `git diff --check`, and the dash sweep. Follow the content version and notes version rules in `AGENTS.md`. Report, for each ruling: the strings before and after, the files changed, what you ran, what you could not verify, every assumption, and the list of strings the owner now has to proofread.

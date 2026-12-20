@@ -108,9 +108,70 @@ Part 1 is reviewed and committed as delivered. The engine boundary, the color ru
 
 Capture again the screens these fixes change, at the three sizes.
 
-## Part 2: cells, Status, history, settings, and export
+## Part 2: the remaining screens, in two passes
+
+Part 2 is built in two passes, and the lead reviews each before the next starts. Pass A is every screen that writes: cells, settings, first run, export and import. Pass B is the two that only read: Status and History. Do the pass you are given and stop there.
+
+### What the follow-ups give you
+
+Read `documentation/storage.md` again: its Settings, Import, and clock sections changed.
+
+- **Settings fields.** `Settings` now holds `diverName`, `unitSerial`, `staleBuildThresholdSeconds`, `signals`, and `acknowledgement`, all optional. Their bounds and defaults are exported from `src/storage` (`IDLE_GAP_MIN_SECONDS`, `STALE_BUILD_MAX_SECONDS`, `DEFAULT_STALE_BUILD_SECONDS`, `DEFAULT_SIGNALS`, `DIVER_NAME_MAX_LENGTH`, and the rest). Take every bound and default from there. The app's own stale-build constant goes away.
+- **Text is refused if it has surrounding space.** Trim before writing, and leave the field out when nothing is left.
+- **A settings write replaces the whole record.** Write the stored record with the one change in it. A fresh object loses every other field, the acknowledgement included.
+- **Import.** `importAll(document, { allowFutureStamps })`, and the error `{ code: "future-stamps", latestMs, count, overridable }`. The report gains `futureStampsAccepted`.
+- **A deleted cell's readings.** `positionSeries(runs, thresholds, existingCellIds)` takes the ids of the cells that exist now. Readings a deleted cell took appear in their position's series, with no cell.
+- **Range flag words.** `src/engine/rangeMessages.ts`, from the content follow-up. Import it by its path, take the severity from it, and remove `rangeText`, `rangeFlagText`, and `RANGE_ORIGIN` from `words.ts`.
+
+### Pass A: cells, settings, first run, export and import
 
 **Cells.** The four positions with the cell in each, spares, and retired cells. Add and edit a cell (serial, type, manufacture month, label date, date unpackaged); typing a serial offers the manufacture month from its date code as a suggestion to confirm against the label. Install at a position, remove, mark suspect with a reason, clear, retire with a reason. Each cell shows its expiry and which clock set it, its history, its readings exactly as typed, and the latest cell check with the standing note about what a surface check cannot show. The checklists work with no cells entered; readings are then recorded without a cell.
+
+A cell can be deleted after the confirmation rule 13 describes. Its confirmation also says what stays: the readings the cell took remain in their runs, and Status shows them by position.
+
+**Settings.** Unit generation, pressure unit, diver name and unit serial, the idle-gap threshold (10 minutes to 24 hours, default 30 minutes) and the stale-build threshold (1 hour to 7 days, default 24 hours), each labeled as the diver's own choice because no published validity window exists, the two cell check thresholds with their defaults and sources, sound and vibration, export of everything as JSON, export of runs as CSV, import of a JSON export, whether the browser has granted persistent storage, and About: version, the unofficial notice, the license, and project links. Changing the unit generation affects new runs only.
+
+Each control states its bounds, and a value outside them is refused at the field with the bounds in the message, in the caution treatment, never red: nothing failed. The source line beside each cell check threshold comes from `THRESHOLD_NOTES` in `src/engine/cells/messages.ts`.
+
+**Export.** Everything as one JSON file, and the runs as CSV, each named with the date. The screen says once, in plain words, that the browser's storage is not a backup, that clearing site data or removing the app removes the records, and that an exported file is the only copy outside this browser. It shows when the last export was made on this device, or that none was.
+
+**Keeping the records.** Until sync exists, the records live in one browser, and a browser can delete them. WebKit says Safari deletes what a site has stored, IndexedDB included, after seven days of Safari use without a visit to the site, and that a web app added to the Home Screen is counted on its own use instead ([WebKit, March 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)). WebKit also evicts under storage pressure, and grants persistent storage on heuristics such as being opened from the Home Screen ([WebKit, August 2023](https://webkit.org/blog/14403/updates-to-storage-policy/)). A diver who opens the site in a Safari tab at weekends is the usual case, not an edge case, so the app says this where it matters and never where it competes with the checklist.
+
+- `src/platform/` gains the two facts and the one request: whether the app is running installed (display mode standalone, or `navigator.standalone`), whether storage is persistent (`navigator.storage.persisted()`), and asking for it (`navigator.storage.persist()`). Each answers "unknown" where the browser has no such interface. Nothing else in the app touches these interfaces.
+- Settings has a Storage group: installed or in a browser tab, persistent or not, a button that asks the browser to keep the data and then shows what the browser answered, and the statement in plain words: a browser can remove what a site saves, for example when the site has not been opened for a while or the device is short of space; installing the app and persistent storage make that less likely; an exported file is the only copy outside this browser. No day count in the app's own words: the browser's rule can change, and the support page carries the figure with its source.
+- Today shows one line while all three hold: the device holds at least one run or cell, the app is not installed, and storage is not persistent. The line says the records are kept only in this browser and can be removed by it, and links to the Storage group. It is information: the neutral treatment, below everything about the dive day, never violet and never red, because it says nothing about the unit. It goes away when either condition changes. It cannot be dismissed, so it needs no stored flag.
+- The words live in `words.ts` and go on the owner's proofread list. They never call the browser's storage a backup, and never promise that installing keeps the data.
+
+**Import.** An import is all or nothing, and the screen shows the counts the repository reports.
+
+- A refused file changes nothing, and the screen says so with the reason the repository gives: not an export of this app, made by a newer version, or malformed.
+- `future-stamps` with `overridable` true: the screen says the file holds times ahead of this device's clock, shows the latest one as a date and time and how many there are, and tells the diver to check this device's date and time first. It then offers "Import anyway" behind the irreversible confirmation (neutral confirm, focus on Cancel, caution treatment), which says what follows: until the real time passes that time, this device orders its new records after the imported ones.
+- `future-stamps` with `overridable` false: the file holds a time more than 10 years ahead and cannot be imported. No way through is offered.
+- After an import every screen reads its data again.
+
+**First run, once the storage fields exist.** Accepting the acknowledgement is recorded with its time and the notice version (a constant beside the notice words; it rises when the points change). First run is complete only when a settings record holds an acknowledgement for the current notice version. A settings record without one, from an older build or an import, shows the acknowledgement again and keeps the diver's choices. Setup also offers the diver name and unit serial, both optional.
+
+**Cells due inside a build.** In an Assembly or Survival run, the Today lines for cells in service that are due appear above the step card until the first step is completed, and at the top of the list of all steps for the whole run.
+
+**More than one tab.** After a tab writes, every other open tab of the app reads its data again, so no tab shows a run or a cell that another tab has changed. A `BroadcastChannel` is enough, and it sends no record contents, only that something changed. A command from a tab that had not caught up is still safe, because the engine orders events the same way everywhere, but the diver must not be looking at a stale list.
+
+**What moves in from the follow-ups.** The stale-build threshold, sound, and vibration read from Settings. The range flag words come from their module.
+
+Tests for pass A, in the browser:
+
+- Add four cells and install them. Run a build. Each cell's history shows its air and oxygen readings exactly as typed.
+- Run two builds where one cell reads 6% low in oxygen, and see the flag with its threshold in the summary and on the cell.
+- Install a cell that is past its date. Starting a build asks for the acknowledgement and records it, and the summary shows it in words.
+- A cell inside 60 days of expiry appears on Today and above the first step of a build.
+- Change each setting, reload, and find it kept. A name typed with spaces around it is stored trimmed. An out-of-bounds threshold is refused at the field.
+- Accept the first-run notice, reload, and go straight to Today. A settings record with no acknowledgement shows the notice again and keeps the generation and the pressure unit.
+- Export, clear the browser's storage, import, and find the same runs, cells, and settings.
+- With a run on the device, not installed, and storage not persistent (stub the two platform answers), Today shows the storage line and Settings shows the same facts. With storage persistent, Today does not show it.
+- Import a file stamped two days ahead: refused, nothing changed, the way through offered, and accepted only after the confirmation.
+- Complete a step in one tab and see it completed in a second tab without a reload.
+- Delete a cell: its confirmation has no gold button and opens on Cancel, and the cell is gone after a reload.
+
+### Pass B: Status and History
 
 **Status.** The dashboard: what the records show over time, from `src/engine/stats/`. It reports and never judges.
 
@@ -126,17 +187,17 @@ Capture again the screens these fixes change, at the three sizes.
 
 **History.** Runs, newest first, with list, date, status, and counts of skipped steps, overrides, and flags. A run opens as a build sheet: header, each step with its official number, wording, recorded values, times, timer records, notes, acknowledgements, and anomalies. It prints cleanly on one or two pages with a print stylesheet. A run can be deleted after a confirmation.
 
-**Settings.** Unit generation, pressure unit, diver name and unit serial, the idle-gap threshold (10 minutes to 24 hours, default 30 minutes) and the stale-build threshold (1 hour to 7 days, default 24 hours), each labeled as the diver's own choice because no published validity window exists, the two cell check thresholds with their defaults and sources, sound and vibration, export of everything as JSON, export of runs as CSV, import of a JSON export, whether the browser has granted persistent storage, and About: version, the unofficial notice, the license, and project links. Changing the unit generation affects new runs only.
+The build sheet is a record, and it must not read as a certificate. It carries the diver's name and the unit serial when Settings holds them, the list's official document and revision, and one line saying that it records what the diver entered in an unofficial app and states nothing about whether the unit is fit to dive. That line lives in `words.ts` and goes on the owner's proofread list. A run made with a list version this build does not hold shows the words from Part 1 review finding 4, and can still be deleted.
 
-**Import.** An import is all or nothing, and the screen shows the counts the repository reports. When the file holds a time more than 24 hours ahead of this device's clock, the repository refuses it. The screen says so, shows the latest time in the file, and tells the diver to check the date and time on this device first. Where the repository reports that the refusal can be overridden, the screen offers that behind a confirmation that says what follows: this device stamps new records after that time until the real time passes it.
+Tests for pass B, in the browser:
 
-**First run, once the storage fields exist.** Accepting the acknowledgement is recorded with its time and the notice version (a constant beside the notice words; it rises when the points change). First run is complete only when a settings record holds an acknowledgement for the current notice version. A settings record without one, from an older build or an import, shows the acknowledgement again and keeps the diver's choices. Setup also offers the diver name and unit serial, both optional.
-
-**Cells due inside a build.** In an Assembly or Survival run, the Today lines for cells in service that are due appear above the step card until the first step is completed, and at the top of the list of all steps for the whole run.
-
-**What moves in from the follow-ups.** The stale-build threshold, sound, and vibration read from Settings with the same defaults the constants hold today. The range flag words come from the wording module the safety designer adds in `src/engine/`.
-
-Tests for part 2: add four cells, run two builds where one cell reads 6% low in oxygen, and see the outlier flag with its threshold; Status charts that cell's readings with the values as typed, and keeps its line after it moves to another position; a cell inside 30 days of expiry appears on Today; the build sheet shows values exactly as typed; export, clear the browser storage, import, and find the same runs and cells.
+- Status charts a cell's air reading, oxygen reading, and ratio across two builds, with the values as typed in the table view, and keeps the cell's line after it moves to another position.
+- A diver with no cells gets one line per position. After a cell is deleted, its readings stay on Status by position.
+- The range control changes what the charts and tables hold.
+- History lists runs newest first with their counts. A run opens as a build sheet whose values match what was typed, character for character.
+- The print stylesheet: the build sheet at print media has no navigation, no buttons, and no dark surfaces.
+- Delete a run from History: no gold button, focus on Cancel, and the run is gone from History, Status, and Today after a reload.
+- No screen in the app holds a verdict word. Extend the gallery's check to the built screens.
 
 ## Documentation
 

@@ -42,7 +42,8 @@ export interface TimerRecord {
   readonly override?: { readonly reason: string };
 }
 
-export type AcknowledgementKind = "expired-cell" | "stale-build" | "idle-gap";
+/** A return after an idle gap is recorded by `run.resumed`, not by an acknowledgement. */
+export type AcknowledgementKind = "expired-cell" | "stale-build";
 
 interface EventBase {
   /** UUIDv7. */
@@ -113,13 +114,17 @@ export interface StepState {
   /** Values from the completion that currently stands. Empty unless completed. */
   readonly values: Readonly<Record<string, RecordedValue>>;
   readonly completedAt?: Instant;
-  /** The stamp of the completion that currently stands. Orders completions for the stale check. */
+  /** The stamp of the completion that currently stands. */
   readonly completedHlc?: Hlc;
+  /** The stamp of the latest completion, reopening, or skip. Drives the stale check (engine.md 5.10). */
+  readonly changedHlc?: Hlc;
   readonly timer?: TimerRecord;
   /** Set while a timer is running and the step is not completed. */
   readonly timerStartedAt?: Instant;
   readonly skippedReason?: string;
+  /** Set when the standing completion was confirmed again after a resume. Cleared when the step changes. */
   readonly reverifiedAt?: Instant;
+  readonly reverifiedHlc?: Hlc;
   /** How many times the step has been completed. More than one means it was reopened and corrected. */
   readonly completions: number;
 }
@@ -153,6 +158,8 @@ export interface RunState {
   readonly status: RunStatus;
   /** When the run was completed or abandoned. */
   readonly endedAt?: Instant;
+  /** The stamp of the latest `run.resumed`. Steps completed before it may await re-verification. */
+  readonly resumedHlc?: Hlc;
   readonly abandonedReason?: string;
   /** Keyed by step id. A step with no events has no entry and counts as pending. */
   readonly steps: Readonly<Record<string, StepState>>;

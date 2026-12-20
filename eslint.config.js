@@ -20,5 +20,10 @@ export default tseslint.config(
   {
     files: ["vite.config.ts", "capacitor.config.ts"],
     languageOptions: { globals: { ...globals.node, ...globals.es2023 } }
+  },
+  {
+    // Node scripts. Browser globals too: derive-icons.mjs runs canvas code inside a headless page.
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser, ...globals.es2023 } }
   }
 );

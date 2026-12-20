@@ -110,7 +110,7 @@ Capture again the screens these fixes change, at the three sizes.
 
 ## Part 2: the remaining screens, in two passes
 
-Part 2 is built in two passes, and the lead reviews each before the next starts. Pass A is every screen that writes: cells, settings, first run, export and import. Pass B is the two that only read: Status and History. Do the pass you are given and stop there.
+Part 2 is built in two passes, and the lead reviews each before the next starts. Pass A is every screen that writes: cells, settings, first run, export and import. Pass B is the two that only read: Status and History. Do the pass you are given and stop there. Pass A is landed.
 
 ### What the follow-ups give you
 
@@ -191,6 +191,31 @@ Tests for pass A, in the browser:
 - Import a file stamped two days ahead: refused, nothing changed, the way through offered, and accepted only after the confirmation.
 - Complete a step in one tab and see it completed in a second tab without a reload.
 - Delete a cell: its confirmation has no gold button and opens on Cancel, and the cell is gone after a reload.
+
+### Carried from the review of Pass A
+
+Pass A is reviewed and committed. Do these before Pass B. Each is a rule the lead decided. Where a rule needs new words they are given here, they live in `words.ts`, and they go on the owner's proofread list.
+
+1. **Installing an expired or suspect cell asks first, and nothing steers toward it.** Today an install asks only when it displaces another cell, and its confirm is gold. When the cell being installed is past its expiry or marked suspect, the install always opens a confirmation, whether or not it displaces a cell. The dialog shows the cell's own lines from the wording module in their severity: the expiry message's headline and action line when it is expired, the suspect note with the diver's reason when it is suspect, and the displaced-cell sentence when that applies. It is the irreversible form: no gold button, a neutral confirm, focus on Cancel. Gold marks the primary action, and this app does not recommend putting such a cell in service. The app still records and does not block. An install of a cell that is neither keeps today's behavior. Which installs ask, and in which form, is a pure tested function in `cellActions.ts`. Browser test: installing an expired spare shows the alert line, no gold button, and focus on Cancel, and confirming installs it.
+2. **A reason dialog names the right record.** The hint under the reason field says "Saved in the run record exactly as written." In the two cell dialogs (mark suspect, retire) that is wrong. `ReasonDialog` takes that sentence from its caller, with today's words as the default; the cell dialogs say "Saved in the cell's history exactly as written."
+3. **A refusal in the cell form shows the caution flag.** The refusal renders as bare text under the dashed violet frame. Use `InlineFlag` in the caution tone, as Settings and first run do, so the state has its icon and its word as well as its frame.
+4. **A change of unit generation in Settings asks first.** The choice writes on one tap, and the generation selects the list content. Choosing the other generation opens the ordinary confirmation, and the control shows the stored generation until the diver confirms. Words: title "Use the first generation lists?" (or second); body "Lists you start from now on are the first generation lists. Runs already started keep theirs. Choose the generation of the unit you dive."; confirm "Use the first generation lists". The pressure unit keeps writing on one tap, because its unit shows beside every pressure field as the value is typed. Browser test: the stored generation does not change until the confirmation.
+5. **No fallback unit.** `StepFocus.tsx` passes `settings?.pressureUnit ?? "bar"`. As with the generation, no screen assumes a unit: first run guarantees the record, and with none the runner renders nothing.
+6. **A cell card's name carries its state.** The card's `aria-label` replaces its content for a screen reader, so the status, the expiry headline, and the suspect mark are never announced. Let the content name the button. Browser test: the accessible name of an expired, suspect spare holds its status, its expiry headline, and the suspect mark.
+7. **Readings at phone width.** The readings table scrolls sideways at 375 wide, which puts the air and oxygen readings behind a scroll. Under 600 px each reading is a stacked block: when and list, then position, air, oxygen, and the check. No sideways scroll. Pass B's tables take the same pattern.
+8. **A file that cannot be read.** Reading the chosen file can fail, and the panel then stays on "Reading the file" with its button disabled. Show the refused state with "The file could not be read." and the line that nothing changed.
+9. **Pin the not-an-export reason.** `importOutcome.ts` matches a storage problem by its literal text. Add a test that passes an object that is not an export through storage's `parseExport` and feeds the error to `importView`, so a change of that text fails a test instead of changing the message without notice.
+10. **What the last-export time means.** The app records when it made the file. It cannot see whether the browser saved it or whether it still exists. Add one line under the fact: "The time this app made the file. It cannot tell whether the file was saved or is still there."
+
+Note for Pass B: the delete-cell confirmation says Status shows a deleted cell's readings by position. Pass B makes that true, and its test list already covers it.
+
+### From the wording review: what the screens show
+
+The independent wording review changed three things the screens render. Each depends on work in another brief, and the lead says at dispatch which have landed. Build only those.
+
+1. **A timed step is run again after a gap** (after the engine brief's Part 6). `reverificationKind(definition, stepId)` says `"confirm"` or `"run-again"`. For `"run-again"` the recheck panel offers no confirm: its one action is the reopen, through the existing reason dialog, labeled "Reopen step 25 to run it again" with the step's own number. The step's `reverify` text and the count stay. A reopened step is pending with no timer and no values, so the diver runs it again from the start. `RESUME.recheckBody` becomes "Confirm each step again, or reopen it to redo it. A step with a timer is reopened and run again. Confirming records a confirmation only: what was recorded stays as it was." The list of steps shows the same state for both kinds. Browser test: after a gap past Assembly step 25, the panel offers no confirm for steps 24 and 25, reopening one returns it to the runner with its timer not started, and the run cannot finish until each is completed again.
+2. **Added fields are marked** (after the content brief's Part 6). A field the official item has no blank for carries `origin: "app"`. Render the content's exported mark beside the field's label in the step card, the list of steps, the summary, and the build sheet. For a step where every field is added, render the content's one sentence once instead of a mark on each field. No screen writes its own mark words.
+3. **The causes title comes from the message module** (after the content brief's Part 6). Take the title above a flag's causes from the cell message module, and delete `SUMMARY.causes`.
 
 ### Pass B: Status and History
 

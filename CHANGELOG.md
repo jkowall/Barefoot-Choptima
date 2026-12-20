@@ -9,6 +9,7 @@ The first public web release, 0.1.0. Nothing is released yet.
 ### Added
 
 - The Assembly, Survival, Preflight, and Post Dive lists for Gen 1 and Gen 2 units, in this project's own wording keyed to the official step numbers, with typed readings, timers, range flags, and notes on why steps matter.
+- A hold on a run that sat idle, with a recheck of the steps that need it. A pressure test done before the oxygen went on, and a Survival calibration, are done again, never confirmed, and Assembly keeps its oxygen flush, calibration, and cell readings in oxygen in order.
 - Cells by serial number, with expiry and "possible" flags; Status charts and tables of what was recorded; a History of runs with a printable build sheet; and export and import of records as a file. Records stay in the browser and nothing is sent anywhere. An export is the only copy outside it.
 - An illustrative 3D rig explorer for both generations on Status, with a shortcut on Today and an optional "Show 3D" view of the step in focus in the runner. It has 20 component groups, a diver, a choice of tanks, BCDs, and unit options, and short motion illustrations for ten Assembly steps. Only the latest equipment setup is saved. The model cannot verify fit or installation, and exploring it records nothing.
 - Works offline after the first load and can be added to the Home Screen. The unofficial notice appears on first run and in Settings.

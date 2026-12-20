@@ -23,6 +23,8 @@ Each step is completed on its own. There is no way to complete several steps at 
 
 Completing or skipping moves you to the next step that applies and is still pending. A step can depend on an earlier answer. If an answer changes after a later step was completed, that step is marked stale: "An earlier answer changed after this step was completed". Reopen it and complete it again so its record matches.
 
+In Assembly, steps 13 to 15 (the oxygen flush, the calibration, and the cell readings in oxygen) go in order. The app refuses a later one of the three while an earlier one is still pending, and names the step to do first.
+
 ## Typed readings and range flags
 
 A step with a reading needs the value typed before it can be completed. The button stays unavailable, with the reason beside it, until the values are in: "Type a value for [fields] to complete this step."
@@ -54,7 +56,7 @@ The app labels the prebreathe timer as an oxygen-control check. It is not a CO2 
 ## Skip, reopen, and notes
 
 - **Skip** needs a reason of at least 3 characters. The step is marked skipped, and the reason is saved exactly as written. Reasons are limited to 500 characters.
-- **Reopen to correct** returns a completed or skipped step to pending. Its earlier completion stays in the run log. A reason is optional. Completing it again records the new values, and the build sheet says how many times the step was completed.
+- **Reopen to correct** returns a completed or skipped step to pending. Its earlier completion stays in the run log. A reason is optional. Completing it again records the new values, and the build sheet says how many times the step was completed. In Assembly, reopening step 13 or 14 returns all three of steps 13 to 15 to pending, so the flush, the calibration, and the oxygen readings are done again in order.
 - **Add a note** adds a note to the run, exactly as written, with the time. Notes are limited to 2,000 characters. A note can still be added after a run is finished.
 
 ## Pause points
@@ -69,7 +71,8 @@ The screen "This run sat idle" shows how long it sat and how many steps need a r
 
 - A step without a timer is either confirmed again ("Confirm step 12 again") or reopened to redo it. Confirming records a confirmation only, with the time. It never replaces a recorded value. It cannot show whether you actually did the check again, and the step text asks you to look or check again now before you confirm.
 - A step with a timer is never confirmed. Its only action is "Reopen step 24 to run it again". You run the timed test again from the start. No text in the app states a condition under which an earlier timed test still counts.
-- In Assembly, the two pressure tests (steps 24 and 25) are listed only while step 26 is still pending, so a repeat keeps the official order with the oxygen closed. The prebreathe is not listed.
+- Survival's oxygen flush and calibration step has no timer and is never confirmed either. It is reopened and done again, so its cell readings and its calibration come from after the gap.
+- In Assembly, the two pressure tests (steps 24 and 25) are listed only while step 26 is still pending, so a repeat keeps the official order with the oxygen closed. The prebreathe is not listed. Reopening the flush (step 13) or the calibration (step 14) returns steps 13 to 15 to pending, as it does at any other time.
 
 The recheck is this app's addition. The manufacturer's lists have no such step, and the screen says so. A reload in the middle of a return brings you back to the same place.
 

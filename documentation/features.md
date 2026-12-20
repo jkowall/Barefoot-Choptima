@@ -15,7 +15,8 @@ Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-moun
 - Timers with the official minimums, a tone and vibration at the minimum while the app is showing, and an override with a written reason to finish early.
 - Skip with a reason, reopen to correct, and notes on the run.
 - Pause points between sections.
-- A hold after an idle gap, with a recheck of the steps that need it. A timed step is reopened and run again, never confirmed.
+- A hold after an idle gap, with a recheck of the steps that need it. A timed step, and Survival's oxygen flush and calibration, are reopened and done again, never confirmed.
+- Assembly's oxygen flush, calibration, and cell readings in oxygen (steps 13 to 15) are kept in order, and reopening the flush or the calibration reopens all three.
 - "Why" notes on steps: this app's explanation of why a step matters, with sources, and never how to do it.
 - Steps and fields the manufacturer's list does not have are marked "Added by this app".
 

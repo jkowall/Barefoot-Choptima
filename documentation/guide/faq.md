@@ -68,7 +68,7 @@ It should not. The app stores exactly what you type and does not round or reform
 
 ### The app says "This run sat idle". What do I do?
 
-You were away longer than your idle-gap setting. Press "Record the return", then confirm or reopen each step listed. A step with a timer is reopened and run again, never confirmed. See [Running a list](running-a-list.md#the-return-after-an-idle-gap). You can change the idle gap in [Settings](settings.md#time-limits).
+You were away longer than your idle-gap setting. Press "Record the return", then confirm or reopen each step listed. A step with a timer, and Survival's oxygen flush and calibration, are reopened and done again, never confirmed. See [Running a list](running-a-list.md#the-return-after-an-idle-gap). You can change the idle gap in [Settings](settings.md#time-limits).
 
 ### Why does the app ask me to recheck a step?
 

@@ -17,7 +17,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 ## What the app does today (phase 1 branch)
 
 - Four lists for Gen 1 and Gen 2 (Assembly, Survival, Preflight, Post Dive), in this project's own wording keyed to the official step numbers, each linking to the official document.
-- No bulk complete. A step with a reading needs the observed value typed, stored exactly as typed. Timed tests have minimums, and finishing early needs a reason that is logged. After an idle gap, a pressure test done before the oxygen went on is run again, never confirmed.
+- No bulk complete. A step with a reading needs the observed value typed, stored exactly as typed. Timed tests have minimums, and finishing early needs a reason that is logged. After an idle gap, a pressure test done before the oxygen went on, and a Survival calibration, are done again, never confirmed.
 - A "why this matters" note on steps, in this app's words with its sources. It explains purpose and leaves the procedure to the manufacturer's manual.
 - Cell inventory by serial with expiry warnings and "possible" flags computed from readings the checklist collects, with visible thresholds you can adjust.
 - Today, Status (readings, battery voltages, pressures, scrubber use, and activity as charts and tables of what was recorded), History with a printable build sheet, and Settings.

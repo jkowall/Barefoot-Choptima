@@ -52,7 +52,7 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 
 **Range.** The expected bounds of a reading. Both bounds belong to the range. A value outside it is flagged and still recorded.
 
-**Recheck.** After an idle gap, a step is confirmed again or reopened. A step with a timer is reopened and run again. A recheck is this app's addition.
+**Recheck.** After an idle gap, a step is confirmed again or reopened. A step with a timer, and Survival's oxygen flush and calibration, are reopened and done again. A recheck is this app's addition.
 
 **Reopen.** Return a completed or skipped step to pending. Its earlier completion stays in the log.
 

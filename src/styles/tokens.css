@@ -1,0 +1,72 @@
+/* Barefoot Choptima visual tokens. Every color, size, and duration in src/styles comes from here.
+   The color values are provisional: phase 1 sets the final palette, including how the gold accent
+   and the warning color stay distinct. The token names follow Barefoot Dive and should not change. */
+:root {
+  /* Surfaces: near-black, flat. */
+  --bf-bg: #0a0a0b;
+  --bf-surface-1: #111113;
+  --bf-surface-2: #18181b;
+  --bf-surface-3: #202024;
+  --bf-line: #2a2a2f;
+  --bf-line-strong: #3d3d44;
+
+  /* Text. */
+  --bf-text: #f4f4f5;
+  --bf-text-muted: #a1a1aa;
+  --bf-text-faint: #71717a;
+
+  /* The single accent. Gold marks the active step, timers, and the primary action. */
+  --bf-accent: #e0b040;
+  --bf-accent-hover: #ebc260;
+  --bf-accent-ink: #171204;
+  --bf-accent-bg: #2a2210;
+
+  /* Semantic status colors. Status meaning only, never decoration.
+     Red is reserved for brand chrome and for failed or out-of-range states. */
+  --bf-safe: #57c9a9;
+  --bf-safe-bg: #14261f;
+  --bf-warning: #f0934a;
+  --bf-warning-bg: #2b1c10;
+  --bf-danger: #f0584e;
+  --bf-danger-bg: #2b1513;
+  --bf-info: var(--bf-text-muted);
+
+  /* Type. */
+  --bf-font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bf-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bf-text-xs: .6875rem;
+  --bf-text-sm: .75rem;
+  --bf-text-base: .875rem;
+  --bf-text-md: 1rem;
+  --bf-text-lg: 1.25rem;
+  --bf-text-xl: 1.5rem;
+  --bf-text-2xl: 1.75rem;
+
+  /* Spacing, 4 px base. */
+  --bf-space-1: 4px;
+  --bf-space-2: 8px;
+  --bf-space-3: 12px;
+  --bf-space-4: 16px;
+  --bf-space-5: 20px;
+  --bf-space-6: 24px;
+  --bf-space-8: 32px;
+  --bf-space-10: 40px;
+
+  /* Shape and shell geometry. */
+  --bf-radius: 4px;
+  --bf-radius-lg: 6px;
+  --bf-control-h: 44px;
+  --bf-content-pad: 16px;
+
+  /* Motion. */
+  --bf-motion-fast: 120ms;
+  --bf-motion: 200ms;
+}
+
+@media (pointer: fine) and (min-width: 900px) {
+  :root { --bf-control-h: 36px; }
+}
+
+@media (min-width: 900px) {
+  :root { --bf-content-pad: 32px; }
+}

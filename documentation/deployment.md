@@ -1,0 +1,49 @@
+# Web deployment
+
+Barefoot Choptima is deployed as a Cloudflare Worker with static assets. Today it is an assets-only, client-only app: Cloudflare serves the generated `dist/` bundle. A Worker script and API arrive in phase 3.
+
+## Status
+
+Workers Builds is **not connected yet**. Nothing in this repository deploys the app. The settings below are what to configure when the owner connects the repository.
+
+## Repository configuration
+
+- `wrangler.jsonc` names the `barefoot-choptima` Worker, serves `dist/` with single-page-application fallback, and declares `choptima.barefootdive.app` as a custom domain.
+- `public/_headers` sets the security headers and the Content-Security-Policy. `index.html` carries a meta CSP that mirrors it. Keep them in step (the meta tag omits only `frame-ancestors`, which meta tags cannot set); `src/contentSecurityPolicy.test.ts` enforces this.
+- `npm run check:deploy` runs a Wrangler dry run without publishing.
+- `.github/workflows/ci.yml` runs the web checks (`npm ci`, a high-severity `npm audit --omit=dev`, `npm run check`, `npm run check:deploy`) and a browser smoke job. It does not deploy and holds no Cloudflare credentials.
+- `.github/dependabot.yml` and `.github/workflows/codeql.yml` cover dependency updates and code scanning.
+
+## Cloudflare Workers Builds
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | `/` |
+| Build command | `npm run check` |
+| Deploy command | `npx wrangler deploy` |
+| Non-production branch command | `npx wrangler versions upload` |
+
+Once connected, a successful build from `main` promotes the Worker version to production, so work happens on branches. Other branches create preview versions only.
+
+**Planned (phase 3).** When the backend and D1 database land, the deploy command becomes:
+
+```sh
+npx wrangler d1 migrations apply barefoot-choptima --remote && npx wrangler deploy
+```
+
+No Cloudflare token, account identifier, or application secret belongs in the repository or the client bundle. Provider secrets for the future Worker are set by the owner with `wrangler secret put`.
+
+## Web analytics
+
+The website may use Cloudflare Web Analytics, injected at the edge. The CSP allows only `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. The beacon is not part of the bundle, reads no application data, and is never loaded in the native apps.
+
+## Verification
+
+```sh
+npm ci
+npm run check
+npm run check:deploy
+```
+
+After Cloudflare reports a successful production deployment, check https://choptima.barefootdive.app for the security headers (`curl -sI https://choptima.barefootdive.app/`), the single-page-application fallback on an unknown path, and the legal pages at `/privacy/`, `/terms/`, and `/support/`. Once the API exists, also check `/api/health`. A successful deployment proves artifact delivery only; it says nothing about checklist content.

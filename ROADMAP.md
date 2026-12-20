@@ -1,0 +1,52 @@
+# Roadmap
+
+Barefoot Choptima is in development. Phases are ordered, not dated. The aim is to get a free, on-brand web version public early, then add sync and the native apps.
+
+## Phase 0: foundation (current)
+
+Repository, build and test tooling, CI, deployment configuration, public legal pages, and project documentation. A placeholder page is the only screen. The logo is pending.
+
+## Phase 1: first public web release
+
+- Design system: tokens, type, color roles, and the step-runner and Today layouts.
+- Checklist structure and original step wording for Gen 1 and Gen 2, with a link to the official document on every list.
+- Engine: step gating, timers, range flags, and an append-only run log.
+- Cell core: inventory, expiry, and build-time linearity flags.
+- Local-only web app with run history and export.
+
+## Phase 2: cells, reminders, and polish
+
+- Cell trends and drift estimates.
+- Maintenance reminders, a Due panel, and calendar export.
+- Themes, an accessibility pass, and visual regression baselines.
+
+## Phase 3: accounts and sync
+
+- Backend on Cloudflare Workers with a D1 database.
+- Sign in with Google and Sign in with Apple, linkable to one account.
+- Multi-device sync, per-device session management, and in-app account deletion.
+
+## Phase 4: native apps
+
+- iOS and Android shells with native sign-in.
+- Local notifications for timers and reminders, haptics, and keep-awake.
+- Native subscription and store assets.
+
+## Phase 5: store release
+
+TestFlight and Play closed testing, store listings, and privacy labels.
+
+## Phase 6 and v1.x
+
+In order of intent:
+
+1. Personal add-on steps, visibly marked as yours.
+2. Buddy and instructor cross-check by QR code, with sign-off recorded on the run.
+3. Pressure-pot cell checker log and cell serial entry by camera.
+4. Web Push reminders.
+5. Hands-free mode with spoken steps and voice commands.
+6. NFC or QR tag that opens Preflight.
+7. Links to the other Barefoot apps, such as analyzed gas from Blender and bailout gases checked against a Dive plan.
+8. Photo evidence per step and dive-time import.
+
+Each v1.x item starts from a brief in `documentation/briefs/`.

@@ -1,0 +1,40 @@
+/* Phase 0 placeholder page. The app shell replaces it in phase 1. */
+.bf-placeholder {
+  display: grid;
+  align-content: center;
+  gap: var(--bf-space-4);
+  max-width: 40rem;
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: var(--bf-space-8) var(--bf-space-5);
+}
+
+.bf-placeholder h1 { font-size: var(--bf-text-2xl); }
+
+.bf-placeholder__lede {
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-md);
+}
+
+.bf-placeholder__notice {
+  padding: var(--bf-space-3) var(--bf-space-4);
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius);
+  background: var(--bf-surface-1);
+}
+
+.bf-placeholder__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-2) var(--bf-space-5);
+  padding-top: var(--bf-space-4);
+  border-top: 1px solid var(--bf-line);
+  color: var(--bf-text-faint);
+  font-size: var(--bf-text-sm);
+}
+
+.bf-placeholder__footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-2) var(--bf-space-4);
+}

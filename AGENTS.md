@@ -1,0 +1,268 @@
+# AGENTS.md: Barefoot Choptima development guide
+
+This document defines the repository-specific rules for AI/LLM assistants working on Barefoot Choptima. Barefoot Choptima shares application-shell patterns with its sibling apps, Barefoot Dive and Barefoot Blender, but its checklist content, engine, cell math, and data contracts are independent.
+
+## Mandatory first step
+
+Before planning, reviewing, or editing, read this file from disk rather than relying only on pasted context. Then inspect the current files and worktree state relevant to the request.
+
+Every implementation plan must cover, when applicable:
+
+- Code and data-model changes
+- Tests and regression coverage
+- Documentation impact
+- Version and `CHANGELOG.md` decision
+- Validation commands
+- Commit, push, deployment, signing, and store-submission boundaries
+
+## Project overview
+
+Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), for web, iOS, and Android. The planned product is one dive-day flow of four lists (Assembly, Survival, Preflight, Post Dive), cell inventory with expiry and linearity flags, maintenance reminders, optional accounts with sync, and records you can export. It is the third app in the Barefoot family.
+
+Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative, and this app never replaces training or the manufacturer's documentation.
+
+### What exists today (phase 0)
+
+A client-only React 19, strict TypeScript, Vite 8 PWA that shows a placeholder page, plus the repository scaffolding around it: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
+
+There is no checklist content, no engine, no cell or reminder logic, no storage, no backend, no accounts, no sync, no subscription, and no native shell yet. `public/icon.svg` is a placeholder until the logo is chosen. Never describe a planned item as existing in code, comments, tests, or documentation.
+
+### What is planned
+
+Work proceeds in phases. Phase 1 is the design system, checklist content for both unit generations, the engine, and the cell core, shipped as the first public web release. Phase 2 adds cell trends, maintenance reminders, and themes. Phase 3 adds the backend, sign-in, and sync. Phase 4 adds the native shells and subscription. Phase 5 is store release. Phase 6 is the v1.x list. See `ROADMAP.md`.
+
+## Technology
+
+Today:
+
+- React 19 and strict TypeScript 6
+- Vite 8 with `vite-plugin-pwa`
+- Vitest for unit tests, Playwright for browser smoke tests
+- Vanilla CSS: `src/index.css` imports `src/styles/` (tokens, base, placeholder); IBM Plex Sans and Mono are bundled locally
+- Capacitor 9.1.1, core and CLI only; no native shells yet
+- Wrangler for Cloudflare Workers Static Assets
+- Node 24 (`.node-version`) and npm
+
+Planned, by phase: Zustand for state, IndexedDB storage with versioned migrations, a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
+
+There are currently no accounts, analytics SDKs, subscriptions, provider credentials, or network dependencies. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
+
+## Repository structure
+
+```text
+src/
+├── platform/       # PWA and native platform boundary (pwa.ts)
+├── styles/         # tokens.css, base.css, placeholder.css
+├── App.tsx         # Placeholder page
+├── main.tsx        # Entry point and PWA registration
+└── index.css       # Style entry; imports src/styles/
+tests/ui/           # Playwright smoke tests
+public/             # _headers, icon.svg, legal.css, privacy/, terms/, support/
+documentation/      # Architecture, deployment, tests, variables, permissions, briefs/
+.github/            # CI, CodeQL, Dependabot, issue templates
+.claude/agents/     # Subagent definitions that mirror the model and effort policy
+private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
+```
+
+Planned directories, created in later phases: `src/checklists/`, `src/engine/`, `src/storage/`, `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
+
+## Development commands
+
+```bash
+npm install            # Install the locked dependency tree
+npm run dev            # Vite development server
+npm run lint           # ESLint
+npm run test           # All Vitest suites
+npm run test:watch     # Vitest watch mode
+npm run test:ui        # Playwright desktop smoke suite
+npm run build          # TypeScript no-emit check plus production and PWA build
+npm run preview        # Serve the production build
+npm run check          # lint, Vitest, and build
+npm run check:deploy   # Wrangler dry run of the deployment package
+```
+
+No other scripts exist. Do not document or call a script that is not in `package.json`.
+
+Do not open GUI applications, sign, upload, submit, deploy, or publish unless the user explicitly requests that action.
+
+## Definition of done
+
+A task is complete only when:
+
+1. The requested change is implemented without unrelated rewrites.
+2. Behavior changes have proportionate unit or browser coverage.
+3. The appropriate verification matrix below passes, or the exact unrun or failed gate is reported.
+4. Public behavior, content contracts, persistence, and trust boundaries are documented.
+5. Version and changelog impact are explicitly decided for release work.
+6. The final response lists the outcome, validation, and remaining safety or release risks.
+
+## Safety and content rules
+
+This is a safety checklist for life-support equipment. These rules bind every change, whichever model or person makes it.
+
+### Authority and wording
+
+- The manufacturer's current checklist and manual are authoritative. Every list links to the official document.
+- Dive Rite's checklist text is never reproduced verbatim. Step text is original wording keyed to the official step numbers, with identical values (voltages, pressures, times, ranges). A data-file swap to official text happens only after the owner says it is authorized.
+- Any change to step wording, values, or alert wording requires a content version bump in the same change and the owner's proofread before release.
+- Use no Dive Rite logo, wordmark, or product photos. Never claim affiliation.
+
+### Verdicts and claims
+
+- The app never shows a "safe to dive" verdict, a pass-the-whole-checklist badge, or any equivalent. It shows completion time and what was recorded.
+- The prebreathe timer is labeled an oxygen-control check. It is never described as a CO2 or scrubber test.
+- Cell flags say "possible", list likely causes in order, and repeat the rule that a suspect cell is replaced before diving. A clean result reads "no flag up to 1.0 bar" and is never called "good". Every threshold is visible beside its flag.
+- A standing note states that surface readings cannot rule out a current-limited cell.
+- Do not create a public safety, validation, or compatibility claim without documented evidence and separate owner authorization.
+
+### Run behavior
+
+- No bulk complete. Each step is completed on its own.
+- A step with a reading cannot complete until the observed value is typed. Responses state the value; they are not bare confirmations.
+- Entered values are never rounded or normalized for storage. Display formatting must not change the stored value.
+- Finishing a timed test early requires an override that is written to the run log.
+- The unit generation (Gen 1 or Gen 2) is explicit, and content is selected by it.
+
+### Color meaning
+
+Color is a safety signal on this checklist. Take every color from `src/styles/tokens.css`.
+
+- Red is for brand chrome and for failed or out-of-range states only. Never use red for a primary button or for decoration.
+- Gold marks the active step, timers, and the primary action.
+- Green means confirmed.
+- Neutral means pending.
+
+### Unofficial notice
+
+The text "not affiliated with or endorsed by Dive Rite; the manufacturer's current checklist is authoritative" appears on first run, in Settings, in store listings, and in the README. The placeholder page already carries a form of it; a smoke test checks it.
+
+## Architecture rules for planned work
+
+- The engine will be pure and deterministic. A run is an append-only event log; run state is a fold over events. Cell and reminder logic are pure functions shared by screens, the notification scheduler, and calendar export.
+- A completed run records the content version and text pack it was run against, so history is immutable.
+- Do not import React, storage, or app-state types into the engine or cell math.
+- Service-worker registration is skipped on native platforms (`src/platform/pwa.ts`). Preserve that rule.
+- Reminders are computed and scheduled on the device. The server adds no reminder component in v1.
+- Until phase 3 there is no backend. `localStorage` or IndexedDB is not a backup and must never be described as one.
+
+## Verification matrix
+
+### Documentation only
+
+- Inspect links, commands, and changed claims against the files in this repository.
+- Search for em dashes, en dashes, and claims about features that do not exist yet.
+- Run `git diff --check` once files are tracked.
+- Run code gates only when documentation changes a command or configuration contract.
+
+### Code, styling, or application wiring
+
+- `npm run check`
+- `npm run test:ui`
+
+### Deployment configuration, headers, or the CSP
+
+- `npm run check`
+- `npm run check:deploy`
+- Keep the CSP in `index.html` and `public/_headers` in step (the meta tag omits only `frame-ancestors`). `src/contentSecurityPolicy.test.ts` enforces it.
+
+### Legal pages
+
+- `npm run test` (the CSP test requires `/legal.css`, no `<style>` elements, and no `style=` attributes in the three pages)
+- `npm run test:ui` (the smoke test checks each page's h1)
+
+### PWA or native wiring
+
+Native gates arrive with the native shells in phase 4. Until then, use `npm run check` and `npm run test:ui`.
+
+## Common pitfalls
+
+1. Describing a planned feature as shipped.
+2. Reproducing manufacturer checklist text, even a short phrase of a step.
+3. Showing a verdict, a "good" cell state, or a green summary that implies safety.
+4. Using red for a primary action or gold for a failure.
+5. Rounding an entered reading, or storing a display-formatted value.
+6. Letting `index.html` and `public/_headers` drift apart on the CSP.
+7. Adding an inline style, `<style>` element, or third-party script and breaking the strict CSP.
+8. Registering a service worker in the native WebView.
+9. Committing build output, signing material, local SDK paths, or secrets.
+10. Quoting or paraphrasing `private/` in a public file.
+
+## Protected areas
+
+Do not change these unless the request explicitly requires it and the relevant verification and review gate is planned:
+
+- Checklist content and wording (once it exists)
+- The engine event model (once it exists)
+- Cell math and alert wording (once it exists)
+- Auth, sessions, and sync merge rules (once they exist)
+- The Content-Security-Policy: `index.html` and `public/_headers` must stay in step, and `src/contentSecurityPolicy.test.ts` enforces it
+- The PWA and native registration boundary in `src/platform/pwa.ts`
+- Capacitor app identity (`com.trimixblender.barefootchoptima`) and Worker name
+- `private/`, which is git-ignored and holds the build plan, handoff notes, and drafts
+
+## Model and effort policy
+
+Use delegation only for concrete, independent, bounded work. Defaults per role, raised only where justified. Effort uses Claude's scale (low, medium, high, xhigh, max).
+
+| Role | Model | Effort | Why this level |
+| --- | --- | --- | --- |
+| Lead: root integration, cross-module decisions, functional review | Fable 5.2 | high | The default for judgment work |
+| Security and safety design: token verification, sessions, sync merge rules, step wording, cell math and alert wording | Fable 5.2 | xhigh | Small volume, the costliest mistakes, and the least covered by tests |
+| GUI and visual design: design system, screens, charts, logo production, store screenshots | Opus 5.5 | high | UI quality is the product's edge; screenshot review catches the rest |
+| Core implementation: engine, sync client, Worker, auth | Opus 5.5 | high | Correctness-critical, built against a written spec and property tests |
+| Native wiring, paywall port, store assets | Opus 5.5 | medium | Follows Blender's working code |
+| Tests, CI, non-visual glue; docs | Sonnet 5.5 | medium; low for docs | Bounded by a spec and verified by CI |
+| Copies, renames, icon derivation, changelog, dependency bumps | Haiku 5.5 | low | Mechanical |
+| Independent read-only review: auth, sync, wording drift | Codex `gpt-5.6-sol` | high | Dive's rule is high only when justified; these three are |
+
+Rules:
+
+- **Escalation:** one level up after two failed reviews of the same task. `max` only when the owner asks for it. Auth, sync, and safety wording never run below their listed level.
+- **Enforced, not remembered:** the table is mirrored as agent definitions in `.claude/agents/` (model and effort per role), so each subagent starts at the right setting. The lead row is the main session, where the owner chooses model and effort.
+- **Visual sign-off belongs to the owner,** from screenshots at phone, tablet, and desktop sizes.
+- A different model family reviews auth, sync, and wording because it catches different mistakes. The reviewer does not implement.
+- At most two child agents are active at once.
+- Child agents do not spawn agents.
+- One writer per shared file group. Checklist content, the engine, central types, package configuration, application state, and global CSS have one writer at a time.
+- Reviewers do not fix their own findings.
+- Work handed to another agent starts from a brief in `documentation/briefs/` that names the owned paths, the paths it must not touch, and the acceptance commands. The pull request that implements a brief deletes it.
+- Every agent reads this file first, does not commit or push, and reports what it verified.
+
+## Deployment and release rules
+
+- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is not connected yet. See `documentation/deployment.md`.
+- Once connected, a push to `main` deploys to production. Work happens on branches. Other branches create preview versions only.
+- A local build, a green CI check, a dry run, or a model completion message is not a deployment or a release.
+- Native release and test artifacts are built locally by default, not by GitHub Actions, once native shells exist. Signing identities, provisioning profiles, keystores, and store consoles stay with the owner.
+- Do not add services, permissions, signing material, or deployment configuration without explicit scope.
+
+## Secrets
+
+- Never print secret values, in chat, logs, commits, or documentation.
+- Nothing secret goes in the repository or the client bundle: no tokens, keys, `.p8` or keystore files, or service-account JSON. `.env*` files are git-ignored.
+- Provider secrets for the future Worker are set by the owner with `wrangler secret put`. Agents never handle the values.
+- `private/` is git-ignored. It may hold plans, handoff notes, and drafts. Do not commit it, and do not copy its contents into public files.
+
+## Git, commit, and release policy
+
+- Preserve unrelated worktree changes and inspect `git status --short --branch` before staging.
+- Stage explicit intended paths. For the initial repository import, first audit the complete non-ignored inventory before staging it.
+- All commits must be signed with `git commit -S`.
+- Run the applicable verification gate before committing and record the result in the handoff.
+- Do not amend, rebase, force-push, push, open a pull request, deploy, sign native artifacts, upload, submit, or publish without explicit owner authorization.
+- Merging stays with the owner.
+- Update `CHANGELOG.md` for user-visible changes. Do not bump the application version for internal-only work.
+
+## Documentation map
+
+- `README.md`: what the project is, status, quickstart
+- `design.md`: brand, palette, color-meaning rules, type, tokens
+- `ROADMAP.md`: phases and the v1.x list
+- `CHANGELOG.md`: user-visible changes
+- `documentation/architecture.md`: what exists, then planned architecture
+- `documentation/deployment.md`: Cloudflare Workers Builds and verification
+- `documentation/tests.md`: commands, current coverage, planned coverage
+- `documentation/variables.md`: configuration and secrets inventory
+- `documentation/permissions.md`: data and permission boundary
+- `documentation/briefs/`: work briefs for pending work
+- `.claude/agents/`: subagent definitions that mirror the policy table

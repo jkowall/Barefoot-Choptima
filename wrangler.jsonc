@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "barefoot-choptima",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // App routes are client-side, so unknown paths get the app shell.
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    {
+      "pattern": "choptima.barefootdive.app",
+      "custom_domain": true
+    }
+  ]
+}

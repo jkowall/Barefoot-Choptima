@@ -59,6 +59,8 @@ export type RunEvent = EventBase &
         readonly content: ContentRef;
         readonly kind: ChecklistKind;
         readonly generation: UnitGeneration;
+        /** When set, the run covers only these sections; steps in other sections do not apply. */
+        readonly sectionIds?: readonly string[];
       }
     | {
         readonly type: "step.completed";
@@ -145,6 +147,8 @@ export interface RunState {
   readonly content: ContentRef;
   readonly kind: ChecklistKind;
   readonly generation: UnitGeneration;
+  /** The sections the run covers. Undefined means every section. */
+  readonly sectionIds?: readonly string[];
   readonly startedAt: Instant;
   readonly status: RunStatus;
   /** When the run was completed or abandoned. */

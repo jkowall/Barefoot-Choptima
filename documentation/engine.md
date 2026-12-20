@@ -32,7 +32,7 @@ Contracts: `src/checklists/types.ts` (content), `src/engine/types.ts` (runs), `s
 
 Applied to events in canonical order:
 
-1. The first `run.started` defines the run's content reference, kind, generation, and `startedAt`. Any later `run.started` is not applied and is reported as anomaly `duplicate-start`.
+1. The first `run.started` defines the run's content reference, kind, generation, section scope, and `startedAt`. Any later `run.started` is not applied and is reported as anomaly `duplicate-start`.
 2. Any event ordered before the first `run.started` is not applied and is reported as anomaly `before-run-started`. If the set holds no `run.started`, `foldRun` returns `null`.
 3. The first `run.completed` or `run.abandoned` ends the run and sets `status` and `endedAt`. Every event ordered after it is not applied and is reported as anomaly `after-run-ended`. Anomalies are shown to the diver; they are never dropped silently.
 4. `step.completed` sets the step to `completed`, replaces its `values` and `timer` with the event's, sets `completedAt` and `completedHlc`, clears `timerStartedAt`, and increments `completions`.
@@ -50,7 +50,7 @@ A command is a pure function: `(definition, state, input, context) => Result`. `
 
 1. **There is no command that completes more than one step.** No "complete all", no "complete section". A test asserts that the engine's public API has no such function.
 2. Every command except `startRun` is rejected with `run-ended` once the run has ended, apart from `addNote`.
-3. `startRun` records the checklist's `ContentRef`, kind, and generation.
+3. `startRun` records the checklist's `ContentRef`, kind, and generation. It may also record a section scope: a non-empty list of the definition's section ids, without duplicates, otherwise it is rejected with `invalid-scope`. A scoped run covers only those sections. Post Dive uses this: the items for right after a dive and the items for the end of the day are run separately.
 4. `completeStep` is rejected when:
    - the step id is not in the definition (`unknown-step`), or its `appliesWhen` condition does not hold (`step-not-applicable`);
    - the step is already `completed` (`already-completed`); it must be reopened first;
@@ -73,7 +73,7 @@ A command is a pure function: `(definition, state, input, context) => Result`. `
 3. The parsed number is used only for range flags and cell math. Every screen and export shows the stored string.
 4. Pressure values keep the unit they were entered in. Changing the unit setting later does not convert stored values.
 5. A condition holds when the named choice field currently holds the named option. For a field in the step being completed, the current value is the one in the command's input. For a field in any other step, it is the value in that step's standing completion; a step that is not completed holds no value, so the condition does not hold.
-6. A field is visible when it has no `visibleWhen` or its condition holds. A step applies when it has no `appliesWhen` or its condition holds.
+6. A field is visible when it has no `visibleWhen` or its condition holds. A step applies when its section is in the run's scope (a run with no scope covers every section) and it has no `appliesWhen` or its condition holds. A step that does not apply is not shown, cannot be completed or skipped, and is not required by `completeRun`.
 
 ## 7. Timers
 

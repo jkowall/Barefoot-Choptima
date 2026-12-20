@@ -96,8 +96,9 @@ The first delivery is committed and the owner has the screenshots. The lead read
 7. **A confirmation dialog with no reason field,** sharing the reason dialog's frame: a title, a body, a confirm action that names what it records, and cancel. Screens use it to delete a run, abandon a run, and record an acknowledgement.
 8. **Standing alerts and screen readers.** `Callout` gives every alert `role="alert"`, which interrupts a screen reader each time one mounts. A standing alert on a screen that has just loaded is a note with the spoken word "Alert". Keep `role="alert"` for an alert that appears in response to an action, behind a prop.
 9. **`design.md` accuracy.** The series colors are told apart from each other and from the red out-of-range ring; say that. Drop the claim that they avoid every state hue: series 1 and the caution violet sit about 3 OKLab units (x100) apart under simulated protanopia. No state hue is drawn as a chart mark except the red ring.
+10. **Small things.** The empty chart draws two dashed frames, one inside the other; draw one. On a phone the chart's table scrolls sideways with nothing to show it does; keep the first column in place and show that more columns follow.
 
-Re-capture the screenshots for the shell, buttons, steps, step rows, timer, and messages at the three sizes.
+Re-capture the screenshots for the shell, buttons, steps, step rows, timer, messages, and charts at the three sizes.
 
 ```bash
 npm run check

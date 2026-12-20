@@ -59,6 +59,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   const [drafts, setDrafts] = useState<Drafts>({});
   const [abandoning, setAbandoning] = useState(false);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
+  // Whether the latest draft write failed. Writes are queued in order, so the last result stands.
+  const [draftFailed, setDraftFailed] = useState(false);
   const focusRef = useRef<HTMLDivElement>(null);
   useWakeLock(true);
 
@@ -77,7 +79,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   const onInput = (stepId: string, fieldId: string, value: FieldInput) => {
     const values = { ...(drafts[stepId] ?? {}), [fieldId]: value };
     setDrafts((current) => ({ ...current, [stepId]: values }));
-    void writeDraft({ runId: run.runId, stepId, values });
+    void writeDraft({ runId: run.runId, stepId, values }).then((failure) => setDraftFailed(failure !== undefined));
   };
 
   const views = orderedSteps(definition, state);
@@ -254,6 +256,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
       {header}
       {toolbar}
       <OutcomeCallout message={error} />
+      {draftFailed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.draftNotSavedBody}</Callout>}
       <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>{body}</div>
       {showModel && focusedId && view === "step" && !pause && <StepModel run={run} step={focusedId} />}
       {abandonDialog}

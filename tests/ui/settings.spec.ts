@@ -259,6 +259,32 @@ test("shows a step completed in one tab in a second tab without a reload", async
   await expect(progress).toContainText(/^1 of/);
 });
 
+test("run details show a field changed in another tab, and an edit here keeps it", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(first)).toBeVisible();
+  await first.getByRole("button", { name: "All steps" }).click();
+  await first.locator("summary", { hasText: "Run details" }).click();
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await second.getByRole("button", { name: "All steps" }).click();
+  await second.locator("summary", { hasText: "Run details" }).click();
+  await second.getByRole("textbox", { name: "Buddy" }).fill("Sam");
+  await expect(first.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+  await first.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  // The edit is written once typing pauses.
+  await first.clock.runFor(1_000);
+  await expect(second.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
+  await expect(second.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+  await second.reload();
+  await second.getByRole("button", { name: "All steps" }).click();
+  await second.locator("summary", { hasText: "Run details" }).click();
+  await expect(second.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+  await expect(second.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
+});
+
 test("after a Preflight on a stale build, the summary and Today both suggest the after-dive items", async ({ page }) => {
   test.setTimeout(90_000);
   await openFresh(page);

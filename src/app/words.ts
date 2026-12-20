@@ -617,6 +617,8 @@ export const ERRORS = {
   /** A write to this device failed. */
   notSavedTitle: "Not saved",
   notSavedBody: "The action was not saved on this device, so nothing was recorded. Try again.",
+  /** A draft of typed values could not be written; the values stay on screen. */
+  draftNotSavedBody: "What you typed is still on screen but was not saved on this device, so closing or reloading the page would lose it.",
   /** A run whose content version this build does not hold. */
   unknownVersionTitle: "This run cannot be shown here",
   unknownVersionBody: "This run was made with a list version this build does not hold, so it cannot be shown here. Its records are kept on this device and are in the export.",

@@ -19,28 +19,39 @@ const EMPTY: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "" };
  */
 export function RunDetails({ run }: { readonly run: LoadedRun }) {
   const editable = run.state.status === "active";
-  const [header, setHeader] = useState<RunHeader>(run.header ?? EMPTY);
+  // Only the fields typed here are held and written; the others show the run's latest record, so a
+  // change made in another tab is shown here and never written back over.
+  const [edits, setEdits] = useState<Partial<RunHeader>>({});
   const [failed, setFailed] = useState(false);
-  const pending = useRef<RunHeader | undefined>(undefined);
+  const pending = useRef<Partial<RunHeader>>({});
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runId = run.runId;
+  const header: RunHeader = { ...(run.header ?? EMPTY), ...edits };
 
   const flush = useCallback(() => {
     if (timer.current !== undefined) clearTimeout(timer.current);
     timer.current = undefined;
     const next = pending.current;
-    pending.current = undefined;
-    if (next === undefined) return;
-    void writeRunHeader(runId, next).then((error) => setFailed(error !== undefined));
+    pending.current = {};
+    if (Object.keys(next).length === 0) return;
+    void writeRunHeader(runId, next).then((error) => {
+      setFailed(error !== undefined);
+      if (error !== undefined) return;
+      // Once written, a field shows the record again, unless it was typed in since.
+      setEdits((current) => {
+        const kept = { ...current };
+        for (const key of Object.keys(next) as (keyof RunHeader)[]) if (kept[key] === next[key]) delete kept[key];
+        return kept;
+      });
+    });
   }, [runId]);
 
   // A pending edit is written when the group goes away, so leaving the list of steps loses nothing.
   useEffect(() => () => flush(), [flush]);
 
   const change = (key: keyof RunHeader) => (value: string) => {
-    const next = { ...header, [key]: value };
-    setHeader(next);
-    pending.current = next;
+    setEdits((current) => ({ ...current, [key]: value }));
+    pending.current = { ...pending.current, [key]: value };
     if (timer.current !== undefined) clearTimeout(timer.current);
     timer.current = setTimeout(flush, WRITE_AFTER_MS);
   };

@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { addNote, cancelTimer, cellsByPosition, completeStep, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
 import type { CellState, CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
 import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
-import { primeSignal, signalMinimumReached } from "../../platform/signal";
+import { primeSignal } from "../../platform/signal";
 import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
 import type { StepVisualState } from "../../ui";
 import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, type RunContent } from "../content";
 import { formatTime } from "../format";
-import { deleteDraft, draftsSettled, issue, signalSettings, useApp, type LoadedRun } from "../store";
+import { deleteDraft, draftsSettled, issue, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { commandErrorText, RUNNER } from "../words";
@@ -66,14 +66,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const status = stepState?.status ?? "pending";
   const nowIso = new Date(now).toISOString();
   const timer = located ? timerStatus(located.step, stepState, nowIso) : ({ kind: "none" } as const);
-  const minimumMet = timer.kind === "running" && timer.minimumMet;
-
-  // Reaching the minimum is a visible change in the Timer, plus a tone and a vibration here.
-  const wasMet = useRef(minimumMet);
-  useEffect(() => {
-    if (minimumMet && !wasMet.current) signalMinimumReached(signalSettings(useApp.getState().settings));
-    wasMet.current = minimumMet;
-  }, [minimumMet]);
+  // Reaching the minimum is a visible change in the Timer. The tone and vibration come from
+  // useTimerSignals at the app's root, so they sound on any screen, not only this one.
 
   // No screen assumes a pressure unit: first run guarantees the settings record, and with none the step renders nothing.
   if (located === undefined || settings === undefined) return null;

@@ -75,6 +75,23 @@ export async function fillValues(page: Page, values: Readonly<Record<string, str
   }
 }
 
+/** The cell events stored in IndexedDB, as written. */
+export async function storedCellEvents(page: Page): Promise<readonly Record<string, unknown>[]> {
+  return page.evaluate(() => new Promise<Record<string, unknown>[]>((resolve, reject) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const request = db.transaction("cellEvents").objectStore("cellEvents").getAll();
+      request.onerror = () => { db.close(); reject(request.error); };
+      request.onsuccess = () => {
+        db.close();
+        resolve((request.result as { value: Record<string, unknown> }[]).map((record) => record.value));
+      };
+    };
+  }));
+}
+
 /**
  * Waits until the drafts in IndexedDB hold each typed value. A draft is written after every
  * keystroke without holding up the screen, so a reload sent at once could abort the last write.

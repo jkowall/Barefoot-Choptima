@@ -76,3 +76,15 @@ test("reloads the production PWA while offline after first load", async ({ page,
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await context.setOffline(false);
 });
+
+test("the skip link moves focus to the main region and keeps the screen it was used on", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("link", { name: "Cells" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cells" })).toBeVisible();
+  await page.getByRole("link", { name: "Skip to content" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#bf-main")).toBeFocused();
+  await expect(page).toHaveURL(/#\/cells$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Cells" })).toBeVisible();
+});

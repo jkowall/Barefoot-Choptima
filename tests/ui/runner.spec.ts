@@ -174,6 +174,47 @@ test("flags a value outside its range at once and still records it as typed", as
   await expect(overviewRow(page, 4)).toContainText("Below the expected range");
 });
 
+test("says when what was typed could not be saved, and keeps it on screen", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "3");
+  // The device refuses every draft write, as a full disk would.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (this.name === "drafts") throw new DOMException("The device is full.", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await fillValues(page, { "oxygen-o2": "99.5" });
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved" });
+  await expect(alert).toContainText("What you typed is still on screen but was not saved on this device");
+  await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("99.5");
+});
+
+test("signals a timer's minimum once, also while the list of steps is open", async ({ page }) => {
+  await page.addInitScript(() => {
+    const calls: unknown[] = [];
+    Object.defineProperty(window, "vibrations", { value: calls });
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: (pattern: unknown) => { calls.push(pattern); return true; } });
+  });
+  const vibrations = () => page.evaluate(() => (window as unknown as { vibrations: unknown[] }).vibrations.length);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "24");
+  await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+  await expect(activeCard(page).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.clock.runFor(31_000);
+  await expect.poll(vibrations).toBe(1);
+  await page.getByRole("button", { name: "Back to the step" }).click();
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 24" })).toBeEnabled();
+  await page.clock.runFor(5_000);
+  expect(await vibrations()).toBe(1);
+});
+
 test("keeps what was typed, and a running timer, across a reload", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

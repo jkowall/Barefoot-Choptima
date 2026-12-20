@@ -45,6 +45,15 @@ export interface AppShellProps {
  * insets; from 720 px a side rail replaces the bottom bar, compact (icon over label) on a tablet
  * and labeled beside the icon from 1200 px. Navigation uses fixed hash routes only.
  */
+/**
+ * The skip link moves focus to the main region without following its "#bf-main" address: the
+ * address bar holds only a route name, and an unknown one opens Today.
+ */
+function skipToMain(event: MouseEvent<HTMLAnchorElement>): void {
+  event.preventDefault();
+  document.getElementById("bf-main")?.focus();
+}
+
 export function AppShell({ title, active, navigation = DEFAULT_NAVIGATION, onNavigate, actions, children, footer }: AppShellProps) {
   const link = (item: NavigationItem, place: "rail" | "bottom") => (
     <a
@@ -63,7 +72,7 @@ export function AppShell({ title, active, navigation = DEFAULT_NAVIGATION, onNav
   const settings: NavigationItem = { key: "settings", label: "Settings" };
   return (
     <div className="bf-shell">
-      <a className="bf-skip-link" href="#bf-main">Skip to content</a>
+      <a className="bf-skip-link" href="#bf-main" onClick={skipToMain}>Skip to content</a>
       <aside className="bf-rail">
         <div className="bf-brand">
           <img alt="" className="bf-brand__mark" height={64} src="/logo-64.png" width={64} />

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, expectFixedRoute, openFresh, runToFinish, SURVIVAL_VALUES, type StepValues } from "./app";
+import { acceptAndSetUp, activeCard, expectFixedRoute, openFresh, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /** Adds a cell from the Cells screen and returns to the list. Dates are typed as the label prints them. */
 async function addCell(page: Page, serial: string, dates: { readonly label?: string; readonly unpackaged?: string; readonly month?: string } = {}): Promise<void> {
@@ -188,8 +188,10 @@ test("a cell card is named by its content: status, expiry headline, and suspect 
   await page.getByRole("button", { name: "Mark suspect" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Saved in the cell's history exactly as written.");
-  await dialog.getByRole("textbox").fill("Slow in oxygen");
+  await dialog.getByRole("textbox").fill("  Slow in oxygen  ");
   await dialog.getByRole("button", { name: "Mark suspect" }).click();
+  // Exactly as written: the spaces around the reason are kept too.
+  await expect.poll(async () => (await storedCellEvents(page)).find((event) => event.type === "cell.marked-suspect")?.reason).toBe("  Slow in oxygen  ");
   await page.goto("/#/cells");
   await page.getByRole("button", { name: "All cells" }).click().catch(() => undefined);
   const name = await page.getByRole("button", { name: /^Serial K-77 / }).evaluate((element) => element.textContent ?? "");

@@ -55,7 +55,7 @@ describe("the cell actions a state offers", () => {
     const events = [must(markSuspectEvent(spareCell(CELL_A), "  Slow in oxygen  ", context()))];
     const state = fold(events)[CELL_A];
     if (state === undefined) throw new Error("No state");
-    expect(state.suspectReason).toBe("Slow in oxygen");
+    expect(state.suspectReason).toBe("  Slow in oxygen  ");
     expect(markSuspectEvent(state, "again", context())).toBeUndefined();
     expect(offeredActions(state)).toMatchObject({ markSuspect: false, clearSuspect: true });
     const cleared = fold([...events, must(clearSuspectEvent(state, context()))])[CELL_A];
@@ -67,10 +67,10 @@ describe("the cell actions a state offers", () => {
     expect(removeEvent(spareCell(CELL_A), context())).toBeUndefined();
   });
 
-  it("retires only with a reason that is not empty once trimmed, and offers nothing afterwards", () => {
+  it("retires only with a reason that is not only space, kept exactly as typed, and offers nothing afterwards", () => {
     expect(retireEvent(spareCell(CELL_A), "   ", context())).toBeUndefined();
     const retired = must(retireEvent(spareCell(CELL_A), " Past its date ", context()));
-    expect(retired).toMatchObject({ type: "cell.retired", reason: "Past its date" });
+    expect(retired).toMatchObject({ type: "cell.retired", reason: " Past its date " });
     const state = fold([retired])[CELL_A];
     if (state === undefined) throw new Error("No state");
     expect(offeredActions(state)).toEqual({ installAt: [], remove: false, markSuspect: false, clearSuspect: false, retire: false });

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { completeStep } from "../engine";
 import { currentContent } from "./content";
 import { startList } from "./start";
-import { firstRunComplete, issue, openApp, settingsWith, updateSettings, useApp } from "./store";
+import { firstRunComplete, issue, listDrafts, openApp, settingsWith, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 describe("app state after a command", () => {
@@ -35,6 +35,37 @@ describe("app state after a command", () => {
     expect(useApp.getState().runs.find((run) => run.runId === first.runId)?.state.steps[firstStep]?.status).toBe("completed");
     // The other run is the same object as before: it was not read or folded again.
     expect(useApp.getState().runs.find((run) => run.runId === second.runId)).toBe(untouched);
+  });
+});
+
+describe("draft writes", () => {
+  it("returns the storage error when a draft is not stored, and nothing once one is", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2", []);
+    if (!run.ok) throw new Error("A run did not start");
+    const stepId = currentContent("survival", "gen2").definition.sections[0]?.steps[0]?.id ?? "";
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const full = { code: "quota", message: "The device is full." } as const;
+    vi.spyOn(repo, "writeDraft").mockResolvedValueOnce({ ok: false, error: full });
+    expect(await writeDraft({ runId: run.runId, stepId, values: {} })).toEqual(full);
+    expect(await listDrafts(run.runId)).toHaveLength(0);
+    expect(await writeDraft({ runId: run.runId, stepId, values: {} })).toBeUndefined();
+    expect(await listDrafts(run.runId)).toHaveLength(1);
+  });
+});
+
+describe("run header writes", () => {
+  it("writes only the fields given, so a field another tab stored since is kept", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2", []);
+    if (!run.ok) throw new Error("A run did not start");
+    expect(await writeRunHeader(run.runId, { buddy: "Sam" })).toBeUndefined();
+    expect(await writeRunHeader(run.runId, { location: "Ginnie Springs" })).toBeUndefined();
+    const header = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.header;
+    expect(header).toEqual({ diver: "", unitSerial: "", buddy: "Sam", location: "Ginnie Springs" });
   });
 });
 

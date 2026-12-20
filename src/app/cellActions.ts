@@ -66,11 +66,10 @@ export function removeEvent(state: CellState, context: CellContext): CellEvent |
   return { ...base(context, state.cellId), type: "cell.removed" };
 }
 
-/** Marks the cell suspect. The reason is trimmed; a reason that is only space is left out. */
+/** Marks the cell suspect. The reason is kept exactly as typed; a reason that is only space is left out. */
 export function markSuspectEvent(state: CellState, reason: string, context: CellContext): CellEvent | undefined {
   if (!offeredActions(state).markSuspect) return undefined;
-  const trimmed = reason.trim();
-  return { ...base(context, state.cellId), type: "cell.marked-suspect", ...(trimmed === "" ? {} : { reason: trimmed }) };
+  return { ...base(context, state.cellId), type: "cell.marked-suspect", ...(reason.trim() === "" ? {} : { reason }) };
 }
 
 export function clearSuspectEvent(state: CellState, context: CellContext): CellEvent | undefined {
@@ -78,11 +77,10 @@ export function clearSuspectEvent(state: CellState, context: CellContext): CellE
   return { ...base(context, state.cellId), type: "cell.cleared-suspect" };
 }
 
-/** Retires the cell for good. A reason is required: trimmed, and not empty. */
+/** Retires the cell for good. A reason is required, not only space, and kept exactly as typed. */
 export function retireEvent(state: CellState, reason: string, context: CellContext): CellEvent | undefined {
-  const trimmed = reason.trim();
-  if (!offeredActions(state).retire || trimmed === "") return undefined;
-  return { ...base(context, state.cellId), type: "cell.retired", reason: trimmed };
+  if (!offeredActions(state).retire || reason.trim() === "") return undefined;
+  return { ...base(context, state.cellId), type: "cell.retired", reason };
 }
 
 /** Whether an install asks first, and in which form. */

@@ -18,6 +18,7 @@ export interface ReasonDialogProps {
   readonly label?: string;
   /** Names what confirming records, for example "Record the skip". */
   readonly confirmLabel: string;
+  /** The reason exactly as typed, or an empty string when it holds nothing but spaces. */
   readonly onConfirm: (reason: string) => void;
   readonly onCancel: () => void;
   /** "modal" (a sheet on phones, a dialog on wide screens) or "inline" for the gallery. */
@@ -154,7 +155,8 @@ function ReasonForm({ id, title, description, label = "Reason", confirmLabel, on
       fieldRef.current?.focus();
       return;
     }
-    onConfirm(reason.trim());
+    // Saved exactly as written, as the dialog says: only a reason of nothing but spaces counts as none.
+    onConfirm(reasonLength(reason) === 0 ? "" : reason);
   };
 
   return (

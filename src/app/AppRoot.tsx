@@ -9,6 +9,7 @@ import { Status } from "./status/Status";
 import { SettingsScreen } from "./settings/Settings";
 import { Runner } from "./runner/Runner";
 import { firstRunComplete, openApp, useApp } from "./store";
+import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
 import { ERRORS, LOADING, NAV } from "./words";
 
@@ -29,6 +30,7 @@ let opening: Promise<void> | undefined;
 export function AppRoot() {
   const { phase, settings, storageError } = useApp();
   const route = useRoute();
+  useTimerSignals();
 
   useEffect(() => {
     opening ??= openApp();

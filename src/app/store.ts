@@ -394,12 +394,17 @@ export function headerFromSettings(settings: Settings | undefined): RunHeader {
 }
 
 /**
- * Writes a run's record with this header, stamped by the repository's clock, then reads the run
- * again. Writes are queued in order with the drafts, so a later edit never lands before an earlier
- * one. The screens offer this only while the run is active: a finished run's record does not change.
+ * Writes the given fields of a run's header, stamped by the repository's clock, then reads the run
+ * again. The other fields keep what is stored, so an edit here never puts back a field another tab
+ * changed since this one read it. Writes are queued in order with the drafts, so a later edit never
+ * lands before an earlier one. The screens offer this only while the run is active: a finished
+ * run's record does not change.
  */
-export function writeRunHeader(runId: string, header: RunHeader): Promise<StorageError | undefined> {
+export function writeRunHeader(runId: string, changes: Partial<RunHeader>): Promise<StorageError | undefined> {
   return enqueue(async () => {
+    const stored = await repo().readRunRecord(runId);
+    if (!stored.ok) return stored.error;
+    const header: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "", ...stored.value?.header, ...changes };
     const stamp = await repo().nextStamp();
     if (!stamp.ok) return stamp.error;
     const written = await repo().writeRunRecord({ id: runId, header, updated: stamp.value, deleted: false });
@@ -427,11 +432,13 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export function writeDraft(draft: Omit<StepDraft, "updated">): Promise<void> {
+/** Writes what was typed for a step. The error says the draft is not stored, so a reload would lose it. */
+export function writeDraft(draft: Omit<StepDraft, "updated">): Promise<StorageError | undefined> {
   return enqueue(async () => {
     const stamp = await repo().nextStamp();
-    if (!stamp.ok) return;
-    await repo().writeDraft({ ...draft, updated: stamp.value });
+    if (!stamp.ok) return stamp.error;
+    const written = await repo().writeDraft({ ...draft, updated: stamp.value });
+    return written.ok ? undefined : written.error;
   });
 }
 

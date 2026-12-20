@@ -1,0 +1,88 @@
+# Brief: the local-only web app (phase 1)
+
+**Role:** gui-designer (Opus 5.5, high). **Status:** open. Needs the content, the engine, storage, and the design system to be in place. Two parts, done in order.
+
+## Outcome
+
+A diver can open the web app with no account, run any of the four lists on a phone, tablet, or laptop, track cells, see what was recorded, and take the records away. Everything is stored on the device and works offline.
+
+## Read first
+
+`AGENTS.md`, `design.md`, `documentation/engine.md`, `documentation/cells.md`, `documentation/storage.md`, `documentation/checklist-content.md`, the public APIs in `src/engine/index.ts`, `src/storage/index.ts`, and `src/checklists/index.ts`, and the primitives in `src/ui/`.
+
+## Owned paths
+
+- `src/app/**`, `src/App.tsx`, `src/main.tsx`
+- `src/platform/**` (new files; keep `pwa.ts` behavior)
+- `tests/ui/**`
+- `documentation/flows.md`
+
+## Do not touch
+
+`src/checklists/**`, `src/engine/**`, `src/storage/**`, `package.json`, the Content-Security-Policy, and configuration. Change `src/styles/**` and `src/ui/**` only to fix a primitive or add a missing one, and say so in the report. If the engine, storage, or content cannot support a behavior below, stop and report it; do not reimplement their logic in the app.
+
+## Rules that bind every screen
+
+1. All run changes go through engine commands. The app never builds events itself and never completes more than one step per action.
+2. Every value is shown exactly as it was typed. No rounding, padding, or unit conversion of recorded values, on screen, in print, or in exports.
+3. No verdict anywhere: no "safe", "ready", "pass", "good", "all clear", no green summary screen. A finished list says when it finished and what was recorded, skipped, overridden, and flagged.
+4. Colors and states follow `design.md`. State is never carried by color alone.
+5. The unofficial notice appears on first run and in Settings. Every list links to its official document.
+6. The address bar holds only fixed route names (for example `#/today`). Never an id, a name, or an entered value.
+7. Nothing leaves the device. No network requests beyond loading the app.
+
+## Part 1: first run, Today, and the runner
+
+**First run.** A safety acknowledgement the diver must accept before anything else: the app is unofficial; it does not replace training or the manufacturer's documentation; the manufacturer's current checklist is authoritative; the app records what was done and never says a unit is safe to dive. Then setup: unit generation (required, no default), pressure unit (bar or psi), and optional diver name and unit serial. Acceptance and setup are stored in settings.
+
+**Today.** The home screen.
+
+- A run in progress comes first: which list, which step, and how long it has been idle.
+- Otherwise it suggests the next list from what the records show, using the purposes in the checklist content: a build (Assembly, or Survival as the short form) when no build is recent; Preflight after a build and before each entry; Post Dive after a Preflight, covering the after-dive items; the end-of-day items once the day's diving is over. It is a suggestion. Every list can always be started from the same screen.
+- Time since the last build was completed, and since its prebreathe step, with a caution when the build is older than the stale-build setting.
+- What is due: cells expired or close to expiry, cells marked suspect, in-service cells with no dates.
+- Starting a build with an expired in-service cell, or a Preflight with no build inside the stale-build window, needs an acknowledgement that is recorded in the run.
+
+**Runner.** One step in focus.
+
+- Shows the list, progress, the official step number where the list has numbers, the action in large type, its detail, its fields, and its timer.
+- The primary action completes the step and moves focus to the next step that applies and is pending. At the end of a section it stops at a pause point that says what is done and what is next.
+- A step with required fields cannot be completed until each has a value. A value outside its expected range shows a flag at once, naming the range and its origin, and is still recorded.
+- A timed step: start the timer, watch the time remaining to the minimum, then the time past it. The primary action is unavailable until the minimum is reached. Finishing early is a separate action that requires a reason. Reaching the minimum is signalled by a visible change plus sound and vibration where the device allows.
+- Other actions: skip with a reason, reopen a completed step to correct it, add a note.
+- An overview lists every step with its state and lets the diver open any step. Stale steps are marked and offer a redo.
+- What the diver has typed but not completed survives a reload.
+- Returning after the idle-gap setting: show the hold point and the completed steps marked for re-verification, most recent first, and require each to be confirmed before continuing.
+- Post Dive is started for either the after-dive items or the end-of-day items.
+- When a list is finished: the time, counts of completed, skipped, and overridden steps, the recorded values, every flag, the cell check result in the words `src/engine/cells/messages.ts` produces, anomalies if any, the link to the official document, and the suggested next list.
+- The screen stays awake during a run where the browser supports it.
+
+Tests for part 1, in `tests/ui/`: first run cannot be bypassed; a full Assembly for each generation with the browser clock controlled so the three timers run their minimums; an early finish with a reason; a skipped step; a reopened and corrected step; reload in the middle of a step and in the middle of a timer; offline reload and finish; the idle-gap flow; no console errors under the production Content-Security-Policy; no entered value in the address bar.
+
+## Part 2: cells, history, settings, and export
+
+**Cells.** The four positions with the cell in each, spares, and retired cells. Add and edit a cell (serial, type, manufacture month, label date, date unpackaged); typing a serial offers the manufacture month from its date code as a suggestion to confirm against the label. Install at a position, remove, mark suspect with a reason, clear, retire with a reason. Each cell shows its expiry and which clock set it, its history, its readings exactly as typed, and the latest cell check with the standing note about what a surface check cannot show. The checklists work with no cells entered; readings are then recorded without a cell.
+
+**History.** Runs, newest first, with list, date, status, and counts of skipped steps, overrides, and flags. A run opens as a build sheet: header, each step with its official number, wording, recorded values, times, timer records, notes, acknowledgements, and anomalies. It prints cleanly on one or two pages with a print stylesheet. A run can be deleted after a confirmation.
+
+**Settings.** Unit generation, pressure unit, diver name and unit serial, idle-gap and stale-build thresholds, the two cell check thresholds with their defaults and sources, sound and vibration, export of everything as JSON, export of runs as CSV, import of a JSON export, whether the browser has granted persistent storage, and About: version, the unofficial notice, the license, and project links. Changing the unit generation affects new runs only.
+
+Tests for part 2: add four cells, run two builds where one cell reads 6% low in oxygen, and see the outlier flag with its threshold; a cell inside 30 days of expiry appears on Today; the build sheet shows values exactly as typed; export, clear the browser storage, import, and find the same runs and cells.
+
+## Documentation
+
+`documentation/flows.md`: each screen, what it reads and writes, and the day flow.
+
+## Screens for sign-off
+
+Capture every screen at 375 by 812, 768 by 1024, and 1440 by 1024 into the git-ignored `private/screens/` directory, with a short index of what each shows.
+
+## Acceptance
+
+```bash
+npm run check
+npm run check:deploy
+npm run test:ui
+```
+
+No em dashes or en dashes. Report what you changed, what you ran, the screenshot paths, what you could not verify, and every assumption.

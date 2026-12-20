@@ -43,7 +43,7 @@ Today:
 - Three.js for the 3D rig explorer, loaded only when a 3D view opens
 - Vitest for unit tests, Playwright for browser smoke tests
 - Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
-- Capacitor 9.2.0, core and CLI only; no native shells yet
+- Capacitor 9, core and CLI only; no native shells yet
 - Wrangler for Cloudflare Workers Static Assets
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm

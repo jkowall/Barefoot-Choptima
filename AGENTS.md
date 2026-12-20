@@ -124,7 +124,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 
 - The app never shows a "safe to dive" verdict, a pass-the-whole-checklist badge, or any equivalent. It shows completion time and what was recorded.
 - The prebreathe timer is labeled an oxygen-control check. It is never described as a CO2 or scrubber test.
-- Cell flags say "possible", list likely causes in order, and repeat the rule that a suspect cell is replaced before diving. A clean result reads "no flag up to 1.0 bar" and is never called "good". Every threshold is visible beside its flag.
+- Cell flags say "possible", list likely causes in order, and repeat the rule that a suspect cell is replaced before diving. A clean result reads "no flag up to 1.0 bar", with a lower figure when the oxygen used for the check was weaker, and is never called "good". Every threshold is visible beside its flag.
 - A standing note states that surface readings cannot rule out a current-limited cell.
 - Do not create a public safety, validation, or compatibility claim without documented evidence and separate owner authorization.
 

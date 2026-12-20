@@ -127,6 +127,21 @@ Part 4 is reviewed and committed. Your reading of rule 1.3 was right, and the ru
    - Settings stay last-write-wins by `updated` as a whole record. Say in `documentation/storage.md` that an older record winning would drop a field set on the other device, and that this is accepted for one diver on a few devices.
    - Tests: a record with none of the new fields round-trips unchanged; each field round-trips; each bound at its edge and one past it; unknown fields are still refused or kept as the codec does today (say which).
 
+## Part 6: a timed step is run again after a gap, never confirmed
+
+Part 5 is reviewed and committed. An independent wording review found that the texts shown for re-verification let a diver keep an earlier loop test or prebreathe on the diver's own account of the time between. No source gives a condition under which an earlier test still counts, so the app must not offer one. The lead's ruling, which the owner may overrule: after an idle gap, a step with a timer is reopened and run again. The content's texts already say so (content brief, Part 6). This part makes the engine hold the rule, so no screen and no other client can confirm such a step.
+
+The event model does not change: no event type is added, removed, or reshaped.
+
+1. **The view.** In `stepsToReverify`, a step that has a `timer` in the definition stays listed until it is completed again after the latest resume. Its `reverifiedHlc` is ignored. A `step.reverified` event for such a step, from an older build, an import, or another device, therefore never clears it, and every device computes the same list from the same events in any order.
+2. **The command.** `reverifyStep` on a listed step that has a timer is rejected with a new error, `{ code: "must-run-again", stepId }`. For every other listed step it behaves as today. `reopenStep` on a listed step works as today and removes it from the list; it is not blocked by outstanding re-verification, and a test holds that.
+3. **A view for the screen.** Export `reverificationKind(definition, stepId)`, returning `"confirm"` or `"run-again"`, so a screen never derives the rule from the definition itself.
+4. **`documentation/engine.md`, section 8.** Rule 4 says that a timed step ignores a re-verification. Rule 5 names the new error. Rule 6 says why: a timed test shows what held when it ran, and only running it again shows what holds now.
+5. **Tests.** A timed step completed before a resume is listed; `reverifyStep` on it fails with `must-run-again`; a forged `step.reverified` event for it leaves it listed; reopening it removes it; completing it again after the resume keeps it off the list; the commands that outstanding re-verification blocks are still blocked while it is listed. Extend the convergence property test with a `step.reverified` event on a timed step. An untimed listed step is confirmed as before.
+6. **One line outside your paths.** `commandErrorText` in `src/app/words.ts` switches over every error code, so the build fails until it names the new one. Add the one case there, with these words and nothing else: "This step has a timer. Reopen it and run it again." Change nothing else in `src/app/`. The screens take the new view in their own next part.
+
+Run this part only when no other agent is editing `src/app/`: the lead dispatches it after the screen pass in progress is committed.
+
 ## Acceptance
 
 ```bash

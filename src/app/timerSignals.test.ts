@@ -4,7 +4,7 @@ import { startTimer } from "../engine";
 import { currentContent } from "./content";
 import { startList } from "./start";
 import { issue, openApp, updateSettings, useApp } from "./store";
-import { EMPTY_SIGNAL_MEMORY, evaluateTimers, runningTimers, type RunningTimer } from "./timerSignals";
+import { EMPTY_SIGNAL_MEMORY, evaluateTimers, LONGEST_TIMER_DELAY_MS, runningTimers, wakeDelayMs, type RunningTimer } from "./timerSignals";
 
 const timer = (key: string, minimumAtMs: number): RunningTimer => ({ key, minimumAtMs });
 
@@ -31,6 +31,23 @@ describe("when a timer's minimum is signaled", () => {
     const again = evaluateTimers([timer("a@5", 6_000)], 5_000, reached.memory);
     expect(again.memory.signaled.size).toBe(0);
     expect(evaluateTimers([timer("a@5", 6_000)], 6_000, again.memory).signal).toBe(true);
+  });
+
+  it("waits no longer than a browser timer holds, so a minimum weeks ahead is reached in steps", () => {
+    const now = Date.parse("2026-12-20T10:00:00Z");
+    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+    expect(thirtyDays).toBeGreaterThan(LONGEST_TIMER_DELAY_MS);
+    expect(wakeDelayMs(now + thirtyDays, now)).toBe(LONGEST_TIMER_DELAY_MS);
+    // After the capped wait the minimum is still ahead: the timer stays armed and the next wait
+    // is what remains, not zero.
+    const later = now + LONGEST_TIMER_DELAY_MS;
+    const timer: RunningTimer = { key: "run step start", minimumAtMs: now + thirtyDays };
+    const first = evaluateTimers([timer], now, EMPTY_SIGNAL_MEMORY);
+    const second = evaluateTimers([timer], later, first.memory);
+    expect(second.signal).toBe(false);
+    expect(wakeDelayMs(second.nextMs ?? 0, later)).toBe(thirtyDays - LONGEST_TIMER_DELAY_MS);
+    expect(wakeDelayMs(now + 30_000, now)).toBe(30_000);
+    expect(wakeDelayMs(now - 5_000, now)).toBe(0);
   });
 
   it("looks again at the earliest minimum still ahead", () => {

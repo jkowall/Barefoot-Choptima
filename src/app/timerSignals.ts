@@ -66,6 +66,22 @@ export function evaluateTimers(
 }
 
 /**
+ * The longest delay a browser timer holds, about 24.8 days: the delay is stored as a signed 32-bit
+ * number of milliseconds, and a longer one overflows and fires at once.
+ */
+export const LONGEST_TIMER_DELAY_MS = 2_147_483_647;
+
+/**
+ * How long to wait before looking again at `nextMs`: never negative, and never longer than a
+ * browser timer holds. A minimum further ahead, as in an import whose timer starts in the future
+ * or after the device clock moved back, is reached in steps: each wake looks again and waits
+ * again, rather than firing at once and again without end.
+ */
+export function wakeDelayMs(nextMs: number, nowMs: number): number {
+  return Math.min(LONGEST_TIMER_DELAY_MS, Math.max(0, nextMs - nowMs));
+}
+
+/**
  * The tone and vibration when a timer reaches its minimum, wherever the app is showing: the
  * runner's step, its list of steps, or another screen. Mounted once, at the app's root.
  */
@@ -78,7 +94,7 @@ export function useTimerSignals(): void {
     memory.current = result.memory;
     if (result.signal) signalMinimumReached(signalSettings(useApp.getState().settings));
     if (result.nextMs === undefined) return undefined;
-    const id = setTimeout(() => setWake((count) => count + 1), Math.max(0, result.nextMs - Date.now()));
+    const id = setTimeout(() => setWake((count) => count + 1), wakeDelayMs(result.nextMs, Date.now()));
     return () => clearTimeout(id);
   }, [runs, wake]);
 }

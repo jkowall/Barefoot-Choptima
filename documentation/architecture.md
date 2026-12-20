@@ -1,8 +1,8 @@
 # Architecture
 
-## What exists today (phase 1, on a branch, unreleased)
+## What exists today (phase 1, on `main`, unreleased)
 
-Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There is no backend, no accounts, no sync, and no native shell. Phase 0 is what `main` serves; phase 1 is not released.
+Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There is no backend, no accounts, no sync, and no native shell. Phase 1 is not released: no version is tagged, and the app is not deployed.
 
 | Area | Location | Notes |
 | --- | --- | --- |

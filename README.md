@@ -8,7 +8,7 @@ A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nicknam
 
 ## Status
 
-**Phase 1 is built on a branch and unreleased (version 0.1.0).** `main` serves a placeholder page. The branch holds a local web app: it keeps its records in one browser, with no account, no server, and no sync. Browser storage is not a backup; export is the only copy outside the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
+**Phase 1 is on `main` and unreleased (version 0.1.0, not tagged).** It is a local web app, not deployed yet: it keeps its records in one browser, with no account, no server, and no sync. Browser storage is not a backup; export is the only copy outside the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
 
 Production will be at https://choptima.barefootdive.app once the first release is deployed.
 

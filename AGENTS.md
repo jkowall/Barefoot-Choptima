@@ -23,9 +23,9 @@ Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive R
 
 ### What exists today
 
-Released on `main` (phase 0): a client-only React 19, strict TypeScript, Vite 8 PWA that shows a placeholder page, plus the repository scaffolding around it: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
+Phase 0 laid the repository scaffolding: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
 
-Phase 1 is being built on a branch and nothing in it is released. Landed there so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
+Phase 1 is on `main` and unreleased: no version is tagged, and the app is not deployed. Landed so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
 
 There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
@@ -172,7 +172,7 @@ Color is a safety signal on this checklist. Take every color from `src/styles/to
 
 ### Unofficial notice
 
-The text "not affiliated with or endorsed by Dive Rite; the manufacturer's current checklist is authoritative" appears on first run, in Settings, in store listings, in the README, and in the documentation site's footer. The released placeholder page carries a form of it, and on the phase 1 branch first run and the app shell carry it; a smoke test checks it.
+The text "not affiliated with or endorsed by Dive Rite; the manufacturer's current checklist is authoritative" appears on first run, in Settings, in store listings, in the README, and in the documentation site's footer. First run and the app shell carry it; a smoke test checks it.
 
 ## Architecture rules for planned work
 
@@ -277,7 +277,7 @@ Rules:
 
 ## Deployment and release rules
 
-- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is not connected yet. See `documentation/deployment.md`.
+- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is not connected yet. Phase 1 is on `main`, so connecting it deploys phase 1 at once: connect it only when the owner authorizes the first release. See `documentation/deployment.md`.
 - Once connected, a push to `main` deploys to production. Work happens on branches. Other branches create preview versions only.
 - A local build, a green CI check, a dry run, or a model completion message is not a deployment or a release.
 - Native release and test artifacts are built locally by default, not by GitHub Actions, once native shells exist. Signing identities, provisioning profiles, keystores, and store consoles stay with the owner.

@@ -4,7 +4,7 @@ Barefoot Choptima is deployed as a Cloudflare Worker with static assets. Today i
 
 ## Status
 
-Workers Builds is **not connected yet**. Nothing in this repository deploys the app. The settings below are what to configure when the owner connects the repository.
+Workers Builds is **not connected yet**. Nothing in this repository deploys the app. Phase 1 is on `main`, so connecting Workers Builds deploys it at once: connect it when the owner authorizes the first release (see [Releasing](releasing.md)). The settings below are what to configure then.
 
 ## Repository configuration
 

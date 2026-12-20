@@ -2,11 +2,11 @@
 
 Barefoot Choptima is in development. Phases are ordered, not dated. The aim is to get a free, on-brand web version public early, then add sync and the native apps.
 
-## Phase 0: foundation (released on `main`)
+## Phase 0: foundation (done)
 
-Repository, build and test tooling, CI, deployment configuration, public legal pages, project documentation, and the logo. A placeholder page is the only screen on `main`.
+Repository, build and test tooling, CI, deployment configuration, public legal pages, project documentation, and the logo. A placeholder page was the only screen until phase 1 replaced it.
 
-## Phase 1: first public web release (built on a branch, unreleased)
+## Phase 1: first public web release (on `main`, unreleased)
 
 - Design system: tokens, type, color roles, and the step-runner and Today layouts.
 - Checklist structure and original step wording for Gen 1 and Gen 2, with a link to the official document on every list.
@@ -18,7 +18,7 @@ Repository, build and test tooling, CI, deployment configuration, public legal p
 - Local-only web app with run history, a printable build sheet, and export and import.
 - Documentation site with a user guide and feature list, published to GitHub Pages from `main`, and releases tagged from the changelog.
 
-Delivered on the branch: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the fixes from the second independent wording review, the owner's proofread of content and notes and of the rig explorer's step map and motion illustrations, owner sign-off on screenshots of the app and the documentation site, and the deployment connection.
+Delivered on `main`: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the fixes from the second independent wording review, the owner's proofread of content and notes and of the rig explorer's step map and motion illustrations, owner sign-off on screenshots of the app and the documentation site, and the deployment connection.
 
 ## Phase 2: cells, reminders, and polish
 

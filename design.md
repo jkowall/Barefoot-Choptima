@@ -168,4 +168,4 @@ Safari and iOS 15.4: no CSS nesting, no dependence on `:has()`, no range-syntax 
 
 ## Unofficial notice
 
-Barefoot Choptima is not affiliated with or endorsed by Dive Rite, and the manufacturer's current checklist is authoritative. The notice appears on first run, in Settings, in store listings, and in the README. The placeholder page and the gallery carry it today (`UnofficialNotice` in `src/ui/feedback.tsx`).
+Barefoot Choptima is not affiliated with or endorsed by Dive Rite, and the manufacturer's current checklist is authoritative. The notice appears on first run, in Settings, in store listings, and in the README. In code, `UnofficialNotice` (`src/ui/feedback.tsx`) renders it on first run, in the app shell, in Settings, on the build sheet, and in the gallery.

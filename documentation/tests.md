@@ -9,6 +9,7 @@ npm run test:watch  # Vitest watch mode
 npm run test:ui     # Playwright desktop suite (Chromium)
 npm run check       # lint, Vitest, and build
 npm run check:deploy
+npm run docs:build  # VitePress documentation site; a dead link fails the build
 ```
 
 ## Current coverage
@@ -28,9 +29,11 @@ Counts are left out on purpose; run the commands for the current numbers.
 | Design system | `src/ui/*.test.ts*`, `src/gallery/Gallery.test.tsx` | Color contrast, components, chart and timer models |
 | Rig explorer | `src/rig/**/*.test.ts`, `tests/ui/rig.spec.ts` | Both generations, front coverage and skid plate motion, valve and gauge orientation across onboard cylinders, side valve visibility, hose placement, front and rear camera selection, zipper travel to the seam, cable concealment and movement, electronics cover, media variants, tank geometry and linking, Halcyon plate dimensions and finish, BCD isolation, attached hardware, moving controls, tray dependencies, equipment preferences, JSON round trip, checklist isolation and phone fallback. The camera, picking and context recovery test uses WebGL 2 when available. |
 | Rig focus and Assembly previews | `src/rig/finishes.test.ts`, `src/rig/framing.test.ts`, `src/rig/guide.test.ts`, `src/rig/unit/*.test.ts`, `tests/ui/rig.spec.ts` | Fabric scale, seams, metal grain, hose continuity, tube bores and seating, generation-specific travel, rear cover opening and front plate stability, rotated component bounds, camera interpolation, shadow sizing, step and joint bindings, reversible poses, offscreen playback, tray conflicts, reduced motion and replay without changing run progress. |
-| Browser | `tests/ui/*.spec.ts` | App name, unofficial notice, legal page headings, and the phase 1 flows (runner, cells, records, settings) under the production CSP, in Chromium |
+| Browser | `tests/ui/*.spec.ts` | App name, unofficial notice, legal page headings, the phase 1 flows (runner, cells, records, settings), and the project links in Settings, the user guide and release notes included, under the production CSP, in Chromium |
+| Releases | `scripts/release-notes.test.mjs` | A tag must be `v` plus the `package.json` version; the changelog opens with Unreleased and lists dated releases newest first; a version's notes come from its section; the project's own `CHANGELOG.md` follows the format |
+| Documentation site | `npm run docs:build` | Every page builds and no link is dead |
 
-CI runs the web checks and the browser job on pull requests and on `main`.
+CI runs the web checks and the browser job on pull requests and on `main`. The Docs workflow builds the documentation site on pull requests and on `main`, and the Release workflow runs `npm run check` before it publishes a release.
 
 ## Planned coverage
 

@@ -13,6 +13,7 @@ Workers Builds is **not connected yet**. Nothing in this repository deploys the 
 - `npm run check:deploy` runs a Wrangler dry run without publishing.
 - `.github/workflows/ci.yml` runs the web checks (`npm ci`, a high-severity `npm audit --omit=dev`, `npm run check`, `npm run check:deploy`) and a browser smoke job. It does not deploy and holds no Cloudflare credentials.
 - `.github/dependabot.yml` and `.github/workflows/codeql.yml` cover dependency updates and code scanning.
+- `.github/workflows/docs.yml` builds the documentation site and deploys it to GitHub Pages from `main`, and `.github/workflows/release.yml` publishes a GitHub release from a signed tag. Neither deploys the app or holds Cloudflare credentials.
 
 ## Cloudflare Workers Builds
 
@@ -33,6 +34,19 @@ npx wrangler d1 migrations apply barefoot-choptima --remote && npx wrangler depl
 ```
 
 No Cloudflare token, account identifier, or application secret belongs in the repository or the client bundle. Provider secrets for the future Worker are set by the owner with `wrangler secret put`.
+
+## Documentation site
+
+The documentation site is a separate build from the app. VitePress builds `documentation/` into `documentation/.vitepress/dist/`, and the Docs workflow publishes it to GitHub Pages at https://jkowall.github.io/Barefoot-Choptima/.
+
+- Pull requests build the site without deploying it. A push to `main` builds and deploys it.
+- The repository's Pages source is GitHub Actions, and the `github-pages` environment accepts deployments only from `main`.
+- The base path is `/Barefoot-Choptima/`. `DOCS_BASE` overrides it for a build served at another path; see [Configuration and secrets](variables.md).
+- The app links to the site from Settings > About and from the support page. Once Workers Builds is connected, a push to `main` deploys both.
+
+## Releases
+
+A release is a signed `vX.Y.Z` tag on `main`. The Release workflow checks the tag and publishes the GitHub release; it does not deploy the app. See [How releases work](releasing.md).
 
 ## Web analytics
 

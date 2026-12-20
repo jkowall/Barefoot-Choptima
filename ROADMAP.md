@@ -14,9 +14,11 @@ Repository, build and test tooling, CI, deployment configuration, public legal p
 - Cell core: inventory, expiry, and build-time linearity flags.
 - Status dashboard: each cell's millivolt readings and oxygen-to-air ratio over time, battery voltages, pressures, scrubber use, and activity counts, as charts and tables of what was recorded.
 - Step notes: on each step, a short "why this matters" explanation in this app's words, with its sources. Purpose only; the procedure stays with the manufacturer's manual.
+- 3D rig explorer: an illustrative model of both generations on Status, with a shortcut on Today, a step preview in the runner, and short motion illustrations for ten Assembly steps (the owner's decision).
 - Local-only web app with run history, a printable build sheet, and export and import.
+- Documentation site with a user guide and feature list, published to GitHub Pages from `main`, and releases tagged from the changelog.
 
-Delivered on the branch: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the fixes from the second independent wording review, the owner's proofread of content and notes, owner sign-off on screenshots, and the deployment connection.
+Delivered on the branch: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the fixes from the second independent wording review, the owner's proofread of content and notes and of the rig explorer's step map and motion illustrations, owner sign-off on screenshots of the app and the documentation site, and the deployment connection.
 
 ## Phase 2: cells, reminders, and polish
 

@@ -12,6 +12,8 @@ A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nicknam
 
 Production will be at https://choptima.barefootdive.app once the first release is deployed.
 
+The documentation site, with a user guide and the feature list, is at https://jkowall.github.io/Barefoot-Choptima/ once it is on `main`. Versions follow [Semantic Versioning](https://semver.org/), and each release is a signed tag with notes from the [changelog](CHANGELOG.md).
+
 ## What the app does today (phase 1 branch)
 
 - Four lists for Gen 1 and Gen 2 (Assembly, Survival, Preflight, Post Dive), in this project's own wording keyed to the official step numbers, each linking to the official document.
@@ -19,7 +21,7 @@ Production will be at https://choptima.barefootdive.app once the first release i
 - A "why this matters" note on steps, in this app's words with its sources. It explains purpose and leaves the procedure to the manufacturer's manual.
 - Cell inventory by serial with expiry warnings and "possible" flags computed from readings the checklist collects, with visible thresholds you can adjust.
 - Today, Status (readings, battery voltages, pressures, scrubber use, and activity as charts and tables of what was recorded), History with a printable build sheet, and Settings.
-- An illustrative [3D rig explorer](documentation/rig.md) on Status, with a shortcut on Today and an optional step preview in the runner. Exploring a model does not check equipment or record a step.
+- An illustrative [3D rig explorer](documentation/rig.md) on Status, with a shortcut on Today, an optional step preview in the runner, and short motion illustrations for ten Assembly steps. Exploring the model does not check equipment or record a step.
 - JSON export and import, and a CSV export of recorded values.
 - The app records what you entered. It never shows a verdict.
 
@@ -48,13 +50,13 @@ npm run test:ui      # Playwright desktop browser tests
 npm run check:deploy # Wrangler dry run of the deployment package
 ```
 
-Other scripts: `npm run lint`, `npm run test`, `npm run test:watch`, `npm run build`, `npm run preview`.
+Other scripts: `npm run lint`, `npm run test`, `npm run test:watch`, `npm run build`, `npm run preview`, and for the documentation site `npm run docs:dev`, `npm run docs:build`, and `npm run docs:preview`.
 
-Before contributing, read [AGENTS.md](AGENTS.md). It sets the safety, content, and process rules for people and AI assistants alike. More detail is in [documentation/](documentation/).
+Before contributing, read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md), which sets the safety, content, and process rules for people and AI assistants alike. Report security problems as [SECURITY.md](SECURITY.md) describes. More detail is in [documentation/](documentation/).
 
 ## Technology
 
-React 19, strict TypeScript, Vite 8 PWA, Vitest, Playwright, Zustand, IndexedDB, Capacitor 9 (native shells arrive in a later phase), and Cloudflare Workers Static Assets.
+React 19, strict TypeScript, Vite 8 PWA, Three.js for the rig explorer, Vitest, Playwright, Zustand, IndexedDB, Capacitor 9 (native shells arrive in a later phase), Cloudflare Workers Static Assets, and VitePress for the documentation site.
 
 ## License
 

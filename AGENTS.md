@@ -141,7 +141,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - A step with a reading cannot complete until the observed value is typed. Responses state the value; they are not bare confirmations.
 - Entered values are never rounded or normalized for storage. Display formatting must not change the stored value.
 - Finishing a timed test early requires an override that is written to the run log.
-- After an idle gap, a step with a timer is reopened and run again. It is never confirmed: the engine refuses a confirmation of it, and no text states a condition under which an earlier timed test still counts.
+- After an idle gap, a timed step that the content marks for a recheck is reopened and run again, never confirmed: the engine refuses a confirmation of it, and no text states a condition under which an earlier timed test still counts. In Assembly the two pressure tests are marked only while step 26 is pending, so a repeat keeps the official order with the oxygen closed. The prebreathe is not marked (owner's decision, 20 December 2026).
 - The unit generation (Gen 1 or Gen 2) is explicit, and content is selected by it.
 
 ### Color meaning

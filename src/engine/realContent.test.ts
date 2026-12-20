@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CHECKLISTS, UNIT_GENERATIONS, getChecklistText } from "../checklists";
+import { CHECKLISTS, UNIT_GENERATIONS, getChecklist, getChecklistText } from "../checklists";
+import type { UnitGeneration } from "../checklists/types";
 import { checkDefinition } from "./content";
 import { runLinearity } from "./cells/readings";
 import { DEFAULT_THRESHOLDS, driveRun } from "./testing/realRuns";
-import { outstandingSteps, progress, runOutcome } from "./views";
+import { outstandingSteps, progress, reverificationKind, runOutcome, stepsToReverify } from "./views";
 
 describe("real content: a full Assembly run through the commands", () => {
   for (const generation of UNIT_GENERATIONS) {
@@ -47,6 +48,30 @@ describe("real content: a full Assembly run through the commands", () => {
     const run = driveRun({ kind: "assembly", generation: "gen2", seed: 3, startSeconds: 0, earlyFinish: { "negative-test": "seal checked twice already" } });
     expect(run.state.steps["negative-test"]?.timer?.override).toEqual({ reason: "seal checked twice already" });
   });
+});
+
+describe("real content: which completed steps a return after a gap lists in Assembly", () => {
+  // The owner's decision of 20 December 2026: the pressure tests (24, 25) are rechecked only while
+  // step 26 is pending, so a repeat keeps the official order with the oxygen still closed, and the
+  // prebreathe (28) is not rechecked. Steps 14 and 22 are rechecked for the whole run.
+  const listedWhenPausedBefore = (generation: UnitGeneration, stepId: string): readonly string[] => {
+    const run = driveRun({ kind: "assembly", generation, seed: 4, startSeconds: 0, pauseBefore: stepId });
+    expect(run.state.status).toBe("active");
+    expect(run.commands.at(-1)).toBe("resumeRun");
+    return stepsToReverify(run.definition, run.state);
+  };
+
+  for (const generation of UNIT_GENERATIONS) {
+    it(`assembly.${generation}: both pressure tests before step 26, neither after it, and never the prebreathe`, () => {
+      expect(listedWhenPausedBefore(generation, "oxygen-on")).toEqual(["positive-test", "negative-test", "oxygen-supply", "calibrate"]);
+      expect(listedWhenPausedBefore(generation, "leak-down")).toEqual(["oxygen-supply", "calibrate"]);
+      expect(listedWhenPausedBefore(generation, "computer-gases")).toEqual(["oxygen-supply", "calibrate"]);
+      // A listed pressure test is reopened and run again, never confirmed.
+      const definition = getChecklist("assembly", generation);
+      expect(reverificationKind(definition, "negative-test")).toBe("run-again");
+      expect(reverificationKind(definition, "positive-test")).toBe("run-again");
+    });
+  }
 });
 
 describe("real content: rule 6.7 on every shipped checklist", () => {

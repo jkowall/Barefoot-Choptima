@@ -228,7 +228,8 @@ describe("re-verification wording", () => {
   test.each(ALL)("%s: a timed test is reopened and run again, and its text has no confirmation and no condition", (_id, checklist) => {
     const text = textOf(checklist);
     for (const step of stepsOf(checklist)) {
-      if (step.timer === undefined) continue;
+      // A timed step the content does not mark has no recheck text at all (the test above).
+      if (step.timer === undefined || !step.reverifyOnResume) continue;
       const reverify = text.steps[step.id]?.reverify ?? "";
       const sentences = reverify.split(/(?<=\.) /);
       // Three sentences: what the test showed when it was run, that it shows nothing now, the reopen.
@@ -262,20 +263,18 @@ describe("re-verification wording", () => {
       }
     }
     expect(faults).toEqual([]);
-    // Three timed Assembly steps, the Survival loop checks, and the Preflight prebreathe, in each generation.
-    expect(aboutATest).toBe(10);
+    // The two Assembly pressure tests, the Survival loop checks, and the Preflight prebreathe, in each generation.
+    expect(aboutATest).toBe(8);
   });
 
-  test.each(UNIT_GENERATIONS)("assembly %s: the three timed tests are run again", (generation) => {
+  test.each(UNIT_GENERATIONS)("assembly %s: the two pressure tests are run again, and the prebreathe has no recheck text", (generation) => {
     expect(stepText("assembly", generation, "negative-test").reverify).toBe(
       "The negative pressure test showed whether the loop held when it was run. It shows nothing about the unit now. Reopen this step and run the test again.",
     );
     expect(stepText("assembly", generation, "positive-test").reverify).toBe(
       "The positive pressure test showed whether the loop held when it was run. It shows nothing about the unit now. Reopen this step and run the test again.",
     );
-    expect(stepText("assembly", generation, "prebreathe").reverify).toBe(
-      "The prebreathe checked oxygen control when it was run. It shows nothing about the unit now. Reopen this step and prebreathe again.",
-    );
+    expect(stepText("assembly", generation, "prebreathe").reverify).toBeUndefined();
   });
 
   test.each(UNIT_GENERATIONS)("survival %s: the cylinder and loop checks are done again now, with no condition", (generation) => {

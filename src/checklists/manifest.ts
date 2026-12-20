@@ -16,7 +16,8 @@
  * - Any content change needs the owner's proofread before release.
  * - Nothing has been released. Version 1 is what the independent wording review of 19 December
  *   2026 read. The lists that review changed are at version 2, and the lists it left alone are
- *   still at 1. No released build has shown a version 1 that was later replaced, so the content
+ *   still at 1. Assembly is at version 3: on 20 December 2026 the owner limited the recheck of the
+ *   two pressure tests to the time before step 26 and dropped the recheck of the prebreathe. No released build has shown a version 1 that was later replaced, so the content
  *   of a replaced version 1 is not kept in the code: its hash is the record. A released version
  *   is different: its content is kept beside the new one, so a run made with it can still be
  *   shown as it was run.
@@ -39,11 +40,13 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
     structure: [
       { version: 1, hash: "4d067f476ecb435dbbcd3f389ac2072174461d39ff6066365583baaf28c4c635" },
       { version: 2, hash: "25c181f6a361832f6c6e49a1dee01763f0157283ae5ec9b88fd2dfc5050a42fd" },
+      { version: 3, hash: "cefc68ce65652e57074b3b825b7453ae6e8843db8e370823b79334cc8b71a419" },
     ],
     text: {
       original: [
         { version: 1, hash: "160ca7a1421943eb4eb9029a6bbd15951f96baf55581f955e1d76759b0e84f45" },
         { version: 2, hash: "3ac276f553beb9a33c62cc9dc73cf1c44601b736dcbe8d7bff89eab95f9bebff" },
+        { version: 3, hash: "8b2066cc733db460a6ec911b42bebf50257a3b59f82ce278779a1194cbd82147" },
       ],
     },
   },
@@ -51,11 +54,13 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
     structure: [
       { version: 1, hash: "9ce590fa587f35df188a434f33daad104852ec9b08e27f7b23b4438fd8557e19" },
       { version: 2, hash: "1c7b08ebf7da1b7290cae6817e96c3a4af13ce82ca46da7381ea91593c33a7ec" },
+      { version: 3, hash: "ff6caa9c85ac43f14f557cf1c6b1d2559221c572482a0991388bbd3615a8d89b" },
     ],
     text: {
       original: [
         { version: 1, hash: "533cd213d8e0c411151cd2602f4cef7d25824596d8ffe00a5e6757089e87b4f6" },
         { version: 2, hash: "3630916f8f765686c104e0d771b5943786529968cbc113d843bb39e5770ce2ac" },
+        { version: 3, hash: "fc46b5a587ab93c397da692a475983c7c0755f87ce6b3c7fb20be74147a53774" },
       ],
     },
   },

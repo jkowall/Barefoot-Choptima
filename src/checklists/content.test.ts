@@ -740,7 +740,6 @@ describe("re-verification marks", () => {
       "oxygen-supply",
       "negative-test",
       "positive-test",
-      "prebreathe",
     ]);
   });
 
@@ -748,6 +747,18 @@ describe("re-verification marks", () => {
     const assembly = getChecklist("assembly", generation);
     expect(findStep(assembly, "oxygen-on")).toMatchObject({ officialNumber: 26, reverifyOnResume: false });
     expect(findStep(assembly, "leak-down")).toMatchObject({ officialNumber: 27, reverifyOnResume: false });
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s: the pressure tests are rechecked only while step 26 is pending, and the prebreathe is not rechecked", (generation) => {
+    // The official order runs both tests before step 26 opens the oxygen. No manufacturer list
+    // repeats them once it is open, or repeats this prebreathe (owner's decision, 20 December 2026).
+    const assembly = getChecklist("assembly", generation);
+    expect(findStep(assembly, "negative-test")).toMatchObject({ officialNumber: 24, reverifyOnResume: true, reverifyUntil: "oxygen-on" });
+    expect(findStep(assembly, "positive-test")).toMatchObject({ officialNumber: 25, reverifyOnResume: true, reverifyUntil: "oxygen-on" });
+    expect(findStep(assembly, "oxygen-on").officialNumber).toBe(26);
+    const prebreathe = findStep(assembly, "prebreathe");
+    expect(prebreathe).toMatchObject({ officialNumber: 28, reverifyOnResume: false });
+    expect(prebreathe.reverifyUntil).toBeUndefined();
   });
 
   test.each(UNIT_GENERATIONS)("survival %s", (generation) => {
@@ -801,7 +812,14 @@ describe("re-verification scope", () => {
         .filter((step) => step.reverifyUntil !== undefined)
         .map((step) => `${checklist.id}:${step.id}`),
     );
-    expect(scoped).toEqual(["assembly.gen1:oxygen-flush", "assembly.gen2:oxygen-flush"]);
+    expect(scoped).toEqual([
+      "assembly.gen1:oxygen-flush",
+      "assembly.gen1:negative-test",
+      "assembly.gen1:positive-test",
+      "assembly.gen2:oxygen-flush",
+      "assembly.gen2:negative-test",
+      "assembly.gen2:positive-test",
+    ]);
   });
 });
 

@@ -5,7 +5,7 @@
  */
 import { getChecklist, getChecklistText, getTextPack } from "../../checklists";
 import type { CellPosition, ChecklistDefinition, ChecklistKind, FieldDefinition, UnitGeneration } from "../../checklists/types";
-import { abandonRun, completeRun, completeStep, skipStep, startRun, startTimer } from "../commands";
+import { abandonRun, completeRun, completeStep, resumeRun, skipStep, startRun, startTimer } from "../commands";
 import type { CommandContext, CommandResult } from "../commands";
 import { allSteps } from "../content";
 import { foldRun } from "../fold";
@@ -16,6 +16,8 @@ import { fieldVisible, stepApplies } from "../values";
 import type { FieldInput } from "../values";
 
 const BASE_MS = Date.UTC(2026, 0, 1, 8, 0, 0);
+/** The idle-gap threshold every driven command carries. */
+const IDLE_GAP_THRESHOLD_SECONDS = 7200;
 export const DEFAULT_THRESHOLDS: LinearityThresholds = { betweenCells: 0.03, absolute: 0.05 };
 
 /** Default millivolts by position, air then oxygen: vector L1 of documentation/cells.md. */
@@ -42,6 +44,11 @@ export interface RunPlan {
   readonly earlyFinish?: Readonly<Record<string, string>>;
   /** Abandon the run when this step is reached, before doing it. */
   readonly abandonAt?: string;
+  /**
+   * When this step is reached, before doing it: wait past the idle-gap threshold, record the
+   * return (`resumeRun`), and stop with the run active.
+   */
+  readonly pauseBefore?: string;
   /** How the run ends; "complete" by default. */
   readonly end?: "complete" | "abandon" | "none";
   readonly thresholds?: LinearityThresholds;
@@ -110,7 +117,7 @@ export function driveRun(plan: RunPlan): DrivenRun {
     const hlc = formatHlc({ ms, counter: 0, deviceId: "device1" });
     const id = uuidv7(ms, Uint8Array.from([0, 0, 0, 0, 0, 0, 0, plan.seed % 256, Math.floor(sequence / 256), sequence % 256]));
     if (!hlc.ok || !id.ok) throw new Error("context");
-    const result = command({ now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: 7200 });
+    const result = command({ now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: IDLE_GAP_THRESHOLD_SECONDS });
     if (!result.ok) throw new Error(`${name} rejected: ${JSON.stringify(result.error)}`);
     events.push(result.value);
     commands.push(name);
@@ -121,6 +128,11 @@ export function driveRun(plan: RunPlan): DrivenRun {
   for (const { step } of allSteps(definition)) {
     if (plan.abandonAt === step.id) {
       issue("abandonRun", (c) => abandonRun(definition, state(), { reason: "abandoned in test", linearityThresholds: thresholds }, c));
+      return { definition, events, state: state(), commands };
+    }
+    if (plan.pauseBefore === step.id) {
+      seconds += IDLE_GAP_THRESHOLD_SECONDS;
+      issue("resumeRun", (c) => resumeRun(definition, state(), {}, c));
       return { definition, events, state: state(), commands };
     }
     if (!stepApplies(definition, step, state())) continue;

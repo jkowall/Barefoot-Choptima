@@ -11,10 +11,11 @@ import {
 } from "./sharedText";
 
 /**
- * After an idle gap, a timed test is run again. Its text says what the test showed when it was
- * run, says that this shows nothing about the unit now, and has the step reopened. It states no
- * condition under which the earlier test still counts, and it does not offer a confirmation: it
- * is written to stand beside a reopen action alone.
+ * After an idle gap, a pressure test that is rechecked is run again: steps 24 and 25, while step
+ * 26 is pending (assembly.ts). Its text says what the test showed when it was run, says that this
+ * shows nothing about the unit now, and has the step reopened. It states no condition under which
+ * the earlier test still counts, and it does not offer a confirmation: it is written to stand
+ * beside a reopen action alone. The prebreathe is not rechecked, so it has no such text.
  */
 const SHOWS_NOTHING_NOW = "It shows nothing about the unit now.";
 
@@ -181,7 +182,6 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Set up, then prebreathe for 5 minutes.",
       detail:
         "First: oxygen cylinder open again, counterlung exhaust valve open, setpoint 0.5. During the prebreathe, confirm the solenoid operates correctly. This is an oxygen-control check.",
-      reverify: `The prebreathe checked oxygen control when it was run. ${SHOWS_NOTHING_NOW} Reopen this step and prebreathe again.`,
       timerLabel: "Prebreathe: oxygen-control check",
     },
     "computer-gases": {
@@ -198,7 +198,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 2,
+    textVersion: 3,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

@@ -128,9 +128,12 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
     id: "tests",
     origin: "app",
     steps: [
-      // A loop that held at test time can stop holding once the unit is moved or opened.
-      { id: "negative-test", officialNumber: 24, fields: [], timer: { minimumSeconds: 30 }, reverifyOnResume: true },
-      { id: "positive-test", officialNumber: 25, fields: [], timer: { minimumSeconds: 120 }, reverifyOnResume: true },
+      // A loop that held at test time can stop holding once the unit is moved or opened. Rechecked
+      // only while step 26 is pending: the official order runs both tests before the oxygen is
+      // turned on, and no manufacturer list repeats them once it is on. Later dives repeat the loop
+      // checks in Survival (owner's decision, 20 December 2026).
+      { id: "negative-test", officialNumber: 24, fields: [], timer: { minimumSeconds: 30 }, reverifyOnResume: true, reverifyUntil: "oxygen-on" },
+      { id: "positive-test", officialNumber: 25, fields: [], timer: { minimumSeconds: 120 }, reverifyOnResume: true, reverifyUntil: "oxygen-on" },
       {
         id: "oxygen-on",
         officialNumber: 26,
@@ -144,8 +147,8 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
         officialNumber: 27,
         // Not marked: it leaves the oxygen off, and step 28 turns it back on. A prompt after step 28
         // would describe the wrong valve position, and a diver who ran the check again there would
-        // close the oxygen after the step that opens it for the dive. The mark on step 28 covers
-        // the oxygen supply after a gap.
+        // close the oxygen after the step that opens it for the dive. Preflight checks the gas and
+        // its pressure before every entry.
         reverifyOnResume: false,
         fields: [
           // Added by this project: the official item has no blank on this step.
@@ -153,8 +156,10 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
           { id: "end-pressure", kind: "number", quantity: "pressure", role: "leakdown-end-pressure", required: false, origin: "app" },
         ],
       },
-      // Leaves the oxygen on, the exhaust valve open, and the controller holding a setpoint.
-      { id: "prebreathe", officialNumber: 28, fields: [], timer: { minimumSeconds: 300 }, reverifyOnResume: true },
+      // Leaves the oxygen on, the exhaust valve open, and the controller holding a setpoint. Not
+      // rechecked after a gap: the Preflight list has a prebreathe before every entry (owner's
+      // decision, 20 December 2026).
+      { id: "prebreathe", officialNumber: 28, fields: [], timer: { minimumSeconds: 300 }, reverifyOnResume: false },
       plainStep("computer-gases", 29),
       plainStep("bailout-regulators", 30),
     ],
@@ -166,7 +171,7 @@ export const ASSEMBLY_GEN1: ChecklistDefinition = {
   id: "assembly.gen1",
   kind: "assembly",
   generation: "gen1",
-  structureVersion: 2,
+  structureVersion: 3,
   source: ASSEMBLY_CHECKLIST_2024,
   sections: ASSEMBLY_SECTIONS,
 };
@@ -175,7 +180,7 @@ export const ASSEMBLY_GEN2: ChecklistDefinition = {
   id: "assembly.gen2",
   kind: "assembly",
   generation: "gen2",
-  structureVersion: 2,
+  structureVersion: 3,
   source: GEN2_MANUAL,
   sections: ASSEMBLY_SECTIONS,
 };

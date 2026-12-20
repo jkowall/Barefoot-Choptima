@@ -21,7 +21,7 @@ Counts are left out on purpose; run the commands for the current numbers.
 | CSP and legal pages | `src/contentSecurityPolicy.test.ts` | `public/_headers` is strict; `index.html` mirrors it; legal pages use `/legal.css` with no `<style>` or `style=` |
 | Content integrity | `src/checklists/manifest.test.ts`, `canonical.test.ts`, `content.test.ts`, `text.test.ts`, `docs.test.ts`, `notes/notes.test.ts` | The newest manifest entry for each list matches the shipped structure and text hash for hash; the notes manifest matches the notes; step counts, ids, and official numbers; the documents agree with the code. Changing wording without a version bump fails |
 | Alert wording pin | `src/engine/alertWording.test.ts` | Every cell message, range flag, statistics caption, and added-step and added-field mark, with its severity, matches the pinned hash |
-| Engine | `src/engine/*.test.ts` | Gating, timers and overrides, the idle-gap rule, values, the clock, and that any ordering or duplication of events converges to the same run state |
+| Engine | `src/engine/*.test.ts` | Gating, timers and overrides, the idle-gap rule and which real Assembly steps a return lists, values, the clock, and that any ordering or duplication of events converges to the same run state |
 | Cells and statistics | `src/engine/cells/`, `src/engine/stats/` | Date codes, expiry, reading extraction, linearity flags, series, and captions |
 | Storage | `src/storage/*.test.ts` | Codec validation, merge, tombstones, export, and import, against a stand-in for IndexedDB (`fake-indexeddb`) |
 | Screens' logic | `src/app/*.test.ts` | Suggestions, due cells, store behavior, acknowledgements, outcome wording, statistics selection, the run header lines |

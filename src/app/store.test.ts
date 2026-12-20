@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { completeStep } from "../engine";
 import { currentContent } from "./content";
 import { startList } from "./start";
-import { issue, openApp, saveSettings, useApp } from "./store";
+import { firstRunComplete, issue, openApp, settingsWith, updateSettings, useApp } from "./store";
+import { NOTICE_VERSION } from "./words";
 
 describe("app state after a command", () => {
   it("reads again only the run the command touched", async () => {
     await openApp(new IDBFactory());
     expect(useApp.getState().phase).toBe("ready");
-    expect(await saveSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
     const first = await startList({ kind: "survival" }, "gen2", []);
     const second = await startList({ kind: "preflight" }, "gen2", []);
     if (!first.ok || !second.ok) throw new Error("A run did not start");
@@ -34,5 +35,42 @@ describe("app state after a command", () => {
     expect(useApp.getState().runs.find((run) => run.runId === first.runId)?.state.steps[firstStep]?.status).toBe("completed");
     // The other run is the same object as before: it was not read or folded again.
     expect(useApp.getState().runs.find((run) => run.runId === second.runId)).toBe(untouched);
+  });
+});
+
+const STAMP = "1797000000000-0000-device1";
+const LATER = "1797000001000-0000-device1";
+const ACK = { at: "2026-12-19T13:00:00.000Z", noticeVersion: NOTICE_VERSION };
+
+describe("settings writes", () => {
+  it("keeps every stored field when one changes, and removes a field given as undefined", () => {
+    const stored = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, generation: "gen1", diverName: "Ana", acknowledgement: ACK, updated: STAMP } as const;
+    expect(settingsWith(stored, { pressureUnit: "psi", diverName: undefined }, LATER)).toEqual({ pressureUnit: "psi", idleGapThresholdSeconds: 1800, generation: "gen1", acknowledgement: ACK, updated: LATER });
+  });
+
+  it("puts the record the repository returns into app state", async () => {
+    await openApp(new IDBFactory());
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar", acknowledgement: ACK })).toBeUndefined();
+    // The repository keeps the newer stored copy when a write loses the merge; app state must show that copy.
+    const stored = { ...useApp.getState().settings, pressureUnit: "psi" } as const;
+    const writeSettings = vi.spyOn(repo, "writeSettings").mockResolvedValueOnce({ ok: true, value: { written: false, record: stored as never } });
+    expect(await updateSettings({ pressureUnit: "bar" })).toBeUndefined();
+    expect(writeSettings).toHaveBeenCalledOnce();
+    expect(useApp.getState().settings?.pressureUnit).toBe("psi");
+  });
+});
+
+describe("first run is complete only with a generation and an acceptance of the current notice", () => {
+  const base = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: STAMP } as const;
+  it("is not complete with no record, no generation, no acknowledgement, or an older notice", () => {
+    expect(firstRunComplete(undefined)).toBe(false);
+    expect(firstRunComplete({ ...base, acknowledgement: ACK })).toBe(false);
+    expect(firstRunComplete({ ...base, generation: "gen2" })).toBe(false);
+    expect(firstRunComplete({ ...base, generation: "gen2", acknowledgement: { ...ACK, noticeVersion: NOTICE_VERSION - 1 } })).toBe(false);
+  });
+  it("is complete with both", () => {
+    expect(firstRunComplete({ ...base, generation: "gen1", acknowledgement: ACK })).toBe(true);
   });
 });

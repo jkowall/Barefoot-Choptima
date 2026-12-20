@@ -6,7 +6,9 @@ import { Button, Callout, ChevronRightIcon, ExternalIcon, formatDuration, NoteIc
 import { addedMark, currentContent, fieldLabel, runTitle, stepsOf, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
-import { DEFAULT_STALE_BUILD_SECONDS, issue, thresholds, useApp, type LoadedRun } from "../store";
+import { issue, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
+import { CellCheckReport } from "../cellCheck";
+import { NOTE_MAX_LENGTH } from "../limits";
 import { suggestNext } from "../suggest";
 import { acknowledgementText } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -60,7 +62,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const recorded = state.linearityThresholds;
   const ended = state.endedAt;
   const duration = ended === undefined ? undefined : secondsBetween(state.startedAt, Date.parse(ended));
-  const suggestion = suggestNext(runs.map((candidate) => candidate.state), now, DEFAULT_STALE_BUILD_SECONDS);
+  const suggestion = suggestNext(runs.map((candidate) => candidate.state), now, staleThreshold(settings));
   const generation = settings?.generation ?? state.generation;
   const suggestedText = currentContent(suggestion.primary.kind, generation).text;
   const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
@@ -106,7 +108,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
                 <li key={`${step.id}-${flag.fieldId}`}>
                   <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
                   <p>{field ? fieldLabel(text, step.id, field) : flag.fieldId}: <span className="bf-reading">{value ? displayValue(field, value, text, step.id) : flag.raw}</span></p>
-                  {flagFor(flag, value?.kind === "number" ? value.unit : "")}
+                  {value?.kind === "number" && flagFor(flag, value.unit)}
                 </li>
               );
             })}
@@ -124,18 +126,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
       {report && (
         <section aria-labelledby="summary-cells" className="bf-panel">
           <h3 className="bf-panel__title" id="summary-cells">{SUMMARY.cellCheckTitle}</h3>
-          <Callout title={report.headline} tone={severityTone(report.severity)}>
-            {report.summary.map((line) => <p key={line}>{line}</p>)}
-          </Callout>
-          {report.flags.map((flag) => (
-            <Callout key={flag.headline + flag.detail} title={flag.headline} tone={severityTone(flag.severity)}>
-              <p>{flag.detail}</p>
-              <p className="bf-summary__causes-label">{SUMMARY.causes}</p>
-              <ol className="bf-summary__causes">{flag.causes.map((cause) => <li key={cause}>{cause}</li>)}</ol>
-              <p>{flag.action}</p>
-            </Callout>
-          ))}
-          {report.notes.map((note) => <Callout key={note.text} title={note.text} tone={severityTone(note.severity)} />)}
+          <CellCheckReport report={report} />
           {recorded && (
             <>
               <h4 className="bf-summary__subhead">{SUMMARY.thresholdsTitle}</h4>
@@ -280,6 +271,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         confirmLabel={RUNNER.noteConfirm}
         description={RUNNER.noteDescription}
         label={RUNNER.noteLabel}
+        maxLength={NOTE_MAX_LENGTH}
         onCancel={() => setNoting(false)}
         onConfirm={(value) => {
           setNoting(false);

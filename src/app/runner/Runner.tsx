@@ -8,6 +8,9 @@ import { useNow, navigate } from "../hooks";
 import { idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
+import { DueCellList } from "../DueCells";
+import { dueCells } from "../due";
+import { localCalendarDate } from "../format";
 import { Overview } from "./Overview";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
@@ -42,7 +45,7 @@ export function Runner() {
 type Drafts = Readonly<Record<string, Readonly<Record<string, FieldInput>>>>;
 
 function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content: RunContent }) {
-  const { settings, busy } = useApp();
+  const { settings, busy, cells } = useApp();
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
@@ -164,10 +167,23 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     </div>
   );
 
+  // A build shows Today's lines for cells in service that are due: above the step until the first
+  // step is completed, and at the top of the list of steps for the whole run.
+  const isBuild = state.kind === "assembly" || state.kind === "survival";
+  const dueInService = isBuild ? dueCells(cells, localCalendarDate(now)).filter((item) => item.entry.state.status === "in-service") : [];
+  const anyCompleted = Object.values(state.steps).some((step) => step?.status === "completed");
+  const duePanel = dueInService.length === 0 ? null : (
+    <section aria-labelledby="run-due" className="bf-panel bf-runner__due">
+      <h2 className="bf-panel__title" id="run-due">{RUNNER.dueTitle}</h2>
+      <DueCellList due={dueInService} />
+    </section>
+  );
+
   let body;
   if (view === "overview") {
     body = (
       <>
+        {duePanel}
         <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
         <div className="bf-runner__footer">
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
@@ -205,6 +221,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   } else if (focusedId !== undefined) {
     const index = views.findIndex((candidate) => candidate.stepId === focusedId);
     body = (
+      <>
+      {!anyCompleted && duePanel}
       <StepFocus
         content={content}
         inputs={drafts[focusedId] ?? {}}
@@ -217,6 +235,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
         stale={stale.includes(focusedId)}
         stepId={focusedId}
       />
+      </>
     );
   }
 

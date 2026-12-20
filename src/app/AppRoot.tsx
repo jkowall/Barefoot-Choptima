@@ -3,9 +3,11 @@ import "../styles/screens.css";
 import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui";
 import { FirstRun } from "./FirstRun";
 import { navigate, useRoute } from "./hooks";
-import { NotBuilt, SettingsPage } from "./Placeholders";
+import { Cells } from "./cells/Cells";
+import { NotBuilt } from "./Placeholders";
+import { SettingsScreen } from "./settings/Settings";
 import { Runner } from "./runner/Runner";
-import { openApp, useApp } from "./store";
+import { firstRunComplete, openApp, useApp } from "./store";
 import { Today } from "./Today";
 import { ERRORS, LOADING, NAV } from "./words";
 
@@ -43,8 +45,9 @@ export function AppRoot() {
       </main>
     );
   }
-  // First run cannot be bypassed: whatever the address, nothing else shows until settings exist.
-  if (settings === undefined) return <main><FirstRun /></main>;
+  // First run cannot be bypassed: whatever the address, nothing else shows until the settings record
+  // holds an acceptance of the current notice and a unit generation.
+  if (!firstRunComplete(settings)) return <main><FirstRun /></main>;
 
   const active = route === "gallery" ? "today" : route;
   return (
@@ -60,8 +63,9 @@ export function AppRoot() {
     >
       {active === "today" && <Today />}
       {active === "run" && <Runner />}
-      {(active === "cells" || active === "status" || active === "history") && <NotBuilt />}
-      {active === "settings" && <SettingsPage />}
+      {active === "cells" && <Cells />}
+      {(active === "status" || active === "history") && <NotBuilt />}
+      {active === "settings" && <SettingsScreen />}
     </AppShell>
   );
 }

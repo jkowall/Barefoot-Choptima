@@ -164,7 +164,7 @@ test("flags a value outside its range at once and still records it as typed", as
   await startList(page, "Start Assembly");
   await runUntil(page, "4");
   await fillValues(page, { "cell-1-mv": "12.1", "cell-2-mv": "11.8", "cell-3c-mv": "9.40" });
-  await expect(activeCard(page).getByText("Below the expected range: 10 to 14 mV, from the manufacturer's checklist. Recorded as typed.")).toBeVisible();
+  await expect(activeCard(page).getByText(/Below the expected range: 10 to 14 mV/)).toBeVisible();
   expectFixedRoute(page);
   expect(page.url()).not.toContain("9.40");
   await activeCard(page).getByRole("button", { name: "Complete step 4" }).click();
@@ -273,6 +273,11 @@ test("asks before Stop or Restart throws away a timer that has run 10 seconds", 
     await expect(confirm).toContainText("will not count");
     await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
     await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+    // The elapsed time in the body changes every second; a screen reader must not announce it each time.
+    expect(await confirm.evaluate((dialog) => {
+      const live = '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"], [role="marquee"]';
+      return dialog.querySelector(live) === null && dialog.closest(live) === null;
+    })).toBe(true);
     await expect(confirm.getByRole("button", { name: confirmLabel })).toBeVisible();
     await confirm.locator("[data-dialog-cancel]").click();
     // Cancel keeps the timer running.

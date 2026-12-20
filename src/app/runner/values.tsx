@@ -1,14 +1,16 @@
 /**
  * Showing recorded values. A number is the stored string exactly as typed, with its unit after it;
  * nothing is rounded, padded, or converted (engine.md 6.1 and 6.3). Range flags come from the
- * engine's `rangeFlags`; the flag's words name the content's own range and its origin.
+ * engine's `rangeFlags`, and their words and severity from src/engine/rangeMessages.ts: the full
+ * line beside a field or a recorded value, the short line in a row of the list of steps.
  */
 import type { ChecklistText, FieldDefinition, StepDefinition } from "../../checklists/types";
 import { rangeFlags } from "../../engine";
-import type { FieldInput, RangeFlag, RecordedValue } from "../../engine";
-import { InlineFlag, type RecordedValue as RecordedEntry } from "../../ui";
+import type { FieldInput, NumberUnit, RangeFlag, RecordedValue } from "../../engine";
+import { describeRangeFlag } from "../../engine/rangeMessages";
+import { InlineFlag, severityTone, type RecordedValue as RecordedEntry } from "../../ui";
 import { fieldLabel } from "../content";
-import { rangeFlagText, RUNNER } from "../words";
+import { RUNNER } from "../words";
 
 export function displayValue(field: FieldDefinition | undefined, value: RecordedValue, text: ChecklistText, stepId: string): string {
   switch (value.kind) {
@@ -25,8 +27,10 @@ export function displayValue(field: FieldDefinition | undefined, value: Recorded
   }
 }
 
-export function flagFor(flag: RangeFlag, unit: string, id?: string) {
-  return <InlineFlag id={id} tone="alert">{rangeFlagText(flag.direction, flag.range, unit)}</InlineFlag>;
+/** The full flag line for a value outside its range, in the treatment its severity names. */
+export function flagFor(flag: RangeFlag, unit: NumberUnit, id?: string) {
+  const message = describeRangeFlag(flag, unit);
+  return <InlineFlag id={id} tone={severityTone(message.severity)}>{message.full}</InlineFlag>;
 }
 
 /** The recorded values of a completion, in field order, each with its range flag. */
@@ -35,9 +39,12 @@ export function recordedEntries(step: StepDefinition, values: Readonly<Record<st
   return step.fields.flatMap((field) => {
     const value = values[field.id];
     if (value === undefined) return [];
-    const flag = flags.find((candidate) => candidate.fieldId === field.id);
-    const unit = value.kind === "number" ? value.unit : "";
-    return [{ label: fieldLabel(text, step.id, field), value: displayValue(field, value, text, step.id), ...(flag ? { flag: flagFor(flag, unit) } : {}) }];
+    const flag = value.kind === "number" ? flags.find((candidate) => candidate.fieldId === field.id) : undefined;
+    return [{
+      label: fieldLabel(text, step.id, field),
+      value: displayValue(field, value, text, step.id),
+      ...(flag !== undefined && value.kind === "number" ? { flag: flagFor(flag, value.unit) } : {}),
+    }];
   });
 }
 
@@ -50,7 +57,7 @@ export function liveRangeFlags(step: StepDefinition, inputs: Readonly<Record<str
   return rangeFlags(step, numbers);
 }
 
-/** The range flags of a completion, each naming its field, for an overview row. */
+/** The range flags of a completion, each after its field's label and a colon, for a row in the list of steps. */
 export function rowFlags(step: StepDefinition, values: Readonly<Record<string, RecordedValue>>, text: ChecklistText) {
   const flags = rangeFlags(step, values);
   if (flags.length === 0) return undefined;
@@ -59,9 +66,11 @@ export function rowFlags(step: StepDefinition, values: Readonly<Record<string, R
       {flags.map((flag) => {
         const field = step.fields.find((candidate) => candidate.id === flag.fieldId);
         const value = values[flag.fieldId];
+        if (value?.kind !== "number") return null;
+        const message = describeRangeFlag(flag, value.unit);
         return (
-          <InlineFlag key={flag.fieldId} tone="alert">
-            {`${field ? fieldLabel(text, step.id, field) : flag.fieldId}: ${rangeFlagText(flag.direction, flag.range, value?.kind === "number" ? value.unit : "")}`}
+          <InlineFlag key={flag.fieldId} tone={severityTone(message.severity)}>
+            {`${field ? fieldLabel(text, step.id, field) : flag.fieldId}: ${message.short}`}
           </InlineFlag>
         );
       })}

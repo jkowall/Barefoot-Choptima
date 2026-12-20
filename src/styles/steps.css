@@ -215,9 +215,14 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
 .bf-step-row__note { padding: 0 var(--bf-space-3) var(--bf-space-3); }
 .bf-step-row[data-state="active"] .bf-step-row__note { background: var(--bf-accent-bg); box-shadow: inset 4px 0 0 var(--bf-accent); }
 
+/* At phone width the state word and the time move to the line beneath the action, so the action
+   text has the row's width instead of a narrow column beside them. */
 @media (max-width: 599px) {
-  .bf-step-row__hit { grid-template-columns: 36px 1.75rem minmax(0, 1fr) auto; gap: var(--bf-space-1) var(--bf-space-2); padding-left: var(--bf-space-2); padding-right: var(--bf-space-2); }
-  button.bf-step-row__hit { grid-template-columns: 36px 1.75rem minmax(0, 1fr) auto 16px; }
+  .bf-step-row__hit { grid-template-columns: 36px 1.75rem minmax(0, 1fr); gap: var(--bf-space-1) var(--bf-space-2); padding-left: var(--bf-space-2); padding-right: var(--bf-space-2); }
+  button.bf-step-row__hit { grid-template-columns: 36px 1.75rem minmax(0, 1fr) 16px; }
+  .bf-step-row__hit > .bf-step-glyph, .bf-step-row__number, .bf-step-row__body, .bf-step-row__chevron { grid-row: 1; }
+  .bf-step-row__state { display: flex; flex-wrap: wrap; grid-column: 3; grid-row: 2; gap: var(--bf-space-2); text-align: left; }
+  .bf-step-row__details { grid-row: 3; }
   .bf-step-row__chevron { width: 16px; height: 16px; }
   .bf-step-row__details { padding-left: 0; }
   .bf-step-row__note { padding: 0 var(--bf-space-2) var(--bf-space-2); }

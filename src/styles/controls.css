@@ -140,6 +140,9 @@
 /* Out of range: a heavier red frame, and the flag below names the range. The value is kept. */
 .bf-field[data-flagged] .bf-number { border: 2px solid var(--bf-danger); }
 .bf-field[data-flagged] .bf-number__unit { border-left-color: var(--bf-danger); }
+/* Refused at the field (a setting out of its bounds): nothing failed, so caution, never red. */
+.bf-field[data-flagged="caution"] .bf-number { border: 2px dashed var(--bf-caution); }
+.bf-field[data-flagged="caution"] .bf-number__unit { border-left-color: var(--bf-caution); }
 
 .bf-text-input {
   width: 100%;
@@ -156,6 +159,7 @@ textarea.bf-text-input { min-height: 7rem; resize: vertical; }
 .bf-text-input::placeholder { color: var(--bf-text-faint); }
 .bf-text-input:focus-visible { border-color: var(--bf-text); outline-offset: 1px; }
 .bf-field[data-invalid] .bf-text-input { border: 2px solid var(--bf-danger); }
+.bf-field[data-invalid="caution"] .bf-text-input { border: 2px dashed var(--bf-caution); }
 
 /* Segmented choice: large radio buttons. Selected is filled cream, bold, and checked. */
 .bf-choice { display: block; min-width: 0; margin: 0; padding: 0; border: 0; }

@@ -38,11 +38,42 @@ describe("the suggestion on Today", () => {
     expect(suggestNext(states, NOW, DAY).reason).toBe("no-build");
   });
 
-  it("suggests a build when the last build is older than the stale-build setting", () => {
-    const states = [run("assembly", "2026-12-17T09:00:00.000Z"), run("preflight", "2026-12-17T10:00:00.000Z")];
-    const suggestion = suggestNext(states, NOW, DAY);
-    expect(suggestion.reason).toBe("build-stale");
-    expect(suggestion.primary.kind).toBe("assembly");
+  it("suggests a build when the latest run is a build older than the stale-build setting", () => {
+    const states = [run("assembly", "2026-12-17T09:00:00.000Z")];
+    expect(suggestNext(states, NOW, DAY)).toEqual({ reason: "build-stale", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] });
+  });
+
+  it("follows a Preflight with the after-dive items whatever the age of the build, and offers both builds", () => {
+    const expected = {
+      reason: "after-preflight",
+      primary: { kind: "postDive", sectionId: AFTER_DIVE_SECTION },
+      alternatives: [{ kind: "assembly" }, { kind: "survival" }],
+    };
+    // Build within the setting.
+    expect(suggestNext([run("assembly", "2026-12-19T09:00:00.000Z"), run("preflight", "2026-12-19T09:30:00.000Z")], NOW, DAY)).toEqual(expected);
+    // Build older than the setting: the Preflight was started with the acknowledgement, and the dive that follows still needs its after-dive items.
+    expect(suggestNext([run("assembly", "2026-12-17T09:00:00.000Z"), run("preflight", "2026-12-19T14:00:00.000Z")], NOW, DAY)).toEqual(expected);
+    // No build recorded at all: the latest run still decides where the diver is.
+    expect(suggestNext([run("preflight", "2026-12-19T14:00:00.000Z")], NOW, DAY)).toEqual(expected);
+  });
+
+  it("closes the day after a Post Dive run that includes the end-of-day items", () => {
+    const build = run("assembly", "2026-12-19T09:00:00.000Z");
+    const closed = { reason: "after-day", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] };
+    expect(suggestNext([build, run("postDive", "2026-12-19T14:00:00.000Z", { sectionIds: [END_OF_DAY_SECTION] })], NOW, DAY)).toEqual(closed);
+    expect(suggestNext([build, run("postDive", "2026-12-19T14:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION, END_OF_DAY_SECTION] })], NOW, DAY)).toEqual(closed);
+    expect(suggestNext([build, run("postDive", "2026-12-19T14:00:00.000Z")], NOW, DAY)).toEqual(closed);
+    // A stale build changes nothing once the day is closed.
+    expect(suggestNext([run("assembly", "2026-12-17T09:00:00.000Z"), run("postDive", "2026-12-19T14:00:00.000Z", { sectionIds: [END_OF_DAY_SECTION] })], NOW, DAY)).toEqual(closed);
+  });
+
+  it("after the after-dive items with a stale build, suggests a build and still offers the end-of-day items", () => {
+    const states = [run("assembly", "2026-12-17T09:00:00.000Z"), run("preflight", "2026-12-19T13:00:00.000Z"), run("postDive", "2026-12-19T14:30:00.000Z", { sectionIds: [AFTER_DIVE_SECTION] })];
+    expect(suggestNext(states, NOW, DAY)).toEqual({
+      reason: "after-dive-stale",
+      primary: { kind: "assembly" },
+      alternatives: [{ kind: "survival" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }],
+    });
   });
 
   it("follows a build with Preflight, a Preflight with the after-dive items, and those with Survival, Preflight, or the end of the day", () => {

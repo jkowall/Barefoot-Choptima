@@ -19,7 +19,7 @@ export interface ListChoice {
   readonly sectionId?: string;
 }
 
-export type SuggestionReason = "no-build" | "build-stale" | "after-build" | "after-preflight" | "after-dive" | "after-day";
+export type SuggestionReason = "no-build" | "build-stale" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-day";
 
 export interface Suggestion {
   readonly reason: SuggestionReason;
@@ -55,24 +55,47 @@ export function buildFacts(states: readonly RunState[], nowMs: number, staleBuil
   return { latest: { runId: build.runId, kind: build.kind, endedAt: build.endedAt, ageSeconds }, stale: ageSeconds > staleBuildSeconds };
 }
 
-function coversOnly(state: RunState, sectionId: string): boolean {
-  return state.sectionIds !== undefined && state.sectionIds.length === 1 && state.sectionIds[0] === sectionId;
+/** True when the run covers the section: a run with no section scope covers the whole list. */
+function covers(state: RunState, sectionId: string): boolean {
+  return state.sectionIds === undefined || state.sectionIds.includes(sectionId);
 }
 
-const BUILD: readonly ListChoice[] = [{ kind: "assembly" }, { kind: "survival" }];
+const ASSEMBLY: ListChoice = { kind: "assembly" };
+const SURVIVAL: ListChoice = { kind: "survival" };
+const PREFLIGHT: ListChoice = { kind: "preflight" };
+const AFTER_DIVE: ListChoice = { kind: "postDive", sectionId: AFTER_DIVE_SECTION };
+const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION };
 
+/**
+ * The latest completed run decides where the diver is in the day. The age of the last build
+ * changes only which list comes before the next dive: never the after-dive items that follow a
+ * Preflight, and never the end-of-day items that close the day.
+ *
+ * | Latest completed run                               | Suggested | Alternatives                  |
+ * | -------------------------------------------------- | --------- | ----------------------------- |
+ * | none, or no build and no row below applies         | Assembly  | Survival                      |
+ * | Preflight (whatever the build's age, or none)      | after-dive| Assembly, Survival            |
+ * | Post Dive with the end-of-day items                | Assembly  | Survival                      |
+ * | Post Dive, after-dive items only, build not stale  | Survival  | Preflight, end-of-day         |
+ * | Post Dive, after-dive items only, build stale      | Assembly  | Survival, end-of-day          |
+ * | a build, not stale                                 | Preflight |                               |
+ * | a build, stale                                     | Assembly  | Survival                      |
+ */
 export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number): Suggestion {
   const facts = buildFacts(states, nowMs, staleBuildSeconds);
-  if (facts.latest === undefined) return { reason: "no-build", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] };
-  if (facts.stale) return { reason: "build-stale", primary: BUILD[0] ?? { kind: "assembly" }, alternatives: BUILD.slice(1) };
   const latest = completedRuns(states)[0];
-  if (latest === undefined || BUILD_KINDS.has(latest.kind)) return { reason: "after-build", primary: { kind: "preflight" }, alternatives: [] };
-  if (latest.kind === "preflight") {
-    return { reason: "after-preflight", primary: { kind: "postDive", sectionId: AFTER_DIVE_SECTION }, alternatives: [] };
+  // A Preflight is followed by a dive, so its after-dive items come next. A new diving day starts
+  // with a build, so both builds are offered beside them, with no time window to choose between.
+  if (latest?.kind === "preflight") return { reason: "after-preflight", primary: AFTER_DIVE, alternatives: [ASSEMBLY, SURVIVAL] };
+  if (latest?.kind === "postDive") {
+    // The end-of-day items close the diving day, alone or with the after-dive items.
+    if (covers(latest, END_OF_DAY_SECTION)) return { reason: "after-day", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+    // The after-dive items only. Survival holds the critical checks before each further dive of
+    // the day, whichever list did the build (its purpose line). A stale build needs a new build first.
+    if (facts.stale) return { reason: "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
+    return { reason: "after-dive", primary: SURVIVAL, alternatives: [PREFLIGHT, END_OF_DAY] };
   }
-  // Post Dive. The end-of-day items close the diving day; the next day starts with a build.
-  if (coversOnly(latest, END_OF_DAY_SECTION)) return { reason: "after-day", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] };
-  // Survival holds the critical checks before every dive and again before each further dive of the
-  // day, whichever list did the build (its purpose line), so it comes first before the next dive.
-  return { reason: "after-dive", primary: { kind: "survival" }, alternatives: [{ kind: "preflight" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }] };
+  if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+  if (facts.stale) return { reason: "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+  return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
 }

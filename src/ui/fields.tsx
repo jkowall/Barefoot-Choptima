@@ -18,6 +18,12 @@ export interface NumberFieldProps {
   readonly hint?: ReactNode;
   /** The range flag slot: an InlineFlag when the value sits outside its expected range. */
   readonly flag?: ReactNode;
+  /**
+   * The frame that goes with the flag. "alert" (the default): a recorded value outside its range,
+   * a red frame. "caution": a value refused at the field, for example a setting out of its bounds,
+   * where nothing failed: a dashed violet frame, never red.
+   */
+  readonly flagTone?: "alert" | "caution";
   readonly required?: boolean;
   readonly disabled?: boolean;
   readonly name?: string;
@@ -27,12 +33,12 @@ export interface NumberFieldProps {
  * A reading. A text input with a decimal keypad on phones, so what is typed is what is stored:
  * no number spinner, no locale reformatting, no rounding.
  */
-export function NumberField({ label, value, onChange, unit, unitName, hint, flag, required, disabled, name }: NumberFieldProps) {
+export function NumberField({ label, value, onChange, unit, unitName, hint, flag, flagTone = "alert", required, disabled, name }: NumberFieldProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const flagId = `${id}-flag`;
   return (
-    <div className="bf-field" data-flagged={flag ? "" : undefined}>
+    <div className="bf-field" data-flagged={flag ? flagTone : undefined}>
       <label className="bf-field__label" htmlFor={id}>
         <span>{label}</span>
         <span className="bf-sr-only">, in {unitName ?? unit}</span>
@@ -71,6 +77,8 @@ export interface TextFieldProps {
   readonly onChange?: (value: string) => void;
   readonly hint?: ReactNode;
   readonly error?: ReactNode;
+  /** "alert" (the default) frames the field in red; "caution" in dashed violet, for a value refused where nothing failed. */
+  readonly errorTone?: "alert" | "caution";
   readonly maxLength?: number;
   readonly multiline?: boolean;
   readonly required?: boolean;
@@ -79,7 +87,7 @@ export interface TextFieldProps {
   readonly name?: string;
 }
 
-export function TextField({ label, value, onChange, hint, error, maxLength, multiline, required, disabled, placeholder, name }: TextFieldProps) {
+export function TextField({ label, value, onChange, hint, error, errorTone = "alert", maxLength, multiline, required, disabled, placeholder, name }: TextFieldProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
@@ -98,7 +106,7 @@ export function TextField({ label, value, onChange, hint, error, maxLength, mult
     value,
   };
   return (
-    <div className="bf-field" data-invalid={error ? "" : undefined}>
+    <div className="bf-field" data-invalid={error ? errorTone : undefined}>
       <label className="bf-field__label" htmlFor={id}>
         <span>{label}</span>
         {required && <span className="bf-field__required">Required</span>}

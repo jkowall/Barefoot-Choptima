@@ -26,6 +26,14 @@ export interface ReasonDialogProps {
   readonly required?: boolean;
   /** Text already in the field, for the gallery. */
   readonly initialReason?: string;
+  /** The longest text the field takes: 500 for a reason (the default), 2,000 for a note. */
+  readonly maxLength?: number;
+  /**
+   * "forward" (the default): the confirm button is the gold primary. "irreversible": confirming
+   * cannot be taken back (for example retiring a cell), so the dialog has no gold button and the
+   * confirm action is the neutral outline, as in the irreversible confirmation.
+   */
+  readonly confirmTone?: "forward" | "irreversible";
 }
 
 /**
@@ -131,7 +139,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = "
   );
 }
 
-function ReasonForm({ id, title, description, label = "Reason", confirmLabel, onConfirm, onCancel, required = true, initialReason = "" }: ReasonDialogProps & { readonly id: string }) {
+function ReasonForm({ id, title, description, label = "Reason", confirmLabel, onConfirm, onCancel, required = true, initialReason = "", maxLength = 500, confirmTone = "forward" }: ReasonDialogProps & { readonly id: string }) {
   const [reason, setReason] = useState(initialReason);
   const [tried, setTried] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -164,7 +172,7 @@ function ReasonForm({ id, title, description, label = "Reason", confirmLabel, on
           aria-invalid={tried && !valid ? true : undefined}
           className="bf-text-input"
           id={`${id}-reason`}
-          maxLength={500}
+          maxLength={maxLength}
           onChange={(event) => setReason(event.target.value)}
           ref={fieldRef}
           rows={3}
@@ -181,7 +189,7 @@ function ReasonForm({ id, title, description, label = "Reason", confirmLabel, on
       </div>
       <footer className="bf-dialog__actions">
         <Button onClick={onCancel} variant="secondary">Cancel</Button>
-        <Button type="submit" variant="primary">{confirmLabel}</Button>
+        <Button type="submit" variant={confirmTone === "forward" ? "primary" : "secondary"}>{confirmLabel}</Button>
       </footer>
     </form>
   );

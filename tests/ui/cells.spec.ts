@@ -1,0 +1,166 @@
+import { expect, test, type Page } from "@playwright/test";
+import { acceptAndSetUp, activeCard, expectFixedRoute, openFresh, runToFinish, SURVIVAL_VALUES, type StepValues } from "./app";
+
+/** Adds a cell from the Cells screen and returns to the list. Dates are typed as the label prints them. */
+async function addCell(page: Page, serial: string, dates: { readonly label?: string; readonly unpackaged?: string; readonly month?: string } = {}): Promise<void> {
+  await page.goto("/#/cells");
+  if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
+  await page.getByRole("button", { name: "Add a cell" }).click();
+  await page.getByRole("textbox", { name: /^Serial/ }).fill(serial);
+  await page.getByLabel("Sensor type").fill("Test sensor");
+  if (dates.month !== undefined) await page.getByLabel("Manufacture month").fill(dates.month);
+  if (dates.label !== undefined) await page.getByLabel("Do not use after (label)").fill(dates.label);
+  if (dates.unpackaged !== undefined) await page.getByLabel("Left its packaging").fill(dates.unpackaged);
+  await page.getByRole("button", { name: "Save the cell" }).click();
+  // Saving opens the cell's page.
+  await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
+}
+
+/** Opens a cell's page from the list. */
+async function openCell(page: Page, serial: string): Promise<void> {
+  await page.goto("/#/cells");
+  if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
+  await page.getByRole("button", { name: `Serial ${serial}`, exact: true }).click();
+  await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
+}
+
+async function install(page: Page, serial: string, position: string): Promise<void> {
+  await openCell(page, serial);
+  await page.getByRole("button", { name: `Install at position ${position}`, exact: true }).click();
+  await expect(page.locator(".bf-cell-page__status")).toContainText(`In service at position ${position}`);
+}
+
+async function survival(page: Page, values: StepValues = SURVIVAL_VALUES): Promise<void> {
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
+  await runToFinish(page, values);
+  await page.getByRole("button", { name: "Finish Survival" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+}
+
+const LOW_3C: StepValues = { ...SURVIVAL_VALUES, "#5": { "cell-1-mv": "56.0", "cell-2-mv": "55.8", "cell-3c-mv": "53.5" } };
+
+test("names four installed cells in a build, shows each one's readings as typed, and flags a cell 6% low in oxygen", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  for (const [serial, position] of [["C-101", "1"], ["C-102", "2"], ["C-103", "3C"], ["C-104", "3H"]] as const) {
+    await addCell(page, serial, { label: "2028-06", unpackaged: "2026-10-01" });
+    await install(page, serial, position);
+  }
+  await survival(page);
+  await survival(page, LOW_3C);
+  // The summary shows the flag with its threshold beside it.
+  const check = page.locator("section", { has: page.locator("#summary-cells") });
+  await expect(check).toContainText(/Possible/);
+  await expect(check).toContainText("3%");
+  // Each cell the list read has both readings exactly as typed, newest first.
+  for (const [serial, air, oxygen] of [["C-101", "12.0", "56.0"], ["C-102", "11.9", "55.8"], ["C-103", "12.2", "53.5"]] as const) {
+    await openCell(page, serial);
+    const readings = page.getByRole("region", { name: "Readings" });
+    await expect(readings.locator("tbody tr")).toHaveCount(2);
+    await expect(readings.locator("tbody tr").first()).toContainText(`${air}\u00a0mV`);
+    await expect(readings.locator("tbody tr").first()).toContainText(`${oxygen}\u00a0mV`);
+  }
+  // The low cell carries the flag, with its threshold, on its own page.
+  await openCell(page, "C-103");
+  await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first()).toContainText("Flagged");
+  const latest = page.getByRole("region", { name: "Latest cell check" });
+  await expect(latest).toContainText(/Possible/);
+  await expect(latest).toContainText("3%");
+  await expect(latest).toContainText("Surface readings cannot rule out");
+  // A cell the list did not read says so.
+  await openCell(page, "C-104");
+  await expect(page.getByRole("region", { name: "Readings" })).toContainText("No reading of this cell is recorded yet.");
+  expectFixedRoute(page);
+  expect(page.url()).not.toContain("C-10");
+});
+
+test("asks to acknowledge an expired cell before a build, and the summary shows it in words", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "X-900", { label: "2026-12-01" });
+  // Installing at a position held by another cell names the cell that becomes a spare.
+  await addCell(page, "X-901", { label: "2028-06", unpackaged: "2026-10-01" });
+  await install(page, "X-901", "1");
+  await openCell(page, "X-900");
+  await page.getByRole("button", { name: "Install at position 1", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Install at position 1?" });
+  await expect(confirm).toContainText("Cell X-901 is in service at position 1 now. Installing this cell there makes cell X-901 a spare.");
+  await confirm.getByRole("button", { name: "Install at position 1" }).click();
+  await openCell(page, "X-901");
+  await expect(page.getByRole("region", { name: "History" })).toContainText("cell X-900 was installed at position 1");
+
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start a build with an expired cell?" });
+  await expect(dialog).toContainText("X-900");
+  await dialog.getByRole("button", { name: "Record the acknowledgement and start" }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  const acknowledgements = page.getByRole("region", { name: "Acknowledgements" });
+  await expect(acknowledgements).toContainText("X-900");
+  await expect(acknowledgements).not.toContainText(/cellId|expiresOn/);
+});
+
+test("shows a cell within 60 days of expiry on Today and above the first step of a build", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "D-060", { label: "2027-01-31" });
+  await install(page, "D-060", "2");
+  await page.goto("/#/today");
+  await expect(page.getByRole("region", { name: "Cells due" })).toContainText("D-060");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  const due = page.getByRole("region", { name: "Cells in service that are due" });
+  await expect(due).toContainText("D-060");
+  // It stays at the top of the list of steps for the whole run.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(due).toContainText("D-060");
+});
+
+test("suggests a manufacture month from a serial's date code for the diver to confirm", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/cells");
+  await page.getByRole("button", { name: "Add a cell" }).click();
+  // An eight-digit serial: the first digit is the year's last digit, the next two the month.
+  await page.getByRole("textbox", { name: /^Serial/ }).fill("60312345");
+  const month = page.getByLabel("Manufacture month");
+  // Never filled in on its own: the diver confirms it against the label.
+  await expect(month).toHaveValue("");
+  await expect(page.getByText(/The serial suggests a manufacture month/)).toBeVisible();
+  await page.getByRole("button", { name: "Use 2026-03" }).click();
+  await expect(month).toHaveValue("2026-03");
+  await expect(page.getByRole("button", { name: "Use 2026-03" })).toHaveCount(0);
+});
+
+test("refuses a date that does not exist, in the caution treatment", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/cells");
+  await page.getByRole("button", { name: "Add a cell" }).click();
+  await page.getByRole("textbox", { name: /^Serial/ }).fill("E-1");
+  await page.getByLabel("Left its packaging").fill("2026-02-30");
+  await page.getByRole("button", { name: "Save the cell" }).click();
+  await expect(page.locator('.bf-field[data-invalid="caution"]')).toHaveCount(1);
+  await expect(page.locator('.bf-field[data-invalid="alert"], .bf-field[data-invalid=""]')).toHaveCount(0);
+});
+
+test("deletes a cell only after a confirmation with no gold button that opens on Cancel", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "Z-1");
+  await page.getByRole("button", { name: "Delete the cell" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete this cell?" });
+  await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
+  await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+  await expect(confirm).toContainText("Status shows them by position");
+  await confirm.getByRole("button", { name: "Delete the cell" }).click();
+  await page.reload();
+  await page.goto("/#/cells");
+  await expect(page.getByRole("button", { name: "Serial Z-1", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
+});

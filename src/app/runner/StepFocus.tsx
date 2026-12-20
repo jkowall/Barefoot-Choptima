@@ -7,7 +7,8 @@ import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, Red
 import type { StepVisualState } from "../../ui";
 import { addedMark, fieldLabel, findStep, stepNote, type RunContent } from "../content";
 import { formatTime } from "../format";
-import { deleteDraft, draftsSettled, issue, useApp, type LoadedRun } from "../store";
+import { deleteDraft, draftsSettled, issue, signalSettings, useApp, type LoadedRun } from "../store";
+import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { commandErrorText, RUNNER } from "../words";
 import { StepFields, visibleFields } from "./StepFields";
@@ -70,7 +71,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   // Reaching the minimum is a visible change in the Timer, plus a tone and a vibration here.
   const wasMet = useRef(minimumMet);
   useEffect(() => {
-    if (minimumMet && !wasMet.current) signalMinimumReached();
+    if (minimumMet && !wasMet.current) signalMinimumReached(signalSettings(useApp.getState().settings));
     wasMet.current = minimumMet;
   }, [minimumMet]);
 
@@ -218,6 +219,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       <ReasonDialog
         confirmLabel={RUNNER.skipConfirm}
         description={RUNNER.skipDescription}
+        maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => skipStep(definition, current, { stepId, reason }, context)).then((done) => { if (done) onCompleted(stepId); }); }}
         open={dialog === "skip"}
@@ -226,6 +228,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
         description={RUNNER.reopenDescription}
+        maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => reopenStep(definition, current, { stepId, ...(reason === "" ? {} : { reason }) }, context)); }}
         open={dialog === "reopen"}
@@ -235,6 +238,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       <ReasonDialog
         confirmLabel={RUNNER.overrideConfirm}
         description={RUNNER.overrideDescription(ran, formatDuration(step.timer?.minimumSeconds ?? 0))}
+        maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => { setDialog(undefined); void complete(reason); }}
         open={dialog === "override"}
@@ -262,6 +266,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         confirmLabel={RUNNER.noteConfirm}
         description={RUNNER.noteDescription}
         label={RUNNER.noteLabel}
+        maxLength={NOTE_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(value) => { setDialog(undefined); void run1((context, current) => addNote(definition, current, { text: value, stepId }, context)); }}
         open={dialog === "note"}

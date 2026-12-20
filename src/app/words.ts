@@ -1,15 +1,15 @@
 /**
  * The words that belong to the app itself: navigation, first run, Today, and the runner's own
- * controls. Words about a step, a timer, a cell, or a reading never live here: they come from the
- * text pack (src/checklists) and the wording modules (src/engine/cells/messages.ts). The few lines
- * here that frame a recorded value (a range flag, a count) are built only from the content's own
- * values and say nothing about what a value means for the unit.
+ * controls, Cells, Settings, export and import. Words about a step, a timer, a cell, a reading, or
+ * a range flag never live here: they come from the text pack (src/checklists) and the wording
+ * modules (src/engine/cells/messages.ts, src/engine/rangeMessages.ts). The few lines here that
+ * frame a recorded value (a count, a label) say nothing about what a value means for the unit.
  *
  * Rules every string follows (AGENTS.md): no verdict ("safe", "ready", "pass", "good", "all
  * clear"), no em or en dashes, and nothing that describes a planned feature as present.
  */
 import type { CommandError } from "../engine";
-import type { ExpectedRange } from "../checklists/types";
+import type { BrowserAnswer } from "../platform/storageFacts";
 
 export const APP_NAME = "Barefoot Choptima";
 
@@ -25,10 +25,18 @@ export const NAV = {
   settings: "Settings",
 } as const;
 
+/**
+ * The version of the first-run notice below. It rises whenever the points change, and a settings
+ * record that holds an acknowledgement of an older version shows the notice again.
+ */
+export const NOTICE_VERSION = 1;
+
 export const FIRST_RUN = {
   eyebrow: "Before you start",
   title: "Read this first",
   intro: "Barefoot Choptima is a checklist for the Dive Rite O2ptima CM chest-mount rebreather. Before you use it, read and accept each point.",
+  /** Shown above the points when a settings record exists but holds no acceptance of this notice. */
+  againIntro: "Read and accept these points to continue. Your unit settings on this device are kept.",
   points: [
     "This app is unofficial. It is not affiliated with or endorsed by Dive Rite.",
     "It does not replace your training or the manufacturer's documentation.",
@@ -36,9 +44,14 @@ export const FIRST_RUN = {
     "The app records what you did and what you typed. It never says a unit is safe to dive.",
   ],
   accept: "I have read this and accept it",
+  diverNameLabel: "Diver name",
+  unitSerialLabel: "Unit serial",
+  personalHint: "Optional. Kept on this device and in your own exports, and sent nowhere.",
+  restoreTitle: "Restoring records?",
+  restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
   setupEyebrow: "Setup",
   setupTitle: "Your unit",
-  setupIntro: "These choices are stored on this device. Nothing leaves it.",
+  setupIntro: "These choices are stored on this device and sent nowhere.",
   generationLabel: "Unit generation",
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
@@ -74,6 +87,9 @@ export const TODAY = {
   dueTitle: "Cells due",
   dueNone: "No registered cell is expired, within 60 days of expiry, marked suspect, or missing its dates.",
   dueNoCells: "No cells are registered on this device. The lists record readings by position without them.",
+  /** One line while the device holds records, the app is not installed, and storage is not persistent. */
+  storageLine: "Your records are kept only in this browser, and the browser can remove them.",
+  storageLink: "Keeping your records",
   position: (position: string) => `Position ${position}`,
   spare: "Spare",
   serial: "Serial",
@@ -88,8 +104,9 @@ export const SUGGESTION_REASONS = {
   "no-build": "No build is recorded on this device.",
   "build-stale": "The last build is older than your stale-build setting.",
   "after-build": "A build was completed. Preflight comes before every entry.",
-  "after-preflight": "A Preflight was completed. After the dive, run the after-dive items.",
+  "after-preflight": "A Preflight was completed. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival as the short form.",
   "after-dive": "The after-dive items were completed. Before the next dive, run Survival and then Preflight. Once the day's diving is over, run the end-of-day items.",
+  "after-dive-stale": "The after-dive items were completed. The last build is older than your stale-build setting, so a build comes before the next dive. Once the day's diving is over, the end-of-day items close the day.",
   "after-day": "The end-of-day items were completed. The next diving day starts with a build.",
 } as const;
 
@@ -170,6 +187,8 @@ export const RUNNER = {
   notMarked: "Not marked",
   progressLabel: "Progress",
   sectionLabel: "Section",
+  /** Above the first step of a build, and at the top of its list of steps: the Today lines for cells in service. */
+  dueTitle: "Cells in service that are due",
 } as const;
 
 export const RESUME = {
@@ -184,6 +203,8 @@ export const RESUME = {
   confirm: (label: string) => `Confirm ${label} again`,
   recheckNow: "Recheck now",
   noneAwaiting: "No step needs a recheck. Record the return to continue.",
+  /** Under the recheck body: whose rule a recheck after a gap is. */
+  recheckOrigin: "Rechecks after a gap are this app's addition. The manufacturer's lists have no such step.",
 } as const;
 
 export const SUMMARY = {
@@ -243,15 +264,202 @@ export const PLACEHOLDER = {
   body: "This screen is not part of this build. Runs, readings, and settings you record are kept on this device.",
 } as const;
 
-export const SETTINGS_PAGE = {
-  title: "Settings",
+export const CELLS = {
+  intro: "Cells you register here are named with the readings each list records, and their dates put them on Today when they are due. The lists work without them: readings are then recorded by position.",
+  add: "Add a cell",
+  inServiceTitle: "In service",
+  sparesTitle: "Spares",
+  retiredTitle: "Retired",
+  noSpares: "No spare cell is registered.",
+  noRetired: "No cell has been retired.",
+  emptyPosition: "No cell registered here",
+  position: (position: string) => `Position ${position}`,
+  noType: "Type not entered",
+  statusInService: (position: string) => `In service at position ${position}`,
+  statusSpare: "Spare",
+  statusRetired: "Retired",
+  suspect: "Suspect",
+  back: "All cells",
+  detailsTitle: "Details",
+  expiryTitle: "Expiry",
+  serial: "Serial",
+  sensorType: "Sensor type",
+  manufactureMonth: "Manufacture month",
+  labelDate: "Do not use after (label)",
+  unpackagedOn: "Left its packaging",
+  notes: "Notes",
+  notEntered: "Not entered",
+  actionsTitle: "Position and marks",
+  installAt: (position: string) => `Install at position ${position}`,
+  installTitle: (position: string) => `Install at position ${position}?`,
+  installDisplaces: (serial: string, position: string) => `Cell ${serial} is in service at position ${position} now. Installing this cell there makes cell ${serial} a spare.`,
+  installConfirm: (position: string) => `Install at position ${position}`,
+  remove: "Take out of service",
+  markSuspect: "Mark suspect",
+  suspectTitle: "Mark this cell suspect",
+  suspectDescription: "The cell shows as suspect here and on Today until you clear the mark. The reason is kept in the cell's history exactly as written.",
+  suspectConfirm: "Mark suspect",
+  clearSuspect: "Clear the suspect mark",
+  retire: "Retire",
+  retireTitle: "Retire this cell",
+  retireDescription: "A retired cell leaves service and cannot be installed again. Its record, history, and readings stay. The reason is kept exactly as written.",
+  retireConfirm: "Retire the cell",
+  retiredNote: "This cell is retired. It cannot be installed again.",
+  edit: "Edit details",
+  delete: "Delete the cell",
+  deleteTitle: "Delete this cell?",
+  deleteBody: [
+    "The cell's record and history are removed from this device permanently, and this cannot be undone.",
+    "The readings it took stay in their runs, and Status shows them by position.",
+  ],
+  deleteConfirm: "Delete the cell",
+  historyTitle: "History",
+  noHistory: "No change of position or mark is recorded for this cell.",
+  historyInstalled: (position: string) => `Installed at position ${position}`,
+  historyRemoved: "Taken out of service",
+  historyDisplaced: (position: string, serial: string) => `Taken out of service: cell ${serial} was installed at position ${position}`,
+  historyDisplacedUnknown: (position: string) => `Taken out of service: another cell was installed at position ${position}`,
+  historySuspect: "Marked suspect",
+  historyCleared: "Suspect mark cleared",
+  historyRetired: "Retired",
+  reason: "Reason",
+  readingsTitle: "Readings",
+  readingsNote: "Each reading exactly as typed, newest first, with the list that recorded it.",
+  noReadings: "No reading of this cell is recorded yet. Assembly and Survival record cell readings while the cell is in service.",
+  columnWhen: "When",
+  columnList: "List",
+  columnPosition: "Position",
+  columnAir: "Air",
+  columnOxygen: "Oxygen",
+  columnCheck: "Cell check",
+  flagged: "Flagged",
+  noFlag: "No flag",
+  noReading: "No reading",
+  latestCheckTitle: "Latest cell check",
+  latestCheckFrom: (list: string, when: string, position: string) => `From ${list}, ${when}, with this cell at position ${position}.`,
+  noCheck: "No cell check has used this cell yet.",
+} as const;
+
+export const CELL_FORM = {
+  addTitle: "Add a cell",
+  editTitle: "Edit cell details",
+  intro: "Copy each date from the cell's label and its packaging. The label is the authority.",
+  serialLabel: "Serial",
+  serialHint: "As printed on the cell.",
+  serialRequired: "Type the serial to save the cell.",
+  typeLabel: "Sensor type",
+  typeHint: "Make and model, as you record it. Optional.",
+  monthLabel: "Manufacture month",
+  monthHint: "Year and month, for example 2026-03. Optional.",
+  monthInvalid: "Type the month as year and month, for example 2026-03.",
+  labelLabel: "Do not use after (label)",
+  labelHint: "As the label prints it: a month, for example 2027-09, or a full date, for example 2027-09-30. Optional.",
+  labelInvalid: "Type the date as the label prints it: a month, for example 2027-09, or a full date, for example 2027-09-30.",
+  unpackagedLabel: "Left its packaging",
+  unpackagedHint: "The day the sealed package was opened, for example 2026-11-02. Optional.",
+  dateInvalid: "Type a real date as year, month, and day, for example 2026-11-02.",
+  notesLabel: "Notes",
+  suggestionButton: (month: string) => `Use ${month}`,
+  save: "Save the cell",
+  cancel: "Cancel",
+} as const;
+
+export const SETTINGS = {
+  unitTitle: "Your unit",
+  generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
+  pressureHint: "Pressures you type from now on are recorded in this unit, exactly as typed. A recorded value is never converted.",
+  peopleTitle: "Diver and unit",
+  save: "Save",
+  saved: "Saved.",
+  timesTitle: "Time limits",
+  ownChoice: "This is your own choice: no published validity window exists.",
+  idleLabel: "Idle gap before a recheck",
+  idleHint: (min: string, max: string, fallback: string) => `From ${min} to ${max} minutes (24 hours). Default ${fallback} minutes. A run that sits idle longer than this is held until you record your return and recheck its steps.`,
+  idleRefused: (min: string, max: string) => `Not saved. Type a whole number of minutes from ${min} to ${max}.`,
+  staleLabel: "A build counts as stale after",
+  staleHint: (min: string, max: string, fallback: string) => `From ${min} to ${max} hours (7 days). Default ${fallback} hours. After that, Today suggests a new build, and starting a Preflight asks for an acknowledgement.`,
+  staleRefused: (min: string, max: string) => `Not saved. Type a whole number of hours from ${min} to ${max}.`,
+  current: (value: string) => `Now ${value}.`,
+  thresholdsTitle: "Cell check thresholds",
+  thresholdsIntro: "A run's cell check uses these when the run is finished or abandoned. A finished run keeps the thresholds it recorded.",
+  betweenLabel: "Between cells",
+  absoluteLabel: "Against the expected ratio",
+  thresholdBounds: (min: string, max: string) => `From ${min} to ${max}.`,
+  thresholdRefused: (min: string, max: string) => `Not saved. Type a percentage from ${min} to ${max}, for example 3 or 3.5.`,
+  useDefaults: "Use the defaults",
+  signalsTitle: "Timer signals",
+  signalsIntro: "When a timer reaches its minimum. They play only while the app is showing: a web page cannot signal from a locked phone.",
+  sound: "Sound",
+  vibration: "Vibration",
+  vibrationHint: "Where the device can vibrate.",
   aboutTitle: "About",
   version: (version: string) => `Version ${version}`,
+  license: "Barefoot Choptima is open source under the Apache 2.0 license.",
   projectLinks: "Project links",
   legal: "Legal",
   newTab: "opens in a new tab",
-  storageTitle: "Storage",
-  storageBody: "Everything is stored on this device only. Local storage is not a backup: clearing site data or losing the device removes it.",
+} as const;
+
+export const STORAGE = {
+  title: "Storage",
+  installedLabel: "Running as",
+  installed: { yes: "An installed app", no: "A browser tab", unknown: "Not known: this browser does not say" } satisfies Record<BrowserAnswer, string>,
+  persistedLabel: "Persistent storage",
+  persisted: { yes: "Granted by the browser", no: "Not granted", unknown: "Not known: this browser does not say" } satisfies Record<BrowserAnswer, string>,
+  statement: [
+    "A browser can remove what a site saves, for example when the site has not been opened for a while or the device is short of space.",
+    "Installing the app and persistent storage make that less likely.",
+    "An exported file is the only copy outside this browser.",
+  ],
+  request: "Ask the browser to keep this data",
+  answerTitle: "The browser's answer",
+  answer: {
+    yes: "The browser granted persistent storage.",
+    no: "The browser did not grant persistent storage. Each browser decides by its own rules.",
+    unknown: "This browser offers no way to ask.",
+  } satisfies Record<BrowserAnswer, string>,
+} as const;
+
+export const EXPORT = {
+  title: "Export",
+  statement: "The browser's storage is not a backup. Clearing the site's data or removing the app removes the records. An exported file is the only copy outside this browser.",
+  json: "Export everything (JSON)",
+  jsonHint: "Every run, cell, and setting, exactly as stored. This is the file you can import.",
+  csv: "Export runs (CSV)",
+  csvHint: "One row per recorded value, as typed, for a spreadsheet. It cannot be imported.",
+  lastExport: "Last export of everything on this device",
+  never: "None yet on this device.",
+  failedTitle: "No file was made",
+  failedBody: "The records could not be read for the export. Nothing was changed. Try again.",
+} as const;
+
+export const IMPORT = {
+  title: "Import",
+  intro: "Import a JSON export of this app. An import is all or nothing. It adds what this device does not hold, keeps the newer copy of anything held in both, and deletes here a run or cell the file records as deleted.",
+  choose: "Import a file",
+  reading: "Reading the file",
+  refusedTitle: "Not imported",
+  nothingChanged: "Nothing on this device was changed.",
+  tooLarge: (limit: string) => `The file is larger than ${limit}, so it was not read. Years of records are a few megabytes.`,
+  notExport: "The file is not an export of this app.",
+  newer: "The file was made by a newer version of this app. Update the app, then import it again.",
+  malformed: "The file is damaged or incomplete.",
+  conflict: "The file holds an event that differs from the one with the same id on this device.",
+  futureTitle: "Times ahead of this device's clock",
+  futureBody: (count: number, latest: string) => `The file holds ${String(count)} ${count === 1 ? "time" : "times"} more than a day ahead of this device's clock. The latest is ${latest}.`,
+  futureCheck: "Check this device's date and time first. If they are wrong, correct them and import the file again.",
+  importAnyway: "Import anyway",
+  anywayTitle: "Import with times ahead of this device?",
+  anywayBody: (latest: string) => `Until the real time passes ${latest}, this device orders every new record after the imported ones. This cannot be undone.`,
+  anywayConfirm: "Import anyway",
+  futureLimitBody: (latest: string) => `The file holds a time more than 10 years ahead of this device's clock (${latest}). It cannot be imported.`,
+  doneTitle: "Imported",
+  reportEventsAdded: "Events added",
+  reportEventsPresent: "Events already on this device",
+  reportRecordsWritten: "Records written",
+  reportRecordsKept: "Records kept because this device held the newer copy",
+  reportSkipped: "Skipped because their run or cell is deleted",
+  reportFuture: "Times ahead of this device's clock, accepted",
 } as const;
 
 export const ERRORS = {
@@ -309,19 +517,4 @@ export function commandErrorText(error: CommandError | { readonly code: string }
     default:
       return `The action was refused (${error.code}).`;
   }
-}
-
-/** "10 to 14 mV", "at least 7.6 V", or "at most 62 mV": the content's own values. */
-export function rangeText(range: ExpectedRange, unit: string): string {
-  if (range.min !== undefined && range.max !== undefined) return `${String(range.min)} to ${String(range.max)} ${unit}`;
-  if (range.min !== undefined) return `at least ${String(range.min)} ${unit}`;
-  if (range.max !== undefined) return `at most ${String(range.max)} ${unit}`;
-  return "";
-}
-
-const RANGE_ORIGIN = { manufacturer: "from the manufacturer's checklist", app: "a default this app chose" } as const;
-
-/** A flag beside a value outside its expected range. The value is still recorded exactly as typed. */
-export function rangeFlagText(direction: "below" | "above", range: ExpectedRange, unit: string): string {
-  return `${direction === "below" ? "Below" : "Above"} the expected range: ${rangeText(range, unit)}, ${RANGE_ORIGIN[range.origin]}. Recorded as typed.`;
 }

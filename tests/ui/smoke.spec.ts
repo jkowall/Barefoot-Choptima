@@ -12,7 +12,8 @@ test("shows the unofficial notice on first run and in Settings, with the version
   await acceptAndSetUp(page, "Second generation");
   await page.getByRole("link", { name: "Settings" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("note").first()).toContainText("Not affiliated with or endorsed by Dive Rite");
+  const about = page.getByRole("region", { name: "About" });
+  await expect(about.getByRole("note").first()).toContainText("Not affiliated with or endorsed by Dive Rite");
   await expect(page.getByText(`Version ${version}`, { exact: true })).toBeVisible();
 });
 

@@ -1,6 +1,6 @@
 /**
  * The signal when a timer reaches its minimum: a short tone and a vibration where the device
- * allows. Both are local: no file is fetched, so nothing leaves the device. Browsers start audio
+ * allows. Both are local: no file is fetched and nothing is sent. Browsers start audio
  * only after a user gesture, so `primeSignal` is called from the tap that starts a timer.
  */
 let audio: AudioContext | undefined;
@@ -37,13 +37,19 @@ function tone(context: AudioContext, startOffset: number): void {
   oscillator.stop(start + 0.3);
 }
 
-/** Two short tones and a vibration. Silently does nothing where the device offers neither. */
-export function signalMinimumReached(): void {
-  try {
-    navigator.vibrate?.([200, 100, 200]);
-  } catch {
-    // Vibration is optional.
+/**
+ * Two short tones and a vibration, each only when the diver's setting allows it. Silently does
+ * nothing where the device offers neither.
+ */
+export function signalMinimumReached(signals: { readonly sound: boolean; readonly vibration: boolean }): void {
+  if (signals.vibration) {
+    try {
+      navigator.vibrate?.([200, 100, 200]);
+    } catch {
+      // Vibration is optional.
+    }
   }
+  if (!signals.sound) return;
   const context = audio;
   if (context === undefined || context.state !== "running") return;
   try {

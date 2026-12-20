@@ -34,6 +34,18 @@ export function formatDateTime(instant: string): string {
   return Number.isNaN(ms) ? instant : dateTimeFormat.format(ms);
 }
 
+const fullDateTimeFormat = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** "Dec 19, 2026, 09:14" in local time, for a time that may be in another year. */
+export function formatFullDateTime(ms: number): string {
+  return Number.isFinite(ms) ? fullDateTimeFormat.format(ms) : String(ms);
+}
+
+/** "barefoot-choptima-2026-12-19.json": a file name with the local date. */
+export function datedFileName(stem: string, extension: string, ms: number): string {
+  return `${stem}-${localCalendarDate(ms)}.${extension}`;
+}
+
 /** Seconds between two instants, never negative; undefined when either cannot be read. */
 export function secondsBetween(from: string, toMs: number): number | undefined {
   const start = Date.parse(from);

@@ -7,6 +7,7 @@ import { formatSpan, formatTime } from "../format";
 import { issue, useApp, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { RESUME, RUNNER } from "../words";
+import { REASON_MAX_LENGTH } from "../limits";
 import { recordedEntries } from "./values";
 
 function latestState(runId: string, fallback: RunState): RunState {
@@ -98,6 +99,7 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
         title={RESUME.recheckTitle}
       >
         <p>{RESUME.recheckBody}</p>
+        <p className="bf-panel__note">{RESUME.recheckOrigin}</p>
         {held && (
           <p className="bf-resume-held">
             <span>{RESUME.heldAt}</span>
@@ -133,6 +135,7 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
         description={RUNNER.reopenDescription}
+        maxLength={REASON_MAX_LENGTH}
         onCancel={() => setReopening(false)}
         onConfirm={(reason) => {
           setReopening(false);

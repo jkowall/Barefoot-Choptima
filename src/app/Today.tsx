@@ -1,13 +1,15 @@
 import { useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
 import { idleGapSeconds, nextStep } from "../engine";
-import { Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, PlusIcon, RunIcon, StatusBadge, severityTone } from "../ui";
+import { Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, PlusIcon, RunIcon, StatusBadge } from "../ui";
+import { DueCellList } from "./DueCells";
+import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { currentContent, runTitle } from "./content";
 import { dueCells, expiredInService } from "./due";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
 import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
-import { DEFAULT_STALE_BUILD_SECONDS, selectRun, useApp, type LoadedRun } from "./store";
+import { requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TODAY } from "./words";
@@ -34,8 +36,10 @@ export function Today() {
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
-  const generation = settings?.generation ?? "gen2";
-  const staleSeconds = DEFAULT_STALE_BUILD_SECONDS;
+  const storageFacts = useStorageFacts();
+  // First run guarantees a generation before Today shows; no screen assumes one.
+  const generation = settings?.generation;
+  const staleSeconds = staleThreshold(settings);
   const states = runs.map((run) => run.state);
   const facts = buildFacts(states, now, staleSeconds);
   const suggestion = suggestNext(states, now, staleSeconds);
@@ -44,6 +48,9 @@ export function Today() {
   const active = runs
     .filter((run) => run.state.status === "active")
     .sort((a, b) => (a.state.lastEventAt < b.state.lastEventAt ? 1 : -1));
+
+  if (generation === undefined) return null;
+  const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0);
 
   const begin = async (choice: ListChoice, acknowledgements: readonly PendingAcknowledgement[]) => {
     setPending(undefined);
@@ -136,26 +143,7 @@ export function Today() {
           ) : due.length === 0 ? (
             <p className="bf-panel__empty">{TODAY.dueNone}</p>
           ) : (
-            <ul className="bf-due">
-              {due.map((item) => (
-                <li className="bf-due__item" key={item.entry.record.id}>
-                  <p className="bf-due__cell">
-                    <span>{item.position === undefined ? TODAY.spare : TODAY.position(item.position)}</span>
-                    <span className="bf-reading">{TODAY.serial} {item.entry.record.serial}</span>
-                  </p>
-                  {item.suspect && (
-                    <Callout title={item.suspect.text} tone={severityTone(item.suspect.severity)}>
-                      {item.entry.state.suspectReason}
-                    </Callout>
-                  )}
-                  {item.expiry && (
-                    <Callout title={item.expiry.headline} tone={severityTone(item.expiry.severity)}>
-                      {[item.expiry.detail, item.expiry.basis, ...item.expiry.missing, item.expiry.action].filter(Boolean).map((line) => <p key={line}>{line}</p>)}
-                    </Callout>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <DueCellList due={due} />
           )}
         </section>
       </div>
@@ -191,6 +179,23 @@ export function Today() {
           })}
         </ul>
       </section>
+
+      {storageLine && (
+        <section aria-label={TODAY.storageLink} className="bf-storage-line">
+          <p>{TODAY.storageLine}</p>
+          <a
+            href="#/settings"
+            onClick={(event) => {
+              event.preventDefault();
+              requestSettingsSection("storage");
+              navigate("settings");
+            }}
+          >
+            {TODAY.storageLink}
+            <ChevronRightIcon />
+          </a>
+        </section>
+      )}
 
       <ConfirmDialog
         body={pending ? (

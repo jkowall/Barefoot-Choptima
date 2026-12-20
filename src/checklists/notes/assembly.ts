@@ -16,7 +16,6 @@ import {
   CALIBRATION,
   CALIBRATION_GAS,
   CANISTER_CONNECTORS,
-  CANISTER_PRESSURE_TEST,
   CARTRIDGE_BORE_PLUG,
   CARTRIDGE_INSTALL,
   CARTRIDGE_OVERVIEW,
@@ -55,30 +54,40 @@ import {
   sensorValidationPaper,
 } from "./sources";
 
+/**
+ * The manual gives no reason for the positive test, and the paper that lists a held overpressure
+ * among its checks states a purpose only for the negative one. So the note says what each source
+ * says and says that the manual is silent.
+ */
+const HELD_OVERPRESSURE =
+  "A paper on rebreather safety lists a held overpressure among its checks before a dive, beside the held negative pressure it uses to test the circuit for leaks. The manual states no purpose for this test.";
+
+const PRESSURE_CHECKS = '"Rebreather safety", page 39; "Software", page 42';
+
 const POSITIVE_TEST: Readonly<Record<UnitGeneration, string>> = {
-  gen1: "A loop that will not hold a positive pressure is letting gas out somewhere. The overpressure valve on the exhale counterlung is adjustable and normally runs open, so that it vents as loop pressure rises. Left open, it can vent the pressure this test puts in.",
-  gen2: "A loop that will not hold a positive pressure is letting gas out somewhere. The overpressure valve on the exhale counterlung is a pull dump that vents on its own as loop pressure rises, and pressure is what this test puts in.",
+  gen1: `${HELD_OVERPRESSURE} The overpressure valve on the exhale counterlung is adjustable and normally runs open.`,
+  gen2: `${HELD_OVERPRESSURE} The overpressure valve on the exhale counterlung is a pull dump that vents expanding gas on its own.`,
 };
 
 export function assemblyNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
   return {
     "disinfect-loop": {
-      why: "Mold and bacteria can grow in a breathing loop after a dive. The manual gives disinfecting the loop parts, and then drying them completely, as the defense against that growth.",
+      why: "Mold and bacteria can grow in a breathing loop after a dive. The manual has the loop parts disinfected to prevent that, and says nothing protects against it better than letting them dry completely.",
       sources: [manual(generation, LOOP_CLEANING)],
     },
     "fill-cylinders": {
-      why: "The oxygen cylinder supplies the oxygen the unit adds to the loop. The manual warns that a failure of any part is possible at any moment, and that the bailout has to be able to end the dive and reach the surface from any point in it.",
+      why: "The oxygen cylinder is the source of the oxygen the unit adds to the loop. The manual expects the unit to break down at some point whatever care is taken, and requires bailout that can bring the diver to the surface from wherever in the dive that happens.",
       sources: [manual(generation, SAFETY, ELECTRONICS_HEAD, OXYGEN_REGULATOR)],
     },
     "analyze-gas": {
-      why: "Calibration assumes a known oxygen percentage: the controller uses the figure it is given, and the LED HUD assumes pure oxygen. If the cylinder holds something else, the calibration is wrong and the displays stop matching the loop. The manual names oxygen toxicity and decompression errors as possible results.",
+      why: "Calibration assumes a known oxygen percentage: the controller uses the figure it is given, and the LED HUD assumes pure oxygen. If the cylinder holds something else, the calibration can be wrong and the displays can stop matching the loop. The manual names oxygen toxicity and decompression errors as possible results.",
       sources: [
         manual(generation, GAS_ANALYSIS, CALIBRATION_GAS),
         calibrationArticle('"How calibration is stored (Analog vs. DiveCAN)"'),
       ],
     },
     "cells-in-air": {
-      why: "The millivolt figure is a cell's raw output, before calibration turns it into a PPO2. A cell that is used up or wet on its face puts out less, and a damaged one can put out less or more. A reading inside the range says nothing about how the cell behaves at higher oxygen pressures.",
+      why: "The millivolt figure is a cell's raw output, before calibration turns it into a PPO2. A cell that is used up or wet on its face puts out less, and a damaged one can put out less or more. A cell can read inside the range in air and still fall short at higher oxygen pressures.",
       sources: [
         controllerManual('Section 4, "Info Screens": "Millivolts", page 19; section 10.2.2, "Calibration", page 53'),
         sensorMaker(generation, "Normal Operation", "Shock", "Higher than Expected Oxygen Readings", "Liquid/Moisture"),
@@ -105,7 +114,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [prebreatheStudy('"Introduction", page 16'), manual(generation, PACKING_START, POST_DIVE)],
     },
     "load-scrubber": {
-      why: "If loose absorbent can shift, gas can channel past it and CO2 breaks through early. A cartridge taken out and put back the other way round can also let CO2 through early. In a controlled trial, most divers did not notice a partly failed scrubber during a five-minute prebreathe.",
+      why: "If loose absorbent can shift, gas can channel past it and CO2 can break through early. A cartridge taken out and put back the other way round can also let CO2 through early. In a controlled trial, most divers did not notice a partly failed scrubber during a five-minute prebreathe.",
       sources: [manual(generation, CARTRIDGE_INSTALL, PACKING_END), prebreatheStudy('"Abstract", page 16')],
     },
     "bore-plug": {
@@ -117,26 +126,25 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, ELECTRONICS_HEAD, CARTRIDGE_INSTALL, HEAD_INSTALL)],
     },
     "install-lid": {
-      why: "The lid holds a cone-shaped water trap, shaped to keep water from running into the canister in whatever position the diver is in. The cone also helps blend exhaled gas with the added oxygen. Wet absorbent dust can form a caustic solution inside the breathing loop.",
-      sources: [manual(generation, END_CAP, PACKING_END)],
+      why: "The lid holds a cone-shaped water trap, shaped to keep water from running into the canister in whatever position the diver is in. The cone also helps blend exhaled gas with the added oxygen. The manual counts this water trap among the things that make a caustic cocktail less likely.",
+      sources: [manual(generation, DESIGN, END_CAP)],
     },
     "oxygen-flush": {
-      why: "Calibration takes whatever gas is at the cells to be the calibration gas. Air still mixed in makes that false, and the error then goes into every reading that follows. Readings that are still climbing mean the gas at the cells is still changing.",
+      why: "Calibration takes whatever gas is at the cells to be the calibration gas. Air still mixed in makes that false, and an error made at calibration is carried into every dive.",
       sources: [
         controllerManual('Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),
-        manual(generation, CALIBRATION),
       ],
     },
     calibrate: {
-      why: "Calibration takes each cell's millivolt output in a known oxygen pressure as its baseline. Every PPO2 reading afterwards is worked out from that baseline as a straight line. A cell whose output has changed since reads wrong by as much, and the manual has calibration confirmed before every dive.",
+      why: "Calibration takes each cell's millivolt output in a known oxygen pressure as its baseline, and every PPO2 reading afterwards is worked out from that baseline as a straight line. An error made at calibration is carried into every dive. The manual has calibration confirmed before every dive and gives no reason for that.",
       sources: [
         controllerManual('Section 10.2.2, "Calibration", page 53'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),
         sensorValidationPaper('"O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41'),
         calibrationGasArticle("The list of reasons for calibrating in oxygen, first item"),
         sensorMaker(generation, "Principles of the Galvanic Oxygen Sensor"),
-        manual(generation, CALIBRATION, ELECTRONIC_MANUAL),
+        manual(generation, CALIBRATION),
       ],
     },
     "cells-in-oxygen": {
@@ -157,16 +165,16 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, BREATHING_LOOP, END_CAP, ELECTRONICS_HEAD)],
     },
     "inspect-loop-parts": {
-      why: "Two one-way mushroom valves in the DSV keep gas moving in one direction round the loop. The manual names hypercapnia, with severe injury or death, as what a faulty mushroom valve can cause. The O-rings at the hose fittings are what seal the loop there.",
+      why: "Two one-way mushroom valves in the DSV keep gas moving in one direction round the loop. The manual warns that a failing one can bring on hypercapnia, then serious injury or death. The O-rings at the hose fittings are what seal the loop there.",
       sources: [manual(generation, HOSE_FITTINGS, DSV_VALVES, DSV_OPERATION)],
     },
     "dsv-stereo-check": {
-      why: "The DSV's two one-way valves set the direction gas travels round the loop. Fitted the wrong way round, the DSV sends gas the wrong way, and the manual says the unit cannot work correctly like that.",
+      why: "The DSV's two one-way valves set the direction gas travels round the loop, so which way round the DSV sits decides that direction. The manual says a reversed DSV keeps the unit from working as it is meant to.",
       sources: [manual(generation, DSV_DIRECTION, DSV_OPERATION)],
     },
     "connect-loop-hoses": {
-      why: "Each hose fitting seals to its counterlung with a double O-ring, which the manual says is there for loop integrity. A major flood, it says, cannot be put right under water and ends in a bailout.",
-      sources: [manual(generation, HOSE_FITTINGS, DSV_OPERATION)],
+      why: "Each hose fitting seals to its counterlung with a double O-ring, which the manual says is there for loop integrity.",
+      sources: [manual(generation, HOSE_FITTINGS)],
     },
     "route-cables": {
       why: "The cables link the electronics in the two canisters to the controller and the HUD. The controller's manual names an unplugged or damaged cable or connector as a cause of every cell failing calibration.",
@@ -176,16 +184,16 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "oxygen-supply": {
-      why: "Oxygen reaches the loop two ways: through the solenoid, which the controller fires, and through the manual add valve, which the diver can press if the solenoid or the electronics fail. The manual gives the lock clip one job: to keep the oxygen shutoff from being closed by accident.",
+      why: "Oxygen reaches the loop two ways: through the solenoid, which the controller fires, and through the manual add valve, which the diver can press if the solenoid or the electronics fail. The manual's stated purpose for the lock clip is to keep the oxygen shutoff from being closed by accident.",
       sources: [manual(generation, ELECTRONICS_HEAD, OXYGEN_SHUTOFF, ELECTRONIC_MANUAL)],
     },
     "negative-test": {
-      why: "A loop that will not hold a negative pressure is letting gas in somewhere, and under water that path lets water in. The ADV is a demand valve that opens on negative loop pressure, so left on it would itself feed gas into the loop during this test.",
-      sources: [manual(generation, ADV, CARTRIDGE_INSTALL, CANISTER_PRESSURE_TEST, DILUENT_INJECTION)],
+      why: "A paper on rebreather safety uses a held negative pressure to test the breathing circuit for leaks, and counts water leaking into the circuit among the failures most often found in rebreather deaths. The ADV is a demand valve that opens on negative loop pressure and adds diluent.",
+      sources: [sensorValidationPaper(PRESSURE_CHECKS), manual(generation, ADV, DILUENT_INJECTION)],
     },
     "positive-test": {
       why: POSITIVE_TEST[generation],
-      sources: [manual(generation, OPV, CANISTER_PRESSURE_TEST)],
+      sources: [sensorValidationPaper('"Software", page 42'), manual(generation, OPV)],
     },
     prebreathe: {
       why: "The prebreathe is an oxygen-control check: as the diver uses oxygen, the controller has to fire the solenoid to hold the PPO2 at the setpoint. A prebreathe does not reliably reveal a scrubber fault. In a controlled trial, most divers did not notice a partly failed scrubber in five minutes of prebreathing.",
@@ -203,7 +211,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "bailout-regulators": {
-      why: "The manual warns that a failure of any part is possible at any moment, however carefully the unit was assembled and tested. The bailout is the independent way to breathe when that happens: the manual's answer to a major flood, and to a PPO2 that cannot be read or trusted.",
+      why: "The manual expects the unit to break down at some point, whatever care went into building and testing it. The bailout is the separate way to breathe when that happens: the manual sends the diver to it after a major flood, and when the PPO2 cannot be read or trusted.",
       sources: [manual(generation, SAFETY, DSV_OPERATION, ON_THE_LOOP)],
     },
   };

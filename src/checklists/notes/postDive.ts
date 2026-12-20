@@ -21,12 +21,12 @@ import {
   HEAD_CLEANING,
   HUD,
   LOOP_CLEANING,
-  OXYGEN_REGULATOR,
   OXYGEN_SHUTOFF,
   PACKING_START,
   POST_DIVE,
   STORAGE,
   controllerManual,
+  hypoxiaStudy,
   manual,
   prebreatheStudy,
   sensorMaker,
@@ -38,7 +38,7 @@ const SETPOINT_019 = 'Section 10.2.10, "Setpoint -> .19", page 59';
 export function postDiveNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
   return {
     "close-dsv": {
-      why: "An open DSV is an open path into the loop. A shut one keeps water out of the loop whenever the diver is not breathing from it.",
+      why: "The manual has the DSV shut when the diver is not breathing on the loop, and the reason it gives is to stop water getting into the loop.",
       sources: [manual(generation, DSV, DSV_OPERATION)],
     },
     "setpoint-low": {
@@ -46,7 +46,7 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, ELECTRONIC_MANUAL, POST_DIVE), controllerManual(SETPOINT_019)],
     },
     "battery-voltages": {
-      why: "This reading is how the diver learns that a battery will need changing before the next dive. The external battery powers the oxygen injection electronics and the solenoid, and the handset runs on its own internal battery.",
+      why: "The manual gives one reason for reading the voltages after a dive: it shows whether a battery has to be replaced ahead of the next one. The external battery powers the oxygen injection electronics and the solenoid, and the handset runs on its own internal battery.",
       sources: [manual(generation, BATTERY_CANISTERS, POST_DIVE)],
     },
     "oxygen-and-dive-time": {
@@ -54,8 +54,11 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [prebreatheStudy('"Introduction", page 16'), manual(generation, POST_DIVE)],
     },
     "close-valves": {
-      why: "With the oxygen valve shut, the unit has no oxygen to add, whether the solenoid fires or the diver presses the manual add valve. The controller's manual ranks hypoxia among the main causes of rebreather deaths, and says it kills at the surface as readily as under water.",
-      sources: [manual(generation, ELECTRONICS_HEAD, OXYGEN_REGULATOR, ELECTRONIC_MANUAL), controllerManual(SETPOINT_019)],
+      why: "A study of divers on a rebreather produced hypoxia by shutting off oxygen addition to the loop: each subject used up the oxygen already in it. The same paper lists an oxygen valve left unopened among the causes of a hypoxic loop that can kill. The manual gives no reason for its warning about when the valves are shut.",
+      sources: [
+        hypoxiaStudy('"Methods", "Experimental protocol", second paragraph; "Discussion", second paragraph'),
+        manual(generation, POST_DIVE),
+      ],
     },
     "power-off": {
       why: "Electronics left on drain their batteries. The HUD has wet contacts that switch it on when wet, and a Petrel 3 controller's buttons act as wet contacts too, so either can come back on while it is still wet.",
@@ -70,18 +73,18 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [prebreatheStudy('"Introduction", page 16'), manual(generation, CARTRIDGE_INSTALL, PACKING_START)],
     },
     "disassemble-loop": {
-      why: "Mold and bacteria can grow in the loop after a dive. The loop comes apart so that each part can be disinfected and then dried completely, and the manual calls complete drying the best defense against that growth.",
-      sources: [manual(generation, LOOP_CLEANING, STORAGE)],
+      why: "Mold and bacteria can grow in the loop after a dive. The manual has the loop taken apart and disinfected to prevent that, and says nothing protects against it better than letting every part dry completely.",
+      sources: [manual(generation, LOOP_CLEANING)],
     },
     "wipe-head": {
-      why: "The head holds the oxygen cells, and the cell maker says the scrubber's heat keeps producing condensation. Water on a cell's sensing face lowers its output. The maker also names pressing on that face to remove water as a common cause of holes and tears in it, which make a cell read high.",
+      why: "The head holds the oxygen cells, and the cell maker says the scrubber's heat keeps producing condensation. Water on a cell's sensing face lowers its output. The manual gives no reason of its own for wiping the head.",
       sources: [
         manual(generation, ELECTRONICS_HEAD, HEAD_CLEANING),
-        sensorMaker(generation, "Higher than Expected Oxygen Readings", "Liquid/Moisture", "What We Have Learned . . . : Liquid"),
+        sensorMaker(generation, "Liquid/Moisture", "What We Have Learned . . . : Liquid"),
       ],
     },
     "flush-loop-parts": {
-      why: "The one part kept out of the flush is the electronics head, which holds the cells, their wiring, and the solenoid. The manual warns elsewhere that water in the solenoid can damage it or stop it working, and the cell maker says water on a cell's face lowers its output.",
+      why: "The manual keeps the electronics head, which holds the cells, their wiring, and the solenoid, out of the flush, and gives no reason. Elsewhere, about a supply hose taken off under water, it warns that water in the solenoid can damage it or stop it working. The cell maker says water on a cell's face lowers its output.",
       sources: [manual(generation, ELECTRONICS_HEAD, OXYGEN_SHUTOFF, LOOP_CLEANING), sensorMaker(generation, "Liquid/Moisture")],
     },
     "soak-loop-parts": {
@@ -89,19 +92,19 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, DISINFECTING)],
     },
     "sanitize-counterlungs": {
-      why: "The counterlungs are part of the breathing loop, and the exhale counterlung holds a water trap. The manual gives disinfection, followed by complete drying, as the defense against mold and bacteria growing in the loop.",
+      why: "The counterlungs are part of the breathing loop, and the exhale counterlung holds a water trap. The manual has the loop disinfected to keep mold and bacteria from growing in it, and says nothing protects against them better than complete drying.",
       sources: [manual(generation, BREATHING_LOOP, COUNTERLUNGS, LOOP_CLEANING)],
     },
     "hang-to-dry": {
-      why: "The manual calls drying the parts completely the best defense against mold and bacteria growing in them.",
+      why: "The manual says nothing protects the parts against mold and bacteria better than letting them dry completely.",
       sources: [manual(generation, DISINFECTING)],
     },
     "dry-before-storage": {
-      why: "The manual calls complete drying the best defense against mold and bacteria, and has the loop dried completely, in pieces, before it is stored.",
+      why: "The manual rates thorough drying above every other protection against mold and bacteria, and has the loop taken apart and dried right through before it goes into storage.",
       sources: [manual(generation, DISINFECTING, STORAGE)],
     },
     "long-term-storage": {
-      why: "Switched off, the electronics still draw a small current, and the manual notes that a fully discharged alkaline battery is prone to leaking. Sealing the dry parts away keeps insects out of them.",
+      why: "Switched off, the electronics still draw a small current, and the manual notes that a fully discharged alkaline battery is prone to leaking. It has the dry parts sealed away to keep insects out of them.",
       sources: [manual(generation, STORAGE)],
     },
   };

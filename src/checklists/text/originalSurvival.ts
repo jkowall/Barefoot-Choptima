@@ -2,6 +2,12 @@
  * Survival wording, original pack. Written fresh for this project; it is not the manufacturer's
  * text. The official list is the same in both manuals, so both generations share these words.
  * The ranges in the field hints are the ones the official Assembly list states.
+ *
+ * After an idle gap the cylinder check and the loop checks are done again and then confirmed, as
+ * every Preflight step is. Their texts state no condition about what happened to the unit in
+ * between: no text of this app lets an earlier loop check stand on the diver's account of the
+ * gap. The official list gives these checks no duration, so they have no timer, and the engine
+ * confirms them like any other marked step.
  */
 import type { ChecklistText, StepText, UnitGeneration } from "../types";
 import {
@@ -9,7 +15,6 @@ import {
   cellMillivoltText,
   EXTERNAL_BATTERY_TEXT,
   INTERNAL_BATTERY_TEXT,
-  loopTestReverify,
 } from "./sharedText";
 
 const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
@@ -19,13 +24,12 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
   },
   "cylinder-contents": {
     action: "Confirm the gas and the pressure in the diluent and oxygen cylinders.",
-    reverify:
-      "Read the diluent and oxygen cylinder pressures again now. Confirm only if neither cylinder has been changed and neither has lost pressure. Otherwise reopen this step and do it again.",
+    reverify: "Check the gas and the pressure in the diluent and oxygen cylinders again now. Then confirm this step.",
   },
   "valves-and-pressure-checks": {
     action: "Check the DSV mushroom valves, then test the loop both ways.",
     detail: "A positive check. A negative check.",
-    reverify: loopTestReverify("the positive and negative checks", "do it again"),
+    reverify: "Check the DSV mushroom valves and test the loop both ways again now. Then confirm this step.",
   },
   "voltages-and-cells-air": {
     action: "Record both battery voltages and each cell in air.",
@@ -50,7 +54,7 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
 function survivalText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `survival.${generation}`,
-    textVersion: 1,
+    textVersion: 2,
     title: "Survival",
     purpose:
       "The short list of critical checks before every dive, for a diver current on the unit. Repeat it before each dive of the day.",

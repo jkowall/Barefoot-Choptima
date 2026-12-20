@@ -1,11 +1,10 @@
 /**
  * Manifest tests: the shipped content must match the newest manifest entry, hash for hash.
  *
- * When one of these fails, content changed. Before the first public release, pin version 1 again
- * with the hash printed below and keep every version at 1. From the first public release on, do
- * not edit an existing manifest entry: raise the version by one (`structureVersion` in the
- * definition, or `textVersion` in the text pack) and append a new `{ version, hash }` entry to
- * src/checklists/manifest.ts. Either way, send the change for the owner's proofread.
+ * When one of these fails, content changed. Do not edit an existing manifest entry: raise the
+ * version by one (`structureVersion` in the definition, or `textVersion` in the text pack) and
+ * append a new `{ version, hash }` entry to src/checklists/manifest.ts, in the same change. Then
+ * update documentation/checklist-content.md and send the change for the owner's proofread.
  */
 import { describe, expect, test } from "vitest";
 import { contentHash } from "./canonical";

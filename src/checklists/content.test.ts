@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "vitest";
 import {
+  allFieldsAdded,
   CHECKLIST_KINDS,
   CHECKLISTS,
   checklistId,
@@ -13,6 +14,7 @@ import {
   getChecklistText,
   getContentRef,
   getTextPack,
+  isAddedField,
   TEXT_PACKS,
   UNIT_GENERATIONS,
 } from "./index";
@@ -465,17 +467,31 @@ describe("expected ranges", () => {
     }
   });
 
-  test.each(ALL)("%s: the only ranges are the manufacturer's, with the official values", (_id, checklist) => {
+  test.each(ALL)("%s: every range has the official values, and it is the manufacturer's only where the Assembly list prints it", (_id, checklist) => {
     for (const { field } of fieldsOf(checklist)) {
       if (field.kind !== "number" || field.expected === undefined) continue;
       if (field.role === "cell-mv") {
         const range = field.cell?.gas === "air" ? { min: 10, max: 14 } : { min: 50, max: 62 };
-        expect(field.expected).toEqual({ ...range, origin: "manufacturer" });
+        // The official Assembly list prints its range beside three readings. Cell 3H is a fourth:
+        // the numbers are the same and this project applies them, so the range is the app's.
+        const origin = field.cell?.position === "3H" ? "app" : "manufacturer";
+        expect({ field: field.id, expected: field.expected }).toEqual({ field: field.id, expected: { ...range, origin } });
       } else {
         expect(field.role).toBe("battery-external-volts");
         expect(field.expected).toEqual({ min: 7.6, origin: "manufacturer" });
       }
     }
+  });
+
+  test("the content holds exactly five pairs of a range and its origin", () => {
+    const pairs = new Set<string>();
+    for (const checklist of CHECKLISTS) {
+      for (const { field } of fieldsOf(checklist)) {
+        if (field.kind !== "number" || field.expected === undefined) continue;
+        pairs.add(`${String(field.expected.min)}..${String(field.expected.max)} ${field.expected.origin}`);
+      }
+    }
+    expect([...pairs].sort()).toEqual(["10..14 app", "10..14 manufacturer", "50..62 app", "50..62 manufacturer", "7.6..undefined manufacturer"]);
   });
 
   test("every cell reading carries its range, and the internal battery never has one", () => {
@@ -499,6 +515,102 @@ describe("expected ranges", () => {
       expect(postDive).toMatchObject({ required: false });
       expect(postDive?.kind === "number" ? postDive.expected : "not a number").toBeUndefined();
     }
+  });
+});
+
+describe("field origins: which fields this project added", () => {
+  // The audit of every field against the official item it sits on. A field is added when the
+  // official item prints no blank for the value. The official Assembly list prints blanks on
+  // items 3, 4, 5, 8, 15, and 26. The Survival, Preflight, and Post Dive lists print none.
+  const added = (checklist: ChecklistDefinition): readonly string[] =>
+    fieldsOf(checklist)
+      .filter(({ field }) => isAddedField(field))
+      .map(({ step, field }) => `${step.id}/${field.id}`);
+  const unmarked = (checklist: ChecklistDefinition): readonly string[] =>
+    fieldsOf(checklist)
+      .filter(({ field }) => !isAddedField(field))
+      .map(({ step, field }) => `${step.id}/${field.id}`);
+
+  test.each(ALL)("%s: a field's origin is \"app\" or absent, never spelled out as the manufacturer's", (_id, checklist) => {
+    for (const { field } of fieldsOf(checklist)) expect(field.origin === undefined || field.origin === "app").toBe(true);
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s: the added fields are cell 3H, the slow marks, and the leak-down pressures", (generation) => {
+    const assembly = getChecklist("assembly", generation);
+    expect(added(assembly)).toEqual([
+      "cells-in-air/cell-3h-mv",
+      "cells-in-oxygen/cell-3h-mv",
+      "cells-in-oxygen/cell-1-slow",
+      "cells-in-oxygen/cell-2-slow",
+      "cells-in-oxygen/cell-3c-slow",
+      "cells-in-oxygen/cell-3h-slow",
+      "leak-down/start-pressure",
+      "leak-down/end-pressure",
+    ]);
+    // Every other field stands for a blank the official list prints.
+    expect(unmarked(assembly)).toEqual([
+      "analyze-gas/oxygen-o2",
+      "analyze-gas/diluent-o2",
+      "analyze-gas/diluent-he",
+      "analyze-gas/bailout2-o2",
+      "analyze-gas/bailout2-he",
+      "cells-in-air/cell-1-mv",
+      "cells-in-air/cell-2-mv",
+      "cells-in-air/cell-3c-mv",
+      "battery-voltages/external-volts",
+      "battery-voltages/internal-volts",
+      "scrubber-record/kind",
+      "scrubber-record/sorb-type",
+      "scrubber-record/condition",
+      "scrubber-record/minutes-used",
+      "cells-in-oxygen/cell-1-mv",
+      "cells-in-oxygen/cell-2-mv",
+      "cells-in-oxygen/cell-3c-mv",
+      "oxygen-on/oxygen-pressure",
+    ]);
+    expect(stepsOf(assembly).filter(allFieldsAdded).map((step) => step.id)).toEqual(["leak-down"]);
+  });
+
+  test.each(UNIT_GENERATIONS)("survival %s: every field is added, because the official list prints no blank", (generation) => {
+    const survival = getChecklist("survival", generation);
+    expect(fieldsOf(survival).length).toBe(14);
+    expect(unmarked(survival)).toEqual([]);
+    expect(stepsOf(survival).filter(allFieldsAdded).map((step) => step.id)).toEqual([
+      "voltages-and-cells-air",
+      "oxygen-flush-and-calibration",
+    ]);
+  });
+
+  test.each(UNIT_GENERATIONS)("post dive %s: every field is added, because the official list prints no blank", (generation) => {
+    const postDive = getChecklist("postDive", generation);
+    expect(added(postDive)).toEqual([
+      "battery-voltages/external-volts",
+      "battery-voltages/internal-volts",
+      "oxygen-and-dive-time/oxygen-pressure",
+      "oxygen-and-dive-time/dive-time",
+    ]);
+    expect(unmarked(postDive)).toEqual([]);
+  });
+
+  test("a step with no field is not a step in which every field is added", () => {
+    for (const checklist of CHECKLISTS) {
+      for (const step of stepsOf(checklist)) {
+        if (step.fields.length === 0) expect(allFieldsAdded(step)).toBe(false);
+      }
+    }
+  });
+
+  test("a range's origin and a field's origin answer different questions", () => {
+    for (const checklist of CHECKLISTS) {
+      for (const { field } of fieldsOf(checklist)) {
+        if (field.kind !== "number" || field.expected === undefined) continue;
+        // A range this app applies always sits on a field this app added. The reverse does not
+        // hold: a Survival cell field is added, and its range is the one the Assembly list prints.
+        if (field.expected.origin === "app") expect(isAddedField(field)).toBe(true);
+      }
+    }
+    const survivalCell = findStep(getChecklist("survival", "gen1"), "voltages-and-cells-air").fields.find((field) => field.id === "cell-1-mv");
+    expect(survivalCell).toMatchObject({ origin: "app", expected: { origin: "manufacturer" } });
   });
 });
 

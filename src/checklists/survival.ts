@@ -2,9 +2,11 @@
  * Survival: the manufacturer's short list of critical checks, six unnumbered items.
  *
  * The first-generation manual (Rev D) and the second-generation manual carry the same six items,
- * so both generations share this structure. The official list states no values and no times. The
- * voltage and cell fields carry the same bindings and manufacturer ranges as Assembly, and the
- * positive and negative checks carry no timer because this list gives them no duration.
+ * so both generations share this structure. The official list states no values and no times, and
+ * no item has a blank. So every field here is added by this project and carries `origin: "app"`.
+ * The voltage and cell fields carry the same bindings as Assembly, and the ranges the official
+ * Assembly list prints for the same readings. The positive and negative checks carry no timer
+ * because this list gives them no duration.
  */
 import {
   cellMillivoltFields,
@@ -33,14 +35,14 @@ const SURVIVAL_SECTIONS: readonly SectionDefinition[] = [
         officialNumber: null,
         reverifyOnResume: false,
         // Internal first: the order the official item names them in.
-        fields: [internalBatteryField(true), externalBatteryField(true, EXTERNAL_BATTERY_VOLTS), ...cellMillivoltFields("air")],
+        fields: [internalBatteryField(true, true), externalBatteryField(true, EXTERNAL_BATTERY_VOLTS, true), ...cellMillivoltFields("air", false)],
       },
       {
         id: "oxygen-flush-and-calibration",
         officialNumber: null,
         // Calibration drifts with time and temperature.
         reverifyOnResume: true,
-        fields: [...cellMillivoltFields("oxygen"), ...cellSlowResponseFields()],
+        fields: [...cellMillivoltFields("oxygen", false), ...cellSlowResponseFields()],
       },
       plainStep("preflight-next", null),
     ],
@@ -51,7 +53,7 @@ export const SURVIVAL_GEN1: ChecklistDefinition = {
   id: "survival.gen1",
   kind: "survival",
   generation: "gen1",
-  structureVersion: 1,
+  structureVersion: 2,
   source: GEN1_MANUAL_REV_D,
   sections: SURVIVAL_SECTIONS,
 };
@@ -60,7 +62,7 @@ export const SURVIVAL_GEN2: ChecklistDefinition = {
   id: "survival.gen2",
   kind: "survival",
   generation: "gen2",
-  structureVersion: 1,
+  structureVersion: 2,
   source: GEN2_MANUAL,
   sections: SURVIVAL_SECTIONS,
 };

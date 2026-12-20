@@ -10,7 +10,6 @@ import {
   BATTERY_REPLACEMENT,
   CALIBRATION,
   CARTRIDGE_BORE_PLUG,
-  CARTRIDGE_INSTALL,
   CARTRIDGE_OVERVIEW,
   CHECKLISTS_INTRO,
   DSV_OPERATION,
@@ -38,15 +37,15 @@ export function survivalNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "cylinder-contents": {
-      why: "What is in the loop starts with what is in the cylinders. Calibration assumes a known oxygen percentage, so an oxygen cylinder that holds something else leaves the displays out of step with the loop. The manual names oxygen toxicity and decompression errors as possible results.",
+      why: "Calibration assumes a known oxygen percentage, so an oxygen cylinder that holds something else can leave the displays out of step with the loop. The manual names oxygen toxicity and decompression errors as possible results.",
       sources: [manual(generation, GAS_ANALYSIS)],
     },
     "valves-and-pressure-checks": {
-      why: "Two one-way mushroom valves keep gas moving one way round the loop, and the manual names hypercapnia, with severe injury or death, as what a faulty one can cause. A loop that will not hold pressure is letting gas through somewhere, and under water that path lets water in.",
-      sources: [manual(generation, CARTRIDGE_INSTALL, DSV_VALVES, DSV_OPERATION)],
+      why: "Two one-way mushroom valves keep loop gas moving one way, and the manual warns that a failing one can bring on hypercapnia, then serious injury or death. A paper on rebreather safety tests for leaks with a held negative pressure, and counts water leaking in among the failures most often found in rebreather deaths.",
+      sources: [manual(generation, DSV_VALVES, DSV_OPERATION), sensorValidationPaper('"Rebreather safety", page 39; "Software", page 42')],
     },
     "voltages-and-cells-air": {
-      why: "The external battery powers the oxygen injection electronics and the solenoid, and the controller measures it only while the solenoid fires. A cell's millivolt figure is its raw output: a cell that is used up or wet on its face puts out less. A reading in range says nothing about the cell at higher oxygen pressures.",
+      why: "The external battery powers the oxygen injection electronics and the solenoid, and the controller measures it only while the solenoid fires. A cell's millivolt figure is its raw output: a cell that is used up or wet on its face puts out less. A cell can read in range and still fall short at higher oxygen pressures.",
       sources: [
         manual(generation, BATTERY_CANISTERS, SENSOR_CARE, BATTERY_REPLACEMENT),
         controllerManual('Section 4, "Info Screens": "Millivolts", page 19, and "External Battery (EXT V)", page 23'),
@@ -54,7 +53,7 @@ export function survivalNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "oxygen-flush-and-calibration": {
-      why: "Calibration took each cell's output in a known oxygen pressure as its baseline, and every PPO2 reading is worked out from it as a straight line. A cell whose output has changed since no longer fits its baseline, which is what this confirmation can show. Surface readings cannot rule out a current-limited cell.",
+      why: "Calibration took each cell's output in a known oxygen pressure as its baseline, and every PPO2 reading is worked out from it as a straight line. The manual has calibration confirmed before every dive and gives no reason for that. Surface readings cannot rule out a current-limited cell.",
       sources: [
         controllerManual('Section 10.2.2, "Calibration", page 53'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),

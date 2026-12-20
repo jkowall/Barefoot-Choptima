@@ -8,8 +8,15 @@ import {
   cellMillivoltText,
   EXTERNAL_BATTERY_TEXT,
   INTERNAL_BATTERY_TEXT,
-  loopTestReverify,
 } from "./sharedText";
+
+/**
+ * After an idle gap, a timed test is run again. Its text says what the test showed when it was
+ * run, says that this shows nothing about the unit now, and has the step reopened. It states no
+ * condition under which the earlier test still counts, and it does not offer a confirmation: it
+ * is written to stand beside a reopen action alone.
+ */
+const SHOWS_NOTHING_NOW = "It shows nothing about the unit now.";
 
 /** Step 21: the first-generation lists name pockets; the second-generation list names one pocket. */
 const CABLE_STOWAGE: Readonly<Record<UnitGeneration, string>> = {
@@ -28,7 +35,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       detail: "Oxygen. Bailout and diluent.",
     },
     "analyze-gas": {
-      action: "Analyze every gas and record it.",
+      action: "Analyze the oxygen and each bailout gas, and record the results.",
       detail: "Measure oxygen and helium content. A carbon monoxide check is also recommended.",
       fields: {
         "oxygen-o2": { label: "Oxygen cylinder: O2 %" },
@@ -150,13 +157,13 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     "negative-test": {
       action: "Run a negative pressure test with the ADV turned off.",
       detail: "Hold the test for at least 30 seconds.",
-      reverify: loopTestReverify("the negative test", "run the test again"),
+      reverify: `The negative pressure test showed whether the loop held when it was run. ${SHOWS_NOTHING_NOW} Reopen this step and run the test again.`,
       timerLabel: "Negative pressure test",
     },
     "positive-test": {
       action: "Run a positive pressure test with the counterlung exhaust valve closed.",
       detail: "Hold the test for at least 2 minutes.",
-      reverify: loopTestReverify("the positive test", "run the test again"),
+      reverify: `The positive pressure test showed whether the loop held when it was run. ${SHOWS_NOTHING_NOW} Reopen this step and run the test again.`,
       timerLabel: "Positive pressure test",
     },
     "oxygen-on": {
@@ -174,8 +181,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Set up, then prebreathe for 5 minutes.",
       detail:
         "First: oxygen cylinder open again, counterlung exhaust valve open, setpoint 0.5. During the prebreathe, confirm the solenoid operates correctly. This is an oxygen-control check.",
-      reverify:
-        "Check now: oxygen cylinder open, counterlung exhaust valve open, controller on. Confirm only if all three hold and the unit has not been opened or left unattended since the prebreathe. Otherwise reopen this step and prebreathe again.",
+      reverify: `The prebreathe checked oxygen control when it was run. ${SHOWS_NOTHING_NOW} Reopen this step and prebreathe again.`,
       timerLabel: "Prebreathe: oxygen-control check",
     },
     "computer-gases": {
@@ -192,7 +198,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 1,
+    textVersion: 2,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

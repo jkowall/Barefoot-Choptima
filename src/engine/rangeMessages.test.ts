@@ -19,8 +19,8 @@ import type { NumberUnit } from "./types";
 import { rangeFlags } from "./views";
 import type { RangeFlag } from "./views";
 
-const MANUFACTURER = "from the manufacturer's checklist";
-const APP = "set by this app, not by the manufacturer";
+const MANUFACTURER = "from the manufacturer's Assembly checklist";
+const APP = "applied to this reading by this app, not by the manufacturer";
 const RECORDED = "The value is recorded as typed.";
 
 /** The unit each quantity is recorded in. Pressure has no fixed unit and no range. */
@@ -95,9 +95,27 @@ function linesOfTheContent(): string[] {
   return [...lines].sort();
 }
 
-/** Forms no content uses today. The numbers are made up and belong to no step. */
+/** The form no content uses today. The number is made up and belongs to no step. */
 const UPPER_BOUND_ONLY = describeRangeFlag(flag("above", { max: 20, origin: "manufacturer" }), "min");
-const CHOSEN_BY_THE_APP = describeRangeFlag(flag("below", { min: 1, max: 2, origin: "app" }), "V");
+
+/**
+ * What the manufacturer's Assembly checklist prints a range for, in both generations: three cell
+ * readings in air (item 4), the same three in oxygen (item 15), and the external battery
+ * (item 5). It prints no blank and no range for a fourth cell, and the Survival, Preflight, and
+ * Post Dive lists print no numbers at all. This table is written out here, apart from the
+ * content, so that a range marked "manufacturer" on any other reading fails a test.
+ */
+const PRINTED_CELLS: readonly string[] = ["1", "2", "3C"];
+function printedByTheAssemblyList(field: NumberField): { readonly min?: number; readonly max?: number } | undefined {
+  if (field.role === "battery-external-volts") return { min: 7.6 };
+  if (field.role !== "cell-mv" || field.cell === undefined || !PRINTED_CELLS.includes(field.cell.position)) return undefined;
+  return field.cell.gas === "air" ? { min: 10, max: 14 } : { min: 50, max: 62 };
+}
+
+/** One reading, whichever list records it: the external battery, or one cell in one gas. */
+function readingKey(field: NumberField): string {
+  return field.cell === undefined ? String(field.role) : `${String(field.role)}:${field.cell.position}:${field.cell.gas}`;
+}
 
 describe("the range alone", () => {
   test("a range with two bounds, a minimum, and a maximum each have their form", () => {
@@ -130,31 +148,40 @@ describe("a range flag", () => {
   test("the full line states the fact, the range, where the range comes from, and that the value is recorded as typed", () => {
     expect(describeRangeFlag(flag("below", { min: 10, max: 14, origin: "manufacturer" }), "mV")).toEqual({
       severity: "alert",
-      full: "Below the expected range: 10 to 14 mV, from the manufacturer's checklist. The value is recorded as typed.",
+      full: "Below the expected range: 10 to 14 mV, from the manufacturer's Assembly checklist. The value is recorded as typed.",
       short: "Below the expected range (10 to 14 mV)",
     });
     expect(describeRangeFlag(flag("above", { min: 50, max: 62, origin: "manufacturer" }), "mV")).toEqual({
       severity: "alert",
-      full: "Above the expected range: 50 to 62 mV, from the manufacturer's checklist. The value is recorded as typed.",
+      full: "Above the expected range: 50 to 62 mV, from the manufacturer's Assembly checklist. The value is recorded as typed.",
       short: "Above the expected range (50 to 62 mV)",
     });
     expect(describeRangeFlag(flag("below", { min: 7.6, origin: "manufacturer" }), "V")).toEqual({
       severity: "alert",
-      full: "Below the expected range: at least 7.6 V, from the manufacturer's checklist. The value is recorded as typed.",
+      full: "Below the expected range: at least 7.6 V, from the manufacturer's Assembly checklist. The value is recorded as typed.",
       short: "Below the expected range (at least 7.6 V)",
     });
   });
 
-  test("the forms no content uses today: an upper bound only, and a range this app chose", () => {
+  test("a range this app applies says so, and names no checklist", () => {
+    expect(describeRangeFlag(flag("below", { min: 10, max: 14, origin: "app" }), "mV")).toEqual({
+      severity: "alert",
+      full: "Below the expected range: 10 to 14 mV, applied to this reading by this app, not by the manufacturer. The value is recorded as typed.",
+      short: "Below the expected range (10 to 14 mV)",
+    });
+    // Made-up numbers: the words are also true of a range whose numbers this project chose.
+    expect(describeRangeFlag(flag("above", { min: 1, max: 2, origin: "app" }), "V")).toEqual({
+      severity: "alert",
+      full: "Above the expected range: 1 to 2 V, applied to this reading by this app, not by the manufacturer. The value is recorded as typed.",
+      short: "Above the expected range (1 to 2 V)",
+    });
+  });
+
+  test("the form no content uses today: an upper bound only", () => {
     expect(UPPER_BOUND_ONLY).toEqual({
       severity: "alert",
-      full: "Above the expected range: at most 20 min, from the manufacturer's checklist. The value is recorded as typed.",
+      full: "Above the expected range: at most 20 min, from the manufacturer's Assembly checklist. The value is recorded as typed.",
       short: "Above the expected range (at most 20 min)",
-    });
-    expect(CHOSEN_BY_THE_APP).toEqual({
-      severity: "alert",
-      full: "Below the expected range: 1 to 2 V, set by this app, not by the manufacturer. The value is recorded as typed.",
-      short: "Below the expected range (1 to 2 V)",
     });
   });
 
@@ -190,6 +217,17 @@ describe("a range flag", () => {
     }
     expect(describeRangeFlag(flag("below", { min: 1, origin: "app" }), "V").full).toContain("not by the manufacturer");
     expect(describeRangeFlag(flag("below", { min: 1, origin: "manufacturer" }), "V").full).not.toContain("app");
+  });
+
+  test("the manufacturer's range names the list that prints it, and this app's range names no list", () => {
+    for (const message of everyMessage()) {
+      const fromTheApp = message.full.includes(APP);
+      expect(message.full.includes("the manufacturer's Assembly checklist")).toBe(!fromTheApp);
+      expect(/checklist/i.test(message.full)).toBe(!fromTheApp);
+      // The words name one list only. No line says "the checklist" or names the list being run.
+      expect(message.full).not.toMatch(/Survival|Preflight|Post Dive|this checklist|the checklist/);
+      expect(message.short).not.toMatch(/checklist|manufacturer|app/i);
+    }
   });
 
   test("the short line reads after a label and a colon: no colon of its own and no closing period", () => {
@@ -245,9 +283,74 @@ describe("the ranges of the real content", () => {
     }
   });
 
-  test("the content holds three ranges, all the manufacturer's. A new one needs its lines in section 7.1", () => {
+  test("the content holds five pairs of a range and where it comes from. A new one needs its lines in section 7.1", () => {
     const stated = new Set(fields.map(({ range, unit }) => `${describeRange(range, unit)} (${range.origin})`));
-    expect([...stated].sort()).toEqual(["10 to 14 mV (manufacturer)", "50 to 62 mV (manufacturer)", "at least 7.6 V (manufacturer)"]);
+    expect([...stated].sort()).toEqual([
+      "10 to 14 mV (app)",
+      "10 to 14 mV (manufacturer)",
+      "50 to 62 mV (app)",
+      "50 to 62 mV (manufacturer)",
+      "at least 7.6 V (manufacturer)",
+    ]);
+  });
+
+  test("no line credits a range to a list that does not print it", () => {
+    // Holds for every range in the content, on every list and in both generations.
+    for (const { checklistId, step, field, range, unit } of fields) {
+      const where = `${checklistId} ${step.id} ${field.id}`;
+      const printed = printedByTheAssemblyList(field);
+      // The content says "manufacturer" exactly where the Assembly list prints a range for the reading.
+      expect({ where, origin: range.origin }).toEqual({ where, origin: printed === undefined ? "app" : "manufacturer" });
+      for (const direction of possibleDirections(range)) {
+        const { full } = describeRangeFlag(flag(direction, range), unit);
+        if (printed === undefined) {
+          // A range on any other reading names this app, and credits no list and no manufacturer.
+          expect({ where, full }).toEqual({ where, full: expect.stringContaining(APP) as unknown });
+          expect(full).not.toMatch(/checklist|from the manufacturer/i);
+        } else {
+          // The line names the Assembly list, and its numbers are the ones that list prints.
+          expect({ where, full }).toEqual({ where, full: expect.stringContaining(MANUFACTURER) as unknown });
+          expect({ where, min: range.min, max: range.max }).toEqual({ where, min: printed.min, max: printed.max });
+        }
+      }
+    }
+  });
+
+  test("the Assembly content carries every range the Assembly list prints, and another list only repeats it", () => {
+    for (const generation of ["gen1", "gen2"]) {
+      const ofGeneration = fields.filter(({ checklistId }) => checklistId.endsWith(`.${generation}`));
+      const inAssembly = new Map(
+        ofGeneration
+          .filter(({ checklistId, range }) => checklistId.startsWith("assembly.") && range.origin === "manufacturer")
+          .map(({ field, range }) => [readingKey(field), range]),
+      );
+      expect([...inAssembly.keys()].sort()).toEqual([
+        "battery-external-volts",
+        "cell-mv:1:air",
+        "cell-mv:1:oxygen",
+        "cell-mv:2:air",
+        "cell-mv:2:oxygen",
+        "cell-mv:3C:air",
+        "cell-mv:3C:oxygen",
+      ]);
+      // A range marked "manufacturer" on another list is the Assembly content's own range for the same reading.
+      const elsewhere = ofGeneration.filter(({ checklistId, range }) => !checklistId.startsWith("assembly.") && range.origin === "manufacturer");
+      expect(elsewhere.length).toBeGreaterThan(0);
+      for (const { checklistId, step, field, range } of elsewhere) {
+        const where = `${checklistId} ${step.id} ${field.id}`;
+        expect({ where, range }).toEqual({ where, range: inAssembly.get(readingKey(field)) });
+      }
+    }
+  });
+
+  test("a Survival run names the Assembly checklist, the list that prints the number", () => {
+    const survival = fields.filter(({ checklistId, range }) => checklistId.startsWith("survival.") && range.origin === "manufacturer");
+    expect(survival.length).toBeGreaterThanOrEqual(14);
+    for (const { range, unit } of survival) {
+      for (const direction of possibleDirections(range)) {
+        expect(describeRangeFlag(flag(direction, range), unit).full).toContain("from the manufacturer's Assembly checklist.");
+      }
+    }
   });
 
   test("the numbers read as the content's own hint writes them", () => {
@@ -284,19 +387,23 @@ describe("the ranges of the real content", () => {
     }
   });
 
-  test("the content can raise five lines today", () => {
+  test("the content can raise nine lines today", () => {
     expect(linesOfTheContent()).toEqual([
-      "Above the expected range: 10 to 14 mV, from the manufacturer's checklist. The value is recorded as typed. | Above the expected range (10 to 14 mV)",
-      "Above the expected range: 50 to 62 mV, from the manufacturer's checklist. The value is recorded as typed. | Above the expected range (50 to 62 mV)",
-      "Below the expected range: 10 to 14 mV, from the manufacturer's checklist. The value is recorded as typed. | Below the expected range (10 to 14 mV)",
-      "Below the expected range: 50 to 62 mV, from the manufacturer's checklist. The value is recorded as typed. | Below the expected range (50 to 62 mV)",
-      "Below the expected range: at least 7.6 V, from the manufacturer's checklist. The value is recorded as typed. | Below the expected range (at least 7.6 V)",
+      "Above the expected range: 10 to 14 mV, applied to this reading by this app, not by the manufacturer. The value is recorded as typed. | Above the expected range (10 to 14 mV)",
+      "Above the expected range: 10 to 14 mV, from the manufacturer's Assembly checklist. The value is recorded as typed. | Above the expected range (10 to 14 mV)",
+      "Above the expected range: 50 to 62 mV, applied to this reading by this app, not by the manufacturer. The value is recorded as typed. | Above the expected range (50 to 62 mV)",
+      "Above the expected range: 50 to 62 mV, from the manufacturer's Assembly checklist. The value is recorded as typed. | Above the expected range (50 to 62 mV)",
+      "Below the expected range: 10 to 14 mV, applied to this reading by this app, not by the manufacturer. The value is recorded as typed. | Below the expected range (10 to 14 mV)",
+      "Below the expected range: 10 to 14 mV, from the manufacturer's Assembly checklist. The value is recorded as typed. | Below the expected range (10 to 14 mV)",
+      "Below the expected range: 50 to 62 mV, applied to this reading by this app, not by the manufacturer. The value is recorded as typed. | Below the expected range (50 to 62 mV)",
+      "Below the expected range: 50 to 62 mV, from the manufacturer's Assembly checklist. The value is recorded as typed. | Below the expected range (50 to 62 mV)",
+      "Below the expected range: at least 7.6 V, from the manufacturer's Assembly checklist. The value is recorded as typed. | Below the expected range (at least 7.6 V)",
     ]);
   });
 });
 
 describe("documentation/checklist-content.md, section 7.1", () => {
-  const examples = [UPPER_BOUND_ONLY, CHOSEN_BY_THE_APP].map((message) => `${message.full} | ${message.short}`);
+  const examples = [UPPER_BOUND_ONLY].map((message) => `${message.full} | ${message.short}`);
   const start = contentDocument.indexOf("### 7.1 Words for a value outside its expected range");
   const section = contentDocument.slice(start, contentDocument.indexOf("\n## 8. ", start));
 
@@ -307,7 +414,7 @@ describe("documentation/checklist-content.md, section 7.1", () => {
     expect(section).toContain("`alert`");
   });
 
-  test("it shows every line the content can raise, and the forms no content uses", () => {
+  test("it shows every line the content can raise, and the form no content uses", () => {
     const missing = [...linesOfTheContent(), ...examples].filter((line) => !section.includes(`| ${line} |`));
     expect(missing).toEqual([]);
   });
@@ -317,15 +424,15 @@ describe("documentation/checklist-content.md, section 7.1", () => {
     expect([...ranges].filter((range) => !section.includes(`"${range}"`))).toEqual([]);
   });
 
-  test("it shows no line in a table that the code does not produce", () => {
-    const produced = new Set([...linesOfTheContent(), ...examples].flatMap((line) => line.split(" | ")));
+  test("its tables show each line once, as a full line beside its short line, and no line the code does not produce", () => {
+    // A row of a table of lines ends with the full line and then the short line.
     const shown = section
       .split("\n")
       .filter((line) => line.startsWith("|"))
-      .flatMap((line) => line.split("|").map((cell) => cell.trim()))
-      .filter((cell) => /^(Below|Above) the expected range/.test(cell));
-    expect(shown.length).toBe(produced.size);
-    expect(shown.filter((cell) => !produced.has(cell))).toEqual([]);
+      .map((line) => line.split("|").map((cell) => cell.trim()).filter((cell) => cell !== ""))
+      .filter((cells) => cells.some((cell) => /^(Below|Above) the expected range/.test(cell)))
+      .map((cells) => cells.slice(-2).join(" | "));
+    expect([...shown].sort()).toEqual([...linesOfTheContent(), ...examples].sort());
   });
 });
 

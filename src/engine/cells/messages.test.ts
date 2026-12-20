@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest";
 import type { CellPosition } from "../../checklists/types";
 import {
+  CAUSES_TITLE,
   cellLabel,
   checkReachBar,
   describeDateCodeSuggestion,
@@ -246,7 +247,7 @@ function reportStrings(report: LinearityReport): string[] {
     report.headline,
     ...report.summary,
     ...report.notes.map((note) => note.text),
-    ...report.flags.flatMap((flag) => [flag.headline, flag.detail, flag.action, ...flag.causes]),
+    ...report.flags.flatMap((flag) => [flag.headline, flag.detail, flag.action, flag.causesTitle, ...flag.causes]),
   ];
 }
 
@@ -278,7 +279,7 @@ function everyNotice(): Notice[] {
 function everyString(): string[] {
   return [
     ...everyReport().flatMap(reportStrings),
-    ...everyFlagMessage().flatMap(({ message }) => [message.headline, message.detail, message.action, ...message.causes]),
+    ...everyFlagMessage().flatMap(({ message }) => [message.headline, message.detail, message.action, message.causesTitle, ...message.causes]),
     ...everyExpiryMessage().flatMap((message) => [message.headline, message.detail, message.basis, message.action, ...message.missing]),
     ...everyNotice().map((notice) => notice.text),
   ].filter((text) => text !== "");
@@ -302,7 +303,7 @@ describe("rules for every string", () => {
   });
 
   test("every sentence line ends with a period, except headlines", () => {
-    const headlines = new Set([...everyExpiryMessage().map((message) => message.headline), "Not checked"]);
+    const headlines = new Set([...everyExpiryMessage().map((message) => message.headline), "Not checked", CAUSES_TITLE]);
     for (const text of strings) {
       if (headlines.has(text) || /^(Possible |No flag up to |[0-9]+ possible )/.test(text)) continue;
       expect({ text, endsWithPeriod: text.endsWith(".") }).toEqual({ text, endsWithPeriod: true });
@@ -433,15 +434,30 @@ describe("severity", () => {
     }
   });
 
-  test("a slow cell and a suspect cell are alerts, and both repeat the rule", () => {
-    expect(SLOW_RESPONSE_NOTE).toEqual({
-      severity: "alert",
-      text: "A cell that is slow to respond is suspect. Replace a suspect cell before diving.",
-    });
+  test("a cell the diver marked suspect is an alert and repeats the rule", () => {
     expect(SUSPECT_CELL_NOTE).toEqual({
       severity: "alert",
       text: "This cell is marked suspect. Replace a suspect cell before diving.",
     });
+  });
+
+  test("a slow mark relays the diver's mark and the manual's rule, and gives no verdict of its own", () => {
+    expect(SLOW_RESPONSE_NOTE).toEqual({
+      severity: "alert",
+      text: "You marked a cell slow to respond. The manufacturer's manual says to replace a cell that responds to PPO2 changes more slowly than the other cells.",
+    });
+    const [mark, rule, ...rest] = SLOW_RESPONSE_NOTE.text.split(/(?<=\.) /);
+    expect(rest).toEqual([]);
+    // The first sentence is the diver's own observation, and the second is the manual's rule in
+    // the manual's scope: slow to respond to PPO2 changes, compared with the other cells.
+    expect(mark).toMatch(/^You marked /);
+    expect(rule).toMatch(/^The manufacturer's manual says /);
+    expect(rule).toContain("PPO2 changes");
+    expect(rule).toContain("than the other cells");
+    // No verdict: the cell is not called suspect, failed, or bad, and the "before diving" of the
+    // rule for a suspect cell is not attached to it.
+    expect(SLOW_RESPONSE_NOTE.text).not.toMatch(/\b(suspect|fail(?:ed|ing|s)?|bad|faulty|worn|unfit|before diving|do not dive)\b/i);
+    expect(SLOW_RESPONSE_NOTE.text).not.toContain(REPLACE_SUSPECT_CELL);
   });
 
   test("the rule on its own is a caution, and the suggestion, the thresholds, and the chart caption are notes", () => {
@@ -458,11 +474,31 @@ describe("linearity flags", () => {
 
   test.each(messages)("$label: says possible, shows its threshold, lists causes, repeats the rule", ({ message, flag }) => {
     expect(message.headline.startsWith("Possible ")).toBe(true);
+    expect(message.causesTitle).toBe("Likely causes, most likely first");
+    expect(message.causesTitle).toBe(CAUSES_TITLE);
     expect(message.detail).toContain(`Threshold: ${formatPercent(flag.threshold)}.`);
     expect(message.detail).toContain(formatDeviation(flag.deviation));
     expect(message.causes.length).toBeGreaterThanOrEqual(2);
     expect(new Set(message.causes).size).toBe(message.causes.length);
     expect(message.action.endsWith(REPLACE_SUSPECT_CELL)).toBe(true);
+  });
+
+  test.each(messages)("$label: no cause read alone states a condition as fact", ({ message }) => {
+    for (const cause of message.causes) {
+      const [phrase, ...general] = cause.split(/(?<=\.) /);
+      if (phrase === undefined) throw new Error("an empty cause");
+      // The cause is a noun phrase: it opens with an article or a bare noun, never with a
+      // subject such as "The cell" or "This cell" that a verb then makes a finding about.
+      expect({ cause, opening: /^(A|An|Moisture|Humid air|Oxygen content|Readings recorded) /.test(phrase) }).toEqual({ cause, opening: true });
+      // No finite verb about the diver's cell, gas, or readings in the phrase itself. The one
+      // allowed past form sits inside a relative clause that describes a reading.
+      const withoutClause = phrase.replace(/ (before|that) (it|they) had(?: not)? settled| that had not settled/g, "");
+      expect({ cause, verb: /\b(is|are|was|were|has|have|had|read|reads|lowered|built|changed|failed)\b/.test(withoutClause) }).toEqual({ cause, verb: false });
+      // A second sentence is a general statement, never about this cell or this run.
+      for (const sentence of general) {
+        expect({ cause, sentence: /\b(this|your|you|the cell's)\b/i.test(sentence) }).toEqual({ cause, sentence: false });
+      }
+    }
   });
 
   test.each(messages)("$label: an action that flushes again also calibrates again", ({ message }) => {
@@ -475,9 +511,10 @@ describe("linearity flags", () => {
       headline: "Possible cell problem: Cell 2",
       detail:
         "Cell 2 rose less from air to oxygen than the other cells. Its oxygen-to-air ratio is 4.9% below the median. Threshold: 3%.",
+      causesTitle: "Likely causes, most likely first",
       causes: [
-        "The cell's output is limited in oxygen, from age or current limiting.",
-        "A reading had not settled when you recorded it.",
+        "A limit on the cell's output in oxygen, from age or current limiting.",
+        "A reading recorded before it had settled.",
         "Moisture on the cell face.",
         "A typing error in one of this cell's readings.",
       ],
@@ -497,8 +534,8 @@ describe("linearity flags", () => {
       "Cell 3C rose more from air to oxygen than the other cells. Its oxygen-to-air ratio is 5.9% above the median. Threshold: 3%.",
     );
     expect(message.causes).toEqual([
-      "This cell read low in air, from moisture on the cell face or a reading that had not settled.",
-      "The other cells are limited in oxygen. Cells that fail together make the remaining cell stand out.",
+      "A low reading from this cell in air, from moisture on the cell face or a reading that had not settled.",
+      "A limit on the other cells' output in oxygen. Cells that fail together make the remaining cell stand out.",
       "A typing error in one of this cell's readings.",
     ]);
     expect(message.action).toContain("If the result repeats, suspect the other cells too.");
@@ -510,11 +547,12 @@ describe("linearity flags", () => {
       headline: "Possible flush, gas, or cell problem: all cells below expected",
       detail:
         "Every measured cell rose less from air to oxygen than 100% oxygen predicts. The median oxygen-to-air ratio is 6.9% below the expected ratio. Threshold: 5%.",
+      causesTitle: "Likely causes, most likely first",
       causes: [
-        "The oxygen flush was incomplete.",
-        "The oxygen content is below the 100% the check assumed.",
-        "The readings had not settled, or the temperature changed between them.",
-        "Every cell's output is limited in oxygen. Cells of the same age can fail together.",
+        "An incomplete oxygen flush.",
+        "Oxygen content below the 100% the check assumed.",
+        "Readings recorded before they had settled, or a change of temperature between them.",
+        "A limit on every cell's output in oxygen. Cells of the same age can fail together.",
       ],
       action:
         "Check the oxygen analysis. Flush with oxygen again until the readings stop moving. Calibrate again. The calibration used the same flush and the same gas, so it can be off too. Record the oxygen readings again. If the result repeats, treat every cell as suspect. Replace a suspect cell before diving.",
@@ -524,7 +562,7 @@ describe("linearity flags", () => {
   test("every cell high points at humid air first, and a new flush still means a new calibration", () => {
     const message = describeLinearityFlag(ALL_HIGH_FLAG, ALL_HIGH);
     expect(message.headline).toBe("Possible humidity, flush, or cell problem: all cells above expected");
-    expect(message.causes[0]).toBe("Humid air lowered the air readings. Cylinder oxygen is dry.");
+    expect(message.causes[0]).toBe("Humid air during the air readings. Humidity lowers a reading in air, and cylinder oxygen is dry.");
     expect(message.detail).toContain("is 7.8% above the expected ratio. Threshold: 5%.");
     expect(message.action).toBe(
       "Take the air readings again with dry cells in open air. Flush with oxygen again with the gas free to vent. Calibrate again. The calibration used the same flush and the same gas, so it can be off too. Record the oxygen readings again. If the result repeats, treat every cell as suspect. Replace a suspect cell before diving.",
@@ -533,14 +571,14 @@ describe("linearity flags", () => {
 
   test("the oxygen cause names the analyzed value, and offers the high side only when it can apply", () => {
     const analyzed = { ...ALL_LOW, oxygenFraction: { value: 0.985, origin: "analyzed" } as const };
-    expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).causes[1]).toBe("The oxygen content is below the 98.5% recorded.");
+    expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).causes[1]).toBe("Oxygen content below the 98.5% recorded.");
     expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).detail).toContain("than 98.5% oxygen predicts");
 
     const high = { ...ALL_HIGH, oxygenFraction: { value: 0.985, origin: "analyzed" } as const };
-    expect(describeLinearityFlag(ALL_HIGH_FLAG, high).causes[1]).toBe("The oxygen content is above the 98.5% recorded.");
+    expect(describeLinearityFlag(ALL_HIGH_FLAG, high).causes[1]).toBe("Oxygen content above the 98.5% recorded.");
     const full = { ...ALL_HIGH, oxygenFraction: { value: 1, origin: "analyzed" } as const };
-    expect(describeLinearityFlag(ALL_HIGH_FLAG, full).causes.join(" ")).not.toContain("oxygen content");
-    expect(describeLinearityFlag(ALL_HIGH_FLAG, ALL_HIGH).causes.join(" ")).not.toContain("oxygen content");
+    expect(describeLinearityFlag(ALL_HIGH_FLAG, full).causes.join(" ")).not.toContain("Oxygen content");
+    expect(describeLinearityFlag(ALL_HIGH_FLAG, ALL_HIGH).causes.join(" ")).not.toContain("Oxygen content");
   });
 
   test("two cells that disagree are both named, and neither is singled out", () => {
@@ -548,9 +586,10 @@ describe("linearity flags", () => {
       severity: "alert",
       headline: "Possible cell problem: Cell 1 or Cell 2",
       detail: "Cell 1 and Cell 2 differ by 5.1% in their oxygen-to-air ratios. Threshold: 3%. Two cells cannot show which one is off.",
+      causesTitle: "Likely causes, most likely first",
       causes: [
-        "One cell's output is limited in oxygen, from age or current limiting.",
-        "A reading had not settled when you recorded it.",
+        "A limit on one cell's output in oxygen, from age or current limiting.",
+        "A reading recorded before it had settled.",
         "Moisture on a cell face.",
         "A typing error in one of the readings.",
       ],
@@ -566,9 +605,9 @@ describe("linearity flags", () => {
       "Cell 1 rose less from air to oxygen than 100% oxygen predicts. Its oxygen-to-air ratio is 6.5% below the expected ratio. Threshold: 5%. No other cell was measured, so the cell cannot be told apart from the flush or the gas.",
     );
     expect(message.causes.slice(0, 3)).toEqual([
-      "The oxygen flush was incomplete.",
-      "The oxygen content is below the 100% the check assumed.",
-      "The cell's output is limited in oxygen, from age or current limiting.",
+      "An incomplete oxygen flush.",
+      "Oxygen content below the 100% the check assumed.",
+      "A limit on the cell's output in oxygen, from age or current limiting.",
     ]);
     expect(message.action).toBe(
       "Check the typed readings against the handset. Check the oxygen analysis. Flush with oxygen again until the reading stops moving. Calibrate again. The calibration used the same flush and the same gas, so it can be off too. Record the oxygen reading again. Replace a suspect cell before diving.",
@@ -581,7 +620,7 @@ describe("linearity flags", () => {
     expect(message.detail).toBe(
       "Cell 2 rose less from air to oxygen than 100% oxygen predicts. Its oxygen-to-air ratio is 6.1% below the expected ratio. Threshold: 5%.",
     );
-    expect(message.causes[0]).toBe("The cell's output is limited in oxygen, from age or current limiting.");
+    expect(message.causes[0]).toBe("A limit on the cell's output in oxygen, from age or current limiting.");
     expect(message.action).not.toContain("Calibrate again");
   });
 
@@ -766,7 +805,8 @@ describe("expiry", () => {
     expect(describeExpiry(dated, "none")).toEqual({
       severity: "note",
       headline: "Expires Mar 10, 2026",
-      detail: "Expires on Mar 10, 2026.",
+      // The headline is the date, so the detail does not state it again.
+      detail: "",
       basis: "Basis: 12 months from the day the cell left its packaging.",
       missing: ["Not entered: the do-not-use-after date on the cell label.", "Not entered: the manufacture month."],
       action: "",
@@ -779,6 +819,37 @@ describe("expiry", () => {
       detail: "Expired on Mar 10, 2026.",
       action: "Replace this cell before diving.",
     });
+  });
+
+  test("more than 60 days out the headline is the date, and the detail carries only what the headline does not", () => {
+    const estimated: CellExpiry = { expiresOn: "2026-05-01", clock: "manufacture-16-months", estimated: true, missing: ["unpackagedOn", "doNotUseAfter"] };
+    for (const status of ["in-service", "spare", "retired"] as const) {
+      // Not an estimate: nothing to add, so no line. An estimate: the estimate sentence alone.
+      expect(describeExpiry(dated, "none", status)).toMatchObject({ headline: "Expires Mar 10, 2026", detail: "" });
+      expect(describeExpiry(estimated, "none", status)).toMatchObject({ headline: "Expires May 1, 2026", detail: "This date is an estimate." });
+    }
+    // The date is on the page once: in the headline, and in no other line of the message.
+    for (const expiry of [dated, estimated]) {
+      const message = describeExpiry(expiry, "none");
+      const date = message.headline.replace("Expires ", "");
+      const lines = [message.detail, message.basis, ...message.missing, message.action];
+      expect(lines.filter((line) => line.includes(date))).toEqual([]);
+    }
+  });
+
+  test("at every closer level the headline names the level and the detail keeps the date", () => {
+    const estimated: CellExpiry = { ...dated, clock: "manufacture-16-months", estimated: true };
+    const closer: readonly (readonly [ExpiryLevel, string])[] = [
+      ["within-60-days", "Expires on Mar 10, 2026."],
+      ["within-30-days", "Expires on Mar 10, 2026."],
+      ["within-7-days", "Expires on Mar 10, 2026."],
+      ["expired", "Expired on Mar 10, 2026."],
+    ];
+    for (const [level, detail] of closer) {
+      expect({ level, detail: describeExpiry(dated, level).detail }).toEqual({ level, detail });
+      expect({ level, detail: describeExpiry(estimated, level).detail }).toEqual({ level, detail: `${detail} This date is an estimate.` });
+      expect(describeExpiry(dated, level).headline).not.toContain("Mar 10, 2026");
+    }
   });
 
   test("an estimated date is called an estimate", () => {

@@ -287,7 +287,7 @@ For a run, the band runs from `expectedRatio * (1 - thresholds.absolute)` to `ex
 
 These limits are stated to the diver by the standing note in `messages.ts`, and the wording never calls a result good, passed, or OK.
 
-1. **Nothing above the oxygen reading.** The check covers about 0.21 to 1.0 bar at sea level. Current limiting typically appears above that, at the partial pressures a dive runs at. A result with no flag reads "No flag up to 1.0 bar" and means only that.
+1. **Nothing above the oxygen reading.** The check covers about 0.21 to 1.0 bar at sea level. Current limiting typically appears above that, at the partial pressures a dive runs at. A result with no flag reads "No flag up to X bar", where X is the reach the check had: 1.0 on oxygen of 95% or more, and a lower figure when the oxygen was weaker (item 2). It means only that.
 2. **Less at altitude or with weak oxygen.** The upper point is the oxygen fraction times ambient pressure. With 70% oxygen it is about 0.7 bar at sea level. The headline scales with the analyzed fraction (`checkReachBar` in `messages.ts`): 95% and above reads 1.0, and lower fractions round down. Ambient pressure is not recorded, so altitude is covered only by the standing note.
 3. **Cells that fail together.** Median voting assumes most cells are right. When two of three cells are limited by the same amount, the remaining cell is the one that stands out (vector L22). Only the absolute check can see this, and humidity can hide it from that check too. Cells of the same age and batch are the likely case.
 4. **A single reading is a snapshot.** The check says nothing about how fast a cell responds, how it behaves warm or cold, or how it will behave later in the day.
@@ -408,9 +408,15 @@ Resolution examples (section 3.7), air / oxygen as typed: `11` / `54` gives 0.05
 From `AGENTS.md`:
 
 - A flag says "possible", lists likely causes with the most likely first, shows its threshold, and repeats that a suspect cell is replaced before diving.
-- A result with no flag reads "No flag up to 1.0 bar". With nothing measured it reads "Not checked".
+- A result with no flag reads "No flag up to 1.0 bar", with a lower figure when the oxygen used for the check was weaker, and is never called good. The headline states the reach the check had (`checkReachBar`, section 5, item 2). It is not a fixed phrase: 1.0 bar is true only on pure oxygen at sea level, and a fixed number would overstate a check made on weaker oxygen. With nothing measured it reads "Not checked".
 - The standing note, shown with every result and beside every cell chart, says that surface readings cannot rule out a current-limited cell.
 - No string calls a cell or a result good, passed, or OK.
+
+Three rules of the module's own, from the lead's rulings on the independent wording review of 19 December 2026:
+
+- **The title of the causes is part of the message.** Every flag carries `causesTitle`, "Likely causes, most likely first", beside its `causes`. The constant is `CAUSES_TITLE`. A screen shows the title wherever it shows the causes and writes no title of its own. The type cannot force a screen to show the two together, so that is a rule for the screens, and on 19 December 2026 the screens still write the same words themselves in `src/app/words.ts`.
+- **A cause is a candidate, written as a noun phrase.** "An incomplete oxygen flush." and "A limit on the cell's output in oxygen, from age or current limiting." name something that could explain the result. Neither is a sentence that states a condition of the diver's cell as fact, so a cause read alone, without the headline's "possible" or the title, cannot pass for a finding. Where a cause carries a second sentence, that sentence is a general fact ("Humidity lowers a reading in air, and cylinder oxygen is dry."), not a statement about this cell. A test holds both for every flag.
+- **A relayed mark or rule adds no verdict.** The note for a cell marked slow to respond reads "You marked a cell slow to respond. The manufacturer's manual says to replace a cell that responds to PPO2 changes more slowly than the other cells." The mark is the diver's own observation and the rule is the manual's, in the scope the manual states it: slower than the other cells. The note does not call the cell suspect, and it does not add "before diving", which the manual says of a cell suspected of current limiting and not of a slow one.
 
 ### 7.2 Order of causes
 
@@ -460,7 +466,7 @@ The mapping is the lead's decision. The lines marked "added" were not in the lea
 | --- | --- | --- |
 | Every linearity flag, all four kinds | `alert` | `AGENTS.md` reserves red for failed or out-of-range states. A ratio beyond its threshold is out of range, and the action is the strongest the app gives: replace before diving. The word "possible" qualifies the cause, not the urgency. Under-signaling is the unsafe direction. |
 | A result with any flag ("2 possible problems flagged") | `alert` | Added. It follows its flags. |
-| A cell marked slow to respond | `alert` | The manufacturer's rule is that such a cell is replaced. |
+| A cell marked slow to respond | `alert` | The diver recorded a cell out of line with the others, and the manual's rule for that state is replacement, as for an expired cell. The note relays the mark and the rule and gives no verdict of its own (section 7.1). A caution would show it like a close expiry date, where nothing is out of line yet. |
 | A cell marked suspect | `alert` | The same rule. |
 | An expired cell, in service or spare | `alert` | A date limit is passed. A spare can be installed, so an expired spare is an alert like a cell in service. |
 | Expiry within 60, 30, or 7 days, for a cell in service or a spare | `caution` | Nothing has failed. The diver needs to act before the date. |
@@ -484,6 +490,8 @@ The mapping is the lead's decision. The lines marked "added" were not in the lea
 The shape is one pattern. A message with parts (`CellMessage`, `ExpiryMessage`, `LinearityReport`) has a `severity` field. A single line that a screen shows as its own message is a `Notice`: `{ severity, text }`. The standing constants and the caption functions return a `Notice`, and a report's notes are a list of them, each with its own severity. The replacement rule as bare text is not exported, so a screen cannot show it without a severity.
 
 `describeExpiry` takes the cell's status, and the status changes the severity and the action line, and nothing else. A retired cell is a note at every level and has no action line, by the lead's ruling: it is out of the unit, so there is nothing to replace, order, or plan, and with no dates there is nothing to enter. An expired retired cell reads "Expired", its date, its basis, and any date not entered, in the neutral treatment. A spare with a date reads as a cell in service does, action line included, and an unknown expiry is a caution for a cell in service and a note for a spare. The status defaults to in service, the stronger signal.
+
+More than 60 days out, the headline is the date itself ("Expires Mar 10, 2026"), so the detail line does not state the date again: it is empty, or reads "This date is an estimate." when the date is one. At every closer level the headline names the level ("Expires within 30 days", "Expired") and the detail carries the date. A screen shows no line for an empty string.
 
 ### 7.5 Status dashboard notes
 
@@ -526,7 +534,7 @@ Where this specification differs or adds, and why:
 6. **Humidity is a one-sided bias, not noise.** The lead's 3% figure is right, and its direction matters: it raises every ratio. The symmetric 5% band is therefore tight on the high side and loose on the low side, where current limiting falls (section 4). Options for the owner: (a) keep it and state the limit, as this specification does; (b) add optional air temperature and humidity inputs and correct the expected ratio; (c) use a tighter threshold on the low side. Option (b) is the only one that restores sensitivity, and it needs two new fields.
 7. **The 3% between-cell default is tighter than the factory band guarantees between two cells** (section 4, item 3). Kept, because it errs toward a flag.
 8. **Whole-millivolt readings cannot support either threshold.** Vector L16 raises a flag from rounding alone. The specification adds the resolution measure and a note, and never suppresses a flag (section 3.7). The note appears when twice the resolution is above the between-cell threshold, because that comparison involves two rounded ratios.
-9. **"No flag up to 1.0 bar" is true only for strong oxygen at sea level.** The headline scales with the analyzed fraction and the standing note covers altitude (section 5, item 2). With the default fraction it always reads 1.0.
+9. **"No flag up to 1.0 bar" is true only for strong oxygen at sea level.** The headline scales with the analyzed fraction and the standing note covers altitude (section 5, item 2). With the default fraction it always reads 1.0. The rule in `AGENTS.md` now says the same: a lower figure when the oxygen used for the check was weaker.
 10. **Nothing measured is "Not checked".** A run with no usable pair must not read as a result with no flag.
 11. **The date code is limited to exactly 8 digits**, the only confirmed shape, and the decade ambiguity is stated as unsafe in direction (section 2).
 12. **No limit on the time between the two readings.** An Assembly run can sit for hours between its air step and its oxygen step. Temperature changes then move all cells together, which the whole-set wording names as a cause. No cutoff is specified, because none could be sourced. The owner may want one.

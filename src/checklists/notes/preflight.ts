@@ -35,7 +35,7 @@ export function preflightNotes(generation: UnitGeneration): Readonly<Record<stri
       sources: [manual(generation, ELECTRONIC_MANUAL, DILUENT_INJECTION)],
     },
     "handsets-and-hud": {
-      why: "The controller and the HUD are how the diver knows the PPO2. They read different third cells, so comparing the two shows up a cell that reads wrong. Rebreather Forum 4 listed the rebreather being switched on among the critical items for a check made immediately before entry.",
+      why: "The controller and the HUD are how the diver knows the PPO2. They read different third cells, so comparing the two can show up a cell that reads wrong. Rebreather Forum 4 listed the rebreather being switched on among the critical items for a check made immediately before entry.",
       sources: [manual(generation, OXYGEN_SENSORS, ON_THE_LOOP), forumFour(PRE_ENTRY)],
     },
     prebreathe: {
@@ -51,7 +51,7 @@ export function preflightNotes(generation: UnitGeneration): Readonly<Record<stri
       sources: [forumFour(PRE_ENTRY)],
     },
     bailout: {
-      why: "The manual warns that a failure of any part is possible at any moment, and that the independent bailout has to be able to end the dive from any point in it. Bailing out is the manual's answer to a major flood, and to a PPO2 that cannot be read or trusted.",
+      why: "The manual expects the unit to break down at some point whatever care is taken, and requires separate bailout that can get the diver out of the dive from wherever that happens. It sends the diver to the bailout after a major flood, and when the PPO2 cannot be read or trusted.",
       sources: [manual(generation, SAFETY, DSV_OPERATION, ON_THE_LOOP)],
     },
   };

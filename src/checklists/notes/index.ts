@@ -19,13 +19,16 @@ function deepFreeze<T>(value: T): T {
 }
 
 /**
- * Every set is at version 1. Until the first public release nothing points at a version, so a
- * change pins version 1 again in ./manifest.ts. From the first release on, a change to any note or
- * source raises the set's version by one and appends a manifest entry.
+ * The version every set of notes is at. A change to any note or source raises the version of
+ * each set it touches by one and appends an entry to ./manifest.ts. All eight sets changed
+ * together in the wording review of 19 December 2026, so they share one number today; a later
+ * change to one list gives that list its own.
  */
-const notes = (checklistId: string, steps: Readonly<Record<string, StepNote>>): ChecklistNotes => ({
+const NOTES_VERSION = 2;
+
+const notes = (checklistId: string, steps: Readonly<Record<string, StepNote>>, notesVersion = NOTES_VERSION): ChecklistNotes => ({
   checklistId,
-  notesVersion: 1,
+  notesVersion,
   steps,
 });
 

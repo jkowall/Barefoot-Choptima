@@ -6,9 +6,8 @@
  * What no test can hold is whether a note is true and whether its sources carry it. That is the
  * owner's proofread, against documentation/step-notes.md.
  *
- * When the hash test fails, a note or a source changed. Before the first public release, pin
- * version 1 again in ./manifest.ts with the hash printed by the failure. From the first public
- * release on, raise `notesVersion` by one and append an entry. Either way, update
+ * When the hash test fails, a note or a source changed. Raise `notesVersion` by one for each set
+ * the change touches and append an entry to ./manifest.ts, in the same change. Then update
  * documentation/step-notes.md and send the change for the owner's proofread.
  */
 import { describe, expect, test } from "vitest";
@@ -77,6 +76,7 @@ const DOCUMENTS_READ: readonly string[] = [
   "https://www.dhmjournal.com/images/IndividArticles/45March/Deng_dhm.45.1.16-24.pdf",
   "https://www.dhmjournal.com/images/IndividArticles/53June/Mitchell_RF4-Statements.pdf",
   "https://www.dhmjournal.com/images/IndividArticles/39March/Sieber_dhm.39.1.38-45.pdf",
+  "https://pmc.ncbi.nlm.nih.gov/articles/PMC9767826/",
 ];
 
 /**

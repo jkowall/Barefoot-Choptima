@@ -8,6 +8,8 @@
  * Rules every string here follows:
  * - It states the fact (below or above), the range, where the range comes from, and that the
  *   value is recorded as typed. A range never blocks a step and never alters a value.
+ * - Where the range comes from is the content's own statement (`ExpectedRange.origin`): the
+ *   manufacturer's Assembly checklist prints it for this reading, or this app applies it.
  * - It does not say what the value means for the unit, calls nothing failed, and gives no
  *   instruction. What a reading calls for stays with the manufacturer's manual.
  * - The numbers are the content's own. They are joined with the unit and are never rounded,
@@ -37,10 +39,23 @@ export interface RangeFlagMessage {
   readonly short: string;
 }
 
-/** Where a range comes from, in the words that follow the range in the full line. */
+/**
+ * Where a range comes from, in the words that follow the range in the full line.
+ *
+ * "manufacturer" names the Assembly checklist, on every list. It is the only one of the
+ * manufacturer's four lists that prints a range, so on a Survival run the line names the list
+ * the number is printed in and not the list being run. The content marks a range "manufacturer"
+ * only on a reading for which the Assembly list prints that range, and a test holds that for
+ * every range (src/engine/rangeMessages.test.ts), so no line credits a range to a list that does
+ * not print it.
+ *
+ * "app" says who applies the range to the reading. It is true of a range this project chose,
+ * and of cell 3H, where the numbers are the ones the Assembly list prints for the three cells it
+ * records and this project applies them to a fourth. It does not say the numbers are the app's.
+ */
 const RANGE_ORIGINS: Readonly<Record<ExpectedRange["origin"], string>> = {
-  manufacturer: "from the manufacturer's checklist",
-  app: "set by this app, not by the manufacturer",
+  manufacturer: "from the manufacturer's Assembly checklist",
+  app: "applied to this reading by this app, not by the manufacturer",
 };
 
 /** A range never changes or blocks a value. Present tense, so it is true while typing and afterwards. */

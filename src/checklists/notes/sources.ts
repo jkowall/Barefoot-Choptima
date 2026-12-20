@@ -96,6 +96,12 @@ export const sensorValidationPaper = cited(
   "https://www.dhmjournal.com/images/IndividArticles/39March/Sieber_dhm.39.1.38-45.pdf",
 );
 
+/** The full text as PubMed Central serves it. Its sections carry headings and no page numbers. */
+export const hypoxiaStudy = cited(
+  "Popa D, Kutz C, Carlile M, Brett K, Moya EA, Powell F, Witucki P, Sadler R, Sadler C. Hypoxia signatures in closed-circuit rebreather divers. Diving and Hyperbaric Medicine. 2022;52(4):237-244",
+  "https://pmc.ncbi.nlm.nih.gov/articles/PMC9767826/",
+);
+
 /**
  * Places in the user manual, each with the page that carries the claim in each manual. A section
  * that runs over several pages has one entry for each page that is cited.

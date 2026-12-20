@@ -27,21 +27,29 @@ import type { ChecklistDefinition, SectionDefinition, StepDefinition } from "./t
 const closeDsv = plainStep("close-dsv", null, true);
 const setpointLow = plainStep("setpoint-low", null);
 
-/** Optional readings, and no range: the official Post Dive list states no minimum. */
+/**
+ * Optional readings, and no range: the official Post Dive list states no minimum. Both fields are
+ * added by this project: the official item has the diver check the voltages and has no blank.
+ */
 const batteryVoltages: StepDefinition = {
   id: "battery-voltages",
   officialNumber: null,
   reverifyOnResume: false,
-  fields: [externalBatteryField(false), internalBatteryField(false)],
+  fields: [externalBatteryField(false, undefined, true), internalBatteryField(false, true)],
 };
 
+/**
+ * Both fields are added by this project. The official item has the diver note the two values and
+ * prints no blank for either, and a field's origin goes by the printed blank. The fields are
+ * required all the same, because the official item is the one that asks for the values.
+ */
 const oxygenAndDiveTime: StepDefinition = {
   id: "oxygen-and-dive-time",
   officialNumber: null,
   reverifyOnResume: false,
   fields: [
-    { id: "oxygen-pressure", kind: "number", quantity: "pressure", role: "oxygen-pressure-remaining", required: true },
-    { id: "dive-time", kind: "number", quantity: "minutes", role: "dive-time-minutes", required: true },
+    { id: "oxygen-pressure", kind: "number", quantity: "pressure", role: "oxygen-pressure-remaining", required: true, origin: "app" },
+    { id: "dive-time", kind: "number", quantity: "minutes", role: "dive-time-minutes", required: true, origin: "app" },
   ],
 };
 
@@ -82,7 +90,7 @@ export const POST_DIVE_GEN1: ChecklistDefinition = {
   id: "postDive.gen1",
   kind: "postDive",
   generation: "gen1",
-  structureVersion: 1,
+  structureVersion: 2,
   source: GEN1_MANUAL_REV_D,
   sections: [
     {
@@ -98,7 +106,7 @@ export const POST_DIVE_GEN2: ChecklistDefinition = {
   id: "postDive.gen2",
   kind: "postDive",
   generation: "gen2",
-  structureVersion: 1,
+  structureVersion: 2,
   source: GEN2_MANUAL,
   sections: [
     {

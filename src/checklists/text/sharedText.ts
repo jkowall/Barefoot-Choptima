@@ -1,7 +1,7 @@
 /**
- * Wording shared by more than one list: the field wording for cells and battery voltages, the
- * re-verification wording for a loop test, and the words for the mark on an added step. Original
- * wording; the ranges are the values the official Assembly list states.
+ * Wording shared by more than one list: the field wording for cells and battery voltages, and the
+ * words for the marks on an added step and an added field. Original wording; the ranges are the
+ * values the official Assembly list states.
  */
 import type { FieldText, ReadingGas } from "../types";
 
@@ -13,6 +13,25 @@ import type { FieldText, ReadingGas } from "../types";
  */
 export const ADDED_STEP_MARK = "Added by this app";
 
+/**
+ * The words for the mark on a field this project added: a field whose `origin` is "app", because
+ * the official item has no blank for the value. They are the words of the step mark, so a diver
+ * learns one phrase. A screen shows them on the field wherever it shows the field, unless every
+ * field of the step is added and it shows `ALL_FIELDS_ADDED_NOTE` for the step. Like the step
+ * mark, they are the same in every text pack.
+ */
+export const ADDED_FIELD_MARK = ADDED_STEP_MARK;
+
+/** What the mark on a field means, for a screen that explains it beside the mark or on request. */
+export const ADDED_FIELD_NOTE = "The manufacturer's checklist has no blank for this value.";
+
+/**
+ * One sentence for a step in which every field is added, shown once for the step in place of a
+ * mark on each field. The step itself is the manufacturer's: only its fields are added.
+ */
+export const ALL_FIELDS_ADDED_NOTE =
+  "Every field in this step is added by this app: the manufacturer's checklist has no blank for these values.";
+
 const RANGE_BY_GAS: Readonly<Record<ReadingGas, string>> = {
   air: "10 to 14 mV for Analytical Industries cells.",
   oxygen: "50 to 62 mV for Analytical Industries cells.",
@@ -23,14 +42,6 @@ const RANGE_BY_GAS: Readonly<Record<ReadingGas, string>> = {
  * millivolts is too coarse for it (documentation/cells.md, section 3.7).
  */
 const TYPE_THE_DECIMAL = "Type the decimal when the display shows one.";
-
-/**
- * Re-verification wording for a loop test. A loop that held cannot be confirmed by looking, so the
- * diver confirms only when nothing has disturbed the unit, and otherwise runs the test again.
- */
-export function loopTestReverify(since: string, runAgain: string): string {
-  return `Looking at the unit cannot show that the loop still holds. Confirm only if the unit has not been moved, opened, or left unattended since ${since}. Otherwise reopen this step and ${runAgain}.`;
-}
 
 export function cellMillivoltText(gas: ReadingGas): Readonly<Record<string, FieldText>> {
   const range = `${RANGE_BY_GAS[gas]} ${TYPE_THE_DECIMAL}`;

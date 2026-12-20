@@ -8,6 +8,11 @@
  * `reverifyOnResume` mark, and for the steps left unmarked.
  *
  * Sections are pause points this project added. The official list has no groups.
+ *
+ * Fields. The official list has a blank for every value recorded here except these, which carry
+ * `origin: "app"`: cell 3H in steps 4 and 15, the slow-response marks in step 15, and the two
+ * pressures of step 27. The four fields of step 8 each stand for a blank the official item prints:
+ * the two tick marks for the kind, the type, the two tick marks for the condition, and the minutes.
  */
 import {
   cellMillivoltFields,
@@ -143,9 +148,9 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
         // the oxygen supply after a gap.
         reverifyOnResume: false,
         fields: [
-          // App additions: the official list has no blanks on this step.
-          { id: "start-pressure", kind: "number", quantity: "pressure", role: "leakdown-start-pressure", required: false },
-          { id: "end-pressure", kind: "number", quantity: "pressure", role: "leakdown-end-pressure", required: false },
+          // Added by this project: the official item has no blank on this step.
+          { id: "start-pressure", kind: "number", quantity: "pressure", role: "leakdown-start-pressure", required: false, origin: "app" },
+          { id: "end-pressure", kind: "number", quantity: "pressure", role: "leakdown-end-pressure", required: false, origin: "app" },
         ],
       },
       // Leaves the oxygen on, the exhaust valve open, and the controller holding a setpoint.
@@ -161,7 +166,7 @@ export const ASSEMBLY_GEN1: ChecklistDefinition = {
   id: "assembly.gen1",
   kind: "assembly",
   generation: "gen1",
-  structureVersion: 1,
+  structureVersion: 2,
   source: ASSEMBLY_CHECKLIST_2024,
   sections: ASSEMBLY_SECTIONS,
 };
@@ -170,7 +175,7 @@ export const ASSEMBLY_GEN2: ChecklistDefinition = {
   id: "assembly.gen2",
   kind: "assembly",
   generation: "gen2",
-  structureVersion: 1,
+  structureVersion: 2,
   source: GEN2_MANUAL,
   sections: ASSEMBLY_SECTIONS,
 };

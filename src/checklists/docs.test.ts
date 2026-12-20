@@ -4,8 +4,8 @@
  *
  * documentation/checklist-content.md is what the owner proofreads. If a step's wording, a field
  * label, a hint, a timer, a timer label, a re-verification text, the mark and origin note of an
- * added step, or a content hash in the data is missing from it, the document is stale and must be
- * regenerated and proofread again.
+ * added step, the mark of an added field, or a content hash in the data is missing from it, the
+ * document is stale and must be regenerated and proofread again.
  */
 import { describe, expect, test } from "vitest";
 import cellsDocument from "../../documentation/cells.md?raw";
@@ -16,8 +16,18 @@ import rangeMessagesSource from "../engine/rangeMessages.ts?raw";
 import rangeMessagesTestSource from "../engine/rangeMessages.test.ts?raw";
 import statsMessagesSource from "../engine/stats/messages.ts?raw";
 import statsMessagesTestSource from "../engine/stats/messages.test.ts?raw";
-import { ADDED_STEP_MARK, CHECKLISTS, CONTENT_MANIFEST, getChecklistText } from "./index";
-import type { ChecklistDefinition } from "./types";
+import {
+  ADDED_FIELD_MARK,
+  ADDED_FIELD_NOTE,
+  ADDED_STEP_MARK,
+  ALL_FIELDS_ADDED_NOTE,
+  allFieldsAdded,
+  CHECKLISTS,
+  CONTENT_MANIFEST,
+  getChecklistText,
+  isAddedField,
+} from "./index";
+import type { ChecklistDefinition, ChecklistKind, UnitGeneration } from "./types";
 
 const checklistSources = import.meta.glob<string>("./**/*.ts", { query: "?raw", import: "default", eager: true });
 
@@ -57,6 +67,8 @@ function requiredStrings(checklist: ChecklistDefinition): string[] {
       for (const field of step.fields) {
         const fieldText = wording.fields?.[field.id];
         required.push(`\`${field.id}\``, `**${fieldText?.label ?? "missing label"}**`);
+        // The mark of an added field follows its id. Which fields carry it is checked row by row below.
+        required.push(`**${fieldText?.label ?? "missing label"}** (\`${field.id}\`)${isAddedField(field) ? `, marked "${ADDED_FIELD_MARK}"` : ""}:`);
         if (fieldText?.hint !== undefined) required.push(fieldText.hint);
         if (field.kind === "choice") {
           for (const option of field.options) required.push(`${fieldText?.options?.[option] ?? "missing option"} (\`${option}\`)`);
@@ -69,6 +81,47 @@ function requiredStrings(checklist: ChecklistDefinition): string[] {
     }
   }
   return required;
+}
+
+const LIST_HEADINGS: Readonly<Record<ChecklistKind, string>> = {
+  assembly: "### Assembly",
+  survival: "### Survival",
+  preflight: "### Preflight",
+  postDive: "### Post Dive",
+};
+const GENERATION_NAMES: Readonly<Record<UnitGeneration, string>> = { gen1: "Gen 1", gen2: "Gen 2" };
+
+/** The first position at or after `from` where any of the markers starts, or the end of the text. */
+function firstOf(text: string, markers: readonly string[], from: number): number {
+  const found = markers.map((marker) => text.indexOf(marker, from)).filter((index) => index >= 0);
+  return found.length === 0 ? text.length : Math.min(...found);
+}
+
+/**
+ * The "Fields and values" cell of every step row the document shows for one checklist, by step id.
+ * A list's tables sit under its heading in section 3, one table per section, and a table is for
+ * both generations or for one.
+ */
+function fieldCells(checklist: ChecklistDefinition): Map<string, string> {
+  const heading = `\n${LIST_HEADINGS[checklist.kind]}\n`;
+  const start = contentDocument.indexOf(heading);
+  if (start < 0) throw new Error(`no heading for ${checklist.kind}`);
+  const list = contentDocument.slice(start, firstOf(contentDocument, ["\n### ", "\n## "], start + heading.length));
+  const cells = new Map<string, string>();
+  for (const table of list.split("\n#### ").slice(1)) {
+    const title = table.slice(0, table.indexOf("\n"));
+    const forBoth = title.endsWith(", Gen 1 and Gen 2");
+    if (!forBoth && !title.endsWith(`, ${GENERATION_NAMES[checklist.generation]} only`)) continue;
+    for (const line of table.split("\n")) {
+      const row = /^\| [^|]+ \| `([a-z0-9-]+)` \| /.exec(line);
+      if (row === null) continue;
+      const columns = line.split("|").map((cell) => cell.trim());
+      // Columns: an empty lead, place, step id, wording, fields, timer, re-verification, an empty tail.
+      if (columns.length !== 8) throw new Error(`${checklist.id} ${row[1] ?? ""}: a row with ${columns.length.toString()} columns`);
+      cells.set(row[1] ?? "", columns[4] ?? "");
+    }
+  }
+  return cells;
 }
 
 describe("documentation/checklist-content.md", () => {
@@ -100,6 +153,47 @@ describe("documentation/checklist-content.md", () => {
     const marks = contentDocument.split(`**${ADDED_STEP_MARK}.**`).length - 1;
     expect(marks).toBe(addedSteps.length);
     expect(contentDocument).toMatch(/^\| 7 \(added\) \| `power-off` \| /m);
+  });
+
+  test.each(ALL)("%s: the document marks a field as added exactly where the data does", (_id, checklist) => {
+    const cells = fieldCells(checklist);
+    const steps = checklist.sections.flatMap((section) => section.steps);
+    // Every step of the checklist has a row, and no row is for a step the checklist does not have.
+    expect([...cells.keys()]).toEqual(steps.map((step) => step.id));
+    for (const step of steps) {
+      const cell = cells.get(step.id) ?? "";
+      const shown = [...cell.matchAll(/\*\*[^*]+\*\* \(`([a-z0-9-]+)`\)(, marked "([^"]*)")?:/g)].map((match) => ({
+        field: match[1],
+        mark: match[3] ?? null,
+      }));
+      const held = step.fields.map((field) => ({ field: field.id, mark: isAddedField(field) ? ADDED_FIELD_MARK : null }));
+      expect({ step: step.id, fields: shown }).toEqual({ step: step.id, fields: held });
+      // The sentence for a whole step opens the cell exactly when every field in the step is added.
+      const opens = cell.startsWith(`*${ALL_FIELDS_ADDED_NOTE}*<br>`);
+      expect({ step: step.id, sentence: opens }).toEqual({ step: step.id, sentence: allFieldsAdded(step) });
+      expect({ step: step.id, sentences: cell.split(ALL_FIELDS_ADDED_NOTE).length - 1 }).toEqual({ step: step.id, sentences: opens ? 1 : 0 });
+    }
+  });
+
+  test("the document shows the words for an added field, and uses no other mark", () => {
+    const marks = [...contentDocument.matchAll(/, marked "([^"]*)":/g)].map((match) => match[1]);
+    expect(marks.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(marks)).toEqual(new Set([ADDED_FIELD_MARK]));
+    // Section 7 shows the three strings a screen can show, for the proofread.
+    const additions = contentDocument.slice(contentDocument.indexOf("\n## 7. App additions"), contentDocument.indexOf("\n### 7.1 "));
+    for (const words of [ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE]) expect(additions).toContain(`"${words}"`);
+  });
+
+  test("the document states the version each list is at", () => {
+    for (const checklist of CHECKLISTS) {
+      const text = getChecklistText(checklist.id, "original");
+      const manifest = CONTENT_MANIFEST[checklist.id];
+      const structureHash = manifest?.structure.at(-1)?.hash.slice(0, 12) ?? "missing";
+      const textHash = manifest?.text.original?.at(-1)?.hash.slice(0, 12) ?? "missing";
+      expect(contentDocument).toContain(
+        `(\`${checklist.id}\`): tracks [${checklist.source.title}, ${checklist.source.revision}](${checklist.source.url}). Structure version ${checklist.structureVersion.toString()} (\`${structureHash}\`), text version ${(text?.textVersion ?? 0).toString()} (\`${textHash}\`).`,
+      );
+    }
   });
 
   test("the document shows every official step number of Assembly", () => {

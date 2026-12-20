@@ -3,7 +3,16 @@
  * the safety and content rules in AGENTS.md. A failure here means wording changed or drifted.
  */
 import { describe, expect, test } from "vitest";
-import { ADDED_STEP_MARK, CHECKLISTS, getChecklist, getChecklistText, UNIT_GENERATIONS } from "./index";
+import {
+  ADDED_FIELD_MARK,
+  ADDED_FIELD_NOTE,
+  ADDED_STEP_MARK,
+  ALL_FIELDS_ADDED_NOTE,
+  CHECKLISTS,
+  getChecklist,
+  getChecklistText,
+  UNIT_GENERATIONS,
+} from "./index";
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, StepDefinition, StepText } from "./types";
 
 const stepsOf = (checklist: ChecklistDefinition): readonly StepDefinition[] =>
@@ -194,11 +203,15 @@ describe("re-verification wording", () => {
     }
   });
 
-  test.each(ALL)("%s: every re-verification text says when to confirm, and adds no number", (_id, checklist) => {
-    for (const [stepId, step] of Object.entries(textOf(checklist).steps)) {
-      if (step.reverify === undefined) continue;
-      expect({ stepId, saysWhen: /\bConfirm (only|once)\b|Then confirm this step\./.test(step.reverify) }).toEqual({ stepId, saysWhen: true });
-      expect(step.reverify.replace(/PPO2|PO2|O2/g, "")).not.toMatch(/\d/);
+  test.each(ALL)("%s: a re-verification text says when to confirm, or that the step is run again, and adds no number", (_id, checklist) => {
+    const text = textOf(checklist);
+    for (const step of stepsOf(checklist)) {
+      const reverify = text.steps[step.id]?.reverify;
+      if (reverify === undefined) continue;
+      const saysWhen = /\bConfirm (only|once)\b|Then confirm this step\./.test(reverify);
+      // A timed test is never confirmed, so its text carries no confirmation at all.
+      expect({ stepId: step.id, saysWhen }).toEqual({ stepId: step.id, saysWhen: step.timer === undefined });
+      expect(reverify.replace(/PPO2|PO2|O2/g, "")).not.toMatch(/\d/);
     }
   });
 
@@ -208,24 +221,69 @@ describe("re-verification wording", () => {
       const reverify = text.steps[step.id]?.reverify;
       if (reverify === undefined) continue;
       // Confirming never replaces a recorded value or a timer record, so the text names the reopen.
-      if (step.timer !== undefined || step.fields.length > 0) expect(reverify).toContain("reopen this step");
+      if (step.timer !== undefined || step.fields.length > 0) expect(reverify.toLowerCase()).toContain("reopen this step");
     }
   });
 
-  test.each(UNIT_GENERATIONS)("assembly %s: a loop test is confirmed only when nothing disturbed the unit, and run again otherwise", (generation) => {
-    for (const stepId of ["negative-test", "positive-test"]) {
-      const reverify = stepText("assembly", generation, stepId).reverify ?? "";
-      expect(reverify).toContain("Looking at the unit cannot show that the loop still holds.");
-      expect(reverify).toContain("Confirm only if the unit has not been moved, opened, or left unattended since");
-      expect(reverify).toContain("Otherwise reopen this step and run the test again.");
+  test.each(ALL)("%s: a timed test is reopened and run again, and its text has no confirmation and no condition", (_id, checklist) => {
+    const text = textOf(checklist);
+    for (const step of stepsOf(checklist)) {
+      if (step.timer === undefined) continue;
+      const reverify = text.steps[step.id]?.reverify ?? "";
+      const sentences = reverify.split(/(?<=\.) /);
+      // Three sentences: what the test showed when it was run, that it shows nothing now, the reopen.
+      expect(sentences).toHaveLength(3);
+      expect(sentences[0]).toMatch(/ when it was run\.$/);
+      expect(sentences[1]).toBe("It shows nothing about the unit now.");
+      expect(sentences[2]).toMatch(/^Reopen this step and .+ again\.$/);
+      // It stands beside a reopen action alone: no confirmation, and no condition under which the
+      // earlier test would still count.
+      expect(reverify).not.toMatch(/confirm/i);
+      expect(reverify).not.toMatch(/\b(if|unless|only|otherwise|since|still|until|provided|as long as)\b/i);
     }
-    expect(stepText("assembly", generation, "negative-test").reverify).toContain("since the negative test.");
-    expect(stepText("assembly", generation, "positive-test").reverify).toContain("since the positive test.");
+  });
+
+  test("no re-verification text states a condition under which an earlier loop test or prebreathe still counts", () => {
+    const faults: string[] = [];
+    let aboutATest = 0;
+    for (const checklist of CHECKLISTS) {
+      for (const [stepId, step] of Object.entries(textOf(checklist).steps)) {
+        if (step.reverify === undefined) continue;
+        // What happened to the unit in the gap is never the test: not moved, opened, or left alone.
+        if (/unattended|has not been|have not been|lost pressure|since the/i.test(step.reverify)) {
+          faults.push(`${checklist.id} ${stepId}: a condition about the gap`);
+        }
+        // A text about a loop test or a prebreathe has it done again. It never offers "confirm only if".
+        if (/prebreathe|pressure test|test the loop|loop held/i.test(step.reverify)) {
+          aboutATest += 1;
+          if (/Confirm only|\bif\b|otherwise/i.test(step.reverify)) faults.push(`${checklist.id} ${stepId}: a condition on a test`);
+          if (!/again/.test(step.reverify)) faults.push(`${checklist.id} ${stepId}: does not say again`);
+        }
+      }
+    }
+    expect(faults).toEqual([]);
+    // Three timed Assembly steps, the Survival loop checks, and the Preflight prebreathe, in each generation.
+    expect(aboutATest).toBe(10);
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s: the three timed tests are run again", (generation) => {
+    expect(stepText("assembly", generation, "negative-test").reverify).toBe(
+      "The negative pressure test showed whether the loop held when it was run. It shows nothing about the unit now. Reopen this step and run the test again.",
+    );
+    expect(stepText("assembly", generation, "positive-test").reverify).toBe(
+      "The positive pressure test showed whether the loop held when it was run. It shows nothing about the unit now. Reopen this step and run the test again.",
+    );
     expect(stepText("assembly", generation, "prebreathe").reverify).toBe(
-      "Check now: oxygen cylinder open, counterlung exhaust valve open, controller on. Confirm only if all three hold and the unit has not been opened or left unattended since the prebreathe. Otherwise reopen this step and prebreathe again.",
+      "The prebreathe checked oxygen control when it was run. It shows nothing about the unit now. Reopen this step and prebreathe again.",
+    );
+  });
+
+  test.each(UNIT_GENERATIONS)("survival %s: the cylinder and loop checks are done again now, with no condition", (generation) => {
+    expect(stepText("survival", generation, "cylinder-contents").reverify).toBe(
+      "Check the gas and the pressure in the diluent and oxygen cylinders again now. Then confirm this step.",
     );
     expect(stepText("survival", generation, "valves-and-pressure-checks").reverify).toBe(
-      "Looking at the unit cannot show that the loop still holds. Confirm only if the unit has not been moved, opened, or left unattended since the positive and negative checks. Otherwise reopen this step and do it again.",
+      "Check the DSV mushroom valves and test the loop both ways again now. Then confirm this step.",
     );
   });
 
@@ -288,6 +346,24 @@ describe("added steps", () => {
   test("the words for the mark are exported, short, and say who added the step", () => {
     expect(ADDED_STEP_MARK).toBe("Added by this app");
     expect(ADDED_STEP_MARK).not.toMatch(/[.!\u2012-\u2015]/);
+  });
+
+  test("the words for an added field are exported: the step's mark, where it comes from, and one sentence for a whole step", () => {
+    // One mark for a step and for a field, so a diver learns one phrase.
+    expect(ADDED_FIELD_MARK).toBe(ADDED_STEP_MARK);
+    expect(ADDED_FIELD_NOTE).toBe("The manufacturer's checklist has no blank for this value.");
+    expect(ALL_FIELDS_ADDED_NOTE).toBe(
+      "Every field in this step is added by this app: the manufacturer's checklist has no blank for these values.",
+    );
+    for (const words of [ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE]) {
+      // One sentence each, with no dash, and no claim about the manufacturer beyond the missing blank.
+      expect(words.endsWith(".")).toBe(true);
+      expect(words.slice(0, -1)).not.toContain(".");
+      expect(words).not.toMatch(/[!\u2012-\u2015]/);
+      expect(words).not.toMatch(/official|required|recommend|endorse|approved|Dive Rite/i);
+      expect(words).toMatch(/has no blank for/);
+    }
+    expect(ALL_FIELDS_ADDED_NOTE).toContain(ADDED_FIELD_MARK.toLowerCase());
   });
 
   test("the second generation power-down step has its own wording, from that manual's post-dive section", () => {

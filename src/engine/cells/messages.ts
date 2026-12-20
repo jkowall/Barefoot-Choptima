@@ -7,8 +7,16 @@
  * Rules every string here follows (AGENTS.md, "Verdicts and claims"):
  * - A flag says "possible", lists likely causes with the most likely first, shows the threshold
  *   that produced it, and repeats that a suspect cell is replaced before diving.
- * - A result with no flag reads "No flag up to 1.0 bar". Nothing here calls a cell or a result
- *   good, passed, or OK, and nothing here says a cell is fit to dive.
+ * - The causes of a flag are candidates, never findings. Each one is a noun phrase, so a line
+ *   read alone does not state a condition of the diver's cell as fact, and the message carries
+ *   the title they are shown under (`causesTitle`), so no screen writes that title and none
+ *   shows the causes without it.
+ * - A result with no flag states the reach the check had: "No flag up to 1.0 bar" when the check
+ *   used oxygen, and a lower figure when the oxygen used was weaker (`checkReachBar`). The reach
+ *   is 1.0 bar only on pure oxygen at sea level. Nothing here calls a cell or a result good,
+ *   passed, or OK, and nothing here says a cell is fit to dive.
+ * - A line about something the diver recorded relays it as the diver's, and a rule of the
+ *   manufacturer's as the manufacturer's, in the scope the manual states it. It adds no verdict.
  * - The standing note says what a surface check cannot show.
  * - Every message carries a severity. A screen shows a message in the treatment its severity
  *   names and never picks one itself. No severity means good, confirmed, or passed, so no cell
@@ -53,7 +61,13 @@ export interface CellMessage {
   readonly headline: string;
   /** What was measured, with the threshold it was compared with. */
   readonly detail: string;
-  /** Likely causes, most likely first. */
+  /**
+   * The title the causes are shown under. A screen shows it above `causes` wherever it shows
+   * them and writes no title of its own: without it the lines are qualified by nothing but the
+   * headline's "Possible".
+   */
+  readonly causesTitle: string;
+  /** Likely causes, most likely first. Candidates, each a noun phrase. Never shown without `causesTitle`. */
   readonly causes: readonly string[];
   /** What the diver does next. A flag's action ends with the replacement rule. */
   readonly action: string;
@@ -63,7 +77,11 @@ export interface CellMessage {
 export interface ExpiryMessage {
   readonly severity: MessageSeverity;
   readonly headline: string;
-  /** The date. Empty when no date is known. */
+  /**
+   * What the headline does not say: the date, when the headline names a level and not the date,
+   * and that the date is an estimate. Empty when no date is known, and when the headline is the
+   * date itself and the date is not an estimate. A screen shows no line for an empty string.
+   */
   readonly detail: string;
   /** Which clock set the date. Empty when no date is known. */
   readonly basis: string;
@@ -104,10 +122,28 @@ export const SURFACE_CHECK_NOTE: Notice = {
   text: "Surface readings cannot rule out a current-limited cell. This check reaches about 1.0 bar at sea level, and less at altitude. A cell can read correctly up to there and still limit at a higher PO2.",
 };
 
-/** Shown when a cell is marked slow to respond at the oxygen reading step. */
+/**
+ * The title every flag's causes are shown under. It says what the lines are: likely causes in
+ * order, not findings. Each flag message carries it as `causesTitle`.
+ */
+export const CAUSES_TITLE = "Likely causes, most likely first";
+
+/**
+ * Shown when a cell is marked slow to respond at the oxygen reading step.
+ *
+ * The mark is the diver's own observation and the rule is the manual's, so the text relays those
+ * two and gives no verdict of its own. It does not call the cell suspect, and it does not add
+ * "before diving": the manual's sentence about a slow cell says the cell is replaced, in the
+ * scope stated here (slow to respond to PPO2 changes, compared with the other cells), and its
+ * "before diving" belongs to another sentence, about a cell suspected of current limiting.
+ *
+ * Still an alert. The diver has recorded a cell out of line with the others, and the
+ * manufacturer's rule for that state is replacement, as for an expired cell. A caution would
+ * show it in the treatment of a close expiry.
+ */
 export const SLOW_RESPONSE_NOTE: Notice = {
   severity: "alert",
-  text: `A cell that is slow to respond is suspect. ${REPLACE_SUSPECT_CELL}`,
+  text: "You marked a cell slow to respond. The manufacturer's manual says to replace a cell that responds to PPO2 changes more slowly than the other cells.",
 };
 
 /** Shown on a cell the diver has marked suspect, above the reason the diver gave. */
@@ -243,6 +279,11 @@ const EXPIRY_SEVERITIES: Readonly<Record<Exclude<ExpiryLevel, "unknown">, Messag
  *   expired spare is an alert, with its action line.
  * - An unknown expiry is a caution for a cell in service and a note for a spare.
  * It defaults to in service, the stronger signal.
+ *
+ * More than 60 days out (level "none") the headline is the date itself, "Expires Mar 10, 2026",
+ * so the detail does not state the date a second time: it is empty, or the estimate sentence alone
+ * when the date is an estimate. At every closer level the headline names the level and the detail
+ * carries the date.
  */
 export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel, status: CellStatus = "in-service"): ExpiryMessage {
   const missing = expiry.missing.map((name) => MISSING_DATES[name]);
@@ -258,11 +299,12 @@ export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel, status: C
     };
   }
   const date = formatCalendarDate(expiry.expiresOn);
-  const estimate = expiry.estimated ? " This date is an estimate." : "";
+  const estimate = expiry.estimated ? "This date is an estimate." : "";
+  const dated = `${level === "expired" ? "Expired" : "Expires"} on ${date}.`;
   return {
     severity: retired ? "note" : EXPIRY_SEVERITIES[level],
     headline: level === "none" ? `Expires ${date}` : EXPIRY_HEADLINES[level],
-    detail: `${level === "expired" ? "Expired" : "Expires"} on ${date}.${estimate}`,
+    detail: level === "none" ? estimate : [dated, estimate].filter((line) => line !== "").join(" "),
     basis: expiry.clock === undefined ? "" : CLOCK_BASIS[expiry.clock],
     missing,
     action: retired ? "" : EXPIRY_ACTIONS[level],
@@ -281,8 +323,11 @@ export function describeDateCodeSuggestion(month: YearMonth): Notice {
 
 type Direction = "low" | "high" | undefined;
 
-/** A flag's words. `describeLinearityFlag` adds the severity in one place, so no kind can differ. */
-type FlagWords = Omit<CellMessage, "severity">;
+/**
+ * A flag's words. `describeLinearityFlag` adds the severity and the title of the causes in one
+ * place, so no kind can differ and no kind can leave the title out.
+ */
+type FlagWords = Omit<CellMessage, "severity" | "causesTitle">;
 
 function oxygenPercent(result: LinearityResult): string {
   return formatPercent(result.oxygenFraction.value);
@@ -295,27 +340,39 @@ function flagPositions(flag: LinearityFlag): CellPosition[] {
 
 function oxygenBelowCause(result: LinearityResult): string {
   return result.oxygenFraction.origin === "analyzed"
-    ? `The oxygen content is below the ${oxygenPercent(result)} recorded.`
-    : "The oxygen content is below the 100% the check assumed.";
+    ? `Oxygen content below the ${oxygenPercent(result)} recorded.`
+    : "Oxygen content below the 100% the check assumed.";
 }
 
 /** Only an analyzed value under 100% can be too low. */
 function oxygenAboveCause(result: LinearityResult): string[] {
   return result.oxygenFraction.origin === "analyzed" && result.oxygenFraction.value < 1
-    ? [`The oxygen content is above the ${oxygenPercent(result)} recorded.`]
+    ? [`Oxygen content above the ${oxygenPercent(result)} recorded.`]
     : [];
 }
 
-const CELL_LIMITED = "The cell's output is limited in oxygen, from age or current limiting.";
-const READING_NOT_SETTLED = "A reading had not settled when you recorded it.";
+/*
+ * The causes. Each is a noun phrase that names a candidate, never a sentence that states a
+ * condition of the diver's cell. A second sentence, where there is one, is a general statement
+ * about cells or gas and not about this run.
+ */
+const CELL_LIMITED = "A limit on the cell's output in oxygen, from age or current limiting.";
+const ONE_CELL_LIMITED = "A limit on one cell's output in oxygen, from age or current limiting.";
+const EVERY_CELL_LIMITED = "A limit on every cell's output in oxygen. Cells of the same age can fail together.";
+const OTHERS_LIMITED = "A limit on the other cells' output in oxygen. Cells that fail together make the remaining cell stand out.";
+const READING_NOT_SETTLED = "A reading recorded before it had settled.";
+const SET_NOT_SETTLED = "Readings recorded before they had settled, or a change of temperature between them.";
 const MOISTURE_ON_CELL = "Moisture on the cell face.";
+const MOISTURE_ON_A_CELL = "Moisture on a cell face.";
+const MOISTURE_IN_AIR_READING = "Moisture on the cell face during the air reading.";
+const MOISTURE_IN_AIR_READINGS = "Moisture on the cell faces during the air readings.";
+const HUMID_AIR_READING = "Humid air during the air reading. Humidity lowers a reading in air, and cylinder oxygen is dry.";
+const HUMID_AIR_READINGS = "Humid air during the air readings. Humidity lowers a reading in air, and cylinder oxygen is dry.";
 const TYPING_ERROR_THIS_CELL = "A typing error in one of this cell's readings.";
 const TYPING_ERROR = "A typing error in one of the readings.";
-const LOW_IN_AIR = "This cell read low in air, from moisture on the cell face or a reading that had not settled.";
-const OTHERS_LIMITED = "The other cells are limited in oxygen. Cells that fail together make the remaining cell stand out.";
-const FLUSH_INCOMPLETE = "The oxygen flush was incomplete.";
-const HEAD_PRESSURE = "Pressure built up in the head during the oxygen flush.";
-const SET_NOT_SETTLED = "The readings had not settled, or the temperature changed between them.";
+const LOW_IN_AIR = "A low reading from this cell in air, from moisture on the cell face or a reading that had not settled.";
+const FLUSH_INCOMPLETE = "An incomplete oxygen flush.";
+const HEAD_PRESSURE = "A build-up of pressure in the head during the oxygen flush.";
 
 const CHECK_TYPED = "Check the typed readings against the handset.";
 const READ_AGAIN = "Take both readings again.";
@@ -353,12 +410,7 @@ function disagreeMessage(flag: LinearityFlag, positions: readonly CellPosition[]
   return {
     headline: `Possible cell problem: ${labels.length === 2 ? joinWith(labels, "or") : "one of two cells"}`,
     detail: `${joinWith(pair, "and")} differ by ${formatDeviation(flag.deviation)} in their oxygen-to-air ratios. Threshold: ${formatPercent(flag.threshold)}. Two cells cannot show which one is off.`,
-    causes: [
-      "One cell's output is limited in oxygen, from age or current limiting.",
-      READING_NOT_SETTLED,
-      "Moisture on a cell face.",
-      TYPING_ERROR,
-    ],
+    causes: [ONE_CELL_LIMITED, READING_NOT_SETTLED, MOISTURE_ON_A_CELL, TYPING_ERROR],
     action: `${CHECK_TYPED} ${READ_AGAIN} Treat both cells as suspect until a repeat settles it. ${REPLACE_SUSPECT_CELL}`,
   };
 }
@@ -373,14 +425,7 @@ function offExpectedMessage(flag: LinearityFlag, cell: string, result: Linearity
       headline: `Possible cell, flush, or gas problem: ${cell}`,
       detail: `${detail} No other cell was measured, so the cell cannot be told apart from the flush or the gas.`,
       causes: high
-        ? [
-            "Humid air lowered the air reading. Cylinder oxygen is dry.",
-            ...oxygenAboveCause(result),
-            "Moisture on the cell face during the air reading.",
-            HEAD_PRESSURE,
-            READING_NOT_SETTLED,
-            TYPING_ERROR,
-          ]
+        ? [HUMID_AIR_READING, ...oxygenAboveCause(result), MOISTURE_IN_AIR_READING, HEAD_PRESSURE, READING_NOT_SETTLED, TYPING_ERROR]
         : [FLUSH_INCOMPLETE, oxygenBelowCause(result), CELL_LIMITED, READING_NOT_SETTLED, TYPING_ERROR],
       action: high
         ? `${CHECK_TYPED} Take the air reading again with a dry cell in open air. Flush with oxygen again with the gas free to vent. ${CALIBRATE_AGAIN} Record the oxygen reading again. ${REPLACE_SUSPECT_CELL}`
@@ -404,25 +449,14 @@ function wholeSetMessage(flag: LinearityFlag, result: LinearityResult): FlagWord
     return {
       headline: "Possible humidity, flush, or cell problem: all cells above expected",
       detail,
-      causes: [
-        "Humid air lowered the air readings. Cylinder oxygen is dry.",
-        ...oxygenAboveCause(result),
-        "Moisture on the cell faces during the air readings.",
-        HEAD_PRESSURE,
-        SET_NOT_SETTLED,
-      ],
+      causes: [HUMID_AIR_READINGS, ...oxygenAboveCause(result), MOISTURE_IN_AIR_READINGS, HEAD_PRESSURE, SET_NOT_SETTLED],
       action: `Take the air readings again with dry cells in open air. Flush with oxygen again with the gas free to vent. ${CALIBRATE_AGAIN} Record the oxygen readings again. If the result repeats, treat every cell as suspect. ${REPLACE_SUSPECT_CELL}`,
     };
   }
   return {
     headline: "Possible flush, gas, or cell problem: all cells below expected",
     detail,
-    causes: [
-      FLUSH_INCOMPLETE,
-      oxygenBelowCause(result),
-      SET_NOT_SETTLED,
-      "Every cell's output is limited in oxygen. Cells of the same age can fail together.",
-    ],
+    causes: [FLUSH_INCOMPLETE, oxygenBelowCause(result), SET_NOT_SETTLED, EVERY_CELL_LIMITED],
     action: `Check the oxygen analysis. Flush with oxygen again until the readings stop moving. ${CALIBRATE_AGAIN} Record the oxygen readings again. If the result repeats, treat every cell as suspect. ${REPLACE_SUSPECT_CELL}`,
   };
 }
@@ -452,7 +486,7 @@ function flagWords(flag: LinearityFlag, result: LinearityResult): FlagWords {
  * urgency.
  */
 export function describeLinearityFlag(flag: LinearityFlag, result: LinearityResult): CellMessage {
-  return { severity: "alert", ...flagWords(flag, result) };
+  return { severity: "alert", causesTitle: CAUSES_TITLE, ...flagWords(flag, result) };
 }
 
 /**

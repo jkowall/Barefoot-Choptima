@@ -71,7 +71,18 @@ export type FieldRole =
 export interface ExpectedRange {
   readonly min?: number;
   readonly max?: number;
-  /** "manufacturer": a value the official checklist states. "app": a default this project chose. */
+  /**
+   * Who states this range for this reading. The words of a flag follow it
+   * (src/engine/rangeMessages.ts), so it has to be true of the reading the field records.
+   *
+   * "manufacturer": the manufacturer's Assembly checklist prints this range for this reading:
+   * this cell position in this gas, or this battery. It is the only one of the four official
+   * lists that prints a range, so the words name it, on every list.
+   *
+   * "app": no checklist of the manufacturer's prints a range for this reading, and this project
+   * applies this one. The numbers can still be ones the Assembly checklist prints for another
+   * reading, as on cell 3H, which that list does not record.
+   */
   readonly origin: "manufacturer" | "app";
 }
 
@@ -83,6 +94,13 @@ interface FieldBase {
   readonly required: boolean;
   /** When set, the field is shown, and required, only while the condition holds. */
   readonly visibleWhen?: Condition;
+  /**
+   * "app": a field this project added, because the official item has no blank for this value.
+   * Absent or "manufacturer": the official item has a blank for it. The same meaning as on a
+   * step. An added field is marked wherever it is shown, with the words of `ADDED_FIELD_MARK`,
+   * or, when every field of its step is added, with `ALL_FIELDS_ADDED_NOTE` for the step.
+   */
+  readonly origin?: "manufacturer" | "app";
 }
 
 /** Which cell position, in which gas, a field belongs to. Required for the two cell roles. */

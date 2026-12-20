@@ -12,6 +12,7 @@ Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with
 | Statistics | `src/engine/stats/` | Series, scrubber facts, activity, and their captions |
 | Storage | `src/storage/` | IndexedDB repository with a versioned schema, codec validation, export, and import |
 | Screens | `src/app/` | First run, Today, the runner, Cells, Status, History with a printable build sheet, Settings with export and import |
+| [Rig explorer](rig.md) | `src/rig/` | Original Three.js geometry loaded on demand, temporary inspection state and a validated equipment preference. Checklist progress is read-only here. |
 | Design system | `src/styles/`, `src/ui/`, `src/gallery/` | Tokens, components, and a gallery kept out of production |
 | Platform boundary | `src/platform/` | Service worker registration (skipped on native), wake lock, signals, storage facts, tab messages, last export time |
 | Legal pages | `public/privacy`, `public/terms`, `public/support`, `public/legal.css` | Static pages; no inline styles |

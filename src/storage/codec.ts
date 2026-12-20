@@ -8,6 +8,7 @@ import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { RunEvent, RunRecord } from "../engine";
 import { isDeviceId, isInstant, isUuidV7, parseHlc } from "../engine";
 import type { DeviceMeta, Settings, StepDraft } from "./types";
+import { isRig } from "../rig/config";
 import {
   DIVER_NAME_MAX_LENGTH,
   IDLE_GAP_MAX_SECONDS,
@@ -295,6 +296,7 @@ export function settingsProblems(value: unknown, path = "settings"): readonly st
   oneOf(value, "pressureUnit", ["bar", "psi"], path, problems);
   wholeInRange(value, "idleGapThresholdSeconds", IDLE_GAP_MIN_SECONDS, IDLE_GAP_MAX_SECONDS, path, problems);
   oneOf(value, "generation", GENERATIONS, path, problems, true);
+  if (value.rig !== undefined && !isRig(value.rig)) problems.push(`${path}.rig is invalid`);
   hlc(value, "updated", path, problems);
   thresholds(value, path, problems);
   trimmedText(value, "diverName", DIVER_NAME_MAX_LENGTH, path, problems);

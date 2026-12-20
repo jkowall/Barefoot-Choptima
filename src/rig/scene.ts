@@ -1,0 +1,617 @@
+import * as T from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import type { UnitGeneration } from "../checklists/types";
+import type { Media, Rig, UnitOptions } from "./config";
+import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Selection } from "./parts";
+import { controlsFor } from "./controls";
+import { coverAngle, fit, focusAngle, projectedBounds, shadowFrame, transition, type Pose } from "./framing";
+import type { Cue } from "./guide";
+import { bindClip, playback, type Playback } from "./playback";
+import { buildUnit } from "./unit";
+import { poseMotion, tiltLoop } from "./unit/geometry";
+import { buildWorn, tanks, bcd } from "./worn";
+
+export type Layers = { unit: boolean; diver: boolean; tanks: boolean; bcd: boolean };
+export type Details = Partial<Record<PartId, string[]>>;
+export interface View {
+  rig: Rig;
+  layers: Layers;
+  selected?: Selection;
+  tray: readonly Selection[];
+  spread: number;
+  isolated: boolean;
+  actions?: readonly string[];
+  step?: string;
+  media?: Media;
+  cue?: Cue;
+}
+export type Face = "Front" | "Rear" | "Diver’s left" | "Diver’s right" | "Top" | "Bottom";
+export type CameraCommand = "home" | "rear" | "focus" | "in" | "out" | "left" | "right" | "up" | "down";
+
+function sameSubject(a: View, b: View) {
+  return a.selected?.part === b.selected?.part && a.selected?.detail === b.selected?.detail
+    && a.step === b.step && a.cue === b.cue && a.isolated === b.isolated;
+}
+
+const behindCover: Partial<Record<PartId, PartId[]>> = {
+  scrubber: ["bag", "mounts"], lid: ["bag", "mounts"], head: ["bag", "mounts"],
+  cells: ["bag", "mounts", "scrubber", "head", "lid", "solenoid"],
+  power: ["bag", "mounts", "electronics", "controller"], electronics: ["bag", "mounts"],
+  counterlungs: ["bag", "mounts", "electronics", "power", "lid", "head", "scrubber"],
+  solenoid: ["bag", "mounts"], gasLines: ["bag", "mounts"],
+};
+
+// Positions in the exploded plate, in meters. No ordering or disassembly sequence.
+const centers: Partial<Record<PartId, [number, number, number]>> = {
+  dsv: [-.48, .47, .10], hud: [.37, .30, .08], loopHoses: [-.52, .24, -.04],
+  bag: [0, .25, -.08], controller: [-.80, .24, .09], power: [-.46, -.09, .04],
+  scrubber: [-.37, -.31, .08], lid: [-.60, -.31, .08], head: [.045, -.23, .08],
+  cells: [-.13, -.30, .08], oxygen: [-.34, -.57, .06],
+  regulator: [-.77, -.42, .06], gasLines: [.52, -.35, -.02],
+};
+
+// Box3.setFromObject includes hidden meshes. An unused wrist pose would move
+// the controller and its battery well outside their row in the exploded view.
+function restingBounds(root: T.Object3D) {
+  const box = new T.Box3();
+  root.updateWorldMatrix(true, true);
+  root.traverseVisible(obj => { if (obj instanceof T.Mesh) box.expandByObject(obj); });
+  return box;
+}
+
+// Reserve the depth of each piece as well as its width. Narrow seals and discs
+// are nearly edge-on from the front, but still need clearance as the view turns.
+function detailOffsets(group: T.Group, details: T.Object3D[], offsets: Map<T.Object3D, T.Vector3>) {
+  if (!details.length) return;
+  const bounds = restingBounds(group);
+  const center = bounds.getCenter(new T.Vector3());
+  const gap = .028;
+  const columns = Math.min(details.length, 4);
+  let top = bounds.min.y - gap;
+  for (let i = 0; i < details.length; i += columns) {
+    const row = details.slice(i, i + columns).map(obj => {
+      const box = restingBounds(obj);
+      const size = box.getSize(new T.Vector3());
+      return { obj, source: box.getCenter(new T.Vector3()), width: Math.hypot(size.x, size.z * .7), height: size.y };
+    });
+    const height = Math.max(...row.map(item => item.height));
+    let x = center.x - (row.reduce((sum, item) => sum + item.width + gap, 0) - gap) / 2;
+    for (const { obj, source, width } of row) {
+      const dest = new T.Vector3(x + width / 2, top - height / 2, center.z);
+      offsets.set(obj, group.worldToLocal(dest).sub(group.worldToLocal(source)));
+      x += width + gap;
+    }
+    top -= height + gap;
+  }
+}
+
+function release(root: T.Object3D) {
+  const materials = new Set<T.Material>();
+  const textures = new Set<T.Texture>();
+  const geometry = new Set<T.BufferGeometry>();
+  root.traverse(obj => {
+    if (!(obj instanceof T.Mesh || obj instanceof T.Line)) return;
+    geometry.add(obj.geometry);
+    for (const m of [obj.material].flat()) materials.add(m);
+    if (obj instanceof T.InstancedMesh) obj.dispose();
+  });
+  materials.forEach(m => {
+    for (const item of Object.values(m)) if (item instanceof T.Texture) textures.add(item);
+    m.dispose();
+  });
+  geometry.forEach(g => g.dispose());
+  textures.forEach(t => t.dispose());
+}
+
+export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneration, media: Media,
+  options: UnitOptions, mount: Rig["mount"], compact: boolean,
+  pick: (part: Selection) => void, report: (details: Details) => void, lost: () => void,
+  hover?: (label: string) => void, onFace?: (face: Face) => void, onPlayback?: (state: Playback) => void) {
+  const scene = new T.Scene(), world = new T.Group();
+  const fabric = getComputedStyle(canvas).getPropertyValue("--bf-rig-" + options.bagColor).trim();
+  const unit = buildUnit(generation, media, options, mount, fabric);
+  const info: Details = {};
+  const tagged = new Map<T.Object3D, Selection>();
+  const start = new Map<T.Object3D, T.Vector3>();
+  const offsets = new Map<T.Object3D, T.Vector3>();
+  const actuators = new Map<T.Object3D, number>();
+  type Surface = T.Material | T.Material[];
+  const surfaces = new Map<T.Mesh, { selection: Selection; normal: Surface; motions: string[] }>();
+  for (const part of partIds) {
+    const group = unit[part];
+    world.add(group);
+    const selection = { part };
+    tagged.set(group, selection);
+    start.set(group, group.position.clone());
+    const assembly = assemblyOf(part);
+    const center = centers[assembly]!;
+    offsets.set(group, new T.Vector3(...center).sub(restingBounds(unit[assembly]).getCenter(new T.Vector3())));
+    const details: T.Object3D[] = [];
+    group.traverse(obj => {
+      if (obj.userData.motion) actuators.set(obj, 0);
+      if (typeof obj.userData.detail === "string") {
+        const detail = obj.userData.detail;
+        tagged.set(obj, { part, detail });
+        (info[part] ??= []).push(detail);
+        if (canDetach({ part, detail })) details.push(obj);
+      }
+      if (!(obj instanceof T.Mesh)) return;
+      let owner = obj as T.Object3D;
+      const motions: string[] = [];
+      while (owner.parent && !tagged.has(owner)) {
+        if (owner.userData.motion) motions.push(owner.userData.motion.id);
+        owner = owner.parent;
+      }
+      surfaces.set(obj, { selection: tagged.get(owner) ?? selection, normal: obj.material, motions });
+    });
+    for (const obj of details) start.set(obj, obj.position.clone());
+    detailOffsets(group, details, offsets);
+  }
+  report(info);
+  const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
+  if (!context) { release(world); throw new Error("WebGL 2 unavailable"); }
+  const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.25 : 2));
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = .95;
+  renderer.shadowMap.enabled = !compact;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const ambient = new T.HemisphereLight(0xffffff, 0xc2b8a6, .53);
+  const key = new T.DirectionalLight(0xfff9ef, 2.85);
+  const keyOffset = new T.Vector3(3, 4.4, 4.6);
+  key.position.copy(keyOffset);
+  key.castShadow = !compact;
+  key.shadow.mapSize.setScalar(1024);
+  key.shadow.camera = new T.OrthographicCamera(-1, 1, 1, -1, 4, 10);
+  key.shadow.radius = 2.4;
+  const rim = new T.DirectionalLight(0xdceafa, 3.45);
+  rim.position.set(-4, 2, -3);
+  scene.add(world, ambient, key, key.target, rim);
+  const room = new RoomEnvironment();
+  const generator = new T.PMREMGenerator(renderer);
+  const lighting = generator.fromScene(room, .04, .1, 100, { size: compact ? 64 : 128 });
+  scene.environment = lighting.texture;
+  scene.environmentIntensity = .51;
+  room.dispose();
+  generator.dispose();
+
+  const camera = new T.OrthographicCamera(-1, 1, 1, -1, .01, 20);
+  camera.position.set(0, 0, 5);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enabled = !compact;
+  controls.minZoom = .2;
+  controls.maxZoom = 200;
+  controls.rotateSpeed = .7;
+  controls.zoomToCursor = true;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const ghost = new T.MeshBasicMaterial({ color: 0xc2b8a6, transparent: true, opacity: .09, depthWrite: false });
+  const shell = ghost.clone();
+  shell.opacity = .032;
+  const highlights = new Map<T.Material, T.Material>();
+  function highlight(source: T.Material) {
+    let mat = highlights.get(source);
+    if (!mat) {
+      mat = source.clone();
+      if (mat instanceof T.MeshStandardMaterial || mat instanceof T.MeshPhongMaterial) {
+        mat.emissive.setHex(0xe2b04a);
+        // Concentrate the warm selection tint at grazing angles. The pigment
+        // and specular reflections remain visible across the face of the part.
+        mat.emissiveIntensity = .32;
+        mat.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
+            #include <emissivemap_fragment>
+            float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+            totalEmissiveRadiance *= 0.025 + rim * rim;`);
+        };
+      } else if (mat instanceof T.MeshBasicMaterial) mat.color.setHex(0xe2b04a);
+      highlights.set(source, mat);
+    }
+    return mat;
+  }
+
+  let worn: ReturnType<typeof buildWorn> | undefined;
+  let wornRig: Rig | undefined;
+  let last: View | undefined;
+  let raf = 0;
+  let disposed = false;
+  let animation: ((time: number) => boolean) | undefined;
+  let flight: ((time: number) => boolean) | undefined;
+  let clip: ReturnType<typeof playback> | undefined;
+  let inView = false;
+  let focused = false;
+  let face: Face | undefined;
+  const schedule = () => {
+    if (raf || disposed) return;
+    raf = requestAnimationFrame(time => {
+      raf = 0;
+      if (animation?.(time)) schedule();
+      else animation = undefined;
+      if (flight?.(time)) schedule();
+      else flight = undefined;
+      if (clip?.tick(time)) schedule();
+      renderer.render(scene, camera);
+      if (onFace) {
+        const v = camera.position.clone().sub(controls.target).applyQuaternion(world.quaternion.clone().invert());
+        const next = Math.abs(v.y) > Math.max(Math.abs(v.x), Math.abs(v.z)) ? v.y > 0 ? "Top" : "Bottom"
+          : Math.abs(v.x) > Math.abs(v.z) ? v.x > 0 ? "Diver’s left" : "Diver’s right"
+          : v.z > 0 ? "Front" : "Rear";
+        if (face !== next) {
+          face = next;
+          onFace(face);
+        }
+      }
+    });
+  };
+  controls.addEventListener("change", schedule);
+
+  const direction = () => camera.position.clone().sub(controls.target).normalize();
+  function applyPose(pose: Pose) {
+    controls.target.copy(pose.target);
+    camera.position.copy(pose.target).addScaledVector(pose.direction, 5);
+    camera.zoom = pose.zoom;
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+  const stopFlight = () => { flight = undefined; };
+  controls.addEventListener("start", stopFlight);
+
+  function subject(mesh: T.Mesh) {
+    const item = surfaces.get(mesh);
+    const selection = last?.selected;
+    if (!selection || !item) return false;
+    const { part, detail } = selection;
+    if (last?.isolated && !detail) return mesh.material !== shell;
+    const bench = last?.cue?.bench;
+    if (bench) return bench.includes(item.selection.part) && item.selection.part !== "bag";
+    if (last?.step === "cover-and-cylinder") return item.selection.part === "oxygen" || item.motions.includes("cover");
+    if (last?.step === "oxygen-supply") return item.motions.some(id => id === "solenoidEnd" || id === "mavEnd");
+    if (item.selection.part !== part || (detail && item.selection.detail !== detail)) return false;
+    if (detail) return true;
+    // Do not let a display lead or the internal cable slack dwarf the instrument.
+    if (part === "controller" || part === "hud") return [item.normal].flat().some(m => m.name === "Display glass");
+    if (part === "power" && !last?.isolated) return !item.selection.detail?.startsWith("Controller");
+    return true;
+  }
+
+  function frame(mode: "current" | "home" | "rear" | "focus" | "cover", smooth = false) {
+    if (!last || !canvas.clientWidth || !canvas.clientHeight) return;
+    const ratio = canvas.clientWidth / canvas.clientHeight;
+    camera.left = -ratio;
+    camera.right = ratio;
+    const selection = focused && last.selected;
+    const inspectCover = mode === "cover" || (mode === "focus" && last.actions?.includes("cover")
+      && !last.isolated && !last.spread && (selection && (selection.part === "bag" || selection.part === "electronics")));
+    const nearEye = selection && !selection.detail && !last.layers.diver &&
+      (selection.part === "hud" || (selection.part === "controller" && options.controller === "nerd2"));
+    const angle = mode === "current" ? direction()
+      : mode === "rear" ? new T.Vector3(0, 0, -1).applyQuaternion(world.quaternion)
+      : inspectCover ? coverAngle()
+      : mode === "focus" && nearEye ? new T.Vector3(selection.part === "hud" ? .36 : -.36, .16, -1)
+      : mode === "focus" && selection ? focusAngle(selection, last.step).applyQuaternion(world.quaternion)
+      : last.layers.diver && !last.isolated ? new T.Vector3(.4, -.12, 1)
+      : last.spread > 0 && !last.isolated ? new T.Vector3(.09, .05, 1)
+      : new T.Vector3(-.26, .12, 1);
+    const bounds = new T.Box3();
+    const cover = (mesh: T.Mesh) => {
+      const item = surfaces.get(mesh);
+      return !!item && (item.motions.includes("cover") || item.selection.part === "scrubber" || item.selection.part === "electronics");
+    };
+    const include = inspectCover ? cover : selection ? subject : undefined;
+    const measure = () => bounds.union(projectedBounds(world, angle, include, worn?.diver));
+    if (clip) clip.measure(measure);
+    else measure();
+    if (bounds.isEmpty()) bounds.copy(projectedBounds(world, angle, undefined, worn?.diver));
+    if (bounds.isEmpty()) return;
+    const display = selection && !selection.detail && (selection.part === "controller" || selection.part === "hud");
+    const coverage = inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
+    const end = fit(bounds, angle, ratio, coverage);
+    if (selection && !last.isolated) {
+      const minSpan = display ? .155 : selection.part === "dsv" ? .205 : .115;
+      end.zoom = Math.min(end.zoom, 2 * Math.min(1, ratio) / minSpan);
+    }
+    stopFlight();
+    if (smooth && !motion.matches && !compact) {
+      const start = { direction: direction(), target: controls.target.clone(), zoom: camera.zoom };
+      const begin = performance.now();
+      flight = time => {
+        const t = Math.max(0, Math.min(1, (time - begin) / 540));
+        applyPose(transition(start, end, t));
+        return t < 1;
+      };
+    } else applyPose(end);
+    schedule();
+  }
+
+  function lightSubject() {
+    if (compact) return;
+    const bounds = new T.Box3();
+    const measure = () => bounds.union(projectedBounds(world, keyOffset,
+      obj => obj.castShadow && (!focused || surfaces.has(obj))));
+    if (clip) clip.measure(measure);
+    else measure();
+    if (bounds.isEmpty()) return;
+    const { center, half, bias } = shadowFrame(bounds, keyOffset, key.shadow.mapSize.x);
+    key.target.position.copy(center);
+    key.position.copy(center).add(keyOffset);
+    Object.assign(key.shadow.camera, { left: -half, right: half, top: half, bottom: -half });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.normalBias = bias;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function showSurfaces(view: View) {
+    const { layers, isolated, selected, rig, spread, tray, cue } = view;
+    const fittings = new Set(isolated && selected ? controlsFor(selected, rig, generation)
+      .map(([id]) => id).filter(id => id.endsWith("End") || id.endsWith("Plug")) : []);
+    const reveal = focused && !isolated && !spread && selected
+      ? behindCover[selected.part] : undefined;
+    const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
+    for (const id of partIds) unit[id].visible = (isolated || layers.unit) && (!cue?.bench || cue.bench.includes(id));
+    for (const [obj, { selection, normal, motions }] of surfaces) {
+      const active = selection.part === selected?.part && (!selected.detail || selection.detail === selected.detail);
+      const detached = isRemoved(selection, tray);
+      const empty = selection.detail === "Granular absorbent" && view.actions?.includes("empty");
+      const load = view.step === "load-scrubber";
+      // Retain the mating fitting when it belongs to an adjacent assembly.
+      const context = isolated && (
+        (selected?.part === "counterlungs" && selection.part === "bag")
+        || (selected?.part === "electronics" && (selection.part === "head" || selection.part === "solenoid"))
+      );
+      const within = !isolated || selection.part === selected?.part || context
+        || (selected?.part === "bag" && (assemblyOf(selection.part) === "bag" || obj.name === "Pocket lead"))
+        || (selected?.part === "head" && selection.part === "solenoid")
+        || (selected?.part === "electronics" && selection.part === "power" && !selection.detail?.startsWith("Controller"))
+        || motions.some(id => fittings.has(id));
+      const cutaway = context || (reveal?.includes(selection.part) && !(view.actions?.includes("cover") && motions.includes("cover")))
+        || (isolated && selected?.detail === "Granular absorbent" && !active)
+        || (load && selection.part === "scrubber" && !selection.detail)
+        || (focused && view.step === "bore-plug" && selection.part === "lid");
+      obj.visible = within && !empty && (!detached || active) && !(load && selection.detail === "Bore plug nut");
+      obj.castShadow = obj.receiveShadow = !detached && !cutaway;
+      const accent = active && (!isolated || selected.detail) && selection.part !== "bag";
+      if (detached) obj.material = ghost;
+      else if (cutaway) obj.material = selection.part === "bag" && (selected?.part === "counterlungs" || view.step === "mount-canister") ? ghost : shell;
+      else obj.material = accent ? (Array.isArray(normal) ? normal.map(highlight) : highlight(normal)) : normal;
+    }
+    for (const id of partIds) unit[id].traverse(node => {
+      if (node.userData.worn !== undefined) {
+        const pose = id === "mounts" ? onDiver : (id === "gasLines" ? layers.tanks : layers.diver) && !isolated && spread === 0;
+        node.visible = node.userData.worn === pose && (!(node instanceof T.Mesh) || node.visible);
+      }
+    });
+  }
+
+  const update = (view: View, resize = false) => {
+    const { layers, isolated, rig, selected, spread } = view;
+    const was = last;
+    const newSubject = !was || !sameSubject(was, view);
+    const layerChange = !was || (Object.keys(layers) as (keyof Layers)[]).some(k => was.layers[k] !== layers[k]);
+    // Timer, hover and face updates can re-render the parent. Never restart
+    // camera or joint movement when the underlying view is unchanged.
+    if (!resize && was && !newSubject && !layerChange && was.rig === rig && was.tray === view.tray
+      && was.spread === spread && was.actions === view.actions) return;
+    last = view;
+    const showingGear = !isolated && (layers.diver || layers.bcd || layers.tanks);
+    if (showingGear && wornRig !== rig) {
+      if (worn) {
+        world.remove(worn.tanks, worn.bcd);
+        release(worn.tanks);
+        release(worn.bcd);
+        worn = { ...worn, tanks: tanks(rig), bcd: bcd(rig) };
+      } else worn = buildWorn(rig);
+      wornRig = rig;
+      world.add(worn.diver, worn.bcd, worn.tanks);
+    }
+    if (worn) {
+      worn.diver.visible = !isolated && layers.diver;
+      worn.bcd.visible = !isolated && layers.bcd;
+      worn.tanks.visible = !isolated && layers.tanks;
+    }
+    const swimming = !isolated && layers.diver && canvas.clientWidth > canvas.clientHeight * 1.06;
+    world.rotation.set(0, swimming ? .79 : 0, swimming ? -1.42 : 0, "ZYX");
+    const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
+    if (generation === "gen2") {
+      // Pivot the resting loop around the shoulder sockets.
+      const loop = [unit.dsv, unit.loopHoses, unit.hud];
+      if (options.controller === "nerd2") loop.push(unit.controller);
+      for (const group of loop) {
+        start.get(group)!.copy(tiltLoop(group, onDiver || isolated || spread ? 0 : -.38));
+      }
+    }
+    const changed = (key: string) => was && !!was.actions?.includes(key) !== !!view.actions?.includes(key);
+    const pocket = selected?.part === "bag" && (changed("rearZipper") || changed("zipper"));
+    const operate = !view.step && !was?.step && (pocket || changed("cover"));
+    const refit = resize || newSubject || layerChange || (showingGear && was?.rig !== rig);
+    if (operate) focused = false;
+    else if (newSubject || layerChange) {
+      focused = !!selected && layers.unit && (!spread || !!selected.detail || !isolated)
+        && (newSubject || !!view.step);
+    } else if (was?.spread !== spread) focused = false;
+    showSurfaces(view);
+    if (clip && newSubject) {
+      clip.restore();
+      clip = undefined;
+    }
+    const moves: ((progress: number) => void)[] = [];
+    let fitMotion = was?.spread !== spread;
+    for (const [node, from] of actuators) {
+      const to = view.actions?.includes(node.userData.motion.id) ? 1 : 0;
+      if (from === to) continue;
+      if (["soloSlide", "oboeSlide", "cover"].includes(node.userData.motion.id)) fitMotion = true;
+      moves.push(t => {
+        const value = from + (to - from) * t;
+        poseMotion(node, value);
+        actuators.set(node, value);
+      });
+    }
+    for (const [obj, offset] of offsets) {
+      const isDetail = !!tagged.get(obj)?.detail;
+      const scale = isDetail ? (isolated && selected?.part === tagged.get(obj)?.part ? spread : 0) : (isolated ? 0 : spread);
+      const to = start.get(obj)!.clone().addScaledVector(offset, scale);
+      if (!to.equals(obj.position)) {
+        const from = obj.position.clone();
+        moves.push(t => { obj.position.lerpVectors(from, to, t); });
+      }
+    }
+    animation = undefined;
+    const moveTo = (t: number) => {
+      for (const move of moves) move(t);
+      renderer.shadowMap.needsUpdate = true;
+    };
+    // Fit the destination once. Recomputing mesh bounds on every frame
+    // would both chase the moving subject and fight manual camera input.
+    moveTo(1);
+    if (view.cue && !clip) {
+      clip = playback(bindClip(view.cue, tagged, actuators.keys()), state => {
+        renderer.shadowMap.needsUpdate = true;
+        onPlayback?.(state);
+      }, motion.matches, performance.now(), was ? 600 : 350);
+      clip.visible(inView, performance.now());
+    }
+    const cover = operate && changed("cover");
+    const animate = !!was && !motion.matches && !resize && (!refit || cover) && !view.cue;
+    if (operate) {
+      frame(cover ? "cover" : changed("rearZipper") ? "rear" : "home", animate && !layerChange);
+    } else if (refit || fitMotion) {
+      const home = newSubject || layerChange;
+      const mode = focused ? resize && !flight ? "current" : "focus" : home ? "home" : "current";
+      frame(mode, !!was && (!resize || !!flight) && !layerChange);
+    }
+    lightSubject();
+    if (animate && moves.length) {
+      moveTo(0);
+      // Bring the rear seam into view before releasing the straps.
+      const begin = performance.now() + (cover && flight ? 460 : 0);
+      animation = time => {
+        const t = Math.max(0, Math.min(1, (time - begin) / (cover ? 780 : 360)));
+        moveTo(1 - (1 - t) ** 3);
+        return t < 1;
+      };
+    }
+    schedule();
+  };
+
+  function command(action: CameraCommand) {
+    stopFlight();
+    if (action === "home" || action === "rear" || action === "focus") {
+      if (!last) return;
+      focused = action === "focus" && !!last.selected && last.layers.unit;
+      showSurfaces(last);
+      lightSubject();
+      return frame(action, focused);
+    }
+    if (action === "in" || action === "out") {
+      camera.zoom = T.MathUtils.clamp(camera.zoom * (action === "in" ? 1.28 : 1 / 1.28), controls.minZoom, controls.maxZoom);
+      camera.updateProjectionMatrix();
+    } else {
+      const sphere = new T.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+      if (action === "left" || action === "right") sphere.theta += action === "left" ? -.28 : .28;
+      else sphere.phi += action === "up" ? -.2 : .2;
+      camera.position.setFromSpherical(sphere.makeSafe()).add(controls.target);
+      controls.update();
+    }
+    schedule();
+  }
+
+  const ray = new T.Raycaster();
+  let down: { x: number; y: number } | undefined;
+  const hitAt = (e: PointerEvent) => {
+    const rect = canvas.getBoundingClientRect();
+    const uv = new T.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
+    ray.setFromCamera(uv, camera);
+    const visible: T.Object3D[] = [];
+    world.traverseVisible(obj => { if (obj instanceof T.Mesh && obj.material !== ghost && obj.material !== shell) visible.push(obj); });
+    const first = ray.intersectObjects(visible, false)[0]?.object;
+    return first instanceof T.Mesh ? surfaces.get(first)?.selection : undefined;
+  };
+  let hoverFrame = 0;
+  const clearHover = () => { cancelAnimationFrame(hoverFrame); hover?.(""); };
+  const move = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse" || e.buttons || animation || flight) return;
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = requestAnimationFrame(() => {
+      const hit = hitAt(e);
+      hover?.(hit ? hit.detail ?? parts[hit.part] : "");
+    });
+  };
+  const begin = (e: PointerEvent) => {
+    clearHover();
+    down = e.isPrimary ? { x: e.clientX, y: e.clientY } : undefined;
+  };
+  const end = (e: PointerEvent) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0) return;
+    down = undefined;
+    const hit = hitAt(e);
+    if (hit) pick(hit);
+  };
+  if (hover) {
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerleave", clearHover);
+    canvas.addEventListener("wheel", clearHover);
+    canvas.addEventListener("pointerdown", begin);
+    canvas.addEventListener("pointerup", end);
+  }
+  const contextLost = (e: Event) => { e.preventDefault(); lost(); };
+  canvas.addEventListener("webglcontextlost", contextLost);
+  const preference = () => {
+    if (motion.matches) {
+      animation?.(Infinity);
+      animation = undefined;
+      flight?.(Infinity);
+      stopFlight();
+    }
+    clip?.preference(motion.matches);
+    schedule();
+  };
+  motion.addEventListener("change", preference);
+  let width = 0, height = 0;
+  const onResize = () => {
+    if (!canvas.clientWidth || !canvas.clientHeight) return;
+    if (width === canvas.clientWidth && height === canvas.clientHeight) return;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    renderer.setSize(width, height, false);
+    if (last) update(last, true);
+  };
+  const observer = new ResizeObserver(onResize);
+  observer.observe(canvas);
+  // On phones the step card can fill the screen above an already mounted
+  // preview. Start its clock when the illustration comes into view.
+  const visibility = new IntersectionObserver(entries => {
+    inView = entries[entries.length - 1].intersectionRatio >= .35;
+    clip?.visible(inView, performance.now());
+    if (inView && clip) schedule();
+  }, { threshold: .35 });
+  if (!compact) visibility.observe(canvas);
+  onResize();
+  return { update, command, play(action: number | "toggle") {
+    clip?.control(action, performance.now());
+    schedule();
+  }, dispose() {
+    disposed = true;
+    observer.disconnect();
+    visibility.disconnect();
+    cancelAnimationFrame(raf);
+    cancelAnimationFrame(hoverFrame);
+    canvas.removeEventListener("pointermove", move);
+    canvas.removeEventListener("pointerleave", clearHover);
+    canvas.removeEventListener("wheel", clearHover);
+    canvas.removeEventListener("pointerdown", begin);
+    canvas.removeEventListener("pointerup", end);
+    canvas.removeEventListener("webglcontextlost", contextLost);
+    motion.removeEventListener("change", preference);
+    controls.removeEventListener("start", stopFlight);
+    controls.dispose();
+    for (const [obj, { normal }] of surfaces) obj.material = normal;
+    release(world);
+    highlights.forEach(m => m.dispose());
+    ghost.dispose();
+    shell.dispose();
+    key.shadow.dispose();
+    lighting.dispose();
+    renderer.dispose();
+    if (!context.isContextLost()) renderer.forceContextLoss();
+  } };
+}

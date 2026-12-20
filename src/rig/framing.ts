@@ -1,0 +1,87 @@
+import { Box3, InstancedMesh, Matrix4, Mesh, Quaternion, Spherical, Vector3, type Object3D } from "three";
+import type { PartId, Selection } from "./parts";
+
+export interface Pose {
+  direction: Vector3;
+  target: Vector3;
+  zoom: number;
+}
+
+const angles: Partial<Record<PartId, [number, number, number]>> = {
+  oxygenMav: [-1, .1, .39], opv: [-1, -.08, .36], diluent: [1, .14, .37],
+  head: [.78, .26, 1], lid: [-.8, .22, 1], regulator: [-.85, .09, 1],
+  cells: [-1, .22, .38], solenoid: [1, -.18, .48], electronics: [-.08, .14, 1],
+  oxygen: [-.16, -.08, 1], hud: [.32, .16, 1], controller: [-.3, .11, 1],
+  dsv: [.28, .2, 1], scrubber: [-.4, .19, 1],
+};
+
+export function coverAngle() {
+  return new Vector3(-.57, .46, -1);
+}
+
+export function focusAngle({ part, detail }: Selection, step?: string) {
+  if (step === "bore-plug" || detail === "Bore plug nut") return new Vector3(-1, .1, .36);
+  if (step === "oxygen-supply" || step === "water-trap-tubes") return new Vector3(.04, .04, 1);
+  if (step === "cover-and-cylinder") return coverAngle();
+  if (step === "load-scrubber" || step === "install-lid") return new Vector3(-.33, .18, 1);
+  if (step === "install-head") return new Vector3(.33, .18, 1);
+  return new Vector3(...(angles[part] ?? [-.2, .1, 1]));
+}
+
+// Measure in the requested view, without mutating the live camera. This also
+// lets a clip include the bounds at both ends without chasing the moving part.
+export function projectedBounds(root: Object3D, direction: Vector3, include?: (mesh: Mesh) => boolean, diver?: Object3D) {
+  const bounds = new Box3(), box = new Box3(), local = new Matrix4(), vertex = new Vector3();
+  const projection = new Matrix4().lookAt(direction, new Vector3(), new Vector3(0, 1, 0)).transpose();
+  root.updateMatrixWorld(true);
+  root.traverseVisible(o => {
+    if (!(o instanceof Mesh) || (include && !include(o))) return;
+    local.multiplyMatrices(projection, o.matrixWorld);
+    // The diver's bent legs leave large empty corners in a transformed box.
+    if (diver && o.parent === diver) {
+      const position = o.geometry.getAttribute("position");
+      for (let i = 0; i < position.count; i++) {
+        bounds.expandByPoint(vertex.fromBufferAttribute(position, i).applyMatrix4(local));
+      }
+      return;
+    }
+    const source = o instanceof InstancedMesh ? o : o.geometry;
+    if (!source.boundingBox) source.computeBoundingBox();
+    if (source.boundingBox) bounds.union(box.copy(source.boundingBox).applyMatrix4(local));
+  });
+  return bounds;
+}
+
+export function fit(bounds: Box3, direction: Vector3, aspect: number, coverage = .91): Pose {
+  const rotation = new Matrix4().lookAt(direction, new Vector3(), new Vector3(0, 1, 0));
+  const extent = bounds.getSize(new Vector3());
+  return {
+    direction: direction.clone().normalize(),
+    target: bounds.getCenter(new Vector3()).applyMatrix4(rotation),
+    zoom: Math.min(100, 2 * coverage / Math.max(extent.y, extent.x / aspect, .01)),
+  };
+}
+
+// Interpolate azimuth across its seam. OrbitControls keeps the horizon level,
+// including on the way to the opposite side. Log zoom gives equal ratios equal time.
+export function transition(from: Pose, to: Pose, progress: number): Pose {
+  const t = progress * progress * (3 - 2 * progress);
+  const start = new Spherical().setFromVector3(from.direction);
+  const end = new Spherical().setFromVector3(to.direction);
+  const delta = end.theta - start.theta;
+  const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
+  return {
+    direction: new Vector3().setFromSphericalCoords(1, start.phi + t * (end.phi - start.phi), start.theta + t * angle),
+    target: from.target.clone().lerp(to.target, t),
+    zoom: from.zoom * (to.zoom / from.zoom) ** t,
+  };
+}
+
+// Concentrate the shadow map on the subject. Leave space for hardware that
+// swings away from the bag, and scale the normal offset with the texel size.
+export function shadowFrame(bounds: Box3, direction: Vector3, resolution: number) {
+  const size = bounds.getSize(new Vector3());
+  const span = Math.max(.18, Math.max(size.x, size.y) * 1.15 + .035);
+  const rotation = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(direction, new Vector3(), new Vector3(0, 1, 0)));
+  return { center: bounds.getCenter(new Vector3()).applyQuaternion(rotation), half: span / 2, bias: .42 * span / resolution };
+}

@@ -114,6 +114,7 @@ One record, keyed `"settings"`, last write wins by `updated` as a whole record. 
 | `pressureUnit` | `bar` or `psi` | chosen by the app |
 | `idleGapThresholdSeconds` | whole number from 600 to 86,400 (`IDLE_GAP_MIN_SECONDS`, `IDLE_GAP_MAX_SECONDS`) | chosen by the app |
 | `generation` | optional, `gen1` or `gen2` | none |
+| `rig` | optional, one [equipment preview](rig.md) validated by `isRig` in `src/rig/config.ts`. The `bcd` field accepts `wing`, `halcyon`, `jacket`, `backInflate` or `sidemount`. | matched independent steel LP50 doubles, generic backplate and wing, cartridge, black bag, AL13, standard LP, Petrel 3 and LED HUD |
 | `linearityThresholds` | optional, each a number above 0 and at most 1 | `DEFAULT_LINEARITY_THRESHOLDS` in the engine |
 | `diverName` | optional text, no surrounding space, at most 80 characters | none |
 | `unitSerial` | optional text, no surrounding space, at most 40 characters | none |

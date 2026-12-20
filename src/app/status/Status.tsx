@@ -20,6 +20,7 @@ import { selectCell, thresholds, useApp, type CellEntry } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { CELLS, STATUS } from "../words";
 import { CellCharts, NoticeLines, type CellLine } from "./charts";
+import { RigViewer } from "../../rig/RigViewer";
 
 const MAX_LINES = 4;
 const SLOTS: readonly SeriesSlot[] = [0, 1, 2, 3];
@@ -41,6 +42,7 @@ export function Status() {
 
   return (
     <div className="bf-screen bf-status">
+      <RigViewer generation={generation} key={generation} />
       <div className="bf-status__top">
         <p className="bf-panel__note">{STATUS.intro}</p>
         <div className="bf-status__range">
@@ -175,7 +177,7 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
   const span = since === undefined ? undefined : secondsBetween(since, now);
   const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status);
   return (
-    <li className="bf-status__position">
+    <li className="bf-status__position" id={"status-cell-" + position}>
       <p className="bf-cell-grid__position">{STATUS.position(position)}</p>
       <dl className="bf-facts">
         <div>

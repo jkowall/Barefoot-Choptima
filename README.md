@@ -19,6 +19,7 @@ Production will be at https://choptima.barefootdive.app once the first release i
 - A "why this matters" note on steps, in this app's words with its sources. It explains purpose and leaves the procedure to the manufacturer's manual.
 - Cell inventory by serial with expiry warnings and "possible" flags computed from readings the checklist collects, with visible thresholds you can adjust.
 - Today, Status (readings, battery voltages, pressures, scrubber use, and activity as charts and tables of what was recorded), History with a printable build sheet, and Settings.
+- An illustrative [3D rig explorer](documentation/rig.md) on Status, with a shortcut on Today and an optional step preview in the runner. Exploring a model does not check equipment or record a step.
 - JSON export and import, and a CSV export of recorded values.
 - The app records what you entered. It never shows a verdict.
 

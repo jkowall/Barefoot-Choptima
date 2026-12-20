@@ -60,6 +60,8 @@ export const UNIT_SERIAL_MAX_LENGTH = 40;
  * readers apply the exported defaults.
  */
 export interface Settings {
+  /** Last display configuration only. Never a run record. */
+  readonly rig?: import("../rig/config").Rig;
   readonly pressureUnit: PressureUnit;
   /** engine.md 8.2. A whole number from IDLE_GAP_MIN_SECONDS to IDLE_GAP_MAX_SECONDS. */
   readonly idleGapThresholdSeconds: number;

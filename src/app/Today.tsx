@@ -13,6 +13,7 @@ import { requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedR
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TODAY } from "./words";
+import { RigShortcut } from "../rig/RigViewer";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
 const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -129,6 +130,8 @@ export function Today() {
           <p className="bf-panel__note">{TODAY.suggestedNote}</p>
         </div>
       </section>
+
+      <RigShortcut generation={generation} />
 
       <div className="bf-screen__columns">
         <section aria-labelledby="today-build" className="bf-panel">

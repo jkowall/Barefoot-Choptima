@@ -16,6 +16,7 @@ import { RunDetails } from "./RunDetails";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
 import { Summary } from "./Summary";
+import { StepModel } from "../../rig/RigViewer";
 
 /** The run the runner shows: the one chosen on Today, else the most recently active, else the latest that ended. */
 function pickRun(runs: readonly LoadedRun[], currentRunId: string | undefined): LoadedRun | undefined {
@@ -52,6 +53,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   const { definition, text } = content;
   const state = run.state;
   const [view, setView] = useState<"step" | "overview">("step");
+  const [showModel, setShowModel] = useState(false);
   const [focus, setFocus] = useState<string | undefined>(undefined);
   const [pause, setPause] = useState<string | undefined>(undefined);
   const [drafts, setDrafts] = useState<Drafts>({});
@@ -163,6 +165,11 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
 
   const toolbar = (
     <div className="bf-runner__tools">
+      {view === "step" && focusedId && !pause && (
+        <Button aria-pressed={showModel} onClick={() => setShowModel(!showModel)} variant="quiet">
+          {showModel ? "Hide 3D" : "Show 3D"}
+        </Button>
+      )}
       {view === "step"
         ? <Button onClick={() => setView("overview")} variant="secondary">{RUNNER.allSteps}</Button>
         : <Button icon={<ChevronLeftIcon />} onClick={() => setView("step")} variant="secondary">{RUNNER.backToStep}</Button>}
@@ -248,6 +255,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
       {toolbar}
       <OutcomeCallout message={error} />
       <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>{body}</div>
+      {showModel && focusedId && view === "step" && !pause && <StepModel run={run} step={focusedId} />}
       {abandonDialog}
     </div>
   );

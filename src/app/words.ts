@@ -512,6 +512,8 @@ export function commandErrorText(error: CommandError | { readonly code: string }
     case "not-reopenable":
     case "not-awaiting-reverification":
       return "This step changed state. The screen now shows its current state.";
+    case "must-run-again":
+      return "This step has a timer. Reopen it and run it again.";
     case "stamp-not-later":
       return "The device clock could not stamp this action after the last one. Try again.";
     default:

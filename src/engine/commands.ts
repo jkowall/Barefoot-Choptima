@@ -47,6 +47,7 @@ export type CommandError =
   | { readonly code: "no-timer"; readonly stepId: string }
   | { readonly code: "not-pending"; readonly stepId: string }
   | { readonly code: "not-awaiting-reverification"; readonly stepId: string }
+  | { readonly code: "must-run-again"; readonly stepId: string }
   | { readonly code: "idle-gap"; readonly gapSeconds: number }
   | { readonly code: "empty-note" }
   | { readonly code: "steps-outstanding"; readonly stepIds: readonly string[] }
@@ -279,7 +280,10 @@ export function cancelTimer(
   return ok({ ...base(state, context), type: "timer.cancelled", stepId: input.stepId });
 }
 
-/** Rule 8.5: confirms one step on the `stepsToReverify` list. Values are not replaced (rule 8.6). */
+/**
+ * Rule 8.5: confirms one step on the `stepsToReverify` list. Values are not replaced (rule 8.6). A
+ * listed step with a timer is refused with `must-run-again`: it is reopened and run again.
+ */
 export function reverifyStep(
   definition: ChecklistDefinition,
   state: RunState,
@@ -288,10 +292,12 @@ export function reverifyStep(
 ): CommandResult {
   const bad = guard(definition, state, context);
   if (bad !== undefined) return fail(bad);
-  if (findStep(definition, input.stepId) === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  const located = findStep(definition, input.stepId);
+  if (located === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
   if (!stepsToReverify(definition, state).includes(input.stepId)) {
     return fail({ code: "not-awaiting-reverification", stepId: input.stepId });
   }
+  if (located.step.timer !== undefined) return fail({ code: "must-run-again", stepId: input.stepId });
   return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId });
 }
 

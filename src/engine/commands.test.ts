@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
+import type { ChecklistDefinition } from "../checklists/types";
 import type { RunEvent, RunState } from "./types";
 import type { CommandContext, CommandResult, CompleteStepInput } from "./commands";
 import {
@@ -18,9 +19,10 @@ import {
 } from "./commands";
 import type { FieldInput } from "./values";
 import { foldRun } from "./fold";
-import { noLongerApplying, outstandingSteps, rangeFlags, runOutcome, staleSteps, stepsToReverify, timerStatus } from "./views";
+import { parseHlc } from "./hlc";
+import { noLongerApplying, outstandingSteps, rangeFlags, reverificationKind, runOutcome, staleSteps, stepsToReverify, timerStatus } from "./views";
 import type { Driver } from "./testing/fixtures";
-import { SECTION_CHECKS, SECTION_PREP, THRESHOLDS, checklistText, createDriver, definition, instantAt, testId, textPack } from "./testing/fixtures";
+import { SECTION_CHECKS, SECTION_PREP, THRESHOLDS, checklistText, createDriver, definition, instantAt, testHlc, testId, textPack } from "./testing/fixtures";
 
 const RUN_ID = testId(9999);
 const CELLS = { "1": "cell-A", "2": "cell-B" } as const;
@@ -729,6 +731,161 @@ describe("section 8: resuming after a gap", () => {
     d.wait(100);
     const event = must(complete(d, "prebreathe"));
     expect(event).toMatchObject({ timer: { startedAt, endedAt: instantAt(d.now()), minimumSeconds: 180 } });
+  });
+});
+
+/**
+ * The fixture with its timed step marked for re-verification on resume, as the real content marks
+ * Assembly 24, 25, and 28. Same id and structure version, so runs started from `definition` match.
+ */
+const timedDefinition: ChecklistDefinition = {
+  ...definition,
+  sections: definition.sections.map((section) => ({
+    ...section,
+    steps: section.steps.map((step) => (step.id === "prebreathe" ? { ...step, reverifyOnResume: true } : step)),
+  })),
+};
+
+function doTimed(d: Driver) {
+  must(d.run((c) => startTimer(timedDefinition, d.state(), { stepId: "prebreathe" }, c)));
+  d.wait(180);
+  return must(d.run((c) => completeStep(timedDefinition, d.state(), { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, c)));
+}
+
+/** A `step.reverified` event built by hand, as an older build, an import, or another device could send. */
+function forgedReverified(d: Driver, stepId: string, n: number): RunEvent {
+  const c = d.context();
+  return { id: testId(n), runId: RUN_ID, hlc: c.hlc, at: c.now, type: "step.reverified", stepId };
+}
+
+describe("section 8: a timed step is run again after a gap", () => {
+  it("8.4 a timed step completed before a resume is listed, and the view says it is run again", () => {
+    const d = start();
+    doCells(d);
+    doTimed(d);
+    expect(stepsToReverify(timedDefinition, d.state())).toEqual([]);
+    must(d.run((c) => resumeRun(timedDefinition, d.state(), {}, c)));
+    expect(stepsToReverify(timedDefinition, d.state())).toEqual(["prebreathe", "cells"]);
+    expect(reverificationKind(timedDefinition, "prebreathe")).toBe("run-again");
+    expect(reverificationKind(timedDefinition, "cells")).toBe("confirm");
+    expect(reverificationKind(timedDefinition, "pressure")).toBe("confirm");
+    // The kind follows the timer alone, whether or not the step is listed.
+    expect(reverificationKind(definition, "prebreathe")).toBe("run-again");
+    expect(reverificationKind(timedDefinition, "no-such-step")).toBe("run-again");
+  });
+
+  it("8.5 reverifyStep on a listed timed step fails with must-run-again; an untimed listed step is confirmed as before", () => {
+    const d = start();
+    doCells(d);
+    doTimed(d);
+    must(d.run((c) => resumeRun(timedDefinition, d.state(), {}, c)));
+    const before = d.events().length;
+    expect(d.run((c) => reverifyStep(timedDefinition, d.state(), { stepId: "prebreathe" }, c))).toEqual({
+      ok: false,
+      error: { code: "must-run-again", stepId: "prebreathe" },
+    });
+    expect(d.events()).toHaveLength(before);
+    must(d.run((c) => reverifyStep(timedDefinition, d.state(), { stepId: "cells" }, c)));
+    expect(stepsToReverify(timedDefinition, d.state())).toEqual(["prebreathe"]);
+    // A timed step that is not listed is refused as any unlisted step is.
+    const fresh = start();
+    expect(fresh.run((c) => reverifyStep(timedDefinition, fresh.state(), { stepId: "prebreathe" }, c))).toEqual({
+      ok: false,
+      error: { code: "not-awaiting-reverification", stepId: "prebreathe" },
+    });
+  });
+
+  it("8.4 a forged step.reverified event for a listed timed step leaves it listed", () => {
+    const d = start();
+    doTimed(d);
+    must(d.run((c) => resumeRun(timedDefinition, d.state(), {}, c)));
+    const merged = foldRun([...d.events(), forgedReverified(d, "prebreathe", 6000)]);
+    if (merged === null) throw new Error("fold");
+    expect(merged.steps["prebreathe"]?.reverifiedHlc).toBeDefined();
+    expect(stepsToReverify(timedDefinition, merged)).toEqual(["prebreathe"]);
+    // The same event on an untimed step clears it, as before.
+    const u = start();
+    doCells(u);
+    must(u.run((c) => resumeRun(timedDefinition, u.state(), {}, c)));
+    const cleared = foldRun([...u.events(), forgedReverified(u, "cells", 6001)]);
+    if (cleared === null) throw new Error("fold");
+    expect(stepsToReverify(timedDefinition, cleared)).toEqual([]);
+  });
+
+  it("8.5 while a timed step is listed, the commands outstanding re-verification blocks stay blocked", () => {
+    const d = start();
+    doCells(d);
+    doTimed(d);
+    must(d.run((c) => resumeRun(timedDefinition, d.state(), {}, c)));
+    must(d.run((c) => reverifyStep(timedDefinition, d.state(), { stepId: "cells" }, c)));
+    const s = d.state();
+    const c = d.context();
+    const blocked = { ok: false, error: { code: "reverification-outstanding", stepIds: ["prebreathe"] } };
+    expect(completeStep(timedDefinition, s, { stepId: "battery", values: { volts: num("1.6", "V") }, cellsByPosition: {} }, c)).toEqual(blocked);
+    expect(skipStep(timedDefinition, s, { stepId: "battery", reason: "because" }, c)).toEqual(blocked);
+    expect(startTimer(timedDefinition, s, { stepId: "prebreathe" }, c)).toEqual(blocked);
+    expect(completeRun(timedDefinition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual(blocked);
+  });
+
+  it("8.5 reopening a listed timed step is not blocked and removes it; completing it again after the resume keeps it off the list", () => {
+    const d = start();
+    doCells(d);
+    doTimed(d);
+    must(d.run((c) => resumeRun(timedDefinition, d.state(), {}, c)));
+    // Reopening is accepted while another step (cells) still awaits re-verification.
+    must(d.run((c) => reopenStep(timedDefinition, d.state(), { stepId: "prebreathe" }, c)));
+    expect(d.state().steps["prebreathe"]).toMatchObject({ status: "pending" });
+    expect(d.state().steps["prebreathe"]?.timer).toBeUndefined();
+    expect(d.state().steps["prebreathe"]?.timerStartedAt).toBeUndefined();
+    expect(stepsToReverify(timedDefinition, d.state())).toEqual(["cells"]);
+    must(d.run((c) => reverifyStep(timedDefinition, d.state(), { stepId: "cells" }, c)));
+    doTimed(d);
+    expect(stepsToReverify(timedDefinition, d.state())).toEqual([]);
+    expect(d.state().steps["prebreathe"]?.completions).toBe(2);
+    // A later gap lists it again, because that run of the test is now before the latest resume.
+    must(d.run((c) => resumeRun(timedDefinition, d.state(), {}, c)));
+    expect(stepsToReverify(timedDefinition, d.state())).toEqual(["prebreathe", "cells"]);
+  });
+
+  it("8.4 every device computes the same list from the same events in any order, with step.reverified events on the timed step", () => {
+    const d = start();
+    doCells(d);
+    doTimed(d);
+    must(d.run((c) => resumeRun(timedDefinition, d.state(), {}, c)));
+    const log = [...d.events()];
+    const resumedHlc = d.state().resumedHlc ?? "";
+    const parsed = parseHlc(resumedHlc);
+    if (!parsed.ok) throw new Error("hlc");
+    const resumedMs = parsed.value.ms;
+    const forged = fc
+      .array(fc.tuple(fc.constantFrom("prebreathe", "cells"), fc.integer({ min: -3000, max: 3000 }), fc.nat(3)), { maxLength: 6 })
+      .map((items) =>
+        items.map(([stepId, delta, device], i): RunEvent => ({
+          id: testId(7000 + i),
+          runId: RUN_ID,
+          hlc: testHlc(resumedMs + delta, i, `peer${device}`),
+          at: instantAt(d.now()),
+          type: "step.reverified",
+          stepId,
+        })),
+      );
+    fc.assert(
+      fc.property(
+        forged.chain((extra) => fc.tuple(fc.constant(extra), fc.shuffledSubarray([...log, ...extra], { minLength: log.length + extra.length }))),
+        ([extra, shuffled]) => {
+          const inOrder = foldRun([...log, ...extra]);
+          const anyOrder = foldRun([...shuffled, ...shuffled.slice(0, 2)]);
+          if (inOrder === null || anyOrder === null) throw new Error("fold");
+          const list = stepsToReverify(timedDefinition, inOrder);
+          expect(stepsToReverify(timedDefinition, anyOrder)).toEqual(list);
+          // The timed step is listed whatever the re-verifications say; cells only until one after the resume.
+          expect(list).toContain("prebreathe");
+          const cellsCleared = extra.some((e) => e.type === "step.reverified" && e.stepId === "cells" && e.hlc > resumedHlc);
+          expect(list.includes("cells")).toBe(!cellsCleared);
+        },
+      ),
+      { numRuns: 200 },
+    );
   });
 });
 

@@ -46,6 +46,7 @@ export {
   outstandingSteps,
   progress,
   rangeFlags,
+  reverificationKind,
   runOutcome,
   staleSteps,
   stepWording,

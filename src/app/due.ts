@@ -10,8 +10,8 @@ import { describeExpiry, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import type { ExpiryMessage, Notice } from "../engine/cells/messages";
 import type { CellEntry } from "./store";
 
-/** Levels that put a cell on Today. "Close to expiry" is within 30 days. */
-const DUE_LEVELS: ReadonlySet<ExpiryLevel> = new Set(["expired", "within-7-days", "within-30-days"]);
+/** Levels that put a cell on Today: warnings start at 60 days, then 30 and 7, then expired. */
+const DUE_LEVELS: ReadonlySet<ExpiryLevel> = new Set(["expired", "within-7-days", "within-30-days", "within-60-days"]);
 
 export interface DueCell {
   readonly entry: CellEntry;

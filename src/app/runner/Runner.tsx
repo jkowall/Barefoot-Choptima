@@ -6,7 +6,8 @@ import { Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, RunIcon, S
 import { runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
-import { commandErrorText, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
+import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
 import { Overview } from "./Overview";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
@@ -32,7 +33,7 @@ export function Runner() {
     );
   }
   if (run.content === undefined) {
-    return <Callout title={ERRORS.commandTitle} tone="caution">{run.state.content.checklistId}</Callout>;
+    return <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>;
   }
   if (run.state.status !== "active") return <Summary content={run.content} run={run} />;
   return <ActiveRun content={run.content} key={run.runId} run={run} />;
@@ -50,7 +51,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   const [pause, setPause] = useState<string | undefined>(undefined);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [abandoning, setAbandoning] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const focusRef = useRef<HTMLDivElement>(null);
   useWakeLock(true);
 
@@ -86,7 +87,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   const abandon = async () => {
     setAbandoning(false);
     const outcome = await issue((context) => abandonRun(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { linearityThresholds: thresholds(useApp.getState().settings) }, context));
-    if (!outcome.ok) setError("error" in outcome ? commandErrorText(outcome.error) : ERRORS.storageBody);
+    setError(outcomeMessage(outcome));
   };
 
   const abandonDialog = (
@@ -120,7 +121,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     return (
       <div className="bf-runner">
         {header}
-        <ReturnGate content={content} gapSeconds={gap} nowMs={now} onAbandon={() => setAbandoning(true)} run={run} />
+        <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} run={run} />
         {abandonDialog}
       </div>
     );
@@ -152,7 +153,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
 
   const finish = async () => {
     const outcome = await issue((context) => completeRun(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context));
-    if (!outcome.ok) setError("error" in outcome ? commandErrorText(outcome.error) : ERRORS.storageBody);
+    setError(outcomeMessage(outcome));
   };
 
   const toolbar = (
@@ -223,7 +224,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     <div className="bf-runner">
       {header}
       {toolbar}
-      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <OutcomeCallout message={error} />
       <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>{body}</div>
       {abandonDialog}
     </div>

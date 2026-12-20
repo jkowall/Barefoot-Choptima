@@ -40,6 +40,9 @@ export type IssueOutcome =
   /** Another command is still being written; this one was not sent. */
   | { readonly ok: false; readonly busy: true };
 
+/** Every way a command can end without an event. */
+export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
+
 interface AppState {
   readonly phase: "loading" | "error" | "ready";
   readonly repo?: Repository;
@@ -128,11 +131,25 @@ export async function openApp(indexedDB: IDBFactory | undefined = globalThis.ind
   }
 }
 
-/** Reads everything again after a change, so every screen shows what is stored. */
+/**
+ * Reads everything again: at open, after an import, and after a delete. A command touches one run,
+ * so `issue` reads only that run again (`reloadRun`).
+ */
 export async function reload(): Promise<void> {
   try {
     const loaded = await loadEverything(repo());
     useApp.setState({ ...loaded, settings: loaded.settings });
+  } catch (cause) {
+    useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
+  }
+}
+
+/** Reads one run again after a command appended to it, and replaces only that run in app state. */
+export async function reloadRun(runId: string): Promise<void> {
+  try {
+    const loaded = await loadRunFrom(repo(), runId);
+    const others = useApp.getState().runs.filter((run) => run.runId !== runId);
+    useApp.setState({ runs: loaded === undefined ? others : [...others, loaded] });
   } catch (cause) {
     useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
   }
@@ -152,7 +169,7 @@ export async function saveSettings(values: { readonly generation: UnitGeneration
   };
   const written = await repo().writeSettings(settings);
   if (!written.ok) return written.error;
-  await reload();
+  useApp.setState({ settings });
   return undefined;
 }
 
@@ -175,7 +192,7 @@ export async function issue(make: (context: CommandContext) => CommandResult): P
     if (!result.ok) return { ok: false, error: result.error };
     const appended = await repo().appendEvent(result.value);
     if (!appended.ok) return { ok: false, storage: appended.error };
-    await reload();
+    await reloadRun(result.value.runId);
     return { ok: true, event: result.value };
   } finally {
     useApp.setState({ busy: false });

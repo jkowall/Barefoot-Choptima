@@ -2,15 +2,17 @@ import { useState } from "react";
 import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome } from "../../engine";
 import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
-import { Button, Callout, ExternalIcon, NoteIcon, ReasonDialog, severityTone } from "../../ui";
+import { Button, Callout, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
 import { addedMark, currentContent, fieldLabel, runTitle, stepsOf, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
 import { DEFAULT_STALE_BUILD_SECONDS, issue, thresholds, useApp, type LoadedRun } from "../store";
 import { suggestNext } from "../suggest";
-import { commandErrorText, ERRORS, RUNNER, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
+import { acknowledgementText } from "../acknowledgements";
+import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { RUNNER, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
 import { Overview } from "./Overview";
-import { displayValue, flagFor, recordedEntries } from "./values";
+import { displayValue, flagFor } from "./values";
 
 function ThresholdLine({ label, value, fallback }: { readonly label: string; readonly value: number; readonly fallback: number }) {
   return (
@@ -33,7 +35,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const { settings, runs, busy } = useApp();
   const now = useNow();
   const [noting, setNoting] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const { definition, text } = content;
   const state = run.state;
   const outcome = runOutcome(definition, text, state);
@@ -65,9 +67,17 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
 
   const heading = state.status === "abandoned" ? SUMMARY.abandonedTitle(title) : outcome.kind === "completed-with-open-steps" ? SUMMARY.openStepsTitle(title) : SUMMARY.finishedTitle(title);
 
+  const officialLink = (
+    <a className="bf-lists__source" href={definition.source.url} rel="noopener noreferrer" target="_blank">
+      <span>{SUMMARY.officialDocument}: {definition.source.title}, {definition.source.revision}</span>
+      <ExternalIcon />
+      <span className="bf-sr-only"> ({TODAY.opensNewTab})</span>
+    </a>
+  );
+
   return (
     <div className="bf-screen bf-summary">
-      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <OutcomeCallout message={error} />
       <header className="bf-summary__header">
         <h2>{heading}</h2>
         <dl className="bf-facts">
@@ -75,6 +85,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
           <div><dt>{SUMMARY.startedAt}</dt><dd><span className="bf-facts__value">{formatDateTime(state.startedAt)}</span></dd></div>
           {duration !== undefined && <div><dt>{SUMMARY.duration}</dt><dd><span className="bf-facts__value">{formatSpan(duration)}</span></dd></div>}
         </dl>
+        {officialLink}
         {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
       </header>
 
@@ -128,7 +139,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
           {recorded && (
             <>
               <h4 className="bf-summary__subhead">{SUMMARY.thresholdsTitle}</h4>
-              <dl className="bf-facts">
+              <dl className="bf-facts bf-facts--inline">
                 <ThresholdLine fallback={DEFAULT_LINEARITY_THRESHOLDS.betweenCells} label={SUMMARY.thresholdBetween} value={recorded.betweenCells} />
                 <ThresholdLine fallback={DEFAULT_LINEARITY_THRESHOLDS.absolute} label={SUMMARY.thresholdAbsolute} value={recorded.absolute} />
               </dl>
@@ -137,52 +148,37 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         </section>
       )}
 
-      <section aria-labelledby="summary-values" className="bf-panel">
-        <h3 className="bf-panel__title" id="summary-values">{SUMMARY.valuesTitle}</h3>
-        {withValues.length === 0 ? <p className="bf-panel__empty">{SUMMARY.noValues}</p> : (
-          <ul className="bf-summary__list">
-            {withValues.map(({ step }) => (
-              <li key={step.id}>
-                <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
-                <dl className="bf-recorded">
-                  {recordedEntries(step, state.steps[step.id]?.values ?? {}, text).map((entry) => (
-                    <div className="bf-recorded__item" key={entry.label}>
-                      <dt>{entry.label}</dt>
-                      <dd><span className="bf-recorded__value">{entry.value}</span>{entry.flag}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       {(skipped.length > 0 || overridden.length > 0) && (
         <section aria-labelledby="summary-skipped" className="bf-panel">
-          <h3 className="bf-panel__title" id="summary-skipped">{SUMMARY.skippedTitle}</h3>
-          <ul className="bf-summary__list">
-            {skipped.map((view) => {
-              const added = stepsOf(definition).find(({ step }) => step.id === view.stepId);
-              const mark = added ? addedMark(added.step, text) : undefined;
-              return (
-                <li key={view.stepId}>
-                  <p className="bf-summary__item-title">{stepName(view.officialNumber, view.stepId)}</p>
-                  {mark && <p className="bf-summary__origin">{mark.label}. {mark.note}</p>}
-                  <p className="bf-summary__reason"><span>{SUMMARY.reason}</span>{state.steps[view.stepId]?.skippedReason}</p>
-                </li>
-              );
-            })}
-          </ul>
+          {skipped.length > 0 && (
+            <>
+              <h3 className="bf-panel__title" id="summary-skipped">{SUMMARY.skippedTitle}</h3>
+              <ul className="bf-summary__list">
+                {skipped.map((view) => {
+                  const added = stepsOf(definition).find(({ step }) => step.id === view.stepId);
+                  const mark = added ? addedMark(added.step, text) : undefined;
+                  return (
+                    <li key={view.stepId}>
+                      <p className="bf-summary__item-title">{stepName(view.officialNumber, view.stepId)}</p>
+                      {mark && <p className="bf-summary__origin">{mark.label}. {mark.note}</p>}
+                      <p className="bf-summary__reason"><span>{SUMMARY.reason}</span>{state.steps[view.stepId]?.skippedReason}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
           {overridden.length > 0 && (
             <>
-              <h4 className="bf-summary__subhead">{SUMMARY.overridesTitle}</h4>
+              <h3 className="bf-panel__title" id={skipped.length > 0 ? undefined : "summary-skipped"}>{SUMMARY.overridesTitle}</h3>
               <ul className="bf-summary__list">
                 {overridden.map(({ step }) => {
                   const timer = state.steps[step.id]?.timer;
+                  const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
                   return (
                     <li key={step.id}>
                       <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
+                      {timer && ran !== undefined && <p className="bf-reading bf-summary__ran">{SUMMARY.ranOf(formatDuration(ran), formatDuration(timer.minimumSeconds))}</p>}
                       <p className="bf-summary__reason"><span>{SUMMARY.reason}</span>{timer?.override?.reason}</p>
                     </li>
                   );
@@ -193,63 +189,91 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         </section>
       )}
 
-      {(state.acknowledgements.length > 0 || state.notes.length > 0 || state.anomalies.length > 0) && (
-        <section aria-labelledby="summary-record" className="bf-panel">
-          {state.acknowledgements.length > 0 && (
-            <>
-              <h3 className="bf-panel__title" id="summary-record">{SUMMARY.acknowledgementsTitle}</h3>
-              <ul className="bf-summary__list">
-                {state.acknowledgements.map((item) => (
-                  <li key={`${item.at}-${item.kind}`}>
-                    <p className="bf-summary__item-title">{SUMMARY.acknowledgementKinds[item.kind]}, {formatDateTime(item.at)}</p>
-                    <p className="bf-reading bf-summary__detail">{Object.entries(item.detail).map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}</p>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {state.notes.length > 0 && (
-            <>
-              <h3 className="bf-panel__title">{SUMMARY.notesTitle}</h3>
-              <ul className="bf-summary__list">
-                {state.notes.map((note) => (
-                  <li key={`${note.at}-${note.text}`}>
-                    <p className="bf-summary__item-title">{formatDateTime(note.at)}{note.stepId ? `, ${stepName(stepsOf(definition).find(({ step }) => step.id === note.stepId)?.step.officialNumber ?? null, note.stepId)}` : ""}</p>
-                    <p>{note.text}</p>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {state.anomalies.length > 0 && (
-            <>
-              <h3 className="bf-panel__title">{SUMMARY.anomaliesTitle}</h3>
-              <ul className="bf-summary__list">
-                {state.anomalies.map((anomaly) => <li key={anomaly.eventId}><Callout title={SUMMARY.anomalyWords[anomaly.reason]} tone="caution"><p className="bf-reading">{anomaly.eventId}</p></Callout></li>)}
-              </ul>
-            </>
-          )}
+      {state.acknowledgements.length > 0 && (
+        <section aria-labelledby="summary-acknowledgements" className="bf-panel">
+          <h3 className="bf-panel__title" id="summary-acknowledgements">{SUMMARY.acknowledgementsTitle}</h3>
+          <ul className="bf-summary__list">
+            {state.acknowledgements.map((item) => (
+              <li key={`${item.at}-${item.kind}`}>
+                <p className="bf-summary__item-title">{SUMMARY.acknowledgementKinds[item.kind]}, {formatDateTime(item.at)}</p>
+                <p>{acknowledgementText(item)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {state.notes.length > 0 && (
+        <section aria-labelledby="summary-notes" className="bf-panel">
+          <h3 className="bf-panel__title" id="summary-notes">{SUMMARY.notesTitle}</h3>
+          <ul className="bf-summary__list">
+            {state.notes.map((note) => (
+              <li key={`${note.at}-${note.text}`}>
+                <p className="bf-summary__item-title">{formatDateTime(note.at)}{note.stepId ? `, ${stepName(stepsOf(definition).find(({ step }) => step.id === note.stepId)?.step.officialNumber ?? null, note.stepId)}` : ""}</p>
+                <p>{note.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {state.anomalies.length > 0 && (
+        <section aria-labelledby="summary-anomalies" className="bf-panel">
+          <h3 className="bf-panel__title" id="summary-anomalies">{SUMMARY.anomaliesTitle}</h3>
+          <ul className="bf-summary__list">
+            {state.anomalies.map((anomaly) => <li key={anomaly.eventId}><Callout title={SUMMARY.anomalyWords[anomaly.reason]} tone="caution"><p className="bf-reading">{anomaly.eventId}</p></Callout></li>)}
+          </ul>
         </section>
       )}
 
-      <section aria-labelledby="summary-steps" className="bf-panel">
-        <h3 className="bf-panel__title" id="summary-steps">{RUNNER.stepsLabel}</h3>
-        <Overview content={content} stale={[]} state={state} />
-      </section>
-
-      <section aria-labelledby="summary-next" className="bf-panel">
+      <section aria-labelledby="summary-next" className="bf-panel bf-summary__next">
         <h3 className="bf-panel__title" id="summary-next">{SUMMARY.next}</h3>
         <p className="bf-suggestion__list">{runTitle(suggestedText, suggestion.primary.sectionId === undefined ? undefined : [suggestion.primary.sectionId])}</p>
         <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
-        <a className="bf-lists__source" href={definition.source.url} rel="noopener noreferrer" target="_blank">
-          <span>{SUMMARY.officialDocument}: {definition.source.title}, {definition.source.revision}</span>
-          <ExternalIcon />
-          <span className="bf-sr-only"> ({TODAY.opensNewTab})</span>
-        </a>
         <div className="bf-suggestion__actions">
           <Button onClick={() => navigate("today")} size="large" variant="primary">{SUMMARY.backToday}</Button>
           <Button disabled={busy} icon={<NoteIcon />} onClick={() => setNoting(true)} variant="quiet">{RUNNER.addNote}</Button>
         </div>
+      </section>
+
+      <section aria-labelledby="summary-record" className="bf-panel">
+        <h3 className="bf-panel__title" id="summary-record">{SUMMARY.recordTitle}</h3>
+        <h4 className="bf-summary__subhead">{SUMMARY.valuesTitle}</h4>
+        {withValues.length === 0 ? <p className="bf-panel__empty">{SUMMARY.noValues}</p> : (
+          <div className="bf-record">
+            {withValues.map(({ step }) => {
+              const values = state.steps[step.id]?.values ?? {};
+              const outside = new Set(rangeFlags(step, values).map((flag) => flag.fieldId));
+              return (
+                <section aria-label={stepName(step.officialNumber, step.id)} className="bf-record__step" key={step.id}>
+                  <p className="bf-record__title">{stepName(step.officialNumber, step.id)}</p>
+                  <dl className="bf-record__values">
+                    {step.fields.flatMap((field) => {
+                      const value = values[field.id];
+                      if (value === undefined) return [];
+                      return [
+                        <div className="bf-record__row" key={field.id}>
+                          <dt>{fieldLabel(text, step.id, field)}</dt>
+                          <dd>
+                            <span className="bf-record__value">{displayValue(field, value, text, step.id)}</span>
+                            {outside.has(field.id) && <StatusBadge tone="alert">{SUMMARY.outOfRange}</StatusBadge>}
+                          </dd>
+                        </div>,
+                      ];
+                    })}
+                  </dl>
+                </section>
+              );
+            })}
+          </div>
+        )}
+        <details className="bf-disclosure">
+          <summary className="bf-disclosure__summary">
+            <ChevronRightIcon className="bf-icon bf-disclosure__chevron" />
+            <span>{SUMMARY.stepsDisclosure(views.length)}</span>
+          </summary>
+          <div className="bf-disclosure__body">
+            <Overview content={content} stale={[]} state={state} />
+          </div>
+        </details>
       </section>
 
       <ReasonDialog
@@ -260,7 +284,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         onConfirm={(value) => {
           setNoting(false);
           void issue((context) => addNote(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { text: value }, context)).then((result) => {
-            setError(result.ok ? undefined : "error" in result ? commandErrorText(result.error) : ERRORS.storageBody);
+            setError(outcomeMessage(result));
           });
         }}
         open={noting}

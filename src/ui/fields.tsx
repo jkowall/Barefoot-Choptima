@@ -124,19 +124,24 @@ export interface ChoiceOption<T extends string> {
 /**
  * A choice among a few options, as large radio buttons. The selected option is filled, bold,
  * and carries a check, so it reads without color. Nothing is selected until the diver chooses.
+ * `message` is a flag under the options (for example an InlineFlag saying a choice is needed),
+ * tied to the group for a screen reader along with the hint.
  */
-export function SegmentedChoice<T extends string>({ label, value, options, onChange, hint, name }: {
+export function SegmentedChoice<T extends string>({ label, value, options, onChange, hint, name, message }: {
   readonly label: string;
   readonly value: T | undefined;
   readonly options: readonly ChoiceOption<T>[];
   readonly onChange?: (value: T) => void;
   readonly hint?: ReactNode;
   readonly name?: string;
+  readonly message?: ReactNode;
 }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
+  const messageId = message ? `${id}-message` : undefined;
+  const describedBy = [messageId, hintId].filter(Boolean).join(" ") || undefined;
   return (
-    <fieldset aria-describedby={hintId} className="bf-choice">
+    <fieldset aria-describedby={describedBy} className="bf-choice">
       <legend className="bf-field__label">{label}</legend>
       <div className="bf-choice__options" data-count={options.length}>
         {options.map((option) => {
@@ -158,6 +163,7 @@ export function SegmentedChoice<T extends string>({ label, value, options, onCha
           );
         })}
       </div>
+      {message && <div className="bf-choice__message" id={messageId}>{message}</div>}
       {hint && <p className="bf-field__hint" id={hintId}>{hint}</p>}
     </fieldset>
   );

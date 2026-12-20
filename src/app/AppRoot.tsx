@@ -7,7 +7,7 @@ import { NotBuilt, SettingsPage } from "./Placeholders";
 import { Runner } from "./runner/Runner";
 import { openApp, useApp } from "./store";
 import { Today } from "./Today";
-import { ERRORS, NAV } from "./words";
+import { ERRORS, LOADING, NAV } from "./words";
 
 const NAVIGATION: readonly NavigationItem[] = [
   { key: "today", label: NAV.today },
@@ -31,7 +31,7 @@ export function AppRoot() {
     opening ??= openApp();
   }, []);
 
-  if (phase === "loading") return <p className="bf-sr-only" role="status">Loading</p>;
+  if (phase === "loading") return <p className="bf-sr-only" role="status">{LOADING}</p>;
   if (phase === "error") {
     return (
       <main className="bf-first-run">

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { UnitGeneration } from "../checklists/types";
 import type { PressureUnit } from "../engine";
-import { Button, Callout, CheckIcon, SegmentedChoice, UnofficialNotice } from "../ui";
+import { Button, Callout, CheckIcon, InlineFlag, SegmentedChoice, UnofficialNotice } from "../ui";
 import { navigate } from "./hooks";
 import { saveSettings } from "./store";
 import { ERRORS, FIRST_RUN } from "./words";
@@ -49,10 +49,15 @@ function Setup({ onBack }: { readonly onBack: () => void }) {
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const generationRef = useRef<HTMLDivElement>(null);
+  const pressureRef = useRef<HTMLDivElement>(null);
 
   const save = async () => {
     if (generation === undefined || pressureUnit === undefined) {
       setTried(true);
+      // Focus goes to the first group still without a choice, so its message is read out.
+      const missing = generation === undefined ? generationRef.current : pressureRef.current;
+      missing?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
       return;
     }
     setSaving(true);
@@ -69,30 +74,36 @@ function Setup({ onBack }: { readonly onBack: () => void }) {
       <h1 id="setup-title">{FIRST_RUN.setupTitle}</h1>
       <p className="bf-first-run__intro">{FIRST_RUN.setupIntro}</p>
       <div className="bf-first-run__fields">
-        <SegmentedChoice
-          hint={tried && generation === undefined ? FIRST_RUN.required : FIRST_RUN.generationHint}
-          label={FIRST_RUN.generationLabel}
-          name="generation"
-          onChange={setGeneration}
-          options={[
-            { value: "gen1", label: FIRST_RUN.generationOptions.gen1 },
-            { value: "gen2", label: FIRST_RUN.generationOptions.gen2 },
-          ]}
-          value={generation}
-        />
-        <SegmentedChoice
-          hint={tried && pressureUnit === undefined ? FIRST_RUN.required : FIRST_RUN.pressureHint}
-          label={FIRST_RUN.pressureLabel}
-          name="pressure-unit"
-          onChange={setPressureUnit}
-          options={[
-            { value: "bar", label: "bar" },
-            { value: "psi", label: "psi" },
-          ]}
-          value={pressureUnit}
-        />
+        <div ref={generationRef}>
+          <SegmentedChoice
+            hint={FIRST_RUN.generationHint}
+            label={FIRST_RUN.generationLabel}
+            message={tried && generation === undefined ? <InlineFlag tone="caution">{FIRST_RUN.required}</InlineFlag> : undefined}
+            name="generation"
+            onChange={setGeneration}
+            options={[
+              { value: "gen1", label: FIRST_RUN.generationOptions.gen1 },
+              { value: "gen2", label: FIRST_RUN.generationOptions.gen2 },
+            ]}
+            value={generation}
+          />
+        </div>
+        <div ref={pressureRef}>
+          <SegmentedChoice
+            hint={FIRST_RUN.pressureHint}
+            label={FIRST_RUN.pressureLabel}
+            message={tried && pressureUnit === undefined ? <InlineFlag tone="caution">{FIRST_RUN.required}</InlineFlag> : undefined}
+            name="pressure-unit"
+            onChange={setPressureUnit}
+            options={[
+              { value: "bar", label: "bar" },
+              { value: "psi", label: "psi" },
+            ]}
+            value={pressureUnit}
+          />
+        </div>
       </div>
-      {failed && <Callout announce title={ERRORS.storageTitle} tone="alert">{ERRORS.storageBody}</Callout>}
+      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
       <p className="bf-first-run__storage">{FIRST_RUN.storageNote}</p>
       <div className="bf-first-run__actions">
         <Button onClick={onBack} variant="secondary">{FIRST_RUN.back}</Button>

@@ -9,7 +9,8 @@ import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
 import { DEFAULT_STALE_BUILD_SECONDS, selectRun, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
-import { ACKNOWLEDGE, commandErrorText, ERRORS, GENERATION_SHORT, SUGGESTION_REASONS, TODAY } from "./words";
+import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
+import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TODAY } from "./words";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
 const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -32,7 +33,7 @@ export function Today() {
   const { runs, cells, settings, busy } = useApp();
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const generation = settings?.generation ?? "gen2";
   const staleSeconds = DEFAULT_STALE_BUILD_SECONDS;
   const states = runs.map((run) => run.state);
@@ -48,8 +49,9 @@ export function Today() {
     setPending(undefined);
     setError(undefined);
     const outcome = await startList(choice, generation, acknowledgements);
-    if (outcome.ok || outcome.runId !== undefined) navigate("run");
-    if (!outcome.ok) setError(outcome.error ? commandErrorText(outcome.error) : ERRORS.storageBody);
+    // A run that started without its acknowledgement stays on Today, in progress, with the message.
+    if (outcome.ok) navigate("run");
+    else setError(outcomeMessage(outcome));
   };
 
   const requestStart = (choice: ListChoice) => {
@@ -91,7 +93,7 @@ export function Today() {
 
   return (
     <div className="bf-screen">
-      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <OutcomeCallout message={error} />
 
       {active.length > 0 && (
         <section aria-labelledby="today-progress" className="bf-panel">

@@ -139,17 +139,18 @@
 .bf-recorded__value { font-family: var(--bf-font-mono); font-size: var(--bf-text-xl); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
 .bf-recorded[data-stale] .bf-recorded__value { color: var(--bf-text-muted); }
 
-/* Overview rows. The whole row is one target. */
+/* Overview rows. The whole row is one target; a step's "Why" button sits at its end, outside it. */
 .bf-step-list { margin: 0; padding: 0; border-top: 1px solid var(--bf-line); list-style: none; }
 .bf-step-row { border-bottom: 1px solid var(--bf-line); }
+.bf-step-row__line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
 .bf-step-row__hit {
   display: grid;
   width: 100%;
   min-height: 64px;
   grid-template-columns: 36px 2.25rem minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--bf-space-3);
-  padding: var(--bf-space-3) var(--bf-space-3) var(--bf-space-3) var(--bf-space-3);
+  gap: var(--bf-space-1) var(--bf-space-3);
+  padding: var(--bf-space-3);
   border: 0;
   color: var(--bf-text);
   background: transparent;
@@ -162,8 +163,10 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
 .bf-step-row__number { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-md); font-variant-numeric: tabular-nums; font-weight: 500; text-align: right; }
 .bf-step-row__body { display: grid; min-width: 0; gap: var(--bf-space-1); }
 .bf-step-row__action { line-height: 1.35; }
+/* Values, flags, skip reasons, and an origin note: beneath the action line, across the full row. */
+.bf-step-row__details { display: grid; grid-column: 1 / -1; min-width: 0; gap: var(--bf-space-1); padding-left: calc(36px + var(--bf-space-3)); }
 .bf-step-row__summary { color: var(--bf-text); font-family: var(--bf-font-mono); font-size: var(--bf-text-sm); font-weight: 500; overflow-wrap: anywhere; }
-.bf-step-row__body .bf-flag { margin-top: var(--bf-space-1); }
+.bf-step-row__details .bf-flag { margin-top: var(--bf-space-1); }
 .bf-step-row__state {
   display: grid;
   justify-items: end;
@@ -179,7 +182,22 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
 .bf-step-row__time { color: var(--bf-text-muted); font-weight: 500; letter-spacing: 0; }
 .bf-step-row__chevron { width: 20px; height: 20px; color: var(--bf-text-muted); }
 
-.bf-step-row[data-state="active"] .bf-step-row__hit { background: var(--bf-accent-bg); box-shadow: inset 4px 0 0 var(--bf-accent); }
+/* The row's "Why" button: icon only, a full-height target at the end of the row, neutral. */
+.bf-step-row__why {
+  display: grid;
+  width: var(--bf-target-min);
+  place-items: center;
+  border: 0;
+  border-left: 1px solid var(--bf-line);
+  color: var(--bf-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.bf-step-row__why .bf-icon { width: 20px; height: 20px; }
+.bf-step-row__why:focus-visible { outline-offset: -3px; }
+.bf-step-row__why[aria-expanded="true"] { color: var(--bf-text); background: var(--bf-surface-3); }
+
+.bf-step-row[data-state="active"] .bf-step-row__line { background: var(--bf-accent-bg); box-shadow: inset 4px 0 0 var(--bf-accent); }
 .bf-step-row[data-state="active"] .bf-step-row__label { color: var(--bf-accent-text); }
 .bf-step-row[data-state="active"] .bf-step-row__action { font-weight: 600; }
 .bf-step-row[data-state="completed"] .bf-step-row__label { color: var(--bf-safe); }
@@ -194,16 +212,15 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
 .bf-step-row__added .bf-badge { max-width: 100%; white-space: normal; }
 /* Where an added step comes from, on the row as on the card: neutral, never the caution color. */
 .bf-step-row__origin { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.4; }
+.bf-step-row__note { padding: 0 var(--bf-space-3) var(--bf-space-3); }
 .bf-step-row[data-state="active"] .bf-step-row__note { background: var(--bf-accent-bg); box-shadow: inset 4px 0 0 var(--bf-accent); }
-.bf-step-row__note { padding: 0 var(--bf-space-3) var(--bf-space-3) calc(36px + 2.25rem + 2 * var(--bf-space-3) + var(--bf-space-3)); }
 
 @media (max-width: 599px) {
-  .bf-step-row__note { padding-left: calc(36px + 1.75rem + 2 * var(--bf-space-2) + var(--bf-space-2)); padding-right: var(--bf-space-2); }
-  /* On a phone the open note uses the row's full width; the control stays in the text column. */
-  .bf-step-row__note .bf-note { width: calc(100% + 36px + 1.75rem + 2 * var(--bf-space-2)); margin-left: calc(-1 * (36px + 1.75rem + 2 * var(--bf-space-2))); }
-  .bf-step-row__hit { grid-template-columns: 36px 1.75rem minmax(0, 1fr) auto; gap: var(--bf-space-2); padding-left: var(--bf-space-2); }
+  .bf-step-row__hit { grid-template-columns: 36px 1.75rem minmax(0, 1fr) auto; gap: var(--bf-space-1) var(--bf-space-2); padding-left: var(--bf-space-2); padding-right: var(--bf-space-2); }
   button.bf-step-row__hit { grid-template-columns: 36px 1.75rem minmax(0, 1fr) auto 16px; }
   .bf-step-row__chevron { width: 16px; height: 16px; }
+  .bf-step-row__details { padding-left: 0; }
+  .bf-step-row__note { padding: 0 var(--bf-space-2) var(--bf-space-2); }
 }
 
 @media (hover: hover) {
@@ -319,10 +336,10 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
 .bf-note__sources-label { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .bf-note__sources ul { display: grid; margin: 0; padding: 0; list-style: none; }
 .bf-note__sources li { display: grid; gap: 2px; padding: var(--bf-space-1) 0; }
-.bf-note__sources a { display: inline-flex; min-height: var(--bf-target-min); align-items: center; gap: var(--bf-space-2); font-size: var(--bf-text-sm); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.bf-note__sources a { display: inline-flex; min-height: var(--bf-target-min); align-items: center; gap: var(--bf-space-2); padding: var(--bf-space-1) 0; font-size: var(--bf-text-sm); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .bf-note__sources a .bf-icon { width: 16px; height: 16px; flex: none; color: var(--bf-text-muted); }
-.bf-note__where { margin-top: calc(-1 * var(--bf-space-2)); color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
-.bf-step-row__note .bf-note { margin-top: var(--bf-space-2); }
+/* The place in a source: its own line, clear of the link's last line. */
+.bf-note__where { display: block; padding: 2px 0 var(--bf-space-1); color: var(--bf-text-muted); font-size: var(--bf-text-xs); line-height: 1.45; }
 
 /* A run resumed after an idle gap: caution, with the recheck state's hourglass. */
 .bf-resume {

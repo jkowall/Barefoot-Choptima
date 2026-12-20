@@ -5,10 +5,9 @@
  */
 import { acknowledge, startRun } from "../engine";
 import type { UnitGeneration } from "../checklists/types";
-import type { AcknowledgementKind, CommandError } from "../engine";
-import type { StorageError } from "../storage";
+import type { AcknowledgementKind } from "../engine";
 import { currentContent, textPack } from "./content";
-import { issue, newRunId, selectRun, useApp } from "./store";
+import { issue, newRunId, selectRun, useApp, type IssueFailure } from "./store";
 import type { ListChoice } from "./suggest";
 
 export interface PendingAcknowledgement {
@@ -16,9 +15,10 @@ export interface PendingAcknowledgement {
   readonly detail: Readonly<Record<string, string | number>>;
 }
 
+/** A failure carries the run id when the run was started but an acknowledgement was not recorded. */
 export type StartOutcome =
   | { readonly ok: true; readonly runId: string }
-  | { readonly ok: false; readonly error?: CommandError; readonly storage?: StorageError; readonly runId?: string };
+  | (IssueFailure & { readonly runId?: string });
 
 export async function startList(choice: ListChoice, generation: UnitGeneration, acknowledgements: readonly PendingAcknowledgement[]): Promise<StartOutcome> {
   const { definition } = currentContent(choice.kind, generation);
@@ -27,7 +27,7 @@ export async function startList(choice: ListChoice, generation: UnitGeneration, 
   const started = await issue((context) =>
     startRun(definition, null, { runId, textPack: textPack(), ...(choice.sectionId === undefined ? {} : { sectionIds: [choice.sectionId] }) }, context),
   );
-  if (!started.ok) return { ok: false, ...("error" in started ? { error: started.error } : "storage" in started ? { storage: started.storage } : {}) };
+  if (!started.ok) return started;
   for (const item of acknowledgements) {
     const recorded = await issue((context) => {
       const run = useApp.getState().runs.find((candidate) => candidate.runId === runId);
@@ -37,7 +37,7 @@ export async function startList(choice: ListChoice, generation: UnitGeneration, 
     // The run exists; the screen shows the failure and the run stays open for the diver.
     if (!recorded.ok) {
       selectRun(runId);
-      return { ok: false, runId, ...("error" in recorded ? { error: recorded.error } : "storage" in recorded ? { storage: recorded.storage } : {}) };
+      return { ...recorded, runId };
     }
   }
   selectRun(runId);

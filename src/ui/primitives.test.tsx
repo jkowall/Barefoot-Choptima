@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MESSAGE_SEVERITIES } from "../engine/cells/messages";
 import { Button } from "./Button";
-import { Callout, severityTone } from "./feedback";
+import { Callout, InlineFlag, severityTone } from "./feedback";
 import { ConfirmDialog, ReasonDialog } from "./ReasonDialog";
+import { SegmentedChoice } from "./fields";
 import { StepCard, StepRow, type StepNoteView } from "./steps";
 import { Timer } from "./Timer";
 
@@ -103,11 +104,26 @@ describe("step notes", () => {
     expect(markup).toContain("Test source");
   });
 
-  it("puts the row's control outside the row's own button", () => {
+  it("gives a row an icon-only Why button, named by the control word, outside the row's own button", () => {
     const markup = renderToStaticMarkup(<StepRow action="A" note={NOTE} officialNumber={1} onOpen={() => undefined} state="pending" />);
     const hit = markup.slice(markup.indexOf('class="bf-step-row__hit"'), markup.indexOf("</button>"));
-    expect(hit).not.toContain("bf-note-toggle");
-    expect(markup).toContain("bf-step-row__note");
+    expect(hit).not.toContain("bf-step-row__why");
+    expect(markup).toMatch(/<button aria-controls="[^"]+" aria-expanded="false" aria-label="Why" class="bf-step-row__why" type="button">/);
+    // Icon only: the word is the button's name, not visible text.
+    expect(markup).not.toContain(">Why<");
+    expect(markup).not.toContain("bf-note-toggle");
+    const open = renderToStaticMarkup(<StepRow action="A" note={NOTE} noteOpen officialNumber={1} onOpen={() => undefined} state="pending" />);
+    expect(open).toContain("bf-step-row__note");
+    expect(open).toContain("Test note text.");
+  });
+
+  it("sets a row's values, flag, and skip reason beneath the action line, inside the row's target", () => {
+    const markup = renderToStaticMarkup(<StepRow action="A" flag={<span className="bf-flag">Flag.</span>} officialNumber={4} onOpen={() => undefined} state="completed" summary="9.40 mV" />);
+    const details = markup.slice(markup.indexOf('class="bf-step-row__details"'));
+    expect(details).toContain("9.40 mV");
+    expect(details).toContain("Flag.");
+    expect(markup.indexOf("bf-step-row__details")).toBeLessThan(markup.indexOf("</button>"));
+    expect(markup.indexOf("bf-step-row__state")).toBeLessThan(markup.indexOf("bf-step-row__details"));
   });
 
   it("uses no state tone for the note", () => {
@@ -172,5 +188,18 @@ describe("confirmation dialog", () => {
     const reason = renderToStaticMarkup(<ReasonDialog confirmLabel="Record the skip" onCancel={() => undefined} onConfirm={() => undefined} open title="Skip step 4" />);
     const reasonTitle = /<h2 class="bf-dialog__title" id="([^"]+)"/.exec(reason)?.[1];
     expect(reason).toContain(`<dialog aria-labelledby="${String(reasonTitle)}"`);
+  });
+});
+
+describe("choice groups", () => {
+  it("ties a message to its group for a screen reader, ahead of the hint", () => {
+    const markup = renderToStaticMarkup(
+      <SegmentedChoice hint="Hint." label="Unit generation" message={<InlineFlag tone="caution">Choose one to continue.</InlineFlag>} options={[{ value: "a", label: "A" }]} value={undefined} />,
+    );
+    const described = /<fieldset aria-describedby="([^"]+)"/.exec(markup)?.[1]?.split(" ") ?? [];
+    expect(described).toHaveLength(2);
+    expect(markup).toContain(`id="${String(described[0])}"`);
+    expect(markup.indexOf(`id="${String(described[0])}"`)).toBeLessThan(markup.indexOf("Choose one to continue."));
+    expect(markup).toContain('data-tone="caution"');
   });
 });

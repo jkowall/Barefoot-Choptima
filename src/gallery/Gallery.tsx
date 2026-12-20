@@ -275,6 +275,15 @@ function Fields() {
         <Specimen label="Segmented choice, nothing chosen yet">
           <SegmentedChoice label="Absorbent" onChange={setSorb} options={[{ value: "fresh", label: "Fresh fill" }, { value: "partial", label: "Partly used" }]} value={sorb} />
         </Specimen>
+        <Specimen label="Segmented choice, a choice needed (caution, never red: nothing failed)">
+          <SegmentedChoice
+            hint="New runs use it."
+            label="Unit generation"
+            message={<InlineFlag tone="caution">Choose one to continue.</InlineFlag>}
+            options={[{ value: "gen1", label: "First generation" }, { value: "gen2", label: "Second generation" }]}
+            value={undefined}
+          />
+        </Specimen>
         <Specimen label="Segmented choice, chosen, one option unavailable">
           <SegmentedChoice
             hint="Changing the unit never converts what was recorded."
@@ -468,7 +477,7 @@ function Resume() {
 
 function Overview() {
   return (
-    <Section description="The overview lists every step with its state. The glyph shape, the word, and the time say the same thing as the color. A step with a note has its Why control on its own line, outside the row's target." id="overview" title="Step rows">
+    <Section description="The overview lists every step with its state. The glyph shape, the word, and the time say the same thing as the color. A step with a note has an icon-only Why button at the end of the row, outside the row's target, and its note opens beneath the row. Values, flags, and skip reasons sit beneath the action line across the full row." id="overview" title="Step rows">
       <div className="bf-gallery__overview">
         <StepList label="Assembly steps (mock)">
           <StepRow action="Read the external battery" officialNumber={8} onOpen={() => undefined} state="completed" summary="9.22 V" time="09:14" />
@@ -606,7 +615,7 @@ function Feedback() {
 /* Dialog. */
 
 const CONFIRMATIONS = {
-  delete: { title: "Delete this run?", body: "The run is removed from this device. The recorded values are removed and this cannot be undone.", confirm: "Delete the run", tone: "irreversible", icon: true },
+  delete: { title: "Delete this run?", body: "The run and its recorded values are removed from this device permanently, and this cannot be undone.", confirm: "Delete the run", tone: "irreversible", icon: true },
   abandon: { title: "Abandon this run?", body: "The run is kept in History, marked abandoned, with every step recorded so far. It cannot be continued.", confirm: "Abandon the run", tone: "irreversible", icon: false },
   acknowledge: { title: "Start with an expired cell?", body: "Cell 3C expired on 1 Dec 2026 (mock). Starting records this acknowledgement, with the time, in the run.", confirm: "Record the acknowledgement", tone: "forward", icon: false },
 } as const;

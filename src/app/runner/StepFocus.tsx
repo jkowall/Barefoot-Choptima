@@ -3,12 +3,13 @@ import { addNote, cancelTimer, cellsByPosition, completeStep, reopenStep, skipSt
 import type { CellState, CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
 import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { primeSignal, signalMinimumReached } from "../../platform/signal";
-import { Button, Callout, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
+import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
 import type { StepVisualState } from "../../ui";
 import { addedMark, fieldLabel, findStep, stepNote, type RunContent } from "../content";
 import { formatTime } from "../format";
 import { deleteDraft, draftsSettled, issue, useApp, type LoadedRun } from "../store";
-import { commandErrorText, ERRORS, RUNNER } from "../words";
+import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { commandErrorText, RUNNER } from "../words";
 import { StepFields, visibleFields } from "./StepFields";
 import { recordedEntries } from "./values";
 
@@ -24,7 +25,13 @@ export interface StepFocusProps {
   readonly onCompleted: (stepId: string) => void;
 }
 
-type Dialog = "skip" | "reopen" | "override" | "note" | undefined;
+type Dialog = "skip" | "reopen" | "override" | "note" | "stop" | "restart" | undefined;
+
+/**
+ * A timer that has run this long is not thrown away at one tap: Stop and Restart ask first. Under
+ * it they act at once, so a timer started by mistake is easy to clear.
+ */
+export const CONFIRM_TIMER_AFTER_SECONDS = 10;
 
 /** The latest state of this run in the store, so a command is checked against what is stored. */
 function latestState(runId: string, fallback: RunState): RunState {
@@ -51,7 +58,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const { definition, text } = content;
   const { settings, busy } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const located = findStep(definition, stepId);
   const state = run.state;
   const stepState = state.steps[stepId];
@@ -80,13 +87,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult): Promise<boolean> => {
     setError(undefined);
     const outcome = await issue((context) => make(context, latestState(run.runId, state)));
-    if (outcome.ok) return true;
-    if ("error" in outcome) {
-      if (outcome.error.code !== "idle-gap") setError(commandErrorText(outcome.error));
-    } else if (!("busy" in outcome)) {
-      setError(ERRORS.storageBody);
-    }
-    return false;
+    setError(outcomeMessage(outcome));
+    return outcome.ok;
   };
 
   const complete = async (overrideReason?: string) => {
@@ -121,6 +123,11 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     : step.fields.filter((field) => field.role === "cell-slow-response" && stepState?.values[field.id]?.kind === "toggle" && (stepState.values[field.id] as { on: boolean }).on)
   ).length > 0;
 
+  const elapsedSeconds = timer.kind === "running" ? Math.floor(timer.elapsedMs / 1000) : 0;
+  const askFirst = elapsedSeconds >= CONFIRM_TIMER_AFTER_SECONDS;
+  const restart = () => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); };
+  const stop = () => { void run1((context, current) => cancelTimer(definition, current, { stepId }, context)); };
+
   let timerElement = null;
   if (step.timer !== undefined && stepText?.timerLabel !== undefined) {
     const record = timer.kind === "recorded" ? timer.record : undefined;
@@ -133,8 +140,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         actions={status === "pending" && running ? (
           <>
             {!timer.minimumMet && <Button disabled={busy} icon={<TimerIcon />} onClick={() => setDialog("override")} variant="secondary">{RUNNER.finishEarly}</Button>}
-            <Button disabled={busy} onClick={() => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); }} variant="quiet">{RUNNER.restartTimer}</Button>
-            <Button disabled={busy} onClick={() => void run1((context, current) => cancelTimer(definition, current, { stepId }, context))} variant="quiet">{RUNNER.stopTimer}</Button>
+            <Button disabled={busy} onClick={() => { if (askFirst) setDialog("restart"); else restart(); }} variant="quiet">{RUNNER.restartTimer}</Button>
+            <Button disabled={busy} onClick={() => { if (askFirst) setDialog("stop"); else stop(); }} variant="quiet">{RUNNER.stopTimer}</Button>
           </>
         ) : undefined}
         label={stepText.timerLabel}
@@ -171,7 +178,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
 
   return (
     <>
-      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <OutcomeCallout message={error} />
       <StepCard
         action={wording.action}
         {...(added ? { added } : {})}
@@ -232,6 +239,24 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         onConfirm={(reason) => { setDialog(undefined); void complete(reason); }}
         open={dialog === "override"}
         title={RUNNER.overrideTitle}
+      />
+      <ConfirmDialog
+        body={RUNNER.stopTimerBody(formatDuration(elapsedSeconds))}
+        confirmLabel={RUNNER.stopTimerConfirm}
+        confirmTone="irreversible"
+        onCancel={() => setDialog(undefined)}
+        onConfirm={() => { setDialog(undefined); stop(); }}
+        open={dialog === "stop"}
+        title={RUNNER.stopTimerTitle}
+      />
+      <ConfirmDialog
+        body={RUNNER.restartTimerBody(formatDuration(elapsedSeconds))}
+        confirmLabel={RUNNER.restartTimerConfirm}
+        confirmTone="irreversible"
+        onCancel={() => setDialog(undefined)}
+        onConfirm={() => { setDialog(undefined); restart(); }}
+        open={dialog === "restart"}
+        title={RUNNER.restartTimerTitle}
       />
       <ReasonDialog
         confirmLabel={RUNNER.noteConfirm}

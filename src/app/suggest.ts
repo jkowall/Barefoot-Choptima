@@ -19,7 +19,7 @@ export interface ListChoice {
   readonly sectionId?: string;
 }
 
-export type SuggestionReason = "no-build" | "build-stale" | "after-build" | "after-preflight" | "after-dive" | "after-dive-survival" | "after-day";
+export type SuggestionReason = "no-build" | "build-stale" | "after-build" | "after-preflight" | "after-dive" | "after-day";
 
 export interface Suggestion {
   readonly reason: SuggestionReason;
@@ -72,10 +72,7 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
   }
   // Post Dive. The end-of-day items close the diving day; the next day starts with a build.
   if (coversOnly(latest, END_OF_DAY_SECTION)) return { reason: "after-day", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] };
-  const endOfDay: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION };
-  // Survival is run again before each further dive of the day (its purpose line).
-  if (facts.latest.kind === "survival") {
-    return { reason: "after-dive-survival", primary: { kind: "survival" }, alternatives: [{ kind: "preflight" }, endOfDay] };
-  }
-  return { reason: "after-dive", primary: { kind: "preflight" }, alternatives: [endOfDay] };
+  // Survival holds the critical checks before every dive and again before each further dive of the
+  // day, whichever list did the build (its purpose line), so it comes first before the next dive.
+  return { reason: "after-dive", primary: { kind: "survival" }, alternatives: [{ kind: "preflight" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }] };
 }

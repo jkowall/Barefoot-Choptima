@@ -1,47 +1,48 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
-import { Button, Callout, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
+import { Button, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
 import { findStep, type RunContent } from "../content";
 import { formatSpan, formatTime } from "../format";
 import { issue, useApp, type LoadedRun } from "../store";
-import { commandErrorText, ERRORS, RESUME, RUNNER } from "../words";
+import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { RESUME, RUNNER } from "../words";
 import { recordedEntries } from "./values";
 
 function latestState(runId: string, fallback: RunState): RunState {
   return useApp.getState().runs.find((candidate) => candidate.runId === runId)?.state ?? fallback;
 }
 
-async function send(runId: string, fallback: RunState, make: (context: CommandContext, current: RunState) => CommandResult): Promise<string | undefined> {
-  const outcome = await issue((context) => make(context, latestState(runId, fallback)));
-  if (outcome.ok) return undefined;
-  if ("error" in outcome) return commandErrorText(outcome.error);
-  return "busy" in outcome ? undefined : ERRORS.storageBody;
+async function send(runId: string, fallback: RunState, make: (context: CommandContext, current: RunState) => CommandResult): Promise<ScreenMessage | undefined> {
+  return outcomeMessage(await issue((context) => make(context, latestState(runId, fallback))));
 }
 
 /**
  * The steps a return would ask the diver to recheck, worked out by the engine itself: the resume
- * event the engine would issue now, folded with the run's events and never stored. Nothing is
- * written until the diver records the return.
+ * event the engine would issue, folded with the run's events and never stored. Nothing is written
+ * until the diver records the return. Which steps await a recheck does not depend on when the
+ * return happens, so the preview is stamped just after the run's last event, with a fixed id: it
+ * is worked out once per change of the run's events, with no clock and no random draw.
  */
-function previewRecheck(content: RunContent, run: LoadedRun, nowMs: number): number {
-  const hlc = nextHlc(run.state.lastHlc, nowMs, "preview");
-  const id = uuidv7(nowMs, crypto.getRandomValues(new Uint8Array(UUID_RANDOM_BYTES)));
+function previewRecheck(content: RunContent, run: LoadedRun): number {
+  const atMs = Date.parse(run.state.lastEventAt) + 1000;
+  const hlc = nextHlc(run.state.lastHlc, atMs, "preview");
+  const id = uuidv7(atMs, new Uint8Array(UUID_RANDOM_BYTES));
   if (!hlc.ok || !id.ok) return 0;
-  const event = resumeRun(content.definition, run.state, {}, { now: new Date(nowMs).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: Number.MAX_SAFE_INTEGER });
+  const event = resumeRun(content.definition, run.state, {}, { now: new Date(atMs).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: Number.MAX_SAFE_INTEGER });
   if (!event.ok) return 0;
   const state = foldRun([...run.events, event.value]);
   return state === null ? 0 : stepsToReverify(content.definition, state).length;
 }
 
 /** The run sat idle past the diver's threshold: the engine refuses everything until the return is recorded. */
-export function ReturnGate({ run, content, gapSeconds, nowMs, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly gapSeconds: number; readonly nowMs: number; readonly onAbandon: () => void }) {
+export function ReturnGate({ run, content, gapSeconds, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly gapSeconds: number; readonly onAbandon: () => void }) {
   const { busy } = useApp();
-  const [error, setError] = useState<string | undefined>(undefined);
-  const awaiting = previewRecheck(content, run, nowMs);
+  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
+  const awaiting = useMemo(() => previewRecheck(content, run), [content, run]);
   return (
     <>
-      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <OutcomeCallout message={error} />
       <ResumePanel
         actions={(
           <>
@@ -75,7 +76,7 @@ function lastResumeGap(events: readonly RunEvent[]): number | undefined {
 export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly awaiting: readonly string[]; readonly onAbandon: () => void }) {
   const { busy } = useApp();
   const { definition, text } = content;
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const [reopening, setReopening] = useState(false);
   const held = nextStep(definition, run.state);
   const heldText = held ? text.steps[held.stepId]?.action : undefined;
@@ -87,7 +88,7 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
   const label = located ? RUNNER.stepLabel(located.step.officialNumber, index) : "";
   return (
     <div className="bf-runner__stack">
-      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <OutcomeCallout message={error} />
       <ResumePanel
         actions={<Button disabled={busy} onClick={onAbandon} variant="secondary">{RUNNER.abandon}</Button>}
         awaiting={awaiting.length}

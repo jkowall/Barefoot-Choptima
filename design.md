@@ -130,11 +130,12 @@ Built for the Status dashboard: cell readings, battery, and other recorded value
 
 ## Step notes and added steps
 
-- A step note ("Why this matters") opens from a "Why" control on the step card and the step row: an information glyph and the word, a real button with `aria-expanded` and `aria-controls`, at least 44 px tall. On the card it sits under the detail, far from the action that completes the step; on a row it sits on its own line, outside the row's target.
+- A step note ("Why this matters") opens from a "Why" control on the step card and the step row, a real button with `aria-expanded` and `aria-controls`, at least 44 px in each direction. On the card it is an information glyph and the word, under the detail, far from the action that completes the step. On a row it is the glyph alone, at the end of the row and outside the row's target, named by the same word; the opened note appears beneath the row.
+- In an overview row the action line holds the glyph, the number, the action, and the state. Recorded values, range flags, skip reasons, and an added step's origin note sit beneath it across the row's full width, inside the row's target.
 - The panel opens in place, in the flow: a heading, the note, a line saying it is this app's explanation and not the manufacturer's text, and the sources as links that show their titles and open in a new tab with `rel="noopener noreferrer"`. No hover behavior and no floating popover, which a touch screen cannot show and a phone cuts off.
 - The note uses the neutral information treatment: no state color, no warning or check glyph. Opening it changes nothing about the step. A step with no note shows no control.
 - Every word, the control's label included, comes in through props. `src/ui` holds no note wording.
-- A step this app added (`origin: "app"`) shows a neutral badge with a tag glyph and the words it is given, in the card and the row, and the step's `originNote` under the action on the card and under the badge on the row. It says where a step comes from; it is never the caution color.
+- A step this app added (`origin: "app"`) shows a neutral badge with a tag glyph and the words it is given, in the card and the row, and the step's `originNote` under the action on the card and beneath the action line on the row. It says where a step comes from; it is never the caution color.
 
 ## Dialogs and resumed runs
 

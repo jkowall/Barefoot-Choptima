@@ -37,7 +37,14 @@ test("first run cannot be bypassed", async ({ page }) => {
   // Setup has no default: saving with nothing chosen keeps the diver on setup.
   await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your unit" })).toBeVisible();
+  // A message with an icon on each group, tied to it, and focus on the first group without a choice.
   await expect(page.getByText("Choose one to continue.")).toHaveCount(2);
+  await expect(page.locator('.bf-choice__message [data-tone="caution"]')).toHaveCount(2);
+  await expect(page.getByRole("radio", { name: "First generation" })).toBeFocused();
+  await expect(page.getByRole("group", { name: "Unit generation" })).toHaveAccessibleDescription(/Choose one to continue\./);
+  await page.getByRole("radio", { name: "Second generation" }).check({ force: true });
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("radio", { name: "bar", exact: true })).toBeFocused();
   // Nothing is stored until setup is saved, so a reload starts over at the acknowledgement.
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
@@ -74,6 +81,17 @@ for (const generation of ["First generation", "Second generation"] as const) {
     await expect(page.getByText("57.0 mV").first()).toBeVisible();
     // The summary never declares a verdict.
     await expect(page.getByRole("main")).not.toContainText(/safe to dive|\bpass(ed)?\b|\bgood\b|all clear/i);
+    // With no flags, the suggested next list is within the first three phone screens, and the
+    // list of every step is closed until the diver opens it.
+    await page.setViewportSize({ width: 375, height: 812 });
+    const suggestionTop = await page.getByRole("region", { name: "Suggested next" }).evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+    expect(suggestionTop).toBeLessThan(3 * 812);
+    const steps = page.locator("details.bf-disclosure");
+    await expect(steps).not.toHaveAttribute("open");
+    await expect(steps.locator("summary")).toHaveText("All 30 steps");
+    await steps.locator("summary").click();
+    await expect(steps.locator("li.bf-step-row")).toHaveCount(30);
+    await page.setViewportSize({ width: 1440, height: 1024 });
     expectFixedRoute(page);
     await page.getByRole("button", { name: "Go to Today" }).click();
     await expect(page.getByRole("region", { name: "Last build" })).toContainText(/Assembly\s*\d+ s ago/);
@@ -108,6 +126,8 @@ test("finishes a timer early only with a reason, and records the override", asyn
   await expect(page.getByRole("heading", { level: 2, name: "Assembly abandoned" })).toBeVisible();
   await expect(page.locator(".bf-counts div", { hasText: "Timers finished early" }).locator("dd")).toHaveText("1");
   await expect(page.getByText("Loop flooded at the mouthpiece").first()).toBeVisible();
+  // The override records how long the timer ran and its minimum, not only the reason.
+  await expect(page.getByText("Ran 0:12 of the 0:30 minimum")).toBeVisible();
 });
 
 test("skips a step with a reason, and reopens and corrects a completed step", async ({ page }) => {
@@ -223,6 +243,76 @@ test("asks for an acknowledgement before a Preflight with no recent build, and r
   await dialog.getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
   await expect(activeCard(page)).toBeVisible();
+  // The summary shows the acknowledgement in words, never its raw keys or a count of seconds.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  const acknowledgements = page.getByRole("region", { name: "Acknowledgements" });
+  await expect(acknowledgements).toContainText("Started with no recent build");
+  await expect(acknowledgements).toContainText("No build was recorded on this device. The stale-build setting was 24 h.");
+  await expect(acknowledgements).not.toContainText(/staleBuildSeconds|86400|lastBuild/);
+});
+
+test("asks before Stop or Restart throws away a timer that has run 10 seconds", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "25");
+  const card = activeCard(page);
+  await card.getByRole("button", { name: "Start the timer" }).click();
+  // Under 10 seconds, Stop acts at once.
+  await page.clock.runFor(4_000);
+  await card.getByRole("button", { name: "Stop the timer" }).click();
+  await expect(card.getByRole("button", { name: "Start the timer" })).toBeVisible();
+  await card.getByRole("button", { name: "Start the timer" }).click();
+  await page.clock.runFor(75_000);
+  for (const [action, title, confirmLabel] of [["Stop the timer", "Stop the timer?", "Stop the timer"], ["Restart", "Restart the timer?", "Restart the timer"]] as const) {
+    await card.getByRole("button", { name: action, exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: title });
+    await expect(confirm).toContainText("The timer has run 1:15");
+    await expect(confirm).toContainText("will not count");
+    await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
+    await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+    await expect(confirm.getByRole("button", { name: confirmLabel })).toBeVisible();
+    await confirm.locator("[data-dialog-cancel]").click();
+    // Cancel keeps the timer running.
+    await expect(card.getByRole("button", { name: "Finish early" })).toBeVisible();
+  }
+  await card.getByRole("button", { name: "Restart", exact: true }).click();
+  await page.getByRole("dialog", { name: "Restart the timer?" }).getByRole("button", { name: "Restart the timer" }).click();
+  await expect(card.getByRole("timer")).toHaveText("2:00");
+});
+
+test("keeps the sample Assembly summary short at phone width", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await completeActive(page);
+  await activeCard(page).getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("dialog", { name: "Skip step 2" }).getByRole("textbox").fill("Cylinders filled and labeled yesterday");
+  await page.getByRole("dialog", { name: "Skip step 2" }).getByRole("button", { name: "Record the skip" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 3:/);
+  await runUntil(page, "15", {
+    "3": { "oxygen-o2": "99.5", "diluent-o2": "21" },
+    "4": { "cell-1-mv": "12.1", "cell-2-mv": "11.8", "cell-3c-mv": "9.40" },
+    "5": { "external-volts": "9.22", "internal-volts": "6.16" },
+  });
+  await fillValues(page, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "47.0" });
+  await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
+  await expect(page.locator('article.bf-step-card[data-state="active"][aria-label^="Step 15:"]')).toHaveCount(0);
+  await runUntil(page, "24");
+  await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+  await page.clock.runFor(18_000);
+  await activeCard(page).getByRole("button", { name: "Finish early" }).click();
+  await page.getByRole("dialog", { name: "Finish the timer early" }).getByRole("textbox").fill("Loop vented at the mouthpiece; repeated by hand");
+  await page.getByRole("dialog", { name: "Finish the timer early" }).getByRole("button", { name: "Record the override and complete" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
+  await runToFinish(page);
+  await page.getByRole("button", { name: "Finish Assembly" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  expect(height).toBeLessThan(5000);
 });
 
 test("marks the step this app added in the second generation Post Dive, in the card and the overview", async ({ page }) => {

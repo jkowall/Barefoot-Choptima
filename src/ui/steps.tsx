@@ -263,12 +263,16 @@ export interface StepRowProps {
 }
 
 /**
- * A compact row for the overview. The whole row opens the step. A "Why" control, when the step has
- * a note, sits on its own line under the row, outside the row's target, and opens the note there.
+ * A compact row for the overview. The whole row opens the step. The action line holds the glyph,
+ * the number, the action, and the state; recorded values, flags, skip reasons, and an added step's
+ * origin note sit beneath it across the row's full width, inside the same target. A step with a
+ * note has an icon-only "Why" button at the end of the row, outside the row's target, named by the
+ * note's control word; the opened note appears beneath the row.
  */
 export function StepRow({ state, officialNumber, action, summary, time, flag, onOpen, note, noteOpen, added }: StepRowProps) {
   const style = STATES[state];
   const noteState = useNoteState(noteOpen);
+  const details = summary !== undefined || flag !== undefined || added?.note !== undefined;
   const content = (
     <>
       <StepGlyph state={state} />
@@ -276,26 +280,36 @@ export function StepRow({ state, officialNumber, action, summary, time, flag, on
       <span className="bf-step-row__body">
         <span className="bf-step-row__action">{action}</span>
         {added && <span className="bf-step-row__added"><AddedBadge label={added.label} /></span>}
-        {added?.note && <span className="bf-step-row__origin">{added.note}</span>}
-        {summary && <span className="bf-step-row__summary">{summary}</span>}
-        {flag}
       </span>
       <span className="bf-step-row__state">
         <span className="bf-step-row__label">{style.label}</span>
         {time && <span className="bf-step-row__time">{time}</span>}
       </span>
       {onOpen && <ChevronRightIcon className="bf-icon bf-step-row__chevron" />}
+      {details && (
+        <span className="bf-step-row__details">
+          {added?.note && <span className="bf-step-row__origin">{added.note}</span>}
+          {summary && <span className="bf-step-row__summary">{summary}</span>}
+          {flag}
+        </span>
+      )}
     </>
   );
   return (
     <li className="bf-step-row" data-state={state}>
-      {onOpen
-        ? <button aria-current={state === "active" ? "step" : undefined} className="bf-step-row__hit" onClick={onOpen} type="button">{content}</button>
-        : <div className="bf-step-row__hit">{content}</div>}
-      {note && (
+      <div className="bf-step-row__line">
+        {onOpen
+          ? <button aria-current={state === "active" ? "step" : undefined} className="bf-step-row__hit" onClick={onOpen} type="button">{content}</button>
+          : <div className="bf-step-row__hit">{content}</div>}
+        {note && (
+          <button aria-controls={noteState.panelId} aria-expanded={noteState.open} aria-label={note.label} className="bf-step-row__why" onClick={noteState.toggle} type="button">
+            <InfoIcon />
+          </button>
+        )}
+      </div>
+      {note && noteState.open && (
         <div className="bf-step-row__note">
-          <NoteToggle note={note} onToggle={noteState.toggle} open={noteState.open} panelId={noteState.panelId} />
-          {noteState.open && <NotePanel headingLevel="h4" id={noteState.panelId} note={note} />}
+          <NotePanel headingLevel="h4" id={noteState.panelId} note={note} />
         </div>
       )}
     </li>

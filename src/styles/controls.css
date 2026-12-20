@@ -306,3 +306,6 @@ textarea.bf-text-input { min-height: 7rem; resize: vertical; }
   .bf-dialog__actions { flex-direction: row; justify-content: flex-end; }
   .bf-dialog__actions .bf-button { width: auto; }
 }
+
+/* A flag under a choice group, for example that a choice is needed. */
+.bf-choice__message { margin-top: var(--bf-space-1); }

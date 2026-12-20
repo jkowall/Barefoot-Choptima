@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { acknowledgementText } from "./acknowledgements";
+
+describe("an acknowledgement in words", () => {
+  it("names an expired cell by position, serial, and expiry date, never by its id", () => {
+    const line = acknowledgementText({ kind: "expired-cell", detail: { cellId: "0190-abcd", serial: "AI-1234", position: "3C", expiresOn: "2026-12-01", today: "2026-12-19" } });
+    expect(line).toContain("Position 3C");
+    expect(line).toContain("serial AI-1234");
+    expect(line).toContain("2026");
+    expect(line).not.toContain("0190-abcd");
+    expect(line).not.toContain("cellId");
+  });
+
+  it("says how old the last build was and the setting then in force, never in seconds", () => {
+    const line = acknowledgementText({ kind: "stale-build", detail: { lastBuildRunId: "run-1", lastBuildEndedAt: "2026-12-18T08:00:00Z", ageSeconds: 93_840, staleBuildSeconds: 86_400 } });
+    expect(line).toBe("The last build had been completed 26 h 4 min before. The stale-build setting was 24 h.");
+    expect(line).not.toMatch(/86400|93840|seconds/);
+  });
+
+  it("says when no build was recorded", () => {
+    expect(acknowledgementText({ kind: "stale-build", detail: { lastBuild: "none", staleBuildSeconds: 86_400 } })).toBe("No build was recorded on this device. The stale-build setting was 24 h.");
+  });
+
+  it("never shows raw keys when the details cannot be read", () => {
+    expect(acknowledgementText({ kind: "stale-build", detail: {} })).toBe("The details of this acknowledgement could not be read.");
+  });
+});

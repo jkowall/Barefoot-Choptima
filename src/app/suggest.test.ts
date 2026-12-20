@@ -45,7 +45,7 @@ describe("the suggestion on Today", () => {
     expect(suggestion.primary.kind).toBe("assembly");
   });
 
-  it("follows a build with Preflight, a Preflight with the after-dive items, and those with Preflight or the end of the day", () => {
+  it("follows a build with Preflight, a Preflight with the after-dive items, and those with Survival, Preflight, or the end of the day", () => {
     const build = run("assembly", "2026-12-19T09:00:00.000Z");
     expect(suggestNext([build], NOW, DAY)).toMatchObject({ reason: "after-build", primary: { kind: "preflight" } });
     const preflight = run("preflight", "2026-12-19T09:30:00.000Z");
@@ -53,14 +53,25 @@ describe("the suggestion on Today", () => {
     const afterDive = run("postDive", "2026-12-19T11:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION] });
     expect(suggestNext([build, preflight, afterDive], NOW, DAY)).toEqual({
       reason: "after-dive",
-      primary: { kind: "preflight" },
-      alternatives: [{ kind: "postDive", sectionId: END_OF_DAY_SECTION }],
+      primary: { kind: "survival" },
+      alternatives: [{ kind: "preflight" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }],
     });
   });
 
-  it("repeats Survival before a further dive when the build was Survival", () => {
-    const states = [run("survival", "2026-12-19T09:00:00.000Z"), run("preflight", "2026-12-19T09:30:00.000Z"), run("postDive", "2026-12-19T11:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION] })];
-    expect(suggestNext(states, NOW, DAY)).toMatchObject({ reason: "after-dive-survival", primary: { kind: "survival" } });
+  it("suggests Survival before the next dive whichever list did the build", () => {
+    for (const buildKind of ["assembly", "survival"] as const) {
+      const states = [run(buildKind, "2026-12-19T09:00:00.000Z"), run("preflight", "2026-12-19T09:30:00.000Z"), run("postDive", "2026-12-19T11:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION] })];
+      expect(suggestNext(states, NOW, DAY)).toEqual({
+        reason: "after-dive",
+        primary: { kind: "survival" },
+        alternatives: [{ kind: "preflight" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }],
+      });
+    }
+  });
+
+  it("follows a Survival run after a dive with Preflight", () => {
+    const states = [run("assembly", "2026-12-19T09:00:00.000Z"), run("preflight", "2026-12-19T09:30:00.000Z"), run("postDive", "2026-12-19T11:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION] }), run("survival", "2026-12-19T12:00:00.000Z")];
+    expect(suggestNext(states, NOW, DAY)).toMatchObject({ reason: "after-build", primary: { kind: "preflight" } });
   });
 
   it("starts the next day with a build once the end-of-day items are done", () => {

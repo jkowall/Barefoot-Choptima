@@ -13,6 +13,9 @@ import type { ExpectedRange } from "../checklists/types";
 
 export const APP_NAME = "Barefoot Choptima";
 
+/** Read out while the app opens its storage. */
+export const LOADING = "Loading";
+
 export const NAV = {
   today: "Today",
   run: "Run",
@@ -69,7 +72,7 @@ export const TODAY = {
   staleTitle: "The last build is older than your stale-build setting",
   staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This setting is your own choice: no published validity window exists.`,
   dueTitle: "Cells due",
-  dueNone: "No registered cell is expired, close to expiry, marked suspect, or missing its dates.",
+  dueNone: "No registered cell is expired, within 60 days of expiry, marked suspect, or missing its dates.",
   dueNoCells: "No cells are registered on this device. The lists record readings by position without them.",
   position: (position: string) => `Position ${position}`,
   spare: "Spare",
@@ -86,8 +89,7 @@ export const SUGGESTION_REASONS = {
   "build-stale": "The last build is older than your stale-build setting.",
   "after-build": "A build was completed. Preflight comes before every entry.",
   "after-preflight": "A Preflight was completed. After the dive, run the after-dive items.",
-  "after-dive": "The after-dive items were completed. Before the next dive, run Preflight. Once the day's diving is over, run the end-of-day items.",
-  "after-dive-survival": "The after-dive items were completed. Before the next dive, run Survival and Preflight. Once the day's diving is over, run the end-of-day items.",
+  "after-dive": "The after-dive items were completed. Before the next dive, run Survival and then Preflight. Once the day's diving is over, run the end-of-day items.",
   "after-day": "The end-of-day items were completed. The next diving day starts with a build.",
 } as const;
 
@@ -115,6 +117,12 @@ export const RUNNER = {
   restartTimer: "Restart",
   stopTimer: "Stop the timer",
   finishEarly: "Finish early",
+  stopTimerTitle: "Stop the timer?",
+  stopTimerBody: (ran: string) => `The timer has run ${ran}. Stopping clears it, and that time will not count toward the minimum.`,
+  stopTimerConfirm: "Stop the timer",
+  restartTimerTitle: "Restart the timer?",
+  restartTimerBody: (ran: string) => `The timer has run ${ran}. Restarting starts it again from zero, and the time that has run will not count toward the minimum.`,
+  restartTimerConfirm: "Restart the timer",
   timerWaiting: "Available when the minimum is reached. To finish before it, use Finish early.",
   timerNotStarted: "Start the timer to begin this step.",
   missingValues: (labels: string) => `Type a value for ${labels} to complete this step.`,
@@ -218,6 +226,16 @@ export const SUMMARY = {
   backToday: "Go to Today",
   openSteps: "Merged records left steps open in this run. They are listed in the overview.",
   acknowledgementKinds: { "expired-cell": "Started with an expired cell", "stale-build": "Started with no recent build" },
+  ackPosition: (position: string) => `Position ${position}`,
+  ackSerial: (serial: string) => `serial ${serial}`,
+  ackExpired: (date: string) => `expired on ${date}`,
+  ackNoBuild: (setting: string) => `No build was recorded on this device. The stale-build setting was ${setting}.`,
+  ackOldBuild: (age: string, setting: string) => `The last build had been completed ${age} before. The stale-build setting was ${setting}.`,
+  ackUnreadable: "The details of this acknowledgement could not be read.",
+  ranOf: (ran: string, minimum: string) => `Ran ${ran} of the ${minimum} minimum`,
+  stepsDisclosure: (count: number) => `All ${String(count)} steps`,
+  recordTitle: "The record",
+  outOfRange: "Out of range",
 } as const;
 
 export const PLACEHOLDER = {
@@ -237,9 +255,17 @@ export const SETTINGS_PAGE = {
 } as const;
 
 export const ERRORS = {
+  /** Only when the database cannot be opened at all, at start. */
   storageTitle: "Storage could not be opened",
   storageBody: "This browser did not allow the app to open its local database. Nothing was changed.",
+  /** The engine refused the action. */
   commandTitle: "Not recorded",
+  /** A write to this device failed. */
+  notSavedTitle: "Not saved",
+  notSavedBody: "The action was not saved on this device, so nothing was recorded. Try again.",
+  /** A run whose content version this build does not hold. */
+  unknownVersionTitle: "This run cannot be shown here",
+  unknownVersionBody: "This run was made with a list version this build does not hold, so it cannot be shown here. Its records are kept on this device and are in the export.",
 } as const;
 
 /** What a command error means, in the app's words. The engine has already decided; nothing changed. */

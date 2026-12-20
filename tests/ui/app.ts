@@ -75,6 +75,33 @@ export async function fillValues(page: Page, values: Readonly<Record<string, str
   }
 }
 
+/**
+ * Waits until the drafts in IndexedDB hold each typed value. A draft is written after every
+ * keystroke without holding up the screen, so a reload sent at once could abort the last write.
+ */
+export async function expectDraftsSaved(page: Page, values: Readonly<Record<string, string>>): Promise<void> {
+  await expect.poll(() => page.evaluate(() => new Promise<Record<string, string>>((resolve, reject) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const request = db.transaction("drafts").objectStore("drafts").getAll();
+      request.onerror = () => { db.close(); reject(request.error); };
+      request.onsuccess = () => {
+        const typed: Record<string, string> = {};
+        for (const record of request.result as { value: { values: Record<string, { raw?: string; text?: string }> } }[]) {
+          for (const [field, input] of Object.entries(record.value.values)) {
+            const shown = input.raw ?? input.text;
+            if (shown !== undefined) typed[field] = shown;
+          }
+        }
+        db.close();
+        resolve(typed);
+      };
+    };
+  }))).toMatchObject(values);
+}
+
 /** Completes the step in focus: types its values, runs its timer past the minimum, then completes. */
 export async function completeActive(page: Page, values: StepValues = ASSEMBLY_VALUES): Promise<void> {
   const card = activeCard(page);

@@ -205,6 +205,8 @@ test("deletes a run from History after a confirmation with no gold button, and i
   await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
   await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
   await confirm.getByRole("button", { name: "Delete the run" }).click();
+  // History lists no run once the delete is written; a reload before that would abort it.
+  await expect(page.getByText("No runs yet")).toBeVisible();
   await page.reload();
   await page.goto("/#/history");
   await expect(page.getByText("No runs yet")).toBeVisible();

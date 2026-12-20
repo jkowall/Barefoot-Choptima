@@ -11,9 +11,9 @@ Workers Builds is **not connected yet**. Nothing in this repository deploys the 
 - `wrangler.jsonc` names the `barefoot-choptima` Worker, serves `dist/` with single-page-application fallback, and declares `choptima.barefootdive.app` as a custom domain.
 - `public/_headers` sets the security headers and the Content-Security-Policy. `index.html` carries a meta CSP that mirrors it. Keep them in step (the meta tag omits only `frame-ancestors`, which meta tags cannot set); `src/contentSecurityPolicy.test.ts` enforces this.
 - `npm run check:deploy` runs a Wrangler dry run without publishing.
-- `.github/workflows/ci.yml` runs the web checks (`npm ci`, a high-severity `npm audit --omit=dev`, `npm run check`, `npm run check:deploy`) and a browser smoke job. It does not deploy and holds no Cloudflare credentials.
-- `.github/dependabot.yml` and `.github/workflows/codeql.yml` cover dependency updates and code scanning.
-- `.github/workflows/docs.yml` builds the documentation site and deploys it to GitHub Pages from `main`, and `.github/workflows/release.yml` publishes a GitHub release from a signed tag. Neither deploys the app or holds Cloudflare credentials.
+- `.github/workflows/ci.yml` runs the web checks (`npm ci`, a high-severity `npm audit --omit=dev`, `npm run check`, `npm run check:deploy`), and `.github/workflows/browser.yml` runs the browser smoke tests, skipping a change limited to Markdown files and `documentation/`. Neither deploys or holds Cloudflare credentials.
+- `.github/dependabot.yml` and `.github/workflows/codeql.yml` cover dependency updates and code scanning; CodeQL skips a pull request that changes only Markdown files.
+- `.github/workflows/docs.yml` builds the documentation site when its sources change and deploys it to GitHub Pages from `main`, and `.github/workflows/release.yml` publishes a GitHub release from a signed tag. Neither deploys the app or holds Cloudflare credentials.
 
 ## Cloudflare Workers Builds
 

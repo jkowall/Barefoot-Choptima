@@ -159,6 +159,8 @@ test("deletes a cell only after a confirmation with no gold button that opens on
   await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
   await expect(confirm).toContainText("Status shows them by position");
   await confirm.getByRole("button", { name: "Delete the cell" }).click();
+  // The list returns once the delete is written; a reload before that would abort it.
+  await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
   await page.reload();
   await page.goto("/#/cells");
   await expect(page.getByRole("button", { name: /^Serial Z-1 / })).toHaveCount(0);

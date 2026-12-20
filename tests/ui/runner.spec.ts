@@ -4,6 +4,7 @@ import {
   activeCard,
   AFTER_DIVE_VALUES,
   completeActive,
+  expectDraftsSaved,
   expectFixedRoute,
   fillValues,
   openFresh,
@@ -179,6 +180,7 @@ test("keeps what was typed, and a running timer, across a reload", async ({ page
   await startList(page, "Start Assembly");
   await runUntil(page, "3");
   await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "18" });
+  await expectDraftsSaved(page, { "oxygen-o2": "99.5", "diluent-o2": "18" });
   await page.reload();
   await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("99.5");
   await expect(activeCard(page).locator('input[name="diluent-o2"]')).toHaveValue("18");
@@ -186,6 +188,8 @@ test("keeps what was typed, and a running timer, across a reload", async ({ page
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 4:/);
   await runUntil(page, "25");
   await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
+  // The timer runs once its start is written; a reload before that would abort the write.
+  await expect(activeCard(page).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
   await page.clock.runFor(30_000);
   await page.reload();
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
@@ -226,8 +230,11 @@ test("holds a run after an idle gap until the return is recorded and each step i
   await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
   // Most recent first: step 14, then step 13.
   await page.getByRole("button", { name: "Confirm step 14 again" }).click();
+  // Step 13 is offered once the confirmation of step 14 is written; a reload before that would abort it.
+  await expect(page.getByRole("button", { name: "Confirm step 13 again" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm step 14 again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Confirm step 13 again" }).click();
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
   await page.getByRole("button", { name: "All steps" }).click();

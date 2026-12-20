@@ -33,7 +33,7 @@ Counts are left out on purpose; run the commands for the current numbers.
 | Releases | `scripts/release-notes.test.mjs` | A tag must be `v` plus the `package.json` version; the changelog opens with Unreleased and lists dated releases newest first; a version's notes come from its section; the project's own `CHANGELOG.md` follows the format |
 | Documentation site | `npm run docs:build` | Every page builds and no link is dead |
 
-CI runs the web checks and the browser job on pull requests and on `main`. The Docs workflow builds the documentation site on pull requests and on `main`, and the Release workflow runs `npm run check` before it publishes a release.
+CI runs the web checks on every pull request and push to `main`, because some unit tests read documents. The browser tests run in their own workflow, which skips a change limited to Markdown files and `documentation/`, since the app bundles neither; they use the Google Chrome that ships on GitHub's runner image instead of downloading Playwright's Chromium. GitHub's runners have no GPU, so the 3D explorer renders WebGL in software there, five to ten times slower than on a workstation; on CI the browser tests therefore run on two workers, with 120 seconds per test, 15 seconds per wait, and WebGL antialiasing off. A browser test that reloads the page first waits for something that shows the last change was written, because a reload aborts an IndexedDB write still in progress. The Docs workflow builds the documentation site on pull requests and on `main`, and the Release workflow runs `npm run check` before it publishes a release.
 
 ## Planned coverage
 

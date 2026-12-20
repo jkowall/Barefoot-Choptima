@@ -13,11 +13,13 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Visual regression, Android, and iOS jobs are added when their baselines and native shells exist.
+# The browser tests run in browser.yml, which skips changes limited to documents. Visual
+# regression, Android, and iOS jobs are added when their baselines and native shells exist.
 jobs:
   web:
     name: Web checks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Check out repository
@@ -40,26 +42,3 @@ jobs:
 
       - name: Validate Cloudflare deployment package
         run: npm run check:deploy
-
-  browser-smoke:
-    name: Browser and offline smoke
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Run browser smoke tests
-        run: npm run test:ui

@@ -1,0 +1,160 @@
+/**
+ * The run fold (documentation/engine.md, sections 3 and 4). `foldRun` is a pure function of the
+ * event set: it de-duplicates by id, sorts by `hlc` then `id`, and applies the rules in order. It
+ * never reads content (rule 1.5) and accepts step ids it does not know (rule 4.11).
+ */
+import type { FoldAnomaly, RunEvent, RunState, StepState } from "./types";
+
+type StepEvent = Extract<RunEvent, { readonly stepId: string }>;
+
+/** JSON with object keys sorted, so equal events give equal strings whatever their key order. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Rules 3.1 and 3.2: one event per id, in ascending `hlc` then `id`. Two different events that share
+ * an id should not exist; if they do, the one with the smaller stamp, then the smaller canonical
+ * JSON, is kept, so the choice never depends on array order.
+ */
+export function canonicalOrder(events: readonly RunEvent[]): readonly RunEvent[] {
+  const byId = new Map<string, { readonly event: RunEvent; readonly json: string }>();
+  for (const event of events) {
+    const json = canonicalJson(event);
+    const kept = byId.get(event.id);
+    if (kept === undefined) {
+      byId.set(event.id, { event, json });
+      continue;
+    }
+    const order = compareStrings(event.hlc, kept.event.hlc) || compareStrings(json, kept.json);
+    if (order < 0) byId.set(event.id, { event, json });
+  }
+  return [...byId.values()]
+    .map((entry) => entry.event)
+    .sort((a, b) => compareStrings(a.hlc, b.hlc) || compareStrings(a.id, b.id));
+}
+
+const EMPTY_STEP: StepState = { status: "pending", values: {}, completions: 0 };
+
+/** Cleared fields are left out of the new object rather than set to undefined. */
+function applyStepEvent(step: StepState, event: StepEvent): StepState {
+  switch (event.type) {
+    case "step.completed":
+      // Rules 4.4 and 4.12.
+      return {
+        status: "completed",
+        values: event.values,
+        ...(event.timer === undefined ? {} : { timer: event.timer }),
+        completedAt: event.at,
+        completedHlc: event.hlc,
+        changedHlc: event.hlc,
+        completions: step.completions + 1,
+      };
+    case "step.reopened":
+      // Rules 4.5 and 4.12.
+      return { status: "pending", values: {}, changedHlc: event.hlc, completions: step.completions };
+    case "step.skipped":
+      // Rules 4.6 and 4.12.
+      return { status: "skipped", values: {}, skippedReason: event.reason, changedHlc: event.hlc, completions: step.completions };
+    case "timer.started":
+      // Rule 4.7: only while pending.
+      return step.status === "pending" ? { ...step, timerStartedAt: event.at } : step;
+    case "timer.cancelled": {
+      // Rule 4.7. A timer runs only on a pending step, which holds no completion or re-verification.
+      if (step.timerStartedAt === undefined) return step;
+      return {
+        status: step.status,
+        values: step.values,
+        ...(step.changedHlc === undefined ? {} : { changedHlc: step.changedHlc }),
+        ...(step.skippedReason === undefined ? {} : { skippedReason: step.skippedReason }),
+        completions: step.completions,
+      };
+    }
+    case "step.reverified":
+      // Rule 4.8: only while completed; `status` and `changedHlc` are untouched.
+      return step.status === "completed" ? { ...step, reverifiedAt: event.at, reverifiedHlc: event.hlc } : step;
+  }
+}
+
+/**
+ * Rule 1.2: run state from the event set alone. Returns null when the set holds no `run.started`
+ * (rule 4.2).
+ */
+export function foldRun(events: readonly RunEvent[]): RunState | null {
+  const ordered = canonicalOrder(events);
+  const startIndex = ordered.findIndex((event) => event.type === "run.started");
+  const start = ordered[startIndex];
+  if (start === undefined || start.type !== "run.started") return null;
+
+  const anomalies: FoldAnomaly[] = ordered
+    .slice(0, startIndex)
+    .map((event) => ({ eventId: event.id, reason: "before-run-started" }));
+
+  let state: RunState = {
+    runId: start.runId,
+    content: start.content,
+    kind: start.kind,
+    generation: start.generation,
+    ...(start.sectionIds === undefined ? {} : { sectionIds: start.sectionIds }),
+    startedAt: start.at,
+    status: "active",
+    steps: {},
+    acknowledgements: [],
+    notes: [],
+    lastEventAt: start.at,
+    anomalies: [],
+  };
+
+  for (const event of ordered.slice(startIndex + 1)) {
+    if (state.status !== "active" && event.type !== "note.added") {
+      // Rule 4.3: after the run ends, only notes still apply.
+      anomalies.push({ eventId: event.id, reason: "after-run-ended" });
+      continue;
+    }
+    if (event.type === "run.started") {
+      anomalies.push({ eventId: event.id, reason: "duplicate-start" });
+      continue;
+    }
+    state = { ...applyEvent(state, event), lastEventAt: event.at };
+  }
+  return { ...state, anomalies };
+}
+
+function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>): RunState {
+  switch (event.type) {
+    case "run.completed":
+      return { ...state, status: "completed", endedAt: event.at };
+    case "run.abandoned":
+      return {
+        ...state,
+        status: "abandoned",
+        endedAt: event.at,
+        ...(event.reason === undefined ? {} : { abandonedReason: event.reason }),
+      };
+    case "acknowledgement.recorded":
+      return { ...state, acknowledgements: [...state.acknowledgements, { at: event.at, kind: event.kind, detail: event.detail }] };
+    case "note.added": {
+      const note = event.stepId === undefined ? { at: event.at, text: event.text } : { at: event.at, text: event.text, stepId: event.stepId };
+      return { ...state, notes: [...state.notes, note] };
+    }
+    case "run.resumed":
+      // Rule 4.9.
+      return { ...state, resumedHlc: event.hlc };
+    default: {
+      const step = state.steps[event.stepId] ?? EMPTY_STEP;
+      const next = applyStepEvent(step, event);
+      return next === step ? state : { ...state, steps: { ...state.steps, [event.stepId]: next } };
+    }
+  }
+}

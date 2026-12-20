@@ -1,0 +1,654 @@
+import { describe, expect, it } from "vitest";
+import * as fc from "fast-check";
+import type { RunEvent, RunState } from "./types";
+import type { CommandContext, CommandResult, CompleteStepInput } from "./commands";
+import {
+  abandonRun,
+  acknowledge,
+  addNote,
+  cancelTimer,
+  completeRun,
+  completeStep,
+  reopenStep,
+  resumeRun,
+  reverifyStep,
+  skipStep,
+  startRun,
+  startTimer,
+} from "./commands";
+import type { FieldInput } from "./values";
+import { foldRun } from "./fold";
+import { noLongerApplying, outstandingSteps, rangeFlags, runOutcome, staleSteps, stepsToReverify, timerStatus } from "./views";
+import type { Driver } from "./testing/fixtures";
+import { SECTION_CHECKS, SECTION_PREP, checklistText, createDriver, definition, instantAt, testId, textPack } from "./testing/fixtures";
+
+const RUN_ID = testId(9999);
+const CELLS = { "1": "cell-A", "2": "cell-B" } as const;
+
+const num = (raw: string, unit: "mV" | "V" | "min" | "bar" | "psi" | "%" = "mV"): FieldInput => ({ kind: "number", raw, unit });
+const choice = (option: string): FieldInput => ({ kind: "choice", option });
+const text = (value: string): FieldInput => ({ kind: "text", text: value });
+
+function start(sectionIds?: readonly string[]): Driver {
+  const d = createDriver();
+  const result = d.run((c) => startRun(definition, null, { runId: RUN_ID, textPack, ...(sectionIds === undefined ? {} : { sectionIds }) }, c));
+  if (!result.ok) throw new Error(`start failed: ${result.error.code}`);
+  return d;
+}
+
+function complete(d: Driver, stepId: string, values: CompleteStepInput["values"] = {}, extra: Partial<CompleteStepInput> = {}): CommandResult {
+  return d.run((c) => completeStep(definition, d.state(), { stepId, values, cellsByPosition: CELLS, ...extra }, c));
+}
+
+function must(result: CommandResult): RunEvent {
+  if (!result.ok) throw new Error(`expected ok, got ${result.error.code}`);
+  return result.value;
+}
+
+const doCells = (d: Driver) => must(complete(d, "cells", { c1: num("10.5"), c2: num("11") }));
+const doPressure = (d: Driver) => must(complete(d, "pressure", { o2: num("200", "bar") }));
+const doScrubber = (d: Driver, kind: "axial" | "radial", sorb = "granular") =>
+  must(complete(d, "scrubber", { kind: choice(kind), sorb: choice(sorb), ...(kind === "radial" ? { minutes: num("30", "min") } : {}) }));
+function doPrebreathe(d: Driver) {
+  must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+  d.wait(180);
+  return must(complete(d, "prebreathe"));
+}
+const doBattery = (d: Driver) => must(complete(d, "battery", { volts: num("1.6", "V") }));
+const doLoop = (d: Driver) => must(complete(d, "loop"));
+
+function doAll(d: Driver, kind: "axial" | "radial" = "axial") {
+  doCells(d);
+  doPressure(d);
+  doScrubber(d, kind);
+  if (kind === "radial") must(complete(d, "packing"));
+  doPrebreathe(d);
+  doBattery(d);
+  doLoop(d);
+}
+
+const finish = (d: Driver) => d.run((c) => completeRun(definition, d.state(), { text: checklistText }, c));
+
+describe("context and content checks", () => {
+  it("5 rejects a malformed context with a typed error", () => {
+    const d = start();
+    const good = d.context();
+    const cases: [CommandContext, string][] = [
+      [{ ...good, now: "yesterday" }, "now"],
+      [{ ...good, hlc: "nope" }, "hlc"],
+      [{ ...good, newId: "not-a-uuid" }, "newId"],
+      [{ ...good, idleGapThresholdSeconds: -1 }, "idleGapThresholdSeconds"],
+      [{ ...good, idleGapThresholdSeconds: Number.NaN }, "idleGapThresholdSeconds"],
+    ];
+    for (const [context, field] of cases) {
+      expect(abandonRun(definition, d.state(), {}, context)).toEqual({ ok: false, error: { code: "invalid-context", field } });
+    }
+  });
+
+  it("5 rejects a definition that is not the one the run started with", () => {
+    const d = start();
+    const other = { ...definition, structureVersion: 2 };
+    expect(complete(d, "pressure").ok).toBe(false);
+    expect(d.run((c) => abandonRun(other, d.state(), {}, c))).toEqual({ ok: false, error: { code: "content-mismatch" } });
+    expect(d.run((c) => completeRun(definition, d.state(), { text: { ...checklistText, textVersion: 4 } }, c))).toEqual({
+      ok: false,
+      error: { code: "content-mismatch" },
+    });
+  });
+});
+
+describe("2.2 instants", () => {
+  it("2.2 an instant is recorded as passed in and never rewritten", () => {
+    const d = start();
+    const now = "2026-12-19T12:00:05Z";
+    const event = must(addNote(definition, d.state(), { text: "n" }, { ...d.context(), now, newId: testId(7777) }));
+    expect(event.at).toBe(now);
+    expect(foldRun([...d.events(), event])?.notes[0]?.at).toBe(now);
+  });
+});
+
+describe("5.3 startRun", () => {
+  it("5.3 records the ContentRef, kind, and generation", () => {
+    const d = start();
+    expect(d.events()[0]).toMatchObject({
+      type: "run.started",
+      runId: RUN_ID,
+      content: { checklistId: "assembly.gen2", structureVersion: 1, textPackId: "original", textVersion: 3 },
+      kind: "assembly",
+      generation: "gen2",
+    });
+    expect(d.events()[0]).not.toHaveProperty("sectionIds");
+  });
+
+  it("5.3 records a section scope of the definition's section ids", () => {
+    const d = start([SECTION_CHECKS]);
+    expect(d.state().sectionIds).toEqual([SECTION_CHECKS]);
+  });
+
+  it("5.3 rejects an empty, duplicated, or unknown scope with invalid-scope", () => {
+    for (const sectionIds of [[], [SECTION_PREP, SECTION_PREP], ["nope"], [SECTION_PREP, "nope"]]) {
+      const d = createDriver();
+      expect(d.run((c) => startRun(definition, null, { runId: RUN_ID, textPack, sectionIds }, c))).toEqual({
+        ok: false,
+        error: { code: "invalid-scope" },
+      });
+    }
+  });
+
+  it("5.3 rejects a second start, a bad run id, and missing text", () => {
+    const d = start();
+    expect(d.run((c) => startRun(definition, d.state(), { runId: RUN_ID, textPack }, c))).toEqual({ ok: false, error: { code: "run-already-started" } });
+    expect(d.run((c) => startRun(definition, null, { runId: "r1", textPack }, c))).toEqual({ ok: false, error: { code: "invalid-input", field: "runId" } });
+    expect(d.run((c) => startRun(definition, null, { runId: RUN_ID, textPack: { id: "original", checklists: {} } }, c))).toEqual({
+      ok: false,
+      error: { code: "text-missing", checklistId: "assembly.gen2" },
+    });
+  });
+});
+
+describe("5.2 ended runs", () => {
+  it("5.2 once the run has ended every command is rejected with run-ended, except addNote", () => {
+    const d = start();
+    must(d.run((c) => abandonRun(definition, d.state(), { reason: "weather" }, c)));
+    const s = d.state();
+    const c = d.context();
+    const ended = { ok: false, error: { code: "run-ended" } };
+    expect(startRun(definition, s, { runId: RUN_ID, textPack }, c)).toEqual(ended);
+    expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, c)).toEqual(ended);
+    expect(skipStep(definition, s, { stepId: "pressure", reason: "because" }, c)).toEqual(ended);
+    expect(reopenStep(definition, s, { stepId: "pressure" }, c)).toEqual(ended);
+    expect(startTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(ended);
+    expect(cancelTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(ended);
+    expect(reverifyStep(definition, s, { stepId: "cells" }, c)).toEqual(ended);
+    expect(resumeRun(definition, s, {}, c)).toEqual(ended);
+    expect(acknowledge(definition, s, { kind: "stale-build", detail: {} }, c)).toEqual(ended);
+    expect(completeRun(definition, s, { text: checklistText }, c)).toEqual(ended);
+    expect(abandonRun(definition, s, {}, c)).toEqual(ended);
+    must(d.run((ctx) => addNote(definition, d.state(), { text: "Loop flooded on the boat." }, ctx)));
+    expect(d.state().notes).toEqual([{ at: d.events()[2]?.at, text: "Loop flooded on the boat." }]);
+  });
+});
+
+describe("5.4 and 5.5 completeStep", () => {
+  it("5.4 rejects an unknown step", () => {
+    expect(complete(start(), "nope")).toEqual({ ok: false, error: { code: "unknown-step", stepId: "nope" } });
+  });
+
+  it("5.4 rejects a step whose appliesWhen does not hold (step-not-applicable)", () => {
+    const d = start();
+    expect(complete(d, "packing")).toEqual({ ok: false, error: { code: "step-not-applicable", stepId: "packing" } });
+    doScrubber(d, "axial");
+    expect(complete(d, "packing")).toEqual({ ok: false, error: { code: "step-not-applicable", stepId: "packing" } });
+  });
+
+  it("5.4 and 6.6 rejects completing a step outside the run's scope", () => {
+    const d = start([SECTION_CHECKS]);
+    expect(complete(d, "pressure", { o2: num("200", "bar") })).toEqual({ ok: false, error: { code: "step-not-applicable", stepId: "pressure" } });
+  });
+
+  it("5.4 rejects a completed step until it is reopened; a skipped step can be completed directly", () => {
+    const d = start();
+    doPressure(d);
+    expect(complete(d, "pressure", { o2: num("190", "bar") })).toEqual({ ok: false, error: { code: "already-completed", stepId: "pressure" } });
+    must(d.run((c) => skipStep(definition, d.state(), { stepId: "battery", reason: "spare pack" }, c)));
+    must(complete(d, "battery", { volts: num("1.6", "V") }));
+    expect(d.state().steps["battery"]).toMatchObject({ status: "completed", completions: 1 });
+  });
+
+  it("5.4 rejects a visible required field with no value (missing-value), counting blanks as no value", () => {
+    const d = start();
+    expect(complete(d, "cells", { c1: num("10") })).toEqual({ ok: false, error: { code: "missing-value", fieldIds: ["c2"] } });
+    expect(complete(d, "cells", { c1: num("  "), c2: num("") })).toEqual({ ok: false, error: { code: "missing-value", fieldIds: ["c1", "c2"] } });
+    // The dependent field is required only while visible.
+    expect(complete(d, "scrubber", { kind: choice("radial"), sorb: choice("granular") })).toEqual({
+      ok: false,
+      error: { code: "missing-value", fieldIds: ["minutes"] },
+    });
+  });
+
+  it("5.4 rejects a number that does not parse (invalid-number)", () => {
+    const d = start();
+    expect(complete(d, "cells", { c1: num("10mV"), c2: num("1e1") })).toEqual({ ok: false, error: { code: "invalid-number", fieldIds: ["c1", "c2"] } });
+  });
+
+  it("5.4 rejects a choice that is not an option (invalid-choice) and text over maxLength (text-too-long)", () => {
+    const d = start();
+    expect(complete(d, "scrubber", { kind: choice("rotary"), sorb: choice("granular") })).toEqual({
+      ok: false,
+      error: { code: "invalid-choice", fieldIds: ["kind"] },
+    });
+    expect(complete(d, "scrubber", { kind: choice("axial"), sorb: choice("granular"), note: text("x".repeat(21)) })).toEqual({
+      ok: false,
+      error: { code: "text-too-long", fieldIds: ["note"] },
+    });
+    must(complete(d, "scrubber", { kind: choice("axial"), sorb: choice("granular"), note: text("x".repeat(20)) }));
+  });
+
+  it("5.4 rejects a value of the wrong kind or unit for its field (invalid-value)", () => {
+    const d = start();
+    expect(complete(d, "cells", { c1: num("10", "V"), c2: choice("radial") })).toEqual({ ok: false, error: { code: "invalid-value", fieldIds: ["c1", "c2"] } });
+    expect(complete(d, "pressure", { o2: num("200", "mV") })).toEqual({ ok: false, error: { code: "invalid-value", fieldIds: ["o2"] } });
+  });
+
+  it("5.4 rejects a value for a field that is not visible (unexpected-value)", () => {
+    const d = start();
+    expect(complete(d, "scrubber", { kind: choice("axial"), sorb: choice("granular"), minutes: num("30", "min") })).toEqual({
+      ok: false,
+      error: { code: "unexpected-value", fieldIds: ["minutes"] },
+    });
+    expect(complete(d, "pressure", { o2: num("200", "bar"), ghost: text("boo") })).toEqual({
+      ok: false,
+      error: { code: "unexpected-value", fieldIds: ["ghost"] },
+    });
+  });
+
+  it("5.4 rejects a timed step whose timer was never started (timer-not-started)", () => {
+    expect(complete(start(), "prebreathe")).toEqual({ ok: false, error: { code: "timer-not-started", stepId: "prebreathe" } });
+  });
+
+  it("5.4 rejects finishing before the minimum without an override, reporting the seconds remaining", () => {
+    const d = start();
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    d.wait(60);
+    // The command itself advances the clock one second: 61 seconds elapsed of 180.
+    expect(complete(d, "prebreathe")).toEqual({ ok: false, error: { code: "timer-minimum-not-met", stepId: "prebreathe", secondsRemaining: 119 } });
+    expect(complete(d, "prebreathe", {}, { overrideReason: " a b " })).toMatchObject({ ok: false, error: { code: "timer-minimum-not-met" } });
+    expect(complete(d, "prebreathe", {}, { overrideReason: "\t\n  " })).toMatchObject({ ok: false, error: { code: "timer-minimum-not-met" } });
+  });
+
+  it("5.5 records an early finish with its override reason in the timer record", () => {
+    const d = start();
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    const startedAt = d.events()[1]?.at;
+    const event = must(complete(d, "prebreathe", {}, { overrideReason: "Boat leaving" }));
+    expect(event).toMatchObject({
+      type: "step.completed",
+      timer: { startedAt, endedAt: event.at, minimumSeconds: 180, override: { reason: "Boat leaving" } },
+    });
+  });
+
+  it("5.5 records the timer without an override once the minimum has elapsed, even if a reason is given", () => {
+    const d = start();
+    const event = doPrebreathe(d);
+    if (event.type !== "step.completed") throw new Error("type");
+    expect(event.timer).toEqual({ startedAt: instantAt(2), endedAt: instantAt(183), minimumSeconds: 180 });
+    const again = start();
+    must(again.run((c) => startTimer(definition, again.state(), { stepId: "prebreathe" }, c)));
+    again.wait(200);
+    expect(must(complete(again, "prebreathe", {}, { overrideReason: "not needed" }))).not.toHaveProperty("timer.override");
+  });
+
+  it("5.5 records every visible field that was given a value, with the cell in each bound position", () => {
+    const d = start();
+    const event = must(d.run((c) => completeStep(definition, d.state(), { stepId: "cells", values: { c1: num(" 10.50 "), c2: num("9"), slow1: { kind: "toggle", on: true } }, cellsByPosition: { "1": "cell-A" } }, c)));
+    expect(event).toMatchObject({
+      type: "step.completed",
+      values: {
+        c1: { kind: "number", raw: "10.50", unit: "mV", cellId: "cell-A" },
+        c2: { kind: "number", raw: "9", unit: "mV" },
+        slow1: { kind: "toggle", on: true, cellId: "cell-A" },
+      },
+    });
+    if (event.type !== "step.completed") throw new Error("type");
+    expect(event.values["c2"]).not.toHaveProperty("cellId");
+    const scrubber = doScrubber(d, "axial");
+    if (scrubber.type !== "step.completed") throw new Error("type");
+    expect(Object.keys(scrubber.values).sort()).toEqual(["kind", "sorb"]);
+  });
+});
+
+describe("6.1 and 6.4 stored values", () => {
+  it("6.1 a number is stored as typed, trimmed: entering 11.50 stores 11.50", () => {
+    const d = start();
+    must(complete(d, "cells", { c1: num("11.50"), c2: num("\t09,0 ") }));
+    expect(d.state().steps["cells"]?.values).toMatchObject({ c1: { raw: "11.50" }, c2: { raw: "09,0" } });
+  });
+
+  it("6.1 no accepted number is ever rewritten beyond trimming", () => {
+    fc.assert(
+      fc.property(fc.stringMatching(/^-?[0-9]{1,5}([.,][0-9]{0,5})?$/), fc.constantFrom("", " ", "\t", "  "), fc.constantFrom("", " ", "\n"), (raw, before, after) => {
+        const d = start();
+        must(complete(d, "pressure", { o2: num(before + raw + after, "psi") }));
+        expect(d.state().steps["pressure"]?.values["o2"]).toEqual({ kind: "number", raw, unit: "psi" });
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("6.4 a pressure keeps the unit it was entered in", () => {
+    const d = start();
+    must(complete(d, "pressure", { o2: num("3000", "psi") }));
+    expect(d.state().steps["pressure"]?.values["o2"]).toEqual({ kind: "number", raw: "3000", unit: "psi" });
+  });
+});
+
+describe("5.6 skip and reopen", () => {
+  it("5.6 skipStep needs a reason of at least 3 non-space characters", () => {
+    const d = start();
+    for (const reason of ["", "ab", " a b ", "\u00a0a\u00a0b\u00a0"]) {
+      expect(d.run((c) => skipStep(definition, d.state(), { stepId: "pressure", reason }, c))).toEqual({ ok: false, error: { code: "reason-too-short" } });
+    }
+    must(d.run((c) => skipStep(definition, d.state(), { stepId: "pressure", reason: "a b c" }, c)));
+    expect(d.state().steps["pressure"]).toMatchObject({ status: "skipped", skippedReason: "a b c" });
+  });
+
+  it("5.6 skipStep needs a pending step that applies", () => {
+    const d = start([SECTION_PREP]);
+    doPressure(d);
+    expect(d.run((c) => skipStep(definition, d.state(), { stepId: "pressure", reason: "why not" }, c))).toEqual({
+      ok: false,
+      error: { code: "not-pending", stepId: "pressure" },
+    });
+    expect(d.run((c) => skipStep(definition, d.state(), { stepId: "battery", reason: "out of scope" }, c))).toEqual({
+      ok: false,
+      error: { code: "step-not-applicable", stepId: "battery" },
+    });
+    expect(d.run((c) => skipStep(definition, d.state(), { stepId: "nope", reason: "why not" }, c))).toEqual({ ok: false, error: { code: "unknown-step", stepId: "nope" } });
+  });
+
+  it("5.6 reopenStep needs a completed or skipped step", () => {
+    const d = start();
+    expect(d.run((c) => reopenStep(definition, d.state(), { stepId: "pressure" }, c))).toEqual({ ok: false, error: { code: "not-reopenable", stepId: "pressure" } });
+    doPressure(d);
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "pressure", reason: "misread" }, c)));
+    expect(d.state().steps["pressure"]).toMatchObject({ status: "pending", completions: 1 });
+    expect(d.events().at(-1)).toMatchObject({ type: "step.reopened", reason: "misread" });
+  });
+});
+
+describe("5.7 timers", () => {
+  it("5.7 startTimer needs a pending step that applies and has a timer; starting again restarts it", () => {
+    const d = start();
+    expect(d.run((c) => startTimer(definition, d.state(), { stepId: "pressure" }, c))).toEqual({ ok: false, error: { code: "no-timer", stepId: "pressure" } });
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    d.wait(100);
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    expect(d.state().steps["prebreathe"]?.timerStartedAt).toBe(instantAt(d.now()));
+    d.wait(100);
+    expect(complete(d, "prebreathe")).toMatchObject({ ok: false, error: { code: "timer-minimum-not-met", secondsRemaining: 79 } });
+    d.wait(100);
+    must(complete(d, "prebreathe"));
+    expect(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c))).toEqual({ ok: false, error: { code: "not-pending", stepId: "prebreathe" } });
+    const scoped = start([SECTION_PREP]);
+    expect(scoped.run((c) => startTimer(definition, scoped.state(), { stepId: "prebreathe" }, c))).toEqual({
+      ok: false,
+      error: { code: "step-not-applicable", stepId: "prebreathe" },
+    });
+  });
+
+  it("5.7 cancelTimer needs a running timer", () => {
+    const d = start();
+    expect(d.run((c) => cancelTimer(definition, d.state(), { stepId: "prebreathe" }, c))).toEqual({ ok: false, error: { code: "timer-not-running", stepId: "prebreathe" } });
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    must(d.run((c) => cancelTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    expect(d.state().steps["prebreathe"]?.timerStartedAt).toBeUndefined();
+    expect(complete(d, "prebreathe")).toEqual({ ok: false, error: { code: "timer-not-started", stepId: "prebreathe" } });
+  });
+
+  it("7.1 and 7.2 the countdown comes from the latest timer.started and survives a reload", () => {
+    const d = start();
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    const reloaded = foldRun([...d.events()].reverse());
+    const step = definition.sections[1]?.steps[1];
+    if (reloaded === null || step === undefined) throw new Error("fixture");
+    expect(timerStatus(step, reloaded.steps["prebreathe"], instantAt(d.now() + 50))).toMatchObject({ kind: "running", elapsedMs: 50_000, remainingSeconds: 130 });
+  });
+
+  it("7.3 completing a timed step early is possible only through an override written to the log", () => {
+    const d = start();
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    expect(complete(d, "prebreathe").ok).toBe(false);
+    must(complete(d, "prebreathe", {}, { overrideReason: "Surface conditions" }));
+    expect(d.state().steps["prebreathe"]?.timer?.override).toEqual({ reason: "Surface conditions" });
+  });
+});
+
+describe("5.8 to 5.12 completing the run", () => {
+  it("5.8 completeRun is rejected with steps-outstanding, naming them", () => {
+    const d = start();
+    doCells(d);
+    expect(finish(d)).toEqual({ ok: false, error: { code: "steps-outstanding", stepIds: ["pressure", "scrubber", "prebreathe", "battery", "loop"] } });
+  });
+
+  it("5.8 a full run completes with every applicable step completed or skipped", () => {
+    const d = start();
+    doCells(d);
+    doPressure(d);
+    doScrubber(d, "radial", "cartridge");
+    must(complete(d, "packing"));
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    must(complete(d, "prebreathe", {}, { overrideReason: "Override on purpose" }));
+    must(d.run((c) => skipStep(definition, d.state(), { stepId: "battery", reason: "Battery not fitted" }, c)));
+    doLoop(d);
+    must(finish(d));
+    expect(d.state().status).toBe("completed");
+    expect(runOutcome(definition, checklistText, d.state())).toEqual({ kind: "completed" });
+  });
+
+  it("5.8 and 6.6 a scoped run completes with only the in-scope steps done", () => {
+    const d = start([SECTION_PREP]);
+    doCells(d);
+    doPressure(d);
+    doScrubber(d, "radial");
+    expect(outstandingSteps(definition, d.state())).toEqual([]);
+    must(finish(d));
+    expect(d.state().status).toBe("completed");
+  });
+
+  it("5.9 a value outside its range is recorded exactly as typed and flagged, never rejected", () => {
+    const d = start();
+    must(complete(d, "cells", { c1: num("8.90"), c2: num("13.5") }));
+    const values = d.state().steps["cells"]?.values ?? {};
+    expect(values).toMatchObject({ c1: { raw: "8.90" }, c2: { raw: "13.5" } });
+    const cells = definition.sections[0]?.steps[0];
+    if (cells === undefined) throw new Error("fixture");
+    expect(rangeFlags(cells, values).map((flag) => [flag.fieldId, flag.raw, flag.direction])).toEqual([
+      ["c1", "8.90", "below"],
+      ["c2", "13.5", "above"],
+    ]);
+  });
+
+  it("5.10 a step whose dependency changed after it was completed is stale and blocks completeRun", () => {
+    const d = start();
+    doAll(d, "radial");
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "scrubber" }, c)));
+    doScrubber(d, "radial", "cartridge");
+    // packing depends through appliesWhen and its text variant; loop through a field's visibleWhen.
+    expect(staleSteps(definition, checklistText, d.state())).toEqual(["packing", "loop"]);
+    expect(finish(d)).toEqual({ ok: false, error: { code: "steps-stale", stepIds: ["packing", "loop"] } });
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "packing" }, c)));
+    must(complete(d, "packing"));
+    expect(staleSteps(definition, checklistText, d.state())).toEqual(["loop"]);
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "loop" }, c)));
+    doLoop(d);
+    expect(staleSteps(definition, checklistText, d.state())).toEqual([]);
+    must(finish(d));
+  });
+
+  it("5.10 a dependency through a field's visibleWhen or a text variant also makes a step stale", () => {
+    const d = start();
+    doLoop(d); // loop's remark field is visible only while the scrubber is axial
+    doScrubber(d, "axial");
+    expect(staleSteps(definition, checklistText, d.state())).toEqual(["loop"]);
+    const variantOnly = { ...checklistText, steps: { ...checklistText.steps, pressure: { action: "x", variants: [{ when: { stepId: "cells", fieldId: "c1", equals: "y" }, action: "y" }] } } };
+    const e = start();
+    doPressure(e);
+    doCells(e);
+    expect(staleSteps(definition, variantOnly, e.state())).toEqual(["pressure"]);
+    expect(staleSteps(definition, checklistText, e.state())).toEqual([]);
+  });
+
+  it("5.10 a skipped dependency makes a step stale only when the skip came after the completion", () => {
+    const before = start();
+    must(before.run((c) => skipStep(definition, before.state(), { stepId: "scrubber", reason: "Not checked" }, c)));
+    doLoop(before);
+    expect(staleSteps(definition, checklistText, before.state())).toEqual([]);
+
+    const after = start();
+    doScrubber(after, "axial");
+    doLoop(after);
+    must(after.run((c) => reopenStep(definition, after.state(), { stepId: "scrubber" }, c)));
+    must(after.run((c) => skipStep(definition, after.state(), { stepId: "scrubber", reason: "Not checked" }, c)));
+    expect(staleSteps(definition, checklistText, after.state())).toEqual(["loop"]);
+  });
+
+  it("5.10 redoing a stale step always clears its staleness, whatever its dependencies did", () => {
+    const action = fc.constantFrom("reopen-scrubber", "complete-axial", "complete-radial", "skip-scrubber");
+    fc.assert(
+      fc.property(fc.array(action, { maxLength: 6 }), (actions) => {
+        const d = start();
+        doScrubber(d, "axial");
+        doLoop(d);
+        for (const a of actions) {
+          const status = d.state().steps["scrubber"]?.status ?? "pending";
+          if (a === "reopen-scrubber" && status !== "pending") must(d.run((c) => reopenStep(definition, d.state(), { stepId: "scrubber" }, c)));
+          if (a === "complete-axial" && status === "pending") doScrubber(d, "axial");
+          if (a === "complete-radial" && status === "pending") doScrubber(d, "radial");
+          if (a === "skip-scrubber" && status === "pending") must(d.run((c) => skipStep(definition, d.state(), { stepId: "scrubber", reason: "skip it" }, c)));
+        }
+        for (const stepId of staleSteps(definition, checklistText, d.state())) {
+          must(d.run((c) => reopenStep(definition, d.state(), { stepId }, c)));
+          must(complete(d, stepId));
+        }
+        expect(staleSteps(definition, checklistText, d.state())).toEqual([]);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("5.11 a completed step that no longer applies is neither stale nor required, and is shown as no longer applying", () => {
+    const d = start();
+    doAll(d, "radial");
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "scrubber" }, c)));
+    doScrubber(d, "axial");
+    // loop depends on the scrubber through visibleWhen and is stale; packing no longer applies.
+    expect(staleSteps(definition, checklistText, d.state())).toEqual(["loop"]);
+    expect(noLongerApplying(definition, d.state()).map((view) => view.stepId)).toEqual(["packing"]);
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "loop" }, c)));
+    doLoop(d);
+    must(finish(d));
+    expect(d.state().steps["packing"]?.status).toBe("completed");
+  });
+
+  it("5.12 a merge can leave a completed run with an open step, and the views say so", () => {
+    const a = start();
+    doAll(a);
+    const shared = [...a.events()];
+    // Device B reopens the battery step; device A, not yet seeing it, finishes the run.
+    const reopen = must(reopenStep(definition, a.state(), { stepId: "battery" }, { ...a.context(), newId: testId(5000) }));
+    must(finish(a));
+    const merged = foldRun([...shared, reopen, ...a.events().slice(shared.length)]);
+    if (merged === null) throw new Error("fold");
+    expect(merged.status).toBe("completed");
+    expect(outstandingSteps(definition, merged)).toEqual(["battery"]);
+    expect(runOutcome(definition, checklistText, merged)).toEqual({ kind: "completed-with-open-steps", outstanding: ["battery"], stale: [] });
+  });
+});
+
+describe("section 8: resuming after a gap", () => {
+  it("8.2 past the threshold every command on an active run is rejected with idle-gap, except resumeRun and abandonRun", () => {
+    const d = start();
+    doCells(d);
+    d.setThreshold(600);
+    d.wait(900);
+    const s = d.state();
+    const c = d.context();
+    const idle = { ok: false, error: { code: "idle-gap", gapSeconds: 900 } };
+    expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, c)).toEqual(idle);
+    expect(skipStep(definition, s, { stepId: "pressure", reason: "because" }, c)).toEqual(idle);
+    expect(reopenStep(definition, s, { stepId: "cells" }, c)).toEqual(idle);
+    expect(startTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(idle);
+    expect(cancelTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(idle);
+    expect(reverifyStep(definition, s, { stepId: "cells" }, c)).toEqual(idle);
+    expect(acknowledge(definition, s, { kind: "stale-build", detail: {} }, c)).toEqual(idle);
+    expect(addNote(definition, s, { text: "note" }, c)).toEqual(idle);
+    expect(completeRun(definition, s, { text: checklistText }, c)).toEqual(idle);
+    expect(abandonRun(definition, s, {}, c).ok).toBe(true);
+    expect(resumeRun(definition, s, {}, c)).toMatchObject({ ok: true, value: { type: "run.resumed", gapSeconds: 900 } });
+    // At exactly the threshold the gap does not exceed it.
+    expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, { ...c, now: instantAt(d.now() - 300) }).ok).toBe(true);
+  });
+
+  it("8.3 resumeRun may be issued at any time on an active run and records the gap", () => {
+    const d = start();
+    d.wait(9);
+    expect(must(d.run((c) => resumeRun(definition, d.state(), {}, c)))).toMatchObject({ type: "run.resumed", gapSeconds: 10 });
+    expect(d.state().resumedHlc).toBe(d.events().at(-1)?.hlc);
+  });
+
+  it("8.4 after a resume, completed reverifyOnResume steps from before it await re-verification, most recent first", () => {
+    const d = start();
+    doCells(d);
+    doPressure(d);
+    doBattery(d);
+    expect(stepsToReverify(definition, d.state())).toEqual([]);
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    expect(stepsToReverify(definition, d.state())).toEqual(["battery", "cells"]);
+  });
+
+  it("8.5 while steps await re-verification, completeStep, skipStep, startTimer, and completeRun are rejected", () => {
+    const d = start();
+    doCells(d);
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    const s = d.state();
+    const c = d.context();
+    const blocked = { ok: false, error: { code: "reverification-outstanding", stepIds: ["cells"] } };
+    expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, c)).toEqual(blocked);
+    expect(skipStep(definition, s, { stepId: "pressure", reason: "because" }, c)).toEqual(blocked);
+    expect(startTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(blocked);
+    expect(completeRun(definition, s, { text: checklistText }, c)).toEqual(blocked);
+    expect(addNote(definition, s, { text: "still allowed" }, c).ok).toBe(true);
+    expect(reverifyStep(definition, s, { stepId: "pressure" }, c)).toEqual({ ok: false, error: { code: "not-awaiting-reverification", stepId: "pressure" } });
+    must(d.run((ctx) => reverifyStep(definition, d.state(), { stepId: "cells" }, ctx)));
+    expect(stepsToReverify(definition, d.state())).toEqual([]);
+    expect(d.run((ctx) => reverifyStep(definition, d.state(), { stepId: "cells" }, ctx))).toMatchObject({ ok: false, error: { code: "not-awaiting-reverification" } });
+    doPressure(d);
+  });
+
+  it("8.5 reopening a listed step removes it from the list", () => {
+    const d = start();
+    doCells(d);
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "cells" }, c)));
+    expect(stepsToReverify(definition, d.state())).toEqual([]);
+    doCells(d);
+    expect(stepsToReverify(definition, d.state())).toEqual([]);
+  });
+
+  it("8.6 re-verification never replaces a step's recorded values", () => {
+    const d = start();
+    doCells(d);
+    const before = d.state().steps["cells"];
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    must(d.run((c) => reverifyStep(definition, d.state(), { stepId: "cells" }, c)));
+    const after = d.state().steps["cells"];
+    expect(after?.values).toEqual(before?.values);
+    expect(after?.completedHlc).toBe(before?.completedHlc);
+    expect(after?.completions).toBe(1);
+  });
+
+  it("8.7 a resume does not touch a running timer, so its record shows the true start and end", () => {
+    const d = start();
+    must(d.run((c) => startTimer(definition, d.state(), { stepId: "prebreathe" }, c)));
+    const startedAt = d.state().steps["prebreathe"]?.timerStartedAt;
+    d.wait(100);
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    expect(d.state().steps["prebreathe"]?.timerStartedAt).toBe(startedAt);
+    d.wait(100);
+    const event = must(complete(d, "prebreathe"));
+    expect(event).toMatchObject({ timer: { startedAt, endedAt: instantAt(d.now()), minimumSeconds: 180 } });
+  });
+});
+
+describe("other commands", () => {
+  it("addNote needs text and a known step when it names one; acknowledge records its detail", () => {
+    const d = start();
+    expect(d.run((c) => addNote(definition, d.state(), { text: "  " }, c))).toEqual({ ok: false, error: { code: "empty-note" } });
+    expect(d.run((c) => addNote(definition, d.state(), { text: "x", stepId: "nope" }, c))).toEqual({ ok: false, error: { code: "unknown-step", stepId: "nope" } });
+    must(d.run((c) => addNote(definition, d.state(), { text: "Cell 2 slow", stepId: "cells" }, c)));
+    must(d.run((c) => acknowledge(definition, d.state(), { kind: "expired-cell", detail: { cellId: "cell-A", daysPast: 4 } }, c)));
+    const state: RunState = d.state();
+    expect(state.notes).toMatchObject([{ text: "Cell 2 slow", stepId: "cells" }]);
+    expect(state.acknowledgements).toMatchObject([{ kind: "expired-cell", detail: { cellId: "cell-A", daysPast: 4 } }]);
+  });
+});

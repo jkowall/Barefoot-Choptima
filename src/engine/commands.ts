@@ -1,0 +1,366 @@
+/**
+ * Commands (documentation/engine.md, section 5). Each is a pure function
+ * `(definition, state, input, context) => Result<RunEvent, CommandError>` that returns the one event
+ * to append, or a typed error. None mutates its inputs, none returns more than one event, and none
+ * completes more than one step (rule 5.1).
+ */
+import type { AcknowledgementKind, Hlc, Instant, RunEvent, RunState, TimerRecord } from "./types";
+import type { ChecklistDefinition, ChecklistText, TextPack } from "../checklists/types";
+import type { Result } from "./result";
+import { findStep } from "./content";
+import { parseHlc } from "./hlc";
+import { isUuidV7 } from "./ids";
+import { isInstant } from "./instant";
+import { stepApplies } from "./values";
+import { idleGapSeconds, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
+import type { CompletionValuesInput, ValueError } from "./views";
+
+/**
+ * What the caller supplies: the wall-clock instant, a fresh stamp, a fresh UUIDv7 for the event, and
+ * the diver's idle-gap threshold (rule 8.2).
+ */
+export interface CommandContext {
+  readonly now: Instant;
+  readonly hlc: Hlc;
+  readonly newId: string;
+  readonly idleGapThresholdSeconds: number;
+}
+
+export type CommandError =
+  | ValueError
+  | { readonly code: "invalid-context"; readonly field: "now" | "hlc" | "newId" | "idleGapThresholdSeconds" }
+  | { readonly code: "invalid-input"; readonly field: string }
+  | { readonly code: "content-mismatch" }
+  | { readonly code: "run-already-started" }
+  | { readonly code: "text-missing"; readonly checklistId: string }
+  | { readonly code: "invalid-scope" }
+  | { readonly code: "run-ended" }
+  | { readonly code: "unknown-step"; readonly stepId: string }
+  | { readonly code: "step-not-applicable"; readonly stepId: string }
+  | { readonly code: "already-completed"; readonly stepId: string }
+  | { readonly code: "timer-not-started"; readonly stepId: string }
+  | { readonly code: "timer-minimum-not-met"; readonly stepId: string; readonly secondsRemaining: number }
+  | { readonly code: "reason-too-short" }
+  | { readonly code: "timer-not-running"; readonly stepId: string }
+  | { readonly code: "not-reopenable"; readonly stepId: string }
+  | { readonly code: "no-timer"; readonly stepId: string }
+  | { readonly code: "not-pending"; readonly stepId: string }
+  | { readonly code: "not-awaiting-reverification"; readonly stepId: string }
+  | { readonly code: "idle-gap"; readonly gapSeconds: number }
+  | { readonly code: "empty-note" }
+  | { readonly code: "steps-outstanding"; readonly stepIds: readonly string[] }
+  | { readonly code: "steps-stale"; readonly stepIds: readonly string[] }
+  | { readonly code: "reverification-outstanding"; readonly stepIds: readonly string[] };
+
+export type CommandResult = Result<RunEvent, CommandError>;
+
+function fail(error: CommandError): CommandResult {
+  return { ok: false, error };
+}
+
+function ok(event: RunEvent): CommandResult {
+  return { ok: true, value: event };
+}
+
+/** Rules 5.4 and 5.6: a reason must contain at least 3 non-whitespace characters. */
+export function reasonIsSufficient(reason: string): boolean {
+  return [...reason.replace(/\s/gu, "")].length >= 3;
+}
+
+function contextError(context: CommandContext): CommandError | undefined {
+  if (!isInstant(context.now)) return { code: "invalid-context", field: "now" };
+  if (!parseHlc(context.hlc).ok) return { code: "invalid-context", field: "hlc" };
+  if (!isUuidV7(context.newId)) return { code: "invalid-context", field: "newId" };
+  const threshold = context.idleGapThresholdSeconds;
+  if (!Number.isFinite(threshold) || threshold < 0) return { code: "invalid-context", field: "idleGapThresholdSeconds" };
+  return undefined;
+}
+
+interface GuardOptions {
+  /** Rule 5.2: only `addNote` is accepted once the run has ended. */
+  readonly allowEnded?: boolean;
+  /** Rule 8.2: `resumeRun` and `abandonRun` are accepted after an idle gap. */
+  readonly allowIdle?: boolean;
+  /** Rule 8.5: rejected while steps await re-verification. */
+  readonly blockedByReverification?: boolean;
+}
+
+/**
+ * Checks shared by every command on an existing run, in this order: a well-formed context, content
+ * that matches the run's ContentRef, the run not ended (5.2), no idle gap past the threshold (8.2),
+ * and no re-verification outstanding (8.5).
+ */
+function guard(
+  definition: ChecklistDefinition,
+  state: RunState,
+  context: CommandContext,
+  options: GuardOptions = {},
+): CommandError | undefined {
+  const bad = contextError(context);
+  if (bad !== undefined) return bad;
+  if (definition.id !== state.content.checklistId || definition.structureVersion !== state.content.structureVersion) {
+    return { code: "content-mismatch" };
+  }
+  if (state.status !== "active") return options.allowEnded === true ? undefined : { code: "run-ended" };
+  // An unreadable `lastEventAt` gives no gap; storage validates instants when events are read.
+  const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
+  if (options.allowIdle !== true && gapSeconds > context.idleGapThresholdSeconds) return { code: "idle-gap", gapSeconds };
+  if (options.blockedByReverification === true) {
+    const stepIds = stepsToReverify(definition, state);
+    if (stepIds.length > 0) return { code: "reverification-outstanding", stepIds };
+  }
+  return undefined;
+}
+
+function base(state: RunState, context: CommandContext) {
+  return { id: context.newId, runId: state.runId, hlc: context.hlc, at: context.now };
+}
+
+export interface StartRunInput {
+  /** A fresh UUIDv7 for the run. */
+  readonly runId: string;
+  readonly textPack: TextPack;
+  /** Rule 5.3: optional section scope, a non-empty list of the definition's section ids. */
+  readonly sectionIds?: readonly string[];
+}
+
+/** Rule 5.3. `state` is the run's current state, which must be null: a run starts once. */
+export function startRun(
+  definition: ChecklistDefinition,
+  state: RunState | null,
+  input: StartRunInput,
+  context: CommandContext,
+): CommandResult {
+  const bad = contextError(context);
+  if (bad !== undefined) return fail(bad);
+  if (state !== null) return fail(state.status === "active" ? { code: "run-already-started" } : { code: "run-ended" });
+  if (!isUuidV7(input.runId)) return fail({ code: "invalid-input", field: "runId" });
+  const text = input.textPack.checklists[definition.id];
+  if (text === undefined || text.checklistId !== definition.id) return fail({ code: "text-missing", checklistId: definition.id });
+  let scope: { readonly sectionIds?: readonly string[] } = {};
+  if (input.sectionIds !== undefined) {
+    const known = new Set(definition.sections.map((section) => section.id));
+    const ids = input.sectionIds;
+    const valid = ids.length > 0 && new Set(ids).size === ids.length && ids.every((id) => known.has(id));
+    if (!valid) return fail({ code: "invalid-scope" });
+    scope = { sectionIds: [...ids] };
+  }
+  return ok({
+    id: context.newId,
+    runId: input.runId,
+    hlc: context.hlc,
+    at: context.now,
+    type: "run.started",
+    content: {
+      checklistId: definition.id,
+      structureVersion: definition.structureVersion,
+      textPackId: input.textPack.id,
+      textVersion: text.textVersion,
+    },
+    kind: definition.kind,
+    generation: definition.generation,
+    ...scope,
+  });
+}
+
+export interface CompleteStepInput extends CompletionValuesInput {
+  /** Required to finish a timed step before its minimum; written to the run log (rule 7.3). */
+  readonly overrideReason?: string;
+}
+
+/** Rules 5.4 and 5.5. Completes exactly one step. A skipped step can be completed directly. */
+export function completeStep(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: CompleteStepInput,
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context, { blockedByReverification: true });
+  if (bad !== undefined) return fail(bad);
+  const located = findStep(definition, input.stepId);
+  if (located === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  const step = located.step;
+  const current = { stepId: step.id, values: input.values };
+  if (!stepApplies(definition, step, state, current)) return fail({ code: "step-not-applicable", stepId: step.id });
+  const stepState = state.steps[step.id];
+  if (stepState?.status === "completed") return fail({ code: "already-completed", stepId: step.id });
+
+  const values = valuesForCompletion(definition, state, input);
+  if (!values.ok) return fail(values.error);
+
+  let timer: { readonly timer?: TimerRecord } = {};
+  if (step.timer !== undefined) {
+    const status = timerStatus(step, stepState, context.now);
+    if (status.kind === "not-started" || status.kind === "none" || status.kind === "recorded") {
+      return fail({ code: "timer-not-started", stepId: step.id });
+    }
+    const met = status.kind === "running" && status.minimumMet;
+    const record: TimerRecord = { startedAt: status.startedAt, endedAt: context.now, minimumSeconds: status.minimumSeconds };
+    if (met) {
+      timer = { timer: record };
+    } else {
+      const reason = input.overrideReason;
+      if (reason === undefined || !reasonIsSufficient(reason)) {
+        const secondsRemaining = status.kind === "running" ? status.remainingSeconds : status.minimumSeconds;
+        return fail({ code: "timer-minimum-not-met", stepId: step.id, secondsRemaining });
+      }
+      timer = { timer: { ...record, override: { reason } } };
+    }
+  }
+  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer });
+}
+
+/** Rule 5.6: a pending step that applies (rule 6.6), with a reason of at least 3 non-space characters. */
+export function skipStep(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly stepId: string; readonly reason: string },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context, { blockedByReverification: true });
+  if (bad !== undefined) return fail(bad);
+  const located = findStep(definition, input.stepId);
+  if (located === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  if (!stepApplies(definition, located.step, state)) return fail({ code: "step-not-applicable", stepId: input.stepId });
+  if ((state.steps[input.stepId]?.status ?? "pending") !== "pending") return fail({ code: "not-pending", stepId: input.stepId });
+  if (!reasonIsSufficient(input.reason)) return fail({ code: "reason-too-short" });
+  return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason });
+}
+
+/** Rule 5.6: only a completed or skipped step can be reopened. */
+export function reopenStep(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly stepId: string; readonly reason?: string },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context);
+  if (bad !== undefined) return fail(bad);
+  if (findStep(definition, input.stepId) === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  const status = state.steps[input.stepId]?.status ?? "pending";
+  if (status === "pending") return fail({ code: "not-reopenable", stepId: input.stepId });
+  const reason = input.reason === undefined ? {} : { reason: input.reason };
+  return ok({ ...base(state, context), type: "step.reopened", stepId: input.stepId, ...reason });
+}
+
+/** Rule 5.7: a pending step that applies and has a timer. Starting again restarts the timer. */
+export function startTimer(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly stepId: string },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context, { blockedByReverification: true });
+  if (bad !== undefined) return fail(bad);
+  const located = findStep(definition, input.stepId);
+  if (located === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  if (!stepApplies(definition, located.step, state)) return fail({ code: "step-not-applicable", stepId: input.stepId });
+  if (located.step.timer === undefined) return fail({ code: "no-timer", stepId: input.stepId });
+  if ((state.steps[input.stepId]?.status ?? "pending") !== "pending") return fail({ code: "not-pending", stepId: input.stepId });
+  return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId });
+}
+
+/** Rule 5.7: stops a running timer without completing the step. */
+export function cancelTimer(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly stepId: string },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context);
+  if (bad !== undefined) return fail(bad);
+  if (findStep(definition, input.stepId) === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  if (state.steps[input.stepId]?.timerStartedAt === undefined) return fail({ code: "timer-not-running", stepId: input.stepId });
+  return ok({ ...base(state, context), type: "timer.cancelled", stepId: input.stepId });
+}
+
+/** Rule 8.5: confirms one step on the `stepsToReverify` list. Values are not replaced (rule 8.6). */
+export function reverifyStep(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly stepId: string },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context);
+  if (bad !== undefined) return fail(bad);
+  if (findStep(definition, input.stepId) === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  if (!stepsToReverify(definition, state).includes(input.stepId)) {
+    return fail({ code: "not-awaiting-reverification", stepId: input.stepId });
+  }
+  return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId });
+}
+
+/** Rule 8.3: records the current idle gap. Accepted at any time on an active run, even past the threshold. */
+export function resumeRun(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: Readonly<Record<string, never>>,
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context, { allowIdle: true });
+  if (bad !== undefined) return fail(bad);
+  const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
+  return ok({ ...base(state, context), type: "run.resumed", gapSeconds });
+}
+
+/** Rule 5.2: the one command accepted after the run has ended. */
+export function addNote(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly text: string; readonly stepId?: string },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context, { allowEnded: true });
+  if (bad !== undefined) return fail(bad);
+  if (input.text.trim() === "") return fail({ code: "empty-note" });
+  if (input.stepId === undefined) return ok({ ...base(state, context), type: "note.added", text: input.text });
+  if (findStep(definition, input.stepId) === undefined) return fail({ code: "unknown-step", stepId: input.stepId });
+  return ok({ ...base(state, context), type: "note.added", text: input.text, stepId: input.stepId });
+}
+
+/** Records that the diver acknowledged a warning, with what was acknowledged. */
+export function acknowledge(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly kind: AcknowledgementKind; readonly detail: Readonly<Record<string, string | number>> },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context);
+  if (bad !== undefined) return fail(bad);
+  return ok({ ...base(state, context), type: "acknowledgement.recorded", kind: input.kind, detail: { ...input.detail } });
+}
+
+/**
+ * Rules 5.8 and 5.10: every step that applies completed or skipped, and none stale. The text must be
+ * the checklist text the run started with, because text variants are stale-rule dependencies.
+ */
+export function completeRun(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly text: ChecklistText },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context, { blockedByReverification: true });
+  if (bad !== undefined) return fail(bad);
+  if (input.text.checklistId !== definition.id || input.text.textVersion !== state.content.textVersion) {
+    return fail({ code: "content-mismatch" });
+  }
+  const outstanding = outstandingSteps(definition, state);
+  if (outstanding.length > 0) return fail({ code: "steps-outstanding", stepIds: outstanding });
+  const stale = staleSteps(definition, input.text, state);
+  if (stale.length > 0) return fail({ code: "steps-stale", stepIds: stale });
+  return ok({ ...base(state, context), type: "run.completed" });
+}
+
+/** Ends the run without completing it (rule 4.3). Accepted after an idle gap (rule 8.2). */
+export function abandonRun(
+  definition: ChecklistDefinition,
+  state: RunState,
+  input: { readonly reason?: string },
+  context: CommandContext,
+): CommandResult {
+  const bad = guard(definition, state, context, { allowIdle: true });
+  if (bad !== undefined) return fail(bad);
+  const reason = input.reason === undefined ? {} : { reason: input.reason };
+  return ok({ ...base(state, context), type: "run.abandoned", ...reason });
+}

@@ -109,6 +109,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - The manufacturer's current checklist and manual are authoritative. Every list links to the official document.
 - Dive Rite's checklist text is never reproduced verbatim. Step text is original wording keyed to the official step numbers, with identical values (voltages, pressures, times, ranges). A data-file swap to official text happens only after the owner says it is authorized.
 - Any change to step wording, values, or alert wording requires a content version bump in the same change and the owner's proofread before release.
+- A released content version is never edited or removed. The new version is added beside it, so a run made with the old one can still be shown as it was run.
 - Use no Dive Rite logo, wordmark, or product photos. Never claim affiliation.
 
 ### Step notes and added steps

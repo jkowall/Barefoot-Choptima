@@ -258,7 +258,7 @@ export interface StepRowProps {
   /** A step note; with none, no "Why" control is shown. */
   readonly note?: StepNoteView;
   readonly noteOpen?: boolean;
-  /** Marks a step this app added. The row shows the badge; the card also shows the origin note. */
+  /** Marks a step this app added. The row shows the badge and the origin note, as the card does. */
   readonly added?: AddedStepView;
 }
 
@@ -276,6 +276,7 @@ export function StepRow({ state, officialNumber, action, summary, time, flag, on
       <span className="bf-step-row__body">
         <span className="bf-step-row__action">{action}</span>
         {added && <span className="bf-step-row__added"><AddedBadge label={added.label} /></span>}
+        {added?.note && <span className="bf-step-row__origin">{added.note}</span>}
         {summary && <span className="bf-step-row__summary">{summary}</span>}
         {flag}
       </span>

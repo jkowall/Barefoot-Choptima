@@ -35,7 +35,7 @@ A diver can open the web app with no account, run any of the four lists on a pho
 10. The component gallery stays out of the production bundle (development, or a build with `VITE_GALLERY=1`). Keep that when `src/App.tsx` gains its routes.
 11. Step notes are shown on request and never in the way. Every step that has a note shows the "Why" control; opening it changes nothing in the run and is not recorded. The note and its sources come from `getChecklistNotes(checklistId)` and the labels around it from `STEP_NOTE_WORDS`, both exported from `src/checklists`. A screen never writes, shortens, or combines a note. A step with no note shows no control. The notes are written while the screens are built, so the lookup returns no note for a step until its note lands: no test may depend on which steps have a note or on a note's text.
 12. A step this app added (`origin: "app"`) carries its mark and its `originNote` wherever the step appears: the runner, the summary, History, the printable sheet, and both exports.
-13. Deleting a run or a cell removes it from this device for good, through the repository's delete operation. The confirmation says so in those words: the recorded values are removed and this cannot be undone. Nothing of a deleted run appears in History, Status, or an export. A deleted cell's record and history are removed; the readings it took stay in their runs, the confirmation says that too, and Status shows them by position.
+13. Deleting a run or a cell removes it from this device permanently, through the repository's delete operation. The confirmation says so in plain words: the recorded steps, values, and notes are removed from this device permanently, and this cannot be undone. It does not say "for good": the check that keeps verdict words out of the screens rejects "good" wherever it appears, and that check stays as strict as it is. Nothing of a deleted run appears in History, Status, or an export. A deleted cell's record and history are removed; the readings it took stay in their runs, the confirmation says that too, and Status shows them by position.
 
 ## Carried over from the design review
 
@@ -54,7 +54,7 @@ Three fixes to the primitives, done with Part 1 and listed in the report:
 - A run in progress comes first: which list, which step, and how long it has been idle.
 - Otherwise it suggests the next list from what the records show, using the purposes in the checklist content: a build (Assembly, or Survival as the short form) when no build is recent; Preflight after a build and before each entry; Post Dive after a Preflight, covering the after-dive items; the end-of-day items once the day's diving is over. It is a suggestion. Every list can always be started from the same screen.
 - Time since the last build was completed, and since its prebreathe step, with a caution when the build is older than the stale-build setting.
-- What is due: in-service and spare cells that are expired or close to expiry, cells marked suspect, and in-service cells with no dates. A retired cell is never due.
+- What is due: in-service and spare cells that are expired or inside the 60-day, 30-day, or 7-day level, cells marked suspect, and in-service cells with no dates. A retired cell is never due.
 - Starting a build with an expired in-service cell, or a Preflight with no build inside the stale-build window, needs an acknowledgement that is recorded in the run.
 
 **Runner.** One step in focus.
@@ -73,6 +73,40 @@ Three fixes to the primitives, done with Part 1 and listed in the report:
 - The screen stays awake during a run where the browser supports it.
 
 Tests for part 1, in `tests/ui/`: first run cannot be bypassed; a full Assembly for each generation with the browser clock controlled so the three timers run their minimums; an early finish with a reason; a skipped step; a reopened and corrected step; reload in the middle of a step and in the middle of a timer; offline reload and finish; the idle-gap flow; no console errors under the production Content-Security-Policy; no entered value in the address bar.
+
+## Part 1 review: fixes before Part 2
+
+Part 1 is reviewed and committed as delivered. The engine boundary, the color rules, the as-typed display, the idle return, and the added-step mark are right. These are the findings. Fix them in one pass, with tests, and report each by its number.
+
+**What a screen got wrong**
+
+1. **The suggestion after a dive leaves Survival out.** `src/app/suggest.ts` suggests Preflight alone after the after-dive items when the day's build was an Assembly, and suggests Survival only when the day's build was a Survival. Section 2 of `documentation/checklist-content.md` gives Survival's purpose as the critical checks before every dive and again before each further dive of the day, whichever list did the build. After the after-dive items the suggestion is always Survival, with Preflight and the end-of-day items as the alternatives, and one reason line: before the next dive, Survival and then Preflight; once the day's diving is over, the end-of-day items. The reason that leaves Survival out goes away. Update the tests and `documentation/flows.md`.
+2. **Cells due starts at 30 days.** The engine has a 60-day level with its own words, and warnings at 60, 30, and 7 days are what the plan promised. Today lists a cell from the 60-day level on.
+3. **Stop and Restart throw away a running timer at one tap.** They sit a thumb's width above Complete. A mis-tap at the end of a five-minute prebreathe costs the five minutes or forces an override that misstates what happened. Once a timer has run 10 seconds, Stop and Restart each ask first, through the irreversible confirmation (neutral confirm, focus on Cancel), naming the time that has run and saying it will not count. Under 10 seconds they act at once.
+4. **Three errors say the wrong thing.** One helper turns an `IssueOutcome` into what the screen shows, used by every caller.
+   - Busy: `Runner` (abandon, finish), `Summary` (add a note), and `Today` (start) show the storage error when a command is still being written. Busy shows nothing and leaves the control usable, as `StepFocus` already does.
+   - A failed write shows "This browser did not allow the app to open its local database". A failed write gets its own words: the action was not saved on this device, nothing was recorded, try again. A diver must never be left believing a step was recorded when it was not.
+   - A run whose content version this build does not hold shows "Not recorded" and a checklist id. It gets its own words: this run was made with a list version this build does not hold, so it cannot be shown here; its records are kept and are in the export.
+5. **Acknowledgements in the summary are raw keys** (`cellId`, `staleBuildSeconds: 86400`). Show each in words from the same details: for an expired cell, the position, the serial, and the expiry date; for a stale build, how old the last build was and the setting then in force, or that no build was recorded. Never a cell id, never a count of seconds.
+6. **A timer finished early shows its reason and nothing else.** Add how long it ran and its minimum, from the timer record. That is the fact the override records.
+7. **Every command reloads every run.** `reload()` reads and folds all runs after each event. With a season of runs behind it, completing one step would re-read them all. After a command, read again only the run it touched. Read everything at open, after an import, and after a delete.
+
+**Layout**
+
+8. **The summary is 10,119 pixels tall at 375, 27 phone screens, and the suggested next list is the last thing on it.** New order: title, times, and the official document link (it belongs to the finished list, not to the suggestion); counts; flags; the cell check; skipped steps and timers finished early; acknowledgements, notes, anomalies; then "Suggested next" with its action; then the record. In the record, the recorded values use a compact two-column form (label, then the value in the reading face at body size), and the list of all steps is closed by default behind a native disclosure that says how many steps it holds. Targets: for a run with no flags the suggestion is within the first three phone screens, and the sample Assembly summary is under 5,000 pixels at 375 with the steps closed.
+9. **Overview rows at phone width.** The "Why" control takes a line of its own under every row, which makes a 30-step overview 5,430 pixels tall at 375. In a row it is an icon-only button, named by `STEP_NOTE_WORDS.control`, set in the row; the open note still appears beneath the row, and the step card keeps the labeled control. A range flag in a row is squeezed into a column about 135 pixels wide and runs to ten lines: values, flags, and skip reasons span the row's full width beneath the action line.
+10. **Note sources.** In an open note, a source's title and the line that says where in it sit too close: the place line touches the last line of the link. Give the place line its own space.
+11. **First run.** After "Save and continue" with nothing chosen, "Choose one to continue." replaces the hint in the same quiet style and is easy to miss. Show it as a message with an icon, tie it to its group for a screen reader, and move focus to the first group with no choice. Neutral or caution, never red: nothing failed.
+12. **Small.** The loading text in `AppRoot.tsx` moves to `words.ts`. `previewRecheck` in `Resume.tsx` folds the whole run and draws random bytes every second: compute it once per change of the run's events. Say in `documentation/flows.md` that the tone and the vibration at a timer's minimum fire only while the app is showing, and that a web page cannot signal from a locked phone.
+
+**Rulings on the report's questions**
+
+- **"for good".** Rule 13 is reworded and the verdict-word check stays as it is.
+- **Settings fields.** The storage `Settings` type gains optional fields in the engine follow-up: diver name, unit serial, the stale-build threshold, sound, vibration, and the first-run acknowledgement with its time and notice version. Part 2 uses them. Until then the constants stay.
+- **Range flag words** move to a wording module the safety designer owns. Part 2 imports them from there and removes `rangeText`, `rangeFlagText`, and `RANGE_ORIGIN` from `words.ts`. Leave them where they are in this pass.
+- **Assumptions accepted:** the prebreathe found by its step id; the Post Dive sections by their ids; a toggle recorded only when touched; the pause-point rule; the return preview folded and never stored; a failed acknowledgement after a start leaves the run open and shows the error; the no-break space between a value and its unit, on display only; the trimmed reason.
+
+Capture again the screens these fixes change, at the three sizes.
 
 ## Part 2: cells, Status, history, settings, and export
 
@@ -95,6 +129,12 @@ Tests for part 1, in `tests/ui/`: first run cannot be bypassed; a full Assembly 
 **Settings.** Unit generation, pressure unit, diver name and unit serial, the idle-gap threshold (10 minutes to 24 hours, default 30 minutes) and the stale-build threshold (1 hour to 7 days, default 24 hours), each labeled as the diver's own choice because no published validity window exists, the two cell check thresholds with their defaults and sources, sound and vibration, export of everything as JSON, export of runs as CSV, import of a JSON export, whether the browser has granted persistent storage, and About: version, the unofficial notice, the license, and project links. Changing the unit generation affects new runs only.
 
 **Import.** An import is all or nothing, and the screen shows the counts the repository reports. When the file holds a time more than 24 hours ahead of this device's clock, the repository refuses it. The screen says so, shows the latest time in the file, and tells the diver to check the date and time on this device first. Where the repository reports that the refusal can be overridden, the screen offers that behind a confirmation that says what follows: this device stamps new records after that time until the real time passes it.
+
+**First run, once the storage fields exist.** Accepting the acknowledgement is recorded with its time and the notice version (a constant beside the notice words; it rises when the points change). First run is complete only when a settings record holds an acknowledgement for the current notice version. A settings record without one, from an older build or an import, shows the acknowledgement again and keeps the diver's choices. Setup also offers the diver name and unit serial, both optional.
+
+**Cells due inside a build.** In an Assembly or Survival run, the Today lines for cells in service that are due appear above the step card until the first step is completed, and at the top of the list of all steps for the whole run.
+
+**What moves in from the follow-ups.** The stale-build threshold, sound, and vibration read from Settings with the same defaults the constants hold today. The range flag words come from the wording module the safety designer adds in `src/engine/`.
 
 Tests for part 2: add four cells, run two builds where one cell reads 6% low in oxygen, and see the outlier flag with its threshold; Status charts that cell's readings with the values as typed, and keeps its line after it moves to another position; a cell inside 30 days of expiry appears on Today; the build sheet shows values exactly as typed; export, clear the browser storage, import, and find the same runs and cells.
 

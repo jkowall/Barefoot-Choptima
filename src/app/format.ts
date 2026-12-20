@@ -1,0 +1,50 @@
+/**
+ * Display formatting for times and durations. Never used on a recorded value: readings are shown
+ * as the stored string (engine.md 6.1).
+ */
+
+/** A duration in whole units, largest first: "45 s", "12 min", "2 h 41 min", "3 d 4 h". */
+export function formatSpan(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  if (seconds < 60) return `${String(seconds)} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${String(minutes)} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) {
+    const rest = minutes % 60;
+    return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
+  }
+  const days = Math.floor(hours / 24);
+  const restHours = hours % 24;
+  return restHours === 0 ? `${String(days)} d` : `${String(days)} d ${String(restHours)} h`;
+}
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** "09:14" in local time; the instant as stored when it cannot be read. */
+export function formatTime(instant: string): string {
+  const ms = Date.parse(instant);
+  return Number.isNaN(ms) ? instant : timeFormat.format(ms);
+}
+
+/** "Dec 19, 09:14" in local time. */
+export function formatDateTime(instant: string): string {
+  const ms = Date.parse(instant);
+  return Number.isNaN(ms) ? instant : dateTimeFormat.format(ms);
+}
+
+/** Seconds between two instants, never negative; undefined when either cannot be read. */
+export function secondsBetween(from: string, toMs: number): number | undefined {
+  const start = Date.parse(from);
+  if (Number.isNaN(start)) return undefined;
+  return Math.max(0, Math.floor((toMs - start) / 1000));
+}
+
+/** The local calendar date, "YYYY-MM-DD", for cell expiry. */
+export function localCalendarDate(ms: number): string {
+  const date = new Date(ms);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+

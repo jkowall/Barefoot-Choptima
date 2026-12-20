@@ -15,9 +15,9 @@ describe("checklist step map", () => {
     expect(stepPart("adv-and-mavs")).toBe("diluent");
   });
 
-  it("covers the oxygen cylinder and the diver's tanks when filling cylinders, and only then", () => {
-    expect(partsForStep("fill-cylinders")).toEqual(["oxygen"]);
-    expect(mappedSteps.filter(coversTanks)).toEqual(["fill-cylinders"]);
+  it("covers the oxygen cylinder and the diver's tanks when filling and analyzing them, and only then", () => {
+    for (const id of ["fill-cylinders", "analyze-gas"]) expect(partsForStep(id)).toEqual(["oxygen"]);
+    expect(mappedSteps.filter(coversTanks).sort()).toEqual(["analyze-gas", "fill-cylinders"]);
   });
 
   it("maps nothing for an unknown step or an inherited name", () => {

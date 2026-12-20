@@ -390,7 +390,7 @@ test("phone without WebGL can still use the parts list and change equipment", as
   await expect(equipment(page).locator(".rig-tray")).toHaveCount(0);
 });
 
-test("filling cylinders lights the oxygen cylinder and the tanks, shown or noted as hidden", async ({ page }) => {
+test("filling and analyzing cylinders light the oxygen cylinder and the tanks, shown or noted as hidden", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
@@ -400,9 +400,12 @@ test("filling cylinders lights the oxygen cylinder and the tanks, shown or noted
   await runUntil(page, "2");
   await page.getByRole("button", { name: "Show 3D" }).click();
   await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
+  await completeActive(page);
+  expect(await activeStepNumber(page)).toBe(3);
+  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
   await page.goto("/#/status");
   await button(page, "Checklist").click();
-  await expect(equipment(page)).toContainText("Step 2 · Oxygen cylinder & valve, Tanks");
+  await expect(equipment(page)).toContainText("Step 3 · Oxygen cylinder & valve, Tanks");
   await expect(equipment(page).locator(".rig-caption")).toContainText("Oxygen cylinder & valve, Tanks");
   await expect(equipment(page)).toContainText("Tanks hidden");
   await group(page, "Visible layers").getByRole("button", { name: "Tanks", exact: true }).click();

@@ -72,7 +72,7 @@ export const recordLinks: Partial<Record<PartId, "cells" | "electronics" | "gas"
 // Stable IDs from the shipped content packs. No procedure or change to the run is encoded here.
 // A step that covers several parts lists each one. The view centers on the first.
 const stepParts: Record<string, PartId | readonly [PartId, ...PartId[]]> = {
-  "fill-cylinders": "oxygen", "cells-in-air": "cells", "battery-voltages": "power", "hud-check": "hud",
+  "fill-cylinders": "oxygen", "analyze-gas": "oxygen", "cells-in-air": "cells", "battery-voltages": "power", "hud-check": "hud",
   "inspect-canister": "scrubber", "scrubber-record": "scrubber", "load-scrubber": "scrubber",
   "bore-plug": "scrubber", "install-head": "head", "install-lid": "lid", "calibrate": "cells",
   "cells-in-oxygen": "cells", "water-trap-tubes": "counterlungs", "mount-canister": "scrubber",
@@ -86,7 +86,7 @@ const stepParts: Record<string, PartId | readonly [PartId, ...PartId[]]> = {
 };
 
 // Steps that also cover the diver's own cylinders: the bailout and diluent tanks, which are not unit parts.
-const tankSteps: ReadonlySet<string> = new Set(["fill-cylinders"]);
+const tankSteps: ReadonlySet<string> = new Set(["fill-cylinders", "analyze-gas"]);
 
 /** Every unit part a step covers, the one the view centers on first. */
 export function partsForStep(stepId: string): readonly PartId[] {

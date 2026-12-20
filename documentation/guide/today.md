@@ -1,0 +1,60 @@
+# Today
+
+Today is the home screen. It shows where your diving day stands and what the app suggests next. The suggestion is only that: every list can always be started from the list at the bottom.
+
+## What Today shows
+
+From top to bottom:
+
+1. **In progress.** Each run that is still open: its list, the next step that applies and is pending ("Next"), how long it has been idle, and when it started. The button "Continue" opens it in the runner. A run left open always comes first.
+2. **Suggested next.** A list the app suggests from the runs this device has recorded, with a one-line reason. Starting it is a gold button only when no run is in progress. Other lists the same records point to appear beside it under "Or".
+3. **Explore in 3D.** A small preview of your unit with your saved equipment. It opens the [3D rig explorer](../rig.md) on Status. It is an illustration and records nothing.
+4. **Last build.** The latest completed Assembly or Survival, how long ago and when. For an Assembly it also shows the time since its "Prebreathe step". With no build recorded it reads "No build is recorded on this device."
+5. **Cells due.** Registered cells that need attention. See below.
+6. **All lists.** Every list for your unit generation, each with its purpose, a link to the official document that opens in a new tab, and its start button.
+7. **The storage line.** See [Getting started](getting-started.md#keeping-your-records).
+
+## How the suggestion works
+
+The suggestion uses completed runs only. An abandoned or open run counts as nothing finished. The latest completed run decides where you are in the day.
+
+| Latest completed run | Suggested | Also offered |
+| --- | --- | --- |
+| None, or no build yet | Assembly | Survival |
+| A build, not stale | Preflight | |
+| A build, stale | Assembly | Survival |
+| Preflight | The after-dive items of Post Dive | Assembly, Survival |
+| The after-dive items only, build not stale | Survival | Preflight, the end-of-day items |
+| The after-dive items only, build stale | Assembly | Survival, the end-of-day items |
+| Post Dive including the end-of-day items | Assembly | Survival |
+
+Post Dive has two sections that run as separate runs: "Right after the dive" and "End of the day". Each is started on its own. The reason line under the suggestion says why it was chosen, for example that a Preflight comes before every entry or that a new diving day starts with a build.
+
+This follows how the manufacturer's manuals describe when each list is meant to be used. It is a convenience, not a rule the app enforces.
+
+## A stale build
+
+A build is stale when it is older than your stale-build setting. The default is 24 hours. You can change it in [Settings](settings.md) from 1 hour to 168 hours (7 days).
+
+When the last build is stale, Today shows a caution, "The last build is older than your stale-build setting", and says the setting is your own choice: no published validity window exists. The app does not claim that any age makes a build valid or invalid. It also suggests a new build, and starting a Preflight with no recent build opens a confirmation, "Start Preflight with no recent build?". The button "Record the acknowledgement and start" records the acknowledgement in the run with the time. It does not stop you from starting.
+
+## Cells due
+
+The "Cells due" group lists registered cells that are:
+
+- expired,
+- within 60 days of expiry,
+- marked suspect, or
+- in service with no dates entered.
+
+A retired cell is never listed. If no cells are registered, the group says the lists record readings by position without them. If none is due, it says so in plain words and does not call anything good.
+
+Each line carries the cell's position, serial, and the expiry message from the app's cell wording. See [Cells](cells.md) for how expiry is worked out.
+
+Starting a build with an expired cell in service opens a confirmation, "Start a build with an expired cell?". Confirming records the acknowledgement in the run with the time and the cell. It is recorded and shown on the build sheet, and it does not block the run.
+
+## Today and the other screens
+
+The navigation reads Today, Run, Cells, Status, History, and Settings. "Run" opens the run in focus: the one you chose on Today, otherwise the most recently active run. With no run open it says "No run is open" and offers "Go to Today".
+
+For the full detail, see [Screens and flows](../flows.md).

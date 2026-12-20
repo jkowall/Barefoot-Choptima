@@ -10,6 +10,7 @@ The design system lives in `src/styles/` (tokens and component styles) and `src/
 - The logo is the same illustrated rope badge as the sibling apps: a barefoot diver in trim wearing a chest-mount rebreather reads a clipboard of check marks in a cave, with a ribbon reading "BAREFOOT CHOPTIMA", a lower line "CCR CHECKLIST", and a shield with the monogram. Its palette is black, a deep red ribbon, engraved gold, and cream lettering.
 - `assets/logo.png` is the master (the artwork on a plain light background) and `assets/logo-transparent.png` is the cutout. Every other size is derived: run `node scripts/derive-icons.mjs` after changing the master, or pass a new image to replace it. Never edit a derived file by hand.
 - Derived files in `public/`: `logo.webp` for display inside the app, `logo-32.png` and `logo-64.png` for the favicon and header, `logo-180.png` for the Apple touch icon, and `logo-192.png`, `logo-512.png`, and `logo-512-maskable.png` for the web manifest. The three manifest icons are kept out of the offline cache.
+- Derived files in `documentation/public/`: `logo.png` (a 384 px cutout) for the documentation site's header and home page, and `favicon.png` (a 64 px cutout) for its favicon.
 - The app background is `#0c0b09`. It appears in four places that must match: `--bf-bg` in `src/styles/tokens.css`, `APP_BACKGROUND` in `scripts/derive-icons.mjs`, the `theme-color` meta tag in `index.html`, and the manifest's `theme_color` and `background_color` in `vite.config.ts`.
 
 ## Palette principles

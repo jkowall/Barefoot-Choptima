@@ -19,6 +19,8 @@
 //   public/logo-180.png             the cutout on the app background (Apple touch icon)
 //   public/logo-192.png, logo-512.png  the cutout on the app background (manifest, purpose any)
 //   public/logo-512-maskable.png    the cutout inside the maskable safe zone on the app background
+//   documentation/public/logo.png   the cutout, for the documentation site's header
+//   documentation/public/favicon.png  the cutout, for the documentation site's favicon
 //
 // It draws with a headless Chromium canvas through Playwright, which the project already uses for
 // its browser tests, so it needs no image library and runs on any platform.
@@ -59,6 +61,8 @@ const outputs = [
   { file: "public/logo-192.png", size: 192, kind: "tile", type: "image/png" },
   { file: "public/logo-512.png", size: 512, kind: "tile", type: "image/png" },
   { file: "public/logo-512-maskable.png", size: 512, kind: "maskable", type: "image/png" },
+  { file: "documentation/public/logo.png", size: 384, kind: "cutout", type: "image/png" },
+  { file: "documentation/public/favicon.png", size: 64, kind: "cutout", type: "image/png" },
   // Rewriting the master from itself would soften it a little on every run.
 ].filter(({ file }) => path.join(root, file) !== masterPath);
 

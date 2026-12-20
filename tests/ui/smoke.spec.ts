@@ -4,6 +4,7 @@ import { acceptAndSetUp, openFresh } from "./app";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
+const DOCS_URL = "https://jkowall.github.io/Barefoot-Choptima/";
 
 test("shows the unofficial notice on first run and in Settings, with the version", async ({ page }) => {
   await openFresh(page);
@@ -23,6 +24,8 @@ test("links to the project in new tabs and to the legal pages in place", async (
   await page.goto("/#/settings");
   const projectLinks = page.getByRole("navigation", { name: "Project links" });
   for (const [label, href] of [
+    ["User guide", `${DOCS_URL}guide/getting-started`],
+    ["Release notes", `${DOCS_URL}changelog`],
     ["GitHub", REPOSITORY_URL],
     ["Apache 2.0 license", `${REPOSITORY_URL}/blob/main/LICENSE`],
     ["Report an issue", `${REPOSITORY_URL}/issues/new/choose`],

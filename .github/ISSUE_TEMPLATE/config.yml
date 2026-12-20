@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: User guide
+    url: https://jkowall.github.io/Barefoot-Choptima/guide/getting-started
+    about: How each screen works, what the app records, and what it does not do.
   - name: Support resources
     url: https://choptima.barefootdive.app/support/
     about: Check support docs and contact information before opening an issue.
+  - name: Report a security problem
+    url: https://github.com/jkowall/Barefoot-Choptima/security/advisories/new
+    about: Report it privately. Do not open a public issue for a security problem.

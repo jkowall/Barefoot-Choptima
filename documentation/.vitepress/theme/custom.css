@@ -1,0 +1,502 @@
+/* Theme for the documentation site: the app's tokens mapped onto VitePress's default theme.
+
+   The site cannot import src/styles/tokens.css, whose theme selectors (:root[data-theme]) do not
+   apply here, so each value is copied by hand with the token it comes from. When a token changes in
+   tokens.css, change it here too. VitePress's light appearance (:root) takes the app's sunlight theme
+   (light-hc); its dark appearance (.dark) takes the app's dark theme.
+
+   Color meaning follows AGENTS.md and design.md, as in the app:
+   gold     links, the active page in the navigation, the primary button, the selected search result
+   violet   caution: ::: warning, and GitHub's [!CAUTION] alert
+   neutral  information: ::: tip, ::: info, ::: details, and everything else, ::: danger included
+   red      brand chrome only: the 3 px ribbon rule across the top, as on the app bar
+   green    not used
+   Every state also has a shape or a word: links are underlined, the active page has a bar and
+   heavier type, a warning has a dashed edge and its title. */
+
+/* Light appearance: the app's light-hc tokens. */
+:root {
+  /* Surfaces. */
+  --vp-c-bg: #f7f3ea; /* --bf-bg */
+  --vp-c-bg-alt: #ffffff; /* --bf-surface-1: sidebar, code blocks */
+  --vp-c-bg-elv: #ffffff; /* --bf-surface-1: menus, search dialog */
+  --vp-c-bg-soft: #efe9dd; /* --bf-surface-2: table rows, feature cards */
+
+  /* Rules and edges. */
+  --vp-c-divider: #c9bfac; /* --bf-line */
+  --vp-c-gutter: #c9bfac; /* --bf-line */
+  --vp-c-border: #6b6253; /* --bf-line-strong: edges of controls, at least 3:1 */
+
+  /* Text. */
+  --vp-c-text-1: #12100b; /* --bf-text */
+  --vp-c-text-2: #3b352b; /* --bf-text-muted */
+  --vp-c-text-3: #574f42; /* --bf-text-faint */
+
+  /* Neutral steps, from strongest to faintest. */
+  --vp-c-gray-1: #c9bfac; /* --bf-line */
+  --vp-c-gray-2: #e5ddcd; /* --bf-surface-3 */
+  --vp-c-gray-3: #efe9dd; /* --bf-surface-2 */
+  --vp-c-gray-soft: rgb(18 16 11 / 7%); /* the value of --bf-chart-band: a neutral tint */
+
+  /* Gold. Text in gold uses the dark gold, since the gold fill is too light for text on cream. */
+  --bf-docs-gold-text: #6e4c00; /* --bf-accent-text */
+  --bf-docs-gold-edge: #6e4c00; /* --bf-accent-edge */
+  --bf-docs-gold-fill: #e0a530; /* --bf-accent */
+  --bf-docs-gold-hover: #eab452; /* --bf-accent-hover */
+  --bf-docs-gold-ink: #1a1406; /* --bf-accent-ink */
+  --bf-docs-gold-tint: #f8ecd0; /* --bf-accent-bg */
+
+  /* Violet: caution. */
+  --bf-docs-caution: #5f37b8; /* --bf-caution */
+  --bf-docs-caution-tint: #ebe4fa; /* --bf-caution-bg */
+
+  /* Inline code and the code inside a warning. */
+  --bf-docs-code-bg: #e5ddcd; /* --bf-surface-3 */
+  --bf-docs-warning-code-bg: #ffffff; /* --bf-surface-1 */
+
+  /* Brand chrome: the ribbon red. Never text, never a state. */
+  --bf-docs-brand-red: #9e2a1f; /* --bf-brand-red */
+
+  --vp-backdrop-bg-color: rgb(18 16 11 / 55%); /* --bf-scrim */
+}
+
+/* Dark appearance: the app's dark tokens. */
+.dark {
+  --vp-c-bg: #0c0b09; /* --bf-bg */
+  --vp-c-bg-alt: #14120f; /* --bf-surface-1 */
+  --vp-c-bg-elv: #1c1a16; /* --bf-surface-2 */
+  --vp-c-bg-soft: #1c1a16; /* --bf-surface-2 */
+
+  --vp-c-divider: #36322b; /* --bf-line */
+  --vp-c-gutter: #36322b; /* --bf-line */
+  --vp-c-border: #7d7566; /* --bf-line-strong */
+
+  --vp-c-text-1: #f4eee2; /* --bf-text */
+  --vp-c-text-2: #c2b8a6; /* --bf-text-muted */
+  --vp-c-text-3: #a39985; /* --bf-text-faint */
+
+  --vp-c-gray-1: #36322b; /* --bf-line */
+  --vp-c-gray-2: #25221d; /* --bf-surface-3 */
+  --vp-c-gray-3: #1c1a16; /* --bf-surface-2 */
+  --vp-c-gray-soft: rgb(244 238 226 / 7%); /* the value of --bf-chart-band */
+
+  --bf-docs-gold-text: #e2b04a; /* --bf-accent-text */
+  --bf-docs-gold-edge: #e2b04a; /* --bf-accent-edge */
+  --bf-docs-gold-fill: #e2b04a; /* --bf-accent */
+  --bf-docs-gold-hover: #ecc068; /* --bf-accent-hover */
+  --bf-docs-gold-ink: #1a1406; /* --bf-accent-ink */
+  --bf-docs-gold-tint: #2b2210; /* --bf-accent-bg */
+
+  --bf-docs-caution: #b89cff; /* --bf-caution */
+  --bf-docs-caution-tint: #221b33; /* --bf-caution-bg */
+
+  --bf-docs-code-bg: #25221d; /* --bf-surface-3 */
+  --bf-docs-warning-code-bg: #0c0b09; /* --bf-bg */
+
+  --bf-docs-brand-red: #9e2a1f; /* --bf-brand-red */
+
+  --vp-backdrop-bg-color: rgb(0 0 0 / 66%); /* --bf-scrim */
+}
+
+/* Roles, the same in both appearances: they read the values above. */
+:root {
+  /* Brand is gold. In light, brand-2 (link hover) stays the dark gold; the underline thickens instead. */
+  --vp-c-brand-1: var(--bf-docs-gold-text);
+  --vp-c-brand-2: var(--bf-docs-gold-text);
+  --vp-c-brand-3: var(--bf-docs-gold-fill);
+  --vp-c-brand-soft: var(--bf-docs-gold-tint);
+  --vp-c-brand: var(--vp-c-brand-1);
+
+  /* The palette VitePress falls back on, folded into the app's meanings so nothing slips through:
+     indigo is the brand, yellow and purple are caution, green and red are neutral. */
+  --vp-c-indigo-1: var(--vp-c-brand-1);
+  --vp-c-indigo-2: var(--vp-c-brand-2);
+  --vp-c-indigo-3: var(--vp-c-brand-3);
+  --vp-c-indigo-soft: var(--vp-c-brand-soft);
+  --vp-c-yellow-1: var(--bf-docs-caution);
+  --vp-c-yellow-2: var(--bf-docs-caution);
+  --vp-c-yellow-3: var(--bf-docs-caution);
+  --vp-c-yellow-soft: var(--bf-docs-caution-tint);
+  --vp-c-purple-1: var(--bf-docs-caution);
+  --vp-c-purple-2: var(--bf-docs-caution);
+  --vp-c-purple-3: var(--bf-docs-caution);
+  --vp-c-purple-soft: var(--bf-docs-caution-tint);
+  --vp-c-green-1: var(--vp-c-text-2);
+  --vp-c-green-2: var(--vp-c-text-2);
+  --vp-c-green-3: var(--vp-c-text-2);
+  --vp-c-green-soft: var(--vp-c-gray-soft);
+  --vp-c-red-1: var(--vp-c-text-2);
+  --vp-c-red-2: var(--vp-c-text-2);
+  --vp-c-red-3: var(--vp-c-text-2);
+  --vp-c-red-soft: var(--vp-c-gray-soft);
+  --vp-c-sponsor: var(--vp-c-text-2);
+
+  /* Callout families. Only warning and GitHub's caution alert carry a color: the caution violet. */
+  --vp-c-tip-1: var(--vp-c-brand-1);
+  --vp-c-tip-2: var(--vp-c-brand-2);
+  --vp-c-tip-3: var(--vp-c-brand-3);
+  --vp-c-tip-soft: var(--vp-c-gray-soft);
+  --vp-c-note-1: var(--vp-c-brand-1);
+  --vp-c-note-2: var(--vp-c-brand-2);
+  --vp-c-note-3: var(--vp-c-brand-3);
+  --vp-c-note-soft: var(--vp-c-gray-soft);
+  --vp-c-success-1: var(--vp-c-text-2);
+  --vp-c-success-2: var(--vp-c-text-2);
+  --vp-c-success-3: var(--vp-c-text-2);
+  --vp-c-success-soft: var(--vp-c-gray-soft);
+  --vp-c-important-1: var(--vp-c-text-1);
+  --vp-c-important-2: var(--vp-c-text-1);
+  --vp-c-important-3: var(--vp-c-text-2);
+  --vp-c-important-soft: var(--vp-c-gray-soft);
+  --vp-c-warning-1: var(--bf-docs-caution);
+  --vp-c-warning-2: var(--bf-docs-caution);
+  --vp-c-warning-3: var(--bf-docs-caution);
+  --vp-c-warning-soft: var(--bf-docs-caution-tint);
+  --vp-c-danger-1: var(--vp-c-text-1);
+  --vp-c-danger-2: var(--vp-c-text-1);
+  --vp-c-danger-3: var(--vp-c-text-2);
+  --vp-c-danger-soft: var(--vp-c-gray-soft);
+  --vp-c-caution-1: var(--bf-docs-caution);
+  --vp-c-caution-2: var(--bf-docs-caution);
+  --vp-c-caution-3: var(--bf-docs-caution);
+  --vp-c-caution-soft: var(--bf-docs-caution-tint);
+
+  /* Type: IBM Plex Sans for text, IBM Plex Mono for code, Jost for headings (design.md). */
+  --vp-font-family-base: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --vp-font-family-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bf-docs-font-display: "Jost", "Futura", "Avenir Next", system-ui, sans-serif;
+
+  /* Flat surfaces: no shadows (design.md). Floating panels keep their edge instead. */
+  --vp-shadow-1: none;
+  --vp-shadow-2: none;
+  --vp-shadow-3: none;
+  --vp-shadow-4: none;
+  --vp-shadow-5: none;
+
+  /* Code. Inline code is text on a neutral well, so it never reads as a gold link. */
+  --vp-code-color: var(--vp-c-text-1);
+  --vp-code-bg: var(--bf-docs-code-bg);
+  --vp-code-link-color: var(--vp-c-brand-1);
+  --vp-code-link-hover-color: var(--vp-c-brand-2);
+  --vp-code-block-color: var(--vp-c-text-1);
+  --vp-code-block-bg: var(--vp-c-bg-alt);
+  --vp-code-block-divider-color: var(--vp-c-divider);
+  --vp-code-lang-color: var(--vp-c-text-3);
+  --vp-code-line-highlight-color: var(--vp-c-gray-soft);
+  --vp-code-line-number-color: var(--vp-c-text-3);
+  --vp-code-line-diff-add-color: var(--vp-c-gray-soft);
+  --vp-code-line-diff-add-symbol-color: var(--vp-c-text-2);
+  --vp-code-line-diff-remove-color: var(--vp-c-gray-soft);
+  --vp-code-line-diff-remove-symbol-color: var(--vp-c-text-2);
+  --vp-code-line-warning-color: var(--bf-docs-caution-tint);
+  --vp-code-line-error-color: var(--vp-c-gray-soft);
+  --vp-code-copy-code-border-color: var(--vp-c-border);
+  --vp-code-copy-code-bg: var(--vp-c-bg-soft);
+  --vp-code-copy-code-hover-border-color: var(--vp-c-border);
+  --vp-code-copy-code-hover-bg: var(--vp-c-bg);
+  --vp-code-copy-code-active-text: var(--vp-c-text-2);
+  --vp-code-tab-active-bar-color: var(--vp-c-brand-1);
+
+  /* Buttons. Brand is the app's primary: gold fill, dark ink, the gold edge. Alt is the app's
+     secondary: a neutral outline. */
+  --vp-button-brand-border: var(--bf-docs-gold-edge);
+  --vp-button-brand-text: var(--bf-docs-gold-ink);
+  --vp-button-brand-bg: var(--bf-docs-gold-fill);
+  --vp-button-brand-hover-border: var(--bf-docs-gold-edge);
+  --vp-button-brand-hover-text: var(--bf-docs-gold-ink);
+  --vp-button-brand-hover-bg: var(--bf-docs-gold-hover);
+  --vp-button-brand-active-border: var(--bf-docs-gold-edge);
+  --vp-button-brand-active-text: var(--bf-docs-gold-ink);
+  --vp-button-brand-active-bg: var(--bf-docs-gold-fill);
+  --vp-button-alt-border: var(--vp-c-border);
+  --vp-button-alt-text: var(--vp-c-text-1);
+  --vp-button-alt-bg: transparent;
+  --vp-button-alt-hover-border: var(--vp-c-border);
+  --vp-button-alt-hover-text: var(--vp-c-text-1);
+  --vp-button-alt-hover-bg: var(--vp-c-bg-soft);
+  --vp-button-alt-active-border: var(--vp-c-border);
+  --vp-button-alt-active-text: var(--vp-c-text-1);
+  --vp-button-alt-active-bg: var(--vp-c-gray-2);
+  --vp-button-sponsor-border: var(--vp-c-border);
+  --vp-button-sponsor-text: var(--vp-c-text-1);
+  --vp-button-sponsor-hover-border: var(--vp-c-border);
+  --vp-button-sponsor-hover-text: var(--vp-c-text-1);
+  --vp-button-sponsor-active-border: var(--vp-c-border);
+  --vp-button-sponsor-active-text: var(--vp-c-text-1);
+
+  /* Callouts, 16 px like body text. Information is neutral. ::: warning and GitHub's [!CAUTION]
+     alert take the app's caution treatment. ::: danger and [!IMPORTANT] are neutral, in case one
+     slips in: red means a failed state in the app. */
+  --vp-custom-block-font-size: 16px;
+  --vp-custom-block-code-font-size: 14px;
+  --vp-custom-block-info-border: var(--vp-c-divider);
+  --vp-custom-block-info-text: var(--vp-c-text-1);
+  --vp-custom-block-info-bg: var(--vp-c-bg-soft);
+  --vp-custom-block-info-code-bg: var(--bf-docs-code-bg);
+  --vp-custom-block-note-border: var(--vp-c-divider);
+  --vp-custom-block-note-text: var(--vp-c-text-1);
+  --vp-custom-block-note-bg: var(--vp-c-bg-soft);
+  --vp-custom-block-note-code-bg: var(--bf-docs-code-bg);
+  --vp-custom-block-tip-border: var(--vp-c-divider);
+  --vp-custom-block-tip-text: var(--vp-c-text-1);
+  --vp-custom-block-tip-bg: var(--vp-c-bg-soft);
+  --vp-custom-block-tip-code-bg: var(--bf-docs-code-bg);
+  --vp-custom-block-important-border: var(--vp-c-divider);
+  --vp-custom-block-important-text: var(--vp-c-text-1);
+  --vp-custom-block-important-bg: var(--vp-c-bg-soft);
+  --vp-custom-block-important-code-bg: var(--bf-docs-code-bg);
+  --vp-custom-block-warning-border: var(--bf-docs-caution);
+  --vp-custom-block-warning-text: var(--vp-c-text-1);
+  --vp-custom-block-warning-bg: var(--bf-docs-caution-tint);
+  --vp-custom-block-warning-code-bg: var(--bf-docs-warning-code-bg);
+  --vp-custom-block-danger-border: var(--vp-c-divider);
+  --vp-custom-block-danger-text: var(--vp-c-text-1);
+  --vp-custom-block-danger-bg: var(--vp-c-bg-soft);
+  --vp-custom-block-danger-code-bg: var(--bf-docs-code-bg);
+  --vp-custom-block-caution-border: var(--bf-docs-caution);
+  --vp-custom-block-caution-text: var(--vp-c-text-1);
+  --vp-custom-block-caution-bg: var(--bf-docs-caution-tint);
+  --vp-custom-block-caution-code-bg: var(--bf-docs-warning-code-bg);
+  --vp-custom-block-details-border: var(--vp-c-divider);
+  --vp-custom-block-details-text: var(--vp-c-text-1);
+  --vp-custom-block-details-bg: var(--vp-c-bg-soft);
+  --vp-custom-block-details-code-bg: var(--bf-docs-code-bg);
+
+  /* Badges follow the callouts. */
+  --vp-badge-info-border: var(--vp-c-divider);
+  --vp-badge-info-text: var(--vp-c-text-2);
+  --vp-badge-info-bg: var(--vp-c-gray-soft);
+  --vp-badge-tip-border: var(--vp-c-divider);
+  --vp-badge-tip-text: var(--vp-c-text-1);
+  --vp-badge-tip-bg: var(--vp-c-gray-soft);
+  --vp-badge-warning-border: var(--bf-docs-caution);
+  --vp-badge-warning-text: var(--bf-docs-caution);
+  --vp-badge-warning-bg: var(--bf-docs-caution-tint);
+  --vp-badge-danger-border: var(--vp-c-divider);
+  --vp-badge-danger-text: var(--vp-c-text-1);
+  --vp-badge-danger-bg: var(--vp-c-gray-soft);
+
+  /* Fields and the local search dialog. The selected result and the match highlight are gold,
+     as the active item is in the app; a match is dark ink on the gold fill. */
+  --vp-input-border-color: var(--vp-c-border);
+  --vp-input-bg-color: var(--vp-c-bg-alt);
+  --vp-input-switch-bg-color: var(--vp-c-gray-soft);
+  --vp-local-search-bg: var(--vp-c-bg);
+  --vp-local-search-result-bg: var(--vp-c-bg-alt);
+  --vp-local-search-result-border: var(--vp-c-divider);
+  --vp-local-search-result-selected-bg: var(--vp-c-bg-alt);
+  --vp-local-search-result-selected-border: var(--bf-docs-gold-edge);
+  --vp-local-search-highlight-bg: var(--bf-docs-gold-fill);
+  --vp-local-search-highlight-text: var(--bf-docs-gold-ink);
+
+  /* Nav and sidebar. */
+  --vp-nav-bg-color: var(--vp-c-bg);
+  --vp-nav-screen-bg-color: var(--vp-c-bg);
+  --vp-local-nav-bg-color: var(--vp-c-bg);
+  --vp-sidebar-bg-color: var(--vp-c-bg-alt);
+  --vp-nav-logo-height: 32px;
+
+  /* Home hero: the name in text color, not gold, which is kept for what can be acted on. */
+  --vp-home-hero-name-color: var(--vp-c-text-1);
+  --vp-home-hero-name-background: transparent;
+  --vp-home-hero-image-background-image: none;
+  --vp-home-hero-image-filter: none;
+}
+
+/* Brand chrome: the ribbon red as a 3 px rule across the top of the nav, as on the app bar. */
+.VPNav::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 3px;
+  background: var(--bf-docs-brand-red);
+  content: "";
+}
+
+/* Focus: the app's ring, 3 px in the text color, clear of the control (17:1 on the page). */
+:root :focus-visible,
+html:root button:focus-visible,
+html:root .DocSearch-Button:focus-visible {
+  outline: 3px solid var(--vp-c-text-1);
+  outline-offset: 2px;
+}
+/* The search field: an edge at 3:1, gold while it has focus, and one ring around the whole bar
+   rather than a second one around the input inside it. */
+html:root .VPLocalSearchBox .search-bar {
+  border-color: var(--vp-c-border);
+}
+html:root .VPLocalSearchBox .search-bar:focus-within {
+  border-color: var(--bf-docs-gold-edge);
+  outline: 3px solid var(--vp-c-text-1);
+  outline-offset: 2px;
+}
+html:root .VPLocalSearchBox .search-input:focus-visible {
+  outline: none;
+}
+html:root .VPLocalSearchBox .search-input {
+  font-family: var(--vp-font-family-base);
+}
+
+/* Headings in Jost, as in the app. Weights stay at 500 and 600, the two that are bundled. */
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4,
+:root .VPHero .heading .name,
+:root .VPHero .heading .text,
+:root .VPFeature .title,
+:root .VPNavBarTitle .title {
+  font-family: var(--bf-docs-font-display);
+}
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4 {
+  font-weight: 500;
+  letter-spacing: -.005em;
+}
+:root .VPHero .heading .name,
+:root .VPHero .heading .text {
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+:root .VPNavBarTitle .title {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+
+/* No faux bold: IBM Plex Sans is bundled at 400, 500, and 600 only. */
+:root .VPSidebar .VPSidebarItem.level-0 > .item .text,
+:root .VPNavBarExtra .trans-title,
+:root .VPNavScreenMenuGroupSection .title,
+.vp-doc .custom-block.details summary,
+:root .VPSkipLink {
+  font-weight: 600;
+}
+
+/* Links are underlined everywhere in a page, so a link never rests on color alone. */
+.vp-doc a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* The active page: gold, heavier type, and a bar, as the app's rail marks its active item. */
+:root .VPSidebar .VPSidebarItem.is-active > .item .link > .text {
+  font-weight: 600;
+}
+:root .VPSidebar .VPSidebarItem.level-1.is-active > .item > .indicator,
+:root .VPSidebar .VPSidebarItem.level-2.is-active > .item > .indicator {
+  width: 3px;
+  background-color: var(--bf-docs-gold-edge);
+}
+:root .VPNavBarMenuLink.active,
+:root .VPNavBarMenuGroup.active > .VPFlyout > .button {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+:root .VPDocAsideOutline .outline-link.active {
+  font-weight: 600;
+}
+
+/* Buttons take the app's 8 px radius and 44 px minimum height. */
+:root .VPButton.VPButton {
+  border-radius: 8px;
+}
+:root .VPButton.VPButton.medium {
+  min-height: 44px;
+  line-height: 42px;
+}
+
+/* Callouts: a hairline frame for information; a dashed violet edge and a violet title for a
+   warning, the app's caution message. Links in every callout are gold and underlined, as in text. */
+.vp-doc .custom-block {
+  border-radius: 8px;
+}
+.vp-doc .custom-block.warning,
+.vp-doc .custom-block.caution {
+  border-style: dashed;
+  border-width: 2px;
+}
+.vp-doc .custom-block.warning .custom-block-title,
+.vp-doc .custom-block.caution .custom-block-title {
+  color: var(--bf-docs-caution);
+}
+.vp-doc .custom-block.custom-block a,
+.vp-doc .custom-block.custom-block a:hover {
+  color: var(--vp-c-brand-1);
+  opacity: 1;
+}
+.vp-doc .custom-block.custom-block a:hover {
+  text-decoration-thickness: 2px;
+}
+.vp-doc .custom-block .custom-block-title {
+  font-weight: 600;
+}
+.vp-doc .custom-block.warning code,
+.vp-doc .custom-block.danger code,
+.vp-doc .custom-block.caution code,
+.vp-doc .custom-block.important code,
+.vp-doc .custom-block.tip code,
+.vp-doc .custom-block.info code,
+.vp-doc .custom-block.note code {
+  color: var(--vp-c-text-1);
+}
+
+/* Code blocks: a flat panel with a hairline edge. */
+.vp-doc div[class*="language-"] {
+  border: 1px solid var(--vp-c-divider);
+}
+@media (max-width: 639px) {
+  .vp-doc div[class*="language-"] {
+    border-right: 0;
+    border-left: 0;
+  }
+}
+
+/* Syntax colors. Shiki's default themes paint keywords red and some tokens green, which mean a failed
+   state and a confirmation in this app. Code is shown in the text colors instead. The selectors
+   read the github-light colors VitePress 1.6.4 writes into each token; with another Shiki theme
+   only the plain text color applies. */
+.vp-doc [class*="language-"] .shiki span,
+.vp-doc [class*="language-"] .shiki span[style] {
+  color: var(--vp-c-text-1) !important;
+}
+.vp-doc [class*="language-"] .shiki span[style*="--shiki-light:#6A737D"] {
+  color: var(--vp-c-text-3) !important;
+}
+/* Strings in the muted text color, keywords at the heavier weight: structure without hue. */
+.vp-doc [class*="language-"] .shiki span[style*="--shiki-light:#032F62"] {
+  color: var(--vp-c-text-2) !important;
+}
+.vp-doc [class*="language-"] .shiki span[style*="--shiki-light:#D73A49"] {
+  font-weight: 500;
+}
+
+/* Floating menus keep a visible edge now that they have no shadow. */
+:root .VPMenu,
+:root .VPLocalSearchBox .shell {
+  border: 1px solid var(--vp-c-border);
+}
+
+/* Home feature cards: flat, with a hairline frame. */
+:root .VPFeature.VPFeature {
+  border-color: var(--vp-c-divider);
+}
+
+/* Search button in the nav: a visible field edge at desktop widths. */
+@media (min-width: 768px) {
+  html:root .DocSearch-Button {
+    border-color: var(--vp-c-border);
+  }
+  html:root .DocSearch-Button:hover {
+    border-color: var(--bf-docs-gold-edge);
+  }
+}
+
+/* The search dialog has its own clear button; the browser's blue one is hidden. */
+html:root .VPLocalSearchBox .search-input::-webkit-search-cancel-button {
+  display: none;
+}

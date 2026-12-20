@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // private/ is git-ignored working material (plans, drafts, one-off tools). It is never part of the repository.
-  { ignores: ["dist/", "node_modules/", "android/", "ios/", "private/"] },
+  { ignores: ["dist/", "node_modules/", "android/", "ios/", "private/", "documentation/.vitepress/dist/", "documentation/.vitepress/cache/", "documentation/.vitepress/.temp/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

@@ -1,20 +1,17 @@
 # Changelog
 
-## Unreleased
+All notable changes to Barefoot Choptima are recorded here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the app's version follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Each release is a signed `vX.Y.Z` tag on `main`, and its GitHub release notes come from its section here. See [How releases work](documentation/releasing.md).
 
-- Lengthened both water trap tubes inside the 3D counterlungs and matched the preview travel to each generation. The scrubber cover opens on the rear, with the front wrap, skid plate and scooter ring staying in place.
-- Added close-up camera focus, cutaways and ten replayable Assembly illustrations to the 3D explorer and optional checklist preview. Both generations have refined fabric folds, stitching, hose textures, brushed metal and contact shadows. Playback leaves the checklist and saved setup unchanged.
-- Updated both 3D bags with rear straps and a vertical cable-access zipper ending above the seam. The cutter sits above the horizontal front zipper. The cover conceals the paired electronics canisters, and selecting a valve in Unit view shows its side of the bag.
-- Both 3D units now show a clipped fabric wrap over the scrubber and an optional full-width front skid plate. The horizontal oxygen bottle has its handwheel below the valve, first stage rising on the diver's side and gauge facing out.
-- Added a Halcyon blue carbon-fiber backplate and black wing to the four generic BCD options. View the BCD alone from the harness side or return to the full rig.
-- Lowered the Gen 1 breathing hose connections on the sides of the bag.
-- Updated the 20 rig groups so the cover opens, the four bolt snaps unclip individually, and fixed valves, seals and counterlungs stay with their assemblies. Added selectable bag colors, onboard or offboard oxygen, diluent fitting, right controller, left display and accessories to the saved setup.
-- Added a Three.js rig explorer for both generations, with 20 component groups, removable details, a diver, selectable tanks and BCDs, and an optional checklist preview. Only the latest equipment selection is saved. The illustrations cannot verify fit or installation.
-- Revised the Gen 2 model from multiple photo angles, including its textured cover, loop, side valves, rear harness and oxygen assembly. The controller and attachment hardware now change position when the diver is shown.
+## [Unreleased]
 
-- A diver can now run the Assembly, Survival, Preflight, and Post Dive lists for a Gen 1 or Gen 2 unit in the browser, with typed readings, timers, and notes on why steps matter. The app tracks cells with expiry and "possible" flags, shows Status charts and a History of runs with a printable build sheet, and exports and imports records as a file. Records stay in the browser; nothing is sent anywhere, and an export is the only copy outside it. Not released; the version is unchanged.
+The first public web release, 0.1.0. Nothing is released yet.
 
-## 0.1.0 (unreleased)
+### Added
 
-- Repository bootstrap: client-only React 19 and strict TypeScript PWA placeholder with the unofficial notice, design tokens, bundled IBM Plex fonts, lint, Vitest and Playwright smoke tests, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, public privacy, terms, and support pages, and the project documentation set.
-- No checklist content, accounts, sync, or native apps yet.
+- The Assembly, Survival, Preflight, and Post Dive lists for Gen 1 and Gen 2 units, in this project's own wording keyed to the official step numbers, with typed readings, timers, range flags, and notes on why steps matter.
+- Cells by serial number, with expiry and "possible" flags; Status charts and tables of what was recorded; a History of runs with a printable build sheet; and export and import of records as a file. Records stay in the browser and nothing is sent anywhere. An export is the only copy outside it.
+- An illustrative 3D rig explorer for both generations on Status, with a shortcut on Today and an optional "Show 3D" view of the step in focus in the runner. It has 20 component groups, a diver, a choice of tanks, BCDs, and unit options, and short motion illustrations for ten Assembly steps. Only the latest equipment setup is saved. The model cannot verify fit or installation, and exploring it records nothing.
+- Works offline after the first load and can be added to the Home Screen. The unofficial notice appears on first run and in Settings.
+- Privacy, terms, and support pages, and a documentation site with a user guide, a feature list, and the technical documents, linked from Settings and the support page.
+
+[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/commits/main

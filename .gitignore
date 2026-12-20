@@ -30,6 +30,11 @@ ios/App/Pods/
 playwright-report/
 test-results/
 
+# Documentation site build output and cache (VitePress).
+documentation/.vitepress/dist/
+documentation/.vitepress/cache/
+documentation/.vitepress/.temp/
+
 # Local handoff notes, the build plan, and drafts. Never committed.
 private/
 

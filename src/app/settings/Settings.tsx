@@ -27,8 +27,12 @@ import { downloadText } from "./download";
 import { ImportPanel } from "./ImportPanel";
 
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
+// The documentation site, built from documentation/ and published to GitHub Pages from main.
+const DOCS_URL = "https://jkowall.github.io/Barefoot-Choptima/";
 
 const PROJECT_LINKS = [
+  { label: "User guide", href: `${DOCS_URL}guide/getting-started` },
+  { label: "Release notes", href: `${DOCS_URL}changelog` },
   { label: "GitHub", href: REPOSITORY_URL },
   { label: "Apache 2.0 license", href: `${REPOSITORY_URL}/blob/main/LICENSE` },
   { label: "Report an issue", href: `${REPOSITORY_URL}/issues/new/choose` },

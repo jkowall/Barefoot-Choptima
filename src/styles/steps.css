@@ -192,8 +192,6 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
 .bf-step-row[data-state="reverify"] .bf-step-row__label { color: var(--bf-caution); }
 .bf-step-row__added { display: flex; min-width: 0; margin-top: 2px; }
 .bf-step-row__added .bf-badge { max-width: 100%; white-space: normal; }
-/* Where an added step comes from, on the row as on the card: neutral, never the caution color. */
-.bf-step-row__origin { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.4; }
 .bf-step-row[data-state="active"] .bf-step-row__note { background: var(--bf-accent-bg); box-shadow: inset 4px 0 0 var(--bf-accent); }
 .bf-step-row__note { padding: 0 var(--bf-space-3) var(--bf-space-3) calc(36px + 2.25rem + 2 * var(--bf-space-3) + var(--bf-space-3)); }
 
@@ -338,11 +336,10 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
 .bf-resume__icon { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border: 4px double var(--bf-caution); border-radius: 50%; color: var(--bf-caution); }
 .bf-resume__icon .bf-icon { width: 20px; height: 20px; stroke-width: 2.25; }
 .bf-resume__title { font-size: var(--bf-text-lg); line-height: 1.25; }
-/* A figure never breaks inside its value; the two figures stack when a column is too narrow for one. */
-.bf-resume__figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1px; overflow: hidden; margin: 0; border: 1px solid var(--bf-line); border-radius: var(--bf-radius-lg); background: var(--bf-line); }
+.bf-resume__figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; overflow: hidden; margin: 0; border: 1px solid var(--bf-line); border-radius: var(--bf-radius-lg); background: var(--bf-line); }
 .bf-resume__figures div { display: grid; gap: var(--bf-space-1); padding: var(--bf-space-3) var(--bf-space-4); background: var(--bf-bg); }
 .bf-resume__figures dt { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
-.bf-resume__figures dd { white-space: nowrap; font-family: var(--bf-font-mono); font-size: var(--bf-text-xl); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.15; }
+.bf-resume__figures dd { font-family: var(--bf-font-mono); font-size: var(--bf-text-xl); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.15; }
 .bf-resume__text { max-width: var(--bf-measure); line-height: 1.5; }
 .bf-resume__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); }
 @media (min-width: 600px) {

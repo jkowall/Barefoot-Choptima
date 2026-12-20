@@ -606,9 +606,9 @@ function Feedback() {
 /* Dialog. */
 
 const CONFIRMATIONS = {
-  delete: { title: "Delete this run?", body: "The run is removed from this device. The recorded values are removed and this cannot be undone.", confirm: "Delete the run", tone: "irreversible", icon: true },
-  abandon: { title: "Abandon this run?", body: "The run is kept in History, marked abandoned, with every step recorded so far. It cannot be continued.", confirm: "Abandon the run", tone: "irreversible", icon: false },
-  acknowledge: { title: "Start with an expired cell?", body: "Cell 3C expired on 1 Dec 2026 (mock). Starting records this acknowledgement, with the time, in the run.", confirm: "Record the acknowledgement", tone: "forward", icon: false },
+  delete: { title: "Delete this run?", body: "The run and everything recorded in it are removed from this device. This cannot be undone.", confirm: "Delete the run" },
+  abandon: { title: "Abandon this run?", body: "The run is kept in History, marked abandoned, with every step recorded so far. It cannot be continued.", confirm: "Abandon the run" },
+  acknowledge: { title: "Start with an expired cell?", body: "Cell 3C expired on 1 Dec 2026 (mock). Starting records this acknowledgement, with the time, in the run.", confirm: "Record the acknowledgement" },
 } as const;
 
 function Dialogs() {
@@ -618,7 +618,7 @@ function Dialogs() {
   const close = () => setOpen(undefined);
   const titles = { skip: "Skip step 24", override: "Finish the timer early", reopen: "Reopen step 8" } as const;
   return (
-    <Section description="A sheet on phones and a centered dialog on wider screens, sharing one frame. Skip and override need a reason of at least three characters; the reason goes into the run record as written. A confirmation has no reason field, opens on Cancel, and names what confirming does. Deleting a record or abandoning a run cannot be taken back and moves nothing forward, so its confirmation has no gold button: a gold one would be tapped by habit." id="dialog" title="Dialogs">
+    <Section description="A sheet on phones and a centered dialog on wider screens, sharing one frame. Skip and override need a reason of at least three characters; the reason goes into the run record as written. A confirmation has no reason field, opens on Cancel, and names what confirming does." id="dialog" title="Dialogs">
       <div className="bf-gallery__grid bf-gallery__grid--dialogs">
         <Specimen label="Override, as shown">
           <ReasonDialog
@@ -632,40 +632,15 @@ function Dialogs() {
             title="Finish the timer early"
           />
         </Specimen>
-        <Specimen label="Irreversible confirmation (delete), as shown: no gold button">
+        <Specimen label="Confirmation, as shown">
           <ConfirmDialog
             body={CONFIRMATIONS.delete.body}
-            confirmIcon={<DeleteIcon />}
             confirmLabel={CONFIRMATIONS.delete.confirm}
-            confirmTone="irreversible"
             onCancel={() => undefined}
             onConfirm={() => undefined}
             open
             presentation="inline"
             title={CONFIRMATIONS.delete.title}
-          />
-        </Specimen>
-        <Specimen label="Irreversible confirmation (abandon), as shown: no gold button">
-          <ConfirmDialog
-            body={CONFIRMATIONS.abandon.body}
-            confirmLabel={CONFIRMATIONS.abandon.confirm}
-            confirmTone="irreversible"
-            onCancel={() => undefined}
-            onConfirm={() => undefined}
-            open
-            presentation="inline"
-            title={CONFIRMATIONS.abandon.title}
-          />
-        </Specimen>
-        <Specimen label="Forward confirmation (acknowledgement), as shown">
-          <ConfirmDialog
-            body={CONFIRMATIONS.acknowledge.body}
-            confirmLabel={CONFIRMATIONS.acknowledge.confirm}
-            onCancel={() => undefined}
-            onConfirm={() => undefined}
-            open
-            presentation="inline"
-            title={CONFIRMATIONS.acknowledge.title}
           />
         </Specimen>
         <Specimen label="Open the real dialogs">
@@ -695,9 +670,7 @@ function Dialogs() {
       />
       <ConfirmDialog
         body={confirming ? CONFIRMATIONS[confirming].body : ""}
-        confirmIcon={confirming && CONFIRMATIONS[confirming].icon ? <DeleteIcon /> : undefined}
         confirmLabel={confirming ? CONFIRMATIONS[confirming].confirm : ""}
-        confirmTone={confirming ? CONFIRMATIONS[confirming].tone : "forward"}
         onCancel={() => setConfirming(undefined)}
         onConfirm={() => { if (confirming) setLast(`${CONFIRMATIONS[confirming].confirm}`); setConfirming(undefined); }}
         open={confirming !== undefined}

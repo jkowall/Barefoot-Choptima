@@ -134,12 +134,11 @@ Built for the Status dashboard: cell readings, battery, and other recorded value
 - The panel opens in place, in the flow: a heading, the note, a line saying it is this app's explanation and not the manufacturer's text, and the sources as links that show their titles and open in a new tab with `rel="noopener noreferrer"`. No hover behavior and no floating popover, which a touch screen cannot show and a phone cuts off.
 - The note uses the neutral information treatment: no state color, no warning or check glyph. Opening it changes nothing about the step. A step with no note shows no control.
 - Every word, the control's label included, comes in through props. `src/ui` holds no note wording.
-- A step this app added (`origin: "app"`) shows a neutral badge with a tag glyph and the words it is given, in the card and the row, and the step's `originNote` under the action on the card and under the badge on the row. It says where a step comes from; it is never the caution color.
+- A step this app added (`origin: "app"`) shows a neutral badge with a tag glyph and the words it is given, in the card and the row, and the step's `originNote` under the action. It says where a step comes from; it is never the caution color.
 
 ## Dialogs and resumed runs
 
 - `ReasonDialog` (skip, override, reopen) and `ConfirmDialog` (delete a run, abandon a run, record an acknowledgement) share one frame: a sheet on phones, centered from 600 px, built on the native dialog element so focus stays inside and Escape cancels. The reason dialog opens in its field; the confirmation opens on Cancel. Each confirm action names what it records. No dialog button is red.
-- Gold is the action that moves a run forward. Deleting a record and abandoning a run do neither and cannot be taken back, so each starts from a neutral button, and its confirmation (`confirmTone="irreversible"`) has no gold button: the confirm action is the neutral outline, with the delete icon for a deletion, and the dialog opens with the focus on Cancel. A gold button there would be tapped by habit. A confirmation that moves a run forward, such as recording an acknowledgement to start, keeps the gold confirm button.
 - `ResumePanel` appears when a run comes back after an idle gap: how long it sat and how many steps await a recheck, in the caution treatment with the recheck state's hourglass.
 - `Callout` is a note by default, and a screen reader hears its tone word ("Alert") when it reaches it. Only an alert shown in response to the diver's action sets `announce`, which makes it `role="alert"` and interrupts once.
 

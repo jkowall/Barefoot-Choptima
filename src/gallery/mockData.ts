@@ -85,11 +85,11 @@ export const SHORT_NOTE: StepNoteView = {
 
 export const LONG_NOTE: StepNoteView = {
   ...NOTE_FRAME,
-  text: "Mock note, as long as a real note may be, so the panel can be checked at its fullest. On a phone it wraps to several lines under the detail, clear of the action that completes the step. It describes this layout only and makes no claim about any unit.",
+  text: "Mock note. Calibration ties each cell's millivolt output to a known oxygen partial pressure, and the handset scales every later reading from that one point in a straight line. A calibration that has drifted, or a cell that has aged since, moves every reading by the same proportion, which a surface check can miss. This placeholder shows how three sentences wrap on a phone.",
   sources: [
-    { title: "Example manual, revision A (mock)", url: "https://example.com/manual", where: "Section 6.1 (mock)" },
-    { title: "Example data sheet (mock)", url: "https://example.com/data-sheet", where: "Page 2 (mock)" },
-    { title: "Example reference with a deliberately long title, to show how a source wraps on a narrow screen (mock)", url: "https://example.com/reference" },
+    { title: "Example manual, revision A (mock)", url: "https://example.com/manual", where: "Section 6.1, calibration" },
+    { title: "Example sensor data sheet (mock)", url: "https://example.com/sensor-data-sheet", where: "Page 2, output curve" },
+    { title: "Example training text on oxygen sensors, with a deliberately long title to test wrapping (mock)", url: "https://example.com/training" },
   ],
 };
 

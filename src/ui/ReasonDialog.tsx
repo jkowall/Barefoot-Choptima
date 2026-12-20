@@ -31,12 +31,10 @@ export interface ReasonDialogProps {
 /**
  * The frame both dialogs share: a native dialog element (a sheet on phones, centered on wide
  * screens), so focus is held inside and Escape cancels; or an inline panel for the gallery.
- * `focusSelector` names the element that takes focus when it opens. `titleId` names the dialog
- * after its title, so a screen reader announces the dialog by name when it opens.
+ * `focusSelector` names the element that takes focus when it opens.
  */
-function DialogFrame({ open, onCancel, presentation, focusSelector, titleId, children }: {
+function DialogFrame({ open, onCancel, presentation, focusSelector, children }: {
   readonly open: boolean;
-  readonly titleId: string;
   readonly onCancel: () => void;
   readonly presentation: "modal" | "inline";
   readonly focusSelector: string;
@@ -59,7 +57,6 @@ function DialogFrame({ open, onCancel, presentation, focusSelector, titleId, chi
   }
   return (
     <dialog
-      aria-labelledby={open ? titleId : undefined}
       className="bf-dialog"
       onCancel={(event) => { event.preventDefault(); onCancel(); }}
       ref={dialogRef}
@@ -74,10 +71,9 @@ function DialogFrame({ open, onCancel, presentation, focusSelector, titleId, chi
  * typed. It starts in the reason field rather than on the close button.
  */
 export function ReasonDialog(props: ReasonDialogProps) {
-  const id = useId();
   return (
-    <DialogFrame focusSelector="textarea" onCancel={props.onCancel} open={props.open} presentation={props.presentation ?? "modal"} titleId={`${id}-title`}>
-      <ReasonForm {...props} id={id} />
+    <DialogFrame focusSelector="textarea" onCancel={props.onCancel} open={props.open} presentation={props.presentation ?? "modal"}>
+      <ReasonForm {...props} />
     </DialogFrame>
   );
 }
@@ -94,28 +90,17 @@ export interface ConfirmDialogProps {
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly presentation?: "modal" | "inline";
-  /**
-   * "forward" (the default): confirming moves the run forward, for example recording an
-   * acknowledgement to start, so the confirm button is the gold primary. "irreversible": deleting a
-   * record or abandoning a run. Neither moves a run forward and neither can be taken back, so the
-   * dialog has no gold button: the confirm button is the neutral outline, a gold one would be
-   * tapped by habit. Either way the dialog opens on Cancel.
-   */
-  readonly confirmTone?: "forward" | "irreversible";
-  /** An icon for the confirm button, for example the delete icon. */
-  readonly confirmIcon?: ReactNode;
 }
 
 /**
  * A confirmation with no reason field, in the reason dialog's frame: deleting a run, abandoning a
  * run, or recording an acknowledgement. It opens on Cancel, so a stray tap or Enter does nothing
- * irreversible. The confirm action names what it does; no button is red, and an irreversible
- * confirmation has no gold button.
+ * irreversible. The confirm action names what it does; no button is red.
  */
-export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = "Cancel", onConfirm, onCancel, presentation = "modal", confirmTone = "forward", confirmIcon }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = "Cancel", onConfirm, onCancel, presentation = "modal" }: ConfirmDialogProps) {
   const id = useId();
   return (
-    <DialogFrame focusSelector="[data-dialog-cancel]" onCancel={onCancel} open={open} presentation={presentation} titleId={`${id}-title`}>
+    <DialogFrame focusSelector="[data-dialog-cancel]" onCancel={onCancel} open={open} presentation={presentation}>
       <div aria-describedby={`${id}-body`} aria-labelledby={`${id}-title`} className="bf-dialog__panel" role="group">
         <header className="bf-dialog__header">
           <h2 className="bf-dialog__title" id={`${id}-title`}>{title}</h2>
@@ -124,14 +109,15 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = "
         <div className="bf-dialog__description" id={`${id}-body`}>{body}</div>
         <footer className="bf-dialog__actions">
           <Button data-dialog-cancel="" onClick={onCancel} variant="secondary">{cancelLabel}</Button>
-          <Button icon={confirmIcon} onClick={onConfirm} variant={confirmTone === "forward" ? "primary" : confirmIcon === undefined ? "secondary" : "destructive"}>{confirmLabel}</Button>
+          <Button onClick={onConfirm} variant="primary">{confirmLabel}</Button>
         </footer>
       </div>
     </DialogFrame>
   );
 }
 
-function ReasonForm({ id, title, description, label = "Reason", confirmLabel, onConfirm, onCancel, required = true, initialReason = "" }: ReasonDialogProps & { readonly id: string }) {
+function ReasonForm({ title, description, label = "Reason", confirmLabel, onConfirm, onCancel, required = true, initialReason = "" }: ReasonDialogProps) {
+  const id = useId();
   const [reason, setReason] = useState(initialReason);
   const [tried, setTried] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);

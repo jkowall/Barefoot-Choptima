@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { MESSAGE_SEVERITIES } from "../engine/cells/messages";
 import { Button } from "./Button";
 import { Callout, severityTone } from "./feedback";
-import { ConfirmDialog, ReasonDialog } from "./ReasonDialog";
+import { ConfirmDialog } from "./ReasonDialog";
 import { StepCard, StepRow, type StepNoteView } from "./steps";
 import { Timer } from "./Timer";
 
@@ -126,8 +126,6 @@ describe("added steps", () => {
     expect(card).toContain("Origin note text.");
     const row = renderToStaticMarkup(<StepRow action="A" added={added} officialNumber={null} state="pending" />);
     expect(row).toContain("Added by this app");
-    // AGENTS.md: the origin note goes wherever the step appears, the overview row included.
-    expect(row).toContain("Origin note text.");
   });
 });
 
@@ -146,31 +144,11 @@ describe("re-verification", () => {
 describe("confirmation dialog", () => {
   it("has no reason field and names what confirming does", () => {
     const markup = renderToStaticMarkup(
-      <ConfirmDialog body="Body." confirmLabel="Record the acknowledgement" onCancel={() => undefined} onConfirm={() => undefined} open presentation="inline" title="Start anyway?" />,
+      <ConfirmDialog body="Body." confirmLabel="Delete the run" onCancel={() => undefined} onConfirm={() => undefined} open presentation="inline" title="Delete this run?" />,
     );
     expect(markup).not.toContain("<textarea");
-    expect(markup).toContain("Record the acknowledgement");
+    expect(markup).toContain("Delete the run");
     expect(markup).toContain("data-dialog-cancel");
-    expect(markup).toContain("bf-button--primary");
-  });
-
-  it("has no gold button when confirming cannot be taken back", () => {
-    for (const icon of [undefined, <span key="icon" />]) {
-      const markup = renderToStaticMarkup(
-        <ConfirmDialog body="Body." confirmIcon={icon} confirmLabel="Delete the run" confirmTone="irreversible" onCancel={() => undefined} onConfirm={() => undefined} open presentation="inline" title="Delete this run?" />,
-      );
-      expect(markup).toContain("Delete the run");
-      expect(markup).toContain("data-dialog-cancel");
-      expect(markup).not.toContain("bf-button--primary");
-    }
-  });
-
-  it("names a modal dialog after its title", () => {
-    const confirm = renderToStaticMarkup(<ConfirmDialog body="Body." confirmLabel="Abandon the run" confirmTone="irreversible" onCancel={() => undefined} onConfirm={() => undefined} open title="Abandon this run?" />);
-    const confirmTitle = /<h2 class="bf-dialog__title" id="([^"]+)"/.exec(confirm)?.[1];
-    expect(confirm).toContain(`<dialog aria-labelledby="${String(confirmTitle)}"`);
-    const reason = renderToStaticMarkup(<ReasonDialog confirmLabel="Record the skip" onCancel={() => undefined} onConfirm={() => undefined} open title="Skip step 4" />);
-    const reasonTitle = /<h2 class="bf-dialog__title" id="([^"]+)"/.exec(reason)?.[1];
-    expect(reason).toContain(`<dialog aria-labelledby="${String(reasonTitle)}"`);
+    expect(markup).not.toContain("bf-button--destructive");
   });
 });

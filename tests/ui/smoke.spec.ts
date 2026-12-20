@@ -1,25 +1,19 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { acceptAndSetUp, openFresh } from "./app";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
 
-test("shows the unofficial notice on first run and in Settings, with the version", async ({ page }) => {
-  await openFresh(page);
-  await expect(page.getByRole("note").first()).toContainText("Not affiliated with or endorsed by Dive Rite");
-  await expect(page.getByRole("note").first()).toContainText("The manufacturer’s current checklist is authoritative");
-  await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("link", { name: "Settings" }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("note").first()).toContainText("Not affiliated with or endorsed by Dive Rite");
+test("shows the app name, the development status, the version, and the unofficial notice", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Barefoot Choptima" })).toBeVisible();
+  await expect(page.getByText("In development", { exact: true })).toBeVisible();
+  await expect(page.getByRole("note")).toContainText("Not affiliated with or endorsed by Dive Rite");
   await expect(page.getByText(`Version ${version}`, { exact: true })).toBeVisible();
 });
 
 test("links to the project in new tabs and to the legal pages in place", async ({ page }) => {
-  await openFresh(page);
-  await acceptAndSetUp(page, "First generation");
-  await page.goto("/#/settings");
+  await page.goto("/");
   const projectLinks = page.getByRole("navigation", { name: "Project links" });
   for (const [label, href] of [
     ["GitHub", REPOSITORY_URL],
@@ -41,13 +35,8 @@ test("loads under the production Content-Security-Policy without errors", async 
   const problems: string[] = [];
   page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
   page.on("pageerror", (error) => problems.push(error.message));
-  await openFresh(page);
-  await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("button", { name: "Start Assembly" }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
-  await page.getByRole("button", { name: "All steps" }).click();
-  await page.goto("/#/settings");
-  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Barefoot Choptima" })).toBeVisible();
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   expect(problems).toEqual([]);
 });
@@ -64,11 +53,10 @@ test("serves the legal pages as static documents, with and without the service w
 });
 
 test("reloads the production PWA while offline after first load", async ({ page, context }) => {
-  await openFresh(page);
+  await page.goto("/");
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await acceptAndSetUp(page, "First generation");
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Barefoot Choptima" })).toBeVisible();
   await context.setOffline(false);
 });

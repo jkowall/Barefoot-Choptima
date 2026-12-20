@@ -86,6 +86,25 @@ For the Status dashboard, in `src/engine/stats/`, all pure. The input is the div
 
 Nothing in this module produces a verdict, a threshold, or a projection; drift estimates are phase 2. Tests build their runs through the engine commands and include a cell that moved between positions, entries in both bar and psi, an abandoned run, and a run made under each generation.
 
+## Part 4: follow-up after the lead's review
+
+Parts 2 and 3 are reviewed. The cell math, the fold, the statistics, and the storage layer match their specifications. These items remain. The first three are defects in what the specification asked for, so they are the lead's, not yours.
+
+1. **A deleted run must be gone.** Today a deleted run keeps its events, `exportAll` exports them, and `exportRunsCsv` prints its values. `documentation/engine.md` rule 1.3 now says what deleting means. Implement it:
+   - One repository operation deletes a run: it writes the tombstone and removes the run's events and drafts in one transaction. The same for a cell record and its cell events.
+   - A tombstone is final: `putLatestIn` never replaces a deleted record with one that is not deleted, whatever the stamps.
+   - `appendEvent`, `appendCellEvent`, and `importAll` do not store an event whose run or cell is deleted. The import report counts them (`eventsSkippedDeleted`). Importing a tombstone for a run this device holds removes that run's events and drafts.
+   - `exportAll` carries tombstones and no event or draft of a deleted run. `exportRunsCsv` has no row for one.
+   - Tests: delete then export (both formats) shows nothing of the run but its tombstone; an older export imported after a delete does not bring the run back; a tombstone imported onto a device that holds the run removes it; a later non-deleted record does not undo a tombstone.
+2. **A CSV cell must not run as a formula.** A text value, or any field of a crafted import, can start with `=`, `+`, `-`, `@`, a tab, or a carriage return, and a spreadsheet runs it. In the CSV only: a cell that starts with one of those and does not parse as a plain decimal (`parseDecimal`) gets a leading apostrophe. A number as typed, a negative one included, is never changed. Apply it to every cell, not only the value column. `documentation/storage.md` says so, and says the JSON export is the exact record. Tests for each leading character, for a negative number, and for a crafted step id.
+3. **An import must not push the clock into the far future.** `observeHlc` follows any stamp, so one bad document (a device whose date was wrong, or a crafted file) moves this device's clock years ahead for good, up to the point where no stamp can be issued and no step can be recorded. `importAll` rejects a document that holds a stamp more than 24 hours ahead of this device's clock, as `invalid-import`, naming the stamp, before anything is written. Export the tolerance as a constant. Tests on both sides of the limit.
+4. **Rule 6.7, added steps.** `checkDefinition` reports a step whose `origin` is `app` when it has an official number or its text has no `originNote`. Two new violation codes, with tests. The types are in `src/checklists/types.ts`.
+5. **A displaced cell's history.** When an install takes another cell out of its position, that cell's history gains a `cell.removed` entry at the install's instant with `displacedBy` set to the installed cell's id (new optional field on `CellHistoryEntry`). Today it becomes a spare with nothing in its history to say why.
+6. **Day numbers.** `dayNumber` uses `Date.UTC`, which maps years 0 to 99 onto 1900 to 1999. Use plain calendar arithmetic, so the function is exact for every year the date pattern accepts.
+7. **`documentation/storage.md`.** Say what happens to keys the codec does not know: they are kept as they are, so an event's content is the same on every device, and whether to reject them is decided with sync. Say that an id shared by two different cell events is settled the way the run fold settles it and is not reported yet.
+
+Decided, no change needed: thresholds are required in the command input; import is all or nothing; no default settings are stored; a retired cell stays retired; points from active and abandoned runs carry their run's status.
+
 ## Acceptance
 
 ```bash

@@ -10,7 +10,8 @@ Contracts: `src/checklists/types.ts` (content), `src/engine/types.ts` (runs), `s
 
 1. A run is a set of immutable **events** (`RunEvent`). Events are only ever added. Nothing edits or deletes one.
 2. Run state (`RunState`) is a pure function of the event set: `foldRun(events)`. It takes no other input, so two devices holding the same events compute the same state. The caller passes the events of exactly one run.
-3. The mutable part of a run is its header (`RunRecord`: diver, buddy, location, unit serial, tombstone). It merges last write wins by its `updated` stamp.
+3. The mutable part of a run is its header (`RunRecord`: diver, buddy, location, unit serial, tombstone). It merges last write wins by its `updated` stamp, with one exception: a tombstone is final. A record marked deleted is never replaced by one that is not, whatever the stamps.
+   Deleting a run is the diver removing their own data, and it is the one case where events leave a device. The device that deletes writes the tombstone and removes the run's events and drafts in the same step; a device that learns of the tombstone does the same. Events that arrive later for a deleted run are not stored. The tombstone itself stays, so the deletion can reach other devices and an old export cannot bring the run back. An export carries the tombstone and none of the deleted run's events or values. A cell record is deleted the same way.
 4. A correction is a new event. Reopening a completed step and completing it again leaves both completions in the log.
 5. Views that need content (next step, progress, missing fields, range flags) combine `RunState` with a `ChecklistDefinition`. The fold itself never reads content, so a device that lacks a content version can still merge and store the run.
 

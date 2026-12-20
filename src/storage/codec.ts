@@ -4,6 +4,7 @@
  * empty list means the record is valid. Following Barefoot Dive's codec pattern, a record that fails
  * is reported, never dropped or repaired.
  */
+import { parseCalendarDate, parseYearMonth } from "../engine/cells/dates";
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { RunEvent, RunRecord } from "../engine";
 import { isDeviceId, isInstant, isUuidV7, parseHlc } from "../engine";
@@ -31,8 +32,6 @@ const POSITIONS = ["1", "2", "3C", "3H"];
 const UNITS = ["mV", "V", "%", "min", "bar", "psi"];
 const ACK_KINDS = ["expired-cell", "stale-build"];
 const TEXT_PACKS = ["original", "official"];
-const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 function string(o: Fields, key: string, path: string, problems: Problems, optional = false): void {
   const value = o[key];
@@ -253,14 +252,16 @@ export function cellRecordProblems(value: unknown, path = "cellRecord"): readonl
   string(value, "notes", path, problems);
   hlc(value, "updated", path, problems);
   boolean(value, "deleted", path, problems);
+  // The cell form and the expiry math read these with the same two parsers, so a date that one
+  // of them would ignore, such as 2026-02-30, never gets stored: ignoring it could lose an expiry clock.
   const month = value.manufactureMonth;
-  if (month !== undefined && (typeof month !== "string" || !YEAR_MONTH.test(month))) problems.push(`${path}.manufactureMonth is not YYYY-MM`);
+  if (month !== undefined && (typeof month !== "string" || parseYearMonth(month) === undefined)) problems.push(`${path}.manufactureMonth is not YYYY-MM`);
   const label = value.doNotUseAfter;
-  if (label !== undefined && (typeof label !== "string" || !(YEAR_MONTH.test(label) || CALENDAR_DATE.test(label)))) {
-    problems.push(`${path}.doNotUseAfter is not YYYY-MM or YYYY-MM-DD`);
+  if (label !== undefined && (typeof label !== "string" || (parseYearMonth(label) === undefined && parseCalendarDate(label) === undefined))) {
+    problems.push(`${path}.doNotUseAfter is not YYYY-MM or a real YYYY-MM-DD date`);
   }
   const opened = value.unpackagedOn;
-  if (opened !== undefined && (typeof opened !== "string" || !CALENDAR_DATE.test(opened))) problems.push(`${path}.unpackagedOn is not YYYY-MM-DD`);
+  if (opened !== undefined && (typeof opened !== "string" || parseCalendarDate(opened) === undefined)) problems.push(`${path}.unpackagedOn is not a real YYYY-MM-DD date`);
   return problems;
 }
 

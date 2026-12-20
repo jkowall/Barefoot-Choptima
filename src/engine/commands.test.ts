@@ -618,7 +618,24 @@ describe("5.8 to 5.12 completing the run", () => {
     if (merged === null) throw new Error("fold");
     expect(merged.status).toBe("completed");
     expect(outstandingSteps(definition, merged)).toEqual(["battery"]);
-    expect(runOutcome(definition, checklistText, merged)).toEqual({ kind: "completed-with-open-steps", outstanding: ["battery"], stale: [] });
+    expect(runOutcome(definition, checklistText, merged)).toEqual({ kind: "completed-with-open-steps", outstanding: ["battery"], stale: [], reverify: [] });
+  });
+
+  it("5.12 a resume merged with another copy's completion leaves steps to recheck, and the outcome lists them", () => {
+    const a = start();
+    doAll(a);
+    const shared = [...a.events()];
+    // Device B sat idle and recorded the return; device A, not yet seeing it, finished the run.
+    a.wait(5);
+    const resume = must(resumeRun(definition, a.state(), {}, { ...a.context(), newId: testId(5001) }));
+    must(finish(a));
+    const merged = foldRun([...shared, resume, ...a.events().slice(shared.length)]);
+    if (merged === null) throw new Error("fold");
+    expect(merged.status).toBe("completed");
+    expect(outstandingSteps(definition, merged)).toEqual([]);
+    const reverify = stepsToReverify(definition, merged);
+    expect(reverify.length).toBeGreaterThan(0);
+    expect(runOutcome(definition, checklistText, merged)).toEqual({ kind: "completed-with-open-steps", outstanding: [], stale: [], reverify });
   });
 });
 

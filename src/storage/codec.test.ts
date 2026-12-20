@@ -62,6 +62,15 @@ describe("record validation", () => {
     const cell = { id: ID, serial: "1", sensorType: "R22D", notes: "", updated: HLC, deleted: false };
     expect(cellRecordProblems({ ...cell, manufactureMonth: "2026-01", doNotUseAfter: "2027-06-30", unpackagedOn: "2026-02-01" })).toEqual([]);
     expect(cellRecordProblems({ ...cell, manufactureMonth: "2026-13", doNotUseAfter: "June 2027", unpackagedOn: "2026-02" })).toHaveLength(3);
+    // Dates that do not exist are refused, as the expiry math would ignore them and lose a clock.
+    expect(cellRecordProblems({ ...cell, doNotUseAfter: "2026-02-30", unpackagedOn: "2026-02-30" })).toEqual([
+      "cellRecord.doNotUseAfter is not YYYY-MM or a real YYYY-MM-DD date",
+      "cellRecord.unpackagedOn is not a real YYYY-MM-DD date",
+    ]);
+    expect(cellRecordProblems({ ...cell, doNotUseAfter: "2027-04-31", unpackagedOn: "2027-02-29" })).toHaveLength(2);
+    // A leap day is real, and a label may give a month only.
+    expect(cellRecordProblems({ ...cell, doNotUseAfter: "2028-02-29", unpackagedOn: "2028-02-29" })).toEqual([]);
+    expect(cellRecordProblems({ ...cell, doNotUseAfter: "2027-02" })).toEqual([]);
     expect(cellEventProblems({ id: ID, cellId: ID, hlc: HLC, at: AT, type: "cell.installed", position: "3C" })).toEqual([]);
     expect(cellEventProblems({ id: ID, cellId: ID, hlc: HLC, at: AT, type: "cell.installed", position: "4" })).toHaveLength(1);
     expect(cellEventProblems({ id: ID, cellId: ID, hlc: HLC, at: AT, type: "cell.retired" })).toEqual(["cellEvent.reason is not a string"]);

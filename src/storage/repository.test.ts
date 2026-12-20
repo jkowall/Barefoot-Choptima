@@ -173,6 +173,20 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.readRunRecord(RUN_ID))).toEqual(newer);
   });
 
+  it("a draft typed before a later completion of its step is spent: listDrafts leaves it out", async () => {
+    const repo = await testEnvironment("spent").open();
+    await startedRun(repo);
+    const draft: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("9") }, updated: value(await repo.nextStamp()) };
+    value(await repo.writeDraft(draft));
+    // The step is completed and the draft is not yet deleted, as after a crash between the two.
+    await doCells(repo);
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
+    // Typed again after a reopen, the draft is newer than the completion and is listed.
+    const later: StepDraft = { ...draft, values: { c1: num("10") }, updated: value(await repo.nextStamp()) };
+    value(await repo.writeDraft(later));
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([later]);
+  });
+
   it("drafts are kept per run and step, and deleted on request", async () => {
     const repo = await testEnvironment().open();
     const draft: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num(" 10.5") }, updated: value(await repo.nextStamp()) };
@@ -287,7 +301,7 @@ describe("export and import", () => {
     expect(doc.drafts).toHaveLength(1);
     expect(doc.settings?.pressureUnit).toBe("bar");
     const target = await testEnvironment("target").open();
-    expect(value(await target.importAll(JSON.parse(JSON.stringify(doc))))).toEqual({ eventsAdded: 2, eventsAlreadyPresent: 0, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 3, recordsKept: 0, futureStampsAccepted: 0 });
+    expect(value(await target.importAll(JSON.parse(JSON.stringify(doc))))).toEqual({ eventsAdded: 2, eventsAlreadyPresent: 0, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 3, recordsKept: 0, futureStampsAccepted: 0 });
     expect(value(await target.exportAll())).toMatchObject({ ...doc, sourceDeviceId: expect.any(String) as unknown as string });
     expect(value(await target.deviceId())).not.toBe(doc.sourceDeviceId);
   });
@@ -311,11 +325,44 @@ describe("export and import", () => {
     value(await target.appendEvent(first));
     const newer = { ...doc.runRecords[0], header: { diver: "Newer", buddy: "", location: "", unitSerial: "" }, updated: value(await repo.nextStamp()) } as RunRecord;
     value(await target.writeRunRecord(newer));
-    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 2, recordsKept: 1, futureStampsAccepted: 0 });
+    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 2, recordsKept: 1, futureStampsAccepted: 0 });
     expect(value(await target.readRunRecord(RUN_ID))).toEqual(newer);
     expect(await state(target)).toEqual(foldRun(doc.runEvents));
     // Importing again changes nothing.
-    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 0, recordsKept: 3, futureStampsAccepted: 0 });
+    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 0, recordsKept: 3, futureStampsAccepted: 0 });
+  });
+
+  it("an import never brings back a draft that a later completion of its step spent, from either side", async () => {
+    const source = await testEnvironment("spent-source").open();
+    await startedRun(source);
+    value(await source.writeDraft({ runId: RUN_ID, stepId: "cells", values: { c1: num("9") }, updated: value(await source.nextStamp()) }));
+    const older = value(await source.exportAll());
+    // The runner completes the step, then deletes its draft.
+    await doCells(source);
+    value(await source.deleteDraft(RUN_ID, "cells"));
+    const newer = value(await source.exportAll());
+    expect(newer.drafts).toEqual([]);
+
+    // The newer file first, then the older one: its draft predates the completion and is not stored.
+    const first = await testEnvironment("spent-newer-first").open();
+    value(await first.importAll(newer));
+    expect(value(await first.importAll(older))).toMatchObject({ eventsAlreadyPresent: 1, draftsSuperseded: 1 });
+    expect(value(await first.readDraft(RUN_ID, "cells"))).toBeUndefined();
+
+    // The older file first stores the draft; the newer one brings the completion and removes it.
+    const second = await testEnvironment("spent-older-first").open();
+    value(await second.importAll(older));
+    expect(value(await second.listDrafts(RUN_ID))).toHaveLength(1);
+    expect(value(await second.importAll(newer))).toMatchObject({ eventsAdded: 1, draftsSuperseded: 1 });
+    expect(value(await second.readDraft(RUN_ID, "cells"))).toBeUndefined();
+    expect(await state(second)).toEqual(await state(source));
+
+    // A draft typed after the completion, once the step was reopened, is newer and is imported.
+    const retyped: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("10") }, updated: value(await source.nextStamp()) };
+    value(await source.writeDraft(retyped));
+    const third = await testEnvironment("spent-retyped").open();
+    expect(value(await third.importAll(value(await source.exportAll())))).toMatchObject({ draftsSuperseded: 0 });
+    expect(value(await third.listDrafts(RUN_ID))).toEqual([retyped]);
   });
 
   function withStampAhead(doc: ExportDocument, msAhead: number): { readonly doc: ExportDocument; readonly hlc: string } {
@@ -475,7 +522,7 @@ describe("1.3 deleting a run or a cell", () => {
     const { repo } = await runWithEverything("old-export");
     const old = value(await repo.exportAll());
     const tombstone = value(await repo.deleteRun(RUN_ID));
-    expect(value(await repo.importAll(old))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 0, eventsSkippedDeleted: 2, draftsSkippedDeleted: 1, recordsWritten: 0, recordsKept: 1, futureStampsAccepted: 0 });
+    expect(value(await repo.importAll(old))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 0, eventsSkippedDeleted: 2, draftsSkippedDeleted: 1, draftsSuperseded: 0, recordsWritten: 0, recordsKept: 1, futureStampsAccepted: 0 });
     expect(value(await repo.listEvents(RUN_ID))).toEqual([]);
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
     expect(value(await repo.readRunRecord(RUN_ID))).toEqual(tombstone);

@@ -151,16 +151,23 @@ export type RunOutcome =
   | { readonly kind: "active" }
   | { readonly kind: "abandoned" }
   | { readonly kind: "completed" }
-  /** Rule 5.12: the run ended as completed, but merged events left steps pending or stale. */
-  | { readonly kind: "completed-with-open-steps"; readonly outstanding: readonly string[]; readonly stale: readonly string[] };
+  /** Rule 5.12: the run ended as completed, but merged events left steps pending, stale, or awaiting re-verification. */
+  | {
+      readonly kind: "completed-with-open-steps";
+      readonly outstanding: readonly string[];
+      readonly stale: readonly string[];
+      readonly reverify: readonly string[];
+    };
 
 /** How the record should present a run's end. Never a verdict: completed means every step was done or skipped. */
 export function runOutcome(definition: ChecklistDefinition, text: ChecklistText, state: RunState): RunOutcome {
   if (state.status !== "completed") return { kind: state.status };
   const outstanding = outstandingSteps(definition, state);
   const stale = staleSteps(definition, text, state);
-  if (outstanding.length === 0 && stale.length === 0) return { kind: "completed" };
-  return { kind: "completed-with-open-steps", outstanding, stale };
+  // A resume merged with another copy's completion leaves steps to recheck in an ended run.
+  const reverify = stepsToReverify(definition, state);
+  if (outstanding.length === 0 && stale.length === 0 && reverify.length === 0) return { kind: "completed" };
+  return { kind: "completed-with-open-steps", outstanding, stale, reverify };
 }
 
 /** The step's wording: the first text variant whose condition holds replaces action and detail. */

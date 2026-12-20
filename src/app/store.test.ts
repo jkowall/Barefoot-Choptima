@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { completeStep } from "../engine";
 import { currentContent } from "./content";
 import { startList } from "./start";
-import { firstRunComplete, issue, listDrafts, openApp, settingsWith, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
+import { firstRunComplete, issue, listDrafts, openApp, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 describe("app state after a command", () => {
@@ -65,6 +65,26 @@ describe("settings writes", () => {
     expect(useApp.getState().settings).toMatchObject({ pressureUnit: "psi", signals: { sound: false, vibration: true } });
     const stored = await useApp.getState().repo?.readSettings();
     expect(stored?.ok ? stored.value : undefined).toMatchObject({ pressureUnit: "psi", signals: { sound: false, vibration: true } });
+  });
+
+  it("merges a nested edit into the stored record in the queue, so two quick edits of one group both stay", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    // As the screen sends them: two threshold edits and two signal edits, made before any is written.
+    const outcomes = await Promise.all([
+      updateSettings((stored) => ({ linearityThresholds: { ...thresholds(stored), betweenCells: 0.04 } })),
+      updateSettings((stored) => ({ linearityThresholds: { ...thresholds(stored), absolute: 0.06 } })),
+      updateSettings((stored) => ({ signals: { ...signalSettings(stored), sound: false } })),
+      updateSettings((stored) => ({ signals: { ...signalSettings(stored), vibration: false } })),
+    ]);
+    expect(outcomes).toEqual([undefined, undefined, undefined, undefined]);
+    const expected = { linearityThresholds: { betweenCells: 0.04, absolute: 0.06 }, signals: { sound: false, vibration: false } };
+    expect(useApp.getState().settings).toMatchObject(expected);
+    const stored = await useApp.getState().repo?.readSettings();
+    expect(stored?.ok ? stored.value : undefined).toMatchObject(expected);
+    // Using the defaults again is still an explicit removal of the whole group.
+    expect(await updateSettings({ linearityThresholds: undefined })).toBeUndefined();
+    expect(useApp.getState().settings).not.toHaveProperty("linearityThresholds");
   });
 });
 

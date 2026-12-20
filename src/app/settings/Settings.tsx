@@ -18,7 +18,7 @@ import type { UnitGeneration } from "../../checklists/types";
 import { Button, Callout, ConfirmDialog, DocumentIcon, InlineFlag, NumberField, SegmentedChoice, TextField, Toggle, UnofficialNotice } from "../../ui";
 import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
-import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsChange } from "../store";
+import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
 import { ERRORS, EXPORT, FIRST_RUN, IMPORT, SETTINGS, STORAGE } from "../words";
 
@@ -194,7 +194,7 @@ export function SettingsScreen() {
 
 function useSave() {
   const [failed, setFailed] = useState(false);
-  const save = async (change: SettingsChange) => {
+  const save = async (change: SettingsUpdate) => {
     const error = await updateSettings(change);
     setFailed(error !== undefined);
     return error;
@@ -319,7 +319,8 @@ function TimesGroup({ settings }: { readonly settings: Settings }) {
 function ThresholdsGroup({ settings }: { readonly settings: Settings }) {
   const current = thresholds(settings);
   const { failed, save } = useSave();
-  const saveOne = (key: keyof LinearityThresholds) => (fraction: number) => save({ linearityThresholds: { ...current, [key]: fraction } });
+  // Merged into the stored thresholds in the write queue, so a quick second edit keeps the first.
+  const saveOne = (key: keyof LinearityThresholds) => (fraction: number) => save((stored) => ({ linearityThresholds: { ...thresholds(stored), [key]: fraction } }));
   const bounds = SETTINGS.thresholdBounds(`${MIN_PERCENT}%`, `${MAX_PERCENT}%`);
   const refused = SETTINGS.thresholdRefused(MIN_PERCENT, MAX_PERCENT);
   return (
@@ -365,8 +366,8 @@ function SignalsGroup({ settings }: { readonly settings: Settings }) {
   return (
     <Group id="settings-signals" title={SETTINGS.signalsTitle}>
       <p className="bf-panel__note">{SETTINGS.signalsIntro}</p>
-      <Toggle checked={signals.sound} label={SETTINGS.sound} onChange={(sound) => void save({ signals: { ...signals, sound } })} />
-      <Toggle checked={signals.vibration} description={SETTINGS.vibrationHint} label={SETTINGS.vibration} onChange={(vibration) => void save({ signals: { ...signals, vibration } })} />
+      <Toggle checked={signals.sound} label={SETTINGS.sound} onChange={(sound) => void save((stored) => ({ signals: { ...signalSettings(stored), sound } }))} />
+      <Toggle checked={signals.vibration} description={SETTINGS.vibrationHint} label={SETTINGS.vibration} onChange={(vibration) => void save((stored) => ({ signals: { ...signalSettings(stored), vibration } }))} />
       <NotSaved failed={failed} />
     </Group>
   );

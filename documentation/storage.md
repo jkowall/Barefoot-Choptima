@@ -24,7 +24,7 @@ Runs, cells, drafts, and settings are kept on the device in IndexedDB, through t
 
 Every value is stored in an envelope `{ v, value }`. `v` is the record format version (1 in this build).
 
-- Every record is validated when it is read and when it is imported (`src/storage/codec.ts`): its shape, its ids (UUIDv7), its stamps (`parseHlc`), and its instants (`isInstant`).
+- Every record is validated when it is read and when it is imported (`src/storage/codec.ts`): its shape, its ids (UUIDv7), its stamps (`parseHlc`), its instants (`isInstant`), and a cell's dates. A cell date must be one the cell form and the expiry math accept (`parseCalendarDate`, `parseYearMonth`): a date that does not exist, such as `2026-02-30`, is refused, because the expiry math would ignore it and lose that expiry clock.
 - A record that fails is reported as `invalid-record` with the store and every bad key. A record with a newer `v` is reported as `newer-record`. The read fails as a whole, so the app never shows a partial list as if it were complete. The record is never dropped, repaired, or overwritten: a write that would replace it fails with the same error.
 - A `run.completed` or `run.abandoned` event may carry the cell check thresholds the run ended with (engine.md 5.15 and 6.8). They are stored, exported, and imported unchanged. Each must be a finite number above 0 and at most 1; a stored event with malformed thresholds is an `invalid-record` like any other.
 - A record handed to the repository that fails validation is rejected as `invalid-input`, with the problems listed, and nothing is written.
@@ -101,8 +101,9 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 - The document is validated in full first. A malformed document or record is rejected as `invalid-import` with every problem listed. A newer version is rejected as `newer-import`. Two different events that share an id within the document are rejected as `conflicting-event`.
 - Every stamp counts for the bands above: an event's `hlc`, and a record's, draft's, or settings' `updated`. A refused document gives `{ code: "future-stamps", latestMs, count, overridable }`, a different error from `invalid-import`, so a screen can offer the way through. `count` is the number of stamps more than 24 hours ahead.
 - Records merge first, so a tombstone in the document takes effect before its run's events are considered. Events and drafts of a run or cell deleted here or in the document are not stored.
+- A draft typed before a later completion of its step, in the events as merged, is spent: the completion recorded the values, and the runner deletes the draft then. Such a draft in the document is not stored, and one already stored for a run the document touches is removed, so an older export never brings back readings that reopening the step would offer again. A draft typed after the completion, once the step was reopened, is newer and is kept. `listDrafts` never returns a spent draft either, which also covers a crash between a completion and the deletion of its draft.
 - The merge is all or nothing. A conflicting event, or an unreadable record already stored, aborts it and nothing is written.
-- The report counts events added, events already present, events skipped because their run or cell is deleted, drafts skipped for the same reason, records written, and records kept because the stored copy won the merge.
+- The report counts events added, events already present, events skipped because their run or cell is deleted, drafts skipped for the same reason, spent drafts not stored or removed (`draftsSuperseded`), records written, and records kept because the stored copy won the merge.
 - After an import the clock has observed the highest stamp in the document.
 
 ## Settings

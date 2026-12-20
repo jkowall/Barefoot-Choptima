@@ -221,6 +221,13 @@ export async function reloadRun(runId: string): Promise<void> {
 export type SettingsChange = { readonly [K in Exclude<keyof Settings, "updated">]?: Settings[K] | undefined };
 
 /**
+ * A change, or a function that makes one from the stored record. Use the function for a nested
+ * setting (the thresholds, the signals): it runs in the write queue against the latest stored
+ * record, so a quick second edit keeps the first instead of spreading the same screen state.
+ */
+export type SettingsUpdate = SettingsChange | ((stored: Settings | undefined) => SettingsChange);
+
+/**
  * The record a settings write stores: the stored record with the change in it, and a new stamp. A
  * settings write replaces the whole record, so it always starts from the stored one; a fresh object
  * would lose every other field, the acknowledgement included. Pure, so it is tested directly.
@@ -243,10 +250,11 @@ export function settingsWith(current: Settings | undefined, change: SettingsChan
  * so a screen never shows a setting that was not written (if the stored copy won the merge, that
  * copy).
  */
-export function updateSettings(change: SettingsChange): Promise<StorageError | undefined> {
+export function updateSettings(update: SettingsUpdate): Promise<StorageError | undefined> {
   return enqueue(async () => {
     const stored = await repo().readSettings();
     if (!stored.ok) return stored.error;
+    const change = typeof update === "function" ? update(stored.value) : update;
     const stamp = await repo().nextStamp();
     if (!stamp.ok) return stamp.error;
     const written = await repo().writeSettings(settingsWith(stored.value, change, stamp.value));

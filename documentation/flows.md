@@ -96,7 +96,7 @@ The summary of a completed or abandoned run, in this order:
 5. Skipped steps with their reasons; timers finished early with how long each ran, its minimum, and the reason.
 6. Acknowledgements in words (an expired cell's position, serial, and expiry date; how old the last build was and the stale-build setting then, or that none was recorded), notes, and anomalies.
 7. "Suggested next", with its action.
-8. The record: every recorded value as typed in a compact two-column form, and every step in a disclosure, closed by default, that says how many steps it holds. A step whose answer it depends on changed after it was completed is marked Redo there, as in the runner's overview.
+8. The record: every recorded value as typed in a compact two-column form, and every step in a disclosure, closed by default, that says how many steps it holds. A step whose answer it depends on changed after it was completed is marked Redo there, and a step awaiting a recheck after an idle gap is marked Recheck, as in the runner's overview.
 
 A note can still be added. No verdict and no green summary.
 
@@ -146,12 +146,12 @@ Every chart has a table view, and every empty chart says what will appear there 
 
 ## History (`#/history`)
 
-Every run on this device, newest first by start: list, start time, status, generation, the diver, unit serial, location, and buddy recorded in the run's header (each only when recorded), and the counts of skipped steps, overrides (timers finished early), and flags (values outside their range plus the flags the run's own cell check raised). A run whose content version this build does not hold says so in place of counts. A completed run that merged records left with steps pending or stale (engine.md 5.12) reads "Finished with open steps", in the caution tone, as the summary's title does; the build sheet's status says the same. Runs are ordered by the time they started, compared as times (`compareInstants`), never as text.
+Every run on this device, newest first by start: list, start time, status, generation, the diver, unit serial, location, and buddy recorded in the run's header (each only when recorded), and the counts of skipped steps, overrides (timers finished early), and flags (values outside their range plus the flags the run's own cell check raised). A run whose content version this build does not hold says so in place of counts. A completed run that merged records left with steps pending, stale, or awaiting a recheck (engine.md 5.12) reads "Finished with open steps", in the caution tone, as the summary's title does; the build sheet's status says the same. Runs are ordered by the time they started, compared as times (`compareInstants`), never as text.
 
 A run opens as a build sheet (the run is chosen in app state, never in the address):
 
 1. **Header.** "Build sheet", the list, and the line that the sheet records what the diver entered in an unofficial app and states nothing about whether the unit is fit to dive, then the shell's unofficial notice, on screen and in print. The diver, unit serial, location, and buddy from the run's header, as recorded with the run and never from the current Settings, each only when recorded (a run with no header record, from older data or an import without one, shows none of them), then generation, status, start and end, duration, the abandon reason when there is one, the list version and text pack, and the official document and revision (new tab).
-2. **Steps.** Every step that applies, in official order under its section: official number, wording, done, skipped, not done, or redo (a completed step whose answer it depends on changed after it was completed, with the line that says so; what it recorded stays), the time it was done, its recorded values as typed with their range flags, its timer record (how long it ran of its minimum, and when it started), an early finish with its reason, a skip reason, a correction count, and a confirmation after a gap. A step this app added carries its mark.
+2. **Steps.** Every step that applies, in official order under its section: official number, wording, done, skipped, not done, redo (a completed step whose answer it depends on changed after it was completed, with the line that says so; what it recorded stays), or recheck (a completed step awaiting a recheck after an idle gap, in an active run or one merged as above, with the line that says so; what it recorded and when stay), the time it was done, its recorded values as typed with their range flags, its timer record (how long it ran of its minimum, and when it started), an early finish with its reason, a skip reason, a correction count, and a confirmation after a gap. A step this app added carries its mark.
 3. **Cell check**, **Notes**, **Acknowledgements**, and **Anomalies**, as on the summary.
 4. **Print.** A print stylesheet shows the sheet alone on light paper: no navigation, no buttons, no dark surfaces (a print token set in `tokens.css`). A Survival sheet prints on two Letter pages.
 5. **Delete the run.** The irreversible confirmation (neutral confirm, no gold button, opens on Cancel). Storage writes the run's tombstone and removes its events and drafts; every screen then reads its data again, so the run leaves History, Status, Today, and each cell's page.
@@ -163,7 +163,7 @@ A run made with a list version this build does not hold shows the header it can 
 
 ## Settings (`#/settings`)
 
-Groups, in order. Every write goes through `updateSettings()`, which reads the stored record, merges the change, writes it, and updates app state together in the write queue, so a second change made before the first is written never puts the first back.
+Groups, in order. Every write goes through `updateSettings()`, which reads the stored record, merges the change, writes it, and updates app state together in the write queue, so a second change made before the first is written never puts the first back. A group stored as one value (the thresholds, the signals) is changed by a function of the stored record, so a quick second edit in the group keeps the first; using the defaults again removes the group.
 
 1. **Your unit.** Generation and pressure unit. A generation change asks first, in the ordinary confirmation ("Use the first generation lists?"), and the control shows the stored generation until the diver confirms. The pressure unit is written on one tap. A change applies to runs started afterwards.
 2. **Diver and unit.** Diver name and unit serial, trimmed, left out when empty.

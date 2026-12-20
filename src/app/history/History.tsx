@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { activity, compareInstants, orderedSteps, runLinearity, staleSteps } from "../../engine";
+import { activity, compareInstants, orderedSteps, runLinearity, staleSteps, stepsToReverify } from "../../engine";
 import type { StatsRun } from "../../engine";
 import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, StatusBadge, UnofficialNotice } from "../../ui";
@@ -185,6 +185,8 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
   const steps = stepsOf(definition).filter(({ step }) => applying.has(step.id));
   // A completed step whose answer it depends on changed later keeps its record but needs redoing.
   const stale = new Set(staleSteps(definition, text, state));
+  // As in the runner's overview: a step awaiting a recheck says so first, then a step to redo.
+  const recheck = new Set(stepsToReverify(definition, state));
   const hasCells = steps.some(({ step }) => step.fields.some((field) => field.role === "cell-mv"));
   const report = hasCells ? describeLinearityResult(runLinearity(definition, state, thresholds(settings))) : undefined;
   const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
@@ -197,7 +199,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
           {steps.map(({ step, sectionId }, index) => {
             const stepState = state.steps[step.id];
             const status = stepState?.status ?? "pending";
-            const shown = status === "completed" && stale.has(step.id) ? "stale" : status;
+            const shown = status !== "completed" ? status : recheck.has(step.id) ? "reverify" : stale.has(step.id) ? "stale" : status;
             const timer = stepState?.timer;
             const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
             const entries = stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : [];
@@ -214,6 +216,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
                 </div>
                 <div className="bf-sheet__step-body">
                   {shown === "stale" && <p className="bf-sheet__line">{RUNNER.staleTitle}</p>}
+                  {shown === "reverify" && <p className="bf-sheet__line">{SHEET.recheckLine}</p>}
                   {added !== undefined && <p className="bf-sheet__line bf-summary__origin">{added.label}{added.note === undefined ? "" : `. ${added.note}`}</p>}
                   {stepState?.completedAt !== undefined && status === "completed" && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.completedAt}</span> {formatDateTime(stepState.completedAt)}</p>}
                   {entries.length > 0 && allFieldsAddedNote(step) && <p className="bf-sheet__line bf-fields-note"><TagIcon />{allFieldsAddedNote(step)}</p>}

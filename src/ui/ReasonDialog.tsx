@@ -6,8 +6,13 @@ import { CloseIcon } from "./icons";
 /** The engine's floor for a skip or override reason: at least 3 characters that are not spaces. */
 export const MINIMUM_REASON_CHARACTERS = 3;
 
+/**
+ * Characters that are not spaces, counted as the engine's `reasonIsSufficient` counts them: by
+ * code point, so an emoji is one character, never two. The dialog then accepts exactly the
+ * reasons the engine records.
+ */
 export function reasonLength(reason: string): number {
-  return reason.replace(/\s/g, "").length;
+  return [...reason.replace(/\s/gu, "")].length;
 }
 
 export interface ReasonDialogProps {

@@ -326,6 +326,26 @@ test("holds a run after an idle gap until the return is recorded and each step i
   await expect(overviewRow(page, 13)).toContainText("Done");
 });
 
+test("the build sheet marks a step awaiting a recheck after a gap, and keeps what it recorded", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  const sheetStep = (number: number) => page.locator("li.bf-sheet__step").filter({ has: page.locator(".bf-sheet__number", { hasText: new RegExp(`^${String(number)}$`) }) });
+  for (const number of [13, 14]) {
+    await expect(sheetStep(number)).toHaveAttribute("data-status", "reverify");
+    await expect(sheetStep(number).locator(".bf-sheet__status")).toHaveText("Recheck");
+    await expect(sheetStep(number)).toContainText("Awaits a recheck after an idle gap");
+    await expect(sheetStep(number)).toContainText("Done at");
+  }
+  await expect(sheetStep(12).locator(".bf-sheet__status")).toHaveText("Done");
+});
+
 test("after a gap a step with a timer is reopened and run again, never confirmed", async ({ page }) => {
   // Walking 26 steps with three timers is long under a loaded machine; the default 30 s is not enough.
   test.setTimeout(90_000);

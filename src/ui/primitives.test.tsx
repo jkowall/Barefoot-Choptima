@@ -2,10 +2,11 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { reasonIsSufficient } from "../engine";
 import { MESSAGE_SEVERITIES } from "../engine/cells/messages";
 import { Button } from "./Button";
 import { Callout, InlineFlag, severityTone } from "./feedback";
-import { ConfirmDialog, ReasonDialog } from "./ReasonDialog";
+import { ConfirmDialog, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength } from "./ReasonDialog";
 import { SegmentedChoice } from "./fields";
 import { StepCard, StepRow, type StepNoteView } from "./steps";
 import { Timer } from "./Timer";
@@ -201,5 +202,13 @@ describe("choice groups", () => {
     expect(markup).toContain(`id="${String(described[0])}"`);
     expect(markup.indexOf(`id="${String(described[0])}"`)).toBeLessThan(markup.indexOf("Choose one to continue."));
     expect(markup).toContain('data-tone="caution"');
+  });
+});
+
+describe("the reason dialog's length rule", () => {
+  it("accepts exactly the reasons the engine records, counting an emoji as one character", () => {
+    const samples = ["abc", "a b c", "ab", "a\u{1F600}", "\u{1F600}\u{1F600}", "\u{1F600}\u{1F600}\u{1F600}", "e\u0301x", "\u00a0ab\u00a0", "   ", "\u{1F3C4}\u200D\u2642"];
+    for (const sample of samples) expect(reasonLength(sample) >= MINIMUM_REASON_CHARACTERS).toBe(reasonIsSufficient(sample));
+    expect(reasonLength("a\u{1F600}")).toBe(2);
   });
 });

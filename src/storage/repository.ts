@@ -118,6 +118,27 @@ async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
   await deleteByIndex(tx, "cellEvents", "cellId", cellId);
 }
 
+/** The latest completion stamp of each step in a run's events. */
+function latestCompletions(events: readonly RunEvent[]): ReadonlyMap<string, Hlc> {
+  const latest = new Map<string, Hlc>();
+  for (const event of events) {
+    if (event.type !== "step.completed") continue;
+    const seen = latest.get(event.stepId);
+    if (seen === undefined || event.hlc > seen) latest.set(event.stepId, event.hlc);
+  }
+  return latest;
+}
+
+/**
+ * A draft typed before its step's latest completion. The completion recorded the values, and the
+ * runner deletes the draft then, so such a draft is spent: reopening the step asks for fresh values.
+ * A draft typed after the completion, once the step was reopened, is newer and stays.
+ */
+function supersededDraft(draft: StepDraft, completions: ReadonlyMap<string, Hlc>): boolean {
+  const completed = completions.get(draft.stepId);
+  return completed !== undefined && completed > draft.updated;
+}
+
 function invalidInput<T>(store: StoreName, problems: readonly string[]): R<T> | undefined {
   return problems.length > 0 ? fail({ code: "invalid-input", store, problems }) : undefined;
 }
@@ -422,7 +443,16 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     readDraft: (runId: string, stepId: string): Promise<R<StepDraft | undefined>> => read(["drafts"], (tx) => getOne(tx, "drafts", [runId, stepId], asDraft)),
 
-    listDrafts: (runId: string): Promise<R<StepDraft[]>> => read(["drafts"], (tx) => getAll(tx, "drafts", asDraft, { name: "runId", key: runId })),
+    /** A run's drafts, less any that a later completion of its step spent (`supersededDraft`). */
+    listDrafts: (runId: string): Promise<R<StepDraft[]>> =>
+      read(["drafts", "runEvents"], async (tx) => {
+        const drafts = await getAll(tx, "drafts", asDraft, { name: "runId", key: runId });
+        if (!drafts.ok) return drafts;
+        const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+        if (!events.ok) return events;
+        const completions = latestCompletions(events.value);
+        return ok(drafts.value.filter((draft) => !supersededDraft(draft, completions)));
+      }),
 
     writeDraft: async (draft: StepDraft): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
       invalidInput<{ readonly written: boolean; readonly record: StepDraft }>("drafts", draftProblems(draft)) ??
@@ -514,6 +544,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         let eventsAlreadyPresent = 0;
         let eventsSkippedDeleted = 0;
         let draftsSkippedDeleted = 0;
+        let draftsSuperseded = 0;
         let recordsWritten = 0;
         let recordsKept = 0;
         const tally = (result: R<{ readonly written: boolean }>): R<void> => {
@@ -565,6 +596,17 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "cellEvents", ids: conflicts.sort() });
 
+        // Read after the events are merged, so a completion from either side spends a draft.
+        const completionsByRun = new Map<string, ReadonlyMap<string, Hlc>>();
+        const completionsOf = async (runId: string): Promise<R<ReadonlyMap<string, Hlc>>> => {
+          const known = completionsByRun.get(runId);
+          if (known !== undefined) return ok(known);
+          const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+          if (!events.ok) return events;
+          const latest = latestCompletions(events.value);
+          completionsByRun.set(runId, latest);
+          return ok(latest);
+        };
         for (const draft of doc.drafts) {
           const gone = await runDeletedIn(tx, draft.runId);
           if (!gone.ok) return gone;
@@ -572,8 +614,27 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             draftsSkippedDeleted += 1;
             continue;
           }
+          const completions = await completionsOf(draft.runId);
+          if (!completions.ok) return completions;
+          if (supersededDraft(draft, completions.value)) {
+            draftsSuperseded += 1;
+            continue;
+          }
           const result = tally(await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft));
           if (!result.ok) return result;
+        }
+        // A completion this file brings in also spends a draft already stored here.
+        for (const runId of new Set([...doc.runEvents.map((event) => event.runId), ...doc.drafts.map((draft) => draft.runId)])) {
+          const stored = await getAll(tx, "drafts", asDraft, { name: "runId", key: runId });
+          if (!stored.ok) return stored;
+          if (stored.value.length === 0) continue;
+          const completions = await completionsOf(runId);
+          if (!completions.ok) return completions;
+          for (const draft of stored.value) {
+            if (!supersededDraft(draft, completions.value)) continue;
+            await request(tx.objectStore("drafts").delete([draft.runId, draft.stepId]));
+            draftsSuperseded += 1;
+          }
         }
         if (doc.settings !== undefined) {
           const result = tally(await putLatestIn(tx, "settings", SETTINGS_KEY, doc.settings, asSettings, true));
@@ -585,7 +646,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           const observed = await observeIn(tx, highest);
           if (!observed.ok) return observed;
         }
-        return ok({ eventsAdded, eventsAlreadyPresent, eventsSkippedDeleted, draftsSkippedDeleted, recordsWritten, recordsKept, futureStampsAccepted: ahead.count });
+        return ok({ eventsAdded, eventsAlreadyPresent, eventsSkippedDeleted, draftsSkippedDeleted, draftsSuperseded, recordsWritten, recordsKept, futureStampsAccepted: ahead.count });
       });
     },
   };

@@ -486,7 +486,8 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-sheet__action { line-height: 1.4; }
 .bf-sheet__status { color: var(--bf-text-muted); font-size: var(--bf-text-sm); white-space: nowrap; }
 .bf-sheet__step[data-status="skipped"] .bf-sheet__status,
-.bf-sheet__step[data-status="stale"] .bf-sheet__status { font-style: italic; }
+.bf-sheet__step[data-status="stale"] .bf-sheet__status,
+.bf-sheet__step[data-status="reverify"] .bf-sheet__status { font-style: italic; }
 .bf-sheet__step-body { display: grid; gap: var(--bf-space-1); padding-left: calc(2.5rem + var(--bf-space-3)); font-size: var(--bf-text-sm); }
 .bf-sheet__step-body:empty { display: none; }
 .bf-sheet__label { color: var(--bf-text-muted); }

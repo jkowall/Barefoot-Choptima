@@ -149,6 +149,11 @@ export interface ImportReport {
   readonly eventsSkippedDeleted: number;
   /** Drafts of a deleted run: not stored. */
   readonly draftsSkippedDeleted: number;
+  /**
+   * Drafts typed before a later completion of their step in the merged log: the completion recorded
+   * the values, so such a draft is not stored, and one already stored for a run in the file is removed.
+   */
+  readonly draftsSuperseded: number;
   readonly recordsWritten: number;
   readonly recordsKept: number;
   /** Stamps more than 24 hours ahead of this device's clock, imported because the diver allowed it. */

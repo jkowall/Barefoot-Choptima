@@ -369,7 +369,9 @@ export const SHEET = {
   version: "List version",
   textPack: "Text",
   stepsTitle: "Steps",
-  stepStatus: { pending: "Not done", completed: "Done", skipped: "Skipped", stale: "Redo" },
+  stepStatus: { pending: "Not done", completed: "Done", skipped: "Skipped", stale: "Redo", reverify: "Recheck" },
+  /** Under a completed step that awaits a recheck after an idle gap. What it recorded is shown as it was. */
+  recheckLine: "Awaits a recheck after an idle gap",
   unnumbered: "No official number",
   completedAt: "Done at",
   timerTitle: "Timer",

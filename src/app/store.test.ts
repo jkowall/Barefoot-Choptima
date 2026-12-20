@@ -1,9 +1,10 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { completeStep } from "../engine";
+import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
 import { startList } from "./start";
-import { firstRunComplete, issue, listDrafts, openApp, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
+import { deleteSpentDrafts, firstRunComplete, issue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 describe("app state after a command", () => {
@@ -136,6 +137,70 @@ describe("draft writes", () => {
     expect(await listDrafts(run.runId)).toHaveLength(0);
     expect(await writeDraft({ runId: run.runId, stepId, values: {} })).toBeUndefined();
     expect(await listDrafts(run.runId)).toHaveLength(1);
+  });
+});
+
+describe("spent drafts", () => {
+  it("deletes a draft typed before its step's completion, and keeps one typed after it, even while that write is queued", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2", []);
+    if (!run.ok) throw new Error("A run did not start");
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const { definition } = currentContent("survival", "gen2");
+    const stepId = definition.sections[0]?.steps[0]?.id ?? "";
+    expect(await writeDraft({ runId: run.runId, stepId, values: {} })).toBeUndefined();
+    const completed = await issue((context) => {
+      const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
+      if (state === undefined) throw new Error("No run");
+      return completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context);
+    });
+    expect(completed.ok).toBe(true);
+    expect(await deleteSpentDrafts(run.runId, [stepId])).toEqual([]);
+    expect(await repo.readDraft(run.runId, stepId)).toEqual({ ok: true, value: undefined });
+    // The step reopened and typed again, here or in another tab: the delete queued behind that
+    // write judges the draft as stored, newer than the completion, and keeps it.
+    const typed = writeDraft({ runId: run.runId, stepId, values: {} });
+    const kept = await deleteSpentDrafts(run.runId, [stepId]);
+    expect(await typed).toBeUndefined();
+    expect(kept?.map((draft) => draft.stepId)).toEqual([stepId]);
+    expect(await listDrafts(run.runId)).toHaveLength(1);
+  });
+});
+
+describe("a run or a cell another tab deleted first", () => {
+  it("reports a command on the run as not recorded, and stores nothing", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2", []);
+    if (!run.ok) throw new Error("A run did not start");
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
+    if (state === undefined) throw new Error("No run");
+    // Another tab deletes the run, and this tab has not read it again yet.
+    expect((await repo.deleteRun(run.runId)).ok).toBe(true);
+    const { definition } = currentContent("survival", "gen2");
+    const stepId = definition.sections[0]?.steps[0]?.id ?? "";
+    const outcome = await issue((context) => completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context));
+    expect(outcome).toEqual({ ok: false, deleted: true });
+    expect(await repo.listEvents(run.runId)).toEqual({ ok: true, value: [] });
+  });
+
+  it("reports a cell action, or an edit of the cell, as not recorded, and stores nothing", async () => {
+    await openApp(new IDBFactory());
+    const saved = await saveCellRecord({ serial: "A-1", sensorType: "R22D", notes: "" });
+    if (!saved.ok) throw new Error("The cell was not saved");
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const cell = useApp.getState().cells.find((entry) => entry.record.id === saved.cellId);
+    if (cell === undefined) throw new Error("No cell");
+    // Another tab deletes the cell, and this tab has not read it again yet.
+    expect((await repo.deleteCell(saved.cellId)).ok).toBe(true);
+    expect(await recordCellEvent((context) => installEvent(cell.state, "1", context))).toEqual({ ok: false, deleted: true });
+    expect(await saveCellRecord({ serial: "A-2", sensorType: "R22D", notes: "" }, saved.cellId)).toEqual({ ok: false, deleted: true });
+    expect(await repo.listCellEvents(saved.cellId)).toEqual({ ok: true, value: [] });
   });
 });
 

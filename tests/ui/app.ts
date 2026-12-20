@@ -2,7 +2,7 @@
  * Shared steps for the app's browser tests: first run, and driving a list one step at a time the
  * way a diver does. Every value is typed into its field; nothing is completed in bulk.
  */
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 export const START = new Date("2026-12-19T08:00:00-05:00");
 
@@ -186,4 +186,50 @@ export function expectFixedRoute(page: Page): void {
 /** A row of the overview, by its official number. */
 export function overviewRow(page: Page, number: number): Locator {
   return page.locator("li.bf-step-row").filter({ has: page.locator(".bf-step-row__number", { hasText: new RegExp(`^${String(number)}$`) }) });
+}
+
+/**
+ * Lets a test hold back the change messages a tab gets from the app's other tabs, as a tab in the
+ * background can learn of them late, and then deliver them all at once. Call before opening pages.
+ */
+export async function holdableChanges(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const holding = { held: false, queue: [] as (() => void)[] };
+    (window as unknown as { heldChanges: typeof holding }).heldChanges = holding;
+    const prototype = BroadcastChannel.prototype;
+    const add = prototype.addEventListener;
+    const remove = prototype.removeEventListener;
+    const wrapped = new WeakMap<object, EventListener>();
+    prototype.addEventListener = function (this: BroadcastChannel, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void {
+      if (listener === null) return;
+      const deliver = (event: Event): void => {
+        if (typeof listener === "function") listener.call(this, event);
+        else listener.handleEvent(event);
+      };
+      const held: EventListener = (event) => {
+        if (holding.held) holding.queue.push(() => { deliver(event); });
+        else deliver(event);
+      };
+      wrapped.set(listener, held);
+      add.call(this, type, held, options);
+    };
+    prototype.removeEventListener = function (this: BroadcastChannel, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions): void {
+      if (listener === null) return;
+      remove.call(this, type, wrapped.get(listener) ?? listener, options);
+    };
+  });
+}
+
+/** From now on, the page hears nothing of what the app's other tabs write. */
+export async function holdChanges(page: Page): Promise<void> {
+  await page.evaluate(() => { (window as unknown as { heldChanges: { held: boolean } }).heldChanges.held = true; });
+}
+
+/** Delivers every change message held back, in order, and stops holding them. */
+export async function deliverChanges(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const holding = (window as unknown as { heldChanges: { held: boolean; queue: (() => void)[] } }).heldChanges;
+    holding.held = false;
+    for (const deliver of holding.queue.splice(0)) deliver();
+  });
 }

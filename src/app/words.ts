@@ -623,6 +623,9 @@ export const ERRORS = {
   /** A write to this device failed. */
   notSavedTitle: "Not saved",
   notSavedBody: "The action was not saved on this device, so nothing was recorded. Try again.",
+  /** Another tab or window deleted the run or the cell first, so storage kept nothing (title: commandTitle). */
+  runDeletedBody: "This run was deleted in another tab or window of the app, so nothing was recorded.",
+  cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
   /** A draft of typed values could not be written; the values stay on screen. */
   draftNotSavedBody: "What you typed is still on screen but was not saved on this device, so closing or reloading the page would lose it.",
   /** A run whose content version this build does not hold. */

@@ -187,6 +187,25 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([later]);
   });
 
+  it("deleteSupersededDrafts deletes only the drafts a later completion spent, and returns the ones that stay", async () => {
+    const repo = await testEnvironment("delete-spent").open();
+    await startedRun(repo);
+    const spent: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("9") }, updated: value(await repo.nextStamp()) };
+    value(await repo.writeDraft(spent));
+    const untouched: StepDraft = { runId: RUN_ID, stepId: "pressure", values: {}, updated: value(await repo.nextStamp()) };
+    value(await repo.writeDraft(untouched));
+    await doCells(repo);
+    // A step with no draft is left alone; a step never completed keeps its draft.
+    expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["cells", "pressure", "scrubber"]))).toEqual([untouched]);
+    expect(value(await repo.readDraft(RUN_ID, "cells"))).toBeUndefined();
+    // Typed again after a reopen, here or in another tab, the draft is newer than the completion:
+    // a tab that learns of that completion only now still leaves it in place.
+    const fresh: StepDraft = { ...spent, values: { c1: num("10") }, updated: value(await repo.nextStamp()) };
+    value(await repo.writeDraft(fresh));
+    expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["cells"]))).toEqual([fresh]);
+    expect(value(await repo.readDraft(RUN_ID, "cells"))).toEqual(fresh);
+  });
+
   it("drafts are kept per run and step, and deleted on request", async () => {
     const repo = await testEnvironment().open();
     const draft: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num(" 10.5") }, updated: value(await repo.nextStamp()) };

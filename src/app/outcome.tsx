@@ -4,12 +4,13 @@
  *
  * - busy: another command is still being written. Nothing is shown and the control stays usable;
  * - an engine refusal: "Not recorded", with the reason in the app's words;
+ * - a run or cell deleted in another tab first: "Not recorded", saying so; storage kept nothing;
  * - a failed write: "Not saved". The diver is never left believing an action was recorded.
  *
  * An idle-gap refusal shows nothing either: the runner replaces the step with the return panel.
  */
 import { Callout } from "../ui";
-import type { IssueFailure } from "./store";
+import type { CellOutcome, IssueFailure } from "./store";
 import { commandErrorText, ERRORS } from "./words";
 
 export interface ScreenMessage {
@@ -23,6 +24,14 @@ export function outcomeMessage(outcome: { readonly ok: true } | IssueFailure): S
     if (outcome.error.code === "idle-gap") return undefined;
     return { title: ERRORS.commandTitle, body: commandErrorText(outcome.error) };
   }
+  if ("deleted" in outcome) return { title: ERRORS.commandTitle, body: ERRORS.runDeletedBody };
+  return { title: ERRORS.notSavedTitle, body: ERRORS.notSavedBody };
+}
+
+/** The same for a cell action or a cell's details: undefined when the action was not offered. */
+export function cellOutcomeMessage(outcome: CellOutcome | undefined): ScreenMessage | undefined {
+  if (outcome === undefined || outcome.ok || "busy" in outcome) return undefined;
+  if ("deleted" in outcome) return { title: ERRORS.commandTitle, body: ERRORS.cellDeletedBody };
   return { title: ERRORS.notSavedTitle, body: ERRORS.notSavedBody };
 }
 

@@ -131,8 +131,9 @@ function latestCompletions(events: readonly RunEvent[]): ReadonlyMap<string, Hlc
 
 /**
  * A draft typed before its step's latest completion. The completion recorded the values, and the
- * runner deletes the draft then, so such a draft is spent: reopening the step asks for fresh values.
- * A draft typed after the completion, once the step was reopened, is newer and stays.
+ * runner deletes the draft then (`deleteSupersededDrafts`), so such a draft is spent: reopening the
+ * step asks for fresh values. A draft typed after the completion, once the step was reopened, is
+ * newer and stays.
  */
 function supersededDraft(draft: StepDraft, completions: ReadonlyMap<string, Hlc>): boolean {
   const completed = completions.get(draft.stepId);
@@ -469,6 +470,28 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       write(["drafts"], async (tx) => {
         await request(tx.objectStore("drafts").delete([runId, stepId]));
         return ok(undefined);
+      }),
+
+    /**
+     * Deletes the drafts of these steps that a later completion of their step spent
+     * (`supersededDraft`), and returns the ones that stay. The run's events are read in the same
+     * transaction, so a draft typed after the completion, once the step was reopened, in this tab or
+     * another, is never deleted, however late a tab learns of the completion.
+     */
+    deleteSupersededDrafts: (runId: string, stepIds: readonly string[]): Promise<R<StepDraft[]>> =>
+      write(["drafts", "runEvents"], async (tx) => {
+        const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+        if (!events.ok) return events;
+        const completions = latestCompletions(events.value);
+        const kept: StepDraft[] = [];
+        for (const stepId of new Set(stepIds)) {
+          const draft = await getOne(tx, "drafts", [runId, stepId], asDraft);
+          if (!draft.ok) return draft;
+          if (draft.value === undefined) continue;
+          if (supersededDraft(draft.value, completions)) await request(tx.objectStore("drafts").delete([runId, stepId]));
+          else kept.push(draft.value);
+        }
+        return ok(kept);
       }),
 
     readSettings: (): Promise<R<Settings | undefined>> => read(["settings"], (tx) => getOne(tx, "settings", SETTINGS_KEY, asSettings)),

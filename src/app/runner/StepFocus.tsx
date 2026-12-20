@@ -7,7 +7,7 @@ import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, Red
 import type { StepVisualState } from "../../ui";
 import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, type RunContent } from "../content";
 import { formatTime } from "../format";
-import { deleteDraft, draftsSettled, issue, useApp, type LoadedRun } from "../store";
+import { deleteSpentDrafts, draftsSettled, issue, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { commandErrorText, RUNNER } from "../words";
@@ -95,9 +95,10 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     );
     if (done) {
       // What comes next is decided before the stored draft is deleted: the run already shows the
-      // completion, and waiting on the delete would show the next step before a pause point.
+      // completion, and waiting on the delete would show the next step before a pause point. Only a
+      // draft this completion spent is deleted: one typed since, after a reopen in another tab, stays.
       onCompleted(stepId, "completed");
-      await deleteDraft(run.runId, stepId);
+      await deleteSpentDrafts(run.runId, [stepId]);
     }
   };
 

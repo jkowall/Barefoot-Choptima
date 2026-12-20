@@ -238,6 +238,40 @@ test("says when what was typed could not be saved, and keeps it on screen", asyn
   await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("99.5");
 });
 
+test("keeps saying a step's typing is not saved until that step's draft is, whatever another step saves", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "3");
+  // The device refuses draft writes until the test lets them through.
+  await page.evaluate(() => {
+    const device = { full: true };
+    (window as unknown as { device: typeof device }).device = device;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (this.name === "drafts" && device.full) throw new DOMException("The device is full.", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await fillValues(page, { "oxygen-o2": "99.5" });
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved" });
+  await expect(alert).toContainText("What you typed is still on screen but was not saved on this device");
+  await page.evaluate(() => { (window as unknown as { device: { full: boolean } }).device.full = false; });
+  // Step 4's draft saves, but what was typed for step 3 is still only on screen.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 4).locator(".bf-step-row__hit").click();
+  await fillValues(page, { "cell-1-mv": "12.1" });
+  await expectDraftsSaved(page, { "cell-1-mv": "12.1" });
+  await expect(alert).toBeVisible();
+  // Step 3's next keystroke saves its draft, and the alert goes.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 3).locator(".bf-step-row__hit").click();
+  await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("99.5");
+  await fillValues(page, { "diluent-o2": "21" });
+  await expectDraftsSaved(page, { "oxygen-o2": "99.5", "diluent-o2": "21" });
+  await expect(alert).toHaveCount(0);
+});
+
 test("signals a timer's minimum once, also while the list of steps is open", async ({ page }) => {
   await page.addInitScript(() => {
     const calls: unknown[] = [];

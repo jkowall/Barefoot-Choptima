@@ -41,6 +41,8 @@ export type IssueOutcome =
   | { readonly ok: true; readonly event: RunEvent }
   | { readonly ok: false; readonly error: CommandError }
   | { readonly ok: false; readonly storage: StorageError }
+  /** The run was deleted, in another tab or window, before the event was written: nothing was stored. */
+  | { readonly ok: false; readonly deleted: true }
   /** Another command is still being written; this one was not sent. */
   | { readonly ok: false; readonly busy: true };
 
@@ -155,6 +157,9 @@ function isStorageError(value: unknown): value is StorageError {
   return typeof value === "object" && value !== null && "code" in value;
 }
 
+// The listener for other tabs' writes. Opening again replaces it, so there is only ever one.
+let stopListening: (() => void) | undefined;
+
 /** Opens the repository on this device and loads what it holds. */
 export async function openApp(indexedDB: IDBFactory | undefined = globalThis.indexedDB): Promise<void> {
   if (indexedDB === undefined) {
@@ -175,7 +180,8 @@ export async function openApp(indexedDB: IDBFactory | undefined = globalThis.ind
     const loaded = await loadEverything(opened.value);
     useApp.setState({ phase: "ready", repo: opened.value, ...loaded, settings: loaded.settings });
     // Another tab of the app wrote something: read everything again, so this tab is never stale.
-    listenForChanges(() => { void reload(); });
+    stopListening?.();
+    stopListening = listenForChanges(() => { void reload(); });
   } catch (cause) {
     useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
   }
@@ -353,6 +359,8 @@ export function requestSettingsSection(section: "storage" | undefined): void {
 export type CellOutcome =
   | { readonly ok: true; readonly cellId: string }
   | { readonly ok: false; readonly storage: StorageError }
+  /** The cell was deleted, in another tab or window, before this write: nothing was stored. */
+  | { readonly ok: false; readonly deleted: true }
   | { readonly ok: false; readonly busy: true };
 
 /** Writes a cell record. A new cell gets a fresh UUIDv7; an edit writes the stored record with its changes. */
@@ -367,6 +375,8 @@ export async function saveCellRecord(fields: Omit<CellRecord, "id" | "updated" |
   if (!stamp.ok) return { ok: false, storage: stamp.error };
   const written = await repo().writeCellRecord({ ...fields, id, updated: stamp.value, deleted: false });
   if (!written.ok) return { ok: false, storage: written.error };
+  // A deletion is final: an edit of a cell deleted since this tab read it is not stored.
+  if (!written.value.written && written.value.record.deleted) return { ok: false, deleted: true };
   await reloadCells();
   announceChange();
   return { ok: true, cellId: id };
@@ -387,6 +397,8 @@ export async function recordCellEvent(make: (context: CommandContext) => CellEve
     if (event === undefined) return undefined;
     const appended = await repo().appendCellEvent(event);
     if (!appended.ok) return { ok: false, storage: appended.error };
+    // Only a stored event is a success: storage skips one for a cell deleted in another tab.
+    if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
     await reloadCells();
     announceChange();
     return { ok: true, cellId: event.cellId };
@@ -430,6 +442,7 @@ export async function importDocument(document: unknown, allowFutureStamps: boole
 /**
  * Asks the engine for one event with a fresh context from the repository's clock, and appends it.
  * When the engine refuses, nothing is written and the error is returned for the screen to show.
+ * When another tab deleted the run first, storage skips the event and the outcome says so.
  */
 export async function issue(make: (context: CommandContext) => CommandResult): Promise<IssueOutcome> {
   const state = useApp.getState();
@@ -442,6 +455,8 @@ export async function issue(make: (context: CommandContext) => CommandResult): P
     if (!result.ok) return { ok: false, error: result.error };
     const appended = await repo().appendEvent(result.value);
     if (!appended.ok) return { ok: false, storage: appended.error };
+    // Only a stored event is a success: storage skips one for a run deleted in another tab.
+    if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
     await reloadRun(result.value.runId);
     announceChange();
     return { ok: true, event: result.value };
@@ -508,9 +523,16 @@ export function writeDraft(draft: Omit<StepDraft, "updated">): Promise<StorageEr
   });
 }
 
-export function deleteDraft(runId: string, stepId: string): Promise<void> {
+/**
+ * Deletes the drafts of these steps that a later completion of their step spent, and returns the
+ * drafts that stay: one typed after the completion, once its step was reopened, here or in another
+ * tab, is newer and is kept. Queued after every earlier write, so each is judged as stored. When
+ * storage fails, nothing is returned, and a spent draft left behind is never listed again.
+ */
+export function deleteSpentDrafts(runId: string, stepIds: readonly string[]): Promise<readonly StepDraft[] | undefined> {
   return enqueue(async () => {
-    await repo().deleteDraft(runId, stepId);
+    const kept = await repo().deleteSupersededDrafts(runId, stepIds);
+    return kept.ok ? kept.value : undefined;
   });
 }
 

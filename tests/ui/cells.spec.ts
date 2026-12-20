@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, expectFixedRoute, openFresh, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
+import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, holdableChanges, holdChanges, openFresh, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /** Adds a cell from the Cells screen and returns to the list. Dates are typed as the label prints them. */
 async function addCell(page: Page, serial: string, dates: { readonly label?: string; readonly unpackaged?: string; readonly month?: string } = {}): Promise<void> {
@@ -165,6 +165,30 @@ test("deletes a cell only after a confirmation with no gold button that opens on
   await page.goto("/#/cells");
   await expect(page.getByRole("button", { name: /^Serial Z-1 / })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
+});
+
+test("an action on a cell another tab deleted says nothing was recorded", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await addCell(first, "Z-2");
+  const second = await context.newPage();
+  await openCell(second, "Z-2");
+  // The first tab hears nothing of the delete, so it still shows the cell's page.
+  await holdChanges(first);
+  await second.getByRole("button", { name: "Delete the cell" }).click();
+  await second.getByRole("dialog", { name: "Delete this cell?" }).getByRole("button", { name: "Delete the cell" }).click();
+  await expect(second.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
+  await first.getByRole("button", { name: "Install at position 1", exact: true }).click();
+  const alert = first.getByRole("alert");
+  await expect(alert).toContainText("Not recorded");
+  await expect(alert).toContainText("This cell was deleted in another tab or window of the app, so nothing was recorded.");
+  await expect(first.locator(".bf-cell-page__status")).not.toContainText("In service");
+  expect(await storedCellEvents(first)).toEqual([]);
+  // Once the first tab reads again, the cell is gone from it too.
+  await deliverChanges(first);
+  await expect(first.getByRole("button", { name: /^Serial Z-2 / })).toHaveCount(0);
 });
 
 test("deleting a cell that took another out of service names that cell and its position first", async ({ page }) => {

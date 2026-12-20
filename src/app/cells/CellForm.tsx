@@ -8,7 +8,8 @@ import { localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { CELL_SERIAL_MAX_LENGTH, CELL_TYPE_MAX_LENGTH, NOTE_MAX_LENGTH } from "../limits";
 import { saveCellRecord } from "../store";
-import { CELL_FORM, ERRORS } from "../words";
+import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { CELL_FORM } from "../words";
 
 type Fields = Omit<CellRecord, "id" | "updated" | "deleted">;
 
@@ -54,7 +55,7 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
   const [unpackaged, setUnpackaged] = useState(record?.unpackagedOn ?? "");
   const [notes, setNotes] = useState(record?.notes ?? "");
   const [tried, setTried] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
   const now = useNow(60_000);
@@ -68,7 +69,7 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
     setSaving(true);
     const outcome = await saveCellRecord(cellFields({ serial, sensorType, month, label, unpackaged, notes }), record?.id);
     setSaving(false);
-    setFailed(!outcome.ok);
+    setMessage(cellOutcomeMessage(outcome));
     if (outcome.ok) onDone(outcome.cellId);
   };
 
@@ -99,7 +100,7 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
         <TextField error={tried && problems.label ? <InlineFlag tone="caution">{CELL_FORM.labelInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.labelHint} label={CELL_FORM.labelLabel} maxLength={10} name="cell-label-date" onChange={setLabel} placeholder="YYYY-MM or YYYY-MM-DD" value={label} />
         <TextField error={tried && problems.unpackaged ? <InlineFlag tone="caution">{CELL_FORM.dateInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.unpackagedHint} label={CELL_FORM.unpackagedLabel} maxLength={10} name="cell-unpackaged" onChange={setUnpackaged} placeholder="YYYY-MM-DD" value={unpackaged} />
         <TextField label={CELL_FORM.notesLabel} maxLength={NOTE_MAX_LENGTH} multiline name="cell-notes" onChange={setNotes} value={notes} />
-        {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+        <OutcomeCallout message={message} />
         <div className="bf-cell-form__actions">
           <Button onClick={() => onDone(record?.id)} type="button" variant="secondary">{CELL_FORM.cancel}</Button>
           <Button disabled={saving} type="submit" variant="primary">{CELL_FORM.save}</Button>

@@ -11,7 +11,8 @@ import { formatDateTime, localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
-import { CELLS, ERRORS } from "../words";
+import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { CELLS } from "../words";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
 import { CellForm } from "./CellForm";
@@ -131,7 +132,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const { cells, cellEvents, runs, settings, busy } = useApp();
   const today = localCalendarDate(useNow(60_000));
   const [dialog, setDialog] = useState<Dialog>(undefined);
-  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const { record, state } = entry;
   const offered = offeredActions(state);
   const expiry = cellExpiry(record);
@@ -141,8 +142,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
 
   const act = async (make: Parameters<typeof recordCellEvent>[0]) => {
     setDialog(undefined);
-    const outcome = await recordCellEvent(make);
-    setFailed(outcome !== undefined && !outcome.ok);
+    setMessage(cellOutcomeMessage(await recordCellEvent(make)));
   };
 
   // Deleting this cell deletes its installs: a cell one of them took out of service goes back in.
@@ -171,7 +171,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         </p>
       </header>
 
-      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+      <OutcomeCallout message={message} />
       {state.suspect && state.status !== "retired" && (
         <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
           {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
@@ -302,7 +302,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         onCancel={() => setDialog(undefined)}
         onConfirm={() => {
           setDialog(undefined);
-          void deleteCell(record.id).then((error) => setFailed(error !== undefined));
+          void deleteCell(record.id).then((error) => setMessage(error === undefined ? undefined : cellOutcomeMessage({ ok: false, storage: error })));
         }}
         open={dialog?.kind === "delete"}
         title={CELLS.deleteTitle}

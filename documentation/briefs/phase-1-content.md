@@ -242,3 +242,65 @@ A run does not record this version. Recording it would change the event model, w
 ### Acceptance for this part
 
 As for Part 6: `npx tsc --noEmit`, `npx vitest run src/checklists src/engine`, `npx eslint src/checklists src/engine`, `git diff --check`, and the dash sweep. Report the strings before and after, the files changed, what you ran, what you could not verify, every assumption, and the strings the owner now has to proofread.
+
+## Part 8: the second independent wording review
+
+A second independent review ran on 20 December 2026 (Codex `gpt-6.3-astra` at effort ultra, read-only) over the wording as of commit 8273772 and every change since the first review. The report is `private/reviews/wording-review-2026-12-20-astra.md`: read it, and never quote or paraphrase it in a public file. Finding ids below are the report's.
+
+It found no field-origin mismatch in either direction (88 fields), no surviving condition under which an earlier timed test counts, no missing, extra, or reordered step, no changed value, and no new unsupported severity. It raised 7 blockers, 19 major, 24 minor, and 4 documentation findings. The lead's rulings follow. Where you disagree with a ruling after checking the source, report instead of applying it. The version rules hold as before: bump and append the content manifest, the notes manifest, and the alert wording pin in the same change; every change goes on the owner's proofread list.
+
+Do Part 7 item 1 together with M15 below: they touch the same two notes.
+
+### Owner rulings
+
+- **B1, repeating the loop tests after a gap past step 28.** Today the engine reopens only steps 24, 25, and 28, so the pressure tests are repeated with the oxygen cylinder open and the setpoint at 0.5. The manufacturer's order runs them before step 26 turns the oxygen on. Owner ruling (20 December 2026): ask Dive Rite first, and hold the public release until they answer. Until then, change nothing in the reopen set and write no repeat procedure. Make sure `checklist-content.md` states the limit plainly as an open question to the manufacturer, and that no recheck text implies the repeat configuration is settled.
+- **B7, the expiry boundary of a cell's label date.** Both manuals say a sensor is discarded once its "Do not use after" date is reached. The cell math treats the label date as usable through its end (the next day for a full date, the first day of the next month for a month). Owner ruling (20 December 2026): the cell is due on the printed date: a full date on that day, a month-only label on the first day of that month. Show the label as typed beside the computed date. Update `cells.md` (Clock B, sections 1.1 and 1.4) and the expiry wording; the implementer changes `labelExpiry` in `src/engine/cells/expiry.ts` and its tests from your specification.
+- **B2, whether sorb keeps both condition choices.** Owner ruling (20 December 2026): keep both choices, as the official item prints them for both kinds, and show a red alert when sorb and used are recorded together.
+
+### 1. Blockers
+
+- **B2, granular reuse.** Both manuals say to use fresh absorbent for every dive and never to reuse granular absorbent (How to Pack the Scrubber). (a) Post Dive `scrubber-out`: say that the reuse it mentions is of an EAC cartridge. (b) When Assembly step 8 records sorb and used together, show a message that relays that rule. It is a new alert wording entry, with alert severity (the owner's ruling). The app records; it does not block. Specify where it shows (the step, the summary, the build sheet) for the GUI agent.
+- **B3, calibration after a gap.** A calibration is redone only after a fresh flush, and the oxygen readings are taken again after it. Specify the mechanism in `documentation/engine.md` for the implementer (for example, steps 13 to 15 reopen together when any of them must be redone after a gap), and word the recheck texts to match. Survival's `oxygen-flush-and-calibration` recheck asks for the flush and the readings again, never a confirmation of the readings already recorded.
+- **B4, the `oxygen-supply` note.** Take out the response to a failure. Say what the manual oxygen path is for, within what the cited section says, and nothing a diver could follow during a failure.
+- **B5, the calibration explanation in cell messages.** Make it conditional on what the run recorded: in Assembly the calibration happened in this run; in Survival the diver confirmed a calibration the app did not see. No message prescribes a corrective procedure. The high-side whole-set actions stay consistent with the causes they list, the analysis included.
+- **B6, two cells that disagree.** Remove the clearance by repeat. Treat a suspect cell as the manual does (it is replaced before diving), consistently across the message.
+
+### 2. Major
+
+- **M1:** the Survival range words name the Assembly checklist as the source of the range and say that this app applies it to the Survival reading. Keep `origin` as D21 defines it, or add a field: your call, recorded in `checklist-content.md`.
+- **M2:** the clean result and the standing note follow the computed reach (oxygen fraction times ambient pressure) and never round up past it. "About 1.0 bar" applies only to pure oxygen at sea level. Reconcile `cells.md` sections 5, 7.1, and 8.
+- **M3:** screens, routed to the GUI brief.
+- **M4:** every message and caption distinguishes the oxygen fraction entered, the fraction used, and a fraction assumed.
+- **M5:** the verification words name the device each reading comes from. Cell 3H is read on the HUD side.
+- **M6:** claims are limited to the cells measured and to the statistic the check uses.
+- **M7:** the Status ratio band is described as the reference for pure oxygen. A point from a run with weaker oxygen is expected outside it, and the gas effect alone is not given as the cause of a point.
+- **M8:** range words carry their applicability (Analytical Industries cells) and the measurement condition the checklist gives (the external battery under solenoid load at Assembly step 5).
+- **M9:** the resume and recheck words, and the build sheet, separate a timed step (run again) from an untimed one (confirm or reopen). A historical completion reads as historical.
+- **M10:** the gas analysis action names the diluent.
+- **M11:** where the manufacturer's item says check, the action says check, and the recording follows it.
+- **M12:** Preflight wording states the functional outcome. Check the drysuit applicability against the manual, and add no exemption the manual does not give.
+- **M13:** prerequisites and exceptions sit in the action line, not only in the detail: the unit out of the water before the valves are closed, the head excluded from flushing and from soaking, and drying before power-off in Gen 1.
+- **M14:** the effect of moisture on a cell is qualified as the manual's sensor appendix qualifies it, and the head-cleaning reason stays apart from any implication about the sensor face.
+- **M15:** with Part 7 item 1: separate the linear model, what a two-point check can show, and its limits.
+- **M16:** correct the endpoint attributed to the Popa study, and keep the experiment apart from the Post Dive rule, whose reason the manual does not give.
+- **M17:** Today's suggestions keep the manual's qualification for Survival (users thoroughly familiar with the unit and active) and the Preflight requirement before every entry.
+- **M18:** the code counts dive time from the latest completed Assembly (`src/engine/stats/scrubber.ts`), where the scrubber is packed, and the words "Latest Assembly" match it. Correct the module's header comment and `cells.md` section 7.5, which say "build".
+- **M19:** reconcile the delete and import words with `documentation/storage.md` (deletion records, the union of events, the newer record by stamp, the readings of a deleted cell). Words only; if storage behaves differently from `storage.md`, report it.
+
+### 3. Minor and documentation
+
+Apply L1, L2, L4, L6 to L21, L23, L24, and D1 to D4 as the report describes each, with these notes:
+
+- **L3:** no change. The pressure unit is a deliberate setting (D9). Check that every display of a pressure names its unit.
+- **L5:** propose wording for the run rule in `AGENTS.md` that says which readings it covers, for the owner's decision. Do not change whether a field is required without that decision.
+- **L21:** check each claim against the code and the CSP before changing it. "Sent nowhere" holds for what the diver types, since no network request carries it. Keep claims that hold.
+- **L22:** no change. Settings renders the unofficial notice (`src/app/settings/Settings.tsx`).
+- **L23:** reword the closest passages with independent sentence construction, keeping part names and order.
+
+### Paths for this part
+
+Yours: `src/checklists/**`, `src/engine/cells/messages.ts`, `src/engine/rangeMessages.ts`, `src/engine/stats/messages.ts`, the header comment of `src/engine/stats/scrubber.ts`, `src/engine/alertWording.ts` (version and hash), the string values in `src/app/words.ts` (a new key only where a ruling needs one; report each), `documentation/checklist-content.md`, `step-notes.md`, `cells.md`, and the B1 and B3 rules in `documentation/engine.md`. Not yours: the rest of `src/app/**`, `src/ui/**`, `src/styles/**`, `tests/ui/**`, and the engine code: the implementer builds B1 and B3 from your specification, and the GUI agent then updates the screens and browser tests.
+
+### Acceptance for this part
+
+As for Part 6, plus `npx vitest run src/app/words.test.ts`. Report, per finding: the strings before and after, or why nothing changed; the version bumps; what you ran; and what you could not verify.

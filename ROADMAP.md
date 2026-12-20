@@ -16,7 +16,7 @@ Repository, build and test tooling, CI, deployment configuration, public legal p
 - Step notes: on each step, a short "why this matters" explanation in this app's words, with its sources. Purpose only; the procedure stays with the manufacturer's manual.
 - Local-only web app with run history, a printable build sheet, and export and import.
 
-Delivered on the branch: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the owner's proofread of content and notes, owner sign-off on screenshots, and the deployment connection.
+Delivered on the branch: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the fixes from the second independent wording review, the owner's proofread of content and notes, owner sign-off on screenshots, the deployment connection, and Dive Rite's answer on how to repeat the loop pressure tests after an assembly is interrupted past the prebreathe. The release waits for that answer (owner's decision, 20 December 2026).
 
 ## Phase 2: cells, reminders, and polish
 

@@ -16,6 +16,7 @@ const LEGAL_LINKS = [
 export default function App() {
   return (
     <main className="bf-placeholder">
+      <img className="bf-placeholder__logo" src="/logo.webp" alt="" width={192} height={192} />
       <p className="bf-eyebrow">In development</p>
       <h1>Barefoot Choptima</h1>
       <p className="bf-placeholder__lede">

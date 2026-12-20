@@ -36,12 +36,15 @@ export default defineConfig({
       injectRegister: null,
       registerType: "autoUpdate",
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
+        globPatterns: ["**/*.{js,css,html,ico,png,webp,svg,woff,woff2}"],
+        // The install icons are fetched by the browser when the app is installed. Keeping them out
+        // of the offline cache saves about 840 KB on first load.
+        globIgnores: ["**/node_modules/**/*", "logo-192.png", "logo-512.png", "logo-512-maskable.png"],
         // The legal pages are static documents, not app routes. Without this, the service worker
         // answers a navigation to /privacy (no trailing slash) with the app shell.
         navigateFallbackDenylist: [/^\/(privacy|terms|support)(\/|$)/],
       },
-      includeAssets: ["icon.svg"],
+      includeManifestIcons: false,
       manifest: {
         name: "Barefoot Choptima",
         short_name: "Choptima",
@@ -49,8 +52,12 @@ export default defineConfig({
         theme_color: "#0a0a0b",
         background_color: "#0a0a0b",
         display: "standalone",
-        // Placeholder mark until the logo lands; the PNG set replaces it then.
-        icons: [{ src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+        // Derived from assets/logo.png by scripts/derive-icons.mjs.
+        icons: [
+          { src: "logo-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "logo-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "logo-512-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
       },
     }),
   ],

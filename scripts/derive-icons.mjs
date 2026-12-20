@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 // Derives every logo asset from one master image.
 //
-//   node scripts/derive-icons.mjs <master.png> [output-root]
+//   node scripts/derive-icons.mjs [master.png] [output-root]
 //
-// Paths below are relative to the output root, which defaults to the repository root. Pass another
-// directory to preview the results without touching the repository.
+// The master is the full badge on a plain, light background. It defaults to assets/logo.png, so
+// running the script with no arguments rebuilds every derived file. Pass a new image to replace
+// the logo. Paths below are relative to the output root, which defaults to the repository root;
+// pass another directory to preview the results without touching the repository.
 //
-// The master is the full badge on a plain, light background. The script removes that background
-// (only the part connected to the image edge, so light areas inside the badge survive), trims to
-// the artwork, and writes:
+// The script removes the master's background (only the part connected to the image edge, so light
+// areas inside the badge survive), trims to the artwork, and writes:
 //
 //   assets/logo.png                 the artwork on the master's own background, square
+//                                   (left alone when it is the master)
 //   assets/logo-transparent.png     the cutout
-//   public/logo.png                 the cutout, 512 px, for in-app use
+//   public/logo.webp                the cutout, for display inside the app
 //   public/logo-32.png, logo-64.png the cutout, for favicons and the app header
 //   public/logo-180.png             the cutout on the app background (Apple touch icon)
 //   public/logo-192.png, logo-512.png  the cutout on the app background (manifest, purpose any)
@@ -35,29 +37,30 @@ const FRINGE_DISTANCE = 72;
 // Share of the canvas the artwork fills. Maskable icons keep the art inside the central 80% circle.
 const FILL = { tile: 0.9, maskable: 0.7, cutout: 0.96 };
 
-const masterPath = process.argv[2];
-if (!masterPath || !existsSync(masterPath)) {
-  console.error("Usage: node scripts/derive-icons.mjs <master.png> [output-root]");
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const masterPath = path.resolve(process.argv[2] ?? path.join(repositoryRoot, "assets/logo.png"));
+if (!existsSync(masterPath)) {
+  console.error(`No master image at ${masterPath}`);
+  console.error("Usage: node scripts/derive-icons.mjs [master.png] [output-root]");
   process.exit(1);
 }
-const root = process.argv[3]
-  ? path.resolve(process.argv[3])
-  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = process.argv[3] ? path.resolve(process.argv[3]) : repositoryRoot;
 
 const macChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const executablePath = process.env.PLAYWRIGHT_CHROME_EXECUTABLE ?? (existsSync(macChrome) ? macChrome : undefined);
 
 const outputs = [
-  { file: "assets/logo.png", size: MASTER_SIZE, kind: "artwork" },
-  { file: "assets/logo-transparent.png", size: MASTER_SIZE, kind: "cutout" },
-  { file: "public/logo.png", size: 512, kind: "cutout" },
-  { file: "public/logo-32.png", size: 32, kind: "cutout" },
-  { file: "public/logo-64.png", size: 64, kind: "cutout" },
-  { file: "public/logo-180.png", size: 180, kind: "tile" },
-  { file: "public/logo-192.png", size: 192, kind: "tile" },
-  { file: "public/logo-512.png", size: 512, kind: "tile" },
-  { file: "public/logo-512-maskable.png", size: 512, kind: "maskable" },
-];
+  { file: "assets/logo.png", size: MASTER_SIZE, kind: "artwork", type: "image/png" },
+  { file: "assets/logo-transparent.png", size: MASTER_SIZE, kind: "cutout", type: "image/png" },
+  { file: "public/logo.webp", size: 384, kind: "cutout", type: "image/webp" },
+  { file: "public/logo-32.png", size: 32, kind: "cutout", type: "image/png" },
+  { file: "public/logo-64.png", size: 64, kind: "cutout", type: "image/png" },
+  { file: "public/logo-180.png", size: 180, kind: "tile", type: "image/png" },
+  { file: "public/logo-192.png", size: 192, kind: "tile", type: "image/png" },
+  { file: "public/logo-512.png", size: 512, kind: "tile", type: "image/png" },
+  { file: "public/logo-512-maskable.png", size: 512, kind: "maskable", type: "image/png" },
+  // Rewriting the master from itself would soften it a little on every run.
+].filter(({ file }) => path.join(root, file) !== masterPath);
 
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
 try {
@@ -154,7 +157,7 @@ try {
       const side = Math.max(box.w, box.h);
 
       // Halve repeatedly before the final draw. One large downscale step aliases fine engraving.
-      const draw = (layer, size, share, backdrop) => {
+      const draw = (layer, size, share, backdrop, type) => {
         let current = document.createElement("canvas");
         current.width = side;
         current.height = side;
@@ -180,19 +183,19 @@ try {
         outContext.imageSmoothingQuality = "high";
         const inset = (size - target) / 2;
         outContext.drawImage(current, inset, inset, target, target);
-        return out.toDataURL("image/png").split(",")[1];
+        return out.toDataURL(type, 0.9).split(",")[1];
       };
 
       const masterBackground = `rgb(${background.join(",")})`;
       return {
         background,
         box,
-        files: outputs.map(({ file, size, kind }) => ({
+        files: outputs.map(({ file, size, kind, type }) => ({
           file,
           base64:
-            kind === "artwork" ? draw(artworkLayer, size, fill.tile, masterBackground)
-            : kind === "cutout" ? draw(cutoutLayer, size, fill.cutout, null)
-            : draw(cutoutLayer, size, kind === "maskable" ? fill.maskable : fill.tile, appBackground),
+            kind === "artwork" ? draw(artworkLayer, size, fill.tile, masterBackground, type)
+            : kind === "cutout" ? draw(cutoutLayer, size, fill.cutout, null, type)
+            : draw(cutoutLayer, size, kind === "maskable" ? fill.maskable : fill.tile, appBackground, type),
         })),
       };
     },

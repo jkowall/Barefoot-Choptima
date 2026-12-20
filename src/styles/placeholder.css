@@ -9,6 +9,11 @@
   padding: var(--bf-space-8) var(--bf-space-5);
 }
 
+.bf-placeholder__logo {
+  width: 12rem;
+  height: 12rem;
+}
+
 .bf-placeholder h1 { font-size: var(--bf-text-2xl); }
 
 .bf-placeholder__lede {

@@ -25,7 +25,7 @@ Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive R
 
 A client-only React 19, strict TypeScript, Vite 8 PWA that shows a placeholder page, plus the repository scaffolding around it: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
 
-There is no checklist content, no engine, no cell or reminder logic, no storage, no backend, no accounts, no sync, no subscription, and no native shell yet. `public/icon.svg` is a placeholder until the logo is chosen. Never describe a planned item as existing in code, comments, tests, or documentation.
+There is no checklist content, no engine, no cell or reminder logic, no storage, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -57,7 +57,9 @@ src/
 ├── main.tsx        # Entry point and PWA registration
 └── index.css       # Style entry; imports src/styles/
 tests/ui/           # Playwright smoke tests
-public/             # _headers, icon.svg, legal.css, privacy/, terms/, support/
+public/             # _headers, derived logo files, legal.css, privacy/, terms/, support/
+assets/             # logo.png (master) and logo-transparent.png
+scripts/            # derive-icons.mjs: every logo size from the master
 documentation/      # Architecture, deployment, tests, variables, permissions, briefs/
 .github/            # CI, CodeQL, Dependabot, issue templates
 .claude/agents/     # Subagent definitions that mirror the model and effort policy

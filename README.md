@@ -1,5 +1,7 @@
 # Barefoot Choptima
 
+<img src="assets/logo.png" alt="Barefoot Choptima logo: a barefoot diver in trim with a chest-mount rebreather reading a checklist" width="240">
+
 A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), planned for web, iOS, and Android. It is the third app in the Barefoot family, alongside [Barefoot Dive](https://github.com/jkowall/Barefoot-Dive) and [Barefoot Blender](https://github.com/jkowall/Barefoot-Blender).
 
 > **Unofficial.** Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative, and this app does not replace training or the manufacturer's documentation. It never tells you a unit is safe to dive.

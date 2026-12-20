@@ -26,10 +26,13 @@ A diver can open the web app with no account, run any of the four lists on a pho
 1. All run changes go through engine commands. The app never builds events itself and never completes more than one step per action.
 2. Every value is shown exactly as it was typed. No rounding, padding, or unit conversion of recorded values, on screen, in print, or in exports.
 3. No verdict anywhere: no "safe", "ready", "pass", "good", "all clear", no green summary screen. A finished list says when it finished and what was recorded, skipped, overridden, and flagged.
-4. Colors and states follow `design.md`. State is never carried by color alone.
+4. Colors and states follow `design.md` and the color rules in `AGENTS.md`. State is never carried by color alone. Green appears only for what the diver confirmed, so nothing turns green on its own and no cell result or summary is green. No button is red.
 5. The unofficial notice appears on first run and in Settings. Every list links to its official document.
 6. The address bar holds only fixed route names (for example `#/today`). Never an id, a name, or an entered value.
 7. Nothing leaves the device. No network requests beyond loading the app.
+8. Words about a step, a timer, a cell, or a reading come from the text pack and the wording modules (`src/checklists/`, `src/engine/cells/messages.ts`, `src/engine/stats/messages.ts`), never from screen code. A cell message is shown with the severity it carries, through the one mapping in `src/ui`.
+9. The engine decides. A check in the screen (a required field, a reason's length, a timer minimum) is a convenience; when a command returns an error, the screen shows it and changes nothing. Every command takes its stamp and its time from the storage repository's clock.
+10. The component gallery stays out of the production bundle (development, or a build with `VITE_GALLERY=1`). Keep that when `src/App.tsx` gains its routes.
 
 ## Part 1: first run, Today, and the runner
 
@@ -48,11 +51,11 @@ A diver can open the web app with no account, run any of the four lists on a pho
 - Shows the list, progress, the official step number where the list has numbers, the action in large type, its detail, its fields, and its timer.
 - The primary action completes the step and moves focus to the next step that applies and is pending. At the end of a section it stops at a pause point that says what is done and what is next.
 - A step with required fields cannot be completed until each has a value. A value outside its expected range shows a flag at once, naming the range and its origin, and is still recorded.
-- A timed step: start the timer, watch the time remaining to the minimum, then the time past it. The primary action is unavailable until the minimum is reached. Finishing early is a separate action that requires a reason. Reaching the minimum is signalled by a visible change plus sound and vibration where the device allows.
+- A timed step: start the timer, watch the time remaining to the minimum, then the time past it. The timer's name is the step's `timerLabel` from the text pack. The primary action is unavailable until the minimum is reached. Finishing early is a separate action that requires a reason. Reaching the minimum is signalled by a visible change plus sound and vibration where the device allows; the timer stays gold, because a minimum that has passed is not a confirmed step.
 - Other actions: skip with a reason, reopen a completed step to correct it, add a note.
 - An overview lists every step with its state and lets the diver open any step. Stale steps are marked and offer a redo.
 - What the diver has typed but not completed survives a reload.
-- Returning after the idle-gap setting: the engine rejects every action until the return is recorded (`resumeRun`). Show how long the run sat, then the hold point and the completed steps awaiting re-verification, most recent first. Each is confirmed, or reopened when its state changed, before the run continues. This survives a reload in the middle.
+- Returning after the idle-gap setting: the engine rejects every action until the return is recorded (`resumeRun`). Show how long the run sat, then the hold point and the completed steps awaiting re-verification, most recent first. Each shows its `reverify` text from the text pack and what was recorded, and is confirmed, or reopened when its state changed, before the run continues. Confirming records a confirmation only; it never replaces a recorded value or a timer record. This survives a reload in the middle.
 - Post Dive is started for either the after-dive items or the end-of-day items.
 - When a list is finished: the time, counts of completed, skipped, and overridden steps, the recorded values, every flag, the cell check result in the words `src/engine/cells/messages.ts` produces, anomalies if any, the link to the official document, and the suggested next list.
 - The screen stays awake during a run where the browser supports it.
@@ -71,7 +74,8 @@ Tests for part 1, in `tests/ui/`: first run cannot be bypassed; a full Assembly 
 - Scrubber: the kind and the minutes entered at the latest build, and the dive time logged since. No limit and no time remaining in this phase.
 - Activity: builds, preflights, and post-dive runs completed, dives and total dive time, time since the last build, and for recent builds the counts of skipped steps, timers finished early, and out-of-range values.
 - A range control: 30 days, 90 days, 1 year, all. Every chart has a table view. Every value appears as typed; pressures entered in different units are converted only to place points on one axis, and the table shows what was entered.
-- Any standing note beside a chart comes from `src/engine/cells/messages.ts`. Do not write interpretive text about readings in the screen code.
+- A diver who has registered no cells still gets the charts, one line per position.
+- Any standing note or caption beside a chart comes from `src/engine/stats/messages.ts` or `src/engine/cells/messages.ts`. Do not write interpretive text about readings in the screen code.
 - Empty states say what will appear and which list records it.
 
 **History.** Runs, newest first, with list, date, status, and counts of skipped steps, overrides, and flags. A run opens as a build sheet: header, each step with its official number, wording, recorded values, times, timer records, notes, acknowledgements, and anomalies. It prints cleanly on one or two pages with a print stylesheet. A run can be deleted after a confirmation.

@@ -1,6 +1,6 @@
 /**
  * A cell check result, in the words `describeLinearityResult` produces: the headline and summary
- * under the report's severity, each flag with its likely causes and its action, and the standing
+ * under the report's severity, each flag with its possible causes and its action, and the standing
  * notes, the last of which says what a surface check cannot show. Shared by the summary of a
  * finished list and a cell's page. Every word and every severity comes from
  * src/engine/cells/messages.ts; nothing here picks a tone.

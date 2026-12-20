@@ -33,7 +33,7 @@ See [Today](guide/today.md).
 - A cell inventory: serial, sensor type, dates, position, spares, retired cells, notes.
 - Expiry from the label, from the day a cell left its packaging, and from an estimate; four warning moments at 60, 30, and 7 days and on the day.
 - Suspect marks and retirement, with reasons kept in each cell's history.
-- A surface cell check from the readings a build collects, with thresholds you can adjust. Flags say "possible", and a clean result reads "No flag up to 1.0 bar". The standing note says surface readings cannot rule out a current-limited cell.
+- A surface cell check from the readings a build collects, with thresholds you can adjust. Flags say "possible", and a clean result reads "No flag up to 1.0 bar" on 100% oxygen, with a lower figure on weaker oxygen. The standing note says surface readings cannot rule out a current-limited cell.
 - Readings and charts per cell.
 
 See [Cells](guide/cells.md) and [Cell specification](cells.md).

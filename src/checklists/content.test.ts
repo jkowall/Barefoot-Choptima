@@ -467,31 +467,61 @@ describe("expected ranges", () => {
     }
   });
 
-  test.each(ALL)("%s: every range has the official values, and it is the manufacturer's only where the Assembly list prints it", (_id, checklist) => {
+  test.each(ALL)("%s: every range has the official values, its condition, and manufacturer origin only on the Assembly list", (_id, checklist) => {
+    const isAssembly = checklist.kind === "assembly";
     for (const { field } of fieldsOf(checklist)) {
       if (field.kind !== "number" || field.expected === undefined) continue;
       if (field.role === "cell-mv") {
         const range = field.cell?.gas === "air" ? { min: 10, max: 14 } : { min: 50, max: 62 };
-        // The official Assembly list prints its range beside three readings. Cell 3H is a fourth:
-        // the numbers are the same and this project applies them, so the range is the app's.
-        const origin = field.cell?.position === "3H" ? "app" : "manufacturer";
-        expect({ field: field.id, expected: field.expected }).toEqual({ field: field.id, expected: { ...range, origin } });
+        const condition = "for Analytical Industries cells";
+        if (field.cell?.position === "3H") {
+          expect({ field: field.id, expected: field.expected }).toEqual({
+            field: field.id,
+            expected: { ...range, origin: "app", condition },
+          });
+        } else if (isAssembly) {
+          expect({ field: field.id, expected: field.expected }).toEqual({
+            field: field.id,
+            expected: { ...range, origin: "manufacturer", condition },
+          });
+        } else {
+          expect({ field: field.id, expected: field.expected }).toEqual({
+            field: field.id,
+            expected: { ...range, origin: "app", appliedFromAssembly: true, condition },
+          });
+        }
       } else {
         expect(field.role).toBe("battery-external-volts");
-        expect(field.expected).toEqual({ min: 7.6, origin: "manufacturer" });
+        const condition = "while the solenoid fires at Assembly step 5";
+        expect(field.expected).toEqual(
+          isAssembly
+            ? { min: 7.6, origin: "manufacturer", condition }
+            : { min: 7.6, origin: "app", appliedFromAssembly: true, condition },
+        );
       }
     }
   });
 
-  test("the content holds exactly five pairs of a range and its origin", () => {
+  test("the content holds eight combinations of range, origin, and appliedFromAssembly", () => {
     const pairs = new Set<string>();
     for (const checklist of CHECKLISTS) {
       for (const { field } of fieldsOf(checklist)) {
         if (field.kind !== "number" || field.expected === undefined) continue;
-        pairs.add(`${String(field.expected.min)}..${String(field.expected.max)} ${field.expected.origin}`);
+        pairs.add(
+          `${String(field.expected.min)}..${String(field.expected.max)} ${field.expected.origin}${field.expected.appliedFromAssembly === true ? " appliedFromAssembly" : ""}`,
+        );
       }
     }
-    expect([...pairs].sort()).toEqual(["10..14 app", "10..14 manufacturer", "50..62 app", "50..62 manufacturer", "7.6..undefined manufacturer"]);
+    expect([...pairs].sort()).toEqual([
+      "10..14 app",
+      "10..14 app appliedFromAssembly",
+      "10..14 manufacturer",
+      "50..62 app",
+      "50..62 app appliedFromAssembly",
+      "50..62 manufacturer",
+      "7.6..undefined app appliedFromAssembly",
+      "7.6..undefined manufacturer",
+    ]);
   });
 
   test("every cell reading carries its range, and the internal battery never has one", () => {
@@ -600,17 +630,18 @@ describe("field origins: which fields this project added", () => {
     }
   });
 
-  test("a range's origin and a field's origin answer different questions", () => {
+  test("a range's origin and a field's origin follow the governing checklist", () => {
     for (const checklist of CHECKLISTS) {
       for (const { field } of fieldsOf(checklist)) {
         if (field.kind !== "number" || field.expected === undefined) continue;
-        // A range this app applies always sits on a field this app added. The reverse does not
-        // hold: a Survival cell field is added, and its range is the one the Assembly list prints.
+        // A range this app applies always sits on a field this app added. On Survival, the official
+        // list prints no blanks and no ranges, so both carry origin "app" while appliedFromAssembly
+        // records that the Assembly checklist prints the range for cells 1, 2, 3C and external battery.
         if (field.expected.origin === "app") expect(isAddedField(field)).toBe(true);
       }
     }
     const survivalCell = findStep(getChecklist("survival", "gen1"), "voltages-and-cells-air").fields.find((field) => field.id === "cell-1-mv");
-    expect(survivalCell).toMatchObject({ origin: "app", expected: { origin: "manufacturer" } });
+    expect(survivalCell).toMatchObject({ origin: "app", expected: { origin: "app", appliedFromAssembly: true } });
   });
 });
 

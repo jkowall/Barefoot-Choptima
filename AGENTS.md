@@ -137,14 +137,14 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 
 - The app never shows a "safe to dive" verdict, a pass-the-whole-checklist badge, or any equivalent. It shows completion time and what was recorded.
 - The prebreathe timer is labeled an oxygen-control check. It is never described as a CO2 or scrubber test.
-- Cell flags say "possible", list likely causes in order, and repeat the rule that a suspect cell is replaced before diving. A clean result reads "no flag up to 1.0 bar", with a lower figure when the oxygen used for the check was weaker, and is never called "good". Every threshold is visible beside its flag.
+- Cell flags say "possible", list the possible causes in the order to check them (a checking order, not a measured ranking of how often each occurs), and repeat the rule that a suspect cell is replaced before diving. A clean result reads "no flag up to 1.0 bar", with a lower figure, rounded down and never up, when the oxygen used for the check was weaker, and is never called "good". Every threshold is visible beside its flag.
 - A standing note states that surface readings cannot rule out a current-limited cell.
 - Do not create a public safety, validation, or compatibility claim without documented evidence and separate owner authorization.
 
 ### Run behavior
 
 - No bulk complete. Each step is completed on its own.
-- A step with a reading cannot complete until the observed value is typed. Responses state the value; they are not bare confirmations.
+- A required reading must be typed before its step completes. A reading the content marks optional may be left blank, and the record shows it blank, never as a value. Responses state the value; they are not bare confirmations.
 - Entered values are never rounded or normalized for storage. Display formatting must not change the stored value.
 - Finishing a timed test early requires an override that is written to the run log.
 - After an idle gap, a timed step that the content marks for a recheck is reopened and run again, never confirmed: the engine refuses a confirmation of it, and no text states a condition under which an earlier timed test still counts. In Assembly the two pressure tests are marked only while step 26 is pending, so a repeat keeps the official order with the oxygen closed. The prebreathe is not marked (owner's decision, 20 December 2026).

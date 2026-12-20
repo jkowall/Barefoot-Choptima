@@ -47,24 +47,24 @@ export interface RangeFlagMessage {
 /**
  * Where a range comes from, in the words that follow the range in the full line.
  *
- * "manufacturer" names the Assembly checklist, on every list. It is the only one of the
- * manufacturer's four lists that prints a range, so on a Survival run the line names the list
- * the number is printed in and not the list being run. The content marks a range "manufacturer"
- * only on a reading for which the Assembly list prints that range, and a test holds that for
- * every range (src/engine/rangeMessages.test.ts), so no line credits a range to a list that does
- * not print it.
- *
- * "app" says who applies the range to the reading. It is true of a range this project chose,
- * and of cell 3H, where the numbers are the ones the Assembly list prints for the three cells it
- * records and this project applies them to a fourth. It does not say the numbers are the app's.
+ * - `origin: "manufacturer"` means the governing checklist itself prints this range for this
+ *   reading (the Assembly checklist: cells 1, 2, and 3C in air and oxygen, and external battery).
+ * - `origin: "app"` with `appliedFromAssembly: true` means the governing checklist (Survival)
+ *   prints no range, and this app applies the range printed on the manufacturer's Assembly
+ *   checklist for that reading.
+ * - `origin: "app"` without `appliedFromAssembly` means no official checklist prints a range for
+ *   this reading (cell 3H), and this app applies it.
  */
-const RANGE_ORIGINS: Readonly<Record<ExpectedRange["origin"], string>> = {
-  manufacturer: "from the manufacturer's Assembly checklist",
-  app: "applied to this reading by this app, not by the manufacturer",
-};
+function originPhrase(range: ExpectedRange): string {
+  if (range.origin === "manufacturer") return "from the manufacturer's Assembly checklist";
+  if (range.appliedFromAssembly === true) {
+    return "from the manufacturer's Assembly checklist and applied to this Survival reading by this app";
+  }
+  return "applied to this reading by this app, not by the manufacturer";
+}
 
-/** A range never changes or blocks a value. Present tense, so it is true while typing and afterwards. */
-const RECORDED_AS_TYPED = "The value is recorded as typed.";
+/** A range never alters or blocks a typed value, during entry or once stored. */
+const RECORDED_AS_TYPED = "Typed values are kept as written, without rounding or conversion.";
 
 /**
  * The range alone: "10 to 14 mV", "at least 7.6 V", or "at most 62 mV". The numbers are written
@@ -92,9 +92,10 @@ export function describeRangeFlag(flag: RangeFlag, unit: NumberUnit): RangeFlagM
   const fact = `${flag.direction === "below" ? "Below" : "Above"} the expected range`;
   const range = describeRange(flag.range, unit);
   if (range === "") return { severity: "alert", full: `${fact}. ${RECORDED_AS_TYPED}`, short: fact };
+  const condition = flag.range.condition === undefined ? "" : ` (${flag.range.condition})`;
   return {
     severity: "alert",
-    full: `${fact}: ${range}, ${RANGE_ORIGINS[flag.range.origin]}. ${RECORDED_AS_TYPED}`,
+    full: `${fact}: ${range}${condition}, ${originPhrase(flag.range)}. ${RECORDED_AS_TYPED}`,
     short: `${fact} (${range})`,
   };
 }

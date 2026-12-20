@@ -12,6 +12,7 @@ import {
   getChecklist,
   getChecklistText,
   UNIT_GENERATIONS,
+  USED_SORB_ALERT,
 } from "./index";
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, StepDefinition, StepText } from "./types";
 
@@ -160,12 +161,12 @@ describe("wording rules", () => {
     expect(stepText("preflight", "gen2", "prebreathe").detail).toContain("oxygen-control check");
   });
 
-  test.each(ALL)("%s: a cell reading hint asks for the decimal, and no other hint does", (_id, checklist) => {
+  test.each(ALL)("%s: a cell reading hint asks for the decimal as an app recording aid, and no other hint does", (_id, checklist) => {
     const text = textOf(checklist);
     for (const step of stepsOf(checklist)) {
       for (const field of step.fields) {
         const hint = text.steps[step.id]?.fields?.[field.id]?.hint ?? "";
-        expect({ field: field.id, asks: hint.endsWith("Type the decimal when the display shows one.") }).toEqual({
+        expect({ field: field.id, asks: hint.endsWith("App recording aid: type the decimal when the display shows one.") }).toEqual({
           field: field.id,
           asks: field.role === "cell-mv",
         });
@@ -209,8 +210,9 @@ describe("re-verification wording", () => {
       const reverify = text.steps[step.id]?.reverify;
       if (reverify === undefined) continue;
       const saysWhen = /\bConfirm (only|once)\b|Then confirm this step\./.test(reverify);
-      // A timed test is never confirmed, so its text carries no confirmation at all.
-      expect({ stepId: step.id, saysWhen }).toEqual({ stepId: step.id, saysWhen: step.timer === undefined });
+      // Timed tests and Survival's combined flush/readings/calibration step are reopened and redone, never confirmed.
+      const runAgainOnly = step.timer !== undefined || (checklist.kind === "survival" && step.id === "oxygen-flush-and-calibration");
+      expect({ stepId: step.id, saysWhen }).toEqual({ stepId: step.id, saysWhen: !runAgainOnly });
       expect(reverify.replace(/PPO2|PO2|O2/g, "")).not.toMatch(/\d/);
     }
   });
@@ -255,7 +257,7 @@ describe("re-verification wording", () => {
           faults.push(`${checklist.id} ${stepId}: a condition about the gap`);
         }
         // A text about a loop test or a prebreathe has it done again. It never offers "confirm only if".
-        if (/prebreathe|pressure test|test the loop|loop held/i.test(step.reverify)) {
+        if (/prebreathe|pressure test|pressure check|test the loop|loop held/i.test(step.reverify)) {
           aboutATest += 1;
           if (/Confirm only|\bif\b|otherwise/i.test(step.reverify)) faults.push(`${checklist.id} ${stepId}: a condition on a test`);
           if (!/again/.test(step.reverify)) faults.push(`${checklist.id} ${stepId}: does not say again`);
@@ -282,19 +284,19 @@ describe("re-verification wording", () => {
       "Check the gas and the pressure in the diluent and oxygen cylinders again now. Then confirm this step.",
     );
     expect(stepText("survival", generation, "valves-and-pressure-checks").reverify).toBe(
-      "Check the DSV mushroom valves and test the loop both ways again now. Then confirm this step.",
+      "Check the DSV mushroom valves and run positive and negative loop pressure checks again now. Then confirm this step.",
     );
   });
 
-  test.each(UNIT_GENERATIONS)("assembly %s: the flush is done again, and the calibration is checked against oxygen", (generation) => {
+  test.each(UNIT_GENERATIONS)("assembly %s: the flush is done again, calibration reopens steps 13 to 15, and Survival redoes flush and readings", (generation) => {
     expect(stepText("assembly", generation, "oxygen-flush").reverify).toBe(
       "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted.",
     );
     expect(stepText("assembly", generation, "calibrate").reverify).toBe(
-      "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if both read the PPO2 you expect for that oxygen. If either is off, or you cannot check now, reopen this step and calibrate again.",
+      "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if each reads the PPO2 expected for that device and gas. Otherwise, or if you cannot check now, reopen this step to flush with oxygen, calibrate, and record the oxygen readings again.",
     );
-    expect(stepText("survival", generation, "oxygen-flush-and-calibration").reverify).toContain(
-      "Confirming keeps the cell readings already recorded.",
+    expect(stepText("survival", generation, "oxygen-flush-and-calibration").reverify).toBe(
+      "The earlier oxygen flush, cell readings, and calibration check show what held when they were done. Reopen this step to flush with oxygen, check and record each cell, and confirm calibration on the HUD and the controller again.",
     );
   });
 
@@ -377,8 +379,7 @@ describe("added steps", () => {
     // Drying the HUD contacts is in the first generation list only. The second generation manual does not say it.
     expect(JSON.stringify(stepText("postDive", "gen2", "power-off"))).not.toMatch(/\bdry\b/i);
     expect(stepText("postDive", "gen1", "power-off")).toEqual({
-      action: "Power down the HUD and the controller.",
-      detail: "Dry the HUD electrical contacts first.",
+      action: "Dry the HUD electrical contacts, then power down the HUD and controller.",
       reverify:
         "Look at the HUD and the controller now. Wet contacts can switch the electronics back on. Confirm only if both are still off. If either is on, reopen this step and do it again.",
     });
@@ -546,14 +547,18 @@ describe("what differs between the generations", () => {
     }
   });
 
-  test("the scrubber step reads differently for an EAC and for sorb", () => {
+  test("the scrubber step reads differently for an EAC and for sorb, and USED_SORB_ALERT carries alert severity", () => {
     const text = stepText("assembly", "gen1", "load-scrubber");
     expect(text.action).toBe("Load the scrubber canister.");
     expect(text.detail).toContain("Sorb:");
     expect(text.detail).toContain("EAC:");
     expect(text.variants?.map((variant) => [variant.when.equals, variant.action])).toEqual([
-      ["eac", "Check the EAC, mark its direction, and install it."],
+      ["eac", "Check the EAC, mark or note its direction, and install it."],
       ["sorb", "Pack the canister with sorb."],
     ]);
+    expect(USED_SORB_ALERT.severity).toBe("alert");
+    expect(USED_SORB_ALERT.text).toContain("Used granular absorbent");
+    expect(USED_SORB_ALERT.text).toContain("fresh absorbent");
+    expect(USED_SORB_ALERT.text).not.toMatch(/[\u2012-\u2015\u2212]/);
   });
 });

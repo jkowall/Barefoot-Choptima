@@ -28,16 +28,17 @@ const CABLE_STOWAGE: Readonly<Record<UnitGeneration, string>> = {
 function assemblySteps(generation: UnitGeneration): Readonly<Record<string, StepText>> {
   return {
     "disinfect-loop": {
-      action: "Disinfect the loop parts, unless you did it before storage.",
-      detail: "Use Steramine, then rinse. Parts: canister, lid, loop hoses, DSV, counterlungs. Let them dry.",
+      action: "Sanitize and rinse the breathing loop components if skipped before storage.",
+      detail: "Treat the canister, lid, loop hoses, DSV, and counterlungs with Steramine, rinse each part, and wait for them to dry.",
     },
     "fill-cylinders": {
       action: "Fill any cylinder that needs it.",
       detail: "Oxygen. Bailout and diluent.",
     },
     "analyze-gas": {
-      action: "Analyze the oxygen and each bailout gas, and record the results.",
-      detail: "Measure oxygen and helium content. A carbon monoxide check is also recommended.",
+      action: "Analyze the oxygen, diluent, and bailout gases, and record the results.",
+      detail:
+        "Measure oxygen and helium content for oxygen, diluent, and any bailout gas carried. A carbon monoxide check is also recommended.",
       fields: {
         "oxygen-o2": { label: "Oxygen cylinder: O2 %" },
         "diluent-o2": { label: "Bailout 1 (diluent): O2 %" },
@@ -47,13 +48,13 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       },
     },
     "cells-in-air": {
-      action: "Turn on the handset and record each cell in air.",
+      action: "Turn on the handset, check each cell in air, and record the readings.",
       detail:
         "Check the oxygen cell display with the cells in ambient air. Expected for Analytical Industries cells: 10 to 14 mV.",
       fields: cellMillivoltText("air"),
     },
     "battery-voltages": {
-      action: "Fire the solenoid and record both battery voltages.",
+      action: "Fire the solenoid, check both battery voltages, and record them.",
       detail:
         "Switch to the low setpoint so the oxygen solenoid fires. External minimum: 7.6 V. Internal minimum: depends on the battery type. Then return the setpoint to 0.19.",
       fields: { "external-volts": EXTERNAL_BATTERY_TEXT, "internal-volts": INTERNAL_BATTERY_TEXT },
@@ -82,7 +83,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       variants: [
         {
           when: { stepId: "scrubber-record", fieldId: "kind", equals: "eac" },
-          action: "Check the EAC, mark its direction, and install it.",
+          action: "Check the EAC, mark or note its direction, and install it.",
           detail: "Look for damage on the cartridge. Mark or note which way it goes in.",
         },
         {
@@ -113,10 +114,10 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     calibrate: {
       action: "Run the calibration on the controller and on the HUD.",
       reverify:
-        "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if both read the PPO2 you expect for that oxygen. If either is off, or you cannot check now, reopen this step and calibrate again.",
+        "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if each reads the PPO2 expected for that device and gas. Otherwise, or if you cannot check now, reopen this step to flush with oxygen, calibrate, and record the oxygen readings again.",
     },
     "cells-in-oxygen": {
-      action: "Record each cell in oxygen.",
+      action: "Check and record each cell in oxygen.",
       detail:
         "Read the millivolts while the canister is full of oxygen. Expected for Analytical Industries cells: 50 to 62 mV. Check that the readings hold steady.",
       fields: { ...cellMillivoltText("oxygen"), ...CELL_SLOW_RESPONSE_TEXT },
@@ -129,8 +130,8 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Put the assembled canister in position, then fasten it to the counterlungs.",
     },
     "inspect-loop-parts": {
-      action: "Inspect the breathing loop parts.",
-      detail: "DSV. Mushroom valves. Mouthpiece. Loop hoses. Fittings. O-rings.",
+      action: "Examine the breathing loop components before assembling the loop.",
+      detail: "Check each component in turn: DSV, mushroom valves, mouthpiece, loop hoses, fittings, and O-rings.",
     },
     "dsv-stereo-check": {
       action: "Join the DSV and the loop hoses, then do a stereo check.",
@@ -198,7 +199,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 3,
+    textVersion: 4,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

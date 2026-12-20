@@ -9,25 +9,40 @@
  *   Assembly list has blanks for three cell readings in each gas and for both battery voltages.
  *   It has none for cell 3H or for a slow response, and the Survival and Post Dive lists have no
  *   blank at all.
- * - A range's `origin` is "manufacturer" when the official Assembly list prints that range for
- *   that reading, and "app" when no official list does and this project applies it.
+ * - A range's `origin` is "manufacturer" only when the governing checklist prints that range for
+ *   that reading (Assembly cells 1, 2, and 3C and Assembly external battery). On Survival, where
+ *   the official list prints no ranges, this project applies the Assembly ranges (`origin: "app"`,
+ *   `appliedFromAssembly: true`). On cell 3H, which no official list records, `origin` is "app"
+ *   without `appliedFromAssembly`.
  */
 import type { CellPosition, ExpectedRange, FieldDefinition, NumberField, ReadingGas, StepDefinition, ToggleField } from "./types";
+
+const CELL_RANGE_CONDITION = "for Analytical Industries cells";
+const EXTERNAL_BATTERY_CONDITION = "while the solenoid fires at Assembly step 5";
 
 /**
  * Cell output in ambient air, as the official Assembly list prints it, for Analytical Industries
  * cells, beside the three readings it records.
  */
-export const CELL_MV_IN_AIR: ExpectedRange = { min: 10, max: 14, origin: "manufacturer" };
+export const CELL_MV_IN_AIR: ExpectedRange = { min: 10, max: 14, origin: "manufacturer", condition: CELL_RANGE_CONDITION };
 
 /**
  * Cell output in oxygen, as the official Assembly list prints it, for Analytical Industries cells,
  * beside the three readings it records.
  */
-export const CELL_MV_IN_OXYGEN: ExpectedRange = { min: 50, max: 62, origin: "manufacturer" };
+export const CELL_MV_IN_OXYGEN: ExpectedRange = { min: 50, max: 62, origin: "manufacturer", condition: CELL_RANGE_CONDITION };
 
 /** The external battery minimum the official Assembly list prints. The internal battery has none. */
-export const EXTERNAL_BATTERY_VOLTS: ExpectedRange = { min: 7.6, origin: "manufacturer" };
+export const EXTERNAL_BATTERY_VOLTS: ExpectedRange = { min: 7.6, origin: "manufacturer", condition: EXTERNAL_BATTERY_CONDITION };
+
+/**
+ * The Assembly ranges applied by this app to the matching Survival readings. The official Survival
+ * list prints no numbers; the Assembly list prints these ranges for cells 1, 2, and 3C and for the
+ * external battery.
+ */
+export const SURVIVAL_CELL_MV_IN_AIR: ExpectedRange = { ...CELL_MV_IN_AIR, origin: "app", appliedFromAssembly: true };
+export const SURVIVAL_CELL_MV_IN_OXYGEN: ExpectedRange = { ...CELL_MV_IN_OXYGEN, origin: "app", appliedFromAssembly: true };
+export const SURVIVAL_EXTERNAL_BATTERY_VOLTS: ExpectedRange = { ...EXTERNAL_BATTERY_VOLTS, origin: "app", appliedFromAssembly: true };
 
 /**
  * The same numbers on cell 3H. The official Assembly list records three readings, the ones the
@@ -69,7 +84,14 @@ const ADDED = { origin: "app" } as const;
  * app's.
  */
 export function cellMillivoltFields(gas: ReadingGas, officialBlanks = true): readonly NumberField[] {
-  const printed = gas === "air" ? CELL_MV_IN_AIR : CELL_MV_IN_OXYGEN;
+  const printed =
+    gas === "air"
+      ? officialBlanks
+        ? CELL_MV_IN_AIR
+        : SURVIVAL_CELL_MV_IN_AIR
+      : officialBlanks
+        ? CELL_MV_IN_OXYGEN
+        : SURVIVAL_CELL_MV_IN_OXYGEN;
   const applied = gas === "air" ? CELL_3H_MV_IN_AIR : CELL_3H_MV_IN_OXYGEN;
   return CELL_POSITIONS.map(({ position, slug, required, recorded }) => ({
     id: `${slug}-mv`,

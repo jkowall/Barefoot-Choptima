@@ -15,7 +15,8 @@ const AFTER_DIVE_SHARED: Readonly<Record<string, StepText>> = {
     action: "Lower the setpoint to 0.19 PO2.",
   },
   "battery-voltages": {
-    action: "Read the battery voltages.",
+    action: "Check the battery voltages.",
+    detail: "Recording the readings here is optional.",
     fields: {
       "external-volts": { label: "External battery" },
       "internal-volts": { label: "Internal battery" },
@@ -30,9 +31,9 @@ const AFTER_DIVE_SHARED: Readonly<Record<string, StepText>> = {
     },
   },
   "close-valves": {
-    action: "Shut the cylinder valves, then bleed down the system.",
+    action: "Once out of the water with the unit removed, shut the cylinder valves and bleed down.",
     detail:
-      "Wait until you have left the water and taken the unit off. Never before. Bleed down through the manual add valves.",
+      "Never close the cylinder valves while in the water or wearing the unit. Bleed down through the manual add valves.",
     reverify:
       "Check every cylinder valve now. Confirm only if each one is still shut. If one was opened, reopen this step and do it again.",
   },
@@ -41,8 +42,7 @@ const AFTER_DIVE_SHARED: Readonly<Record<string, StepText>> = {
 /** First generation only: the last after-dive item in the Rev D list. */
 const AFTER_DIVE_GEN1_ONLY: Readonly<Record<string, StepText>> = {
   "power-off": {
-    action: "Power down the HUD and the controller.",
-    detail: "Dry the HUD electrical contacts first.",
+    action: "Dry the HUD electrical contacts, then power down the HUD and controller.",
     reverify:
       "Look at the HUD and the controller now. Wet contacts can switch the electronics back on. Confirm only if both are still off. If either is on, reopen this step and do it again.",
   },
@@ -80,28 +80,30 @@ const END_OF_DAY: Readonly<Record<string, StepText>> = {
     action: "Disconnect the HUD and the controller and take them off the unit.",
   },
   "scrubber-out": {
-    action: "Discard the scrubber media, or take out the EAC.",
-    detail: "Planning to reuse it: record the scrubber usage and seal it airtight.",
+    action: "Discard granular scrubber media, or remove the EAC.",
+    detail:
+      "Planning to reuse an EAC cartridge: record the scrubber usage and seal the cartridge airtight. Granular absorbent is not reused.",
   },
   "disassemble-loop": {
-    action: "Take the loop apart.",
-    detail: "Parts to remove: DSV, loop hoses, counterlungs, scrubber end cap, scrubber canister.",
+    action: "Break down the breathing loop into its removable parts.",
+    detail: "Separate the DSV, loop hoses, counterlungs, scrubber end cap, and scrubber canister from the unit.",
   },
   "wipe-head": {
     action: "Dry the inside of the electronics head.",
     detail: "Wipe it with a clean towel. Then leave it to air dry.",
   },
   "flush-loop-parts": {
-    action: "Flush the inside of every loop part under warm running water.",
-    detail: "Not the electronics head.",
+    action: "Flush the inside of every loop part except the electronics head with warm water.",
+    detail: "Use running warm water. Keep the electronics head out of the flush.",
   },
   "soak-loop-parts": {
-    action: "Soak the loop parts in Steramine solution.",
-    detail: "Loop hoses. DSV. Scrubber canister. Scrubber end cap and water trap assembly.",
+    action: "Soak the loop parts, except the electronics head and counterlungs, in Steramine.",
+    detail:
+      "Place the loop hoses, the DSV, the scrubber canister, and the scrubber end cap with its water trap assembly into Steramine solution.",
   },
   "sanitize-counterlungs": {
-    action: "Disinfect the inside of the counterlungs.",
-    detail: "Pour in Steramine solution. Shake. Drain.",
+    action: "Sanitize the interior of each counterlung with Steramine.",
+    detail: "Add Steramine solution to each counterlung, agitate to coat the inside, and empty it out.",
   },
   "rinse-loop-parts": {
     action: "Rinse every loop part thoroughly with fresh water.",
@@ -122,7 +124,7 @@ const END_OF_DAY: Readonly<Record<string, StepText>> = {
 function postDiveText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `postDive.${generation}`,
-    textVersion: 1,
+    textVersion: 2,
     title: "Post Dive",
     purpose: "After every dive, once you are out of the water. Then once more at the end of the diving day.",
     sections: {

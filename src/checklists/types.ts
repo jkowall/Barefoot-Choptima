@@ -72,18 +72,30 @@ export interface ExpectedRange {
   readonly min?: number;
   readonly max?: number;
   /**
-   * Who states this range for this reading. The words of a flag follow it
-   * (src/engine/rangeMessages.ts), so it has to be true of the reading the field records.
+   * Who states this range on the governing checklist. The words of a flag follow this field and
+   * `appliedFromAssembly` (src/engine/rangeMessages.ts), so it has to be true of the list and
+   * reading the field belongs to.
    *
-   * "manufacturer": the manufacturer's Assembly checklist prints this range for this reading:
-   * this cell position in this gas, or this battery. It is the only one of the four official
-   * lists that prints a range, so the words name it, on every list.
+   * "manufacturer": the governing checklist itself prints this range for this reading. Among the
+   * four official lists, only Assembly prints ranges (for cells 1, 2, and 3C in air and oxygen,
+   * and for the external battery).
    *
-   * "app": no checklist of the manufacturer's prints a range for this reading, and this project
-   * applies this one. The numbers can still be ones the Assembly checklist prints for another
-   * reading, as on cell 3H, which that list does not record.
+   * "app": the governing checklist prints no range for this reading, and this project applies one.
+   * When `appliedFromAssembly` is true, the range is printed on the manufacturer's Assembly
+   * checklist for that reading and applied to another list (Survival) by this app. When absent,
+   * no official list prints a range for this reading (cell 3H).
    */
   readonly origin: "manufacturer" | "app";
+  /**
+   * True when `origin` is "app" because the governing list (Survival) prints no range, and this
+   * app applies the range printed for the same reading on the manufacturer's Assembly checklist.
+   */
+  readonly appliedFromAssembly?: boolean;
+  /**
+   * Applicability or measurement condition stated beside the range on the Assembly checklist,
+   * for example "for Analytical Industries cells" or "while the solenoid fires at Assembly step 5".
+   */
+  readonly condition?: string;
 }
 
 interface FieldBase {

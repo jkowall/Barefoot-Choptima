@@ -42,7 +42,7 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, DSV, DSV_OPERATION)],
     },
     "setpoint-low": {
-      why: "At a dive setpoint the controller keeps firing the solenoid to hold the PPO2, and out of the water that oxygen is simply lost. The controller's manual restricts the 0.19 setpoint to bench setup and transport, and rules it out for breathing on the loop.",
+      why: "At a dive setpoint, the controller fires the solenoid whenever measured PPO2 sits below setpoint, wasting oxygen while the unit is not in use. The controller's manual restricts the 0.19 setpoint to bench setup and transport, and rules it out for breathing on the loop.",
       sources: [manual(generation, ELECTRONIC_MANUAL, POST_DIVE), controllerManual(SETPOINT_019)],
     },
     "battery-voltages": {
@@ -54,14 +54,14 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [prebreatheStudy('"Introduction", page 16'), manual(generation, POST_DIVE)],
     },
     "close-valves": {
-      why: "A study of divers on a rebreather produced hypoxia by shutting off oxygen addition to the loop: each subject used up the oxygen already in it. The same paper lists an oxygen valve left unopened among the causes of a hypoxic loop that can kill. The manual gives no reason for its warning about when the valves are shut.",
+      why: "The manual gives no reason for its rule on when cylinder valves are shut. Separately, a rebreather hypoxia study produced hypoxic loop gas by isolating oxygen addition as subjects consumed loop oxygen until stopping criteria were met, and notes an unopened pre-dive oxygen valve among causes of fatal loop hypoxia.",
       sources: [
         hypoxiaStudy('"Methods", "Experimental protocol", second paragraph; "Discussion", second paragraph'),
         manual(generation, POST_DIVE),
       ],
     },
     "power-off": {
-      why: "Electronics left on drain their batteries. The HUD has wet contacts that switch it on when wet, and a Petrel 3 controller's buttons act as wet contacts too, so either can come back on while it is still wet.",
+      why: "Leaving electronics powered on depletes their batteries. Moisture can wake both devices after shutdown because the HUD uses wet-switch contacts and the Petrel 3 senses water through its buttons.",
       sources: [
         manual(generation, HUD, POST_DIVE),
         controllerManual('Section 2.1, "Turning On", page 10'),
@@ -77,18 +77,18 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, LOOP_CLEANING)],
     },
     "wipe-head": {
-      why: "The head holds the oxygen cells, and the cell maker says the scrubber's heat keeps producing condensation. Water on a cell's sensing face lowers its output. The manual gives no reason of its own for wiping the head.",
+      why: "The manual gives no reason of its own for wiping the inside of the electronics head. The head holds the oxygen cells, their wiring, and the solenoid, and the sensor maker notes that scrubber heat produces continual condensation inside the rig.",
       sources: [
         manual(generation, ELECTRONICS_HEAD, HEAD_CLEANING),
-        sensorMaker(generation, "Liquid/Moisture", "What We Have Learned . . . : Liquid"),
+        sensorMaker(generation, "What We Have Learned . . . : Liquid"),
       ],
     },
     "flush-loop-parts": {
-      why: "The manual keeps the electronics head, which holds the cells, their wiring, and the solenoid, out of the flush, and gives no reason. Elsewhere, about a supply hose taken off under water, it warns that water in the solenoid can damage it or stop it working. The cell maker says water on a cell's face lowers its output.",
+      why: "The manual excludes the electronics head (cells, wiring, solenoid) from flushing without stating a reason. Elsewhere, for an underwater hose disconnection, it warns water in the solenoid can damage or disable it. The sensor maker notes full wetness on a cell face lowers output, while partial wetness does not.",
       sources: [manual(generation, ELECTRONICS_HEAD, OXYGEN_SHUTOFF, LOOP_CLEANING), sensorMaker(generation, "Liquid/Moisture")],
     },
     "soak-loop-parts": {
-      why: "The soak disinfects the parts of the loop the diver breathes through. The manual warns that too long in the solution can damage the mushroom valves and seals.",
+      why: "Submerging the breathing-circuit parts disinfects surfaces the diver breathes across. The manual cautions that prolonged chemical exposure can degrade the seals and mushroom valves.",
       sources: [manual(generation, DISINFECTING)],
     },
     "sanitize-counterlungs": {

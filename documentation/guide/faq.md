@@ -106,7 +106,7 @@ No. The lists record readings by position without them. Registering cells adds e
 
 ### Why does the app flag a cell as "possible"?
 
-A flag means the readings you typed, compared with the other cells or with the expected ratio, went past your threshold. It is not a finding. The flag lists likely causes in order, and the manufacturer's rule is to replace a suspect cell before diving. See [Cells](cells.md#the-cell-check).
+A flag means the readings you typed, compared with the other cells or with the expected ratio, went past your threshold. It is not a finding. The flag lists possible causes in the order to check them, and the manufacturer's rule is to replace a suspect cell before diving. See [Cells](cells.md#the-cell-check).
 
 ### The check says "No flag up to 1.0 bar". Is the cell good?
 

@@ -142,6 +142,33 @@ The event model does not change: no event type is added, removed, or reshaped.
 
 Run this part only when no other agent is editing `src/app/`: the lead dispatches it after the screen pass in progress is committed.
 
+## Part 7: calibration after a gap, and the calibration sequence
+
+The second independent wording review found that reopening Assembly step 14 alone can skip the oxygen flush of step 13, and that Survival's calibration step can be confirmed after a gap while keeping cell readings from before it. The safety designer's specification is `documentation/engine.md`, section 8, rules 4, 5, and 7, and the wording already says what the screens will show (`src/checklists/text/originalAssembly.ts` and `originalSurvival.ts`, the `reverify` texts). Build it from that specification. Where the specification and the code disagree, or the specification leaves a choice open, say so in your report rather than guess.
+
+1. **Content flags.** `src/checklists/types.ts` gains the two declarations the specification names: an ordered calibration sequence for Assembly (`oxygen-flush`, `calibrate`, `cells-in-oxygen`, both generations) and `reverifyRequiresRedo` on Survival's `oxygen-flush-and-calibration` (both generations). The engine reads them from the content and hardcodes no step id. The manifest is append-only: this changes structure, so raise the Assembly and Survival structure versions again and append their hashes in `src/checklists/manifest.ts`, as `documentation/checklist-content.md` says. Text versions do not change.
+2. **Re-verification.** `reverificationKind` returns `"run-again"` for a step marked `reverifyRequiresRedo`, so `reverifyStep` rejects it with `must-run-again` and `stepsToReverify` keeps it listed until it is reopened or completed again after the latest resume, whatever `step.reverified` events say (rules 4 and 5).
+3. **The sequence.** `reopenStep` on `oxygen-flush` or `calibrate` returns every completed or skipped step of the sequence to `pending` in one `step.reopened` event that names the extra steps, so `foldRun` stays content-free and one event stays one change. `completeStep` on a later step of the sequence is rejected while an earlier one is `pending`, with a new rejection code that names the earlier step. Reopening `cells-in-oxygen` alone reopens only it.
+4. **Storage.** The event codec in `src/storage/` accepts the new optional field on `step.reopened` and still rejects anything else unknown. An event without it, from an older build or an export, folds exactly as before.
+5. **Tests.** Unit tests for each rule above, in both generations, including: a reopen of step 14 after a gap reopens 13 and 15 too; step 15 cannot complete before 14; Survival's step is never confirmed after a gap, even with a `step.reverified` event from another device; and the existing property tests (any order or duplication of events converges) cover runs that use the new field.
+6. **Documents.** `documentation/engine.md` (correct the specification where the build differs, with the reason) and `documentation/storage.md` (the event shape).
+
+Paths for this part: `src/engine/**` except the message modules and their tests named in Part 8, `src/storage/**`, `src/checklists/types.ts`, `src/checklists/assembly.ts`, `src/checklists/survival.ts`, `src/checklists/manifest.ts`, `src/checklists/content.test.ts`, `documentation/engine.md`, `documentation/storage.md`. Not yours: `src/checklists/text/**` and `src/checklists/notes/**` (wording), `src/app/**`, `src/ui/**`, `tests/ui/**` (the GUI agent shows the new rejection and the redo-only recheck next), and the Part 8 files.
+
+Acceptance: `npx tsc --noEmit`, `npx eslint src/engine src/storage src/checklists`, and `npx vitest run src/engine src/storage src/checklists`, with no failure in your paths. Browser tests that quote changed strings are the GUI agent's; do not run Playwright.
+
+## Part 8: the message tests and the alert wording pin, after the wording pass
+
+The wording pass changed the cell, range, and statistics messages (`src/engine/cells/messages.ts`, `src/engine/rangeMessages.ts`, `src/engine/stats/messages.ts`) but could not touch their tests, so they quote the old strings (about 180 failures). The new wording is the owner's to proofread; your job is to make the tests check it, not to change it.
+
+1. Update `src/engine/cells/messages.test.ts`, `src/engine/rangeMessages.test.ts`, and `src/engine/stats/messages.test.ts` to the new strings. Keep every behavioral assertion: severity from the message module, "possible" in every flag, the causes in order, the replace-before-diving line in every flag action, thresholds beside flags, no verdict word, and the check reach never overstated (a clean result reads "No flag up to 1.0 bar" only at 100% oxygen; check the rounded figure at 98.5%, 95%, and 70%). Where a test pinned behavior the wording pass changed on purpose (the reach rounding, the Survival range origin, the new range conditions), test the new behavior and say so in your report. Two of those changes are the owner's decisions of 20 December 2026: the causes title reads "Possible causes, in order to check", and the reach in a clean headline rounds down to a tenth of a bar, never up.
+2. The alert wording pin does not yet cover the strings the wording pass added: `USED_SORB_ALERT`, the expiry basis with a label date (`describeExpiry` with its fourth argument), and the range wording with a condition and with `appliedFromAssembly`. Add them to the corpus in `src/engine/alertWording.test.ts` (`USED_SORB_ALERT` beside the marks it sits with in `src/checklists/text/sharedText.ts`), and add it to the list of what the alert wording covers in the header of `src/engine/alertWording.ts`. The pin is at version 3 after the wording pass (version 2 is the cell page's "Not checked"). Raise `ALERT_WORDING_VERSION` to 4 and append the new hash; the manifest is append-only, so no entry is edited.
+3. If a string in a message module is wrong (a broken sentence, a dash, a verdict word, a value its sources do not state), report it with the line; do not edit the module.
+
+Paths for this part: the four test files above and `src/engine/alertWording.ts`. Not yours: every other file, including the message modules themselves.
+
+Acceptance: `npx tsc --noEmit`, `npx eslint src/engine`, and `npx vitest run src/engine/cells/messages.test.ts src/engine/rangeMessages.test.ts src/engine/stats/messages.test.ts src/engine/alertWording.test.ts`, all passing.
+
 ## Acceptance
 
 ```bash

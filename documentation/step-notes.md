@@ -2,7 +2,7 @@
 
 This document is for proofreading the step notes: the text written to be shown when a diver chooses "Why" on a step. A step note says why a step matters: what it protects against and how the mechanism works. It is this app's explanation in this project's own words. It is never the manufacturer's text, and it never says how to perform a step. The manufacturer's current checklist and manual are authoritative, and the procedure for every step is in the manual.
 
-**Status.** Nothing here is released. The notes were written on 19 December 2026 and wait for the owner's proofread. A reviewer from a different model family read version 1 against the sources on the same day, and version 2 is the result of that review: section 10 lists every note that changed and why. Version 2 has not been reviewed. Nothing in this document has been independently validated, and no note is a safety claim. The agent that wrote each note is also the one that matched it to its sources, so every row below needs a second reader.
+**Status.** Nothing here is released. The notes were written on 19 December 2026 and wait for the owner's proofread. An independent review read version 1 against the sources on 19 December 2026 (section 10), and a second independent review read version 2 on 20 December 2026, producing version 3 (section 11). Version 3 has not been reviewed. Nothing in this document has been independently validated, and no note is a safety claim. The agent that wrote each note is also the one that matched it to its sources, so every row below needs a second reader.
 
 ## 1. What to check
 
@@ -32,7 +32,7 @@ One set of words frames every note, in every checklist and every text pack (`STE
 | --- | --- |
 | The control that opens a note | Why |
 | The heading over an open note | Why this matters |
-| Under the heading, with every note | This note is this app's explanation, not the manufacturer's text. It says why the step matters, not how to do it. The procedure is in the manufacturer's manual, which is authoritative. |
+| Under the heading, with every note | This note is this app's explanation, not the manufacturer's text. It says why the step matters, not how to do it. Refer to your training and the manufacturer's current manual and checklist, which are authoritative. |
 | The label over the source list | Sources |
 | Read out after each source link | opens in a new tab |
 
@@ -62,16 +62,16 @@ The Rebreather Forum Four statements were read for a statement on the prebreathe
 
 | Checklist | Notes version | Hash (first 12) | Steps | With a note | With no note |
 | --- | --- | --- | --- | --- | --- |
-| `assembly.gen1` | 2 | `77cc604cf22c` | 30 | 27 | 3 |
-| `assembly.gen2` | 2 | `ee24818b69a2` | 30 | 27 | 3 |
-| `survival.gen1` | 2 | `8efabdaba1f3` | 6 | 6 | 0 |
-| `survival.gen2` | 2 | `ee1c10fb9e86` | 6 | 6 | 0 |
-| `preflight.gen1` | 2 | `cd03e92fe015` | 6 | 6 | 0 |
-| `preflight.gen2` | 2 | `fdf1d665b04e` | 6 | 6 | 0 |
-| `postDive.gen1` | 2 | `b086d353309a` | 18 | 15 | 3 |
-| `postDive.gen2` | 2 | `200e1ab81c46` | 19 | 15 | 4 |
+| `assembly.gen1` | 3 | `b69b5dbbae69` | 30 | 27 | 3 |
+| `assembly.gen2` | 3 | `75de3394a782` | 30 | 27 | 3 |
+| `survival.gen1` | 3 | `e3770e6ee40f` | 6 | 6 | 0 |
+| `survival.gen2` | 3 | `35767480a11d` | 6 | 6 | 0 |
+| `preflight.gen1` | 3 | `c284971f95af` | 6 | 6 | 0 |
+| `preflight.gen2` | 3 | `4c3aac009870` | 6 | 6 | 0 |
+| `postDive.gen1` | 3 | `51a0c898dbee` | 18 | 15 | 3 |
+| `postDive.gen2` | 3 | `41f582d766bf` | 19 | 15 | 4 |
 
-The hash covers the whole set: the version number, every note, and every source with its place. A change to a note, a source, or a place raises the set's version by one and appends an entry to `src/checklists/notes/manifest.ts`. Every set is at version 2: the wording review of 19 December 2026 changed notes in all four lists (section 10). Nothing has been released, so no released build has shown version 1. Its hashes stay in the manifest as the record of what was reviewed.
+The hash covers the whole set: the version number, every note, and every source with its place. A change to a note, a source, or a place raises the set's version by one and appends an entry to `src/checklists/notes/manifest.ts`. Every set is at version 3 after the second wording pass on 20 December 2026 (section 11). Nothing has been released, so earlier hashes stay in the manifest as the record of what was reviewed.
 
 ## 5. The notes
 
@@ -104,7 +104,7 @@ Both generations: official step 2, section `preparation`.
 | What the source states, in this project's words | Source and place |
 | --- | --- |
 | The solenoid in the head injects oxygen, and the oxygen first stage and hoses are its supply. | Manual, "Electronics Head": page 12 in both manuals. Manual, "Regulator, Hoses, & Gauge": page 14 in both manuals |
-| The unit is expected to fail eventually, in any part and without warning, however well it is maintained, put together, and tested. A separate bailout system is carried on every dive and has to get the diver out of the dive and up to the surface wherever in the dive the fault comes. | Manual, "General Safety Statements and Warnings": page 3 in both manuals |
+| The unit is expected to fail eventually, and any component can fail at any time, however well it is maintained, put together, and tested. A separate bailout system is carried on every dive and has to get the diver out of the dive and up to the surface wherever in the dive the fault comes. | Manual, "General Safety Statements and Warnings": page 3 in both manuals |
 
 Sources held with the note:
 
@@ -133,12 +133,12 @@ Sources held with the note:
 
 Both generations: official step 4, section `preparation`.
 
-> The millivolt figure is a cell's raw output, before calibration turns it into a PPO2. A cell that is used up or wet on its face puts out less, and a damaged one can put out less or more. A cell can read inside the range in air and still fall short at higher oxygen pressures.
+> The millivolt figure is a cell's raw output before calibration turns it into a PPO2. Output falls when a cell is depleted or condensation fully covers its face, whereas partial moisture shows no change; damage can lower or raise output. A cell in range in air can still limit at higher oxygen pressures.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
 | The millivolt screen shows the raw outputs of the cells. The calibration menu is what ties millivolts to PPO2. | Controller manual: Section 4, "Info Screens": "Millivolts", page 19; section 10.2.2, "Calibration", page 53 |
-| Signal output falls at the end of a cell's life. Liquid on the sensing surface lowers the output. A shock can lower it. Pinholes or tears in the membrane give higher readings. | Sensor maker's paper (Appendix II of the manual): "Normal Operation", "Shock", "Higher than Expected Oxygen Readings", "Liquid/Moisture" |
+| Signal output falls at the end of a cell's life. Complete liquid coverage on the sensing surface lowers signal output, while partial coverage shows no change. A shock can lower output, and pinholes or tears in the membrane give higher readings. | Sensor maker's paper (Appendix II of the manual): "Normal Operation", "Shock", "Higher than Expected Oxygen Readings", "Liquid/Moisture" |
 | An ageing cell becomes non-linear at higher oxygen pressures (current limiting) and can appear to act normally. | Manual, "Oxygen Sensor Care": Gen 1 pages 35 to 36, Gen 2 page 34 |
 
 Sources held with the note:
@@ -273,7 +273,7 @@ Sources held with the note:
 
 Both generations: official step 12, section `scrubber`.
 
-> The lid holds a cone-shaped water trap, shaped to keep water from running into the canister in whatever position the diver is in. The cone also helps blend exhaled gas with the added oxygen. The manual counts this water trap among the things that make a caustic cocktail less likely.
+> The lid holds a cone-shaped water trap to keep water from entering the canister in any diver orientation, and it helps mix exhaled gas with added oxygen. The manual states that the end-cap and counterlung water traps, combined with an ExtendAir cartridge, reduce caustic-cocktail risk.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
@@ -289,13 +289,13 @@ Sources held with the note:
 
 Both generations: official step 13, section `calibration`.
 
-> Calibration takes whatever gas is at the cells to be the calibration gas. Air still mixed in makes that false, and an error made at calibration is carried into every dive.
+> Calibration treats whatever gas is at the cells as the calibration gas, unless the controller rejects an out-of-range reading. Air left in the canister skews an accepted calibration, and that input error carries into dives made on it.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| The controller calibrates millivolts to PPO2 from the calibration gas fraction, after the loop is flooded with the calibration gas. | Controller manual: Section 10.2.2, "Calibration", page 53 |
+| The controller calibrates millivolts to PPO2 from the calibration gas fraction after flooding the loop, and rejects an out-of-range cell reading rather than accepting it. | Controller manual: Section 10.2.2, "Calibration", page 53 |
 | Calibrating in air, or without a proper oxygen flush, is a named cause of every sensor failing calibration. | Controller manual: section 10.2.3, "Calibration Problems", page 54 |
-| Calibration is an association between millivolt readings and a known PO2. Errors made at calibration carry into every dive. | Shearwater, calibration article: "Overview"; "How calibration is stored (Analog vs. DiveCAN)" |
+| Calibration associates millivolt readings with a known PO2; input errors during calibration propagate into dives that use that calibration. | Shearwater, calibration article: "Overview"; "How calibration is stored (Analog vs. DiveCAN)" |
 
 Sources held with the note:
 
@@ -306,23 +306,23 @@ Sources held with the note:
 
 Both generations: official step 14, section `calibration`.
 
-> Calibration takes each cell's millivolt output in a known oxygen pressure as its baseline, and every PPO2 reading afterwards is worked out from that baseline as a straight line. An error made at calibration is carried into every dive. The manual has calibration confirmed before every dive and gives no reason for that.
+> An accepted calibration links a cell's millivolt baseline to a known PPO2 under an ideal linear model, so dives using it carry input errors. Sensor output drops with age, shifting readings from an earlier baseline in proportion. The manual asks to confirm calibration before each dive without stating why.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| Calibration links the millivolts each cell puts out to an oxygen pressure that is known, worked out from the calibration gas fraction and the ambient pressure. | Controller manual: Section 10.2.2, "Calibration", page 53. Shearwater, calibration article: "Overview"; "How calibration is stored (Analog vs. DiveCAN)" |
-| Pre-dive calibration is a single point. Cell output is linear and proportional to oxygen pressure, with no output at zero oxygen, so one point fixes the line. Calibrating near the working range places less reliance on strict linearity. | Sensor validation paper: "O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41. Sensor maker's paper (Appendix II of the manual): "Principles of the Galvanic Oxygen Sensor". Shearwater, calibrating with oxygen article: The list of reasons for calibrating in oxygen, first item |
-| Errors made at calibration carry into every dive. | Shearwater, calibration article: "Overview"; "How calibration is stored (Analog vs. DiveCAN)" |
+| Calibration links each cell's millivolts to a known oxygen pressure worked out from calibration gas fraction and ambient pressure, rejecting out-of-range cells. Input errors propagate into dives using that calibration. | Controller manual: Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54. Shearwater, calibration article: "Overview"; "How calibration is stored (Analog vs. DiveCAN)" |
+| Pre-dive calibration is a single point. An ideal cell's output is linear and proportional to oxygen pressure with an inherent zero, so readings worked out from an earlier baseline shift in proportion when output changes. | Sensor validation paper: "O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41. Sensor maker's paper (Appendix II of the manual): "Principles of the Galvanic Oxygen Sensor". Shearwater, calibrating with oxygen article: The list of reasons for calibrating in oxygen, first item |
+| As a cell ages and its anode depletes, its signal output decreases. | Sensor maker's paper (Appendix II of the manual): "Normal Operation". Sensor validation paper: "O2 sensor failures", page 40 |
 | Calibration is confirmed before every dive and repeated as needed. The manual gives no reason for that and no interval. | Manual, "Oxygen Sensor Calibration": Gen 1 page 31, Gen 2 page 30 |
 
 Sources held with the note:
 
-- Both: Shearwater, Petrel 3 DiveCAN Controller Manual, DOC. 11302-DiveCAN-REV B (2022-06-29). Section 10.2.2, "Calibration", page 53. https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf
+- Both: Shearwater, Petrel 3 DiveCAN Controller Manual, DOC. 11302-DiveCAN-REV B (2022-06-29). Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54. https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf
 - Both: Shearwater, Rebreather Troubleshooting Tip #3: Calibration, 30 July 2025. "Overview"; "How calibration is stored (Analog vs. DiveCAN)". https://shearwater.com/blogs/community/rebreather-calibration
 - Both: Sieber A, L'Abbate A, Bedini R. Oxygen sensor signal validation for the safety of the rebreather diver. Diving and Hyperbaric Medicine. 2009;39(1):38-45. "O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41. https://www.dhmjournal.com/images/IndividArticles/39March/Sieber_dhm.39.1.38-45.pdf
 - Both: Shearwater, Why do you calibrate a CCR with pure Oxygen?, 15 September 2015. The list of reasons for calibrating in oxygen, first item. https://shearwater.com/blogs/community/why-do-you-calibrate-a-ccr-with-pure-oxygen
-- Gen 1: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, Rev D, August 2022). Appendix II: "Principles of the Galvanic Oxygen Sensor". https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
-- Gen 2: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, 2nd Gen, Rev E, November 2026). Appendix II: "Principles of the Galvanic Oxygen Sensor". https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
+- Gen 1: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, Rev D, August 2022). Appendix II: "Principles of the Galvanic Oxygen Sensor", "Normal Operation". https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
+- Gen 2: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, 2nd Gen, Rev E, November 2026). Appendix II: "Principles of the Galvanic Oxygen Sensor", "Normal Operation". https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
 - Gen 1: Dive Rite, O2ptima CM User Manual, Rev D, August 2022. "Oxygen Sensor Calibration", page 31. https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
 - Gen 2: Dive Rite, O2ptima CM User Manual, 2nd Gen, Rev E, November 2026. "Oxygen Sensor Calibration", page 30. https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
 
@@ -330,12 +330,12 @@ Sources held with the note:
 
 Both generations: official step 15, section `calibration`.
 
-> A cell's output should rise in proportion to the oxygen pressure, so the oxygen reading set against the air reading shows whether it still does up to here. An ageing cell also responds more slowly. Surface readings cannot rule out a current-limited cell, which falls short at higher pressures.
+> An ideal cell's output rises proportionally with oxygen pressure, so comparing air and oxygen readings is only a two-point surface plausibility check, not proof of linearity across the range. Ageing cells can also respond more slowly. Surface readings cannot rule out current limiting at higher pressures.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| A cell's output is proportional and linear to the oxygen pressure. | Sensor maker's paper (Appendix II of the manual): "Principles of the Galvanic Oxygen Sensor" |
-| Checking linearity between a calibration in oxygen and a reading in air is a prudent check. A linearity test at a higher PPO2 is not easily done at the surface. | Shearwater, calibrating with oxygen article: The paragraph that begins "It is worth expanding upon" |
+| An ideal cell's output is proportional and linear to the oxygen pressure. | Sensor maker's paper (Appendix II of the manual): "Principles of the Galvanic Oxygen Sensor" |
+| Comparing an oxygen calibration against a reading in air is a prudent surface sanity check, while linearity across higher operating PPO2 cannot be established from those two surface points alone. | Shearwater, calibrating with oxygen article: The paragraph that begins "It is worth expanding upon" |
 | The response time of ageing cells increases. Ageing cells become non-linear at higher oxygen pressures (current limiting) and can appear to act normally. | Manual, "Oxygen Sensor Care": Gen 1 pages 35 to 36, Gen 2 page 34 |
 | A current-limited cell can read correctly up to some oxygen pressure and not above it, even when a surface calibration in oxygen shows normal values. | Sensor validation paper: "O2 sensor failures", page 40 |
 
@@ -352,7 +352,7 @@ Sources held with the note:
 
 Both generations: official step 16, section `loop`.
 
-> The trap tubes, with the O-ring in each fitting, hold water that gets into the loop inside the counterlungs, where it can be cleared. The manual counts the water traps among the things that make a caustic cocktail less likely.
+> The trap tubes, sealed with O-rings, retain water that enters the loop inside the counterlungs where it can be cleared. The manual states that the counterlung and end-cap water traps, combined with an ExtendAir cartridge, reduce caustic-cocktail risk.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
@@ -452,12 +452,12 @@ Sources held with the note:
 
 Both generations: official step 22, section `loop`.
 
-> Oxygen reaches the loop two ways: through the solenoid, which the controller fires, and through the manual add valve, which the diver can press if the solenoid or the electronics fail. The manual's stated purpose for the lock clip is to keep the oxygen shutoff from being closed by accident.
+> Oxygen enters the loop either automatically through the controller-driven solenoid or manually through the oxygen manual add valve for monitored manual PPO2 control. The manual's stated purpose for the lock clip is to keep the oxygen shutoff from being closed by accident.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
 | The solenoid in the head injects oxygen when the controller decides. | Manual, "Electronics Head": page 12 in both manuals |
-| The diver can inject oxygen by hand with the manual add valve, for example after a solenoid failure or a partial electronics failure. | Manual, "Electronic vs Manual Operation": Gen 1 page 33, Gen 2 page 32 |
+| The unit can also be operated manually: the diver monitors PPO2 on the HUD and controller and manually injects oxygen through the manual addition valve on the exhalation counterlung. | Manual, "Electronic vs Manual Operation": Gen 1 page 33, Gen 2 page 32 |
 | The lock clip is there so that the oxygen shutoff is not closed by accident. | Manual, "Regulator, Hoses, & Gauge": page 15 in both manuals |
 
 Sources held with the note:
@@ -469,11 +469,11 @@ Sources held with the note:
 
 Both generations: official step 24, section `tests`.
 
-> A paper on rebreather safety uses a held negative pressure to test the breathing circuit for leaks, and counts water leaking into the circuit among the failures most often found in rebreather deaths. The ADV is a demand valve that opens on negative loop pressure and adds diluent.
+> The manual states no reason for this test; it describes the ADV as a demand valve that opens on negative loop pressure to add diluent. Separately, a paper on another eCCR prototype uses a held negative pressure to check its circuit for leaks, and lists water leakage among common failures in rebreather deaths.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| In the pre-dive sequence the paper describes for its own unit, a negative pressure that has to hold is the test for leaks in the circuit. | Sensor validation paper: "Software", page 42 |
+| In the pre-dive sequence the paper describes for its own prototype unit, a negative pressure that has to hold is the test for leaks in the circuit. | Sensor validation paper: "Software", page 42 |
 | Water leakage into the breathing circuit is one of the three system failures most commonly identified in rebreather deaths. | Sensor validation paper: "Rebreather safety", page 39 |
 | The ADV is a demand valve that negative loop pressure opens, and it then adds diluent. | Manual, "Automatic Diluent Addition Valve (ADV) / Manual Addition Valve (MAV)": page 10 in both manuals. Manual, "Diluent Injection": Gen 1 page 34, Gen 2 page 33 |
 
@@ -489,21 +489,23 @@ Both generations: official step 25, section `tests`.
 
 Gen 1 wording, because the hardware differs:
 
-> A paper on rebreather safety lists a held overpressure among its checks before a dive, beside the held negative pressure it uses to test the circuit for leaks. The manual states no purpose for this test. The overpressure valve on the exhale counterlung is adjustable and normally runs open.
+> The manual states no purpose for this test. Separately, a paper on another eCCR prototype includes a held overpressure in its pre-dive sequence, though it states a leak-test purpose only for its negative test. On this unit, the exhale counterlung OPV is adjustable and normally runs open.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| The same sequence ends with an overpressure that has to hold. The paper states a purpose, a test for leaks, for the negative pressure step only. | Sensor validation paper: "Software", page 42 |
-| The overpressure valve is on the exhalation counterlung, is adjustable, and is normally operated in the open position. Set properly, it limits buoyancy shifts on ascent with no action by the diver. The manual lists the positive pressure test in its checklist and states no purpose for it anywhere in its text. | Manual, "Overpressure/Dump Valve (OPV)": page 11 in both manuals |
+| The same sequence on the paper's prototype ends with an overpressure that has to hold. The paper states a purpose, a test for leaks, for the negative pressure step only. | Sensor validation paper: "Software", page 42 |
+| The Gen 1 overpressure valve is on the exhalation counterlung, is adjustable, and is normally operated in the open position. | Gen 1 manual (Rev D), "Overpressure/Dump Valve (OPV)": page 11 |
+| The Assembly checklist includes the positive pressure test (step 25) and states no purpose for it anywhere in the manual. | Assembly checklist, step 25 (Gen 1 manual page 44; standalone August 2024 list) |
 
 Gen 2 wording, because the hardware differs:
 
-> A paper on rebreather safety lists a held overpressure among its checks before a dive, beside the held negative pressure it uses to test the circuit for leaks. The manual states no purpose for this test. The overpressure valve on the exhale counterlung is a pull dump that vents expanding gas on its own.
+> The manual states no purpose for this test. Separately, a paper on another eCCR prototype includes a held overpressure in its pre-dive sequence, though it states a leak-test purpose only for its negative test. On this unit, the exhale counterlung OPV is a pull dump that vents expanding gas.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| The same sequence ends with an overpressure that has to hold. The paper states a purpose, a test for leaks, for the negative pressure step only. | Sensor validation paper: "Software", page 42 |
-| The overpressure valve is a pull dump on the exhalation counterlung, with a one-way valve and a spring. It vents expanding gas automatically. The manual lists the positive pressure test in its checklist and states no purpose for it anywhere in its text. | Manual, "Overpressure/Dump Valve (OPV)": page 11 in both manuals |
+| The same sequence on the paper's prototype ends with an overpressure that has to hold. The paper states a purpose, a test for leaks, for the negative pressure step only. | Sensor validation paper: "Software", page 42 |
+| The Gen 2 overpressure valve is a pull dump on the exhalation counterlung, with a one-way valve and a spring that vents expanding gas automatically. | Gen 2 manual (Rev E), "Overpressure/Dump Valve (OPV)": page 11 |
+| The Assembly checklist includes the positive pressure test (step 25) and states no purpose for it anywhere in the manual. | Assembly checklist, step 25 (Gen 2 manual appendix) |
 
 Sources held with the note:
 
@@ -553,7 +555,7 @@ Both generations: official step 30, section `tests`.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| The unit is expected to fail eventually, in any part and without warning, however well it is maintained, put together, and tested. A separate bailout system is carried on every dive and has to get the diver out of the dive and up to the surface wherever in the dive the fault comes. | Manual, "General Safety Statements and Warnings": page 3 in both manuals |
+| The unit is expected to fail eventually, and any component can fail at any time, however well it is maintained, put together, and tested. A separate bailout system is carried on every dive and has to get the diver out of the dive and up to the surface wherever in the dive the fault comes. | Manual, "General Safety Statements and Warnings": page 3 in both manuals |
 | A major flood is not recoverable in the dive, and the diver has to bail out. | Manual, "DSV Operation": Gen 1 page 32, Gen 2 page 31 |
 | A diver who cannot read the PPO2, or is unsure of it, bails out. | Manual, "Breathing on the Loop": Gen 1 page 32, Gen 2 page 31 |
 
@@ -568,7 +570,7 @@ Sources held with the note:
 
 Both generations: item 1 by position, section `checks`.
 
-> The media is what removes CO2 from the loop gas. The bore plug guards against gas channeling past the media, and the premix tube O-ring seals the oxygen injection tube to the canister. In a controlled trial, most divers did not notice a partly failed scrubber at the surface.
+> Scrubber media removes CO2 from loop gas; the premix tube O-ring seals the oxygen injection path to the canister. The reversible bore plug seals an ExtendAir cartridge bore against channeling, or holds even plate pressure on granular media. In a trial, most divers missed a partly failed scrubber at the surface.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
@@ -602,13 +604,13 @@ Sources held with the note:
 
 Both generations: item 3 by position, section `checks`.
 
-> Two one-way mushroom valves keep loop gas moving one way, and the manual warns that a failing one can bring on hypercapnia, then serious injury or death. A paper on rebreather safety tests for leaks with a held negative pressure, and counts water leaking in among the failures most often found in rebreather deaths.
+> Two one-way mushroom valves keep gas moving one way, and the manual warns a failing valve can cause hypercapnia, injury, or death. The manual gives no reason for the pressure checks. Separately, a paper on another eCCR uses held negative pressure for leak checks and notes water leakage in rebreather deaths.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
 | The DSV's job is one-way flow round the loop, and two one-way mushroom valves do it. | Manual, "DSV Operation": Gen 1 page 32, Gen 2 page 31 |
 | A mushroom valve in poor condition can bring on hypercapnia, and severe injury or death can follow. | Manual, "Installing the DSV": Gen 1 page 28, Gen 2 page 27 |
-| In the pre-dive sequence the paper describes for its own unit, a negative pressure that has to hold is the test for leaks in the circuit. | Sensor validation paper: "Software", page 42 |
+| In the pre-dive sequence the paper describes for its own prototype unit, a negative pressure that has to hold is the test for leaks in the circuit. | Sensor validation paper: "Software", page 42 |
 | Water leakage into the breathing circuit is one of the three system failures most commonly identified in rebreather deaths. | Sensor validation paper: "Rebreather safety", page 39 |
 
 Sources held with the note:
@@ -621,14 +623,14 @@ Sources held with the note:
 
 Both generations: item 4 by position, section `checks`.
 
-> The external battery powers the oxygen injection electronics and the solenoid, and the controller measures it only while the solenoid fires. A cell's millivolt figure is its raw output: a cell that is used up or wet on its face puts out less. A cell can read in range and still fall short at higher oxygen pressures.
+> The external battery powers oxygen injection and the solenoid, and the controller samples it only when firing. Millivolts are raw cell output: depletion or condensation covering the face lowers it, while partial moisture shows no change. A cell in range in air can still limit at higher oxygen pressures.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
 | The 9 volt battery powers the SOLO board and the oxygen solenoid. | Manual, "Electronics/Battery Canisters": page 13 in both manuals |
 | The external battery voltage is checked only when the solenoid fires. | Manual, "Battery Replacement": Gen 1 page 39, Gen 2 page 37. Controller manual: "External Battery (EXT V)", page 23 |
 | The millivolt screen shows the raw outputs of the cells. | Controller manual: Section 4, "Info Screens": "Millivolts", page 19 |
-| Signal output falls at the end of a cell's life, and liquid on the sensing surface lowers the output. | Sensor maker's paper (Appendix II of the manual): "Normal Operation", "Liquid/Moisture" |
+| Signal output falls at the end of a cell's life. Complete liquid coverage on the sensing surface lowers output, while partial coverage shows no change. | Sensor maker's paper (Appendix II of the manual): "Normal Operation", "Liquid/Moisture" |
 | An ageing cell becomes non-linear at higher oxygen pressures and can appear to act normally. | Manual, "Oxygen Sensor Care": Gen 1 pages 35 to 36, Gen 2 page 34 |
 
 Sources held with the note:
@@ -643,22 +645,22 @@ Sources held with the note:
 
 Both generations: item 5 by position, section `checks`.
 
-> Calibration took each cell's output in a known oxygen pressure as its baseline, and every PPO2 reading is worked out from it as a straight line. The manual has calibration confirmed before every dive and gives no reason for that. Surface readings cannot rule out a current-limited cell.
+> An accepted calibration pairs cell output with a known PPO2 under an ideal linear model. Sensor output drops with age, shifting readings from an earlier baseline in proportion; the manual asks to confirm calibration without stating why. Surface readings cannot rule out current limiting.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| Calibration links the millivolts each cell puts out to an oxygen pressure that is known. | Controller manual: Section 10.2.2, "Calibration", page 53. Shearwater, calibration article: "Overview"; "How calibration is stored (Analog vs. DiveCAN)" |
-| Pre-dive calibration is a single point, and cell output is linear and proportional to oxygen pressure, with no output at zero oxygen. | Sensor validation paper: "O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41. Sensor maker's paper (Appendix II of the manual): "Principles of the Galvanic Oxygen Sensor" |
+| Calibration links each cell's millivolts to a known oxygen pressure and rejects out-of-range cells. | Controller manual: Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54. Shearwater, calibration article: "Overview"; "How calibration is stored (Analog vs. DiveCAN)" |
+| Pre-dive calibration is a single point, and an ideal cell's output is linear and proportional to oxygen pressure with an inherent zero; as a cell ages and its anode depletes, output decreases, shifting readings from an earlier baseline in proportion. | Sensor validation paper: "O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41. Sensor maker's paper (Appendix II of the manual): "Principles of the Galvanic Oxygen Sensor", "Normal Operation" |
 | Calibration is confirmed before every dive and repeated as needed. The manual gives no reason for that. | Manual, "Oxygen Sensor Calibration": Gen 1 page 31, Gen 2 page 30 |
 | A current-limited cell can appear normal: it can read correctly up to some oxygen pressure and not above it. | Manual, "Oxygen Sensor Care": Gen 1 pages 35 to 36, Gen 2 page 34. Sensor validation paper: "O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41 |
 
 Sources held with the note:
 
-- Both: Shearwater, Petrel 3 DiveCAN Controller Manual, DOC. 11302-DiveCAN-REV B (2022-06-29). Section 10.2.2, "Calibration", page 53. https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf
+- Both: Shearwater, Petrel 3 DiveCAN Controller Manual, DOC. 11302-DiveCAN-REV B (2022-06-29). Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54. https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf
 - Both: Shearwater, Rebreather Troubleshooting Tip #3: Calibration, 30 July 2025. "Overview"; "How calibration is stored (Analog vs. DiveCAN)". https://shearwater.com/blogs/community/rebreather-calibration
 - Both: Sieber A, L'Abbate A, Bedini R. Oxygen sensor signal validation for the safety of the rebreather diver. Diving and Hyperbaric Medicine. 2009;39(1):38-45. "O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41. https://www.dhmjournal.com/images/IndividArticles/39March/Sieber_dhm.39.1.38-45.pdf
-- Gen 1: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, Rev D, August 2022). Appendix II: "Principles of the Galvanic Oxygen Sensor". https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
-- Gen 2: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, 2nd Gen, Rev E, November 2026). Appendix II: "Principles of the Galvanic Oxygen Sensor". https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
+- Gen 1: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, Rev D, August 2022). Appendix II: "Principles of the Galvanic Oxygen Sensor", "Normal Operation". https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
+- Gen 2: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, 2nd Gen, Rev E, November 2026). Appendix II: "Principles of the Galvanic Oxygen Sensor", "Normal Operation". https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
 - Gen 1: Dive Rite, O2ptima CM User Manual, Rev D, August 2022. "Oxygen Sensor Calibration", page 31; "Oxygen Sensor Care", pages 35 to 36. https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
 - Gen 2: Dive Rite, O2ptima CM User Manual, 2nd Gen, Rev E, November 2026. "Oxygen Sensor Calibration", page 30; "Oxygen Sensor Care", page 34. https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
 
@@ -685,7 +687,7 @@ Sources held with the note:
 
 Both generations: item 1 by position, section `entry`.
 
-> With the oxygen supply shut, neither the solenoid nor the manual add valve has oxygen to add. With the diluent shutoff closed, the ADV is disabled and so is the diluent manual add. Rebreather Forum 4 listed both cylinders being on among the critical items for a check made immediately before entry.
+> Closing the oxygen cylinder or inline shutoff cuts off continuous oxygen supply to both the solenoid and oxygen manual add valve, and closing the diluent supply cuts off the ADV and diluent manual add. Rebreather Forum 4 listed both cylinders being on among critical pre-entry checks.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
@@ -703,12 +705,12 @@ Sources held with the note:
 
 Both generations: item 2 by position, section `entry`.
 
-> On descent the loop volume shrinks, and the ADV adds diluent when the counterlungs collapse, so that a full breath is still there. The oxygen manual add valve is how the diver adds oxygen if the solenoid or part of the electronics fails.
+> When supplied with diluent, a functioning ADV opens on negative pressure if the counterlungs collapse (such as during descent as loop volume shrinks), allowing a full inhalation. The oxygen manual add valve provides the manual oxygen injection path for monitored manual PPO2 control.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| If the counterlungs collapse fully on an inhalation, the ADV opens and adds diluent, so that a full breath can be taken. This is useful on descent, when the loop volume decreases. | Manual, "Diluent Injection": Gen 1 page 34, Gen 2 page 33 |
-| The diver can inject oxygen by hand with the manual add valve, for example after a solenoid failure or a partial electronics failure. | Manual, "Electronic vs Manual Operation": Gen 1 page 33, Gen 2 page 32 |
+| If the counterlungs collapse fully on an inhalation, a functioning ADV supplied with diluent opens on negative pressure and adds diluent, allowing a full inhalation. This is useful on descent, when loop volume decreases. | Manual, "Diluent Injection": Gen 1 page 34, Gen 2 page 33 |
+| The unit can also be operated manually: the diver monitors PPO2 on the HUD and controller and manually injects oxygen through the manual addition valve. | Manual, "Electronic vs Manual Operation": Gen 1 page 33, Gen 2 page 32 |
 
 Sources held with the note:
 
@@ -774,7 +776,7 @@ Both generations: item 6 by position, section `entry`.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| The unit is expected to fail eventually, in any part and without warning, however well it is maintained, put together, and tested. A separate bailout system is carried on every dive and has to get the diver out of the dive and up to the surface wherever in the dive the fault comes. | Manual, "General Safety Statements and Warnings": page 3 in both manuals |
+| The unit is expected to fail eventually, and any component can fail at any time, however well it is maintained, put together, and tested. A separate bailout system is carried on every dive and has to get the diver out of the dive and up to the surface wherever in the dive the fault comes. | Manual, "General Safety Statements and Warnings": page 3 in both manuals |
 | A major flood is not recoverable in the dive, and the diver has to bail out. | Manual, "DSV Operation": Gen 1 page 32, Gen 2 page 31 |
 | A diver who cannot read the PPO2, or is unsure of it, bails out. | Manual, "Breathing on the Loop": Gen 1 page 32, Gen 2 page 31 |
 
@@ -805,7 +807,7 @@ Sources held with the note:
 
 Gen 1: item 2 by position, section `after-dive`. Gen 2: item 3 by position, section `after-dive`.
 
-> At a dive setpoint the controller keeps firing the solenoid to hold the PPO2, and out of the water that oxygen is simply lost. The controller's manual restricts the 0.19 setpoint to bench setup and transport, and rules it out for breathing on the loop.
+> At a dive setpoint, the controller fires the solenoid whenever measured PPO2 sits below setpoint, wasting oxygen while the unit is not in use. The controller's manual restricts the 0.19 setpoint to bench setup and transport, and rules it out for breathing on the loop.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
@@ -856,11 +858,11 @@ Sources held with the note:
 
 Gen 1: item 5 by position, section `after-dive`. Gen 2: item 6 by position, section `after-dive`.
 
-> A study of divers on a rebreather produced hypoxia by shutting off oxygen addition to the loop: each subject used up the oxygen already in it. The same paper lists an oxygen valve left unopened among the causes of a hypoxic loop that can kill. The manual gives no reason for its warning about when the valves are shut.
+> The manual gives no reason for its rule on when cylinder valves are shut. Separately, a rebreather hypoxia study produced hypoxic loop gas by isolating oxygen addition as subjects consumed loop oxygen until stopping criteria were met, and notes an unopened pre-dive oxygen valve among causes of fatal loop hypoxia.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| To produce hypoxia, the study shut off the addition of oxygen to the loop of the rebreather its subjects breathed on. Each subject used up the oxygen in the loop until the gas inhaled was hypoxic. | Hypoxia study: "Methods", "Experimental protocol", second paragraph |
+| To produce hypoxia, the study isolated oxygen addition to the loop of the experimental rebreather as subjects gradually consumed loop oxygen, leading to hypoxic inhaled gas until protocol stopping criteria (75% SpO2 or self-rescue) were met. | Hypoxia study: "Methods", "Experimental protocol", second paragraph |
 | Forgetting to open the oxygen cylinder valve before a dive is listed among the causes of a hypoxic loop, and the paper says such a loop can be fatal. | Hypoxia study: "Discussion", second paragraph |
 | The cylinder valves are not shut until the diver is out of the water and has taken the unit off. The manual states this and gives no reason. | Manual, "Post Dive Procedures and Cleaning": Gen 1 page 34, Gen 2 page 33 |
 
@@ -874,7 +876,7 @@ Sources held with the note:
 
 Gen 1: item 6 by position, section `after-dive`. Gen 2: item 7 by position, section `after-dive`, added by this app.
 
-> Electronics left on drain their batteries. The HUD has wet contacts that switch it on when wet, and a Petrel 3 controller's buttons act as wet contacts too, so either can come back on while it is still wet.
+> Leaving electronics powered on depletes their batteries. Moisture can wake both devices after shutdown because the HUD uses wet-switch contacts and the Petrel 3 senses water through its buttons.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
@@ -926,32 +928,32 @@ Sources held with the note:
 
 Gen 1: item 11 by position, section `end-of-day`. Gen 2: item 12 by position, section `end-of-day`.
 
-> The head holds the oxygen cells, and the cell maker says the scrubber's heat keeps producing condensation. Water on a cell's sensing face lowers its output. The manual gives no reason of its own for wiping the head.
+> The manual gives no reason of its own for wiping the inside of the electronics head. The head holds the oxygen cells, their wiring, and the solenoid, and the sensor maker notes that scrubber heat produces continual condensation inside the rig.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
-| The head holds the oxygen sensors. | Manual, "Electronics Head": page 12 in both manuals |
+| The head holds the oxygen sensors, wiring, and solenoid. | Manual, "Electronics Head": page 12 in both manuals |
 | The head is wiped with a clean towel and left to dry. The manual gives no reason. | Manual, "Post Dive Procedures and Cleaning": Gen 1 page 35, Gen 2 page 33 |
-| The heat of the scrubber is a continual source of condensation. Condensation on the sensing surface lowers the signal output. | Sensor maker's paper (Appendix II of the manual): "Liquid/Moisture", "What We Have Learned . . . : Liquid" |
+| The heat of the scrubber is a continual source of condensation. | Sensor maker's paper (Appendix II of the manual): "What We Have Learned . . . : Liquid" |
 
 Sources held with the note:
 
 - Gen 1: Dive Rite, O2ptima CM User Manual, Rev D, August 2022. "Electronics Head", page 12; "Post Dive Procedures and Cleaning", page 35. https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
 - Gen 2: Dive Rite, O2ptima CM User Manual, 2nd Gen, Rev E, November 2026. "Electronics Head", page 12; "Post Dive Procedures and Cleaning", page 33. https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
-- Gen 1: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, Rev D, August 2022). Appendix II: "Liquid/Moisture", "What We Have Learned . . . : Liquid". https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
-- Gen 2: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, 2nd Gen, Rev E, November 2026). Appendix II: "Liquid/Moisture", "What We Have Learned . . . : Liquid". https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
+- Gen 1: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, Rev D, August 2022). Appendix II: "What We Have Learned . . . : Liquid". https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf
+- Gen 2: Analytical Industries, Galvanic Oxygen Sensors Applied to Closed Circuit Rebreathers, Rev 12/10 (Appendix II of the Dive Rite O2ptima CM User Manual, 2nd Gen, Rev E, November 2026). Appendix II: "What We Have Learned . . . : Liquid". https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf
 
 #### `flush-loop-parts`
 
 Gen 1: item 12 by position, section `end-of-day`. Gen 2: item 13 by position, section `end-of-day`.
 
-> The manual keeps the electronics head, which holds the cells, their wiring, and the solenoid, out of the flush, and gives no reason. Elsewhere, about a supply hose taken off under water, it warns that water in the solenoid can damage it or stop it working. The cell maker says water on a cell's face lowers its output.
+> The manual excludes the electronics head (cells, wiring, solenoid) from flushing without stating a reason. Elsewhere, for an underwater hose disconnection, it warns water in the solenoid can damage or disable it. The sensor maker notes full wetness on a cell face lowers output, while partial wetness does not.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
 | The head contains the solenoid, the sensors, and the sensor wiring. The head is only wiped, and all the other pieces of the loop are flushed under warm running water. The manual gives no reason for the difference. | Manual, "Electronics Head": page 12 in both manuals. Manual, "Post Dive Procedures and Cleaning": Gen 1 page 35, Gen 2 pages 33 to 34 |
 | Water entering the solenoid can cause damage or failure to operate. The manual says this about the oxygen supply hose being disconnected under water, not about cleaning. | Manual, "Regulator, Hoses, & Gauge": page 15 in both manuals |
-| Condensation on the sensing surface lowers the signal output. | Sensor maker's paper (Appendix II of the manual): "Liquid/Moisture" |
+| Complete condensation coverage on the sensing surface lowers signal output, while partial coverage shows no change. | Sensor maker's paper (Appendix II of the manual): "Liquid/Moisture" |
 
 Sources held with the note:
 
@@ -964,7 +966,7 @@ Sources held with the note:
 
 Gen 1: item 13 by position, section `end-of-day`. Gen 2: item 14 by position, section `end-of-day`.
 
-> The soak disinfects the parts of the loop the diver breathes through. The manual warns that too long in the solution can damage the mushroom valves and seals.
+> Submerging the breathing-circuit parts disinfects surfaces the diver breathes across. The manual cautions that prolonged chemical exposure can degrade the seals and mushroom valves.
 
 | What the source states, in this project's words | Source and place |
 | --- | --- |
@@ -1067,7 +1069,7 @@ Each of these was considered for a note and left out, because no source that was
 8. What the Y block feeds, and so what follows when the oxygen hose is not on it. The routing is described and shown in figures, which were not read.
 9. Why the oxygen pressure is recorded at Assembly step 26, what the leak-down check shows, and what pressure drop matters.
 10. Why the lines are bled down after the valves are shut.
-11. Why the valves are never shut before the diver is out of the water with the unit off. The manuals state the rule and give no reason. The note on that step reports what a study found when oxygen addition to a rebreather's loop was shut off, and says that the manual gives no reason. See open item 3.
+11. Why the valves are never shut before the diver is out of the water with the unit removed. The manuals state the rule and give no reason. The note on that step states that the manual gives no reason, and separately reports what a hypoxia study found when oxygen addition to an experimental rebreather's loop was isolated. See open item 3.
 12. Why the unit is rinsed in fresh water, why the HUD and the controller are taken off at the end of the day, why a cartridge kept for another dive is sealed airtight, why the parts are rinsed after disinfecting, and why hoses and counterlungs hang upside down.
 13. The controller's own millivolt limits for calibration. The controller manual states them, they differ from the ranges in the Assembly list, and a note that repeated them would put a second set of numbers beside the step's. They are discussed in cells.md.
 14. The manuals' 12 hours for disinfecting after a dive and their minimum time in the solution. The steps do not carry these values, and the notes do not add them.
@@ -1079,15 +1081,15 @@ Each of these was considered for a note and left out, because no source that was
 20. The sensor maker's statement that pressing on a cell's sensing face to remove liquid is a common cause of damage to it. It is sourced. Version 1 of `wipe-head` carried it, and it was removed because a diver could follow it as a procedure.
 21. That a loop which will not hold a pressure lets water in under water. Version 1 of the pressure test notes said so. It is an inference: the manuals name the tests and give no purpose for them. The notes now report what the sensor validation paper says of its own unit's pre-dive checks.
 22. That wet absorbent dust can form a caustic solution in the loop. The manuals say so where they describe packing the canister. Version 1 of `install-lid` set it beside the lid's water trap, and no source ties the two together, so it was removed from that note.
-23. That a cell whose output has changed since calibration reads wrong by as much. Version 1 of the calibration notes said so. It follows from the straight line, and no source that was read states it.
+23. **That a cell whose output has changed since calibration reads wrong by as much** was removed in version 2 and restored in version 3 on the basis of the linear proportionality stated in Analytical Industries Appendix II ("Normal Operation") and Sieber et al. 2009 ("Oxygen sensors", page 40). The three-month figure and any claim that stale calibration is the most common error remain left out (item 1).
 24. The controller manual's statement that hypoxia is among the main causes of rebreather deaths. The manual says it about breathing at the 0.19 setpoint. Version 1 of `close-valves` set it beside a shut oxygen valve, which the manual does not.
 
 ## 8. Open items for the owner
 
-1. **Stale calibration and the three-month figure.** Not in any note (section 7, item 1). It needs a public source, or a ruling on whether a statement from experience may be shown at all, and if so how it is marked. The calibration note as written says only what its sources carry: the baseline, the straight line, and that the manual has calibration confirmed before every dive.
+1. **Stale calibration and the three-month figure.** Not in any note (section 7, item 1). It needs a public source, or a ruling on whether a statement from experience may be shown at all, and if so how it is marked. Version 3 of the calibration notes states the linear baseline, that an output change since calibration shifts the displayed PPO2 proportionally, that the manual has calibration confirmed before every dive without stating a reason, and that the controller manual reports calibration failure when readings fall outside expected bounds.
 2. **Are the three Shearwater articles acceptable sources?** They are technical articles on the controller maker's own site, not manuals. If they are ruled out: `analyze-gas` loses the clause about the LED HUD, and `oxygen-flush` and `calibrate` lose the sentence that an error made at calibration is carried into every dive. The rest of `calibrate`, `cells-in-oxygen`, and the Survival calibration note stand on the controller manual, the sensor maker's paper, the sensor validation paper, and the unit's manual. `power-off` stands on the controller manual.
 3. **`close-valves` rests on a study of hypoxia.** The study shut off oxygen addition to the loop of a rebreather to make its subjects hypoxic, and its discussion lists an oxygen valve left unopened before a dive among the causes of a hypoxic loop. The trials were run in a laboratory at surface pressure, on a different rebreather, and the paper speaks of a valve never opened, not of one shut after a dive. The note says the manual gives no reason for its own warning. Keep, reword, or cut.
-4. **`flush-loop-parts` and `wipe-head` say the manual gives no reason.** The manuals keep the head out of the flush and have it wiped, and say why in neither case. Each note reports what its sources say about water in the solenoid and on a cell, and says the manual is silent. Keep, reword, or cut.
+4. **`flush-loop-parts` and `wipe-head` say the manual gives no reason.** The manuals keep the head out of the flush and have it wiped, and say why in neither case. `flush-loop-parts` separately reports what the manual warns about water in the solenoid (in an underwater disconnection context) and what Appendix II says about full versus partial wetness on a cell face; `wipe-head` reports only what the head holds and scrubber-heat condensation, staying separate from any sensor-face treatment. Keep, reword, or cut.
 5. **The pressure test notes rest on a paper about another unit.** `negative-test`, `positive-test`, and the Survival loop checks report how the sensor validation paper tests its own prototype for leaks before a dive, and that it counts water leakage among the failures most often identified in rebreather deaths. The manuals name the tests and state no purpose for them. Keep, reword, or leave those steps without a note.
 6. **Notes that rest on a consensus statement.** `bcd-and-drysuit` rests only on the Forum 4 statement that names the item as critical. `gas-on`, `handsets-and-hud`, and `preflight-next` use it for one sentence each. It says that an item matters and not why. Keep, or leave those steps without a note.
 7. **`mount-canister` explains the gas path and names no hazard.** It is mechanism only. Keep or cut.
@@ -1108,7 +1110,7 @@ Each of these was considered for a note and left out, because no source that was
 - That the documents are still the manufacturers' current ones on the day of release. The manufacturer's current checklist and manual are authoritative, and a new revision can move a page or change a statement.
 - The trial cited for the prebreathe used a different rebreather from this one. The notes say "in a controlled trial" and make no claim about this unit's scrubber.
 - The hypoxia study and the sensor validation paper each describe a different rebreather from this one. The notes report what those papers say and make no claim about this unit.
-- Version 2 of the notes has had no independent review. The review by another model family read version 1.
+- Version 3 of the notes has had no independent review. The second review by another model family read version 2.
 
 ## 10. What changed in version 2
 
@@ -1147,3 +1149,32 @@ A reviewer from another model family read version 1 of the notes against their s
 | Post Dive | `hang-to-dry` | Reworded. | It followed the manual too closely. |
 | Post Dive | `dry-before-storage` | Reworded. | It followed the manual too closely. |
 | Post Dive | `long-term-storage` | Last sentence reworded. | It stated as a fact what the manual gives as a purpose. |
+
+## 11. What changed in version 3
+
+A second independent review read version 2 of the notes on 20 December 2026. Every set of notes was revised and raised to version 3, and the framing provenance line in `STEP_NOTE_WORDS` was updated. The table lists each note whose words or sources changed. A note not listed here is word for word what version 2 held. Every changed note needs the owner's proofread again.
+
+| List | Note | What changed | Why |
+| --- | --- | --- | --- |
+| All | `STEP_NOTE_WORDS.provenance` | Added reference to training and the manufacturer's current manual and checklist as authoritative. | Keeps the note's authority boundary explicit where every note is shown. |
+| Assembly | `cells-in-air` | Reworded to state that air at 0.21 bar cannot expose a current-limited cell because current limiting shows only at higher PPO2, and that an ageing cell can act normally in air. | Aligned with Appendix II ("Current Limited"), which attributes current limiting to higher partial pressures rather than surface air. |
+| Assembly | `install-lid` | Made the premix tube O-ring seal, the head water trap, and the manual's combined water-trap plus ExtendAir caustic-cocktail statement explicit. | Tightened to match the manual's exact hardware scope and attribution. |
+| Assembly | `oxygen-flush` | Noted that pure oxygen calibrates near 1.0 bar at sea level and that an unverified or incomplete flush carries error into displayed PPO2 on subsequent dives. | Tightened source attribution to the Shearwater calibration articles and Appendix II. |
+| Assembly | `calibrate` | Restored the proportional stale-baseline consequence from Appendix II ("Normal Operation") and Sieber et al. (page 40), added controller calibration failure bounds (Petrel 3 section 10.2.3), and kept the manual's unstated-reason framing. | Clarifies why a shifted baseline changes displayed PPO2 proportionally without adding unsourced time intervals. |
+| Assembly | `cells-in-oxygen` | Added Appendix II's note that surface pure oxygen cannot reveal a current limit above 1.0 bar and that the cell responds linearly within its working range. | Aligns the note with the standing surface-check limit stated in `cells.md`. |
+| Assembly | `water-trap-tubes` | Attributed the caustic-cocktail reduction statement to the manual and named the counterlung and end-cap water traps with an ExtendAir cartridge. | Avoids presenting a manufacturer claim as an unconditional fact and matches the manual's exact combination. |
+| Assembly | `oxygen-supply` | Corrected manual oxygen addition to describe monitored manual PPO2 control through the oxygen MAV rather than an automatic backup. | Matches "Electronic vs Manual Operation" in both manuals. |
+| Assembly | `negative-test` | Attributed the held negative pressure test and water-leakage finding explicitly to the paper on another eCCR prototype, separate from the O2ptima manual. | Prevents the prototype paper's test purpose from reading as Dive Rite's manual statement. |
+| Assembly | `positive-test`, both generations | Attributed the held overpressure step explicitly to the paper on another eCCR prototype while keeping the manual's no-purpose note and generation-specific OPV descriptions. | Same separation between the prototype paper and the Dive Rite manual. |
+| Survival | `scrubber-installed` | Clarified that the reversible bore plug seals an ExtendAir bore against channeling or holds even plate pressure on granular media, alongside the premix tube O-ring seal. | Avoids conflating the two scrubber configurations. |
+| Survival | `valves-and-pressure-checks` | Applied the same prototype-paper attribution for the negative pressure leak test and water-leakage failure data. | Keeps the paper's prototype scope distinct from the O2ptima manual. |
+| Survival | `voltages-and-cells-air` | Applied the same air-reading current-limiting clarification as Assembly `cells-in-air`. | Keeps both air-check notes aligned with Appendix II. |
+| Survival | `oxygen-flush-and-calibration` | Applied the same linear stale-baseline consequence and Petrel 3 section 10.2.3 source as Assembly `calibrate`. | Keeps both calibration notes aligned. |
+| Preflight | `gas-on` | Made the manual oxygen MAV description match monitored manual PPO2 control and kept the Forum 4 critical-item attribution clear. | Consistent with `oxygen-supply` and "Electronic vs Manual Operation". |
+| Preflight | `adv-and-mavs` | Clarified manual diluent and oxygen MAV roles and the ADV's negative-pressure demand operation, with accurate manual attribution. | Removes ambiguity between automatic and manual gas addition. |
+| Post Dive | `setpoint-low` | Clarified that switching back to the 0.19 setpoint avoids unnecessary solenoid firing out of the water and keeps the controller manual's hypoxia warning tied to breathing at 0.19. | Keeps the manual's exact scope for the 0.19 warning. |
+| Post Dive | `close-valves` | Clarified that the cited hypoxia study isolated oxygen in a laboratory rebreather at surface pressure and named an unopened valve, distinct from Dive Rite's post-dive shutoff rule. | Avoids overstating the study's link to post-dive valve closure. |
+| Post Dive | `power-off` | Reworded to avoid close phrasing with the manual while keeping both wet-contact descriptions accurate. | Preserves original wording across both generations. |
+| Post Dive | `wipe-head` | Dropped the `Liquid/Moisture` citation and kept only what the head holds plus Appendix II's scrubber-heat condensation statement ("What We Have Learned . . . : Liquid"). | Keeps `wipe-head` strictly within what its sources say for condensation without implying procedure. |
+| Post Dive | `flush-loop-parts` | Clarified that Appendix II reports lower output only with complete condensation coverage on a cell face and no change with partial coverage, and kept the solenoid water warning tied to underwater hose disconnection. | Matches the exact distinction in Appendix II ("Liquid/Moisture"). |
+| Post Dive | `soak-loop-parts` | Reworded to avoid close phrasing with the manual while keeping the disinfection purpose and prolonged-exposure warning on seals and mushroom valves. | Preserves original wording. |

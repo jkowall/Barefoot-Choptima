@@ -11,10 +11,10 @@
 import {
   cellMillivoltFields,
   cellSlowResponseFields,
-  EXTERNAL_BATTERY_VOLTS,
   externalBatteryField,
   internalBatteryField,
   plainStep,
+  SURVIVAL_EXTERNAL_BATTERY_VOLTS,
 } from "./fields";
 import { GEN1_MANUAL_REV_D, GEN2_MANUAL } from "./sources";
 import type { ChecklistDefinition, SectionDefinition } from "./types";
@@ -35,7 +35,11 @@ const SURVIVAL_SECTIONS: readonly SectionDefinition[] = [
         officialNumber: null,
         reverifyOnResume: false,
         // Internal first: the order the official item names them in.
-        fields: [internalBatteryField(true, true), externalBatteryField(true, EXTERNAL_BATTERY_VOLTS, true), ...cellMillivoltFields("air", false)],
+        fields: [
+          internalBatteryField(true, true),
+          externalBatteryField(true, SURVIVAL_EXTERNAL_BATTERY_VOLTS, true),
+          ...cellMillivoltFields("air", false),
+        ],
       },
       {
         id: "oxygen-flush-and-calibration",
@@ -53,7 +57,7 @@ export const SURVIVAL_GEN1: ChecklistDefinition = {
   id: "survival.gen1",
   kind: "survival",
   generation: "gen1",
-  structureVersion: 2,
+  structureVersion: 3,
   source: GEN1_MANUAL_REV_D,
   sections: SURVIVAL_SECTIONS,
 };
@@ -62,7 +66,7 @@ export const SURVIVAL_GEN2: ChecklistDefinition = {
   id: "survival.gen2",
   kind: "survival",
   generation: "gen2",
-  structureVersion: 2,
+  structureVersion: 3,
   source: GEN2_MANUAL,
   sections: SURVIVAL_SECTIONS,
 };

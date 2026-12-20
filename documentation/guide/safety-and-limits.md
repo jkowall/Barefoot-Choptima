@@ -29,7 +29,7 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufactu
 
 ## How the app words things
 
-- **Cell flags say "possible".** A flag lists likely causes in order and repeats the rule: replace a suspect cell before diving.
+- **Cell flags say "possible".** A flag lists possible causes in the order to check them and repeats the rule: replace a suspect cell before diving.
 - **A clean cell result is not called good.** It reads "No flag up to 1.0 bar", with a lower figure when the oxygen used for the check was weaker. Every threshold is visible beside its flag.
 - **Surface readings cannot rule out a current-limited cell.** A standing note says so wherever cell results and cell charts appear. See [Cells](cells.md#the-cell-check).
 - **The prebreathe timer is an oxygen-control check.** It is not described as a CO2 test or a scrubber test, and its note says a prebreathe does not reliably reveal a scrubber fault.

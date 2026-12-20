@@ -13,8 +13,8 @@ import type { ChecklistText, StepText, UnitGeneration } from "../types";
 import {
   CELL_SLOW_RESPONSE_TEXT,
   cellMillivoltText,
-  EXTERNAL_BATTERY_TEXT,
   INTERNAL_BATTERY_TEXT,
+  SURVIVAL_EXTERNAL_BATTERY_TEXT,
 } from "./sharedText";
 
 const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
@@ -27,24 +27,25 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
     reverify: "Check the gas and the pressure in the diluent and oxygen cylinders again now. Then confirm this step.",
   },
   "valves-and-pressure-checks": {
-    action: "Check the DSV mushroom valves, then test the loop both ways.",
-    detail: "A positive check. A negative check.",
-    reverify: "Check the DSV mushroom valves and test the loop both ways again now. Then confirm this step.",
+    action: "Check the DSV mushroom valves, then run positive and negative checks.",
+    detail: "Positive and negative loop pressure checks.",
+    reverify:
+      "Check the DSV mushroom valves and run positive and negative loop pressure checks again now. Then confirm this step.",
   },
   "voltages-and-cells-air": {
-    action: "Record both battery voltages and each cell in air.",
+    action: "Check internal and external battery voltages and each cell in air, then record them.",
     fields: {
       "internal-volts": INTERNAL_BATTERY_TEXT,
-      "external-volts": EXTERNAL_BATTERY_TEXT,
-      ...cellMillivoltText("air"),
+      "external-volts": SURVIVAL_EXTERNAL_BATTERY_TEXT,
+      ...cellMillivoltText("air", true),
     },
   },
   "oxygen-flush-and-calibration": {
-    action: "Flush with oxygen, record each cell, and confirm calibration.",
+    action: "Flush with oxygen, check and record each cell, and confirm calibration.",
     detail: "Calibration is confirmed on the HUD and on the controller.",
-    fields: { ...cellMillivoltText("oxygen"), ...CELL_SLOW_RESPONSE_TEXT },
+    fields: { ...cellMillivoltText("oxygen", true), ...CELL_SLOW_RESPONSE_TEXT },
     reverify:
-      "Check the PPO2 on the HUD and on the controller with oxygen in the loop. Confirm only if both read the PPO2 you expect for that oxygen. Confirming keeps the cell readings already recorded. If either is off, or to record the cells again, reopen this step and do it again.",
+      "The earlier oxygen flush, cell readings, and calibration check show what held when they were done. Reopen this step to flush with oxygen, check and record each cell, and confirm calibration on the HUD and the controller again.",
   },
   "preflight-next": {
     action: "Before you dive, run Preflight.",
@@ -54,10 +55,10 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
 function survivalText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `survival.${generation}`,
-    textVersion: 2,
+    textVersion: 3,
     title: "Survival",
     purpose:
-      "The short list of critical checks before every dive, for a diver current on the unit. Repeat it before each dive of the day.",
+      "The short list of critical checks before every dive, for divers thoroughly familiar with the unit and actively diving it. Repeat it before each dive of the day.",
     sections: { checks: { title: "Critical checks" } },
     steps: SURVIVAL_STEPS,
     reminders: [],

@@ -104,7 +104,13 @@ export function getChecklistNotes(id: string): ChecklistNotes | undefined {
 }
 
 export { STEP_NOTE_WORDS } from "./notes";
-export { ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ADDED_STEP_MARK, ALL_FIELDS_ADDED_NOTE } from "./text/sharedText";
+export {
+  ADDED_FIELD_MARK,
+  ADDED_FIELD_NOTE,
+  ADDED_STEP_MARK,
+  ALL_FIELDS_ADDED_NOTE,
+  USED_SORB_ALERT,
+} from "./text/sharedText";
 export { allFieldsAdded, isAddedField } from "./fields";
 export { CONTENT_MANIFEST } from "./manifest";
 export type { ChecklistManifest, ManifestEntry } from "./manifest";

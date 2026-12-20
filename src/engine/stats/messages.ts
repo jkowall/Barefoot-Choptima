@@ -40,7 +40,7 @@ export const OXYGEN_READING_NOTE: Notice = {
 /** Beside the ratio chart: what the ratio removes and what still moves it. */
 export const RATIO_NOTE: Notice = {
   severity: "note",
-  text: "The ratio divides a cell's oxygen reading by its air reading from the same build, so air pressure cancels. The flush, the oxygen content, humidity, and temperature still move it.",
+  text: "The ratio divides a cell's oxygen reading by its air reading from the same build, so ambient pressure cancels when both readings are taken at the same pressure. The flush, the oxygen content, humidity, and temperature still move it.",
 };
 
 /** Beside every cell chart: a line that does not move says nothing about the cell's next dive. */
@@ -49,10 +49,10 @@ export const STEADY_LINE_NOTE: Notice = {
   text: "A steady line is not a verdict on a cell. Cells also fail without warning. A cell's expiry date stands whatever its line shows.",
 };
 
-/** On a series built from readings recorded with no registered cell. */
+/** On a series built from readings recorded with no registered cell, or for a deleted cell. */
 export const POSITION_SERIES_NOTE: Notice = {
   severity: "note",
-  text: "No cell is registered at this position. The line follows the position, so it can cover more than one cell.",
+  text: "These readings were recorded with no registered cell at this position, or for a cell that was later deleted. The line follows the position, so it can span more than one cell.",
 };
 
 /** On a point that comes from an abandoned run. The value is a real observation and stays on the chart. */
@@ -62,26 +62,25 @@ export const ABANDONED_RUN_POINT_NOTE: Notice = {
 };
 
 /**
- * The caption for a point whose run analyzed its oxygen below 100%. Such a point sits lower on the
- * oxygen chart and on the ratio chart for that reason alone. Undefined when the fraction is not
- * below 1, or is not a usable fraction.
+ * The caption for a point whose run used an analyzed oxygen fraction below 100%. Undefined when
+ * the fraction is not below 1, or is not a usable fraction.
  */
 export function describeLowerOxygenPoint(oxygenFraction: number): Notice | undefined {
   if (!(oxygenFraction > 0 && oxygenFraction < 1)) return undefined;
   return {
     severity: "note",
-    text: `This run analyzed its oxygen at ${formatPercent(oxygenFraction)}. That alone puts its oxygen reading and its ratio about ${formatPercent(1 - oxygenFraction)} below a run on 100% oxygen.`,
+    text: `This run's check used ${formatPercent(oxygenFraction)} oxygen from its recorded analysis. For that oxygen fraction, the expected oxygen reading and expected ratio sit about ${formatPercent(1 - oxygenFraction)} below the 100% oxygen reference, apart from any other factor affecting the point.`,
   };
 }
 
 /** The standing notes under the chart of air readings, in display order. */
 export function airChartNotes(): readonly Notice[] {
-  return [AIR_READING_NOTE, STEADY_LINE_NOTE];
+  return [AIR_READING_NOTE, STEADY_LINE_NOTE, SURFACE_CHECK_NOTE];
 }
 
 /** The standing notes under the chart of oxygen readings, in display order. */
 export function oxygenChartNotes(): readonly Notice[] {
-  return [OXYGEN_READING_NOTE, STEADY_LINE_NOTE];
+  return [OXYGEN_READING_NOTE, STEADY_LINE_NOTE, SURFACE_CHECK_NOTE];
 }
 
 /**
@@ -102,7 +101,7 @@ export function ratioChartNotes(oxygenFraction: number, thresholds: LinearityThr
 export function describeExternalBatteryMinimum(minimumVolts: number): Notice {
   return {
     severity: "note",
-    text: `Line: ${minimumVolts.toString()} V, the external battery minimum in the Assembly list. That minimum is for a reading taken while the solenoid fires. A reading taken with the solenoid at rest can sit above the line on a battery that falls below it under load.`,
+    text: `Line: ${minimumVolts.toString()} V, the external battery minimum in the Assembly list (step 5, while the solenoid fires). The chart plots external battery voltages recorded in Assembly, Survival, and Post Dive. The controller samples this battery while firing; any unloaded measurement (such as with a separate meter) can sit above the line on a battery that falls below it under load.`,
   };
 }
 
@@ -117,7 +116,7 @@ export const INTERNAL_BATTERY_NOTE: Notice = {
 /** Beside the pressure and gas mix charts. */
 export const GAS_VALUES_NOTE: Notice = {
   severity: "note",
-  text: "Values are shown as typed. Pressures typed in different units are converted only to place the points on one axis. The table shows each value as typed.",
+  text: "Stored values are never converted, and tables and point labels show each value as typed. Pressures recorded in different units are converted only to plot them on one chart axis.",
 };
 
 // Scrubber
@@ -125,17 +124,17 @@ export const GAS_VALUES_NOTE: Notice = {
 /** Beside the scrubber facts. */
 export const SCRUBBER_NOTE: Notice = {
   severity: "note",
-  text: "This shows what was recorded: the scrubber and the minutes entered at the latest build, and the dive time recorded since. The app tracks no scrubber limit and shows no time remaining.",
+  text: "This shows what was recorded: the scrubber and the minutes entered at the latest completed Assembly, and the Post Dive time recorded since then. The app tracks no scrubber limit and shows no time remaining.",
 };
 
 /**
- * Beside the dive time recorded since the latest build. A caution, the only one in this module:
- * the total can only undercount the time on the scrubber, and an undercount is the unsafe
- * direction.
+ * Beside the dive time recorded since the latest completed Assembly. A caution, the only one in
+ * this module: the total can only undercount the time on the scrubber, and an undercount is the
+ * unsafe direction.
  */
 export const SCRUBBER_TIME_NOTE: Notice = {
   severity: "caution",
-  text: "The dive time counts only what was recorded in Post Dive. Any other time on the loop is not in it.",
+  text: "The dive time counts only what was recorded in Post Dive after the latest completed Assembly. Any dive without a Post Dive record, or any other time on the loop, is not in it.",
 };
 
 // Activity

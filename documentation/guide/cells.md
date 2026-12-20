@@ -79,8 +79,8 @@ A build records each cell's millivolts twice, once in air and once in oxygen. Wh
 
 ### How the check words its results
 
-- A flag always says **"Possible"**, for example "Possible cell problem" or "Possible flush, gas, or cell problem". It lists likely causes in order, most likely first, and repeats the manufacturer's rule: replace a suspect cell before diving. A flag on a new cell is not proof of a fault.
-- A result with no flag reads **"No flag up to 1.0 bar"**. When the oxygen you analyzed was weaker than 95%, the figure is lower and a caution line says why. It is never called good, passed, or OK, and nothing turns green.
+- A flag always says **"Possible"**, for example "Possible cell problem" or "Possible flush, gas, or cell problem". It lists possible causes in the order to check them, and repeats the manufacturer's rule: replace a suspect cell before diving. A flag on a new cell is not proof of a fault.
+- A result with no flag reads **"No flag up to 1.0 bar"** when the check used 100% oxygen. With weaker oxygen the figure is lower, rounded down to a tenth of a bar (98.5% oxygen reads 0.9 bar), and a line under it says why: a note from 95%, a caution below that. It is never called good, passed, or OK, and nothing turns green.
 - A position with readings that cannot be paired, for example because the cell was swapped between the two steps, is listed as not measured and the result is shown as a caution.
 - A cell you marked "slow to respond" at the oxygen step shows an alert that states the manufacturer's rule to replace a cell that responds slowly compared with the others.
 - Every threshold is visible beside its flag.

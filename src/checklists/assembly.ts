@@ -171,7 +171,7 @@ export const ASSEMBLY_GEN1: ChecklistDefinition = {
   id: "assembly.gen1",
   kind: "assembly",
   generation: "gen1",
-  structureVersion: 3,
+  structureVersion: 4,
   source: ASSEMBLY_CHECKLIST_2024,
   sections: ASSEMBLY_SECTIONS,
 };
@@ -180,7 +180,7 @@ export const ASSEMBLY_GEN2: ChecklistDefinition = {
   id: "assembly.gen2",
   kind: "assembly",
   generation: "gen2",
-  structureVersion: 3,
+  structureVersion: 4,
   source: GEN2_MANUAL,
   sections: ASSEMBLY_SECTIONS,
 };

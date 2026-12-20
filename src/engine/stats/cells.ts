@@ -54,7 +54,12 @@ function flagsFor(result: LinearityResult, position: CellPosition): readonly Lin
  * One point per run and position for the readings `select` keeps. A cell that moved during a run
  * gives one point per position it was read in.
  */
-function points(runs: readonly StatsRun[], currentThresholds: LinearityThresholds, select: (reading: CellReading) => boolean): readonly CellPoint[] {
+function points(
+  runs: readonly StatsRun[],
+  currentThresholds: LinearityThresholds,
+  select: (reading: CellReading) => boolean,
+  byPosition: boolean,
+): readonly CellPoint[] {
   const result: CellPoint[] = [];
   for (const { definition, state } of liveRuns(runs)) {
     const selected = runCellReadings(definition, state).filter(select);
@@ -65,8 +70,10 @@ function points(runs: readonly StatsRun[], currentThresholds: LinearityThreshold
       const here = selected.filter((r) => r.position === position);
       const air = here.find((r) => r.gas === "air");
       const oxygen = here.find((r) => r.gas === "oxygen");
+      // Pairing goes by the ids the run recorded; a position point carries no cell id.
       const cellId = here[0]?.cellId;
       const paired = check.ratios.find((ratio) => ratio.position === position && ratio.cellId === cellId);
+      const shownId = byPosition ? undefined : cellId;
       const instants = here.map((r) => r.at).sort();
       result.push({
         runId: state.runId,
@@ -75,7 +82,7 @@ function points(runs: readonly StatsRun[], currentThresholds: LinearityThreshold
         generation: state.generation,
         at: instants[instants.length - 1] ?? state.startedAt,
         position,
-        ...(cellId === undefined ? {} : { cellId }),
+        ...(shownId === undefined ? {} : { cellId: shownId }),
         ...(air === undefined ? {} : { air: reading(air) }),
         ...(oxygen === undefined ? {} : { oxygen: reading(oxygen) }),
         ...(paired === undefined ? {} : { ratio: paired.ratio }),
@@ -90,18 +97,27 @@ function points(runs: readonly StatsRun[], currentThresholds: LinearityThreshold
 
 /** One cell's readings across runs, oldest first, wherever it sat. `currentThresholds` is the diver's setting. */
 export function cellSeries(runs: readonly StatsRun[], cellId: string, currentThresholds: LinearityThresholds): readonly CellPoint[] {
-  return points(runs, currentThresholds, (r) => r.cellId === cellId);
+  return points(runs, currentThresholds, (r) => r.cellId === cellId, false);
 }
 
-/** Readings recorded with no registered cell, one series per position, oldest first. */
-export function positionSeries(runs: readonly StatsRun[], currentThresholds: LinearityThresholds): Readonly<Partial<Record<CellPosition, readonly CellPoint[]>>> {
-  const all = points(runs, currentThresholds, (r) => r.cellId === undefined);
+/**
+ * One series per position, oldest first, of the readings no cell series shows: those recorded with
+ * no registered cell, and those whose cell no longer exists (a deleted cell's readings stay in their
+ * runs with its id). `existingCellIds` is the set of cell ids that exist now. A point carries no cell
+ * id; pairing inside a run still goes by the ids the run recorded.
+ */
+export function positionSeries(
+  runs: readonly StatsRun[],
+  currentThresholds: LinearityThresholds,
+  existingCellIds: ReadonlySet<string>,
+): Readonly<Partial<Record<CellPosition, readonly CellPoint[]>>> {
+  const all = points(runs, currentThresholds, (r) => r.cellId === undefined || !existingCellIds.has(r.cellId), true);
   const series: Partial<Record<CellPosition, CellPoint[]>> = {};
   for (const point of all) series[point.position] = [...(series[point.position] ?? []), point];
   return series;
 }
 
-/** Every cell id that has a recorded reading, sorted. */
+/** Every cell id that has a recorded reading, sorted. An id it returns can belong to a deleted cell. */
 export function recordedCellIds(runs: readonly StatsRun[]): readonly string[] {
   const ids = new Set<string>();
   for (const { definition, state } of liveRuns(runs)) {

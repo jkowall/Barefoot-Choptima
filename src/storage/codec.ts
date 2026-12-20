@@ -8,6 +8,14 @@ import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { RunEvent, RunRecord } from "../engine";
 import { isDeviceId, isInstant, isUuidV7, parseHlc } from "../engine";
 import type { DeviceMeta, Settings, StepDraft } from "./types";
+import {
+  DIVER_NAME_MAX_LENGTH,
+  IDLE_GAP_MAX_SECONDS,
+  IDLE_GAP_MIN_SECONDS,
+  STALE_BUILD_MAX_SECONDS,
+  STALE_BUILD_MIN_SECONDS,
+  UNIT_SERIAL_MAX_LENGTH,
+} from "./types";
 
 type Problems = string[];
 type Fields = Record<string, unknown>;
@@ -78,6 +86,23 @@ function thresholds(o: Fields, path: string, problems: Problems): void {
       problems.push(`${path}.linearityThresholds.${key} is not a number above 0 and at most 1`);
     }
   }
+}
+
+/** A whole number from `min` to `max`, inclusive. */
+function wholeInRange(o: Fields, key: string, min: number, max: number, path: string, problems: Problems): void {
+  const value = o[key];
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    problems.push(`${path}.${key} is not a whole number from ${min} to ${max}`);
+  }
+}
+
+/** Optional text with no surrounding space and at most `max` characters. */
+function trimmedText(o: Fields, key: string, max: number, path: string, problems: Problems): void {
+  const value = o[key];
+  if (value === undefined) return;
+  if (typeof value !== "string") problems.push(`${path}.${key} is not a string`);
+  else if (value !== value.trim()) problems.push(`${path}.${key} has surrounding space`);
+  else if ([...value].length > max) problems.push(`${path}.${key} is longer than ${max} characters`);
 }
 
 function stringList(o: Fields, key: string, path: string, problems: Problems, optional = false): void {
@@ -268,10 +293,31 @@ export function settingsProblems(value: unknown, path = "settings"): readonly st
   const problems: Problems = [];
   if (!isObject(value)) return [`${path} is not an object`];
   oneOf(value, "pressureUnit", ["bar", "psi"], path, problems);
-  count(value, "idleGapThresholdSeconds", path, problems);
+  wholeInRange(value, "idleGapThresholdSeconds", IDLE_GAP_MIN_SECONDS, IDLE_GAP_MAX_SECONDS, path, problems);
   oneOf(value, "generation", GENERATIONS, path, problems, true);
   hlc(value, "updated", path, problems);
   thresholds(value, path, problems);
+  trimmedText(value, "diverName", DIVER_NAME_MAX_LENGTH, path, problems);
+  trimmedText(value, "unitSerial", UNIT_SERIAL_MAX_LENGTH, path, problems);
+  if (value.staleBuildThresholdSeconds !== undefined) {
+    wholeInRange(value, "staleBuildThresholdSeconds", STALE_BUILD_MIN_SECONDS, STALE_BUILD_MAX_SECONDS, path, problems);
+  }
+  const signals = value.signals;
+  if (signals !== undefined) {
+    if (!isObject(signals)) problems.push(`${path}.signals is not an object`);
+    else {
+      boolean(signals, "sound", `${path}.signals`, problems);
+      boolean(signals, "vibration", `${path}.signals`, problems);
+    }
+  }
+  const acknowledgement = value.acknowledgement;
+  if (acknowledgement !== undefined) {
+    if (!isObject(acknowledgement)) problems.push(`${path}.acknowledgement is not an object`);
+    else {
+      instant(acknowledgement, "at", `${path}.acknowledgement`, problems);
+      wholeInRange(acknowledgement, "noticeVersion", 1, Number.MAX_SAFE_INTEGER, `${path}.acknowledgement`, problems);
+    }
+  }
   return problems;
 }
 

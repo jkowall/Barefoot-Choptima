@@ -29,16 +29,50 @@ export type StorageError =
   | { readonly code: "conflicting-event"; readonly store: "runEvents" | "cellEvents"; readonly ids: readonly string[] }
   /** The export document is malformed. Nothing was imported. */
   | { readonly code: "invalid-import"; readonly problems: readonly string[] }
+  /**
+   * The document holds stamps more than 24 hours ahead of this device's clock. Nothing was written.
+   * `overridable`: importing again with `allowFutureStamps` would go through; false past the
+   * 10-year limit, where nothing does.
+   */
+  | { readonly code: "future-stamps"; readonly latestMs: number; readonly count: number; readonly overridable: boolean }
   /** The export document was written by a newer version of the app. Nothing was imported. */
   | { readonly code: "newer-import"; readonly version: number }
   /** The device clock could not produce a stamp or id (engine hlc and id errors). */
   | { readonly code: "clock"; readonly message: string };
 
-/** The diver's settings. No defaults are stored: the app supplies them until settings are written. */
+/** Bounds of the idle-gap threshold, in seconds (engine.md 8.2): 10 minutes to 24 hours. */
+export const IDLE_GAP_MIN_SECONDS = 600;
+export const IDLE_GAP_MAX_SECONDS = 86_400;
+/** Bounds of the stale-build threshold, in seconds: 1 hour to 7 days. */
+export const STALE_BUILD_MIN_SECONDS = 3_600;
+export const STALE_BUILD_MAX_SECONDS = 604_800;
+/** The stale-build threshold readers apply when none is stored: 24 hours. */
+export const DEFAULT_STALE_BUILD_SECONDS = 86_400;
+/** The signals readers apply when none are stored: sound and vibration both on. */
+export const DEFAULT_SIGNALS: Readonly<{ sound: boolean; vibration: boolean }> = { sound: true, vibration: true };
+/** Longest diver name and unit serial, in characters. */
+export const DIVER_NAME_MAX_LENGTH = 80;
+export const UNIT_SERIAL_MAX_LENGTH = 40;
+
+/**
+ * The diver's settings, one record, last write wins by `updated` as a whole. Every field added
+ * after the first release is optional, so an older record still reads. No default is stored:
+ * readers apply the exported defaults.
+ */
 export interface Settings {
   readonly pressureUnit: PressureUnit;
-  /** engine.md 8.2. */
+  /** engine.md 8.2. A whole number from IDLE_GAP_MIN_SECONDS to IDLE_GAP_MAX_SECONDS. */
   readonly idleGapThresholdSeconds: number;
+  /** For the printed build sheet. Personal data: stays on this device and in the diver's own exports. Trimmed, at most 80 characters. */
+  readonly diverName?: string;
+  /** For the printed build sheet. Trimmed, at most 40 characters. */
+  readonly unitSerial?: string;
+  /** When a completed build counts as stale. A whole number from STALE_BUILD_MIN_SECONDS to STALE_BUILD_MAX_SECONDS. */
+  readonly staleBuildThresholdSeconds?: number;
+  /** Timer and reminder signals. */
+  readonly signals?: { readonly sound: boolean; readonly vibration: boolean };
+  /** The diver's acceptance of the first-run notice. The app decides which version is current. */
+  readonly acknowledgement?: { readonly at: Instant; readonly noticeVersion: number };
   /** The unit generation the diver last chose, if any. */
   readonly generation?: UnitGeneration;
   /** Linearity thresholds the diver adjusted, if any (documentation/cells.md). */
@@ -115,6 +149,13 @@ export interface ImportReport {
   readonly draftsSkippedDeleted: number;
   readonly recordsWritten: number;
   readonly recordsKept: number;
+  /** Stamps more than 24 hours ahead of this device's clock, imported because the diver allowed it. */
+  readonly futureStampsAccepted: number;
+}
+
+export interface ImportOptions {
+  /** Import a document whose stamps are more than 24 hours, and at most 10 years, ahead of this device's clock. */
+  readonly allowFutureStamps?: boolean;
 }
 
 /** What an append did: stored the event, found it already stored, or skipped it because its run or cell is deleted. */

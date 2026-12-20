@@ -57,29 +57,59 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
   return { ok: true, value: doc };
 }
 
-/** How far ahead of this device's clock an imported stamp may be: 24 hours. */
+/** How far ahead of this device's wall clock an imported stamp may be without the diver's say: 24 hours. */
 export const IMPORT_CLOCK_TOLERANCE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Every stamp in a document more than `IMPORT_CLOCK_TOLERANCE_MS` ahead of `nowMs`, named by its
- * place and value. Importing such a stamp would push this device's clock ahead for good (the clock
- * follows the highest stamp it observes), so the document is rejected before anything is written.
+ * How far ahead an imported stamp may be at all: 10 years of 365.25 days. No real device date is
+ * that far off, and a stamp near the clock's maximum would leave this device unable to issue stamps.
  */
-export function futureStampProblems(doc: ExportDocument, nowMs: number): readonly string[] {
-  const stamps: [string, string][] = [
-    ...doc.runEvents.map((event, index): [string, string] => [`runEvents[${index}].hlc`, event.hlc]),
-    ...doc.cellEvents.map((event, index): [string, string] => [`cellEvents[${index}].hlc`, event.hlc]),
-    ...doc.runRecords.map((record, index): [string, string] => [`runRecords[${index}].updated`, record.updated]),
-    ...doc.cellRecords.map((record, index): [string, string] => [`cellRecords[${index}].updated`, record.updated]),
-    ...doc.drafts.map((draft, index): [string, string] => [`drafts[${index}].updated`, draft.updated]),
-    ...(doc.settings === undefined ? [] : [["settings.updated", doc.settings.updated] as [string, string]]),
+export const IMPORT_CLOCK_LIMIT_MS = 10 * 365.25 * 24 * 60 * 60 * 1000;
+
+export interface FutureStamps {
+  /** How many stamps in the document are more than the tolerance ahead of the wall clock. */
+  readonly count: number;
+  /** The highest stamp time in the document, in Unix milliseconds. Undefined for a document with no stamps. */
+  readonly latestMs?: number;
+  /** The highest stamp's time minus the wall clock. Undefined for a document with no stamps. */
+  readonly aheadMs?: number;
+}
+
+/** Every stamp in a document: events' `hlc` and records', drafts', and settings' `updated`. */
+function documentStamps(doc: ExportDocument): readonly string[] {
+  return [
+    ...doc.runEvents.map((event) => event.hlc),
+    ...doc.cellEvents.map((event) => event.hlc),
+    ...doc.runRecords.map((record) => record.updated),
+    ...doc.cellRecords.map((record) => record.updated),
+    ...doc.drafts.map((draft) => draft.updated),
+    ...(doc.settings === undefined ? [] : [doc.settings.updated]),
   ];
-  const problems: string[] = [];
-  for (const [path, stamp] of stamps) {
+}
+
+/** How far ahead of `nowMs` a document's stamps are, for the three import bands. */
+export function futureStamps(doc: ExportDocument, nowMs: number): FutureStamps {
+  let count = 0;
+  let latestMs: number | undefined;
+  for (const stamp of documentStamps(doc)) {
     const parts = parseHlc(stamp);
-    if (parts.ok && parts.value.ms - nowMs > IMPORT_CLOCK_TOLERANCE_MS) problems.push(`${path} ${stamp} is more than 24 hours ahead of this device's clock`);
+    if (!parts.ok) continue;
+    if (parts.value.ms - nowMs > IMPORT_CLOCK_TOLERANCE_MS) count += 1;
+    if (latestMs === undefined || parts.value.ms > latestMs) latestMs = parts.value.ms;
   }
-  return problems;
+  return latestMs === undefined ? { count } : { count, latestMs, aheadMs: latestMs - nowMs };
+}
+
+/**
+ * The import bands. Ahead by up to the tolerance: imported. Past it and up to the limit: refused
+ * unless the diver allows it. Past the limit: always refused. Undefined means the import may go on.
+ */
+export function futureStampsError(stamps: FutureStamps, allowFutureStamps: boolean): StorageError | undefined {
+  const { aheadMs, latestMs } = stamps;
+  if (aheadMs === undefined || latestMs === undefined || aheadMs <= IMPORT_CLOCK_TOLERANCE_MS) return undefined;
+  const overridable = aheadMs <= IMPORT_CLOCK_LIMIT_MS;
+  if (overridable && allowFutureStamps) return undefined;
+  return { code: "future-stamps", latestMs, count: stamps.count, overridable };
 }
 
 const CSV_COLUMNS = [

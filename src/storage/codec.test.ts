@@ -129,3 +129,54 @@ describe("runs CSV formula guard", () => {
     expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,`);
   });
 });
+
+describe("settings fields and bounds", () => {
+  const plain = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: HLC };
+  const ok = (extra: Record<string, unknown>) => settingsProblems({ ...plain, ...extra });
+
+  it("a record with none of the optional fields is valid", () => {
+    expect(settingsProblems(plain)).toEqual([]);
+  });
+
+  it("idle gap: a whole number from 600 to 86400", () => {
+    expect(ok({ idleGapThresholdSeconds: 600 })).toEqual([]);
+    expect(ok({ idleGapThresholdSeconds: 86_400 })).toEqual([]);
+    expect(ok({ idleGapThresholdSeconds: 599 })).toEqual(["settings.idleGapThresholdSeconds is not a whole number from 600 to 86400"]);
+    expect(ok({ idleGapThresholdSeconds: 86_401 })).toHaveLength(1);
+    expect(ok({ idleGapThresholdSeconds: 900.5 })).toHaveLength(1);
+  });
+
+  it("stale build: a whole number from 3600 to 604800", () => {
+    expect(ok({ staleBuildThresholdSeconds: 3_600 })).toEqual([]);
+    expect(ok({ staleBuildThresholdSeconds: 604_800 })).toEqual([]);
+    expect(ok({ staleBuildThresholdSeconds: 3_599 })).toEqual(["settings.staleBuildThresholdSeconds is not a whole number from 3600 to 604800"]);
+    expect(ok({ staleBuildThresholdSeconds: 604_801 })).toHaveLength(1);
+  });
+
+  it("diver name at most 80 characters and unit serial at most 40, trimmed", () => {
+    expect(ok({ diverName: "a".repeat(80), unitSerial: "s".repeat(40) })).toEqual([]);
+    expect(ok({ diverName: "a".repeat(81) })).toEqual(["settings.diverName is longer than 80 characters"]);
+    expect(ok({ unitSerial: "s".repeat(41) })).toEqual(["settings.unitSerial is longer than 40 characters"]);
+    expect(ok({ diverName: " Jonah" })).toEqual(["settings.diverName has surrounding space"]);
+    expect(ok({ unitSerial: 12 })).toEqual(["settings.unitSerial is not a string"]);
+    // Characters, not UTF-16 units: 80 emoji fit.
+    expect(ok({ diverName: "\u{1F42C}".repeat(80) })).toEqual([]);
+    expect(ok({ diverName: "" })).toEqual([]);
+  });
+
+  it("signals: two booleans", () => {
+    expect(ok({ signals: { sound: false, vibration: true } })).toEqual([]);
+    expect(ok({ signals: { sound: "yes", vibration: true } })).toEqual(["settings.signals.sound is not a boolean"]);
+    expect(ok({ signals: true })).toEqual(["settings.signals is not an object"]);
+  });
+
+  it("acknowledgement: an instant and a notice version of at least 1", () => {
+    expect(ok({ acknowledgement: { at: AT, noticeVersion: 1 } })).toEqual([]);
+    expect(ok({ acknowledgement: { at: AT, noticeVersion: 0 } })).toEqual(["settings.acknowledgement.noticeVersion is not a whole number from 1 to 9007199254740991"]);
+    expect(ok({ acknowledgement: { at: "yesterday", noticeVersion: 2 } })).toEqual(["settings.acknowledgement.at is not an ISO 8601 UTC instant"]);
+  });
+
+  it("unknown fields are kept, not refused, as for every other record", () => {
+    expect(ok({ theme: "dark" })).toEqual([]);
+  });
+});

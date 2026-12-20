@@ -121,7 +121,7 @@ describe("cell series", () => {
 
   it("readings with no registered cell form one series per position; an unpaired point has no ratio and no flags", () => {
     const { runs } = diary();
-    const series = positionSeries(runs, LOOSE);
+    const series = positionSeries(runs, LOOSE, new Set([A, B, C]));
     expect(Object.keys(series).sort()).toEqual(["1", "2", "3C"]);
     const one = series["1"] ?? [];
     expect(one.map((p) => [p.runStatus, p.generation, p.kind, p.air?.raw, p.oxygen?.raw, p.ratio === undefined])).toEqual([
@@ -132,6 +132,32 @@ describe("cell series", () => {
     expect(one.every((p) => p.cellId === undefined)).toBe(true);
     // 6.8: the survival run ended with recorded thresholds, so it uses them.
     expect(one[1]?.thresholds).toEqual(DEFAULT_THRESHOLDS);
+  });
+});
+
+describe("cell series: a deleted cell's readings", () => {
+  it("with every recorded cell id in the set, the position series is unchanged", () => {
+    const { runs } = diary();
+    const series = positionSeries(runs, LOOSE, new Set(recordedCellIds(runs)));
+    // Only the two runs read with no registered cell: the abandoned build and the survival check.
+    expect(Object.values(series).flat().every((p) => p.runStatus === "abandoned" || p.kind === "survival")).toBe(true);
+    expect(positionSeries(runs, LOOSE, new Set([A, B, C, "0193e1a0-0000-7000-8000-0000000000ff"]))).toEqual(series);
+  });
+
+  it("a reading whose cell id is not in the set appears in its position's series, as typed, with no cell id", () => {
+    const { runs, driven } = diary();
+    const series = positionSeries(runs, LOOSE, new Set([B, C]));
+    const fromA = Object.values(series)
+      .flat()
+      .filter((p) => p.runId === driven[0]?.state.runId || p.runId === driven[2]?.state.runId);
+    expect(fromA.map((p) => [p.runId, p.position, p.air?.raw, p.oxygen?.raw, p.cellId, p.flags])).toEqual([
+      [driven[0]?.state.runId, "1", "11.2", "53.5", undefined, []],
+      [driven[2]?.state.runId, "2", "11.8", "53.6", undefined, ["ratio-outlier"]],
+    ]);
+    // Pairing inside each run still went by the recorded id, so both points have a ratio.
+    expect(fromA.every((p) => p.ratio !== undefined)).toBe(true);
+    // Cells that exist keep their own series and stay out of the position series.
+    expect(fromA.some((p) => p.position === "3C")).toBe(false);
   });
 });
 

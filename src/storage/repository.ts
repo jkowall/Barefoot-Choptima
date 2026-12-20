@@ -25,11 +25,11 @@ import {
   runRecordProblems,
   settingsProblems,
 } from "./codec";
-import { futureStampProblems, parseExport, runsToCsv } from "./exportFormat";
+import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./exportFormat";
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import type { AppendOutcome, ContentLookup, DeviceMeta, ExportDocument, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
+import type { AppendOutcome, ContentLookup, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -500,17 +500,19 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      * Merges an export document by the engine's rules: records last write wins by their stamp, a
      * tombstone final; events by id. Records go first, so a tombstone in the document removes that
      * run's or cell's events and drafts here, and no event or draft of a deleted run or cell is
-     * stored (engine.md 1.3). A document holding a stamp more than 24 hours ahead of this device's
-     * clock is rejected before anything is written. All or nothing: any malformed record,
+     * stored (engine.md 1.3). A document whose latest stamp is more than 24 hours ahead of this
+     * device's clock is refused as `future-stamps` before anything is written, unless
+     * `allowFutureStamps` is set and it is at most 10 years ahead. All or nothing: any malformed record,
      * conflicting event, or unreadable stored record aborts the import and nothing is written.
      * Afterwards the clock has observed the highest event stamp in the document (engine.md 5.13).
      */
-    importAll: async (value: unknown): Promise<R<ImportReport>> => {
+    importAll: async (value: unknown, options: ImportOptions = {}): Promise<R<ImportReport>> => {
       const parsed = parseExport(value);
       if (!parsed.ok) return parsed;
       const doc = parsed.value;
-      const future = futureStampProblems(doc, nowMs());
-      if (future.length > 0) return fail({ code: "invalid-import", problems: future });
+      const ahead = futureStamps(doc, nowMs());
+      const refused = futureStampsError(ahead, options.allowFutureStamps === true);
+      if (refused !== undefined) return fail(refused);
       return write([...STORES], async (tx) => {
         let eventsAdded = 0;
         let eventsAlreadyPresent = 0;
@@ -587,7 +589,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           const observed = await observeIn(tx, highest);
           if (!observed.ok) return observed;
         }
-        return ok({ eventsAdded, eventsAlreadyPresent, eventsSkippedDeleted, draftsSkippedDeleted, recordsWritten, recordsKept });
+        return ok({ eventsAdded, eventsAlreadyPresent, eventsSkippedDeleted, draftsSkippedDeleted, recordsWritten, recordsKept, futureStampsAccepted: ahead.count });
       });
     },
   };

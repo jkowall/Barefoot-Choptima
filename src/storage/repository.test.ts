@@ -5,7 +5,7 @@ import type { CellEvent, CellRecord } from "../engine/cells/types";
 import { checklistText, definition, textPack } from "../engine/testing/fixtures";
 import type { Repository } from "./repository";
 import { openRepository } from "./repository";
-import { IMPORT_CLOCK_TOLERANCE_MS } from "./exportFormat";
+import { IMPORT_CLOCK_LIMIT_MS, IMPORT_CLOCK_TOLERANCE_MS } from "./exportFormat";
 import { BASE_MS, contentFor, issue, testEnvironment } from "./testing";
 import type { ExportDocument, Settings, StepDraft } from "./types";
 
@@ -185,6 +185,31 @@ describe("records, drafts, settings, cells", () => {
     expect(await repo.writeDraft(withCell)).toMatchObject({ ok: false, error: { code: "invalid-input" } });
   });
 
+  it("settings with none of the new fields round-trip unchanged; each new field round-trips, through storage and export", async () => {
+    const repo = await testEnvironment("settings-fields").open();
+    const plain: Settings = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: value(await repo.nextStamp()) };
+    value(await repo.writeSettings(plain));
+    expect(value(await repo.readSettings())).toEqual(plain);
+    const full: Settings = {
+      ...plain,
+      diverName: "Jonah",
+      unitSerial: "CM-0042",
+      staleBuildThresholdSeconds: 3_600,
+      signals: { sound: false, vibration: true },
+      acknowledgement: { at: new Date(BASE_MS).toISOString(), noticeVersion: 2 },
+      updated: value(await repo.nextStamp()),
+    };
+    value(await repo.writeSettings(full));
+    expect(value(await repo.readSettings())).toEqual(full);
+    const doc = value(await repo.exportAll());
+    expect(doc.settings).toEqual(full);
+    const target = await testEnvironment("settings-target").open();
+    value(await target.importAll(JSON.parse(JSON.stringify(doc))));
+    expect(value(await target.readSettings())).toEqual(full);
+    const bad = { ...doc, settings: { ...full, staleBuildThresholdSeconds: 60 } };
+    expect(await target.importAll(bad)).toEqual({ ok: false, error: { code: "invalid-import", problems: ["settings.staleBuildThresholdSeconds is not a whole number from 3600 to 604800"] } });
+  });
+
   it("settings are absent until written, then last write wins", async () => {
     const repo = await testEnvironment().open();
     expect(value(await repo.readSettings())).toBeUndefined();
@@ -262,7 +287,7 @@ describe("export and import", () => {
     expect(doc.drafts).toHaveLength(1);
     expect(doc.settings?.pressureUnit).toBe("bar");
     const target = await testEnvironment("target").open();
-    expect(value(await target.importAll(JSON.parse(JSON.stringify(doc))))).toEqual({ eventsAdded: 2, eventsAlreadyPresent: 0, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 3, recordsKept: 0 });
+    expect(value(await target.importAll(JSON.parse(JSON.stringify(doc))))).toEqual({ eventsAdded: 2, eventsAlreadyPresent: 0, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 3, recordsKept: 0, futureStampsAccepted: 0 });
     expect(value(await target.exportAll())).toMatchObject({ ...doc, sourceDeviceId: expect.any(String) as unknown as string });
     expect(value(await target.deviceId())).not.toBe(doc.sourceDeviceId);
   });
@@ -286,11 +311,11 @@ describe("export and import", () => {
     value(await target.appendEvent(first));
     const newer = { ...doc.runRecords[0], header: { diver: "Newer", buddy: "", location: "", unitSerial: "" }, updated: value(await repo.nextStamp()) } as RunRecord;
     value(await target.writeRunRecord(newer));
-    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 2, recordsKept: 1 });
+    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 2, recordsKept: 1, futureStampsAccepted: 0 });
     expect(value(await target.readRunRecord(RUN_ID))).toEqual(newer);
     expect(await state(target)).toEqual(foldRun(doc.runEvents));
     // Importing again changes nothing.
-    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 0, recordsKept: 3 });
+    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 0, recordsKept: 3, futureStampsAccepted: 0 });
   });
 
   function withStampAhead(doc: ExportDocument, msAhead: number): { readonly doc: ExportDocument; readonly hlc: string } {
@@ -301,33 +326,59 @@ describe("export and import", () => {
     return { doc: { ...doc, runEvents: [...doc.runEvents, ahead] }, hlc };
   }
 
-  it("5.13 after an import the clock is later than every imported stamp, up to 24 hours ahead of this device", async () => {
+  it("future stamps, band 1: up to 24 hours ahead is imported as usual, and the clock follows it", async () => {
     const { doc } = await populated();
     const { doc: ahead, hlc } = withStampAhead(doc, IMPORT_CLOCK_TOLERANCE_MS);
     const target = await testEnvironment("ahead-ok").open();
-    value(await target.importAll(ahead));
+    expect(value(await target.importAll(ahead)).futureStampsAccepted).toBe(0);
     const stamp = value(await target.nextStamp());
     expect(stamp > hlc).toBe(true);
     expect(parseHlc(stamp).ok).toBe(true);
   });
 
-  it("an import holding a stamp more than 24 hours ahead of this device's clock is rejected, naming the stamp, and nothing is written", async () => {
+  it("future stamps, band 2: past 24 hours and up to 10 years is refused, writes nothing, and leaves the clock alone", async () => {
     const { doc } = await populated();
-    const { doc: ahead, hlc } = withStampAhead(doc, IMPORT_CLOCK_TOLERANCE_MS + 1);
-    const target = await testEnvironment("ahead-rejected").open();
+    const target = await testEnvironment("ahead-refused").open();
     const before = value(await target.nextStamp());
-    expect(await target.importAll(ahead)).toEqual({
-      ok: false,
-      error: { code: "invalid-import", problems: [`runEvents[${doc.runEvents.length}].hlc ${hlc} is more than 24 hours ahead of this device's clock`] },
-    });
+    for (const msAhead of [IMPORT_CLOCK_TOLERANCE_MS + 1, IMPORT_CLOCK_LIMIT_MS]) {
+      const { doc: ahead } = withStampAhead(doc, msAhead);
+      expect(await target.importAll(ahead)).toEqual({ ok: false, error: { code: "future-stamps", latestMs: BASE_MS + msAhead, count: 1, overridable: true } });
+      expect(await target.importAll(ahead, { allowFutureStamps: false })).toMatchObject({ ok: false, error: { code: "future-stamps" } });
+    }
     expect(value(await target.listRuns())).toEqual([]);
     expect(value(await target.readSettings())).toBeUndefined();
     const after = value(await target.nextStamp());
     expect(after > before).toBe(true);
     expect(parseHlc(after)).toMatchObject({ ok: true, value: { ms: BASE_MS } });
-    // A record stamp counts too.
-    const record = { ...doc, settings: { pressureUnit: "bar" as const, idleGapThresholdSeconds: 60, updated: formatStamp(BASE_MS + IMPORT_CLOCK_TOLERANCE_MS + 1000) } };
-    expect(await target.importAll(record)).toMatchObject({ ok: false, error: { code: "invalid-import" } });
+    // A record stamp counts too, and every stamp past the tolerance is counted.
+    const late = formatStamp(BASE_MS + IMPORT_CLOCK_TOLERANCE_MS + 1000);
+    const { doc: ahead } = withStampAhead(doc, IMPORT_CLOCK_TOLERANCE_MS + 1);
+    const both = { ...ahead, settings: { pressureUnit: "bar" as const, idleGapThresholdSeconds: 600, updated: late } };
+    expect(await target.importAll(both)).toEqual({ ok: false, error: { code: "future-stamps", latestMs: BASE_MS + IMPORT_CLOCK_TOLERANCE_MS + 1000, count: 2, overridable: true } });
+  });
+
+  it("future stamps, band 2 with allowFutureStamps: imported, counted, and the next stamp is later than every imported one", async () => {
+    for (const msAhead of [IMPORT_CLOCK_TOLERANCE_MS + 1, IMPORT_CLOCK_LIMIT_MS]) {
+      const { doc } = await populated();
+      const { doc: ahead, hlc } = withStampAhead(doc, msAhead);
+      const target = await testEnvironment(`ahead-allowed-${msAhead}`).open();
+      const report = value(await target.importAll(ahead, { allowFutureStamps: true }));
+      expect(report).toMatchObject({ eventsAdded: 3, futureStampsAccepted: 1 });
+      const stamp = value(await target.nextStamp());
+      expect(stamp > hlc).toBe(true);
+      expect(ahead.runEvents.every((event) => stamp > event.hlc)).toBe(true);
+    }
+  });
+
+  it("future stamps, band 3: past 10 years is always refused, the option changes nothing, and nothing is written", async () => {
+    const { doc } = await populated();
+    const { doc: ahead } = withStampAhead(doc, IMPORT_CLOCK_LIMIT_MS + 1);
+    const target = await testEnvironment("ahead-limit").open();
+    const refused = { ok: false, error: { code: "future-stamps", latestMs: BASE_MS + IMPORT_CLOCK_LIMIT_MS + 1, count: 1, overridable: false } };
+    expect(await target.importAll(ahead)).toEqual(refused);
+    expect(await target.importAll(ahead, { allowFutureStamps: true })).toEqual(refused);
+    expect(value(await target.listRuns())).toEqual([]);
+    expect(parseHlc(value(await target.nextStamp()))).toMatchObject({ ok: true, value: { ms: BASE_MS } });
   });
 
   it("an import is all or nothing: a conflicting event aborts it and nothing is written", async () => {
@@ -424,7 +475,7 @@ describe("1.3 deleting a run or a cell", () => {
     const { repo } = await runWithEverything("old-export");
     const old = value(await repo.exportAll());
     const tombstone = value(await repo.deleteRun(RUN_ID));
-    expect(value(await repo.importAll(old))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 0, eventsSkippedDeleted: 2, draftsSkippedDeleted: 1, recordsWritten: 0, recordsKept: 1 });
+    expect(value(await repo.importAll(old))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 0, eventsSkippedDeleted: 2, draftsSkippedDeleted: 1, recordsWritten: 0, recordsKept: 1, futureStampsAccepted: 0 });
     expect(value(await repo.listEvents(RUN_ID))).toEqual([]);
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
     expect(value(await repo.readRunRecord(RUN_ID))).toEqual(tombstone);

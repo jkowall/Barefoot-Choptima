@@ -4,7 +4,7 @@ Barefoot Choptima is in development. Phases are ordered, not dated. The aim is t
 
 ## Phase 0: foundation (current)
 
-Repository, build and test tooling, CI, deployment configuration, public legal pages, and project documentation. A placeholder page is the only screen. The logo is pending.
+Repository, build and test tooling, CI, deployment configuration, public legal pages, project documentation, and the logo. A placeholder page is the only screen.
 
 ## Phase 1: first public web release
 
@@ -12,11 +12,12 @@ Repository, build and test tooling, CI, deployment configuration, public legal p
 - Checklist structure and original step wording for Gen 1 and Gen 2, with a link to the official document on every list.
 - Engine: step gating, timers, range flags, and an append-only run log.
 - Cell core: inventory, expiry, and build-time linearity flags.
+- Status dashboard: each cell's millivolt readings and oxygen-to-air ratio over time, battery voltages, pressures, scrubber use, and activity counts, as charts and tables of what was recorded.
 - Local-only web app with run history and export.
 
 ## Phase 2: cells, reminders, and polish
 
-- Cell trends and drift estimates.
+- Drift estimates on the cell trends, and readings normalized for barometric pressure.
 - Maintenance reminders, a Due panel, and calendar export.
 - Themes, an accessibility pass, and visual regression baselines.
 

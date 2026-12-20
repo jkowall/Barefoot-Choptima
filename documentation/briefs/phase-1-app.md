@@ -4,7 +4,7 @@
 
 ## Outcome
 
-A diver can open the web app with no account, run any of the four lists on a phone, tablet, or laptop, track cells, see what was recorded, and take the records away. Everything is stored on the device and works offline.
+A diver can open the web app with no account, run any of the four lists on a phone, tablet, or laptop, track cells, see what was recorded over time on a Status dashboard, and take the records away. Everything is stored on the device and works offline.
 
 ## Read first
 
@@ -52,22 +52,33 @@ A diver can open the web app with no account, run any of the four lists on a pho
 - Other actions: skip with a reason, reopen a completed step to correct it, add a note.
 - An overview lists every step with its state and lets the diver open any step. Stale steps are marked and offer a redo.
 - What the diver has typed but not completed survives a reload.
-- Returning after the idle-gap setting: show the hold point and the completed steps marked for re-verification, most recent first, and require each to be confirmed before continuing.
+- Returning after the idle-gap setting: the engine rejects every action until the return is recorded (`resumeRun`). Show how long the run sat, then the hold point and the completed steps awaiting re-verification, most recent first. Each is confirmed, or reopened when its state changed, before the run continues. This survives a reload in the middle.
 - Post Dive is started for either the after-dive items or the end-of-day items.
 - When a list is finished: the time, counts of completed, skipped, and overridden steps, the recorded values, every flag, the cell check result in the words `src/engine/cells/messages.ts` produces, anomalies if any, the link to the official document, and the suggested next list.
 - The screen stays awake during a run where the browser supports it.
 
 Tests for part 1, in `tests/ui/`: first run cannot be bypassed; a full Assembly for each generation with the browser clock controlled so the three timers run their minimums; an early finish with a reason; a skipped step; a reopened and corrected step; reload in the middle of a step and in the middle of a timer; offline reload and finish; the idle-gap flow; no console errors under the production Content-Security-Policy; no entered value in the address bar.
 
-## Part 2: cells, history, settings, and export
+## Part 2: cells, Status, history, settings, and export
 
 **Cells.** The four positions with the cell in each, spares, and retired cells. Add and edit a cell (serial, type, manufacture month, label date, date unpackaged); typing a serial offers the manufacture month from its date code as a suggestion to confirm against the label. Install at a position, remove, mark suspect with a reason, clear, retire with a reason. Each cell shows its expiry and which clock set it, its history, its readings exactly as typed, and the latest cell check with the standing note about what a surface check cannot show. The checklists work with no cells entered; readings are then recorded without a cell.
 
+**Status.** The dashboard: what the records show over time, from `src/engine/stats/`. It reports and never judges.
+
+- Cells: for each position, the cell's serial, time in service, expiry, and its latest air and oxygen readings as typed. Charts of the air reading, the oxygen reading, and the oxygen-to-air ratio over time, one line per cell, with the expected ratio and the threshold band from `documentation/cells.md` on the ratio chart. A line follows the cell, not the position. Any cell, retired ones included, opens to its full history as a chart and a table.
+- Electronics: external and internal battery voltage over time, with the manufacturer's minimum drawn where the content gives one.
+- Gas: oxygen cylinder pressure at each build and after each dive, the leak-down start and end pressures, and the analyzed mixes.
+- Scrubber: the kind and the minutes entered at the latest build, and the dive time logged since. No limit and no time remaining in this phase.
+- Activity: builds, preflights, and post-dive runs completed, dives and total dive time, time since the last build, and for recent builds the counts of skipped steps, timers finished early, and out-of-range values.
+- A range control: 30 days, 90 days, 1 year, all. Every chart has a table view. Every value appears as typed; pressures entered in different units are converted only to place points on one axis, and the table shows what was entered.
+- Any standing note beside a chart comes from `src/engine/cells/messages.ts`. Do not write interpretive text about readings in the screen code.
+- Empty states say what will appear and which list records it.
+
 **History.** Runs, newest first, with list, date, status, and counts of skipped steps, overrides, and flags. A run opens as a build sheet: header, each step with its official number, wording, recorded values, times, timer records, notes, acknowledgements, and anomalies. It prints cleanly on one or two pages with a print stylesheet. A run can be deleted after a confirmation.
 
-**Settings.** Unit generation, pressure unit, diver name and unit serial, idle-gap and stale-build thresholds, the two cell check thresholds with their defaults and sources, sound and vibration, export of everything as JSON, export of runs as CSV, import of a JSON export, whether the browser has granted persistent storage, and About: version, the unofficial notice, the license, and project links. Changing the unit generation affects new runs only.
+**Settings.** Unit generation, pressure unit, diver name and unit serial, the idle-gap threshold (10 minutes to 24 hours, default 30 minutes) and the stale-build threshold (1 hour to 7 days, default 24 hours), each labeled as the diver's own choice because no published validity window exists, the two cell check thresholds with their defaults and sources, sound and vibration, export of everything as JSON, export of runs as CSV, import of a JSON export, whether the browser has granted persistent storage, and About: version, the unofficial notice, the license, and project links. Changing the unit generation affects new runs only.
 
-Tests for part 2: add four cells, run two builds where one cell reads 6% low in oxygen, and see the outlier flag with its threshold; a cell inside 30 days of expiry appears on Today; the build sheet shows values exactly as typed; export, clear the browser storage, import, and find the same runs and cells.
+Tests for part 2: add four cells, run two builds where one cell reads 6% low in oxygen, and see the outlier flag with its threshold; Status charts that cell's readings with the values as typed, and keeps its line after it moves to another position; a cell inside 30 days of expiry appears on Today; the build sheet shows values exactly as typed; export, clear the browser storage, import, and find the same runs and cells.
 
 ## Documentation
 

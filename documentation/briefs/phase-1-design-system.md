@@ -51,6 +51,8 @@ In `src/ui/`, each a typed React component styled only by classes from `src/styl
 - Step card for the one step in focus (official step number, action, detail, fields, timer, primary action) and a compact step row for the overview, each with the states pending, active, completed, skipped, and stale.
 - Timer: time remaining to the minimum, then time past it, with a clear "minimum reached" change that is not color alone.
 - Callout and inline flag (information, caution, alert), status badge, empty state.
+- Stat tile: a label, one value shown exactly as recorded, a line of context (when, from which list), and an optional sparkline or status badge.
+- Line chart and sparkline for the Status dashboard, hand-built in SVG, with the model (scales, ticks, paths) in a separate pure module that has unit tests. Follow the sibling Barefoot Dive repository's `src/ui/ProfileChart.tsx` and `src/ui/profileChartModel.ts`. The chart shows up to four series over time, told apart by marker shape and line pattern as well as color, with direct labels or a legend; an optional reference line and shaded band; a readout for the selected point that works by tap and by keyboard, not only on hover; and a table of the same data as an alternative view. It must read correctly with a single point, with gaps, and with series of different lengths. Series colors must not read as the red, gold, or green states; a point outside its expected range uses the alert treatment.
 - Dialog or sheet for a reason entry (override, skip, reopen).
 - The unofficial notice.
 - An icon set drawn as inline SVG components. No icon font, no external assets.
@@ -66,7 +68,7 @@ Layout: one step in focus with large type; reachable with one thumb on a phone; 
 
 ## Component gallery
 
-`src/gallery/` renders every primitive in every state with mock data, clearly titled as a gallery with mock data, loaded lazily at `#/gallery`. Capture screenshots at 375 by 812, 768 by 1024, and 1440 by 1024 into the git-ignored `private/screens/` directory for the owner's sign-off.
+`src/gallery/` renders every primitive in every state with mock data, clearly titled as a gallery with mock data, loaded lazily at `#/gallery`. For the charts, show four cells over a dozen builds with one cell reading low, a chart with one point, and a dashboard row of stat tiles. Capture screenshots at 375 by 812, 768 by 1024, and 1440 by 1024 into the git-ignored `private/screens/` directory for the owner's sign-off.
 
 ## Documentation
 

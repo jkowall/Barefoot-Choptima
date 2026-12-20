@@ -1,10 +1,10 @@
 # Brief: run engine, cell math, and local storage (phase 1)
 
-**Role:** implementer (Opus 5.5, high). **Status:** open. Two parts, done in order; part 2 needs `documentation/cells.md` to exist.
+**Role:** implementer (Opus 5.5, high). **Status:** open. Three parts, done in order; part 2 needs `documentation/cells.md` and the checklist content to exist.
 
 ## Outcome
 
-The rules in `documentation/engine.md` and `documentation/cells.md` exist as pure, tested TypeScript, and runs, cells, and settings persist locally in IndexedDB.
+The rules in `documentation/engine.md` and `documentation/cells.md` exist as pure, tested TypeScript, runs, cells, and settings persist locally in IndexedDB, and the Status dashboard has the series and counts it shows.
 
 ## Read first
 
@@ -29,17 +29,20 @@ All pure. No React, DOM, storage, `Date.now()`, or `Math.random()` inside these 
 - `values.ts`: `parseDecimal` and the condition, visibility, and applicability rules of section 6.
 - `fold.ts`: `foldRun(events)` per sections 3 and 4.
 - `commands.ts`: one function per command in section 5, each returning the event to append or a typed error. No function completes more than one step.
-- `views.ts`: what screens need, derived from a definition and a state: ordered steps with status, the next step, progress counts, outstanding and stale steps, the values a completion would record, expected-range flags for a set of values, timer status at a given instant, the idle gap, and the wording that applies to a step (text variants).
+- `views.ts`: what screens need, derived from a definition and a state: ordered steps with status, the next step, progress counts, outstanding and stale steps, completed steps that no longer apply, steps awaiting re-verification, whether an ended run has open steps, the values a completion would record, expected-range flags for a set of values, timer status at a given instant, the idle gap, and the wording that applies to a step (text variants).
+- `checkDefinition(definition, text)`: every content violation under rule 6.7.
 
 Tests, in the same directory:
 
 - Every numbered rule in sections 3 to 8 has at least one test that names it.
 - Property tests with `fast-check`: any permutation and any duplication of an event set folds to a deeply equal state; a fold of the union of two devices' logs equals the fold in either merge order.
-- A full Assembly run for each generation, driven through the commands against the real content in `src/checklists/`, including the three timed steps, an early finish with an override, a reopened and corrected step, a skipped step, and the stale rule.
+- The same scenarios against small synthetic definitions kept in a test helper, so part 1 does not wait for the real content: timed steps, an early finish with an override, a reopened and corrected step, a skipped step, a scoped run, the stale rule, and a resume with re-verification.
 - A test that the public API exports no function that completes more than one step.
 - `parseDecimal` accepts and rejects exactly what section 6 says, and no stored value is ever rewritten (entering "11.50" stores "11.50").
 
 ## Part 2: cells and storage
+
+Against the real content first: a full Assembly run for each generation driven through the commands, including the three timed steps, and `checkDefinition` on every checklist in the registry.
 
 Cells, in `src/engine/cells/`, all pure:
 
@@ -56,6 +59,17 @@ Storage, in `src/storage/`:
 - Export: one versioned JSON document of everything, and CSV of runs (one row per recorded value, values exactly as typed). Import of that JSON merges by the rules of the engine (events by id, records last write wins).
 - Tests with `fake-indexeddb`, including a reload in the middle of a run and an import into a store that already holds part of the data.
 - `documentation/storage.md`: stores, keys, versioning, export format, and what local storage is not (it is not a backup).
+
+## Part 3: statistics
+
+For the Status dashboard, in `src/engine/stats/`, all pure. The input is the diver's runs (each a folded `RunState` with its `ChecklistDefinition`) and the cell records and states. Deleted runs are left out. Values from abandoned runs are real observations: they are included, and each point says which run it came from so the screen can mark it.
+
+- `series.ts`: the values recorded under a field role across runs, oldest first. Each point carries the instant the step was completed, the run id, the value exactly as typed with its unit, the parsed number for the chart position, and the cell id when there is one. For pressure roles a second function gives chart positions in one unit (1 bar = 14.5037738 psi); the typed value and its unit stay on the point.
+- `cells.ts`: for one cell, one point per run that recorded it: the air reading, the oxygen reading, the ratio when both exist, and the position the cell sat in. It follows the cell by id through every position it held.
+- `activity.ts`: runs by list and status, the latest completed run of each list, the number of dives and the total dive minutes from Post Dive, and per run the counts of skipped steps, timers finished early, and values outside their expected range.
+- `scrubber.ts`: the scrubber kind and the minutes entered at the latest completed build, and the dive minutes logged since that build ended. Facts only: no limit, no time remaining, no judgment.
+
+Nothing in this module produces a verdict, a threshold, or a projection; drift estimates are phase 2. Tests build their runs through the engine commands and include a cell that moved between positions, entries in both bar and psi, an abandoned run, and a run made under each generation.
 
 ## Acceptance
 

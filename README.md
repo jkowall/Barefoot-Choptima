@@ -33,6 +33,7 @@ Production will be at https://choptima.barefootdive.app once the first release i
 
 - Cell inventory by serial number, with its own history across positions.
 - Expiry warnings and "possible" linearity flags computed from readings the checklist already collects, with visible thresholds you can adjust.
+- A Status dashboard: each cell's millivolt readings over time, battery voltages, pressures, scrubber use, and activity, as charts and tables of what was recorded.
 - Annual service and custom reminders by months, dives, or loop hours.
 
 **Sync and export**

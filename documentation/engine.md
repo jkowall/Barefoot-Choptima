@@ -35,9 +35,9 @@ Applied to events in canonical order:
 1. The first `run.started` defines the run's content reference, kind, generation, and `startedAt`. Any later `run.started` is not applied and is reported as anomaly `duplicate-start`.
 2. Any event ordered before the first `run.started` is not applied and is reported as anomaly `before-run-started`. If the set holds no `run.started`, `foldRun` returns `null`.
 3. The first `run.completed` or `run.abandoned` ends the run and sets `status` and `endedAt`. Every event ordered after it is not applied and is reported as anomaly `after-run-ended`. Anomalies are shown to the diver; they are never dropped silently.
-4. `step.completed` sets the step to `completed`, replaces its `values` and `timer` with the event's, sets `completedAt`, clears `timerStartedAt`, and increments `completions`.
-5. `step.reopened` sets the step to `pending` and clears `values`, `timer`, `completedAt`, `skippedReason`, and `timerStartedAt`. `completions` keeps its count.
-6. `step.skipped` sets the step to `skipped` with its reason and clears `values`, `timer`, `completedAt`, and `timerStartedAt`.
+4. `step.completed` sets the step to `completed`, replaces its `values` and `timer` with the event's, sets `completedAt` and `completedHlc`, clears `timerStartedAt`, and increments `completions`.
+5. `step.reopened` sets the step to `pending` and clears `values`, `timer`, `completedAt`, `completedHlc`, `skippedReason`, and `timerStartedAt`. `completions` keeps its count.
+6. `step.skipped` sets the step to `skipped` with its reason and clears `values`, `timer`, `completedAt`, `completedHlc`, and `timerStartedAt`.
 7. `timer.started` sets `timerStartedAt` to the event's `at`, only while the step is `pending`. `timer.cancelled` clears it.
 8. `step.reverified` sets `reverifiedAt`. It does not change `status`.
 9. `acknowledgement.recorded` and `note.added` append to their lists in canonical order. `run.resumed` changes nothing but `lastEventAt`.
@@ -64,6 +64,7 @@ A command is a pure function: `(definition, state, input, context) => Result`. `
 7. `startTimer` requires a step with a timer in `pending` state. Starting again restarts it.
 8. `completeRun` is rejected with `steps-outstanding` (naming them) unless every applicable step is `completed` or `skipped`.
 9. Range checks never reject a command. A value outside its expected range is recorded exactly as typed and flagged.
+10. A completed step is **stale** when a step it depends on through a condition (`appliesWhen`, a field's `visibleWhen`, or a text variant) has a standing completion with a later `completedHlc` than its own, or is no longer completed. Its recorded answer was given under a different premise. Stale steps are listed by `staleSteps(definition, textPack, state)`, and `completeRun` is rejected with `steps-stale` (naming them) until each is reopened and completed again.
 
 ## 6. Values
 
@@ -71,7 +72,8 @@ A command is a pure function: `(definition, state, input, context) => Result`. `
 2. `parseDecimal(raw)` accepts an optional leading `-`, digits, and at most one decimal separator, `.` or `,`, with at least one digit overall. Anything else fails to parse: no exponents, no thousands separators, no units, no spaces inside.
 3. The parsed number is used only for range flags and cell math. Every screen and export shows the stored string.
 4. Pressure values keep the unit they were entered in. Changing the unit setting later does not convert stored values.
-5. A field is visible when it has no `visibleWhen`, or when the named choice field currently holds the named option.
+5. A condition holds when the named choice field currently holds the named option. For a field in the step being completed, the current value is the one in the command's input. For a field in any other step, it is the value in that step's standing completion; a step that is not completed holds no value, so the condition does not hold.
+6. A field is visible when it has no `visibleWhen` or its condition holds. A step applies when it has no `appliesWhen` or its condition holds.
 
 ## 7. Timers
 

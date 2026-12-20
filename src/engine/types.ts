@@ -111,6 +111,8 @@ export interface StepState {
   /** Values from the completion that currently stands. Empty unless completed. */
   readonly values: Readonly<Record<string, RecordedValue>>;
   readonly completedAt?: Instant;
+  /** The stamp of the completion that currently stands. Orders completions for the stale check. */
+  readonly completedHlc?: Hlc;
   readonly timer?: TimerRecord;
   /** Set while a timer is running and the step is not completed. */
   readonly timerStartedAt?: Instant;

@@ -12,7 +12,7 @@ The rules in `documentation/engine.md` and `documentation/cells.md` exist as pur
 
 ## Owned paths
 
-- `src/engine/**` except `types.ts`, `cells/types.ts`, `cells/messages.ts`, `cells/messages.test.ts`
+- `src/engine/**` except `types.ts`, `cells/types.ts`, `cells/messages.ts`, `cells/messages.test.ts`, `stats/messages.ts`, `stats/messages.test.ts`
 - `src/storage/**`
 - `documentation/storage.md`
 
@@ -47,7 +47,12 @@ First, the fixes from the lead's review of part 1, each with tests that cite the
 - Rule 5.13: `RunState.lastHlc` (set by the fold) and the `stamp-not-later` rejection in every command on an existing run.
 - Rule 5.4: `completeStep` rejects a `skipped` step with `not-pending`; it must be reopened first.
 - Rule 3.2: anomaly `conflicting-id` when two different events share an id.
-- Rule 6.7: `checkDefinition` reports an expected range on a pressure field, a step with no text, and a field with no label.
+- Rule 6.7: `checkDefinition` reports an expected range on a pressure field; a step with no text; a field or a choice option with no label; a marked step with no `reverify` text; a timed step with no `timerLabel`; and a `reverifyUntil` that sits on an unmarked step or does not name a later step of the same checklist.
+- Rule 8.4: `stepsToReverify` leaves out a step whose `reverifyUntil` step does not apply or is no longer `pending`.
+
+For rules 5.13 and 3.2 you may edit `src/engine/types.ts`, and only to add `lastHlc: Hlc` to `RunState` and `"conflicting-id"` to `FoldAnomaly["reason"]`. The other contracts are final: `src/checklists/types.ts` and `src/engine/cells/types.ts` changed after part 1 (optional cell ids, flags by position, `notMeasured`, `thresholds`, and `resolution` on the linearity result, `reverifyUntil`, `reverify`, `timerLabel`), so read them again.
+
+The safety designer is revising the content and the cell wording at the same time (`src/checklists/**`, `src/engine/cells/messages.ts`, `src/engine/stats/messages.ts`, `documentation/cells.md`). Until that lands, `checkDefinition` on the shipped checklists reports missing `reverify` texts and timer labels. Write the test that expects no violations, leave it failing for that reason only, and say so in the report.
 
 Against the real content first: a full Assembly run for each generation driven through the commands, including the three timed steps, and `checkDefinition` on every checklist in the registry.
 
@@ -55,7 +60,8 @@ Cells, in `src/engine/cells/`, all pure:
 
 - `fold.ts`: cell state from cell events in canonical order. Installing a cell at a position displaces the cell that held it, which becomes a spare. A retired cell stays retired.
 - `expiry.ts`, `dateCode.ts`, `linearity.ts`: exactly as `documentation/cells.md` specifies, including its edge cases. Copy its numeric test vectors into tests.
-- `readings.ts`: the cell readings in a folded run (fields with the `cell-mv` role, using the cell id recorded with each value), and the input to the linearity check for a run, including the analyzed oxygen fraction found by role.
+- `readings.ts`: the cell readings in a folded run (fields with the `cell-mv` role, with the cell id recorded with each value when a cell was registered in that position, and without one otherwise), and the input to the linearity check for a run, including the analyzed oxygen percentage found by role, as typed.
+- The linearity check works with no registered cells: readings pair by position when both carry the same cell id or neither carries one.
 
 Storage, in `src/storage/`:
 
@@ -73,7 +79,7 @@ Storage, in `src/storage/`:
 For the Status dashboard, in `src/engine/stats/`, all pure. The input is the diver's runs (each a folded `RunState` with its `ChecklistDefinition`) and the cell records and states. Deleted runs are left out. Values from abandoned runs are real observations: they are included, and each point says which run it came from so the screen can mark it.
 
 - `series.ts`: the values recorded under a field role across runs, oldest first. Each point carries the instant the step was completed, the run id, the value exactly as typed with its unit, the parsed number for the chart position, and the cell id when there is one. For pressure roles a second function gives chart positions in one unit (1 bar = 14.5037738 psi); the typed value and its unit stay on the point.
-- `cells.ts`: for one cell, one point per run that recorded it: the air reading, the oxygen reading, the ratio when both exist, and the position the cell sat in. It follows the cell by id through every position it held.
+- `cells.ts`: for one cell, one point per run that recorded it: the air reading, the oxygen reading, the ratio when the two pair under `documentation/cells.md`, the oxygen fraction that run's check used, and the position the cell sat in. It follows the cell by id through every position it held. Readings recorded with no registered cell form one series per position instead, so a diver who has entered no cells still sees charts.
 - `activity.ts`: runs by list and status, the latest completed run of each list, the number of dives and the total dive minutes from Post Dive, and per run the counts of skipped steps, timers finished early, and values outside their expected range.
 - `scrubber.ts`: the scrubber kind and the minutes entered at the latest completed build, and the dive minutes logged since that build ended. Facts only: no limit, no time remaining, no judgment.
 
@@ -84,5 +90,7 @@ Nothing in this module produces a verdict, a threshold, or a projection; drift e
 ```bash
 npm run check
 ```
+
+While another agent is editing files outside the owned paths, `npm run check` can fail there. Then run `npx tsc --noEmit`, `npx vitest run src/engine src/storage`, and `npx eslint src/engine src/storage`, and report any failure outside the owned paths without fixing it.
 
 No em dashes or en dashes. Report what you changed, what you ran, what you could not verify, every assumption, and every place a spec rule was unclear.

@@ -64,3 +64,56 @@ npm run check
 ```
 
 No em dashes or en dashes in any file. Report what you changed, what you ran, what you could not verify, and every assumption.
+
+## Part 2: follow-up after the lead's review
+
+The first delivery is committed. The lead compared every step with the three manufacturer lists and found the same actions and values. This part applies the review, the contract changes it led to, and the wording for the Status dashboard.
+
+**Added to the owned paths:** `src/engine/stats/messages.ts` and `src/engine/stats/messages.test.ts`, and nothing else in `src/engine/stats/`. The contracts on disk are final for this part; do not edit them. The engine implementer works in `src/engine/**` at the same time.
+
+**First, restore a clean type check.** The contracts changed as `documentation/cells.md` section 9 asked:
+
+- `CellReading.cellId` and `CellRatio.cellId` are optional. A diver with no registered cells still gets the check, by position.
+- `LinearityFlag.positions` replaces `cellIds`.
+- `LinearityResult` carries `notMeasured`, `thresholds`, and `resolution`. `describeLinearityResult` takes them from the result; the options argument goes away.
+
+In `documentation/cells.md`: readings pair when both carry the same cell id or neither carries one; one with and one without is not measured. Flags and vectors name positions. Add vectors for a run with no registered cells and for a cell registered between the two readings. Mark section 9 as adopted.
+
+**Re-verification wording and scope.** `StepText.reverify` is what the diver reads when a step is re-verified after an idle gap, and `StepDefinition.reverifyUntil` ends a mark once a later step is no longer pending.
+
+- Write a `reverify` text for every marked step in every list and generation. It says what the diver asserts by confirming: the state to check now, or what to do again. A re-verification records a confirmation only; values and timer records are not replaced. A diver who repeats a test reopens the step. For the timed tests, say when confirming is appropriate and when the step is reopened and run again.
+- Mark Assembly step 13 with `reverifyUntil` naming the oxygen readings step. Decide steps 26 and 27 and record the reasons.
+- Tests: a marked step has `reverify` text and an unmarked step has none; `reverifyUntil` names a later step of the same checklist and sits only on a marked step.
+
+**Timer labels.** `StepText.timerLabel` names each timer for the timer display and for notifications. The prebreathe label carries the words "oxygen-control check". Tests: a timed step has a label, an untimed step has none, and no label mentions CO2 or the scrubber.
+
+**Review findings.**
+
+1. The second generation manual's revision. Its revision table ends at Rev E dated November 2026, its back page prints November 2026, and its copyright page prints April 2026. Use "Rev E, November 2026".
+2. Checked on the manual's pages: the second generation Post Dive list prints two checkbox items on its first line and has no power-down item; the second generation Preflight page has no standing lines. The first generation standing lines sit directly under its Preflight list.
+3. `documentation/checklist-content.md` calls 0.19 the low setpoint in two places. The official step switches to the low setpoint to fire the solenoid and then sets 0.19. The step wording is right; fix the document.
+4. Post Dive, the oxygen pressure and dive time item: the official line does not say both values are used for scrubber usage. Keep the detail neutral.
+5. The handset. The controller's manual shows its millivolt screen with one decimal in its example, and its calibration screen and calibration history with whole millivolts ([Petrel 3 DiveCAN controller manual](https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf)). Update section 10 and section 3.7 of `documentation/cells.md`, add a mixed-precision example, and consider a field hint that asks for the decimal the handset shows. That manual also states the controller's own calibration limits in millivolts; name them in section 5 as a separate set of numbers this math does not use.
+6. Every cell low against expected: the calibration in the same run used the same flush. If the flush was incomplete or the oxygen weaker than recorded, the calibration is off too. Decide whether the action should name the calibration, and record the reasoning.
+7. Open questions. Split section 10 of `documentation/checklist-content.md` into what the lead decided (the owner can overrule) and what needs the owner. Decided: items 1, 4, and 19 as verified; item 5 as above; items 7, 8, 9, 10, 12, 13, 15, and 16 kept as they are; item 14 stays out of the app. For the owner: the power-down step on a second generation unit and the cylinder contents item beside it (the lead recommends carrying the first generation step into the second generation list as a marked addition once the owner agrees), which unit the standalone Assembly list is for, what closing the exhaust valve means on a second generation unit, the pause points, the purpose lines, and the reading words on Survival and Post Dive.
+8. The end-of-day group stays whole. The step origin field waits for the owner's answer on the power-down step.
+9. Nothing has been released. Re-pin the version 1 hashes and keep every version at 1. Say in `src/checklists/manifest.ts` that version 1 may be re-pinned until the first public release and that the manifest is append-only from then on.
+10. The proofread document shows the `reverify` texts and the timer labels, and its test covers them.
+
+**Status dashboard wording.** `src/engine/stats/messages.ts`: the standing notes and captions the Status dashboard shows, as pure constants and functions with tests under the same rules as the cell wording. The dashboard reports and never judges.
+
+- Cell charts: what moves a millivolt reading between builds besides the cell, for the air chart and for the oxygen chart; that a steady line is not a verdict and that cells also fail without warning; the caption for a point whose run used a lower analyzed oxygen fraction. The ratio chart uses `describeRatioBand` and `SURFACE_CHECK_NOTE`.
+- Electronics: the caption for the external battery minimum line, which is the Assembly step's minimum and is read while the solenoid fires; the internal battery has no line because its minimum depends on the battery type.
+- Gas: values are shown as typed, and pressures in different units are converted only to place points.
+- Scrubber: the app tracks no limit and shows no time remaining.
+- Activity: the counts of skipped steps, early-finished timers, and out-of-range values are counts of what was recorded, not a score.
+
+**Acceptance for this part:**
+
+```bash
+npx tsc --noEmit
+npx vitest run src/checklists src/engine/cells/messages.test.ts src/engine/stats/messages.test.ts
+npx eslint src/checklists src/engine/cells src/engine/stats
+```
+
+`npm run check` may fail in files the implementer is editing. Report any failure outside the owned paths; do not fix it.

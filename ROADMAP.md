@@ -23,6 +23,7 @@ Delivered on the branch: all of the above, including the screens (first run, Tod
 - Close the known gap: the content registry holds one version of each list, so a run made with a version the build no longer holds cannot show its steps. Keep every released version beside the new one before the first content change after the first public release.
 - Drift estimates on the cell trends, and readings normalized for barometric pressure.
 - Maintenance reminders, a Due panel, and calendar export.
+- Cell order reminders: a lead time you set before a cell is due, so there is time to order a replacement.
 - Themes, an accessibility pass, and visual regression baselines.
 
 ## Phase 3: accounts and sync
@@ -53,6 +54,15 @@ In order of intent:
 6. NFC or QR tag that opens Preflight.
 7. Links to the other Barefoot apps, such as analyzed gas from Blender and bailout gases checked against a Dive plan.
 8. Photo evidence per step and dive-time import.
-9. Regulators on the tank setups in the 3D rig explorer.
+9. In-water cell comparison from the dive-time import, where the controller's log records each cell: each cell charted against the others through the dive, with possible divergence flagged.
+10. Regulators on the tank setups in the 3D rig explorer.
+11. Bailout and stage cylinders in the 3D rig explorer, with their own regulators and gas labels.
+12. Unit history report: one PDF of service records, cell history, and recent build sheets, for the annual service or a sale.
+13. Anomaly log for the unit: a cell warning in the water, a flood, or a solenoid fault, recorded with the date and dive. It records only and gives no advice.
+14. Lock-screen timers: a Live Activity on iOS and an ongoing notification on Android for the timed steps.
 
 Each v1.x item starts from a brief in `documentation/briefs/`.
+
+## An app for another unit
+
+Not planned. If one starts, its first step is moving the engine, storage, sync, and design system into a shared package, so the new app is mostly content.

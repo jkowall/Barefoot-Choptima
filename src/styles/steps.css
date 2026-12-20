@@ -71,6 +71,9 @@
 /* Where an added step comes from: neutral, under the action. */
 .bf-step-card__origin { display: flex; max-width: var(--bf-measure); align-items: flex-start; gap: var(--bf-space-2); margin-top: calc(-1 * var(--bf-space-2)); color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.45; }
 .bf-step-card__origin .bf-icon { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+/* The same note where a screen names an added step outside a card or a row: a line of its own. */
+.bf-origin-note { display: flex; flex-basis: 100%; align-items: flex-start; gap: var(--bf-space-2); color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.45; }
+.bf-origin-note .bf-icon { width: 18px; height: 18px; flex: none; margin-top: 1px; }
 .bf-step-card__detail { max-width: var(--bf-measure); color: var(--bf-text-muted); font-size: var(--bf-text-md); line-height: 1.55; }
 .bf-step-card__detail p + p { margin-top: var(--bf-space-3); }
 .bf-step-card__detail strong { color: var(--bf-text); font-weight: 600; }

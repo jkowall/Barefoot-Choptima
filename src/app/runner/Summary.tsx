@@ -4,7 +4,7 @@ import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
 import { headerLines } from "../runHeader";
-import { addedMark, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, type RunContent } from "../content";
+import { addedMark, addedMarkFor, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
 import { issue, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
@@ -199,12 +199,16 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         <section aria-labelledby="summary-notes" className="bf-panel">
           <h3 className="bf-panel__title" id="summary-notes">{SUMMARY.notesTitle}</h3>
           <ul className="bf-summary__list">
-            {state.notes.map((note) => (
-              <li key={`${note.at}-${note.text}`}>
-                <p className="bf-summary__item-title">{formatDateTime(note.at)}{note.stepId ? `, ${stepName(stepsOf(definition).find(({ step }) => step.id === note.stepId)?.step.officialNumber ?? null, note.stepId)}` : ""}</p>
-                <p>{note.text}</p>
-              </li>
-            ))}
+            {state.notes.map((note) => {
+              const mark = note.stepId === undefined ? undefined : addedMarkFor(content, note.stepId);
+              return (
+                <li key={`${note.at}-${note.text}`}>
+                  <p className="bf-summary__item-title">{formatDateTime(note.at)}{note.stepId ? `, ${stepName(stepsOf(definition).find(({ step }) => step.id === note.stepId)?.step.officialNumber ?? null, note.stepId)}` : ""}</p>
+                  {mark && <p className="bf-summary__origin">{mark.label}. {mark.note}</p>}
+                  <p>{note.text}</p>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

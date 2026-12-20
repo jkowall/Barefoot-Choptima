@@ -3,8 +3,8 @@ import { flushSync } from "react-dom";
 import { abandonRun, compareInstants, completeRun, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
-import { Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, RunIcon, StatusBadge } from "../../ui";
-import { runTitle, type RunContent } from "../content";
+import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
+import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { deleteDraft, idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -234,6 +234,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   } else if (pause !== undefined && next !== undefined) {
     const done = views.filter((candidate) => candidate.sectionId === pause);
     const nextSection = text.sections[next.sectionId]?.title ?? next.sectionId;
+    const nextAdded = addedMarkFor(content, next.stepId);
     body = (
       <section aria-labelledby="pause-title" className="bf-pause">
         <h2 id="pause-title">{RUNNER.pauseTitle(text.sections[pause]?.title ?? pause)}</h2>
@@ -241,7 +242,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
         <p className="bf-pause__next">
           <span>{RUNNER.pauseNext}</span>
           <span>{nextSection}</span>
-          <span className="bf-pause__step">{next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}{text.steps[next.stepId]?.action}</span>
+          <span className="bf-pause__step">{next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}{text.steps[next.stepId]?.action}{nextAdded && <AddedBadge label={nextAdded.label} />}</span>
+          {nextAdded?.note && <OriginNote note={nextAdded.note} />}
         </p>
         <div className="bf-pause__actions">
           <Button onClick={() => setPause(undefined)} size="large" variant="primary">{RUNNER.pauseContinue(nextSection)}</Button>

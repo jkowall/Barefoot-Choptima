@@ -25,6 +25,7 @@ export { ConfirmDialog, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength, t
 export { Sparkline, StatTile, type StatTileProps } from "./StatTile";
 export {
   AddedBadge,
+  OriginNote,
   ResumePanel,
   StepCard,
   StepGlyph,

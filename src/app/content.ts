@@ -118,6 +118,12 @@ export function addedMark(step: StepDefinition, text: ChecklistText): AddedStepV
   return note === undefined ? { label: ADDED_STEP_MARK } : { label: ADDED_STEP_MARK, note };
 }
 
+/** The mark for the step with this id when this app added it; undefined for a manufacturer step or an id the content lacks. */
+export function addedMarkFor(content: RunContent, stepId: string): AddedStepView | undefined {
+  const located = findStep(content.definition, stepId);
+  return located === undefined ? undefined : addedMark(located.step, content.text);
+}
+
 /**
  * The mark for a field this app added, in the content's words. Undefined for a manufacturer's
  * field, and for every field of a step whose fields are all added: that step shows

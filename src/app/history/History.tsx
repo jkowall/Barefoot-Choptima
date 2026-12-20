@@ -5,7 +5,7 @@ import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, StatusBadge, UnofficialNotice } from "../../ui";
 import { acknowledgementText } from "../acknowledgements";
 import { CellCheckReport } from "../cellCheck";
-import { addedMark, allFieldsAddedNote, runTitle, stepsOf, type RunContent } from "../content";
+import { addedMark, addedMarkFor, allFieldsAddedNote, runTitle, stepsOf, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
@@ -258,12 +258,16 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
         <section aria-labelledby="sheet-notes" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="sheet-notes">{SUMMARY.notesTitle}</h3>
           <ul className="bf-summary__list">
-            {state.notes.map((note) => (
-              <li key={`${note.at}-${note.text}`}>
-                <p className="bf-summary__item-title">{formatDateTime(note.at)}{note.stepId ? `, ${stepName(stepsOf(definition).find(({ step }) => step.id === note.stepId)?.step.officialNumber ?? null, note.stepId)}` : ""}</p>
-                <p>{note.text}</p>
-              </li>
-            ))}
+            {state.notes.map((note) => {
+              const mark = note.stepId === undefined ? undefined : addedMarkFor(content, note.stepId);
+              return (
+                <li key={`${note.at}-${note.text}`}>
+                  <p className="bf-summary__item-title">{formatDateTime(note.at)}{note.stepId ? `, ${stepName(stepsOf(definition).find(({ step }) => step.id === note.stepId)?.step.officialNumber ?? null, note.stepId)}` : ""}</p>
+                  {mark && <p className="bf-summary__origin">{mark.label}. {mark.note}</p>}
+                  <p>{note.text}</p>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

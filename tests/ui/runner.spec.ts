@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   acceptAndSetUp,
   activeCard,
+  activeStepKey,
   AFTER_DIVE_VALUES,
   completeActive,
   expectDraftsSaved,
@@ -547,6 +548,90 @@ test("marks the step this app added in the second generation Post Dive, in the c
   await expect(page.locator("li.bf-step-row .bf-step-row__added")).toHaveCount(1);
   await expect(page.locator("li.bf-step-row", { has: page.locator(".bf-step-row__added") })).toContainText("Added by this app");
   await expect(page.locator(".bf-step-row__origin")).toHaveCount(1);
+});
+
+// The start of the origin note on the second generation power-down step.
+const POWER_OFF_ORIGIN = "The printed Gen 2 list has no such item";
+
+test("marks the added step on Today, at the hold point after an idle gap, and when it awaits a recheck", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Post Dive: Right after the dive");
+  await runUntil(page, "#7", AFTER_DIVE_VALUES);
+  // Today names the run's next step, which is the added one.
+  await page.goto("/#/today");
+  const run = page.locator("li.bf-run-card");
+  await expect(run).toContainText("Switch off the controller and the HUD.");
+  await expect(run).toContainText("Added by this app");
+  await expect(run.locator(".bf-origin-note")).toContainText(POWER_OFF_ORIGIN);
+  await run.getByRole("button", { name: "Continue" }).click();
+  await expect(activeCard(page)).toBeVisible();
+  // After an idle gap the hold point names it too.
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  const held = page.locator(".bf-resume-held");
+  await expect(held).toContainText("Switch off the controller and the HUD.");
+  await expect(held).toContainText("Added by this app");
+  await expect(held.locator(".bf-origin-note")).toContainText(POWER_OFF_ORIGIN);
+  // Items 6 and 1 await a recheck, most recent first. Neither is an added step.
+  await expect(page.locator("li.bf-step-row .bf-step-row__added")).toHaveCount(0);
+  await page.getByRole("button", { name: "Confirm item 6 again" }).click();
+  await page.getByRole("button", { name: "Confirm item 1 again" }).click();
+  // Once done, the added step is the first to recheck after the next gap.
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await expect(page.getByRole("heading", { name: "Every step is done or skipped" })).toBeVisible();
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  const recheck = page.locator('article.bf-step-card[data-state="reverify"]');
+  await expect(recheck).toContainText("Switch off the controller and the HUD.");
+  await expect(recheck).toContainText("Added by this app");
+  await expect(recheck).toContainText(POWER_OFF_ORIGIN);
+  await expect(page.getByRole("button", { name: "Confirm item 7 again" })).toBeVisible();
+});
+
+test("marks the added step in the rows that await a recheck below the step in focus", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Post Dive: Right after the dive");
+  await runUntil(page, "#6", AFTER_DIVE_VALUES);
+  // The added step is done before item 6, so after a gap item 6 comes first and the added step waits below it.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("li.bf-step-row", { has: page.locator(".bf-step-row__added") }).locator("button.bf-step-row__hit").click();
+  await expect(activeCard(page)).toContainText("Switch off the controller and the HUD.");
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await expect.poll(() => activeStepKey(page)).toBe("#6");
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await expect(page.getByRole("heading", { name: "Every step is done or skipped" })).toBeVisible();
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("button", { name: "Confirm item 6 again" })).toBeVisible();
+  const row = page.locator("li.bf-step-row", { has: page.locator(".bf-step-row__added") });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Switch off the controller and the HUD.");
+  await expect(row.locator(".bf-step-row__origin")).toContainText(POWER_OFF_ORIGIN);
+});
+
+test("marks the added step beside a note on it, in the summary and on the build sheet", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Post Dive: Right after the dive");
+  await runUntil(page, "#7", AFTER_DIVE_VALUES);
+  await activeCard(page).getByRole("button", { name: "Add a note" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a note" });
+  await dialog.getByRole("textbox").fill("The HUD stayed dark.");
+  await dialog.getByRole("button", { name: "Add the note" }).click();
+  await expect(dialog).toBeHidden();
+  await completeActive(page, AFTER_DIVE_VALUES);
+  await page.getByRole("button", { name: /^Finish / }).click();
+  const notes = page.locator('section[aria-labelledby="summary-notes"]');
+  await expect(notes).toContainText("Switch off the controller and the HUD.");
+  await expect(notes).toContainText(`Added by this app. ${POWER_OFF_ORIGIN}`);
+  await expect(notes).toContainText("The HUD stayed dark.");
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  const sheet = page.locator('section[aria-labelledby="sheet-notes"]');
+  await expect(sheet).toContainText(`Added by this app. ${POWER_OFF_ORIGIN}`);
+  await expect(sheet).toContainText("The HUD stayed dark.");
 });
 
 test("an added field is marked beside its label and explains itself on request", async ({ page }) => {

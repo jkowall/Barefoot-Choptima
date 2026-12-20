@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
-import { Button, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
-import { allFieldsAddedNote, findStep, type RunContent } from "../content";
+import { AddedBadge, Button, OriginNote, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
+import { addedMarkFor, allFieldsAddedNote, findStep, type RunContent } from "../content";
 import { formatSpan, formatTime } from "../format";
 import { issue, useApp, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -81,8 +81,10 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
   const [reopening, setReopening] = useState(false);
   const held = nextStep(definition, run.state);
   const heldText = held ? text.steps[held.stepId]?.action : undefined;
+  const heldAdded = held ? addedMarkFor(content, held.stepId) : undefined;
   const [first, ...rest] = awaiting;
   const located = first === undefined ? undefined : findStep(definition, first);
+  const added = first === undefined ? undefined : addedMarkFor(content, first);
   const stepState = first === undefined ? undefined : run.state.steps[first];
   const gap = lastResumeGap(run.events);
   const index = orderedSteps(definition, run.state).findIndex((view) => view.stepId === first) + 1;
@@ -112,12 +114,15 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
             <span>{RESUME.heldAt}</span>
             {held.officialNumber !== null && <span className="bf-reading">{held.officialNumber}</span>}
             <span>{heldText}</span>
+            {heldAdded && <AddedBadge label={heldAdded.label} />}
+            {heldAdded?.note && <OriginNote note={heldAdded.note} />}
           </p>
         )}
       </ResumePanel>
       {first !== undefined && located !== undefined && (
         <StepCard
           action={text.steps[first]?.action ?? first}
+          {...(added ? { added } : {})}
           {...(stepState?.completedAt ? { completedAt: formatTime(stepState.completedAt) } : {})}
           listTitle={text.title}
           officialNumber={located.step.officialNumber}
@@ -138,7 +143,8 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
           {rest.map((stepId) => {
             const step = findStep(definition, stepId);
             const completedAt = run.state.steps[stepId]?.completedAt;
-            return <StepRow action={text.steps[stepId]?.action ?? stepId} key={stepId} officialNumber={step?.step.officialNumber ?? null} state="reverify" {...(completedAt ? { time: formatTime(completedAt) } : {})} />;
+            const rowAdded = addedMarkFor(content, stepId);
+            return <StepRow action={text.steps[stepId]?.action ?? stepId} {...(rowAdded ? { added: rowAdded } : {})} key={stepId} officialNumber={step?.step.officialNumber ?? null} state="reverify" {...(completedAt ? { time: formatTime(completedAt) } : {})} />;
           })}
         </StepList>
       )}

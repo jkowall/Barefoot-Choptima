@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
 import { compareInstants, idleGapSeconds, nextStep } from "../engine";
-import { Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, PlusIcon, RunIcon, StatusBadge } from "../ui";
+import { AddedBadge, Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, PlusIcon, RunIcon, StatusBadge } from "../ui";
 import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
-import { currentContent, runTitle } from "./content";
+import { addedMarkFor, currentContent, runTitle } from "./content";
 import { dueCells, expiredInService } from "./due";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
 import { navigate, useNow } from "./hooks";
@@ -230,6 +230,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
   const title = content ? runTitle(content.text, run.state.sectionIds) : run.state.content.checklistId;
   const next = content ? nextStep(content.definition, run.state) : undefined;
   const nextText = next && content ? content.text.steps[next.stepId]?.action : undefined;
+  const nextAdded = next && content ? addedMarkFor(content, next.stepId) : undefined;
   const idle = idleGapSeconds(run.state, new Date(now).toISOString()) ?? 0;
   const open = () => {
     selectRun(run.runId);
@@ -245,6 +246,8 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
               <span className="bf-run-card__label">{TODAY.atStep}</span>
               {next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}
               <span>{nextText}</span>
+              {nextAdded && <AddedBadge label={nextAdded.label} />}
+              {nextAdded?.note && <OriginNote note={nextAdded.note} />}
             </>
           ) : TODAY.noPending}
         </p>

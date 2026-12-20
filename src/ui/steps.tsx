@@ -69,6 +69,15 @@ export function AddedBadge({ label }: { readonly label: string }) {
   return <StatusBadge icon={<TagIcon />} tone="neutral">{label}</StatusBadge>;
 }
 
+/**
+ * Where an added step comes from, for a screen that names the step outside a card or a row: the
+ * hold point after an idle gap, a run's next step on Today, the next step after a pause point. It
+ * takes a line of its own, also inside a wrapping row, and sits beside the badge.
+ */
+export function OriginNote({ note }: { readonly note: string }) {
+  return <span className="bf-origin-note"><TagIcon />{note}</span>;
+}
+
 /** The "Why" control: a real button that opens and closes the note panel in place. */
 function NoteToggle({ note, open, panelId, onToggle }: { readonly note: StepNoteView; readonly open: boolean; readonly panelId: string; readonly onToggle: () => void }) {
   return (

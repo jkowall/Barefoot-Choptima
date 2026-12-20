@@ -8,7 +8,7 @@ import { Button } from "./Button";
 import { Callout, InlineFlag, severityTone } from "./feedback";
 import { ConfirmDialog, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength } from "./ReasonDialog";
 import { SegmentedChoice } from "./fields";
-import { StepCard, StepRow, type StepNoteView } from "./steps";
+import { OriginNote, StepCard, StepRow, type StepNoteView } from "./steps";
 import { Timer } from "./Timer";
 
 const NOTE: StepNoteView = {
@@ -145,6 +145,13 @@ describe("added steps", () => {
     expect(row).toContain("Added by this app");
     // AGENTS.md: the origin note goes wherever the step appears, the overview row included.
     expect(row).toContain("Origin note text.");
+  });
+
+  it("gives a step named outside a card or a row its origin note, with the tag glyph", () => {
+    const note = renderToStaticMarkup(<OriginNote note="Origin note text." />);
+    expect(note).toContain('class="bf-origin-note"');
+    expect(note).toContain("<svg");
+    expect(note).toContain("Origin note text.");
   });
 });
 

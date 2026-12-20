@@ -107,7 +107,7 @@ Decided, no change needed: thresholds are required in the command input; import 
 
 ## Part 5: after Part 4
 
-Part 4 is reviewed and committed. Your reading of rule 1.3 was right, and the rule now says it: a tombstone wins in both directions. Two items remain, both from questions Part 4 raised.
+Part 4 is reviewed and committed. Your reading of rule 1.3 was right, and the rule now says it: a tombstone wins in both directions. Three items remain: two from questions Part 4 raised, and one the first screens raised.
 
 1. **An import with a time ahead of this device's clock must stay recoverable.** Part 4 refuses any document holding a stamp more than 24 hours ahead. That protects the clock. It also strands a diver whose device had the wrong date when the records were made, because their own export can then never be restored, and it blocks a device whose own clock is behind. Keep the default and add a deliberate way through:
    - `importAll(document, options?)`, with `options.allowFutureStamps`.
@@ -117,6 +117,15 @@ Part 4 is reviewed and committed. Your reading of rule 1.3 was right, and the ru
    - Tests: the three bands at their exact edges; the option changes nothing past the limit; a refused import writes nothing and leaves the clock unchanged; an accepted one moves the clock, and the next stamp is later than every imported stamp.
    - `documentation/storage.md`: the three bands, why the limit exists, and what follows an accepted import (this device stamps new records after that time until the real time passes it).
 2. **Readings of a deleted cell must not vanish from the statistics.** Deleting a cell removes its record and its events. The readings it took stay in their runs, because a run's events never change, and they still carry its id. Today no series selects them: the cell is gone, and `positionSeries` takes only readings with no cell id. Give `positionSeries` the set of cell ids that exist, and have it also take readings whose cell id is not in that set. Such a point carries no `cellId`, like any other position point. Pairing inside a run is unchanged: it still goes by the ids the run recorded. Say in `recordedCellIds` that an id it returns can belong to a deleted cell. Tests: a run read with a cell whose id is not in the set appears in its position's series with the values as typed; with the id in the set the result is what it is today.
+3. **Settings the screens need.** The first screens had nowhere to store five things, so they hard-code them. Add them to `Settings` in `src/storage/types.ts`, every one optional, so a record written before this change still reads and the app keeps compiling while its screens catch up. No default is stored: export the defaults as constants and let readers apply them.
+   - `diverName` and `unitSerial`: text as typed, trimmed of surrounding space, at most 80 and 40 characters. They go on the printed build sheet. They are personal data: they stay on this device and in the diver's own exports, and `documentation/storage.md` says so.
+   - `staleBuildThresholdSeconds`: a whole number from 3,600 (1 hour) to 604,800 (7 days). Default 86,400, exported as `DEFAULT_STALE_BUILD_SECONDS`.
+   - `signals`: `{ sound: boolean; vibration: boolean }`. Default both true, exported.
+   - `acknowledgement`: `{ at: Instant; noticeVersion: number }`, the diver's acceptance of the first-run notice. `noticeVersion` is a whole number of at least 1. The app decides which version is current.
+   - The idle-gap threshold already exists. State its bounds where it is validated, 600 to 86,400 seconds, to match the screens.
+   - The codec validates each field on import with the bounds above and names the field in the problem. A settings record with a field out of bounds is refused, as any other invalid record is. Both exports carry the fields; the CSV of runs does not change.
+   - Settings stay last-write-wins by `updated` as a whole record. Say in `documentation/storage.md` that an older record winning would drop a field set on the other device, and that this is accepted for one diver on a few devices.
+   - Tests: a record with none of the new fields round-trips unchanged; each field round-trips; each bound at its edge and one past it; unknown fields are still refused or kept as the codec does today (say which).
 
 ## Acceptance
 

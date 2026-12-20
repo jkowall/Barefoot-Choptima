@@ -139,3 +139,21 @@ Part 2 left one point open: an expired cell that is retired still returns an ale
 Why: red marks a state the diver must act on. A retired cell is out of the unit for good, every retired cell expires in time, and a list of retired cells that turns red over the years teaches the diver to look past red. An expired spare stays an alert, because a spare can be installed.
 
 Update the test, section 7.4 of `documentation/cells.md`, and the list for the owner's proofread. No other severity changes.
+
+## Part 5: range flag words, and two corrections
+
+Part 4 and the step notes are reviewed and committed. Three items, all small.
+
+1. **Range flag words.** The first screens wrote the words for a value outside its expected range in screen code (`rangeText`, `rangeFlagText`, and `RANGE_ORIGIN` in `src/app/words.ts`). Today a flag reads "Below the expected range: 10 to 14 mV, from the manufacturer's checklist. Recorded as typed." Words about a reading belong to a wording module and to the owner's proofread, at the level this role works at. Add `src/engine/rangeMessages.ts` with its test. Screens import it by its path, as they do the other messages modules, so do not edit `src/engine/index.ts` or anything in `src/app/`.
+   - One function takes a `RangeFlag` (`src/engine/views.ts`) and the unit the value was recorded in. It returns the severity and the words in two forms: the full line shown beside a field and in a summary, and a short line for a row in a list of steps, where the screen adds the field's label and the row is narrow.
+   - One function returns the range alone, for example "10 to 14 mV", "at least 7.6 V", "at most 62 mV".
+   - The severity is `alert`. A value outside its range is one of the states red is for.
+   - The words state the fact, the range, where the range comes from (`manufacturer` or `app`, as the content's `ExpectedRange` says), and that the value is recorded as typed. They do not say what the value means for the unit, do not call anything failed, and give no instruction.
+   - The numbers are the content's own, written as the content writes them. The function joins them with the unit and formats nothing.
+   - Start from the existing words. Change them where they break a rule or read badly.
+   - Add the strings to the owner's proofread list in `documentation/checklist-content.md`, with where each is shown.
+   The screens switch to the module in their next part. You do not edit them.
+2. **A retired cell has no action line.** Part 4 left this open and you flagged it: an expired retired cell still reads "Replace this cell before diving." in the neutral treatment. The ruling: for a retired cell, `describeExpiry` returns an empty `action` at every level. A retired cell is out of the unit, so there is nothing to replace, order, or plan. The headline, the date, the basis, and the missing-date lines do not change. Update the test (status changes the severity and the action line, and nothing else), section 7.4 of `documentation/cells.md`, and remove the paragraph that holds the open question.
+3. **The controller's wet contacts.** `documentation/checklist-content.md` says that whether the controller has wet contacts of its own was not checked. Your notes work answered it: the Petrel 3 DiveCAN manual, section 2.1, says its buttons act as wet contacts, and the lead confirmed the sentence in the manual's text. Correct that paragraph. The added step's wording does not change.
+
+Acceptance for this part: `npx tsc --noEmit`, `npx vitest run src/checklists src/engine`, `npx eslint src/checklists src/engine`. Another agent may be editing `src/storage/`, `src/engine/stats/`, and `src/app/` at the same time: report a failure there without fixing it.

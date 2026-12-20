@@ -206,6 +206,7 @@ Pass A is reviewed and committed. Do these before Pass B. Each is a rule the lea
 8. **A file that cannot be read.** Reading the chosen file can fail, and the panel then stays on "Reading the file" with its button disabled. Show the refused state with "The file could not be read." and the line that nothing changed.
 9. **Pin the not-an-export reason.** `importOutcome.ts` matches a storage problem by its literal text. Add a test that passes an object that is not an export through storage's `parseExport` and feeds the error to `importView`, so a change of that text fails a test instead of changing the message without notice.
 10. **What the last-export time means.** The app records when it made the file. It cannot see whether the browser saved it or whether it still exists. Add one line under the fact: "The time this app made the file. It cannot tell whether the file was saved or is still there."
+11. **Field width on wide screens.** At 1440 wide the text fields and the two-option choices in Settings stretch across the whole column. Cap them at a readable width, as the number fields already are.
 
 Note for Pass B: the delete-cell confirmation says Status shows a deleted cell's readings by position. Pass B makes that true, and its test list already covers it.
 

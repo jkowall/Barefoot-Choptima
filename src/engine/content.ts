@@ -59,7 +59,11 @@ export type DefinitionViolation =
   | { readonly code: "text-missing-field-label"; readonly stepId: string; readonly fieldId: string }
   | { readonly code: "text-missing-option-label"; readonly stepId: string; readonly fieldId: string; readonly option: string }
   | { readonly code: "text-missing-reverify"; readonly stepId: string }
-  | { readonly code: "text-missing-timer-label"; readonly stepId: string };
+  | { readonly code: "text-missing-timer-label"; readonly stepId: string }
+  /** A step this project added (`origin` "app") that carries an official number. */
+  | { readonly code: "added-step-official-number"; readonly stepId: string }
+  /** A step this project added whose text has no `originNote`. */
+  | { readonly code: "text-missing-origin-note"; readonly stepId: string };
 
 function blank(value: string | undefined): boolean {
   return value === undefined || value.trim() === "";
@@ -80,6 +84,7 @@ function checkStepText(step: StepDefinition, text: StepText | undefined): readon
   }
   if (step.reverifyOnResume && blank(text.reverify)) violations.push({ code: "text-missing-reverify", stepId: step.id });
   if (step.timer !== undefined && blank(text.timerLabel)) violations.push({ code: "text-missing-timer-label", stepId: step.id });
+  if (step.origin === "app" && blank(text.originNote)) violations.push({ code: "text-missing-origin-note", stepId: step.id });
   return violations;
 }
 
@@ -110,7 +115,8 @@ function checkCondition(
  * step; `appliesWhen` never names its own step. A pressure field has no expected range.
  * `reverifyUntil` sits on a marked step and names a later step. The text gives every step an action,
  * every field and choice option a label, every marked step a `reverify` text, and every timed step a
- * `timerLabel`. Duplicate ids are listed, and so is text for a step the definition does not have.
+ * `timerLabel`. A step this project added carries no official number, and its text has an
+ * `originNote`. Duplicate ids are listed, and so is text for a step the definition does not have.
  * An empty list means valid.
  */
 export function checkDefinition(definition: ChecklistDefinition, text: ChecklistText): readonly DefinitionViolation[] {
@@ -131,6 +137,7 @@ export function checkDefinition(definition: ChecklistDefinition, text: Checklist
         add({ code: "pressure-range", stepId: step.id, fieldId: field.id });
       }
     }
+    if (step.origin === "app" && step.officialNumber !== null) add({ code: "added-step-official-number", stepId: step.id });
     if (step.reverifyUntil !== undefined) {
       const target = step.reverifyUntil;
       if (!step.reverifyOnResume) add({ code: "reverify-until-unmarked", stepId: step.id });

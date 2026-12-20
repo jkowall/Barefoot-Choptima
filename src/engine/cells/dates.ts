@@ -43,9 +43,19 @@ export function parseYearMonth(value: string): { readonly year: number; readonly
   return month >= 1 && month <= 12 ? { year, month } : undefined;
 }
 
-/** 1.3.2: the day number of a date, for subtraction. Uses only calendar arithmetic. */
+/**
+ * 1.3.2: the day number of a date (days since 1970-01-01), for subtraction. Plain proleptic
+ * Gregorian arithmetic, exact for every year from 0000 to 9999; no Date object is involved.
+ */
 export function dayNumber(date: Ymd): number {
-  return Date.UTC(date.year, date.month - 1, date.day) / 86_400_000;
+  // Count years from March, so the leap day falls at the end of the counting year.
+  const year = date.month <= 2 ? date.year - 1 : date.year;
+  const era = Math.floor(year / 400);
+  const yearOfEra = year - era * 400;
+  const monthFromMarch = (date.month + 9) % 12;
+  const dayOfYear = Math.floor((153 * monthFromMarch + 2) / 5) + date.day - 1;
+  const dayOfEra = yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+  return era * 146_097 + dayOfEra - 719_468;
 }
 
 /** The number of days from one date to another (negative when `to` is earlier). */

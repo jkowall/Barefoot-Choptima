@@ -25,11 +25,11 @@ import {
   runRecordProblems,
   settingsProblems,
 } from "./codec";
-import { parseExport, runsToCsv } from "./exportFormat";
+import { futureStampProblems, parseExport, runsToCsv } from "./exportFormat";
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import type { ContentLookup, DeviceMeta, ExportDocument, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
+import type { AppendOutcome, ContentLookup, DeviceMeta, ExportDocument, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -94,6 +94,28 @@ async function getAll<T>(tx: IDBTransaction, store: StoreName, decode: Decoder<T
   const raws: unknown[] = await request(source.getAll(range));
   const keys = await request(source.getAllKeys(range));
   return decodeAll(store, raws, keys, decode);
+}
+
+/** True for a run or cell record that is a tombstone. */
+function isTombstone(record: object | undefined): boolean {
+  return record !== undefined && "deleted" in record && record.deleted === true;
+}
+
+/** Deletes every record an index holds under a key: a run's events or drafts, a cell's events. */
+async function deleteByIndex(tx: IDBTransaction, store: StoreName, index: string, key: string): Promise<void> {
+  const keys = await request(tx.objectStore(store).index(index).getAllKeys(key));
+  for (const primary of keys) await request(tx.objectStore(store).delete(primary));
+}
+
+/** Rule 1.3: a deleted run keeps only its tombstone. Its events and drafts leave the device. */
+async function purgeRun(tx: IDBTransaction, runId: string): Promise<void> {
+  await deleteByIndex(tx, "runEvents", "runId", runId);
+  await deleteByIndex(tx, "drafts", "runId", runId);
+}
+
+/** Rule 1.3: a deleted cell keeps only its tombstone. Its events leave the device. */
+async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
+  await deleteByIndex(tx, "cellEvents", "cellId", cellId);
 }
 
 function invalidInput<T>(store: StoreName, problems: readonly string[]): R<T> | undefined {
@@ -169,7 +191,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     return ok("added");
   }
 
-  /** Last write wins by `updated`. A stored record with an equal or later stamp is kept. */
+  /**
+   * Last write wins by `updated`; a stored record with an equal or later stamp is kept. Rule 1.3: a
+   * tombstone is final. A stored tombstone is never replaced by a record that is not deleted, and a
+   * tombstone replaces a record that is not deleted whatever the stamps, so every device ends with
+   * the tombstone. Between two tombstones the stamp decides.
+   */
   async function putLatestIn<T extends { readonly updated: Hlc }>(
     tx: IDBTransaction,
     store: StoreName,
@@ -180,12 +207,40 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
   ): Promise<R<{ readonly written: boolean; readonly record: T }>> {
     const existing = await getOne(tx, store, key, decode);
     if (!existing.ok) return existing;
-    if (existing.value !== undefined && existing.value.updated >= record.updated) return ok({ written: false, record: existing.value });
+    const stored = existing.value;
+    const keep =
+      stored !== undefined &&
+      (isTombstone(stored) === isTombstone(record) ? stored.updated >= record.updated : isTombstone(stored));
+    if (stored !== undefined && keep) return ok({ written: false, record: stored });
     const objectStore = tx.objectStore(store);
     await request(outOfLineKey ? objectStore.put(wrap(record), key) : objectStore.put(wrap(record)));
     const observed = await observeIn(tx, record.updated);
     if (!observed.ok) return observed;
     return ok({ written: true, record });
+  }
+
+  /** Writes a run record by the merge rules; when the stored result is a tombstone, purges the run. */
+  async function putRunRecordIn(tx: IDBTransaction, record: RunRecord): Promise<R<{ readonly written: boolean; readonly record: RunRecord }>> {
+    const result = await putLatestIn(tx, "runRecords", record.id, record, asRunRecord);
+    if (result.ok && result.value.record.deleted) await purgeRun(tx, record.id);
+    return result;
+  }
+
+  /** Writes a cell record by the merge rules; when the stored result is a tombstone, purges the cell. */
+  async function putCellRecordIn(tx: IDBTransaction, record: CellRecord): Promise<R<{ readonly written: boolean; readonly record: CellRecord }>> {
+    const result = await putLatestIn(tx, "cellRecords", record.id, record, asCellRecord);
+    if (result.ok && result.value.record.deleted) await purgeCell(tx, record.id);
+    return result;
+  }
+
+  /** True when the run, or the cell, has a stored tombstone. */
+  async function runDeletedIn(tx: IDBTransaction, runId: string): Promise<R<boolean>> {
+    const record = await getOne(tx, "runRecords", runId, asRunRecord);
+    return record.ok ? ok(isTombstone(record.value)) : record;
+  }
+  async function cellDeletedIn(tx: IDBTransaction, cellId: string): Promise<R<boolean>> {
+    const record = await getOne(tx, "cellRecords", cellId, asCellRecord);
+    return record.ok ? ok(isTombstone(record.value)) : record;
   }
 
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
@@ -196,10 +251,15 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     event: T,
     problems: readonly string[],
     decode: Decoder<T>,
-  ): Promise<R<"added" | "present">> {
-    const bad = invalidInput<"added" | "present">(store, problems);
+    deleted: (tx: IDBTransaction) => Promise<R<boolean>>,
+  ): Promise<R<AppendOutcome>> {
+    const bad = invalidInput<AppendOutcome>(store, problems);
     if (bad !== undefined) return bad;
-    return write([store, "device"], async (tx) => {
+    return write([store, "runRecords", "cellRecords", "device"], async (tx) => {
+      // Rule 1.3: an event for a deleted run or cell is not stored.
+      const gone = await deleted(tx);
+      if (!gone.ok) return gone;
+      if (gone.value) return ok("skipped-deleted" as const);
       const put = await putEventIn(tx, store, event, decode);
       if (!put.ok) return put;
       const observed = await observeIn(tx, event.hlc);
@@ -263,7 +323,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       return id.ok ? ok(id.value) : fail({ code: "clock", message: id.error.code });
     },
 
-    appendEvent: (event: RunEvent): Promise<R<"added" | "present">> => appendEventTo("runEvents", event, runEventProblems(event), asRunEvent),
+    /** Stores one run event. An event of a deleted run is not stored (engine.md 1.3). */
+    appendEvent: (event: RunEvent): Promise<R<AppendOutcome>> =>
+      appendEventTo("runEvents", event, runEventProblems(event), asRunEvent, (tx) => runDeletedIn(tx, event.runId)),
 
     listEvents: (runId: string): Promise<R<RunEvent[]>> => read(["runEvents"], (tx) => getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId })),
 
@@ -277,7 +339,28 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     writeRunRecord: async (record: RunRecord): Promise<R<{ readonly written: boolean; readonly record: RunRecord }>> =>
       invalidInput<{ readonly written: boolean; readonly record: RunRecord }>("runRecords", runRecordProblems(record)) ??
-      await write(["runRecords", "device"], (tx) => putLatestIn(tx, "runRecords", record.id, record, asRunRecord)),
+      await write(["runRecords", "runEvents", "drafts", "device"], (tx) => putRunRecordIn(tx, record)),
+
+    /**
+     * Deletes a run (engine.md 1.3): writes its tombstone, with the header emptied, and removes its
+     * events and drafts, in one transaction. Deleting a deleted run returns its tombstone unchanged.
+     */
+    deleteRun: (runId: string): Promise<R<RunRecord>> =>
+      write(["runRecords", "runEvents", "drafts", "device"], async (tx) => {
+        const existing = await getOne(tx, "runRecords", runId, asRunRecord);
+        if (!existing.ok) return existing;
+        if (existing.value?.deleted === true) {
+          await purgeRun(tx, runId);
+          return ok(existing.value);
+        }
+        const updated = await stampIn(tx, nowMs());
+        if (!updated.ok) return updated;
+        const tombstone: RunRecord = { id: runId, header: { diver: "", buddy: "", location: "", unitSerial: "" }, updated: updated.value, deleted: true };
+        const bad = runRecordProblems(tombstone);
+        if (bad.length > 0) return fail({ code: "invalid-input", store: "runRecords", problems: bad });
+        const put = await putRunRecordIn(tx, tombstone);
+        return put.ok ? ok(put.value.record) : put;
+      }),
 
     /** Every run, summarized from its log on each read, newest first. */
     listRuns: (): Promise<R<RunSummary[]>> =>
@@ -304,7 +387,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         return ok(summaries);
       }),
 
-    appendCellEvent: (event: CellEvent): Promise<R<"added" | "present">> => appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent),
+    /** Stores one cell event. An event of a deleted cell is not stored (engine.md 1.3). */
+    appendCellEvent: (event: CellEvent): Promise<R<AppendOutcome>> =>
+      appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId)),
 
     /** One cell's events, or every cell event when no id is given. */
     listCellEvents: (cellId?: string): Promise<R<CellEvent[]>> =>
@@ -314,7 +399,28 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     writeCellRecord: async (record: CellRecord): Promise<R<{ readonly written: boolean; readonly record: CellRecord }>> =>
       invalidInput<{ readonly written: boolean; readonly record: CellRecord }>("cellRecords", cellRecordProblems(record)) ??
-      await write(["cellRecords", "device"], (tx) => putLatestIn(tx, "cellRecords", record.id, record, asCellRecord)),
+      await write(["cellRecords", "cellEvents", "device"], (tx) => putCellRecordIn(tx, record)),
+
+    /**
+     * Deletes a cell (engine.md 1.3): writes its tombstone, with its details emptied, and removes
+     * its events, in one transaction. Deleting a deleted cell returns its tombstone unchanged.
+     */
+    deleteCell: (cellId: string): Promise<R<CellRecord>> =>
+      write(["cellRecords", "cellEvents", "device"], async (tx) => {
+        const existing = await getOne(tx, "cellRecords", cellId, asCellRecord);
+        if (!existing.ok) return existing;
+        if (existing.value?.deleted === true) {
+          await purgeCell(tx, cellId);
+          return ok(existing.value);
+        }
+        const updated = await stampIn(tx, nowMs());
+        if (!updated.ok) return updated;
+        const tombstone: CellRecord = { id: cellId, serial: "", sensorType: "", notes: "", updated: updated.value, deleted: true };
+        const bad = cellRecordProblems(tombstone);
+        if (bad.length > 0) return fail({ code: "invalid-input", store: "cellRecords", problems: bad });
+        const put = await putCellRecordIn(tx, tombstone);
+        return put.ok ? ok(put.value.record) : put;
+      }),
 
     listCellRecords: (): Promise<R<CellRecord[]>> => read(["cellRecords"], (tx) => getAll(tx, "cellRecords", asCellRecord)),
 
@@ -324,7 +430,13 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     writeDraft: async (draft: StepDraft): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
       invalidInput<{ readonly written: boolean; readonly record: StepDraft }>("drafts", draftProblems(draft)) ??
-      await write(["drafts", "device"], (tx) => putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft)),
+      await write(["drafts", "runRecords", "device"], async (tx) => {
+        // A draft of a deleted run is not stored.
+        const gone = await runDeletedIn(tx, draft.runId);
+        if (!gone.ok) return gone;
+        if (gone.value) return ok({ written: false, record: draft });
+        return putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
+      }),
 
     /** Removes a draft, for example once its step is completed. Drafts are never part of the run log. */
     deleteDraft: (runId: string, stepId: string): Promise<R<void>> =>
@@ -356,41 +468,71 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (!drafts.ok) return drafts;
         const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
         if (!settings.ok) return settings;
+        // Rule 1.3: tombstones travel; nothing else of a deleted run or cell does.
+        const deletedRuns = new Set(runRecords.value.filter((record) => record.deleted).map((record) => record.id));
+        const deletedCells = new Set(cellRecords.value.filter((record) => record.deleted).map((record) => record.id));
         return ok({
           format: EXPORT_FORMAT,
           version: EXPORT_VERSION,
           exportedAt: new Date(nowMs()).toISOString(),
           sourceDeviceId: meta.value.deviceId,
           runRecords: runRecords.value,
-          runEvents: runEvents.value,
+          runEvents: runEvents.value.filter((event) => !deletedRuns.has(event.runId)),
           cellRecords: cellRecords.value,
-          cellEvents: cellEvents.value,
+          cellEvents: cellEvents.value.filter((event) => !deletedCells.has(event.cellId)),
           ...(settings.value === undefined ? {} : { settings: settings.value }),
-          drafts: drafts.value,
+          drafts: drafts.value.filter((draft) => !deletedRuns.has(draft.runId)),
         });
       }),
 
-    /** CSV of runs: one row per recorded value, exactly as typed. */
-    exportRunsCsv: async (): Promise<R<string>> => {
-      const events = await read(["runEvents"], (tx) => getAll(tx, "runEvents", asRunEvent));
-      return events.ok ? ok(runsToCsv(events.value, contentFor)) : events;
-    },
+    /** CSV of runs: one row per recorded value, as typed, with the formula guard. No row for a deleted run. */
+    exportRunsCsv: (): Promise<R<string>> =>
+      read(["runEvents", "runRecords"], async (tx) => {
+        const events = await getAll(tx, "runEvents", asRunEvent);
+        if (!events.ok) return events;
+        const records = await getAll(tx, "runRecords", asRunRecord);
+        if (!records.ok) return records;
+        const deleted = new Set(records.value.filter((record) => record.deleted).map((record) => record.id));
+        return ok(runsToCsv(events.value.filter((event) => !deleted.has(event.runId)), contentFor));
+      }),
 
     /**
-     * Merges an export document by the engine's rules: events by id, records last write wins by
-     * their stamp. All or nothing: any malformed record, conflicting event, or unreadable stored
-     * record aborts the import and nothing is written. Afterwards the clock has observed the
-     * highest stamp in the document (engine.md 5.13).
+     * Merges an export document by the engine's rules: records last write wins by their stamp, a
+     * tombstone final; events by id. Records go first, so a tombstone in the document removes that
+     * run's or cell's events and drafts here, and no event or draft of a deleted run or cell is
+     * stored (engine.md 1.3). A document holding a stamp more than 24 hours ahead of this device's
+     * clock is rejected before anything is written. All or nothing: any malformed record,
+     * conflicting event, or unreadable stored record aborts the import and nothing is written.
+     * Afterwards the clock has observed the highest event stamp in the document (engine.md 5.13).
      */
     importAll: async (value: unknown): Promise<R<ImportReport>> => {
       const parsed = parseExport(value);
       if (!parsed.ok) return parsed;
       const doc = parsed.value;
+      const future = futureStampProblems(doc, nowMs());
+      if (future.length > 0) return fail({ code: "invalid-import", problems: future });
       return write([...STORES], async (tx) => {
         let eventsAdded = 0;
         let eventsAlreadyPresent = 0;
+        let eventsSkippedDeleted = 0;
+        let draftsSkippedDeleted = 0;
         let recordsWritten = 0;
         let recordsKept = 0;
+        const tally = (result: R<{ readonly written: boolean }>): R<void> => {
+          if (!result.ok) return result;
+          if (result.value.written) recordsWritten += 1;
+          else recordsKept += 1;
+          return ok(undefined);
+        };
+        for (const record of doc.runRecords) {
+          const result = tally(await putRunRecordIn(tx, record));
+          if (!result.ok) return result;
+        }
+        for (const record of doc.cellRecords) {
+          const result = tally(await putCellRecordIn(tx, record));
+          if (!result.ok) return result;
+        }
+
         const conflicts: string[] = [];
         const count = (put: R<"added" | "present">, id: string): R<void> => {
           if (put.ok) {
@@ -403,30 +545,35 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           return ok(undefined);
         };
         for (const event of doc.runEvents) {
+          const gone = await runDeletedIn(tx, event.runId);
+          if (!gone.ok) return gone;
+          if (gone.value) {
+            eventsSkippedDeleted += 1;
+            continue;
+          }
           const result = count(await putEventIn(tx, "runEvents", event, asRunEvent), event.id);
           if (!result.ok) return result;
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "runEvents", ids: conflicts.sort() });
         for (const event of doc.cellEvents) {
+          const gone = await cellDeletedIn(tx, event.cellId);
+          if (!gone.ok) return gone;
+          if (gone.value) {
+            eventsSkippedDeleted += 1;
+            continue;
+          }
           const result = count(await putEventIn(tx, "cellEvents", event, asCellEvent), event.id);
           if (!result.ok) return result;
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "cellEvents", ids: conflicts.sort() });
-        const tally = (result: R<{ readonly written: boolean }>): R<void> => {
-          if (!result.ok) return result;
-          if (result.value.written) recordsWritten += 1;
-          else recordsKept += 1;
-          return ok(undefined);
-        };
-        for (const record of doc.runRecords) {
-          const result = tally(await putLatestIn(tx, "runRecords", record.id, record, asRunRecord));
-          if (!result.ok) return result;
-        }
-        for (const record of doc.cellRecords) {
-          const result = tally(await putLatestIn(tx, "cellRecords", record.id, record, asCellRecord));
-          if (!result.ok) return result;
-        }
+
         for (const draft of doc.drafts) {
+          const gone = await runDeletedIn(tx, draft.runId);
+          if (!gone.ok) return gone;
+          if (gone.value) {
+            draftsSkippedDeleted += 1;
+            continue;
+          }
           const result = tally(await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft));
           if (!result.ok) return result;
         }
@@ -440,7 +587,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           const observed = await observeIn(tx, highest);
           if (!observed.ok) return observed;
         }
-        return ok({ eventsAdded, eventsAlreadyPresent, recordsWritten, recordsKept });
+        return ok({ eventsAdded, eventsAlreadyPresent, eventsSkippedDeleted, draftsSkippedDeleted, recordsWritten, recordsKept });
       });
     },
   };

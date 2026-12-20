@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../engine";
 import { cellEventProblems, cellRecordProblems, deviceProblems, draftProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
-import { runsToCsv } from "./exportFormat";
+import { csvCell, runsToCsv } from "./exportFormat";
 import { contentFor } from "./testing";
 
 const ID = "0193e1a0-0000-7000-8000-000000000001";
@@ -89,5 +89,43 @@ describe("runs CSV", () => {
     const lines = runsToCsv(events, contentFor).split("\r\n");
     expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,`);
     expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,`);
+  });
+});
+
+describe("runs CSV formula guard", () => {
+  it("a cell starting with =, +, -, @, a tab, or a carriage return gets a leading apostrophe", () => {
+    expect(csvCell("=1+1")).toBe("'=1+1");
+    expect(csvCell("+5")).toBe("'+5");
+    expect(csvCell("-cmd")).toBe("'-cmd");
+    expect(csvCell("@SUM(A1)")).toBe("'@SUM(A1)");
+    expect(csvCell("\tx")).toBe("'\tx");
+    expect(csvCell("\rx")).toBe('"\'\rx"');
+    expect(csvCell('=HYPERLINK("http://example.invalid","x")')).toBe('"\'=HYPERLINK(""http://example.invalid"",""x"")"');
+  });
+
+  it("a number as typed, a negative one included, is never changed", () => {
+    expect(csvCell("-0.5")).toBe("-0.5");
+    expect(csvCell("-12")).toBe("-12");
+    expect(csvCell("-0,50")).toBe('"-0,50"');
+    expect(csvCell("11.50")).toBe("11.50");
+    expect(csvCell("-")).toBe("'-");
+    expect(csvCell("plain text")).toBe("plain text");
+  });
+
+  it("every cell is guarded, not only the value column: a crafted step id and field id", () => {
+    const events: RunEvent[] = [
+      { ...base, type: "run.started", content: { checklistId: "unknown", structureVersion: 1, textPackId: "original", textVersion: 1 }, kind: "assembly", generation: "gen1" },
+      {
+        ...base,
+        id: "0193e1a0-0000-7000-8000-000000000003",
+        hlc: "1766145600001-0000-device1",
+        type: "step.completed",
+        stepId: "=cmd|' /C calc'!A0",
+        values: { "@field": { kind: "text", text: "+danger" }, n: { kind: "number", raw: "-3", unit: "bar" } },
+      },
+    ];
+    const lines = runsToCsv(events, contentFor).split("\r\n");
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,`);
   });
 });

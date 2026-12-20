@@ -26,6 +26,12 @@ describe("cell fold", () => {
     expect(states[A]).not.toHaveProperty("position");
     expect(states[B]).toMatchObject({ status: "in-service", position: "1" });
     expect(cellsByPosition(states)).toEqual({ "1": B });
+    // The displaced cell's history says why it became a spare.
+    expect(states[A]?.history).toEqual([
+      { at: new Date(1_001_000).toISOString(), type: "cell.installed", position: "1" },
+      { at: new Date(1_002_000).toISOString(), type: "cell.removed", position: "1", displacedBy: B },
+    ]);
+    expect(states[B]?.history.map((entry) => entry.type)).toEqual(["cell.installed"]);
   });
 
   it("a cell installed elsewhere moves, and its history records each position", () => {

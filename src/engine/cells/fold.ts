@@ -3,7 +3,8 @@
  * and applied in ascending `hlc`, then `id`, so every device holding the same events computes the
  * same states.
  *
- * Installing a cell at a position displaces the cell that held it, which becomes a spare. A cell
+ * Installing a cell at a position displaces the cell that held it, which becomes a spare and gains
+ * a `cell.removed` history entry naming the installed cell (`displacedBy`). A cell
  * installed while it is in service elsewhere moves. A retired cell stays retired.
  */
 import type { CellPosition } from "../../checklists/types";
@@ -54,9 +55,13 @@ function rebuild(state: CellState, status: CellState["status"], fields: { positi
   };
 }
 
-/** Takes a cell out of service, keeping everything else. */
-function toSpare(state: CellState): CellState {
-  return rebuild(state, "spare", { suspect: state.suspect, suspectReason: state.suspectReason, retiredReason: state.retiredReason });
+/**
+ * Takes a cell out of service because another cell was installed in its position. Its history
+ * gains a `cell.removed` entry at the install's instant naming the installed cell, so it shows why.
+ */
+function displace(state: CellState, install: CellEvent & { readonly type: "cell.installed" }): CellState {
+  const entry: CellHistoryEntry = { at: install.at, type: "cell.removed", position: install.position, displacedBy: install.cellId };
+  return rebuild(state, "spare", { suspect: state.suspect, suspectReason: state.suspectReason, retiredReason: state.retiredReason }, [...state.history, entry]);
 }
 
 function apply(state: CellState, event: CellEvent): CellState {
@@ -91,7 +96,7 @@ export function foldCells(events: readonly CellEvent[]): Readonly<Record<string,
     }
     if (event.type === "cell.installed") {
       for (const [otherId, other] of states) {
-        if (otherId !== event.cellId && other.status === "in-service" && other.position === event.position) states.set(otherId, toSpare(other));
+        if (otherId !== event.cellId && other.status === "in-service" && other.position === event.position) states.set(otherId, displace(other, event));
       }
     }
     states.set(event.cellId, apply(current, event));

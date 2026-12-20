@@ -2,7 +2,7 @@
  * The export document and the runs CSV. Pure: no IndexedDB here, so both are tested directly.
  */
 import type { RunEvent, RecordedValue } from "../engine";
-import { canonicalJson, foldRun } from "../engine";
+import { canonicalJson, foldRun, parseDecimal, parseHlc } from "../engine";
 import type { Result } from "../engine";
 import { cellEventProblems, cellRecordProblems, draftProblems, isObject, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
 import type { ContentLookup, ExportDocument, StorageError } from "./types";
@@ -57,6 +57,31 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
   return { ok: true, value: doc };
 }
 
+/** How far ahead of this device's clock an imported stamp may be: 24 hours. */
+export const IMPORT_CLOCK_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Every stamp in a document more than `IMPORT_CLOCK_TOLERANCE_MS` ahead of `nowMs`, named by its
+ * place and value. Importing such a stamp would push this device's clock ahead for good (the clock
+ * follows the highest stamp it observes), so the document is rejected before anything is written.
+ */
+export function futureStampProblems(doc: ExportDocument, nowMs: number): readonly string[] {
+  const stamps: [string, string][] = [
+    ...doc.runEvents.map((event, index): [string, string] => [`runEvents[${index}].hlc`, event.hlc]),
+    ...doc.cellEvents.map((event, index): [string, string] => [`cellEvents[${index}].hlc`, event.hlc]),
+    ...doc.runRecords.map((record, index): [string, string] => [`runRecords[${index}].updated`, record.updated]),
+    ...doc.cellRecords.map((record, index): [string, string] => [`cellRecords[${index}].updated`, record.updated]),
+    ...doc.drafts.map((draft, index): [string, string] => [`drafts[${index}].updated`, draft.updated]),
+    ...(doc.settings === undefined ? [] : [["settings.updated", doc.settings.updated] as [string, string]]),
+  ];
+  const problems: string[] = [];
+  for (const [path, stamp] of stamps) {
+    const parts = parseHlc(stamp);
+    if (parts.ok && parts.value.ms - nowMs > IMPORT_CLOCK_TOLERANCE_MS) problems.push(`${path} ${stamp} is more than 24 hours ahead of this device's clock`);
+  }
+  return problems;
+}
+
 const CSV_COLUMNS = [
   "run_id",
   "checklist_id",
@@ -75,9 +100,19 @@ const CSV_COLUMNS = [
   "cell_id",
 ] as const;
 
-/** RFC 4180 quoting. Values are never altered otherwise: what was typed is what is exported. */
-function csvCell(value: string): string {
-  return /[",\r\n]|^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+/**
+ * A spreadsheet runs a cell that starts with one of these as a formula. Such a cell gets a leading
+ * apostrophe, unless it is a plain decimal (a negative number as typed), which is left as it is.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/**
+ * One CSV cell: the formula guard, then RFC 4180 quoting. Nothing else changes, so a number as
+ * typed is exported as typed. The JSON export, not the CSV, is the exact record.
+ */
+export function csvCell(value: string): string {
+  const guarded = FORMULA_START.test(value) && !parseDecimal(value).ok ? `'${value}` : value;
+  return /[",\r\n]|^\s|\s$/.test(guarded) ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
 function valueColumns(value: RecordedValue): readonly [string, string, string, string] {

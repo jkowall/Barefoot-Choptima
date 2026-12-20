@@ -233,6 +233,16 @@ const VECTORS: readonly Vector[] = [
     ],
   },
   { ...DEFAULT, id: "L23", pairs: L1, oxygen: "0", ratios: L1_RATIOS, median: 4.774194, betweenChecked: true, resolution: 0.005423, flags: [] },
+  {
+    ...DEFAULT,
+    id: "L27",
+    pairs: [["1", "11.2", "54"], ["2", "11.8", "56"], ["3C", "12.4", "59"]],
+    ratios: [["1", 4.821429], ["2", 4.745763], ["3C", 4.758065]],
+    median: 4.758065,
+    betweenChecked: true,
+    resolution: 0.013785,
+    flags: [],
+  },
 ];
 
 /** The document rounds to 6 decimals; compare to within half of the last digit plus float noise. */
@@ -278,6 +288,40 @@ describe("linearity vectors (cells.md section 6)", () => {
     it(`${vector.id} with a registered cell in each position`, () => verify(run(vector, true), vector, true));
     it(`${vector.id} with no registered cells pairs by position and gives the same result`, () => verify(run(vector, false), vector, false));
   }
+});
+
+describe("linearity vectors L24 to L26 (cells.md section 6): pairing by cell id or by position", () => {
+  const L2_VECTOR = VECTORS.find((vector) => vector.id === "L2");
+  const PAIRED_1_3C: Vector = {
+    ...DEFAULT,
+    id: "L25/L26",
+    pairs: L1,
+    ratios: [["1", 4.776786], ["3C", 4.774194]],
+    median: 4.77549,
+    betweenChecked: false,
+    notMeasured: ["2"],
+    resolution: 0.005423,
+    flags: [],
+  };
+
+  it("L24 no registered cells: the same result as L2, and no ratio carries a cell id", () => {
+    if (L2_VECTOR === undefined) throw new Error("L2");
+    const result = checkLinearity({ readings: readings(L2, false), thresholds: DEFAULT_LINEARITY_THRESHOLDS });
+    verify(result, L2_VECTOR, false);
+    expect(result.ratios.some((ratio) => ratio.cellId !== undefined)).toBe(false);
+    expect(result.flags.map((flag) => [flag.kind, flag.positions, flag.direction])).toEqual([["ratio-outlier", ["2"], "low"]]);
+  });
+
+  it("L25 a cell registered between the two readings: position 2 is not measured", () => {
+    const input = readings(L1).map((r) => (r.position === "2" && r.gas === "air" ? reading("2", "air", r.raw, undefined) : r));
+    const result = checkLinearity({ readings: input, thresholds: DEFAULT_LINEARITY_THRESHOLDS });
+    verify(result, PAIRED_1_3C, true);
+  });
+
+  it("L26 a cell swapped between the two readings: position 2 is not measured", () => {
+    const input = readings(L1).map((r) => (r.position === "2" && r.gas === "oxygen" ? reading("2", "oxygen", r.raw, "c5") : r));
+    verify(checkLinearity({ readings: input, thresholds: DEFAULT_LINEARITY_THRESHOLDS }), PAIRED_1_3C, true);
+  });
 });
 
 describe("linearity rules", () => {

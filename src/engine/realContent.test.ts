@@ -50,6 +50,12 @@ describe("real content: a full Assembly run through the commands", () => {
 });
 
 describe("real content: rule 6.7 on every shipped checklist", () => {
+  it("6.7 the added power-down step in postDive.gen2 is the only added step, and it is valid", () => {
+    const added = CHECKLISTS.flatMap((definition) => definition.sections.flatMap((section) => section.steps.map((step) => ({ id: definition.id, step }))).filter(({ step }) => step.origin === "app"));
+    expect(added.map(({ id, step }) => [id, step.id, step.officialNumber])).toEqual([["postDive.gen2", "power-off", null]]);
+    expect(getChecklistText("postDive.gen2", "original")?.steps["power-off"]?.originNote).toBeTruthy();
+  });
+
   // The brief expects this to fail until the content gains its reverify texts and timer labels.
   for (const definition of CHECKLISTS) {
     it(`6.7 ${definition.id} has no content violations`, () => {

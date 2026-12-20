@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent, RunRecord, RunState } from "../engine";
-import { abandonRun, completeStep, foldRun, parseHlc, reopenStep, skipStep, startRun, startTimer, uuidv7 } from "../engine";
+import { abandonRun, completeStep, foldRun, formatHlc, parseHlc, reopenStep, skipStep, startRun, startTimer, uuidv7 } from "../engine";
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import { checklistText, definition, textPack } from "../engine/testing/fixtures";
 import type { Repository } from "./repository";
 import { openRepository } from "./repository";
+import { IMPORT_CLOCK_TOLERANCE_MS } from "./exportFormat";
 import { BASE_MS, contentFor, issue, testEnvironment } from "./testing";
 import type { ExportDocument, Settings, StepDraft } from "./types";
 
 const CELL_A = "0193e1a0-0000-7000-8000-00000000000a";
 const CELL_B = "0193e1a0-0000-7000-8000-00000000000b";
 const RUN_ID = "0193e1a0-0000-7000-8000-0000000000f1";
+
+function formatStamp(ms: number): string {
+  const stamp = formatHlc({ ms, counter: 0, deviceId: "elsewhere" });
+  if (!stamp.ok) throw new Error("stamp");
+  return stamp.value;
+}
 
 function value<T>(result: { ok: true; value: T } | { ok: false; error: { code: string } }): T {
   if (!result.ok) throw new Error(`expected ok, got ${result.error.code}`);
@@ -255,7 +262,7 @@ describe("export and import", () => {
     expect(doc.drafts).toHaveLength(1);
     expect(doc.settings?.pressureUnit).toBe("bar");
     const target = await testEnvironment("target").open();
-    expect(value(await target.importAll(JSON.parse(JSON.stringify(doc))))).toEqual({ eventsAdded: 2, eventsAlreadyPresent: 0, recordsWritten: 3, recordsKept: 0 });
+    expect(value(await target.importAll(JSON.parse(JSON.stringify(doc))))).toEqual({ eventsAdded: 2, eventsAlreadyPresent: 0, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 3, recordsKept: 0 });
     expect(value(await target.exportAll())).toMatchObject({ ...doc, sourceDeviceId: expect.any(String) as unknown as string });
     expect(value(await target.deviceId())).not.toBe(doc.sourceDeviceId);
   });
@@ -279,23 +286,48 @@ describe("export and import", () => {
     value(await target.appendEvent(first));
     const newer = { ...doc.runRecords[0], header: { diver: "Newer", buddy: "", location: "", unitSerial: "" }, updated: value(await repo.nextStamp()) } as RunRecord;
     value(await target.writeRunRecord(newer));
-    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, recordsWritten: 2, recordsKept: 1 });
+    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 2, recordsKept: 1 });
     expect(value(await target.readRunRecord(RUN_ID))).toEqual(newer);
     expect(await state(target)).toEqual(foldRun(doc.runEvents));
     // Importing again changes nothing.
-    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, recordsWritten: 0, recordsKept: 3 });
+    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, recordsWritten: 0, recordsKept: 3 });
   });
 
-  it("5.13 after an import the clock is later than every imported stamp, even one far in the future", async () => {
-    const { doc } = await populated();
+  function withStampAhead(doc: ExportDocument, msAhead: number): { readonly doc: ExportDocument; readonly hlc: string } {
     const [first] = doc.runEvents;
     if (first === undefined) throw new Error("fixture");
-    const future = { ...first, id: value(uuidv7(BASE_MS, new Uint8Array(10).fill(7))), runId: "0193e1a0-0000-7000-8000-0000000000f9", hlc: "9000000000000-0000-farfuture" };
-    const target = await testEnvironment("future-stamp").open();
-    value(await target.importAll({ ...doc, runEvents: [...doc.runEvents, future] }));
+    const hlc = formatStamp(BASE_MS + msAhead);
+    const ahead = { ...first, id: value(uuidv7(BASE_MS, new Uint8Array(10).fill(7))), runId: "0193e1a0-0000-7000-8000-0000000000f9", hlc } as RunEvent;
+    return { doc: { ...doc, runEvents: [...doc.runEvents, ahead] }, hlc };
+  }
+
+  it("5.13 after an import the clock is later than every imported stamp, up to 24 hours ahead of this device", async () => {
+    const { doc } = await populated();
+    const { doc: ahead, hlc } = withStampAhead(doc, IMPORT_CLOCK_TOLERANCE_MS);
+    const target = await testEnvironment("ahead-ok").open();
+    value(await target.importAll(ahead));
     const stamp = value(await target.nextStamp());
-    expect(stamp > future.hlc).toBe(true);
+    expect(stamp > hlc).toBe(true);
     expect(parseHlc(stamp).ok).toBe(true);
+  });
+
+  it("an import holding a stamp more than 24 hours ahead of this device's clock is rejected, naming the stamp, and nothing is written", async () => {
+    const { doc } = await populated();
+    const { doc: ahead, hlc } = withStampAhead(doc, IMPORT_CLOCK_TOLERANCE_MS + 1);
+    const target = await testEnvironment("ahead-rejected").open();
+    const before = value(await target.nextStamp());
+    expect(await target.importAll(ahead)).toEqual({
+      ok: false,
+      error: { code: "invalid-import", problems: [`runEvents[${doc.runEvents.length}].hlc ${hlc} is more than 24 hours ahead of this device's clock`] },
+    });
+    expect(value(await target.listRuns())).toEqual([]);
+    expect(value(await target.readSettings())).toBeUndefined();
+    const after = value(await target.nextStamp());
+    expect(after > before).toBe(true);
+    expect(parseHlc(after)).toMatchObject({ ok: true, value: { ms: BASE_MS } });
+    // A record stamp counts too.
+    const record = { ...doc, settings: { pressureUnit: "bar" as const, idleGapThresholdSeconds: 60, updated: formatStamp(BASE_MS + IMPORT_CLOCK_TOLERANCE_MS + 1000) } };
+    expect(await target.importAll(record)).toMatchObject({ ok: false, error: { code: "invalid-import" } });
   });
 
   it("an import is all or nothing: a conflicting event aborts it and nothing is written", async () => {
@@ -339,5 +371,106 @@ describe("export and import", () => {
       "standing,c2,cell-mv,number,9,mV,",
     ]);
 
+  });
+});
+
+describe("1.3 deleting a run or a cell", () => {
+  async function runWithEverything(name: string): Promise<{ repo: Repository; event: RunEvent }> {
+    const repo = await testEnvironment(name).open();
+    await startedRun(repo);
+    const event = await doCells(repo);
+    value(await repo.writeRunRecord({ id: RUN_ID, header: { diver: "J", buddy: "K", location: "Reef", unitSerial: "123" }, updated: value(await repo.nextStamp()), deleted: false }));
+    value(await repo.writeDraft({ runId: RUN_ID, stepId: "pressure", values: { o2: num("20") }, updated: value(await repo.nextStamp()) }));
+    return { repo, event };
+  }
+
+  it("1.3 delete writes an emptied tombstone and removes the run's events and drafts; both exports show nothing else of it", async () => {
+    const { repo } = await runWithEverything("delete");
+    const other = "0193e1a0-0000-7000-8000-0000000000f2";
+    await startedRun(repo, other);
+    const tombstone = value(await repo.deleteRun(RUN_ID));
+    expect(tombstone).toMatchObject({ id: RUN_ID, header: { diver: "", buddy: "", location: "", unitSerial: "" }, deleted: true });
+    expect(value(await repo.listEvents(RUN_ID))).toEqual([]);
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
+    expect(value(await repo.loadRun(RUN_ID))).toBeNull();
+    const doc = value(await repo.exportAll());
+    expect(doc.runRecords).toEqual([tombstone]);
+    expect(doc.runEvents.every((event) => event.runId === other)).toBe(true);
+    expect(doc.drafts).toEqual([]);
+    const csv = value(await repo.exportRunsCsv());
+    expect(csv).not.toContain(RUN_ID);
+    // Deleting again changes nothing.
+    expect(value(await repo.deleteRun(RUN_ID))).toEqual(tombstone);
+  });
+
+  it("1.3 events and drafts for a deleted run are not stored", async () => {
+    const { repo, event } = await runWithEverything("after-delete");
+    value(await repo.deleteRun(RUN_ID));
+    expect(await repo.appendEvent(event)).toEqual({ ok: true, value: "skipped-deleted" });
+    expect(value(await repo.writeDraft({ runId: RUN_ID, stepId: "cells", values: {}, updated: value(await repo.nextStamp()) })).written).toBe(false);
+    expect(value(await repo.listEvents(RUN_ID))).toEqual([]);
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
+  });
+
+  it("1.3 a tombstone is final: a later record that is not deleted does not undo it", async () => {
+    const { repo } = await runWithEverything("final");
+    const tombstone = value(await repo.deleteRun(RUN_ID));
+    const revived: RunRecord = { id: RUN_ID, header: { diver: "Back", buddy: "", location: "", unitSerial: "" }, updated: value(await repo.nextStamp()), deleted: false };
+    expect(value(await repo.writeRunRecord(revived))).toEqual({ written: false, record: tombstone });
+    expect(value(await repo.readRunRecord(RUN_ID))).toEqual(tombstone);
+  });
+
+  it("1.3 an older export imported after a delete does not bring the run back", async () => {
+    const { repo } = await runWithEverything("old-export");
+    const old = value(await repo.exportAll());
+    const tombstone = value(await repo.deleteRun(RUN_ID));
+    expect(value(await repo.importAll(old))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 0, eventsSkippedDeleted: 2, draftsSkippedDeleted: 1, recordsWritten: 0, recordsKept: 1 });
+    expect(value(await repo.listEvents(RUN_ID))).toEqual([]);
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
+    expect(value(await repo.readRunRecord(RUN_ID))).toEqual(tombstone);
+  });
+
+  it("1.3 a tombstone imported onto a device that holds the run removes the run's events and drafts", async () => {
+    const { repo } = await runWithEverything("source-device");
+    const target = await testEnvironment("holding-device").open();
+    value(await target.importAll(value(await repo.exportAll())));
+    expect(value(await target.listEvents(RUN_ID))).toHaveLength(2);
+    value(await repo.deleteRun(RUN_ID));
+    const report = value(await target.importAll(value(await repo.exportAll())));
+    expect(report).toMatchObject({ recordsWritten: 1, eventsAdded: 0 });
+    expect(value(await target.listEvents(RUN_ID))).toEqual([]);
+    expect(value(await target.listDrafts(RUN_ID))).toEqual([]);
+    expect(value(await target.readRunRecord(RUN_ID))?.deleted).toBe(true);
+    // A tombstone wins over a live record whatever the stamps, so both devices end the same.
+    expect(value(await target.exportAll()).runRecords).toEqual(value(await repo.exportAll()).runRecords);
+  });
+
+  it("1.3 a tombstone with an older stamp still replaces a live record", async () => {
+    const repo = await testEnvironment("older-tombstone").open();
+    const early = value(await repo.nextStamp());
+    const late = value(await repo.nextStamp());
+    const header = { diver: "", buddy: "", location: "", unitSerial: "" };
+    value(await repo.writeRunRecord({ id: RUN_ID, header: { ...header, diver: "Live" }, updated: late, deleted: false }));
+    expect(value(await repo.writeRunRecord({ id: RUN_ID, header, updated: early, deleted: true })).written).toBe(true);
+    expect(value(await repo.readRunRecord(RUN_ID))?.deleted).toBe(true);
+  });
+
+  it("1.3 deleting a cell writes its tombstone and removes its events; later events are not stored; the export carries only the tombstone", async () => {
+    const repo = await testEnvironment("cell-delete").open();
+    const at = new Date(BASE_MS).toISOString();
+    const installed: CellEvent = { id: value(repo.newId()), cellId: CELL_A, hlc: value(await repo.nextStamp()), at, type: "cell.installed", position: "1" };
+    const kept: CellEvent = { id: value(repo.newId()), cellId: CELL_B, hlc: value(await repo.nextStamp()), at, type: "cell.installed", position: "2" };
+    value(await repo.appendCellEvent(installed));
+    value(await repo.appendCellEvent(kept));
+    value(await repo.writeCellRecord({ id: CELL_A, serial: "R22-1", sensorType: "R22D", doNotUseAfter: "2027-06", notes: "spare", updated: value(await repo.nextStamp()), deleted: false }));
+    const tombstone = value(await repo.deleteCell(CELL_A));
+    expect(tombstone).toMatchObject({ id: CELL_A, serial: "", sensorType: "", notes: "", deleted: true });
+    expect(tombstone).not.toHaveProperty("doNotUseAfter");
+    expect(value(await repo.listCellEvents(CELL_A))).toEqual([]);
+    const removed: CellEvent = { id: value(repo.newId()), cellId: CELL_A, hlc: value(await repo.nextStamp()), at, type: "cell.removed" };
+    expect(await repo.appendCellEvent(removed)).toEqual({ ok: true, value: "skipped-deleted" });
+    const doc = value(await repo.exportAll());
+    expect(doc.cellRecords).toEqual([tombstone]);
+    expect(doc.cellEvents).toEqual([kept]);
   });
 });

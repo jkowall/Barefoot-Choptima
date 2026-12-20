@@ -1,7 +1,7 @@
 /** Local storage: the repository over IndexedDB, its record validation, and the export format. */
 export { openRepository } from "./repository";
 export type { Repository, RepositoryOptions } from "./repository";
-export { parseExport, runsToCsv } from "./exportFormat";
+export { IMPORT_CLOCK_TOLERANCE_MS, csvCell, futureStampProblems, parseExport, runsToCsv } from "./exportFormat";
 export {
   cellEventProblems,
   cellRecordProblems,

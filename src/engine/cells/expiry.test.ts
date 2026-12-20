@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, parseCalendarDate } from "./dates";
+import { dayNumber, daysBetween, parseCalendarDate } from "./dates";
 import { suggestManufactureMonth } from "./dateCode";
 import { cellExpiry, daysLeft, expiryLevel } from "./expiry";
 import type { ExpiryInput } from "./expiry";
@@ -79,6 +79,24 @@ describe("expiry levels (cells.md 1.5)", () => {
     expect(days("2028-02-01", "2028-03-01")).toBe(29);
     expect(days("2027-02-01", "2027-03-01")).toBe(28);
     expect(parseCalendarDate("1900-02-29")).toBeUndefined();
+  });
+
+  it("1.3.2 day numbers are exact for every year the pattern accepts, years 0000 to 0099 included", () => {
+    expect(dayNumber({ year: 1970, month: 1, day: 1 })).toBe(0);
+    expect(dayNumber({ year: 2026, month: 12, day: 19 })).toBe(Date.UTC(2026, 11, 19) / 86_400_000);
+    expect(dayNumber({ year: 2000, month: 3, day: 1 }) - dayNumber({ year: 2000, month: 2, day: 28 })).toBe(2);
+    expect(dayNumber({ year: 1900, month: 3, day: 1 }) - dayNumber({ year: 1900, month: 2, day: 28 })).toBe(1);
+    // Date.UTC would read year 50 as 1950; the plain count does not.
+    expect(dayNumber({ year: 51, month: 1, day: 1 }) - dayNumber({ year: 50, month: 1, day: 1 })).toBe(365);
+    expect(dayNumber({ year: 1950, month: 1, day: 1 }) - dayNumber({ year: 50, month: 1, day: 1 })).toBe(693_960);
+    expect(dayNumber({ year: 0, month: 3, day: 1 }) - dayNumber({ year: 0, month: 2, day: 28 })).toBe(2);
+    expect(dayNumber({ year: 9999, month: 12, day: 31 }) - dayNumber({ year: 0, month: 1, day: 1 })).toBe(3_652_424);
+    // Against Date for every first of the month from 1600 to 2400, where Date is exact.
+    for (let year = 1600; year <= 2400; year += 7) {
+      for (let month = 1; month <= 12; month += 1) {
+        expect(dayNumber({ year, month, day: 1 })).toBe(Date.UTC(year, month - 1, 1) / 86_400_000);
+      }
+    }
     expect(parseCalendarDate("2000-02-29")).toEqual({ year: 2000, month: 2, day: 29 });
   });
 });

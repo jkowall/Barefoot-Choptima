@@ -20,6 +20,7 @@ function fullText(def: ChecklistDefinition, overrides: Readonly<Record<string, S
       fields,
       ...(step.reverifyOnResume ? { reverify: "Still so." } : {}),
       ...(step.timer === undefined ? {} : { timerLabel: "Timer" }),
+      ...(step.origin === "app" ? { originNote: "Added by this project." } : {}),
     };
   }
   return { ...checklistText, steps: { ...steps, ...overrides } };
@@ -94,6 +95,22 @@ describe("checkDefinition", () => {
       { code: "duplicate-step-id", stepId: "a" },
       { code: "duplicate-field-id", stepId: "a", fieldId: "n" },
       { code: "text-unknown-step", stepId: "ghost" },
+    ]);
+  });
+
+  it("6.7 a step this project added carries no official number, and its text has an originNote", () => {
+    const def = withSteps([
+      { id: "added", officialNumber: null, origin: "app", reverifyOnResume: false, fields: [] },
+      { id: "numbered", officialNumber: 7, origin: "app", reverifyOnResume: false, fields: [] },
+      { id: "official", officialNumber: 8, origin: "manufacturer", reverifyOnResume: false, fields: [] },
+      { id: "plain", officialNumber: null, reverifyOnResume: false, fields: [] },
+    ]);
+    expect(checkDefinition(def, fullText(def))).toEqual([{ code: "added-step-official-number", stepId: "numbered" }]);
+    const noNote = fullText(def, { added: { action: "Do it." }, numbered: { action: "Do it.", originNote: "  " } });
+    expect(checkDefinition(def, noNote)).toEqual([
+      { code: "text-missing-origin-note", stepId: "added" },
+      { code: "added-step-official-number", stepId: "numbered" },
+      { code: "text-missing-origin-note", stepId: "numbered" },
     ]);
   });
 

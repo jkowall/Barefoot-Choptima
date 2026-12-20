@@ -109,6 +109,13 @@ export interface ExportDocument {
 export interface ImportReport {
   readonly eventsAdded: number;
   readonly eventsAlreadyPresent: number;
+  /** Events of a run or cell that is deleted here or in the document: not stored (engine.md 1.3). */
+  readonly eventsSkippedDeleted: number;
+  /** Drafts of a deleted run: not stored. */
+  readonly draftsSkippedDeleted: number;
   readonly recordsWritten: number;
   readonly recordsKept: number;
 }
+
+/** What an append did: stored the event, found it already stored, or skipped it because its run or cell is deleted. */
+export type AppendOutcome = "added" | "present" | "skipped-deleted";

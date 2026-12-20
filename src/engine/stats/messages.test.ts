@@ -161,28 +161,29 @@ describe("cell charts", () => {
   });
 
   test("every cell chart carries the steady-line note", () => {
-    expect(airChartNotes()).toEqual([AIR_READING_NOTE, STEADY_LINE_NOTE]);
-    expect(oxygenChartNotes()).toEqual([OXYGEN_READING_NOTE, STEADY_LINE_NOTE]);
+    // Each chart also carries the standing note on what a surface check cannot show, last.
+    expect(airChartNotes()).toEqual([AIR_READING_NOTE, STEADY_LINE_NOTE, SURFACE_CHECK_NOTE]);
+    expect(oxygenChartNotes()).toEqual([OXYGEN_READING_NOTE, STEADY_LINE_NOTE, SURFACE_CHECK_NOTE]);
     expect(ratioChartNotes(1, DEFAULTS)).toContain(STEADY_LINE_NOTE);
   });
 
   test("the ratio chart shows the band caption first and the surface-check note last", () => {
     const notes = ratioChartNotes(0.985, DEFAULTS);
     expect(notes).toEqual([describeRatioBand(0.985, DEFAULTS), RATIO_NOTE, STEADY_LINE_NOTE, SURFACE_CHECK_NOTE]);
-    expect(notes[0]?.text).toContain("for 98.5% oxygen (4.70), plus or minus 5%");
+    expect(notes[0]?.text).toContain("Reference band for 98.5% oxygen: expected ratio 4.70, plus or minus 5%.");
     expect(notes.at(-1)?.text).toContain("Surface readings cannot rule out a current-limited cell.");
     expect(RATIO_NOTE.text).toBe(
-      "The ratio divides a cell's oxygen reading by its air reading from the same build, so air pressure cancels. The flush, the oxygen content, humidity, and temperature still move it.",
+      "The ratio divides a cell's oxygen reading by its air reading from the same build, so ambient pressure cancels when both readings are taken at the same pressure. The flush, the oxygen content, humidity, and temperature still move it.",
     );
   });
 
   test("a point from a run on weaker oxygen says why it sits lower, and by how much", () => {
     expect(describeLowerOxygenPoint(0.96)).toEqual({
       severity: "note",
-      text: "This run analyzed its oxygen at 96%. That alone puts its oxygen reading and its ratio about 4% below a run on 100% oxygen.",
+      text: "This run's check used 96% oxygen from its recorded analysis. For that oxygen fraction, the expected oxygen reading and expected ratio sit about 4% below the 100% oxygen reference, apart from any other factor affecting the point.",
     });
-    expect(defined(describeLowerOxygenPoint(0.985)).text).toContain("at 98.5%. That alone puts its oxygen reading and its ratio about 1.5% below");
-    expect(defined(describeLowerOxygenPoint(0.7)).text).toContain("at 70%. That alone puts its oxygen reading and its ratio about 30% below");
+    expect(defined(describeLowerOxygenPoint(0.985)).text).toContain("check used 98.5% oxygen from its recorded analysis. For that oxygen fraction, the expected oxygen reading and expected ratio sit about 1.5% below the 100% oxygen reference");
+    expect(defined(describeLowerOxygenPoint(0.7)).text).toContain("check used 70% oxygen from its recorded analysis. For that oxygen fraction, the expected oxygen reading and expected ratio sit about 30% below the 100% oxygen reference");
   });
 
   test("a run on 100% oxygen, or with no usable fraction, has no such caption", () => {
@@ -193,7 +194,7 @@ describe("cell charts", () => {
 
   test("a series with no registered cell says it follows the position", () => {
     expect(POSITION_SERIES_NOTE.text).toBe(
-      "No cell is registered at this position. The line follows the position, so it can cover more than one cell.",
+      "These readings were recorded with no registered cell at this position, or for a cell that was later deleted. The line follows the position, so it can span more than one cell.",
     );
   });
 
@@ -205,7 +206,7 @@ describe("cell charts", () => {
 describe("electronics", () => {
   test("the external battery line is the Assembly minimum, read while the solenoid fires", () => {
     expect(describeExternalBatteryMinimum(7.6).text).toBe(
-      "Line: 7.6 V, the external battery minimum in the Assembly list. That minimum is for a reading taken while the solenoid fires. A reading taken with the solenoid at rest can sit above the line on a battery that falls below it under load.",
+      "Line: 7.6 V, the external battery minimum in the Assembly list (step 5, while the solenoid fires). The chart plots external battery voltages recorded in Assembly, Survival, and Post Dive. The controller samples this battery while firing; any unloaded measurement (such as with a separate meter) can sit above the line on a battery that falls below it under load.",
     );
   });
 
@@ -233,13 +234,13 @@ describe("electronics", () => {
 describe("gas, scrubber, and activity", () => {
   test("gas values are shown as typed, and pressures are converted only to place points", () => {
     expect(GAS_VALUES_NOTE.text).toBe(
-      "Values are shown as typed. Pressures typed in different units are converted only to place the points on one axis. The table shows each value as typed.",
+      "Stored values are never converted, and tables and point labels show each value as typed. Pressures recorded in different units are converted only to plot them on one chart axis.",
     );
   });
 
   test("the scrubber note says there is no limit and no time remaining", () => {
     expect(SCRUBBER_NOTE.text).toBe(
-      "This shows what was recorded: the scrubber and the minutes entered at the latest build, and the dive time recorded since. The app tracks no scrubber limit and shows no time remaining.",
+      "This shows what was recorded: the scrubber and the minutes entered at the latest completed Assembly, and the Post Dive time recorded since then. The app tracks no scrubber limit and shows no time remaining.",
     );
     expect(SCRUBBER_NOTE.text).not.toMatch(/\d/);
   });
@@ -247,7 +248,7 @@ describe("gas, scrubber, and activity", () => {
   test("the scrubber time note says what the total leaves out", () => {
     expect(SCRUBBER_TIME_NOTE).toEqual({
       severity: "caution",
-      text: "The dive time counts only what was recorded in Post Dive. Any other time on the loop is not in it.",
+      text: "The dive time counts only what was recorded in Post Dive after the latest completed Assembly. Any dive without a Post Dive record, or any other time on the loop, is not in it.",
     });
   });
 

@@ -8,7 +8,9 @@
  * - the range flag words, src/engine/rangeMessages.ts;
  * - the Status dashboard notes and captions, src/engine/stats/messages.ts;
  * - the marks on added steps and fields in src/checklists/text/sharedText.ts (`ADDED_STEP_MARK`,
- *   `ADDED_FIELD_MARK`, `ADDED_FIELD_NOTE`, `ALL_FIELDS_ADDED_NOTE`).
+ *   `ADDED_FIELD_MARK`, `ADDED_FIELD_NOTE`, `ALL_FIELDS_ADDED_NOTE`);
+ * - the alert for used granular absorbent in the same file (`USED_SORB_ALERT`), which sits beside
+ *   those marks.
  *
  * The hash is SHA-256 over the canonical JSON form (src/checklists/canonical.ts, the helper the
  * content manifest uses) of the corpus built in src/engine/alertWording.test.ts: every exported
@@ -35,7 +37,10 @@
  * Nothing has been released. Version 1 is the wording as of 20 December 2026, after the
  * independent wording review of 19 December 2026 was applied. Version 2 adds the check a cell's
  * page shows for a reading the run could not measure (`POSITION_NOT_CHECKED`). Version 3 is the
- * second wording pass on 20 December 2026.
+ * second wording pass on 20 December 2026. Version 4 adds to the corpus what that pass introduced
+ * and the pin did not yet cover: `USED_SORB_ALERT`, the expiry basis with a label date (the fourth
+ * argument of `describeExpiry`), and the range wording with a condition and with
+ * `appliedFromAssembly`.
  */
 
 export interface AlertWordingEntry {
@@ -45,10 +50,11 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 3;
+export const ALERT_WORDING_VERSION = 4;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
   { version: 2, hash: "1d9daa17d67611899793d96d6ad272a10f85657cf065322edc809abecd0eac9a" },
   { version: 3, hash: "59abdf00b5a8bc803a5e0a6660dd15b61c996e6e160457ed06240e12397b027d" },
+  { version: 4, hash: "b69d506d6aede1c9ce7ada394c6f2e67d739149741f22d1876031744939bbac8" },
 ];

@@ -217,7 +217,11 @@ const MISSING_DATES: Readonly<Record<CellExpiry["missing"][number], string>> = {
   manufactureMonth: "Not entered: the manufacture month.",
 };
 
-/** An expired cell is an alert, a close date a caution, and a date further out a note. */
+/**
+ * An expired cell is an alert, a close date a caution, and a date further out a note. This is the
+ * mapping for a cell in service and for a spare. A retired cell is a note at every level: see
+ * `describeExpiry`.
+ */
 const EXPIRY_SEVERITIES: Readonly<Record<Exclude<ExpiryLevel, "unknown">, MessageSeverity>> = {
   expired: "alert",
   "within-7-days": "caution",
@@ -230,8 +234,13 @@ const EXPIRY_SEVERITIES: Readonly<Record<Exclude<ExpiryLevel, "unknown">, Messag
  * A cell's expiry in words. With no date, the result is "Expiry unknown" whatever level is passed,
  * so a cell with no date is never shown as having time left.
  *
- * `status` matters only when the expiry is unknown: that is a caution for a cell in service and a
- * note for a spare or a retired cell. It defaults to in service, the stronger signal.
+ * `status` changes the severity and never a word:
+ * - A retired cell is a note at every level. It is out of the unit for good, so its date is
+ *   information. The words still state the date and whether it has passed.
+ * - A spare with a date reads as a cell in service does, because a spare can be installed. An
+ *   expired spare is an alert.
+ * - An unknown expiry is a caution for a cell in service and a note for a spare.
+ * It defaults to in service, the stronger signal.
  */
 export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel, status: CellStatus = "in-service"): ExpiryMessage {
   const missing = expiry.missing.map((name) => MISSING_DATES[name]);
@@ -248,7 +257,7 @@ export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel, status: C
   const date = formatCalendarDate(expiry.expiresOn);
   const estimate = expiry.estimated ? " This date is an estimate." : "";
   return {
-    severity: EXPIRY_SEVERITIES[level],
+    severity: status === "retired" ? "note" : EXPIRY_SEVERITIES[level],
     headline: level === "none" ? `Expires ${date}` : EXPIRY_HEADLINES[level],
     detail: `${level === "expired" ? "Expired" : "Expires"} on ${date}.${estimate}`,
     basis: expiry.clock === undefined ? "" : CLOCK_BASIS[expiry.clock],

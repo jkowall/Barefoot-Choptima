@@ -462,10 +462,11 @@ The mapping is the lead's decision. The lines marked "added" were not in the lea
 | A result with any flag ("2 possible problems flagged") | `alert` | Added. It follows its flags. |
 | A cell marked slow to respond | `alert` | The manufacturer's rule is that such a cell is replaced. |
 | A cell marked suspect | `alert` | The same rule. |
-| An expired cell | `alert` | A date limit is passed. |
-| Expiry within 60, 30, or 7 days | `caution` | Nothing has failed. The diver needs to act before the date. |
+| An expired cell, in service or spare | `alert` | A date limit is passed. A spare can be installed, so an expired spare is an alert like a cell in service. |
+| Expiry within 60, 30, or 7 days, for a cell in service or a spare | `caution` | Nothing has failed. The diver needs to act before the date. |
+| A retired cell's expiry, at every level: expired, within 60, 30, or 7 days, further out, or unknown | `note` | The lead's ruling. Red marks a state the diver must act on, and a retired cell is out of the unit for good, so its date is information. Every retired cell expires in time, and a list of retired cells that turns red over the years teaches the diver to look past red. The words do not change: they still state the date and whether it has passed. |
 | An in-service cell whose expiry is unknown | `caution` | Its dates are missing, so the app cannot say it is inside them. |
-| A spare or retired cell whose expiry is unknown | `note` | Added. The cell is not in the unit. The caution appears when it goes into service. |
+| A spare whose expiry is unknown | `note` | Added. The cell is not in the unit. The caution appears when it goes into service. |
 | "Not checked", when the run recorded cell readings that could not be measured | `caution` | The diver expected a check and did not get one. |
 | "No flag up to X bar", when a recorded reading could not be measured | `caution` | Added. The headline then speaks for only some of the cells. It is the same gap as the line above, on a result that otherwise reads as complete. |
 | The coarse-readings note | `caution` | The result may be an artifact of rounding, in either direction. |
@@ -476,13 +477,15 @@ The mapping is the lead's decision. The lines marked "added" were not in the lea
 | The standing surface-check note | `note` | A standing limit. |
 | The date-code suggestion | `note` | A suggestion to confirm. |
 | The threshold notes | `note` | Where a default comes from. |
-| An expiry date more than 60 days out | `note` | Added. A date, with nothing to do yet. |
+| An expiry date more than 60 days out, for any cell | `note` | Added. A date, with nothing to do yet. |
 | Chart captions and the Status dashboard notes | `note` | They say what a chart shows and what it cannot. |
 | The scrubber time note on the Status dashboard | `caution` | Added. The total counts only the dive time recorded in Post Dive, so it can only undercount the time on the scrubber, and an undercount is the unsafe direction. |
 
 The shape is one pattern. A message with parts (`CellMessage`, `ExpiryMessage`, `LinearityReport`) has a `severity` field. A single line that a screen shows as its own message is a `Notice`: `{ severity, text }`. The standing constants and the caption functions return a `Notice`, and a report's notes are a list of them, each with its own severity. The replacement rule as bare text is not exported, so a screen cannot show it without a severity.
 
-`describeExpiry` takes the cell's status for one purpose: an unknown expiry is a caution for a cell in service and a note for a spare or a retired cell. It defaults to in service, the stronger signal.
+`describeExpiry` takes the cell's status, and the status changes the severity and never a word. A retired cell is a note at every level. A spare with a date reads as a cell in service does, and an unknown expiry is a caution for a cell in service and a note for a spare. It defaults to in service, the stronger signal.
+
+For the owner's proofread: because the status never changes a word, a retired cell still gets the action line of its level. An expired retired cell reads "Expired", its date, and "Replace this cell before diving.", in the neutral treatment. Whether a retired cell should show an action line at all is a wording question the ruling left open, and it is not changed here.
 
 ### 7.5 Status dashboard notes
 

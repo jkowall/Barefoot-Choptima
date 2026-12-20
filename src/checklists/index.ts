@@ -3,6 +3,7 @@
  * uses. Content is frozen on load so nothing can change a step, a value, or a word at run time.
  */
 import { ASSEMBLY_GEN1, ASSEMBLY_GEN2 } from "./assembly";
+import { CHECKLIST_NOTES } from "./notes";
 import { POST_DIVE_GEN1, POST_DIVE_GEN2 } from "./postDive";
 import { PREFLIGHT_GEN1, PREFLIGHT_GEN2 } from "./preflight";
 import { SURVIVAL_GEN1, SURVIVAL_GEN2 } from "./survival";
@@ -10,6 +11,7 @@ import { ORIGINAL_TEXT_PACK } from "./text/original";
 import type {
   ChecklistDefinition,
   ChecklistKind,
+  ChecklistNotes,
   ChecklistText,
   ContentRef,
   TextPack,
@@ -91,6 +93,17 @@ export function getContentRef(id: string, packId: TextPackId): ContentRef | unde
   };
 }
 
+const NOTES_BY_ID: ReadonlyMap<string, ChecklistNotes> = new Map(CHECKLIST_NOTES.map((notes) => [notes.checklistId, notes]));
+
+/**
+ * A checklist's step notes, or undefined when there is no such checklist. A step with no sourced
+ * reason has no entry in `steps`. Notes explain; no run records them and no step needs one.
+ */
+export function getChecklistNotes(id: string): ChecklistNotes | undefined {
+  return NOTES_BY_ID.get(id);
+}
+
+export { STEP_NOTE_WORDS } from "./notes";
 export { ADDED_STEP_MARK } from "./text/sharedText";
 export { CONTENT_MANIFEST } from "./manifest";
 export type { ChecklistManifest, ManifestEntry } from "./manifest";

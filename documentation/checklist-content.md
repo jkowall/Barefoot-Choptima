@@ -15,6 +15,8 @@ The manufacturer's current checklist and manual are authoritative. This app is u
 
 **Versions.** Nothing has been released. Every checklist is at structure version 1 and text version 1, and the hashes shown in section 3 were pinned again after the lead's review and the owner's decision of 19 December 2026. Until the first public release, version 1 may be pinned again when content changes. From the first public release on, the manifest in `src/checklists/manifest.ts` is append-only: any change to wording or values raises a version and needs a new proofread.
 
+**Step notes.** The "Why" note a diver can open on a step is a separate layer with its own versions and its own proofread sheet: [step-notes.md](step-notes.md).
+
 ## 1. Summary
 
 | List | Gen 1 steps | Gen 2 steps | Sections (steps) | Timed steps | Same structure in both generations |

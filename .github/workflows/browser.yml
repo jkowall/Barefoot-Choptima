@@ -42,7 +42,7 @@ jobs:
 
       # The runner image ships Google Chrome, so the tests use it rather than downloading
       # Playwright's Chromium and its system packages on every run (about two and a half
-      # minutes). Local runs on macOS use the installed Chrome too.
+      # minutes). Local runs on macOS use Chrome Beta when it is installed, then Chrome.
       - name: Run browser smoke tests
         env:
           PLAYWRIGHT_CHROME_EXECUTABLE: /usr/bin/google-chrome

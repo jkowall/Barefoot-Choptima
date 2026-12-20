@@ -1,9 +1,17 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { defineConfig } from "@playwright/test";
 
+// On a Mac, local runs use Chrome Beta when it is installed, then Chrome. Beta is never older than
+// the CI runner's Chrome, so a local run meets a browser change no later than CI does.
+// PLAYWRIGHT_CHROME_EXECUTABLE picks any other build; CI sets it to the runner's Chrome.
+const MAC_CHROMES = [
+  "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+];
 const chrome = process.env.PLAYWRIGHT_CHROME_EXECUTABLE
-  ?? (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : undefined);
+  ?? (process.platform === "darwin" ? MAC_CHROMES.find((path) => existsSync(path)) : undefined);
 
 // Parallel worktrees must never test, or shut down, each other's preview server. Each checkout
 // prefers a port in 4200-4999 derived from its path and moves to the next port when that one

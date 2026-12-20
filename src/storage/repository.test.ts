@@ -267,6 +267,27 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.listCellRecords())).toEqual([record]);
     expect(await repo.writeCellRecord({ ...record, unpackagedOn: "2026-13-01" })).toMatchObject({ ok: false, error: { code: "invalid-input" } });
   });
+  it("8.7 a reopening that names other steps is stored, exported, and imported unchanged, and folds the same", async () => {
+    // The fixture with a redo sequence, as Assembly declares one. Same id and structure version.
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const env = testEnvironment("sequence");
+    const repo = await env.open();
+    await startedRun(repo);
+    await doCells(repo);
+    let s = await state(repo);
+    await issue(repo, (c) => completeStep(sequenced, s, { stepId: "pressure", values: { o2: num("200", "bar") }, cellsByPosition: {} }, c));
+    s = await state(repo);
+    const reopened = await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
+    expect(reopened).toMatchObject({ type: "step.reopened", stepId: "cells", alsoReopened: ["pressure"] });
+    expect(value(await repo.listEvents(RUN_ID)).find((e) => e.id === reopened.id)).toEqual(reopened);
+    const folded = await state(repo);
+    expect(folded.steps["cells"]?.status).toBe("pending");
+    expect(folded.steps["pressure"]?.status).toBe("pending");
+    const target = await testEnvironment("sequence-target").open();
+    value(await target.importAll(JSON.parse(JSON.stringify(value(await repo.exportAll())))));
+    expect(value(await target.listEvents(RUN_ID)).find((e) => e.id === reopened.id)).toEqual(reopened);
+    expect(await state(target)).toEqual(folded);
+  });
 });
 
 describe("run summaries", () => {

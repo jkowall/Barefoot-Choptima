@@ -81,7 +81,17 @@ export type RunEvent = EventBase &
         readonly values: Readonly<Record<string, RecordedValue>>;
         readonly timer?: TimerRecord;
       }
-    | { readonly type: "step.reopened"; readonly stepId: string; readonly reason?: string }
+    | {
+        readonly type: "step.reopened";
+        readonly stepId: string;
+        readonly reason?: string;
+        /**
+         * Other steps this reopening returns to pending, as the content's `redoSequence` requires
+         * (engine.md 8.7). The fold applies the same rule to each, so it stays content-free. Absent
+         * when the reopening touches only `stepId`, as in every event from before this field.
+         */
+        readonly alsoReopened?: readonly string[];
+      }
     | { readonly type: "step.skipped"; readonly stepId: string; readonly reason: string }
     | { readonly type: "step.reverified"; readonly stepId: string }
     | { readonly type: "timer.started"; readonly stepId: string }

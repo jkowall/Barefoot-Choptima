@@ -854,6 +854,36 @@ describe("re-verification scope", () => {
   });
 });
 
+/** documentation/engine.md rules 8.4, 8.5, and 8.7: the calibration steps redone, never confirmed. */
+describe("calibration redo rules", () => {
+  test.each(UNIT_GENERATIONS)("assembly %s: steps 13, 14, and 15 are one sequence, in official order", (generation) => {
+    const assembly = getChecklist("assembly", generation);
+    expect(assembly.redoSequence).toEqual(["oxygen-flush", "calibrate", "cells-in-oxygen"]);
+    expect((assembly.redoSequence ?? []).map((id) => findStep(assembly, id).officialNumber)).toEqual([13, 14, 15]);
+  });
+
+  test("no other checklist declares a redo sequence", () => {
+    const declared = CHECKLISTS.filter((checklist) => checklist.redoSequence !== undefined).map((checklist) => checklist.id);
+    expect(declared).toEqual(["assembly.gen1", "assembly.gen2"]);
+  });
+
+  test.each(UNIT_GENERATIONS)("survival %s: the flush and calibration step is redone after a gap, never confirmed", (generation) => {
+    expect(findStep(getChecklist("survival", generation), "oxygen-flush-and-calibration")).toMatchObject({
+      reverifyOnResume: true,
+      reverifyRequiresRedo: true,
+    });
+  });
+
+  test("no other step is marked as redone: a timed step is redone by its timer alone", () => {
+    const marked = CHECKLISTS.flatMap((checklist) =>
+      stepsOf(checklist)
+        .filter((step) => step.reverifyRequiresRedo !== undefined)
+        .map((step) => `${checklist.id}:${step.id}`),
+    );
+    expect(marked).toEqual(["survival.gen1:oxygen-flush-and-calibration", "survival.gen2:oxygen-flush-and-calibration"]);
+  });
+});
+
 describe("what the generations share", () => {
   test("assembly, survival, and preflight have the same structure in both generations", () => {
     for (const kind of ["assembly", "survival", "preflight"] as const) {

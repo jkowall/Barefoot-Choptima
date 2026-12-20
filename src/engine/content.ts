@@ -54,6 +54,14 @@ export type DefinitionViolation =
   | { readonly code: "reverify-until-unmarked"; readonly stepId: string }
   /** `reverifyUntil` names no step, or a step that is not later in the checklist. */
   | { readonly code: "reverify-until-not-later"; readonly stepId: string; readonly target: string }
+  /** `reverifyRequiresRedo` on a step that is not marked `reverifyOnResume`. */
+  | { readonly code: "reverify-redo-unmarked"; readonly stepId: string }
+  /** A `redoSequence` with fewer than two steps. */
+  | { readonly code: "redo-sequence-too-short" }
+  /** A `redoSequence` entry that names no step of the checklist. */
+  | { readonly code: "redo-sequence-unknown-step"; readonly stepId: string }
+  /** A `redoSequence` entry that is not later in the checklist than the entry before it (a repeat included). */
+  | { readonly code: "redo-sequence-out-of-order"; readonly stepId: string }
   | { readonly code: "text-missing-step"; readonly stepId: string }
   | { readonly code: "text-missing-action"; readonly stepId: string }
   | { readonly code: "text-missing-field-label"; readonly stepId: string; readonly fieldId: string }
@@ -116,8 +124,9 @@ function checkCondition(
  * `reverifyUntil` sits on a marked step and names a later step. The text gives every step an action,
  * every field and choice option a label, every marked step a `reverify` text, and every timed step a
  * `timerLabel`. A step this project added carries no official number, and its text has an
- * `originNote`. Duplicate ids are listed, and so is text for a step the definition does not have.
- * An empty list means valid.
+ * `originNote`. `reverifyRequiresRedo` sits on a marked step. A `redoSequence` names at least two
+ * steps of the checklist, each later than the one before (rule 8.7). Duplicate ids are listed, and
+ * so is text for a step the definition does not have. An empty list means valid.
  */
 export function checkDefinition(definition: ChecklistDefinition, text: ChecklistText): readonly DefinitionViolation[] {
   const steps = allSteps(definition);
@@ -144,11 +153,25 @@ export function checkDefinition(definition: ChecklistDefinition, text: Checklist
       const later = steps.find((located) => located.step.id === target);
       if (later === undefined || later.index <= owner.index) add({ code: "reverify-until-not-later", stepId: step.id, target });
     }
+    if (step.reverifyRequiresRedo === true && !step.reverifyOnResume) add({ code: "reverify-redo-unmarked", stepId: step.id });
     for (const violation of checkStepText(step, text.steps[step.id])) add(violation);
     if (step.appliesWhen !== undefined) add(checkCondition(steps, owner, { kind: "appliesWhen", stepId: step.id }, step.appliesWhen));
     for (const field of step.fields) {
       if (field.visibleWhen === undefined) continue;
       add(checkCondition(steps, owner, { kind: "visibleWhen", stepId: step.id, fieldId: field.id }, field.visibleWhen));
+    }
+  }
+  if (definition.redoSequence !== undefined) {
+    if (definition.redoSequence.length < 2) add({ code: "redo-sequence-too-short" });
+    let previous = -1;
+    for (const stepId of definition.redoSequence) {
+      const located = steps.find((candidate) => candidate.step.id === stepId);
+      if (located === undefined) {
+        add({ code: "redo-sequence-unknown-step", stepId });
+        continue;
+      }
+      if (located.index <= previous) add({ code: "redo-sequence-out-of-order", stepId });
+      previous = Math.max(previous, located.index);
     }
   }
   for (const [stepId, stepText] of Object.entries(text.steps)) {

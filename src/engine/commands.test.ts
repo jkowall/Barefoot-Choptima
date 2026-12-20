@@ -918,3 +918,189 @@ describe("other commands", () => {
     expect(state.acknowledgements).toMatchObject([{ kind: "expired-cell", detail: { cellId: "cell-A", daysPast: 4 } }]);
   });
 });
+
+/**
+ * The fixture with a redo sequence, as the real content declares Assembly 13, 14, and 15 (rule 8.7).
+ * Same id and structure version, so runs started from `definition` match.
+ */
+const sequenceDefinition: ChecklistDefinition = { ...definition, redoSequence: ["cells", "pressure", "battery"] };
+
+const completeIn = (def: ChecklistDefinition, d: Driver, stepId: string, values: CompleteStepInput["values"] = {}): CommandResult =>
+  d.run((c) => completeStep(def, d.state(), { stepId, values, cellsByPosition: CELLS }, c));
+const reopenIn = (def: ChecklistDefinition, d: Driver, stepId: string): RunEvent => must(d.run((c) => reopenStep(def, d.state(), { stepId }, c)));
+const cellValues = { c1: num("10.5"), c2: num("11") };
+const pressureValues = { o2: num("200", "bar") };
+const batteryValues = { volts: num("1.6", "V") };
+
+describe("section 8: the redo sequence (rule 8.7)", () => {
+  it("8.7 a later step of the sequence cannot complete while an earlier one applies and is pending; the earliest is named", () => {
+    const d = start();
+    const before = d.events().length;
+    expect(completeIn(sequenceDefinition, d, "battery", batteryValues)).toEqual({
+      ok: false,
+      error: { code: "earlier-step-pending", stepId: "battery", earlierStepId: "cells" },
+    });
+    expect(completeIn(sequenceDefinition, d, "pressure", pressureValues)).toEqual({
+      ok: false,
+      error: { code: "earlier-step-pending", stepId: "pressure", earlierStepId: "cells" },
+    });
+    expect(d.events()).toHaveLength(before);
+    must(completeIn(sequenceDefinition, d, "cells", cellValues));
+    expect(completeIn(sequenceDefinition, d, "battery", batteryValues)).toEqual({
+      ok: false,
+      error: { code: "earlier-step-pending", stepId: "battery", earlierStepId: "pressure" },
+    });
+    must(completeIn(sequenceDefinition, d, "pressure", pressureValues));
+    must(completeIn(sequenceDefinition, d, "battery", batteryValues));
+    // Steps outside the sequence keep the free order they had, and without a sequence nothing changes.
+    const free = start();
+    must(completeIn(definition, free, "battery", batteryValues));
+    must(completeIn(sequenceDefinition, free, "loop"));
+  });
+
+  it("8.7 the order check comes after the step's own state, and before its values", () => {
+    const d = start();
+    // Values that would fail are not looked at while an earlier step is pending.
+    expect(completeIn(sequenceDefinition, d, "pressure", {})).toEqual({
+      ok: false,
+      error: { code: "earlier-step-pending", stepId: "pressure", earlierStepId: "cells" },
+    });
+    must(completeIn(sequenceDefinition, d, "cells", cellValues));
+    must(completeIn(sequenceDefinition, d, "pressure", pressureValues));
+    expect(completeIn(sequenceDefinition, d, "pressure", pressureValues)).toEqual({ ok: false, error: { code: "already-completed", stepId: "pressure" } });
+  });
+
+  it("8.7 a skipped earlier step, or one that does not apply, does not hold a later one back", () => {
+    const d = start();
+    must(d.run((c) => skipStep(sequenceDefinition, d.state(), { stepId: "cells", reason: "cells read elsewhere" }, c)));
+    must(completeIn(sequenceDefinition, d, "pressure", pressureValues));
+    // `packing` applies only while the scrubber kind is radial.
+    const withPacking: ChecklistDefinition = { ...definition, redoSequence: ["scrubber", "packing", "battery"] };
+    const axial = start();
+    must(completeIn(withPacking, axial, "scrubber", { kind: choice("axial"), sorb: choice("granular") }));
+    must(completeIn(withPacking, axial, "battery", batteryValues));
+    const radial = start();
+    must(completeIn(withPacking, radial, "scrubber", { kind: choice("radial"), sorb: choice("granular"), minutes: num("30", "min") }));
+    expect(completeIn(withPacking, radial, "battery", batteryValues)).toEqual({
+      ok: false,
+      error: { code: "earlier-step-pending", stepId: "battery", earlierStepId: "packing" },
+    });
+  });
+
+  it("8.7 reopening the first or a middle step reopens every other completed or skipped step of the sequence in one event", () => {
+    const d = start();
+    must(completeIn(sequenceDefinition, d, "cells", cellValues));
+    must(d.run((c) => skipStep(sequenceDefinition, d.state(), { stepId: "pressure", reason: "gauge away" }, c)));
+    must(completeIn(sequenceDefinition, d, "battery", batteryValues));
+    const before = d.events().length;
+    const event = reopenIn(sequenceDefinition, d, "cells");
+    expect(d.events()).toHaveLength(before + 1);
+    expect(event).toMatchObject({ type: "step.reopened", stepId: "cells", alsoReopened: ["pressure", "battery"] });
+    const s = d.state();
+    for (const stepId of ["cells", "pressure", "battery"]) {
+      expect(s.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: s.steps[stepId]?.completions });
+    }
+    expect([s.steps["cells"]?.completions, s.steps["pressure"]?.completions, s.steps["battery"]?.completions]).toEqual([1, 0, 1]);
+
+    // A middle step takes the earlier and the later ones along; a pending one is not named.
+    const m = start();
+    must(completeIn(sequenceDefinition, m, "cells", cellValues));
+    must(completeIn(sequenceDefinition, m, "pressure", pressureValues));
+    expect(reopenIn(sequenceDefinition, m, "pressure")).toMatchObject({ stepId: "pressure", alsoReopened: ["cells"] });
+    expect(m.state().steps["cells"]?.status).toBe("pending");
+  });
+
+  it("8.7 reopening the last step of the sequence, or a step outside it, reopens only that step, as the event did before", () => {
+    const d = start();
+    must(completeIn(sequenceDefinition, d, "cells", cellValues));
+    must(completeIn(sequenceDefinition, d, "pressure", pressureValues));
+    must(completeIn(sequenceDefinition, d, "battery", batteryValues));
+    must(completeIn(sequenceDefinition, d, "loop"));
+    const last = reopenIn(sequenceDefinition, d, "battery");
+    expect(last).not.toHaveProperty("alsoReopened");
+    expect(Object.keys(last).sort()).toEqual(["at", "hlc", "id", "runId", "stepId", "type"]);
+    expect(d.state().steps["pressure"]?.status).toBe("completed");
+    const outside = reopenIn(sequenceDefinition, d, "loop");
+    expect(outside).not.toHaveProperty("alsoReopened");
+    // The first step with nothing else completed reopens alone.
+    const lone = start();
+    must(completeIn(sequenceDefinition, lone, "cells", cellValues));
+    expect(reopenIn(sequenceDefinition, lone, "cells")).not.toHaveProperty("alsoReopened");
+  });
+
+  it("8.7 and 8.5 after a gap, reopening a listed sequence step is not blocked and takes the sequence along", () => {
+    const d = start();
+    must(completeIn(sequenceDefinition, d, "cells", cellValues));
+    must(completeIn(sequenceDefinition, d, "pressure", pressureValues));
+    must(completeIn(sequenceDefinition, d, "battery", batteryValues));
+    must(d.run((c) => resumeRun(sequenceDefinition, d.state(), {}, c)));
+    expect(stepsToReverify(sequenceDefinition, d.state())).toEqual(["battery", "pressure", "cells"]);
+    expect(reopenIn(sequenceDefinition, d, "cells")).toMatchObject({ alsoReopened: ["pressure", "battery"] });
+    expect(stepsToReverify(sequenceDefinition, d.state())).toEqual([]);
+    expect(completeIn(sequenceDefinition, d, "pressure", pressureValues)).toEqual({
+      ok: false,
+      error: { code: "earlier-step-pending", stepId: "pressure", earlierStepId: "cells" },
+    });
+    must(completeIn(sequenceDefinition, d, "cells", cellValues));
+    must(completeIn(sequenceDefinition, d, "pressure", pressureValues));
+    must(completeIn(sequenceDefinition, d, "battery", batteryValues));
+    expect(stepsToReverify(sequenceDefinition, d.state())).toEqual([]);
+    expect(d.state().steps["cells"]?.completions).toBe(2);
+  });
+});
+
+/** The fixture with `cells` marked as redone after a gap, as Survival's flush and calibration step is. */
+const redoDefinition: ChecklistDefinition = {
+  ...definition,
+  sections: definition.sections.map((section) => ({
+    ...section,
+    steps: section.steps.map((step) => (step.id === "cells" ? { ...step, reverifyRequiresRedo: true } : step)),
+  })),
+};
+
+describe("section 8: a step the content marks as redone after a gap (rules 8.4 and 8.5)", () => {
+  it("8.5 its kind is run-again; reverifyStep refuses it with must-run-again; other listed steps are confirmed as before", () => {
+    expect(reverificationKind(redoDefinition, "cells")).toBe("run-again");
+    expect(reverificationKind(definition, "cells")).toBe("confirm");
+    expect(reverificationKind(redoDefinition, "battery")).toBe("confirm");
+    const d = start();
+    must(completeIn(redoDefinition, d, "cells", cellValues));
+    must(completeIn(redoDefinition, d, "battery", batteryValues));
+    must(d.run((c) => resumeRun(redoDefinition, d.state(), {}, c)));
+    expect(stepsToReverify(redoDefinition, d.state())).toEqual(["battery", "cells"]);
+    expect(d.run((c) => reverifyStep(redoDefinition, d.state(), { stepId: "cells" }, c))).toEqual({
+      ok: false,
+      error: { code: "must-run-again", stepId: "cells" },
+    });
+    must(d.run((c) => reverifyStep(redoDefinition, d.state(), { stepId: "battery" }, c)));
+    expect(stepsToReverify(redoDefinition, d.state())).toEqual(["cells"]);
+    expect(completeIn(redoDefinition, d, "loop")).toEqual({ ok: false, error: { code: "reverification-outstanding", stepIds: ["cells"] } });
+  });
+
+  it("8.4 a step.reverified event for it from another device leaves it listed, in any order", () => {
+    const d = start();
+    must(completeIn(redoDefinition, d, "cells", cellValues));
+    must(d.run((c) => resumeRun(redoDefinition, d.state(), {}, c)));
+    const log = [...d.events(), forgedReverified(d, "cells", 6100)];
+    const merged = foldRun(log);
+    const reversed = foldRun([...log].reverse());
+    if (merged === null || reversed === null) throw new Error("fold");
+    expect(merged.steps["cells"]?.reverifiedHlc).toBeDefined();
+    expect(stepsToReverify(redoDefinition, merged)).toEqual(["cells"]);
+    expect(reversed).toEqual(merged);
+    // Without the mark the same event clears it, as before.
+    expect(stepsToReverify(definition, merged)).toEqual([]);
+  });
+
+  it("8.4 reopening it removes it from the list; completing it again after the resume keeps it off", () => {
+    const d = start();
+    must(completeIn(redoDefinition, d, "cells", cellValues));
+    must(d.run((c) => resumeRun(redoDefinition, d.state(), {}, c)));
+    reopenIn(redoDefinition, d, "cells");
+    expect(stepsToReverify(redoDefinition, d.state())).toEqual([]);
+    expect(d.state().steps["cells"]?.values).toEqual({});
+    must(completeIn(redoDefinition, d, "cells", { c1: num("10.9"), c2: num("11.2") }));
+    expect(stepsToReverify(redoDefinition, d.state())).toEqual([]);
+    expect(d.state().steps["cells"]).toMatchObject({ status: "completed", completions: 2, values: { c1: { raw: "10.9" } } });
+  });
+});

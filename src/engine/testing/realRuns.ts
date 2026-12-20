@@ -9,7 +9,7 @@ import { abandonRun, completeRun, completeStep, resumeRun, skipStep, startRun, s
 import type { CommandContext, CommandResult } from "../commands";
 import { allSteps } from "../content";
 import { foldRun } from "../fold";
-import { formatHlc } from "../hlc";
+import { formatHlc, parseHlc } from "../hlc";
 import { uuidv7 } from "../ids";
 import type { LinearityThresholds, RunEvent, RunState } from "../types";
 import { fieldVisible, stepApplies } from "../values";
@@ -49,6 +49,8 @@ export interface RunPlan {
    * return (`resumeRun`), and stop with the run active.
    */
   readonly pauseBefore?: string;
+  /** When this step is reached, before doing it: stop with the run active, with no gap. */
+  readonly stopBefore?: string;
   /** How the run ends; "complete" by default. */
   readonly end?: "complete" | "abandon" | "none";
   readonly thresholds?: LinearityThresholds;
@@ -130,6 +132,7 @@ export function driveRun(plan: RunPlan): DrivenRun {
       issue("abandonRun", (c) => abandonRun(definition, state(), { reason: "abandoned in test", linearityThresholds: thresholds }, c));
       return { definition, events, state: state(), commands };
     }
+    if (plan.stopBefore === step.id) return { definition, events, state: state(), commands };
     if (plan.pauseBefore === step.id) {
       seconds += IDLE_GAP_THRESHOLD_SECONDS;
       issue("resumeRun", (c) => resumeRun(definition, state(), {}, c));
@@ -164,4 +167,65 @@ export function driveRun(plan: RunPlan): DrivenRun {
   if (plan.end === "abandon") issue("abandonRun", (c) => abandonRun(definition, state(), { linearityThresholds: thresholds }, c));
   else if (plan.end !== "none") issue("completeRun", (c) => completeRun(definition, state(), { text, linearityThresholds: thresholds }, c));
   return { definition, events, state: state(), commands };
+}
+
+export interface RunContinuation {
+  readonly definition: ChecklistDefinition;
+  readonly events: () => readonly RunEvent[];
+  readonly state: () => RunState;
+  /** A context five seconds after the last command, stamped after every event so far. */
+  readonly context: () => CommandContext;
+  /** Runs a command; appends its event when accepted, and returns the result either way. */
+  readonly run: (command: (context: CommandContext) => CommandResult) => CommandResult;
+  /** The values a default completion of this step would give, as `driveRun` gives them. */
+  readonly defaults: (stepId: string) => Readonly<Record<string, FieldInput>>;
+}
+
+/**
+ * Continues a driven run one command at a time, on the same device and clock, so a test can issue
+ * commands that `driveRun` does not, and see the ones the engine refuses.
+ */
+export function continueRun(run: DrivenRun, seed: number): RunContinuation {
+  const events: RunEvent[] = [...run.events];
+  const definition = run.definition;
+  let sequence = 0;
+  const state = (): RunState => {
+    const folded = foldRun(events);
+    if (folded === null) throw new Error("no run");
+    return folded;
+  };
+  const lastMs = (): number => {
+    const parsed = parseHlc(state().lastHlc);
+    if (!parsed.ok) throw new Error("stamp");
+    return parsed.value.ms;
+  };
+  const context = (): CommandContext => {
+    const ms = lastMs() + 5000;
+    const hlc = formatHlc({ ms, counter: 0, deviceId: "device1" });
+    const id = uuidv7(ms, Uint8Array.from([0, 0, 0, 0, 0, 1, seed % 256, 0, Math.floor(sequence / 256) % 256, sequence % 256]));
+    if (!hlc.ok || !id.ok) throw new Error("context");
+    return { now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: IDLE_GAP_THRESHOLD_SECONDS };
+  };
+  return {
+    definition,
+    events: () => events,
+    state,
+    context,
+    run: (command) => {
+      sequence += 1;
+      const result = command(context());
+      if (result.ok) events.push(result.value);
+      return result;
+    },
+    defaults: (stepId) => {
+      const step = allSteps(definition).find((located) => located.step.id === stepId)?.step;
+      if (step === undefined) throw new Error(`no step ${stepId}`);
+      const values: Record<string, FieldInput> = {};
+      for (const field of step.fields) {
+        const value = field.required ? defaultValue(field) : undefined;
+        if (value !== undefined) values[field.id] = value;
+      }
+      return values;
+    },
+  };
 }

@@ -12,7 +12,7 @@ import { parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
 import { stepApplies } from "./values";
-import { idleGapSeconds, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
+import { idleGapSeconds, mustRunAgain, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
 import type { CompletionValuesInput, ValueError } from "./views";
 
 /**
@@ -48,6 +48,11 @@ export type CommandError =
   | { readonly code: "not-pending"; readonly stepId: string }
   | { readonly code: "not-awaiting-reverification"; readonly stepId: string }
   | { readonly code: "must-run-again"; readonly stepId: string }
+  /**
+   * Rule 8.7: `stepId` is in the content's `redoSequence` and `earlierStepId`, a step before it in
+   * that sequence, applies and is pending. The earliest such step is named.
+   */
+  | { readonly code: "earlier-step-pending"; readonly stepId: string; readonly earlierStepId: string }
   | { readonly code: "idle-gap"; readonly gapSeconds: number }
   | { readonly code: "empty-note" }
   | { readonly code: "steps-outstanding"; readonly stepIds: readonly string[] }
@@ -117,6 +122,40 @@ function guard(
   return undefined;
 }
 
+/**
+ * Rule 8.7: the earliest step before `stepId` in the content's `redoSequence` that applies and is
+ * pending, or undefined. A skipped earlier step does not hold a later one back: the skip is the
+ * diver's recorded decision. An earlier step that does not apply never can be completed, so it does
+ * not hold one back either.
+ */
+function earlierPendingInSequence(definition: ChecklistDefinition, state: RunState, stepId: string): string | undefined {
+  const sequence = definition.redoSequence ?? [];
+  const index = sequence.indexOf(stepId);
+  if (index <= 0) return undefined;
+  return sequence.slice(0, index).find((earlierId) => {
+    const located = findStep(definition, earlierId);
+    if (located === undefined || !stepApplies(definition, located.step, state)) return false;
+    return (state.steps[earlierId]?.status ?? "pending") === "pending";
+  });
+}
+
+/**
+ * Rule 8.7: the other steps a reopening of `stepId` returns to pending. Reopening any step of the
+ * content's `redoSequence` but the last takes every other completed or skipped step of it along, in
+ * sequence order; reopening the last, or a step outside it, takes none.
+ */
+function alsoReopenedBy(definition: ChecklistDefinition, state: RunState, stepId: string): readonly string[] {
+  const sequence = definition.redoSequence ?? [];
+  const index = sequence.indexOf(stepId);
+  if (index === -1 || index === sequence.length - 1) return [];
+  const others = sequence.filter((otherId) => {
+    if (otherId === stepId || findStep(definition, otherId) === undefined) return false;
+    const status = state.steps[otherId]?.status ?? "pending";
+    return status === "completed" || status === "skipped";
+  });
+  return [...new Set(others)];
+}
+
 function base(state: RunState, context: CommandContext) {
   return { id: context.newId, runId: state.runId, hlc: context.hlc, at: context.now };
 }
@@ -173,7 +212,10 @@ export interface CompleteStepInput extends CompletionValuesInput {
   readonly overrideReason?: string;
 }
 
-/** Rules 5.4 and 5.5. Completes exactly one step. A skipped step must be reopened first. */
+/**
+ * Rules 5.4, 5.5, and 8.7. Completes exactly one step. A skipped step must be reopened first, and a
+ * step of the content's `redoSequence` waits for the steps before it.
+ */
 export function completeStep(
   definition: ChecklistDefinition,
   state: RunState,
@@ -190,6 +232,8 @@ export function completeStep(
   const stepState = state.steps[step.id];
   if (stepState?.status === "completed") return fail({ code: "already-completed", stepId: step.id });
   if (stepState?.status === "skipped") return fail({ code: "not-pending", stepId: step.id });
+  const earlierStepId = earlierPendingInSequence(definition, state, step.id);
+  if (earlierStepId !== undefined) return fail({ code: "earlier-step-pending", stepId: step.id, earlierStepId });
 
   const values = valuesForCompletion(definition, state, input);
   if (!values.ok) return fail(values.error);
@@ -233,7 +277,12 @@ export function skipStep(
   return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason });
 }
 
-/** Rule 5.6: only a completed or skipped step can be reopened. */
+/**
+ * Rules 5.6 and 8.7: only a completed or skipped step can be reopened. Reopening a step of the
+ * content's `redoSequence` other than its last also reopens the sequence's other completed or
+ * skipped steps, named in `alsoReopened` on the same one event. The field is left out when it would
+ * be empty, so any other reopening is the same event as before the field existed.
+ */
 export function reopenStep(
   definition: ChecklistDefinition,
   state: RunState,
@@ -246,7 +295,9 @@ export function reopenStep(
   const status = state.steps[input.stepId]?.status ?? "pending";
   if (status === "pending") return fail({ code: "not-reopenable", stepId: input.stepId });
   const reason = input.reason === undefined ? {} : { reason: input.reason };
-  return ok({ ...base(state, context), type: "step.reopened", stepId: input.stepId, ...reason });
+  const others = alsoReopenedBy(definition, state, input.stepId);
+  const also = others.length === 0 ? {} : { alsoReopened: others };
+  return ok({ ...base(state, context), type: "step.reopened", stepId: input.stepId, ...reason, ...also });
 }
 
 /** Rule 5.7: a pending step that applies and has a timer. Starting again restarts the timer. */
@@ -282,7 +333,8 @@ export function cancelTimer(
 
 /**
  * Rule 8.5: confirms one step on the `stepsToReverify` list. Values are not replaced (rule 8.6). A
- * listed step with a timer is refused with `must-run-again`: it is reopened and run again.
+ * listed step whose kind is `"run-again"` (a timer, or `reverifyRequiresRedo` in the content) is
+ * refused with `must-run-again`: it is reopened and done again.
  */
 export function reverifyStep(
   definition: ChecklistDefinition,
@@ -297,7 +349,7 @@ export function reverifyStep(
   if (!stepsToReverify(definition, state).includes(input.stepId)) {
     return fail({ code: "not-awaiting-reverification", stepId: input.stepId });
   }
-  if (located.step.timer !== undefined) return fail({ code: "must-run-again", stepId: input.stepId });
+  if (mustRunAgain(located.step)) return fail({ code: "must-run-again", stepId: input.stepId });
   return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId });
 }
 

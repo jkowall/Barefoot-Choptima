@@ -44,8 +44,10 @@ const SURVIVAL_SECTIONS: readonly SectionDefinition[] = [
       {
         id: "oxygen-flush-and-calibration",
         officialNumber: null,
-        // Calibration drifts with time and temperature.
+        // Calibration drifts with time and temperature. The readings and the calibration check show
+        // what held when they were done, so after a gap the step is redone, never confirmed.
         reverifyOnResume: true,
+        reverifyRequiresRedo: true,
         fields: [...cellMillivoltFields("oxygen", false), ...cellSlowResponseFields()],
       },
       plainStep("preflight-next", null),
@@ -57,7 +59,7 @@ export const SURVIVAL_GEN1: ChecklistDefinition = {
   id: "survival.gen1",
   kind: "survival",
   generation: "gen1",
-  structureVersion: 3,
+  structureVersion: 4,
   source: GEN1_MANUAL_REV_D,
   sections: SURVIVAL_SECTIONS,
 };
@@ -66,7 +68,7 @@ export const SURVIVAL_GEN2: ChecklistDefinition = {
   id: "survival.gen2",
   kind: "survival",
   generation: "gen2",
-  structureVersion: 3,
+  structureVersion: 4,
   source: GEN2_MANUAL,
   sections: SURVIVAL_SECTIONS,
 };

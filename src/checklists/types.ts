@@ -172,6 +172,14 @@ export interface StepDefinition {
    * matters only until the oxygen readings are recorded.
    */
   readonly reverifyUntil?: string;
+  /**
+   * Narrows `reverifyOnResume` the other way: after an idle gap the step is never confirmed. It
+   * stays listed until it is reopened and done again, or completed again after the latest resume,
+   * because what it recorded (cell readings, a calibration check) shows only what held when it was
+   * done (documentation/engine.md, rules 8.4 and 8.5). A step with a timer is always treated so;
+   * this flag is for a step without one. Sits only on a marked step.
+   */
+  readonly reverifyRequiresRedo?: boolean;
   /** When set, the step applies only while the condition holds; otherwise it is not required. */
   readonly appliesWhen?: Condition;
   /**
@@ -199,6 +207,14 @@ export interface ChecklistDefinition {
   readonly structureVersion: number;
   readonly source: SourceDocument;
   readonly sections: readonly SectionDefinition[];
+  /**
+   * Step ids, in checklist order, of steps that are done as one sequence: each depends on a fresh
+   * result of the one before (documentation/engine.md, rule 8.7). Reopening any step of it but the
+   * last returns every completed or skipped step of it to pending, in one `step.reopened` event,
+   * and a step of it cannot be completed while an earlier one applies and is pending. Reopening
+   * the last step reopens only that step. Assembly: oxygen flush, calibration, cells in oxygen.
+   */
+  readonly redoSequence?: readonly string[];
 }
 
 /** "original": this project's wording. "official": the manufacturer's text, only once authorized. */

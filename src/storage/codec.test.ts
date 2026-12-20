@@ -16,6 +16,7 @@ describe("record validation", () => {
       { ...base, type: "run.started", content: { checklistId: "assembly.gen2", structureVersion: 1, textPackId: "original", textVersion: 3 }, kind: "assembly", generation: "gen2", sectionIds: ["a"] },
       { ...base, type: "step.completed", stepId: "s", values: { a: { kind: "number", raw: "1", unit: "psi", cellId: ID }, b: { kind: "choice", option: "x" }, c: { kind: "text", text: "" }, d: { kind: "toggle", on: false } }, timer: { startedAt: AT, endedAt: AT, minimumSeconds: 180, override: { reason: "why" } } },
       { ...base, type: "step.reopened", stepId: "s" },
+      { ...base, type: "step.reopened", stepId: "s", reason: "gap", alsoReopened: ["t", "u"] },
       { ...base, type: "step.skipped", stepId: "s", reason: "why" },
       { ...base, type: "step.reverified", stepId: "s" },
       { ...base, type: "timer.started", stepId: "s" },
@@ -46,6 +47,24 @@ describe("record validation", () => {
     ]);
     expect(runEventProblems({ ...base, type: "acknowledgement.recorded", kind: "idle-gap", detail: { a: Number.NaN } })).toHaveLength(2);
     expect(runEventProblems({ ...base, type: "run.resumed", gapSeconds: -1 })).toEqual(["event.gapSeconds is not a non-negative number"]);
+  });
+
+  it("8.7 a step.reopened event may name the other steps it reopens; without them it is checked as before", () => {
+    const reopened = { ...base, type: "step.reopened", stepId: "calibrate" };
+    expect(runEventProblems(reopened)).toEqual([]);
+    expect(runEventProblems({ ...reopened, reason: "gap", alsoReopened: ["oxygen-flush", "cells-in-oxygen"] })).toEqual([]);
+    expect(runEventProblems({ ...reopened, alsoReopened: ["oxygen-flush"] })).toEqual([]);
+    const notAList = "event.alsoReopened is not a non-empty list of step ids";
+    expect(runEventProblems({ ...reopened, alsoReopened: "oxygen-flush" })).toEqual([notAList]);
+    expect(runEventProblems({ ...reopened, alsoReopened: [] })).toEqual([notAList]);
+    expect(runEventProblems({ ...reopened, alsoReopened: ["oxygen-flush", 15] })).toEqual([notAList]);
+    expect(runEventProblems({ ...reopened, alsoReopened: [""] })).toEqual([notAList]);
+    expect(runEventProblems({ ...reopened, alsoReopened: null })).toEqual([notAList]);
+    expect(runEventProblems({ ...reopened, alsoReopened: ["oxygen-flush", "oxygen-flush"] })).toEqual(["event.alsoReopened names a step twice"]);
+    expect(runEventProblems({ ...reopened, alsoReopened: ["calibrate", "oxygen-flush"] })).toEqual(["event.alsoReopened names the event's own step"]);
+    // The field belongs to step.reopened only; on another event type it is an unknown key, kept as
+    // unknown keys are (documentation/storage.md).
+    expect(runEventProblems({ ...base, type: "step.skipped", stepId: "s", reason: "why", alsoReopened: [] })).toEqual([]);
   });
 
   it("5.15 a stored ending event with malformed thresholds is a problem like any other", () => {

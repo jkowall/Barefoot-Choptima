@@ -19,10 +19,13 @@
  *   on 20 December 2026 when the owner limited the recheck of the two pressure tests to the time
  *   before step 26 and dropped the recheck of the prebreathe. A second wording pass on 20
  *   December 2026 moved Assembly to structure/text version 4, Survival to structure/text version
- *   3, and Preflight and Post Dive text to version 2. No released build has shown an earlier
- *   version, so replaced content is not kept in the code: its hashes stay here as the record. A
- *   released version is different: its content is kept beside the new one, so a run made with it
- *   can still be shown as it was run.
+ *   3, and Preflight and Post Dive text to version 2. Later on 20 December 2026 the calibration
+ *   rules (engine rule 8.7: Assembly's flush, calibration, and oxygen readings as one sequence, and
+ *   Survival's flush and calibration redone after a gap, never confirmed) moved Assembly to
+ *   structure version 5 and Survival to structure version 4, with no change to the text. No
+ *   released build has shown an earlier version, so replaced content is not kept in the code: its
+ *   hashes stay here as the record. A released version is different: its content is kept beside
+ *   the new one, so a run made with it can still be shown as it was run.
  */
 import type { TextPackId } from "./types";
 
@@ -44,6 +47,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
       { version: 2, hash: "25c181f6a361832f6c6e49a1dee01763f0157283ae5ec9b88fd2dfc5050a42fd" },
       { version: 3, hash: "cefc68ce65652e57074b3b825b7453ae6e8843db8e370823b79334cc8b71a419" },
       { version: 4, hash: "d7238d7c7b36e27bc6e89ab40c26810daedb5af3215f9423a931212bbf946733" },
+      { version: 5, hash: "f82b149e4f698f8da44a9d69bff77f3b2fb4b8d97acb5430daf76cfca6fa96d3" },
     ],
     text: {
       original: [
@@ -60,6 +64,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
       { version: 2, hash: "1c7b08ebf7da1b7290cae6817e96c3a4af13ce82ca46da7381ea91593c33a7ec" },
       { version: 3, hash: "ff6caa9c85ac43f14f557cf1c6b1d2559221c572482a0991388bbd3615a8d89b" },
       { version: 4, hash: "c7390a5361a4a1fccbed8739e4132a8f8108fe2fe9d854714def8be4bce4822a" },
+      { version: 5, hash: "2627dca93f7c77fc9546a358861696ba7185e7e34c216c11beb4bcd428c99fa3" },
     ],
     text: {
       original: [
@@ -75,6 +80,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
       { version: 1, hash: "338c552e79bdb242d1d9e82322d3ab6f193499fd6ee343e0b48ead429a80629d" },
       { version: 2, hash: "e284cc7b0309e3bbe967851608b81f3006d643541112bf83e3d0b49a22cfb294" },
       { version: 3, hash: "2709989473ff930b87baedb29ecc9b0d712e60d9ddd29f8f90b0685790d57d45" },
+      { version: 4, hash: "c1e914b445110da4391c867e6d56e5dbad091ec9cc81e2d8415981a00465f441" },
     ],
     text: {
       original: [
@@ -89,6 +95,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
       { version: 1, hash: "0c2b185af073b82bcb29311131ae96fb5c9d5aaed29c3b8f5f44c96f681102ab" },
       { version: 2, hash: "f373ec6acd2a725a061d5f136c2bc2499c9bbf023b434b75e442c03206e884d0" },
       { version: 3, hash: "8e7dc95d3b510d832fb4b2fc078dc3a899f634c18dce4ac7a9977f650e126e31" },
+      { version: 4, hash: "5c0875650be8dcdc8b5dbef0814166fc3a8c7581fb31e8f79eb669fe0f1303e2" },
     ],
     text: {
       original: [

@@ -21,11 +21,13 @@ Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-moun
 
 Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative, and this app never replaces training or the manufacturer's documentation.
 
-### What exists today (phase 0)
+### What exists today
 
-A client-only React 19, strict TypeScript, Vite 8 PWA that shows a placeholder page, plus the repository scaffolding around it: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
+Released on `main` (phase 0): a client-only React 19, strict TypeScript, Vite 8 PWA that shows a placeholder page, plus the repository scaffolding around it: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
 
-There is no checklist content, no engine, no cell or reminder logic, no storage, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+Phase 1 is being built on a branch and nothing in it is released. Landed there so far: the checklist content for both generations (`src/checklists/`), the run engine core (`src/engine/`), the cell wording (`src/engine/cells/messages.ts`), and the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`). Cell math, local storage, statistics, and the screens are under way. The app itself still shows the placeholder page. The briefs in `documentation/briefs/` say what each piece of work may rely on.
+
+There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -129,10 +131,13 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 
 Color is a safety signal on this checklist. Take every color from `src/styles/tokens.css`.
 
-- Red is for brand chrome and for failed or out-of-range states only. Never use red for a primary button or for decoration.
-- Gold marks the active step, timers, and the primary action.
-- Green means confirmed.
-- Neutral means pending.
+- Red is for brand chrome and for failed or out-of-range states only: a value outside its range, an expired cell, a cell flag. Never use red for a button, a delete action included, or for decoration.
+- Gold marks the active step, timers, and the primary action. A timer stays gold when its minimum is reached.
+- Green means the diver confirmed it. Nothing turns green on its own, and no cell result or summary is green.
+- Violet means caution: a close expiry, an override, a skipped or stale step, a step awaiting re-verification, a check that could not run.
+- Neutral means pending, and information.
+- Color never carries meaning alone. Every state also has its own shape and word.
+- The severity of a cell message comes from `src/engine/cells/messages.ts`. A screen never chooses it.
 
 ### Unofficial notice
 
@@ -181,7 +186,7 @@ Native gates arrive with the native shells in phase 4. Until then, use `npm run 
 1. Describing a planned feature as shipped.
 2. Reproducing manufacturer checklist text, even a short phrase of a step.
 3. Showing a verdict, a "good" cell state, or a green summary that implies safety.
-4. Using red for a primary action or gold for a failure.
+4. Using red for a button, gold for a failure, or green for anything the diver did not confirm.
 5. Rounding an entered reading, or storing a display-formatted value.
 6. Letting `index.html` and `public/_headers` drift apart on the CSP.
 7. Adding an inline style, `<style>` element, or third-party script and breaking the strict CSP.

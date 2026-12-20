@@ -29,11 +29,11 @@ Dive Rite's palette as the reference: near-black surfaces, white type, red, and 
 
 ## Color rules (binding)
 
-- **Red** is for brand chrome and for failed or out-of-range states. Never a primary button, never decoration.
-- **Gold** marks the active step, running timers, and the primary action.
-- **Green** means confirmed.
-- **Neutral** means pending.
-- A caution state (an expiry that is close, a "possible" cell flag, an override, a skipped or stale step) needs its own treatment that cannot be confused with gold, red, or green.
+- **Red** is for brand chrome and for failed or out-of-range states: a value outside its range, an expired cell, a cell flag. Never on a button, never decoration.
+- **Gold** marks the active step, timers, and the primary action. A timer stays gold when its minimum is reached.
+- **Green** means the diver confirmed it. Nothing turns green on its own.
+- **Neutral** means pending, and information.
+- **Violet** means caution: an expiry that is close, an override, a skipped or stale step, a step awaiting re-verification, a check that could not run. Pending the owner's sign-off.
 - Color never carries meaning alone. Every state also differs by icon, shape, or label, and must survive grayscale and the common color-vision deficiencies.
 - Text contrast at least 4.5:1, large text and interface boundaries at least 3:1, on every surface they sit on.
 
@@ -82,3 +82,26 @@ npm run test:ui
 ```
 
 No em dashes or en dashes. Report what you changed, what you ran, the screenshot paths, what you could not verify, and every assumption.
+
+## Part 2: follow-up after the lead's review
+
+The first delivery is committed and the owner has the screenshots. The lead read the primitives and viewed the gallery at all three sizes: the system is sound, and the state vocabulary (shape, word, and edge for every state) is kept. The changes below come from that review. Items 1, 2, and 4 tighten what this brief first asked for; the color rules above are updated to match, and so is `AGENTS.md`.
+
+1. **Green means the diver confirmed it.** The timer's reached phase turns the card green and shows a check, on its own, when the minimum time has passed. On a pressure test that reads as a passed test, and nobody has confirmed anything yet. Keep the timer gold through the reached phase. Signal the minimum with the words, the plus sign before the count, the caption, a heavier border, and an end mark that is not a check. Green and the check appear only after the diver completes the step.
+2. **No red on a button.** The destructive variant loses its red: an outlined button with the delete icon, and the confirmation that follows carries the weight. Remove `.bf-eyebrow--danger` if nothing uses it. Red stays on failed and out-of-range states and on the brand rule.
+3. **A step awaiting re-verification.** After an idle gap the engine holds the run until each marked completed step is confirmed again or reopened (`documentation/engine.md` section 8). Add that state to the step card and the step row: the caution treatment with its own glyph and word, the step's re-verification text from the text pack (`StepText.reverify`), what was recorded, and two actions, confirm (primary) and reopen to redo. Add a panel for a run resumed after a gap that says how long it sat and how many steps await. Show both in the gallery.
+4. **A cell flag is an alert.** The wording module gives every cell message a severity (`MessageSeverity` in `src/engine/cells/messages.ts`: `alert`, `caution`, `note`). Export one mapping from severity to message tone from `src/ui`, so no screen picks a color for a cell message, and have no path from a severity to the confirmed tone. A linearity flag, a slow or suspect cell, and an expired cell are alerts. Correct the gallery mocks, the comment at the top of `tokens.css`, and `design.md`.
+5. **The Settings icon reads as a sun.** Draw a gear or sliders. Beside a theme switch a sun means brightness.
+6. **The gallery is a review surface.** Today it ships in the production bundle and the offline cache. Build it only in development, or when `VITE_GALLERY=1` is set at build time, and make `design.md` say the same. `src/App.tsx` may change for this item only. Capture screenshots from such a build.
+7. **A confirmation dialog with no reason field,** sharing the reason dialog's frame: a title, a body, a confirm action that names what it records, and cancel. Screens use it to delete a run, abandon a run, and record an acknowledgement.
+8. **Standing alerts and screen readers.** `Callout` gives every alert `role="alert"`, which interrupts a screen reader each time one mounts. A standing alert on a screen that has just loaded is a note with the spoken word "Alert". Keep `role="alert"` for an alert that appears in response to an action, behind a prop.
+9. **`design.md` accuracy.** The series colors are told apart from each other and from the red out-of-range ring; say that. Drop the claim that they avoid every state hue: series 1 and the caution violet sit about 3 OKLab units (x100) apart under simulated protanopia. No state hue is drawn as a chart mark except the red ring.
+
+Re-capture the screenshots for the shell, buttons, steps, step rows, timer, and messages at the three sizes.
+
+```bash
+npm run check
+npm run test:ui
+```
+
+`npm run check` may fail in files another agent is editing (`src/engine/**`, `src/storage/**`, `src/checklists/**`). Then run `npx tsc --noEmit`, `npx vitest run src/ui src/gallery src/contentSecurityPolicy.test.ts`, `npx eslint src/ui src/gallery src/App.tsx`, and `npx vite build`, and report any failure outside the owned paths without fixing it.

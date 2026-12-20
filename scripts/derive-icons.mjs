@@ -28,7 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
-const APP_BACKGROUND = "#0a0a0b";
+const APP_BACKGROUND = "#0c0b09";
 const MASTER_SIZE = 1024;
 // How far a pixel may differ from the background color, per channel, and still count as background.
 const BACKGROUND_TOLERANCE = 14;

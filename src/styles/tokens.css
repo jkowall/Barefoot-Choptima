@@ -1,46 +1,150 @@
 /* Barefoot Choptima visual tokens. Every color, size, and duration in src/styles comes from here.
-   The color values are provisional: phase 1 sets the final palette, including how the gold accent
-   and the warning color stay distinct. The token names follow Barefoot Dive and should not change. */
-:root {
-  /* Surfaces: near-black, flat. */
-  --bf-bg: #0a0a0b;
-  --bf-surface-1: #111113;
-  --bf-surface-2: #18181b;
-  --bf-surface-3: #202024;
-  --bf-line: #2a2a2f;
-  --bf-line-strong: #3d3d44;
 
-  /* Text. */
-  --bf-text: #f4f4f5;
-  --bf-text-muted: #a1a1aa;
-  --bf-text-faint: #71717a;
+   A theme is one attribute on the root element: no attribute, or data-theme="dark", is the dark
+   theme; data-theme="light-hc" is the high-contrast light theme reserved for direct sunlight.
+   Component styles read only the role tokens below, never a raw color, so a theme swaps by value.
 
-  /* The single accent. Gold marks the active step, timers, and the primary action. */
-  --bf-accent: #e0b040;
-  --bf-accent-hover: #ebc260;
-  --bf-accent-ink: #171204;
-  --bf-accent-bg: #2a2210;
+   Color meaning is a safety rule (AGENTS.md, design.md):
+   red     brand chrome, and failed or out-of-range states only; never a primary button
+   gold    the active step, running timers, and the primary action
+   green   confirmed
+   neutral pending
+   violet  caution: a close expiry, a "possible" cell flag, an override, a skipped or stale step
+   Every state also carries an icon, a shape, or a label. Contrast figures live in design.md and
+   are enforced by src/ui/contrast.test.ts. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-  /* Semantic status colors. Status meaning only, never decoration.
-     Red is reserved for brand chrome and for failed or out-of-range states. */
-  --bf-safe: #57c9a9;
-  --bf-safe-bg: #14261f;
-  --bf-warning: #f0934a;
-  --bf-warning-bg: #2b1c10;
-  --bf-danger: #f0584e;
-  --bf-danger-bg: #2b1513;
+  /* Surfaces: warm near-black, flat, in steps that sit beside the logo's black field. */
+  --bf-bg: #0c0b09;
+  --bf-surface-1: #14120f;
+  --bf-surface-2: #1c1a16;
+  --bf-surface-3: #25221d;
+  /* Hairline rules between regions. Decorative: they separate, they never carry a boundary alone. */
+  --bf-line: #36322b;
+  /* Boundaries of interactive controls: at least 3:1 on every surface. */
+  --bf-line-strong: #7d7566;
+
+  /* Text, in the cream of the logo's lettering. */
+  --bf-text: #f4eee2;
+  --bf-text-muted: #c2b8a6;
+  --bf-text-faint: #a39985;
+
+  /* Gold: the active step, running timers, and the primary action. */
+  --bf-accent: #e2b04a;
+  --bf-accent-hover: #ecc068;
+  --bf-accent-ink: #1a1406;
+  --bf-accent-text: #e2b04a;
+  /* The outline of a gold control: its boundary against the surface, at least 3:1. */
+  --bf-accent-edge: #e2b04a;
+  --bf-accent-bg: #2b2210;
+
+  /* Confirmed. A blue-leaning green, so it parts from gold for red-green color vision. */
+  --bf-safe: #4cc79a;
+  --bf-safe-ink: #04170f;
+  --bf-safe-bg: #0f2a20;
+
+  /* Caution. Violet, so it cannot be read as gold, red, or green in any common color vision. */
+  --bf-caution: #b89cff;
+  --bf-caution-ink: #160d2b;
+  --bf-caution-bg: #221b33;
+
+  /* Failed or out of range. */
+  --bf-danger: #f26b5e;
+  --bf-danger-ink: #2a0703;
+  --bf-danger-bg: #2d1512;
+
+  /* Dive's names, kept so shared patterns port: warning is the caution treatment. */
+  --bf-warning: var(--bf-caution);
+  --bf-warning-bg: var(--bf-caution-bg);
   --bf-info: var(--bf-text-muted);
 
-  /* Type. */
+  /* Brand chrome: the ribbon red of the logo. Chrome only; never text, never a state. */
+  --bf-brand-red: #9e2a1f;
+
+  /* Chart series. Told apart by marker shape and line pattern as well as color, and chosen away
+     from the red, gold, green, and violet states (design.md has the separation figures). */
+  --bf-series-1: #5aa2ec;
+  --bf-series-2: #f3a6d3;
+  --bf-series-3: #e9e2d2;
+  --bf-series-4: #a463b5;
+  --bf-chart-surface: var(--bf-bg);
+  --bf-chart-grid: var(--bf-line);
+  --bf-chart-axis: var(--bf-line-strong);
+  --bf-chart-band: rgb(244 238 226 / 7%);
+  --bf-chart-band-edge: rgb(244 238 226 / 28%);
+  --bf-chart-reference: var(--bf-text-muted);
+
+  --bf-scrim: rgb(0 0 0 / 66%);
+}
+
+/* High-contrast light theme for direct sunlight. Token set only in phase 1; the full screen pass
+   is phase 2. Every pair is held to the same contrast floors as the dark theme. */
+:root[data-theme="light-hc"] {
+  color-scheme: light;
+
+  --bf-bg: #f7f3ea;
+  --bf-surface-1: #ffffff;
+  --bf-surface-2: #efe9dd;
+  --bf-surface-3: #e5ddcd;
+  --bf-line: #c9bfac;
+  --bf-line-strong: #6b6253;
+
+  --bf-text: #12100b;
+  --bf-text-muted: #3b352b;
+  --bf-text-faint: #574f42;
+
+  --bf-accent: #e0a530;
+  --bf-accent-hover: #eab452;
+  --bf-accent-ink: #1a1406;
+  --bf-accent-text: #6e4c00;
+  --bf-accent-edge: #6e4c00;
+  --bf-accent-bg: #f8ecd0;
+
+  --bf-safe: #0b6a4a;
+  --bf-safe-ink: #ffffff;
+  --bf-safe-bg: #dcf0e6;
+
+  --bf-caution: #5f37b8;
+  --bf-caution-ink: #ffffff;
+  --bf-caution-bg: #ebe4fa;
+
+  --bf-danger: #b0261c;
+  --bf-danger-ink: #ffffff;
+  --bf-danger-bg: #f8e1dd;
+
+  --bf-brand-red: #9e2a1f;
+
+  --bf-series-1: #1f66b8;
+  --bf-series-2: #b03a7c;
+  --bf-series-3: #3d372d;
+  --bf-series-4: #74389a;
+  --bf-chart-band: rgb(18 16 11 / 7%);
+  --bf-chart-band-edge: rgb(18 16 11 / 35%);
+
+  --bf-scrim: rgb(18 16 11 / 55%);
+}
+
+:root {
+  /* Type. Jost for headings, IBM Plex Sans for body, IBM Plex Mono for readings and timers. */
+  --bf-font-display: "Jost", "Futura", "Avenir Next", system-ui, sans-serif;
   --bf-font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --bf-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --bf-text-xs: .6875rem;
-  --bf-text-sm: .75rem;
-  --bf-text-base: .875rem;
-  --bf-text-md: 1rem;
-  --bf-text-lg: 1.25rem;
-  --bf-text-xl: 1.5rem;
-  --bf-text-2xl: 1.75rem;
+
+  /* Type scale, read at arm's length. Nothing smaller than 12 px. */
+  --bf-text-xs: .75rem;
+  --bf-text-sm: .875rem;
+  --bf-text-base: 1rem;
+  --bf-text-md: 1.125rem;
+  --bf-text-lg: 1.375rem;
+  --bf-text-xl: 1.75rem;
+  --bf-text-2xl: 2.25rem;
+  --bf-text-3xl: 3rem;
+  /* The action of the step in focus. */
+  --bf-text-step: 1.625rem;
+  /* Timer digits. */
+  --bf-text-timer: 3.25rem;
 
   /* Spacing, 4 px base. */
   --bf-space-1: 4px;
@@ -51,22 +155,50 @@
   --bf-space-6: 24px;
   --bf-space-8: 32px;
   --bf-space-10: 40px;
+  --bf-space-12: 48px;
+  --bf-space-16: 64px;
 
-  /* Shape and shell geometry. */
+  /* Shape. */
   --bf-radius: 4px;
-  --bf-radius-lg: 6px;
-  --bf-control-h: 44px;
-  --bf-content-pad: 16px;
+  --bf-radius-lg: 8px;
+  --bf-radius-pill: 999px;
 
-  /* Motion. */
+  /* Touch geometry. Nothing interactive is under 44 px; runner primary actions are 56 px. */
+  --bf-control-h: 48px;
+  --bf-control-h-primary: 56px;
+  --bf-target-min: 44px;
+
+  /* Shell geometry. */
+  --bf-topbar-h: 3.5rem;
+  --bf-nav-h: 4rem;
+  --bf-rail-w: 5.5rem;
+  --bf-content-pad: 16px;
+  /* Longest comfortable line of running text. */
+  --bf-measure: 40rem;
+  --bf-content-max: 72rem;
+
+  /* Motion. Functional only; prefers-reduced-motion turns it off (motion.css). */
   --bf-motion-fast: 120ms;
   --bf-motion: 200ms;
 }
 
-@media (pointer: fine) and (min-width: 900px) {
-  :root { --bf-control-h: 36px; }
+/* A dialog's backdrop does not inherit custom properties in WebKit before 17.4, so the scrim is
+   set here by value, per theme, and kept equal to --bf-scrim. */
+::backdrop { background: rgb(0 0 0 / 66%); }
+:root[data-theme="light-hc"] ::backdrop { background: rgb(18 16 11 / 55%); }
+
+@media (min-width: 600px) {
+  :root { --bf-text-step: 2rem; --bf-text-timer: 3.75rem; --bf-content-pad: 24px; }
 }
 
-@media (min-width: 900px) {
-  :root { --bf-content-pad: 32px; }
+@media (min-width: 720px) {
+  :root { --bf-text-step: 2.25rem; }
+}
+
+@media (pointer: fine) and (min-width: 900px) {
+  :root { --bf-control-h: 44px; }
+}
+
+@media (min-width: 1200px) {
+  :root { --bf-rail-w: 15rem; --bf-content-pad: 40px; }
 }

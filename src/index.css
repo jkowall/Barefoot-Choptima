@@ -1,4 +1,11 @@
-/* Barefoot Choptima global visual system. Sections live in src/styles; this file only orders them. */
+/* Barefoot Choptima global visual system. Sections live in src/styles; this file only orders them.
+   The gallery's own layout (src/styles/gallery.css) loads with the gallery, not here. */
 @import "./styles/tokens.css";
 @import "./styles/base.css";
+@import "./styles/shell.css";
+@import "./styles/controls.css";
+@import "./styles/feedback.css";
+@import "./styles/steps.css";
+@import "./styles/charts.css";
 @import "./styles/placeholder.css";
+@import "./styles/motion.css";

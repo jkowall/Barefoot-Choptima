@@ -1,0 +1,145 @@
+/* Line chart, sparkline, stat tile, and data table for the Status dashboard.
+   Series identity uses three channels at once: color, marker shape, and line pattern.
+   slot 1 circle solid, slot 2 square long dash, slot 3 triangle dotted, slot 4 diamond dash-dot.
+   A point outside its expected range adds the alert ring; text never wears a series color. */
+.bf-chart { display: grid; min-width: 0; gap: var(--bf-space-3); }
+.bf-chart__header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--bf-space-3) var(--bf-space-4); }
+.bf-chart__heading { display: grid; min-width: 0; flex: 1 1 16rem; gap: var(--bf-space-1); }
+.bf-chart__title { font-size: var(--bf-text-md); line-height: 1.3; }
+.bf-chart__description { max-width: var(--bf-measure); color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.45; }
+.bf-chart__empty { padding: var(--bf-space-6) var(--bf-space-4); border: 1px dashed var(--bf-line-strong); border-radius: var(--bf-radius-lg); color: var(--bf-text-muted); text-align: center; }
+
+/* The readout for the selected time: values lead, series names follow. */
+.bf-chart__readout {
+  display: grid;
+  gap: var(--bf-space-2);
+  padding: var(--bf-space-3) var(--bf-space-4);
+  border: 1px solid var(--bf-line);
+  border-radius: var(--bf-radius-lg);
+  background: var(--bf-surface-2);
+}
+.bf-chart__readout-time { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-sm); font-weight: 500; }
+.bf-chart__readout-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); gap: var(--bf-space-3) var(--bf-space-4); margin: 0; padding: 0; list-style: none; }
+.bf-chart__readout-item { display: grid; align-content: start; gap: 2px; }
+.bf-chart__readout-value { font-family: var(--bf-font-mono); font-size: var(--bf-text-lg); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.2; }
+.bf-chart__readout-item[data-missing] .bf-chart__readout-value { color: var(--bf-text-muted); font-size: var(--bf-text-base); font-weight: 500; }
+.bf-chart__readout-series { display: inline-flex; align-items: center; gap: var(--bf-space-2); color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+.bf-chart__readout-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-1);
+  color: var(--bf-danger);
+  font-family: var(--bf-font-mono);
+  font-size: var(--bf-text-xs);
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.bf-chart__readout-flag { white-space: nowrap; }
+.bf-chart__readout-flag .bf-icon { width: 16px; height: 16px; stroke-width: 2.25; }
+.bf-chart__readout-note { color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
+
+.bf-chart__plot { min-width: 0; }
+.bf-chart__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  border-radius: var(--bf-radius);
+  cursor: crosshair;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.bf-chart__svg:focus-visible { outline: 3px solid var(--bf-text); outline-offset: 4px; }
+.bf-chart__axis-title { fill: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: 12px; font-weight: 500; letter-spacing: .03em; }
+.bf-chart__grid line { stroke: var(--bf-chart-grid); stroke-width: 1; shape-rendering: crispEdges; }
+.bf-chart__grid text,
+.bf-chart__xtick text { fill: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: 12px; font-weight: 500; }
+.bf-chart__baseline,
+.bf-chart__xtick line { stroke: var(--bf-chart-axis); stroke-width: 1; shape-rendering: crispEdges; }
+.bf-chart__band rect { fill: var(--bf-chart-band); }
+.bf-chart__band line { stroke: var(--bf-chart-band-edge); stroke-width: 1; shape-rendering: crispEdges; }
+.bf-chart__band-label { fill: var(--bf-text-muted); font-family: var(--bf-font-sans); font-size: 12px; font-weight: 500; }
+.bf-chart__reference line { stroke: var(--bf-chart-reference); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.bf-chart__reference text,
+.bf-chart__end-label {
+  paint-order: stroke;
+  stroke: var(--bf-chart-surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  font-size: 12px;
+  font-weight: 500;
+}
+.bf-chart__reference text { fill: var(--bf-text-muted); font-family: var(--bf-font-mono); }
+.bf-chart__end-label { fill: var(--bf-text); font-family: var(--bf-font-sans); }
+.bf-chart__crosshair { stroke: var(--bf-text); stroke-width: 1; stroke-opacity: .65; shape-rendering: crispEdges; pointer-events: none; }
+
+.bf-chart__line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bf-chart__line--slot-1 { stroke: var(--bf-series-1); }
+.bf-chart__line--slot-2 { stroke: var(--bf-series-2); stroke-dasharray: 8 5; }
+.bf-chart__line--slot-3 { stroke: var(--bf-series-3); stroke-dasharray: .5 5; stroke-width: 2.5; }
+.bf-chart__line--slot-4 { stroke: var(--bf-series-4); stroke-dasharray: 11 4 2 4; }
+.bf-chart__series path, .bf-chart__series .bf-mark, .bf-chart__alert-ring { pointer-events: none; }
+
+/* Markers wear a 2 px ring in the chart surface, so they stay legible where lines cross. */
+.bf-mark { stroke: var(--bf-chart-surface); stroke-width: 4; paint-order: stroke; stroke-linejoin: round; }
+.bf-mark--slot-1 { fill: var(--bf-series-1); }
+.bf-mark--slot-2 { fill: var(--bf-series-2); }
+.bf-mark--slot-3 { fill: var(--bf-series-3); }
+.bf-mark--slot-4 { fill: var(--bf-series-4); }
+.bf-series-key .bf-mark { stroke: var(--bf-surface-2); stroke-width: 3; }
+.bf-chart__legend .bf-series-key .bf-mark { stroke: var(--bf-bg); }
+.bf-chart__alert-ring { fill: none; stroke: var(--bf-danger); stroke-width: 2.5; }
+.bf-chart__alert-dot { fill: var(--bf-danger); }
+
+.bf-chart__legend { display: flex; flex-wrap: wrap; gap: var(--bf-space-2) var(--bf-space-5); margin: 0; padding: 0; color: var(--bf-text-muted); font-size: var(--bf-text-sm); list-style: none; }
+.bf-chart__legend li { display: inline-flex; align-items: center; gap: var(--bf-space-2); }
+.bf-chart__legend-reference { width: 28px; height: 0; border-top: 2px dashed var(--bf-chart-reference); }
+.bf-chart__legend-band { width: 22px; height: 12px; border-top: 1px solid var(--bf-chart-band-edge); border-bottom: 1px solid var(--bf-chart-band-edge); background: var(--bf-chart-band); }
+.bf-chart__hint { color: var(--bf-text-muted); font-size: var(--bf-text-xs); line-height: 1.45; }
+.bf-series-key { flex: none; overflow: visible; }
+
+/* The same data as a table: the chart's text alternative. */
+.bf-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--bf-line); border-radius: var(--bf-radius-lg); }
+.bf-table { width: 100%; border-collapse: collapse; font-size: var(--bf-text-sm); font-variant-numeric: tabular-nums; }
+.bf-table th, .bf-table td { padding: var(--bf-space-3); border-bottom: 1px solid var(--bf-line); text-align: left; vertical-align: top; white-space: nowrap; }
+.bf-table thead th { color: var(--bf-text-muted); background: var(--bf-surface-2); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.bf-table tbody th { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-weight: 500; }
+.bf-table tbody tr:last-child th, .bf-table tbody tr:last-child td { border-bottom: 0; }
+.bf-table__series { display: inline-flex; align-items: center; gap: var(--bf-space-2); }
+.bf-table__value { font-family: var(--bf-font-mono); font-weight: 600; }
+.bf-table td[data-missing] .bf-table__value { color: var(--bf-text-muted); font-weight: 400; }
+.bf-table__flag { display: inline-flex; align-items: center; gap: var(--bf-space-1); margin-left: var(--bf-space-2); color: var(--bf-danger); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; vertical-align: middle; }
+.bf-table__flag .bf-icon { width: 16px; height: 16px; }
+.bf-table__note { display: block; margin-top: 2px; color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
+.bf-table__footnote { padding: var(--bf-space-3); border-top: 1px solid var(--bf-line); color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
+
+/* Sparkline: the de-emphasis ink, the latest point marked, out-of-range points ringed. */
+.bf-sparkline { display: block; flex: none; overflow: visible; }
+.bf-sparkline__line { fill: none; stroke: var(--bf-text-muted); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.bf-sparkline__reference { stroke: var(--bf-line-strong); stroke-width: 1; stroke-dasharray: 3 3; }
+.bf-sparkline__point { fill: var(--bf-text-muted); }
+.bf-sparkline__last { fill: var(--bf-text); stroke: var(--bf-surface-1); stroke-width: 2; paint-order: stroke; }
+.bf-sparkline__alert { fill: none; stroke: var(--bf-danger); stroke-width: 2; }
+
+/* Stat tile. */
+.bf-stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--bf-space-3); }
+.bf-stat {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: auto auto 1fr auto;
+  gap: var(--bf-space-1);
+  padding: var(--bf-space-4);
+  border: 1px solid var(--bf-line);
+  border-radius: var(--bf-radius-lg);
+  background: var(--bf-surface-1);
+}
+.bf-stat__label { display: flex; align-items: center; gap: var(--bf-space-2); color: var(--bf-text-muted); font-family: var(--bf-font-sans); font-size: var(--bf-text-sm); font-weight: 500; letter-spacing: 0; line-height: 1.3; }
+.bf-stat__label .bf-icon { width: 20px; height: 20px; }
+.bf-stat__value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--bf-space-2); margin-top: var(--bf-space-2); }
+.bf-stat__number { font-family: var(--bf-font-mono); font-size: var(--bf-text-2xl); font-weight: 600; letter-spacing: -.03em; line-height: 1.05; overflow-wrap: anywhere; }
+.bf-stat__unit { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-base); font-weight: 500; }
+.bf-stat__context { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.4; }
+.bf-stat__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bf-space-3); margin-top: var(--bf-space-3); padding-top: var(--bf-space-3); border-top: 1px solid var(--bf-line); }
+.bf-stat__foot .bf-sparkline { margin-left: auto; }

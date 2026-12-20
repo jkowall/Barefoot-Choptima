@@ -1,0 +1,10 @@
+/* Motion is functional only: state changes and the timer's progress. Safety-critical values are
+   never animated, and prefers-reduced-motion removes every transition. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

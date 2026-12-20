@@ -49,8 +49,8 @@ export default defineConfig({
         name: "Barefoot Choptima",
         short_name: "Choptima",
         description: "Offline-first checklists for the O2ptima CM rebreather. Unofficial.",
-        theme_color: "#0a0a0b",
-        background_color: "#0a0a0b",
+        theme_color: "#0c0b09",
+        background_color: "#0c0b09",
         display: "standalone",
         // Derived from assets/logo.png by scripts/derive-icons.mjs.
         icons: [

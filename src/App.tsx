@@ -1,3 +1,18 @@
+import { lazy, Suspense, useSyncExternalStore } from "react";
+
+// The component gallery (mock data only) loads on demand at #/gallery and never with the app.
+const Gallery = lazy(() => import("./gallery/Gallery"));
+const GALLERY_HASH = "#/gallery";
+
+function subscribeToHash(onChange: () => void): () => void {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+function useHash(): string {
+  return useSyncExternalStore(subscribeToHash, () => window.location.hash, () => "");
+}
+
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
 
 const PROJECT_LINKS = [
@@ -14,6 +29,14 @@ const LEGAL_LINKS = [
 
 // Phase 0 placeholder. The checklist runner replaces this page in phase 1.
 export default function App() {
+  const hash = useHash();
+  if (hash === GALLERY_HASH) {
+    return (
+      <Suspense fallback={<p className="bf-sr-only" role="status">Loading the component gallery</p>}>
+        <Gallery />
+      </Suspense>
+    );
+  }
   return (
     <main className="bf-placeholder">
       <img className="bf-placeholder__logo" src="/logo.webp" alt="" width={192} height={192} />

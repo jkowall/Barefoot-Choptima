@@ -1,0 +1,307 @@
+/* Buttons, icon buttons, fields, segmented choice, toggle, view switch, and the reason dialog.
+   Nothing interactive is under 44 px; the runner's primary action is 56 px. */
+.bf-button {
+  display: inline-flex;
+  min-width: var(--bf-target-min);
+  min-height: var(--bf-control-h);
+  align-items: center;
+  justify-content: center;
+  gap: var(--bf-space-2);
+  padding: 0 var(--bf-space-5);
+  border: 1px solid transparent;
+  border-radius: var(--bf-radius-lg);
+  font-family: var(--bf-font-sans);
+  font-size: var(--bf-text-base);
+  font-weight: 600;
+  letter-spacing: .01em;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  transition: color var(--bf-motion-fast) ease, background-color var(--bf-motion-fast) ease, border-color var(--bf-motion-fast) ease;
+}
+.bf-button .bf-icon { width: 22px; height: 22px; }
+.bf-button__label { padding: var(--bf-space-2) 0; }
+
+/* Gold: the one action that moves the diver forward. */
+.bf-button--primary { border-color: var(--bf-accent-edge); color: var(--bf-accent-ink); background: var(--bf-accent); }
+.bf-button--primary:not(:disabled):hover { background: var(--bf-accent-hover); }
+
+.bf-button--secondary { border-color: var(--bf-line-strong); color: var(--bf-text); background: transparent; }
+.bf-button--secondary:not(:disabled):hover { background: var(--bf-surface-2); }
+
+.bf-button--quiet { color: var(--bf-text); background: transparent; text-decoration: underline; text-decoration-color: var(--bf-line-strong); text-underline-offset: .25em; }
+.bf-button--quiet:not(:disabled):hover { background: var(--bf-surface-2); text-decoration-color: currentColor; }
+
+/* Removing or deleting: an outline in red with an icon, never a filled red button. */
+.bf-button--destructive { border-color: var(--bf-danger); color: var(--bf-danger); background: transparent; }
+.bf-button--destructive:not(:disabled):hover { background: var(--bf-danger-bg); }
+
+.bf-button--large { min-height: var(--bf-control-h-primary); padding: 0 var(--bf-space-6); font-size: var(--bf-text-md); }
+.bf-button--block { width: 100%; }
+
+/* Unavailable: a dashed outline and faint text, so a disabled primary never looks like gold. */
+.bf-button:disabled {
+  border-style: dashed;
+  border-color: var(--bf-line-strong);
+  color: var(--bf-text-faint);
+  background: var(--bf-surface-2);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.bf-icon-button {
+  display: inline-grid;
+  width: var(--bf-control-h);
+  height: var(--bf-control-h);
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  color: var(--bf-text);
+  background: transparent;
+  transition: background-color var(--bf-motion-fast) ease;
+}
+.bf-icon-button--quiet { border-color: transparent; color: var(--bf-text-muted); }
+.bf-icon-button:hover { color: var(--bf-text); background: var(--bf-surface-2); }
+
+/* Fields. */
+.bf-field { display: grid; min-width: 0; align-content: start; gap: var(--bf-space-2); }
+.bf-field__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bf-space-3);
+  padding: 0;
+  color: var(--bf-text);
+  font-size: var(--bf-text-base);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.bf-field__required {
+  flex: none;
+  color: var(--bf-text-muted);
+  font-family: var(--bf-font-mono);
+  font-size: var(--bf-text-xs);
+  font-weight: 500;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.bf-field__meta { display: flex; justify-content: space-between; gap: var(--bf-space-3); }
+.bf-field__meta:empty { display: none; }
+.bf-field__hint { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.45; }
+.bf-field__count { margin-left: auto; color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); white-space: nowrap; }
+.bf-field__flag:empty { display: none; }
+
+/* A reading: large monospace digits, the unit in its own block, never a number spinner. */
+.bf-number {
+  display: flex;
+  min-height: 60px;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  background: var(--bf-bg);
+  transition: border-color var(--bf-motion-fast) ease;
+}
+.bf-number:focus-within { border-color: var(--bf-text); outline: 3px solid var(--bf-text); outline-offset: 1px; }
+.bf-number__input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  padding: 0 var(--bf-space-4);
+  border: 0;
+  color: var(--bf-text);
+  background: transparent;
+  font-family: var(--bf-font-mono);
+  font-size: var(--bf-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: -.01em;
+}
+.bf-number__input:focus-visible { outline: none; }
+.bf-number__input:disabled { color: var(--bf-text-faint); cursor: not-allowed; }
+/* Unavailable: dashed, the same signal as a disabled button. */
+.bf-number[data-disabled] { border-style: dashed; background: var(--bf-surface-1); }
+.bf-number[data-disabled] .bf-number__unit { color: var(--bf-text-faint); background: transparent; }
+.bf-number__unit {
+  display: flex;
+  min-width: 4rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--bf-space-4);
+  border-left: 1px solid var(--bf-line);
+  color: var(--bf-text-muted);
+  background: var(--bf-surface-2);
+  font-family: var(--bf-font-mono);
+  font-size: var(--bf-text-base);
+  font-weight: 500;
+}
+/* Out of range: a heavier red frame, and the flag below names the range. The value is kept. */
+.bf-field[data-flagged] .bf-number { border: 2px solid var(--bf-danger); }
+.bf-field[data-flagged] .bf-number__unit { border-left-color: var(--bf-danger); }
+
+.bf-text-input {
+  width: 100%;
+  min-height: var(--bf-control-h);
+  padding: var(--bf-space-3) var(--bf-space-4);
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  color: var(--bf-text);
+  background: var(--bf-bg);
+  font-size: var(--bf-text-base);
+  line-height: 1.45;
+}
+textarea.bf-text-input { min-height: 7rem; resize: vertical; }
+.bf-text-input::placeholder { color: var(--bf-text-faint); }
+.bf-text-input:focus-visible { border-color: var(--bf-text); outline-offset: 1px; }
+.bf-field[data-invalid] .bf-text-input { border: 2px solid var(--bf-danger); }
+
+/* Segmented choice: large radio buttons. Selected is filled cream, bold, and checked. */
+.bf-choice { display: block; min-width: 0; margin: 0; padding: 0; border: 0; }
+.bf-choice > .bf-field__label { margin-bottom: var(--bf-space-2); }
+.bf-choice > .bf-field__hint { margin-top: var(--bf-space-2); }
+.bf-choice__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--bf-space-2); }
+.bf-choice__option {
+  position: relative;
+  display: flex;
+  min-height: var(--bf-control-h);
+  align-items: center;
+  gap: var(--bf-space-3);
+  padding: var(--bf-space-2) var(--bf-space-4) var(--bf-space-2) var(--bf-space-3);
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  color: var(--bf-text);
+  background: var(--bf-bg);
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color var(--bf-motion-fast) ease, color var(--bf-motion-fast) ease;
+}
+.bf-choice__input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.bf-choice__mark {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border: 2px solid var(--bf-line-strong);
+  border-radius: 50%;
+}
+.bf-choice__mark .bf-icon { width: 16px; height: 16px; stroke-width: 2.5; }
+.bf-choice__option[data-selected] { border-color: var(--bf-text); color: var(--bf-bg); background: var(--bf-text); font-weight: 600; }
+.bf-choice__option[data-selected] .bf-choice__mark { border-color: var(--bf-bg); color: var(--bf-text); background: var(--bf-bg); }
+.bf-choice__option:focus-within { outline: 3px solid var(--bf-text); outline-offset: 2px; }
+.bf-choice__option[data-disabled] { border-style: dashed; color: var(--bf-text-faint); cursor: not-allowed; }
+
+@media (hover: hover) {
+  .bf-choice__option:not([data-selected]):not([data-disabled]):hover { background: var(--bf-surface-2); }
+}
+
+/* Toggle: a switch that also writes its state out. On is cream with a check. */
+.bf-toggle {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bf-space-4);
+  padding: var(--bf-space-2) 0;
+  border-top: 1px solid var(--bf-line);
+  border-bottom: 1px solid var(--bf-line);
+}
+.bf-toggle + .bf-toggle { border-top: 0; }
+.bf-toggle__text { display: grid; min-width: 0; gap: 2px; }
+.bf-toggle__label { font-weight: 500; }
+.bf-toggle__description { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.45; }
+.bf-switch {
+  display: inline-flex;
+  min-width: var(--bf-target-min);
+  min-height: var(--bf-control-h);
+  flex: none;
+  align-items: center;
+  gap: var(--bf-space-3);
+  padding: 0 var(--bf-space-1);
+  border: 0;
+  border-radius: var(--bf-radius-lg);
+  color: var(--bf-text);
+  background: transparent;
+}
+.bf-switch__track {
+  position: relative;
+  width: 56px;
+  height: 32px;
+  border: 2px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-pill);
+  background: var(--bf-bg);
+  transition: background-color var(--bf-motion-fast) ease, border-color var(--bf-motion-fast) ease;
+}
+.bf-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bf-text-faint);
+  transition: transform var(--bf-motion-fast) ease;
+}
+.bf-switch__thumb .bf-icon { width: 16px; height: 16px; stroke-width: 2.5; }
+.bf-switch[data-on] .bf-switch__track { border-color: var(--bf-text); background: var(--bf-text); }
+.bf-switch[data-on] .bf-switch__thumb { color: var(--bf-text); background: var(--bf-bg); transform: translateX(24px); }
+.bf-switch__state { min-width: 2.25em; font-family: var(--bf-font-mono); font-size: var(--bf-text-sm); font-weight: 600; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
+.bf-switch:disabled { cursor: not-allowed; opacity: .55; }
+
+/* Chart and table view switch. */
+.bf-view-switch {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  background: var(--bf-bg);
+}
+.bf-view-switch__option {
+  display: inline-flex;
+  min-width: var(--bf-target-min);
+  min-height: var(--bf-target-min);
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--bf-space-3);
+  border: 0;
+  border-radius: 6px;
+  color: var(--bf-text-muted);
+  background: transparent;
+  font-size: var(--bf-text-sm);
+  font-weight: 500;
+}
+.bf-view-switch__option .bf-icon { width: 18px; height: 18px; }
+.bf-view-switch__option[aria-pressed="true"] { color: var(--bf-bg); background: var(--bf-text); font-weight: 600; }
+
+/* Reason dialog: a bottom sheet on phones, a centered dialog from 600 px. */
+.bf-dialog {
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(100svh - var(--bf-space-8));
+  margin: auto 0 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  overflow-y: auto;
+  border: 1px solid var(--bf-line-strong);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  color: var(--bf-text);
+  background: var(--bf-surface-1);
+}
+.bf-dialog--inline { position: static; display: block; max-width: 34rem; max-height: none; margin: 0; padding: 0; border-bottom: 1px solid var(--bf-line-strong); border-radius: 14px; }
+.bf-dialog__panel { display: grid; gap: var(--bf-space-5); padding: var(--bf-space-5) var(--bf-space-5) var(--bf-space-6); }
+.bf-dialog__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--bf-space-3); margin-right: calc(-1 * var(--bf-space-2)); }
+.bf-dialog__title { padding-top: var(--bf-space-2); font-size: var(--bf-text-lg); line-height: 1.25; }
+.bf-dialog__description { max-width: var(--bf-measure); color: var(--bf-text-muted); line-height: 1.5; }
+.bf-dialog__actions { display: flex; flex-direction: column-reverse; gap: var(--bf-space-3); }
+.bf-dialog__actions .bf-button { width: 100%; }
+
+@media (min-width: 600px) {
+  .bf-dialog { width: min(100% - var(--bf-space-8), 34rem); margin: auto; padding: 0; border-bottom: 1px solid var(--bf-line-strong); border-radius: 14px; }
+  .bf-dialog__actions { flex-direction: row; justify-content: flex-end; }
+  .bf-dialog__actions .bf-button { width: auto; }
+}

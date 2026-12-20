@@ -537,6 +537,45 @@ test("the last step of a section hands over to its pause point without showing t
   expect(screens).toEqual(["Step 15", "pause"]);
 });
 
+test("a completion saved after the list of steps opens leaves the list open", async ({ page }) => {
+  type Probe = { holding: boolean };
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 1:/);
+  // Hold the run events store with a read, so recording the completion waits for as long as the
+  // hold lasts, and open the list of steps in that time. The store update and the runner's
+  // handling of the completion land in one task, so a list closed by that handling never shows
+  // the step as completed.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const probe = window as unknown as Probe;
+    probe.holding = true;
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => { reject(open.error ?? new Error("open failed")); };
+    open.onsuccess = () => {
+      const db = open.result;
+      const store = db.transaction("runEvents", "readonly").objectStore("runEvents");
+      store.transaction.oncomplete = () => { db.close(); };
+      let held = false;
+      const spin = () => {
+        store.count().onsuccess = () => {
+          if (!held) { held = true; resolve(); }
+          if (probe.holding) spin();
+        };
+      };
+      spin();
+    };
+  }));
+  await activeCard(page).getByRole("button", { name: /^Complete step 1$/ }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 1)).toBeVisible();
+  await page.evaluate(() => { (window as unknown as Probe).holding = false; });
+  await expect(overviewRow(page, 1)).toHaveAttribute("data-state", "completed");
+  await expect(page.getByRole("button", { name: "Back to the step" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 2:/);
+});
+
 test("marks the step this app added in the second generation Post Dive, in the card and the overview", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

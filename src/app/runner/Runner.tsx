@@ -168,6 +168,9 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   // Called once the completion or skip is recorded. By then the run's new state has already
   // rendered with the next pending step in focus, so these updates are applied at once: left to a
   // later render, the next section's first step would show before its pause point replaced it.
+  // The view stays as the diver left it. A step completes only from the step view, so the view is
+  // the list of steps here only when the diver opened it while the completion was being saved:
+  // the list stays open, with the next step or the pause point behind it.
   const onCompleted = (stepId: string, how: "completed" | "skipped") => {
     flushSync(() => {
       if (how === "completed") {
@@ -178,7 +181,6 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
       }
       const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
       setFocus(undefined);
-      setView("step");
       if (latest === undefined) return;
       const after = orderedSteps(definition, latest);
       const section = views.find((candidate) => candidate.stepId === stepId)?.sectionId;

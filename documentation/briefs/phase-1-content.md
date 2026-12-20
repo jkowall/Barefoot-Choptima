@@ -131,3 +131,11 @@ The lead checked the second generation manual: its HUD has wet contacts that swi
 5. **`documentation/checklist-content.md`.** Q1 moves to the decisions, with the date and the owner as the decider. Sections 4, 5.1, 7, 8, and 9 (item 3) follow, and the Post Dive table shows the step with its mark. Q2 stays open.
 
 Step notes ("why this matters") are a separate piece of work with its own brief, `phase-1-step-notes.md`. Do not start it here.
+
+## Part 4: a retired cell's expiry is information
+
+Part 2 left one point open: an expired cell that is retired still returns an alert. The lead's ruling: for a retired cell, `describeExpiry` returns the severity `note` at every level. The text still states the date and whether it has passed.
+
+Why: red marks a state the diver must act on. A retired cell is out of the unit for good, every retired cell expires in time, and a list of retired cells that turns red over the years teaches the diver to look past red. An expired spare stays an alert, because a spare can be installed.
+
+Update the test, section 7.4 of `documentation/cells.md`, and the list for the owner's proofread. No other severity changes.

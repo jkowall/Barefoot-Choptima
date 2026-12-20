@@ -105,6 +105,19 @@ Parts 2 and 3 are reviewed. The cell math, the fold, the statistics, and the sto
 
 Decided, no change needed: thresholds are required in the command input; import is all or nothing; no default settings are stored; a retired cell stays retired; points from active and abandoned runs carry their run's status.
 
+## Part 5: after Part 4
+
+Part 4 is reviewed and committed. Your reading of rule 1.3 was right, and the rule now says it: a tombstone wins in both directions. Two items remain, both from questions Part 4 raised.
+
+1. **An import with a time ahead of this device's clock must stay recoverable.** Part 4 refuses any document holding a stamp more than 24 hours ahead. That protects the clock. It also strands a diver whose device had the wrong date when the records were made, because their own export can then never be restored, and it blocks a device whose own clock is behind. Keep the default and add a deliberate way through:
+   - `importAll(document, options?)`, with `options.allowFutureStamps`.
+   - Let *ahead* be the highest stamp's time minus this device's wall clock. Up to `IMPORT_CLOCK_TOLERANCE_MS` (24 hours): imported as today. Past it and up to a new `IMPORT_CLOCK_LIMIT_MS` (10 years): refused unless `allowFutureStamps` is true. Past the limit: always refused. No real device date is that far off, and a stamp near the clock's maximum would leave it unable to issue stamps.
+   - The refusal is its own error, not `invalid-import`, so a screen can tell it apart and offer the way through: `{ code: "future-stamps", latestMs, count, overridable }`, with nothing written.
+   - An import that goes through with the option reports how many stamps were ahead (`futureStampsAccepted`). The clock observes the highest stamp, as today.
+   - Tests: the three bands at their exact edges; the option changes nothing past the limit; a refused import writes nothing and leaves the clock unchanged; an accepted one moves the clock, and the next stamp is later than every imported stamp.
+   - `documentation/storage.md`: the three bands, why the limit exists, and what follows an accepted import (this device stamps new records after that time until the real time passes it).
+2. **Readings of a deleted cell must not vanish from the statistics.** Deleting a cell removes its record and its events. The readings it took stay in their runs, because a run's events never change, and they still carry its id. Today no series selects them: the cell is gone, and `positionSeries` takes only readings with no cell id. Give `positionSeries` the set of cell ids that exist, and have it also take readings whose cell id is not in that set. Such a point carries no `cellId`, like any other position point. Pairing inside a run is unchanged: it still goes by the ids the run recorded. Say in `recordedCellIds` that an id it returns can belong to a deleted cell. Tests: a run read with a cell whose id is not in the set appears in its position's series with the values as typed; with the id in the set the result is what it is today.
+
 ## Acceptance
 
 ```bash

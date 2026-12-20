@@ -26,16 +26,24 @@ A diver can open the web app with no account, run any of the four lists on a pho
 1. All run changes go through engine commands. The app never builds events itself and never completes more than one step per action.
 2. Every value is shown exactly as it was typed. No rounding, padding, or unit conversion of recorded values, on screen, in print, or in exports.
 3. No verdict anywhere: no "safe", "ready", "pass", "good", "all clear", no green summary screen. A finished list says when it finished and what was recorded, skipped, overridden, and flagged.
-4. Colors and states follow `design.md` and the color rules in `AGENTS.md`. State is never carried by color alone. Green appears only for what the diver confirmed, so nothing turns green on its own and no cell result or summary is green. No button is red.
+4. Colors and states follow `design.md` and the color rules in `AGENTS.md`. State is never carried by color alone. Green appears only for what the diver confirmed, so nothing turns green on its own and no cell result or summary is green. No button is red. Gold is the action that moves a run forward, so deleting a record and abandoning a run are never gold: each is a neutral button, and its confirmation has no gold button and opens with the focus on Cancel. A gold button there would be tapped by habit, and neither action can be taken back.
 5. The unofficial notice appears on first run and in Settings. Every list links to its official document.
 6. The address bar holds only fixed route names (for example `#/today`). Never an id, a name, or an entered value.
 7. Nothing leaves the device. No network requests beyond loading the app.
 8. Words about a step, a timer, a cell, or a reading come from the text pack and the wording modules (`src/checklists/`, `src/engine/cells/messages.ts`, `src/engine/stats/messages.ts`), never from screen code. A cell message is shown with the severity it carries, through the one mapping in `src/ui`.
 9. The engine decides. A check in the screen (a required field, a reason's length, a timer minimum) is a convenience; when a command returns an error, the screen shows it and changes nothing. Every command takes its stamp and its time from the storage repository's clock.
 10. The component gallery stays out of the production bundle (development, or a build with `VITE_GALLERY=1`). Keep that when `src/App.tsx` gains its routes.
-11. Step notes are shown on request and never in the way. Every step that has a note shows the "Why" control; opening it changes nothing in the run and is not recorded. The note, its sources, and the labels around it come from the notes module in `src/checklists`. A screen never writes, shortens, or combines a note. Until the notes land, build against the gallery's mock note; a step with no note shows no control.
+11. Step notes are shown on request and never in the way. Every step that has a note shows the "Why" control; opening it changes nothing in the run and is not recorded. The note and its sources come from `getChecklistNotes(checklistId)` and the labels around it from `STEP_NOTE_WORDS`, both exported from `src/checklists`. A screen never writes, shortens, or combines a note. A step with no note shows no control. The notes are written while the screens are built, so the lookup returns no note for a step until its note lands: no test may depend on which steps have a note or on a note's text.
 12. A step this app added (`origin: "app"`) carries its mark and its `originNote` wherever the step appears: the runner, the summary, History, the printable sheet, and both exports.
-13. Deleting a run or a cell removes it from this device for good, through the repository's delete operation. The confirmation says so in those words: the recorded values are removed and this cannot be undone. Nothing of a deleted run appears in History, Status, or an export.
+13. Deleting a run or a cell removes it from this device for good, through the repository's delete operation. The confirmation says so in those words: the recorded values are removed and this cannot be undone. Nothing of a deleted run appears in History, Status, or an export. A deleted cell's record and history are removed; the readings it took stay in their runs, the confirmation says that too, and Status shows them by position.
+
+## Carried over from the design review
+
+Three fixes to the primitives, done with Part 1 and listed in the report:
+
+1. The delete confirmation's confirm button is gold. Rule 4 says what it becomes. The dialog primitives gain the option, the gallery shows it, and `design.md` states the rule.
+2. The gallery's long example note reads like a real note and makes technical claims with no source. An example note makes no claim about the unit: write it about the layout it demonstrates.
+3. In the resume panel at 375 pixels the idle time breaks in the middle of the value.
 
 ## Part 1: first run, Today, and the runner
 
@@ -46,7 +54,7 @@ A diver can open the web app with no account, run any of the four lists on a pho
 - A run in progress comes first: which list, which step, and how long it has been idle.
 - Otherwise it suggests the next list from what the records show, using the purposes in the checklist content: a build (Assembly, or Survival as the short form) when no build is recent; Preflight after a build and before each entry; Post Dive after a Preflight, covering the after-dive items; the end-of-day items once the day's diving is over. It is a suggestion. Every list can always be started from the same screen.
 - Time since the last build was completed, and since its prebreathe step, with a caution when the build is older than the stale-build setting.
-- What is due: cells expired or close to expiry, cells marked suspect, in-service cells with no dates.
+- What is due: in-service and spare cells that are expired or close to expiry, cells marked suspect, and in-service cells with no dates. A retired cell is never due.
 - Starting a build with an expired in-service cell, or a Preflight with no build inside the stale-build window, needs an acknowledgement that is recorded in the run.
 
 **Runner.** One step in focus.
@@ -85,6 +93,8 @@ Tests for part 1, in `tests/ui/`: first run cannot be bypassed; a full Assembly 
 **History.** Runs, newest first, with list, date, status, and counts of skipped steps, overrides, and flags. A run opens as a build sheet: header, each step with its official number, wording, recorded values, times, timer records, notes, acknowledgements, and anomalies. It prints cleanly on one or two pages with a print stylesheet. A run can be deleted after a confirmation.
 
 **Settings.** Unit generation, pressure unit, diver name and unit serial, the idle-gap threshold (10 minutes to 24 hours, default 30 minutes) and the stale-build threshold (1 hour to 7 days, default 24 hours), each labeled as the diver's own choice because no published validity window exists, the two cell check thresholds with their defaults and sources, sound and vibration, export of everything as JSON, export of runs as CSV, import of a JSON export, whether the browser has granted persistent storage, and About: version, the unofficial notice, the license, and project links. Changing the unit generation affects new runs only.
+
+**Import.** An import is all or nothing, and the screen shows the counts the repository reports. When the file holds a time more than 24 hours ahead of this device's clock, the repository refuses it. The screen says so, shows the latest time in the file, and tells the diver to check the date and time on this device first. Where the repository reports that the refusal can be overridden, the screen offers that behind a confirmation that says what follows: this device stamps new records after that time until the real time passes it.
 
 Tests for part 2: add four cells, run two builds where one cell reads 6% low in oxygen, and see the outlier flag with its threshold; Status charts that cell's readings with the values as typed, and keeps its line after it moves to another position; a cell inside 30 days of expiry appears on Today; the build sheet shows values exactly as typed; export, clear the browser storage, import, and find the same runs and cells.
 

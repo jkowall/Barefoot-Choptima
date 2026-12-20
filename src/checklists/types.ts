@@ -266,3 +266,20 @@ export interface ChecklistNotes {
   /** Keyed by step id. A step with no sourced reason has no entry and shows no note. */
   readonly steps: Readonly<Record<string, StepNote>>;
 }
+
+/**
+ * The words around a note. One set for every checklist and every text pack, because they are this
+ * project's statement about its own notes. A screen takes them from here and never writes its own.
+ */
+export interface StepNoteWords {
+  /** The control that opens a note. */
+  readonly control: string;
+  /** The heading over an open note. */
+  readonly heading: string;
+  /** Says a note is this app's explanation and not the manufacturer's text, and where the procedure is. */
+  readonly provenance: string;
+  /** The label over the list of sources. */
+  readonly sources: string;
+  /** Read out after each source link, which opens in a new tab. */
+  readonly newTab: string;
+}

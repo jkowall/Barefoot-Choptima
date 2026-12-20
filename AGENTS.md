@@ -25,7 +25,7 @@ Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive R
 
 Released on `main` (phase 0): a client-only React 19, strict TypeScript, Vite 8 PWA that shows a placeholder page, plus the repository scaffolding around it: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
 
-Phase 1 is being built on a branch and nothing in it is released. Landed there so far: the checklist content for both generations (`src/checklists/`), the run engine core (`src/engine/`), the cell wording (`src/engine/cells/messages.ts`), and the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`). Cell math, local storage, statistics, and the screens are under way. The app itself still shows the placeholder page. The briefs in `documentation/briefs/` say what each piece of work may rely on.
+Phase 1 is being built on a branch and nothing in it is released. Landed there so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), and the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`). Step notes and the screens are under way. The app itself still shows the placeholder page. The briefs in `documentation/briefs/` say what each piece of work may rely on.
 
 There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
@@ -140,7 +140,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 Color is a safety signal on this checklist. Take every color from `src/styles/tokens.css`.
 
 - Red is for brand chrome and for failed or out-of-range states only: a value outside its range, an expired cell, a cell flag. Never use red for a button, a delete action included, or for decoration.
-- Gold marks the active step, timers, and the primary action. A timer stays gold when its minimum is reached.
+- Gold marks the active step, timers, and the primary action. A timer stays gold when its minimum is reached. Deleting a record and abandoning a run are never gold: each is a neutral button, and its confirmation has no gold button and opens with the focus on Cancel.
 - Green means the diver confirmed it. Nothing turns green on its own, and no cell result or summary is green.
 - Violet means caution: a close expiry, an override, a skipped or stale step, a step awaiting re-verification, a check that could not run.
 - Neutral means pending, and information.

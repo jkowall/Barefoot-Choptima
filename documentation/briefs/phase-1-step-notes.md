@@ -11,7 +11,7 @@ The owner's example is calibration. The note says that calibration takes each ce
 ## Context
 
 - `AGENTS.md`, "Safety and content rules", above all "Step notes and added steps". Those rules bind every note.
-- `src/checklists/types.ts`: `StepNote`, `NoteSource`, `ChecklistNotes`. Notes are a layer of their own, outside every text pack, and no run records them.
+- `src/checklists/types.ts`: `StepNote`, `NoteSource`, `ChecklistNotes`, `StepNoteWords`. Notes are a layer of their own, outside every text pack, and no run records them.
 - `documentation/checklist-content.md` for every step id and what each step does.
 - Sources, in this order of preference: the three Dive Rite documents in `src/checklists/sources.ts`, the oxygen sensor maker's appendix in those manuals, the Shearwater Petrel 3 DiveCAN manual, then published research and consensus statements. No forum posts, no marketing pages, no anecdote.
 
@@ -32,8 +32,9 @@ A step may have no note. Do not fill a gap with a guess.
 ## Deliverables
 
 - `src/checklists/notes/`: the notes for all eight checklists, frozen, with a `notesVersion` each.
-- The words around a note, exported from the same module so no screen writes them: the control's label, the panel's heading, the line saying a note is this app's explanation and not the manufacturer's text, and the label over the sources.
-- A lookup exported from `src/checklists/index.ts` beside the existing ones, returning a checklist's notes by id.
+- The words around a note, exported from the same module so no screen writes them, as one `StepNoteWords` value named `STEP_NOTE_WORDS`: the control's label, the panel's heading, the line saying a note is this app's explanation and not the manufacturer's text, the label over the sources, and the words read out after a source link that opens in a new tab.
+- A lookup exported from `src/checklists/index.ts` beside the existing ones: `getChecklistNotes(id: string): ChecklistNotes | undefined`. `STEP_NOTE_WORDS` is exported from the same file.
+- Land the module, the words, and the lookup first, with an empty set of notes for each checklist, and get the type check clean. The screens are built against those two names while the notes are written.
 - Tests: every key is a step id of its checklist; every note has at least one source with a title and an `https` address; the sentence and character limits; no banned word from rule 5; a pinned hash per checklist, so a changed note without a version bump fails; a pinned list of steps with no note, so adding or dropping one is deliberate.
 - `documentation/step-notes.md`: the owner's proofread sheet. Per note: the step, the note, each claim with the source and the place in it that carries the claim, and the date the source was read. Then the steps with no note and why, and open items for the owner.
 

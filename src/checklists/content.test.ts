@@ -1,0 +1,667 @@
+/**
+ * Structure tests: they pin what every shipped checklist records and enforces. A failure here
+ * means the content changed. Content changes need a version bump, a manifest entry, and the
+ * owner's proofread; they are never fixed by loosening a test.
+ */
+import { describe, expect, test } from "vitest";
+import {
+  CHECKLIST_KINDS,
+  CHECKLISTS,
+  checklistId,
+  getChecklist,
+  getChecklistById,
+  getChecklistText,
+  getContentRef,
+  getTextPack,
+  TEXT_PACKS,
+  UNIT_GENERATIONS,
+} from "./index";
+import { ASSEMBLY_CHECKLIST_2024, GEN1_MANUAL_REV_D, GEN2_MANUAL } from "./sources";
+import type {
+  ChecklistDefinition,
+  ChecklistKind,
+  Condition,
+  FieldDefinition,
+  SourceDocument,
+  StepDefinition,
+  UnitGeneration,
+} from "./types";
+
+const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+const stepsOf = (checklist: ChecklistDefinition): readonly StepDefinition[] =>
+  checklist.sections.flatMap((section) => section.steps);
+
+const stepIds = (checklist: ChecklistDefinition): readonly string[] => stepsOf(checklist).map((step) => step.id);
+
+const fieldsOf = (checklist: ChecklistDefinition): readonly { step: StepDefinition; field: FieldDefinition }[] =>
+  stepsOf(checklist).flatMap((step) => step.fields.map((field) => ({ step, field })));
+
+const findStep = (checklist: ChecklistDefinition, id: string): StepDefinition => {
+  const step = stepsOf(checklist).find((candidate) => candidate.id === id);
+  if (step === undefined) throw new Error(`${checklist.id} has no step ${id}`);
+  return step;
+};
+
+const ALL: readonly (readonly [string, ChecklistDefinition])[] = CHECKLISTS.map((checklist) => [checklist.id, checklist]);
+
+describe("registry", () => {
+  test("holds one checklist for every kind and generation", () => {
+    expect(CHECKLISTS).toHaveLength(8);
+    for (const kind of CHECKLIST_KINDS) {
+      for (const generation of UNIT_GENERATIONS) {
+        const checklist = getChecklist(kind, generation);
+        expect(checklist.id).toBe(checklistId(kind, generation));
+        expect(checklist.id).toBe(`${kind}.${generation}`);
+        expect(checklist.kind).toBe(kind);
+        expect(checklist.generation).toBe(generation);
+        expect(getChecklistById(checklist.id)).toBe(checklist);
+      }
+    }
+    expect(new Set(CHECKLISTS.map((checklist) => checklist.id)).size).toBe(8);
+  });
+
+  test("returns undefined for content that does not exist", () => {
+    expect(getChecklistById("assembly.gen3")).toBeUndefined();
+    expect(getChecklistText("assembly.gen3", "original")).toBeUndefined();
+    expect(getContentRef("assembly.gen3", "original")).toBeUndefined();
+  });
+
+  test("ships the original text pack only, until the official text is authorized", () => {
+    expect(Object.keys(TEXT_PACKS)).toEqual(["original"]);
+    expect(getTextPack("original")?.id).toBe("original");
+    expect(getTextPack("official")).toBeUndefined();
+    expect(getChecklistText("assembly.gen1", "official")).toBeUndefined();
+    expect(getContentRef("assembly.gen1", "official")).toBeUndefined();
+  });
+
+  test.each(ALL)("%s: the content reference carries both versions", (id, checklist) => {
+    const text = getChecklistText(id, "original");
+    expect(text).toBeDefined();
+    expect(getContentRef(id, "original")).toEqual({
+      checklistId: id,
+      structureVersion: checklist.structureVersion,
+      textPackId: "original",
+      textVersion: text?.textVersion,
+    });
+  });
+
+  test("content is frozen", () => {
+    const checklist = getChecklist("assembly", "gen1");
+    expect(Object.isFrozen(checklist)).toBe(true);
+    expect(Object.isFrozen(checklist.sections)).toBe(true);
+    expect(Object.isFrozen(checklist.sections[0]?.steps[0])).toBe(true);
+    const cellField = findStep(checklist, "cells-in-air").fields[0];
+    expect(cellField?.kind === "number" && cellField.expected !== undefined && Object.isFrozen(cellField.expected)).toBe(true);
+    const text = getChecklistText("assembly.gen1", "original");
+    expect(Object.isFrozen(text)).toBe(true);
+    expect(Object.isFrozen(text?.steps["cells-in-air"]?.fields)).toBe(true);
+  });
+});
+
+describe("sources", () => {
+  const expected: Readonly<Record<string, SourceDocument>> = {
+    "assembly.gen1": ASSEMBLY_CHECKLIST_2024,
+    "assembly.gen2": GEN2_MANUAL,
+    "survival.gen1": GEN1_MANUAL_REV_D,
+    "survival.gen2": GEN2_MANUAL,
+    "preflight.gen1": GEN1_MANUAL_REV_D,
+    "preflight.gen2": GEN2_MANUAL,
+    "postDive.gen1": GEN1_MANUAL_REV_D,
+    "postDive.gen2": GEN2_MANUAL,
+  };
+
+  test.each(ALL)("%s tracks the newest manufacturer document that holds its list", (id, checklist) => {
+    expect(checklist.source).toEqual(expected[id]);
+    expect(checklist.source.title).not.toBe("");
+    expect(checklist.source.revision).not.toBe("");
+    expect(checklist.source.url).toMatch(/^https:\/\/(www\.)?diverite\.com\/.+\.pdf$/);
+  });
+});
+
+describe("step counts and numbering", () => {
+  const counts: readonly (readonly [ChecklistKind, UnitGeneration, number])[] = [
+    ["assembly", "gen1", 30],
+    ["assembly", "gen2", 30],
+    ["survival", "gen1", 6],
+    ["survival", "gen2", 6],
+    ["preflight", "gen1", 6],
+    ["preflight", "gen2", 6],
+    ["postDive", "gen1", 18],
+    ["postDive", "gen2", 18],
+  ];
+
+  test.each(counts)("%s %s has %i steps", (kind, generation, count) => {
+    expect(stepsOf(getChecklist(kind, generation))).toHaveLength(count);
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s keeps the official numbers 1 to 30 in order", (generation) => {
+    const numbers = stepsOf(getChecklist("assembly", generation)).map((step) => step.officialNumber);
+    expect(numbers).toEqual(Array.from({ length: 30 }, (_, index) => index + 1));
+  });
+
+  test("lists the manufacturer does not number carry no official number", () => {
+    for (const kind of ["survival", "preflight", "postDive"] as const) {
+      for (const generation of UNIT_GENERATIONS) {
+        for (const step of stepsOf(getChecklist(kind, generation))) expect(step.officialNumber).toBeNull();
+      }
+    }
+  });
+
+  test.each(UNIT_GENERATIONS)("post dive %s has the manufacturer's two groups: 6 items, then 12", (generation) => {
+    const sections = getChecklist("postDive", generation).sections;
+    expect(sections.map((section) => section.id)).toEqual(["after-dive", "end-of-day"]);
+    expect(sections.map((section) => section.origin)).toEqual(["manufacturer", "manufacturer"]);
+    expect(sections.map((section) => section.steps.length)).toEqual([6, 12]);
+  });
+});
+
+describe("ids", () => {
+  test.each(ALL)("%s: section ids and step ids are unique and well formed", (_id, checklist) => {
+    const sectionIds = checklist.sections.map((section) => section.id);
+    expect(new Set(sectionIds).size).toBe(sectionIds.length);
+    for (const sectionId of sectionIds) expect(sectionId).toMatch(ID_PATTERN);
+
+    const ids = stepIds(checklist);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const stepId of ids) expect(stepId).toMatch(ID_PATTERN);
+  });
+
+  test.each(ALL)("%s: field ids are unique within their step and well formed", (_id, checklist) => {
+    for (const step of stepsOf(checklist)) {
+      const ids = step.fields.map((field) => field.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const fieldId of ids) expect(fieldId).toMatch(ID_PATTERN);
+    }
+  });
+
+  test.each(ALL)("%s: choice options are unique and well formed", (_id, checklist) => {
+    for (const { field } of fieldsOf(checklist)) {
+      if (field.kind !== "choice") continue;
+      expect(field.options.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(field.options).size).toBe(field.options.length);
+      for (const option of field.options) expect(option).toMatch(ID_PATTERN);
+    }
+  });
+
+  test.each(ALL)("%s: the structure version is a positive whole number", (_id, checklist) => {
+    expect(Number.isInteger(checklist.structureVersion)).toBe(true);
+    expect(checklist.structureVersion).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("sections", () => {
+  test.each(ALL)("%s: no section is empty, and every pause point this project added has fewer than 10 steps", (_id, checklist) => {
+    for (const section of checklist.sections) {
+      expect(section.steps.length).toBeGreaterThan(0);
+      if (section.origin === "app") expect(section.steps.length).toBeLessThan(10);
+    }
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s pauses at five points this project added", (generation) => {
+    const sections = getChecklist("assembly", generation).sections;
+    expect(sections.map((section) => [section.id, section.origin, section.steps.length])).toEqual([
+      ["preparation", "app", 6],
+      ["scrubber", "app", 6],
+      ["calibration", "app", 3],
+      ["loop", "app", 8],
+      ["tests", "app", 7],
+    ]);
+  });
+
+  test("survival and preflight are one manufacturer group each", () => {
+    for (const kind of ["survival", "preflight"] as const) {
+      for (const generation of UNIT_GENERATIONS) {
+        const sections = getChecklist(kind, generation).sections;
+        expect(sections).toHaveLength(1);
+        expect(sections[0]?.origin).toBe("manufacturer");
+      }
+    }
+  });
+});
+
+/**
+ * documentation/engine.md rule 6.7: every condition names a choice field and one of its options.
+ * The field is in a step earlier in the checklist's order, or, for a field's `visibleWhen` and a
+ * text variant only, in the same step. `appliesWhen` never refers to its own step. There are no
+ * forward references, so there are no cycles; the engine's stale-step rule relies on this.
+ */
+describe("conditions (engine rule 6.7)", () => {
+  type Use = "appliesWhen" | "visibleWhen" | "variant";
+
+  interface Problem {
+    readonly where: string;
+    readonly problem: string;
+  }
+
+  const checkCondition = (
+    checklist: ChecklistDefinition,
+    owner: StepDefinition,
+    condition: Condition,
+    use: Use,
+    /** For `visibleWhen`: the index of the field that carries the condition. */
+    ownerFieldIndex?: number,
+  ): readonly Problem[] => {
+    const where = `${checklist.id} ${owner.id} ${use}`;
+    const order = stepIds(checklist);
+    const ownerIndex = order.indexOf(owner.id);
+    const targetIndex = order.indexOf(condition.stepId);
+    if (targetIndex === -1) return [{ where, problem: `names unknown step ${condition.stepId}` }];
+
+    const problems: Problem[] = [];
+    if (targetIndex > ownerIndex) problems.push({ where, problem: "refers to a later step" });
+    if (targetIndex === ownerIndex && use === "appliesWhen") problems.push({ where, problem: "refers to its own step" });
+
+    const target = findStep(checklist, condition.stepId);
+    const fieldIndex = target.fields.findIndex((field) => field.id === condition.fieldId);
+    const field = target.fields[fieldIndex];
+    if (field === undefined) return [...problems, { where, problem: `names unknown field ${condition.fieldId}` }];
+    if (field.kind !== "choice") return [...problems, { where, problem: `${condition.fieldId} is not a choice field` }];
+    if (!field.options.includes(condition.equals)) problems.push({ where, problem: `${condition.equals} is not an option` });
+    // A field never depends on itself or on a field after it in the same step.
+    if (targetIndex === ownerIndex && ownerFieldIndex !== undefined && fieldIndex >= ownerFieldIndex) {
+      problems.push({ where, problem: "refers to itself or to a later field in the same step" });
+    }
+    return problems;
+  };
+
+  const problemsIn = (checklist: ChecklistDefinition): readonly Problem[] => {
+    const text = getChecklistText(checklist.id, "original");
+    return stepsOf(checklist).flatMap((step) => [
+      ...(step.appliesWhen === undefined ? [] : checkCondition(checklist, step, step.appliesWhen, "appliesWhen")),
+      ...step.fields.flatMap((field, index) =>
+        field.visibleWhen === undefined ? [] : checkCondition(checklist, step, field.visibleWhen, "visibleWhen", index),
+      ),
+      ...(text?.steps[step.id]?.variants ?? []).flatMap((variant) => checkCondition(checklist, step, variant.when, "variant")),
+    ]);
+  };
+
+  test.each(ALL)("%s: every condition names an earlier choice field and a real option", (_id, checklist) => {
+    expect(problemsIn(checklist)).toEqual([]);
+  });
+
+  test("the check itself rejects forward, self, and unknown references", () => {
+    const assembly = getChecklist("assembly", "gen1");
+    const record = findStep(assembly, "scrubber-record");
+    const load = findStep(assembly, "load-scrubber");
+    const real: Condition = { stepId: "scrubber-record", fieldId: "kind", equals: "eac" };
+
+    expect(checkCondition(assembly, load, real, "appliesWhen")).toEqual([]);
+    expect(checkCondition(assembly, load, real, "variant")).toEqual([]);
+    expect(checkCondition(assembly, record, real, "visibleWhen", 1)).toEqual([]);
+
+    const problems = (condition: Condition, owner: StepDefinition, use: Use, index?: number) =>
+      checkCondition(assembly, owner, condition, use, index).map((entry) => entry.problem);
+    expect(problems(real, findStep(assembly, "inspect-canister"), "variant")).toContain("refers to a later step");
+    expect(problems(real, record, "appliesWhen")).toContain("refers to its own step");
+    expect(problems(real, record, "visibleWhen", 0)).toContain("refers to itself or to a later field in the same step");
+    expect(problems({ ...real, equals: "granules" }, load, "variant")).toContain("granules is not an option");
+    expect(problems({ ...real, fieldId: "sorb-type" }, load, "variant")).toContain("sorb-type is not a choice field");
+    expect(problems({ ...real, fieldId: "missing" }, load, "variant")).toContain("names unknown field missing");
+    expect(problems({ ...real, stepId: "missing" }, load, "variant")).toContain("names unknown step missing");
+  });
+
+  test("the scrubber record drives the conditions that exist today", () => {
+    for (const generation of UNIT_GENERATIONS) {
+      const assembly = getChecklist("assembly", generation);
+      const record = findStep(assembly, "scrubber-record");
+      expect(record.fields.map((field) => [field.id, field.visibleWhen])).toEqual([
+        ["kind", undefined],
+        ["sorb-type", { stepId: "scrubber-record", fieldId: "kind", equals: "sorb" }],
+        ["condition", undefined],
+        ["minutes-used", { stepId: "scrubber-record", fieldId: "condition", equals: "used" }],
+      ]);
+      const variants = getChecklistText(assembly.id, "original")?.steps["load-scrubber"]?.variants ?? [];
+      expect(variants.map((variant) => variant.when)).toEqual([
+        { stepId: "scrubber-record", fieldId: "kind", equals: "eac" },
+        { stepId: "scrubber-record", fieldId: "kind", equals: "sorb" },
+      ]);
+      // No step is conditional: every official step applies to every diver.
+      for (const step of stepsOf(assembly)) expect(step.appliesWhen).toBeUndefined();
+    }
+  });
+});
+
+describe("cell fields", () => {
+  test.each(ALL)("%s: cell roles have bindings, and bindings have cell roles", (_id, checklist) => {
+    for (const { field } of fieldsOf(checklist)) {
+      const isCellRole = field.role === "cell-mv" || field.role === "cell-slow-response";
+      const binding = field.kind === "number" || field.kind === "toggle" ? field.cell : undefined;
+      expect(binding !== undefined).toBe(isCellRole);
+      if (field.role === "cell-mv") {
+        expect(field.kind).toBe("number");
+        if (field.kind === "number") expect(field.quantity).toBe("millivolts");
+      }
+      if (field.role === "cell-slow-response") {
+        expect(field.kind).toBe("toggle");
+        expect(field.required).toBe(false);
+        expect(binding?.gas).toBe("oxygen");
+      }
+    }
+  });
+
+  const cellSteps: readonly (readonly [ChecklistKind, string, "air" | "oxygen"])[] = [
+    ["assembly", "cells-in-air", "air"],
+    ["assembly", "cells-in-oxygen", "oxygen"],
+    ["survival", "voltages-and-cells-air", "air"],
+    ["survival", "oxygen-flush-and-calibration", "oxygen"],
+  ];
+
+  test.each(cellSteps)("%s %s records cells 1, 2, and 3C, with 3H optional, in %s", (kind, stepId, gas) => {
+    for (const generation of UNIT_GENERATIONS) {
+      const step = findStep(getChecklist(kind, generation), stepId);
+      const cells = step.fields.filter((field) => field.role === "cell-mv");
+      expect(cells.map((field) => (field.kind === "number" ? [field.id, field.cell, field.required] : null))).toEqual([
+        ["cell-1-mv", { position: "1", gas }, true],
+        ["cell-2-mv", { position: "2", gas }, true],
+        ["cell-3c-mv", { position: "3C", gas }, true],
+        ["cell-3h-mv", { position: "3H", gas }, false],
+      ]);
+      const marks = step.fields.filter((field) => field.role === "cell-slow-response");
+      const expectedMarks =
+        gas === "oxygen"
+          ? [
+              ["cell-1-slow", { position: "1", gas: "oxygen" }],
+              ["cell-2-slow", { position: "2", gas: "oxygen" }],
+              ["cell-3c-slow", { position: "3C", gas: "oxygen" }],
+              ["cell-3h-slow", { position: "3H", gas: "oxygen" }],
+            ]
+          : [];
+      expect(marks.map((field) => (field.kind === "toggle" ? [field.id, field.cell] : null))).toEqual(expectedMarks);
+    }
+  });
+
+  test("no other step records a cell", () => {
+    const allowed = new Set(cellSteps.map(([kind, stepId]) => `${kind}:${stepId}`));
+    for (const checklist of CHECKLISTS) {
+      for (const { step, field } of fieldsOf(checklist)) {
+        if (field.role === "cell-mv" || field.role === "cell-slow-response") {
+          expect(allowed.has(`${checklist.kind}:${step.id}`)).toBe(true);
+        }
+      }
+    }
+  });
+});
+
+describe("expected ranges", () => {
+  test.each(ALL)("%s: no pressure field carries an expected range", (_id, checklist) => {
+    for (const { field } of fieldsOf(checklist)) {
+      if (field.kind === "number" && field.quantity === "pressure") expect(field.expected).toBeUndefined();
+    }
+  });
+
+  test.each(ALL)("%s: the only ranges are the manufacturer's, with the official values", (_id, checklist) => {
+    for (const { field } of fieldsOf(checklist)) {
+      if (field.kind !== "number" || field.expected === undefined) continue;
+      if (field.role === "cell-mv") {
+        const range = field.cell?.gas === "air" ? { min: 10, max: 14 } : { min: 50, max: 62 };
+        expect(field.expected).toEqual({ ...range, origin: "manufacturer" });
+      } else {
+        expect(field.role).toBe("battery-external-volts");
+        expect(field.expected).toEqual({ min: 7.6, origin: "manufacturer" });
+      }
+    }
+  });
+
+  test("every cell reading carries its range, and the internal battery never has one", () => {
+    for (const checklist of CHECKLISTS) {
+      for (const { field } of fieldsOf(checklist)) {
+        if (field.kind !== "number") continue;
+        if (field.role === "cell-mv") expect(field.expected).toBeDefined();
+        if (field.role === "battery-internal-volts") expect(field.expected).toBeUndefined();
+      }
+    }
+  });
+
+  test("the external battery minimum is carried in assembly and survival, and not in post dive", () => {
+    for (const generation of UNIT_GENERATIONS) {
+      const external = (kind: ChecklistKind, stepId: string) =>
+        findStep(getChecklist(kind, generation), stepId).fields.find((field) => field.role === "battery-external-volts");
+      expect(external("assembly", "battery-voltages")).toMatchObject({ required: true, expected: { min: 7.6 } });
+      expect(external("survival", "voltages-and-cells-air")).toMatchObject({ required: true, expected: { min: 7.6 } });
+      // The official Post Dive list states no minimum, so none is added there.
+      const postDive = external("postDive", "battery-voltages");
+      expect(postDive).toMatchObject({ required: false });
+      expect(postDive?.kind === "number" ? postDive.expected : "not a number").toBeUndefined();
+    }
+  });
+});
+
+describe("timers", () => {
+  test.each(UNIT_GENERATIONS)("assembly %s carries the three official minimums", (generation) => {
+    const timed = stepsOf(getChecklist("assembly", generation))
+      .filter((step) => step.timer !== undefined)
+      .map((step) => [step.officialNumber, step.id, step.timer?.minimumSeconds]);
+    expect(timed).toEqual([
+      [24, "negative-test", 30],
+      [25, "positive-test", 120],
+      [28, "prebreathe", 300],
+    ]);
+  });
+
+  test("no other list has a timer: their official lists state no times", () => {
+    for (const kind of ["survival", "preflight", "postDive"] as const) {
+      for (const generation of UNIT_GENERATIONS) {
+        for (const step of stepsOf(getChecklist(kind, generation))) expect(step.timer).toBeUndefined();
+      }
+    }
+  });
+});
+
+describe("fields", () => {
+  const summary = (step: StepDefinition) =>
+    step.fields.map((field) => [field.id, field.kind, field.kind === "number" ? field.quantity : null, field.role, field.required]);
+
+  test.each(UNIT_GENERATIONS)("assembly %s records what the official list has blanks for", (generation) => {
+    const assembly = getChecklist("assembly", generation);
+    expect(summary(findStep(assembly, "analyze-gas"))).toEqual([
+      ["oxygen-o2", "number", "percent", "oxygen-o2-percent", true],
+      ["diluent-o2", "number", "percent", "diluent-o2-percent", true],
+      ["diluent-he", "number", "percent", "diluent-he-percent", false],
+      ["bailout2-o2", "number", "percent", "bailout2-o2-percent", false],
+      ["bailout2-he", "number", "percent", "bailout2-he-percent", false],
+    ]);
+    expect(summary(findStep(assembly, "battery-voltages"))).toEqual([
+      ["external-volts", "number", "volts", "battery-external-volts", true],
+      ["internal-volts", "number", "volts", "battery-internal-volts", true],
+    ]);
+    expect(summary(findStep(assembly, "scrubber-record"))).toEqual([
+      ["kind", "choice", null, "scrubber-kind", true],
+      ["sorb-type", "text", null, "scrubber-sorb-type", true],
+      ["condition", "choice", null, "scrubber-condition", true],
+      ["minutes-used", "number", "minutes", "scrubber-minutes-used", true],
+    ]);
+    expect(summary(findStep(assembly, "oxygen-on"))).toEqual([
+      ["oxygen-pressure", "number", "pressure", "oxygen-cylinder-pressure", true],
+    ]);
+    // App additions: optional, because the official list has no blank on this step.
+    expect(summary(findStep(assembly, "leak-down"))).toEqual([
+      ["start-pressure", "number", "pressure", "leakdown-start-pressure", false],
+      ["end-pressure", "number", "pressure", "leakdown-end-pressure", false],
+    ]);
+    const stepsWithFields = stepsOf(assembly)
+      .filter((step) => step.fields.length > 0)
+      .map((step) => step.officialNumber);
+    expect(stepsWithFields).toEqual([3, 4, 5, 8, 15, 26, 27]);
+  });
+
+  test.each(UNIT_GENERATIONS)("survival %s records the voltages and the cell readings its items call for", (generation) => {
+    const survival = getChecklist("survival", generation);
+    expect(summary(findStep(survival, "voltages-and-cells-air")).slice(0, 2)).toEqual([
+      ["internal-volts", "number", "volts", "battery-internal-volts", true],
+      ["external-volts", "number", "volts", "battery-external-volts", true],
+    ]);
+    const stepsWithFields = stepsOf(survival)
+      .filter((step) => step.fields.length > 0)
+      .map((step) => step.id);
+    expect(stepsWithFields).toEqual(["voltages-and-cells-air", "oxygen-flush-and-calibration"]);
+  });
+
+  test.each(UNIT_GENERATIONS)("preflight %s has no fields at all", (generation) => {
+    expect(fieldsOf(getChecklist("preflight", generation))).toEqual([]);
+  });
+
+  test.each(UNIT_GENERATIONS)("post dive %s keeps its readings in the after-dive section", (generation) => {
+    const postDive = getChecklist("postDive", generation);
+    expect(summary(findStep(postDive, "oxygen-and-dive-time"))).toEqual([
+      ["oxygen-pressure", "number", "pressure", "oxygen-pressure-remaining", true],
+      ["dive-time", "number", "minutes", "dive-time-minutes", true],
+    ]);
+    expect(summary(findStep(postDive, "battery-voltages"))).toEqual([
+      ["external-volts", "number", "volts", "battery-external-volts", false],
+      ["internal-volts", "number", "volts", "battery-internal-volts", false],
+    ]);
+    const [afterDive, endOfDay] = postDive.sections;
+    expect(afterDive?.steps.filter((step) => step.fields.length > 0).map((step) => step.id)).toEqual([
+      "battery-voltages",
+      "oxygen-and-dive-time",
+    ]);
+    expect(endOfDay?.steps.every((step) => step.fields.length === 0)).toBe(true);
+  });
+
+  test.each(ALL)("%s: a role appears once, or once per cell position and gas", (_id, checklist) => {
+    const seen = new Set<string>();
+    for (const { field } of fieldsOf(checklist)) {
+      if (field.role === undefined) continue;
+      const binding = field.kind === "number" || field.kind === "toggle" ? field.cell : undefined;
+      const key = binding === undefined ? field.role : `${field.role}:${binding.position}:${binding.gas}`;
+      expect(seen.has(key)).toBe(false);
+      seen.add(key);
+    }
+  });
+
+  test.each(ALL)("%s: text fields have a sensible length limit", (_id, checklist) => {
+    for (const { field } of fieldsOf(checklist)) {
+      if (field.kind !== "text") continue;
+      expect(Number.isInteger(field.maxLength)).toBe(true);
+      expect(field.maxLength).toBeGreaterThan(0);
+      expect(field.maxLength).toBeLessThanOrEqual(200);
+    }
+  });
+});
+
+describe("re-verification marks", () => {
+  const marked = (kind: ChecklistKind, generation: UnitGeneration) =>
+    stepsOf(getChecklist(kind, generation))
+      .filter((step) => step.reverifyOnResume)
+      .map((step) => step.id);
+
+  test.each(UNIT_GENERATIONS)("assembly %s", (generation) => {
+    expect(marked("assembly", generation)).toEqual(["calibrate", "oxygen-supply", "negative-test", "positive-test", "prebreathe"]);
+  });
+
+  test.each(UNIT_GENERATIONS)("survival %s", (generation) => {
+    expect(marked("survival", generation)).toEqual([
+      "cylinder-contents",
+      "valves-and-pressure-checks",
+      "oxygen-flush-and-calibration",
+    ]);
+  });
+
+  test.each(UNIT_GENERATIONS)("preflight %s marks every step", (generation) => {
+    expect(marked("preflight", generation)).toEqual(stepIds(getChecklist("preflight", generation)));
+  });
+
+  test("post dive marks the after-dive valve and power states only", () => {
+    expect(marked("postDive", "gen1")).toEqual(["close-dsv", "close-valves", "power-off"]);
+    expect(marked("postDive", "gen2")).toEqual(["close-dsv", "close-valves"]);
+  });
+});
+
+describe("what the generations share", () => {
+  test("assembly, survival, and preflight have the same structure in both generations", () => {
+    for (const kind of ["assembly", "survival", "preflight"] as const) {
+      expect(getChecklist(kind, "gen2").sections).toEqual(getChecklist(kind, "gen1").sections);
+    }
+  });
+
+  test("post dive shares the end of the day and differs right after the dive", () => {
+    const [afterDive1, endOfDay1] = getChecklist("postDive", "gen1").sections;
+    const [afterDive2, endOfDay2] = getChecklist("postDive", "gen2").sections;
+    expect(endOfDay2).toEqual(endOfDay1);
+    expect(afterDive1?.steps.map((step) => step.id)).toEqual([
+      "close-dsv",
+      "setpoint-low",
+      "battery-voltages",
+      "oxygen-and-dive-time",
+      "close-valves",
+      "power-off",
+    ]);
+    expect(afterDive2?.steps.map((step) => step.id)).toEqual([
+      "close-dsv",
+      "cylinder-contents",
+      "setpoint-low",
+      "battery-voltages",
+      "oxygen-and-dive-time",
+      "close-valves",
+    ]);
+    expect(endOfDay1?.steps.map((step) => step.id)).toEqual([
+      "rinse-unit",
+      "remove-electronics",
+      "scrubber-out",
+      "disassemble-loop",
+      "wipe-head",
+      "flush-loop-parts",
+      "soak-loop-parts",
+      "sanitize-counterlungs",
+      "rinse-loop-parts",
+      "hang-to-dry",
+      "dry-before-storage",
+      "long-term-storage",
+    ]);
+  });
+
+  test("assembly step order is pinned", () => {
+    expect(stepIds(getChecklist("assembly", "gen1"))).toEqual([
+      "disinfect-loop",
+      "fill-cylinders",
+      "analyze-gas",
+      "cells-in-air",
+      "battery-voltages",
+      "hud-check",
+      "inspect-canister",
+      "scrubber-record",
+      "load-scrubber",
+      "bore-plug",
+      "install-head",
+      "install-lid",
+      "oxygen-flush",
+      "calibrate",
+      "cells-in-oxygen",
+      "water-trap-tubes",
+      "mount-canister",
+      "inspect-loop-parts",
+      "dsv-stereo-check",
+      "connect-loop-hoses",
+      "route-cables",
+      "oxygen-supply",
+      "cover-and-cylinder",
+      "negative-test",
+      "positive-test",
+      "oxygen-on",
+      "leak-down",
+      "prebreathe",
+      "computer-gases",
+      "bailout-regulators",
+    ]);
+  });
+
+  test("survival and preflight step order is pinned", () => {
+    expect(stepIds(getChecklist("survival", "gen1"))).toEqual([
+      "scrubber-installed",
+      "cylinder-contents",
+      "valves-and-pressure-checks",
+      "voltages-and-cells-air",
+      "oxygen-flush-and-calibration",
+      "preflight-next",
+    ]);
+    expect(stepIds(getChecklist("preflight", "gen1"))).toEqual([
+      "gas-on",
+      "adv-and-mavs",
+      "handsets-and-hud",
+      "prebreathe",
+      "bcd-and-drysuit",
+      "bailout",
+    ]);
+  });
+});

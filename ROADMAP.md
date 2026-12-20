@@ -53,5 +53,6 @@ In order of intent:
 6. NFC or QR tag that opens Preflight.
 7. Links to the other Barefoot apps, such as analyzed gas from Blender and bailout gases checked against a Dive plan.
 8. Photo evidence per step and dive-time import.
+9. Regulators on the tank setups in the 3D rig explorer.
 
 Each v1.x item starts from a brief in `documentation/briefs/`.

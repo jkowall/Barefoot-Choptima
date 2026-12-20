@@ -1,0 +1,154 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { MESSAGE_SEVERITIES } from "../engine/cells/messages";
+import { Button } from "./Button";
+import { Callout, severityTone } from "./feedback";
+import { ConfirmDialog } from "./ReasonDialog";
+import { StepCard, StepRow, type StepNoteView } from "./steps";
+import { Timer } from "./Timer";
+
+const NOTE: StepNoteView = {
+  label: "Why",
+  heading: "Why this matters",
+  text: "Test note text.",
+  provenance: "Test provenance line.",
+  sourcesLabel: "Sources",
+  newTabLabel: "opens in a new tab",
+  sources: [{ title: "Test source", url: "https://example.com/a", where: "Page 1" }],
+};
+
+describe("cell message tones", () => {
+  it("maps every severity to a message tone, and none to confirmed", () => {
+    for (const severity of MESSAGE_SEVERITIES) {
+      expect(["alert", "caution", "info"]).toContain(severityTone(severity));
+    }
+    expect(severityTone("alert")).toBe("alert");
+    expect(severityTone("caution")).toBe("caution");
+    expect(severityTone("note")).toBe("info");
+  });
+});
+
+/** Each CSS rule as [selector, declarations]. Enough for the flat stylesheets in src/styles. */
+function rules(file: string): [string, string][] {
+  const css = readFileSync(new URL(`../styles/${file}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => [match[1].trim(), match[2]]);
+}
+
+describe("buttons", () => {
+  it("draws the destructive variant without red", () => {
+    const markup = renderToStaticMarkup(<Button variant="destructive">Delete</Button>);
+    expect(markup).toContain("bf-button--destructive");
+  });
+
+  it("puts red on no button style", () => {
+    expect(rules("controls.css").filter(([selector]) => selector.includes("bf-button--destructive")).length).toBeGreaterThan(0);
+    for (const [selector, body] of rules("controls.css")) {
+      if (/bf-(icon-)?button/.test(selector)) expect(body, selector).not.toMatch(/--bf-danger/);
+    }
+  });
+});
+
+describe("callouts", () => {
+  it("is a note unless an action triggered it", () => {
+    expect(renderToStaticMarkup(<Callout title="Standing" tone="alert" />)).toContain('role="note"');
+    expect(renderToStaticMarkup(<Callout announce title="After an action" tone="alert" />)).toContain('role="alert"');
+  });
+
+  it("still speaks the tone word for a standing alert", () => {
+    expect(renderToStaticMarkup(<Callout title="Standing" tone="alert" />)).toContain("Alert: ");
+  });
+});
+
+describe("timer", () => {
+  it("never turns green before the step is completed", () => {
+    expect(rules("steps.css").filter(([selector]) => selector.includes('data-phase="reached"')).length).toBeGreaterThan(0);
+    for (const [selector, body] of rules("steps.css")) {
+      if (/data-phase="(running|reached|idle)"/.test(selector)) expect(body, selector).not.toMatch(/--bf-safe/);
+    }
+  });
+
+  it("shows the check only once the step is completed", () => {
+    const reached = renderToStaticMarkup(<Timer label="Check" minimumSeconds={60} now={90_000} startedAt={0} />);
+    const finished = renderToStaticMarkup(<Timer endedAt={90_000} label="Check" minimumSeconds={60} now={100_000} startedAt={0} />);
+    expect(reached).toContain('data-phase="reached"');
+    expect(reached).not.toContain('data-tone="confirmed"');
+    expect(finished).toContain('data-tone="confirmed"');
+  });
+});
+
+describe("step notes", () => {
+  it("shows no control for a step with no note", () => {
+    const markup = renderToStaticMarkup(<StepCard action="A" listTitle="Assembly" officialNumber={1} state="active" />);
+    expect(markup).not.toContain("bf-note-toggle");
+  });
+
+  it("is a closed disclosure button by default, with its panel absent", () => {
+    const markup = renderToStaticMarkup(<StepCard action="A" listTitle="Assembly" note={NOTE} officialNumber={1} state="active" />);
+    expect(markup).toMatch(/<button aria-controls="[^"]+" aria-expanded="false" class="bf-note-toggle" type="button">/);
+    expect(markup).toContain(">Why<");
+    expect(markup).not.toContain("Test note text.");
+  });
+
+  it("opens in place with the note, the provenance line, and safe new-tab source links", () => {
+    const markup = renderToStaticMarkup(<StepCard action="A" listTitle="Assembly" note={NOTE} noteOpen officialNumber={1} state="active" />);
+    const controls = /aria-controls="([^"]+)" aria-expanded="true"/.exec(markup)?.[1];
+    expect(controls).toBeTruthy();
+    expect(markup).toContain(`id="${controls}"`);
+    expect(markup).toContain("Why this matters");
+    expect(markup).toContain("Test note text.");
+    expect(markup).toContain("Test provenance line.");
+    expect(markup).toContain('href="https://example.com/a" rel="noopener noreferrer" target="_blank"');
+    expect(markup).toContain("Test source");
+  });
+
+  it("puts the row's control outside the row's own button", () => {
+    const markup = renderToStaticMarkup(<StepRow action="A" note={NOTE} officialNumber={1} onOpen={() => undefined} state="pending" />);
+    const hit = markup.slice(markup.indexOf('class="bf-step-row__hit"'), markup.indexOf("</button>"));
+    expect(hit).not.toContain("bf-note-toggle");
+    expect(markup).toContain("bf-step-row__note");
+  });
+
+  it("uses no state tone for the note", () => {
+    const markup = renderToStaticMarkup(<StepCard action="A" listTitle="Assembly" note={NOTE} noteOpen officialNumber={1} state="pending" />);
+    const panel = markup.slice(markup.indexOf('class="bf-note"'));
+    expect(panel).not.toMatch(/data-tone="(caution|alert|confirmed|active)"/);
+  });
+});
+
+describe("added steps", () => {
+  it("marks an added step with a neutral badge and its origin note", () => {
+    const added = { label: "Added by this app", note: "Origin note text." };
+    const card = renderToStaticMarkup(<StepCard action="A" added={added} listTitle="Post Dive" officialNumber={null} state="pending" />);
+    expect(card).toContain('data-tone="neutral"');
+    expect(card).toContain("Added by this app");
+    expect(card).toContain("Origin note text.");
+    const row = renderToStaticMarkup(<StepRow action="A" added={added} officialNumber={null} state="pending" />);
+    expect(row).toContain("Added by this app");
+  });
+});
+
+describe("re-verification", () => {
+  it("shows the recheck word, the re-verification text, and what was recorded", () => {
+    const markup = renderToStaticMarkup(
+      <StepCard action="A" listTitle="Assembly" officialNumber={3} recorded={[{ label: "Value", value: "9.22 V" }]} reverifyText="Still sealed." state="reverify" />,
+    );
+    expect(markup).toContain("Recheck");
+    expect(markup).toContain("Still sealed.");
+    expect(markup).toContain("9.22 V");
+    expect(markup).toContain('data-tone="caution"');
+  });
+});
+
+describe("confirmation dialog", () => {
+  it("has no reason field and names what confirming does", () => {
+    const markup = renderToStaticMarkup(
+      <ConfirmDialog body="Body." confirmLabel="Delete the run" onCancel={() => undefined} onConfirm={() => undefined} open presentation="inline" title="Delete this run?" />,
+    );
+    expect(markup).not.toContain("<textarea");
+    expect(markup).toContain("Delete the run");
+    expect(markup).toContain("data-dialog-cancel");
+    expect(markup).not.toContain("bf-button--destructive");
+  });
+});

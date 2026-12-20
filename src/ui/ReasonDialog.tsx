@@ -29,11 +29,17 @@ export interface ReasonDialogProps {
 }
 
 /**
- * The reason entry for an override, a skip, or a reopen. Uses the native dialog element, so focus
- * is held inside and Escape cancels. The reason is written to the run log as typed.
+ * The frame both dialogs share: a native dialog element (a sheet on phones, centered on wide
+ * screens), so focus is held inside and Escape cancels; or an inline panel for the gallery.
+ * `focusSelector` names the element that takes focus when it opens.
  */
-export function ReasonDialog(props: ReasonDialogProps) {
-  const { open, onCancel, presentation = "modal" } = props;
+function DialogFrame({ open, onCancel, presentation, focusSelector, children }: {
+  readonly open: boolean;
+  readonly onCancel: () => void;
+  readonly presentation: "modal" | "inline";
+  readonly focusSelector: string;
+  readonly children: ReactNode;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -41,14 +47,13 @@ export function ReasonDialog(props: ReasonDialogProps) {
     if (!dialog || presentation !== "modal") return;
     if (open && !dialog.open) {
       dialog.showModal();
-      // Start in the reason field rather than on the close button.
-      dialog.querySelector("textarea")?.focus();
+      dialog.querySelector<HTMLElement>(focusSelector)?.focus();
     }
     if (!open && dialog.open) dialog.close();
-  }, [open, presentation]);
+  }, [open, presentation, focusSelector]);
 
   if (presentation === "inline") {
-    return <div className="bf-dialog bf-dialog--inline"><ReasonForm {...props} /></div>;
+    return <div className="bf-dialog bf-dialog--inline">{children}</div>;
   }
   return (
     <dialog
@@ -56,8 +61,58 @@ export function ReasonDialog(props: ReasonDialogProps) {
       onCancel={(event) => { event.preventDefault(); onCancel(); }}
       ref={dialogRef}
     >
-      {open && <ReasonForm {...props} />}
+      {open && children}
     </dialog>
+  );
+}
+
+/**
+ * The reason entry for an override, a skip, or a reopen. The reason is written to the run log as
+ * typed. It starts in the reason field rather than on the close button.
+ */
+export function ReasonDialog(props: ReasonDialogProps) {
+  return (
+    <DialogFrame focusSelector="textarea" onCancel={props.onCancel} open={props.open} presentation={props.presentation ?? "modal"}>
+      <ReasonForm {...props} />
+    </DialogFrame>
+  );
+}
+
+export interface ConfirmDialogProps {
+  readonly open: boolean;
+  /** For example "Delete this run?" or "Abandon this run?". */
+  readonly title: string;
+  /** What happens, and what is kept. */
+  readonly body: ReactNode;
+  /** Names what confirming does or records, for example "Delete the run" or "Record the acknowledgement". */
+  readonly confirmLabel: string;
+  readonly cancelLabel?: string;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+  readonly presentation?: "modal" | "inline";
+}
+
+/**
+ * A confirmation with no reason field, in the reason dialog's frame: deleting a run, abandoning a
+ * run, or recording an acknowledgement. It opens on Cancel, so a stray tap or Enter does nothing
+ * irreversible. The confirm action names what it does; no button is red.
+ */
+export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = "Cancel", onConfirm, onCancel, presentation = "modal" }: ConfirmDialogProps) {
+  const id = useId();
+  return (
+    <DialogFrame focusSelector="[data-dialog-cancel]" onCancel={onCancel} open={open} presentation={presentation}>
+      <div aria-describedby={`${id}-body`} aria-labelledby={`${id}-title`} className="bf-dialog__panel" role="group">
+        <header className="bf-dialog__header">
+          <h2 className="bf-dialog__title" id={`${id}-title`}>{title}</h2>
+          <IconButton icon={<CloseIcon />} label={cancelLabel} onClick={onCancel} variant="quiet" />
+        </header>
+        <div className="bf-dialog__description" id={`${id}-body`}>{body}</div>
+        <footer className="bf-dialog__actions">
+          <Button data-dialog-cancel="" onClick={onCancel} variant="secondary">{cancelLabel}</Button>
+          <Button onClick={onConfirm} variant="primary">{confirmLabel}</Button>
+        </footer>
+      </div>
+    </DialogFrame>
   );
 }
 

@@ -26,7 +26,7 @@
 .bf-badge[data-tone="caution"] { border: 1.5px dashed var(--bf-caution); color: var(--bf-caution); background: var(--bf-caution-bg); }
 .bf-badge[data-tone="alert"] { border-color: var(--bf-danger); color: var(--bf-danger-ink); background: var(--bf-danger); }
 .bf-badge[data-tone="info"] { border-color: var(--bf-line); color: var(--bf-text); background: var(--bf-surface-3); }
-.bf-badge[data-tone="neutral"] { padding-left: var(--bf-space-3); }
+.bf-badge[data-iconless] { padding-left: var(--bf-space-3); }
 
 .bf-flag {
   display: flex;

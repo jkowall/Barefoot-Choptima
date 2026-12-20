@@ -61,7 +61,6 @@ svg text { font-variant-numeric: tabular-nums; }
   text-transform: uppercase;
 }
 .bf-eyebrow--warning { color: var(--bf-caution); }
-.bf-eyebrow--danger { color: var(--bf-danger); }
 
 /* Measured values: tabular monospace, so columns of readings align. */
 .bf-reading { font-family: var(--bf-font-mono); font-variant-numeric: tabular-nums; font-weight: 500; }

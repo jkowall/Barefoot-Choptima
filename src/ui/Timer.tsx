@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { StatusBadge } from "./feedback";
-import { CheckIcon, OverrideIcon, TimerIcon } from "./icons";
+import { CheckIcon, FlagIcon, OverrideIcon, TimerIcon } from "./icons";
 import { formatDuration, spokenDuration, timerView, type TimerPhase } from "./timerModel";
 
 export interface TimerProps {
@@ -21,15 +21,17 @@ const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-d
 const PHASE_BADGES: Record<TimerPhase, () => ReactNode> = {
   idle: () => <StatusBadge tone="pending">Not started</StatusBadge>,
   running: () => <StatusBadge tone="active">Running</StatusBadge>,
-  reached: () => <StatusBadge tone="confirmed">Minimum reached</StatusBadge>,
+  // Still gold: reaching the minimum confirms nothing. Green and the check wait for the diver.
+  reached: () => <StatusBadge icon={<FlagIcon />} tone="active">Minimum reached</StatusBadge>,
   "finished-early": () => <StatusBadge icon={<OverrideIcon />} tone="caution">Finished early</StatusBadge>,
   finished: () => <StatusBadge tone="confirmed">Done</StatusBadge>,
 };
 
 /**
- * Time remaining to the minimum, then time past it. Reaching the minimum changes the badge (a
- * check and the words "Minimum reached"), the sign of the count (a leading plus), its caption,
- * and the track's end mark, so the change never rests on color.
+ * Time remaining to the minimum, then time past it. Reaching the minimum changes the badge (a flag
+ * and the words "Minimum reached"), the sign of the count (a leading plus), its caption, the
+ * border's weight, and the track's end mark (a flag), so the change never rests on color. The
+ * timer stays gold until the diver completes the step; only then do green and the check appear.
  */
 export function Timer({ label, minimumSeconds, startedAt, endedAt, now, overrideReason, actions }: TimerProps) {
   const view = timerView({ minimumSeconds, startedAt, endedAt, now });
@@ -73,7 +75,7 @@ export function Timer({ label, minimumSeconds, startedAt, endedAt, now, override
       </div>
       <div aria-hidden="true" className="bf-timer__track" style={progress}>
         <span className="bf-timer__fill" />
-        <span className="bf-timer__goal">{view.minimumReached ? <CheckIcon /> : null}</span>
+        <span className="bf-timer__goal">{view.phase === "finished" ? <CheckIcon /> : view.minimumReached ? <FlagIcon /> : null}</span>
       </div>
       <p className="bf-timer__meta">
         <span>Minimum {minimum}</span>

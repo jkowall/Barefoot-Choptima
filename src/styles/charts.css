@@ -8,6 +8,8 @@
 .bf-chart__title { font-size: var(--bf-text-md); line-height: 1.3; }
 .bf-chart__description { max-width: var(--bf-measure); color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.45; }
 .bf-chart__empty { padding: var(--bf-space-6) var(--bf-space-4); border: 1px dashed var(--bf-line-strong); border-radius: var(--bf-radius-lg); color: var(--bf-text-muted); text-align: center; }
+/* One frame only: an EmptyState inside the chart's empty frame drops its own. */
+.bf-chart__empty > .bf-empty { padding: 0; border: 0; background: transparent; }
 
 /* The readout for the selected time: values lead, series names follow. */
 .bf-chart__readout {
@@ -101,7 +103,13 @@
 .bf-series-key { flex: none; overflow: visible; }
 
 /* The same data as a table: the chart's text alternative. */
-.bf-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--bf-line); border-radius: var(--bf-radius-lg); }
+.bf-table-wrap { overflow: hidden; border: 1px solid var(--bf-line); border-radius: var(--bf-radius-lg); }
+.bf-table-scroll { max-width: 100%; overflow-x: auto; }
+/* The time column stays in place while the values scroll sideways. */
+.bf-table th:first-child { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--bf-line-strong); background: var(--bf-bg); }
+.bf-table thead th:first-child { z-index: 2; background: var(--bf-surface-2); }
+.bf-table__more { display: flex; align-items: center; justify-content: flex-end; gap: var(--bf-space-1); padding: var(--bf-space-2) var(--bf-space-3); border-top: 1px solid var(--bf-line); color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.bf-table__more .bf-icon { width: 16px; height: 16px; }
 .bf-table { width: 100%; border-collapse: collapse; font-size: var(--bf-text-sm); font-variant-numeric: tabular-nums; }
 .bf-table th, .bf-table td { padding: var(--bf-space-3); border-bottom: 1px solid var(--bf-line); text-align: left; vertical-align: top; white-space: nowrap; }
 .bf-table thead th { color: var(--bf-text-muted); background: var(--bf-surface-2); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
@@ -143,3 +151,8 @@
 .bf-stat__context { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.4; }
 .bf-stat__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bf-space-3); margin-top: var(--bf-space-3); padding-top: var(--bf-space-3); border-top: 1px solid var(--bf-line); }
 .bf-stat__foot .bf-sparkline { margin-left: auto; }
+
+/* On a phone the fixed time column wraps, so the values keep most of the width. */
+@media (max-width: 599px) {
+  .bf-table tbody th { min-width: 6.5rem; max-width: 8rem; white-space: normal; }
+}

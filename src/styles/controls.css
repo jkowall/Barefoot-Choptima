@@ -32,9 +32,10 @@
 .bf-button--quiet { color: var(--bf-text); background: transparent; text-decoration: underline; text-decoration-color: var(--bf-line-strong); text-underline-offset: .25em; }
 .bf-button--quiet:not(:disabled):hover { background: var(--bf-surface-2); text-decoration-color: currentColor; }
 
-/* Removing or deleting: an outline in red with an icon, never a filled red button. */
-.bf-button--destructive { border-color: var(--bf-danger); color: var(--bf-danger); background: transparent; }
-.bf-button--destructive:not(:disabled):hover { background: var(--bf-danger-bg); }
+/* Removing or deleting: a neutral outline with the delete icon. No red on any button; the
+   confirmation dialog that follows carries the weight. Red is kept for failed and out-of-range states. */
+.bf-button--destructive { border-color: var(--bf-line-strong); color: var(--bf-text); background: transparent; }
+.bf-button--destructive:not(:disabled):hover { background: var(--bf-surface-2); }
 
 .bf-button--large { min-height: var(--bf-control-h-primary); padding: 0 var(--bf-space-6); font-size: var(--bf-text-md); }
 .bf-button--block { width: 100%; }

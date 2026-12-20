@@ -1,6 +1,6 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertRingKey, MarkerShape, SeriesKey } from "./chartMarks";
-import { AlertIcon, ChartIcon, TableIcon } from "./icons";
+import { AlertIcon, ChartIcon, ChevronRightIcon, TableIcon } from "./icons";
 import {
   buildLineChartModel,
   formatTickNumber,
@@ -293,10 +293,34 @@ function Legend({ model }: { readonly model: LineChartModel }) {
   );
 }
 
+/**
+ * Whether a horizontally scrolling element has more to show on its right. Updated on scroll and
+ * when its size changes, so a phone's table says that more columns follow.
+ */
+function useMoreToTheRight<T extends HTMLElement>(): readonly [RefObject<T | null>, boolean] {
+  const ref = useRef<T | null>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => setMore(element.scrollWidth - element.clientWidth - element.scrollLeft > 2);
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    observer?.observe(element);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, []);
+  return [ref, more] as const;
+}
+
 function DataTable({ model, series, title }: { readonly model: LineChartModel; readonly series: readonly ChartSeriesInput[]; readonly title: string }) {
   const rows = [...model.columns].reverse();
+  const [scrollRef, more] = useMoreToTheRight<HTMLDivElement>();
   return (
-    <div className="bf-table-scroll" role="region" aria-label={`${title}, as a table`} tabIndex={0}>
+    <div className="bf-table-wrap" data-more={more ? "" : undefined}>
+    <div className="bf-table-scroll" ref={scrollRef} role="region" aria-label={`${title}, as a table`} tabIndex={0}>
       <table className="bf-table">
         <caption className="bf-sr-only">{title}, newest first</caption>
         <thead>
@@ -326,6 +350,8 @@ function DataTable({ model, series, title }: { readonly model: LineChartModel; r
           ))}
         </tbody>
       </table>
+    </div>
+      {more && <p aria-hidden="true" className="bf-table__more">More columns<ChevronRightIcon /></p>}
       {(model.reference || model.band) && (
         <p className="bf-table__footnote">
           {[model.reference?.label, model.band?.label].filter(Boolean).join(". ")}.

@@ -13,13 +13,13 @@ describe("component gallery", () => {
   });
 
   it("shows every section the brief asks for", () => {
-    for (const id of ["foundations", "buttons", "fields", "steps", "overview", "timer", "feedback", "dialog", "charts", "tiles", "icons"]) {
+    for (const id of ["foundations", "buttons", "fields", "steps", "notes", "overview", "resume", "timer", "feedback", "dialog", "charts", "tiles", "icons"]) {
       expect(html).toContain(`data-gallery-section="${id}"`);
     }
   });
 
   it("shows each step state and each timer phase", () => {
-    for (const state of ["pending", "active", "completed", "skipped", "stale"]) {
+    for (const state of ["pending", "active", "completed", "skipped", "stale", "reverify"]) {
       expect(html).toContain(`class="bf-step-card" data-state="${state}"`);
       expect(html).toContain(`class="bf-step-row" data-state="${state}"`);
     }
@@ -77,9 +77,11 @@ describe("primitives as rendered", () => {
     expect(markup).toContain("Unnumbered");
   });
 
-  it("marks the minimum reached with words and a plus sign", () => {
+  it("marks the minimum reached with words and a plus sign, and stays gold with no check", () => {
     const markup = renderToStaticMarkup(<Timer label="Check" minimumSeconds={60} now={130_000} startedAt={0} />);
     expect(markup).toContain("Minimum reached");
     expect(markup).toContain("+1:10");
+    expect(markup).not.toContain('data-tone="confirmed"');
+    expect(markup).toContain('data-tone="active"');
   });
 });

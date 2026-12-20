@@ -2,7 +2,7 @@
  * Mock data for the component gallery. None of it is a reading, a threshold, or a manufacturer
  * value: the numbers exist only to exercise the primitives, and the gallery says so on screen.
  */
-import type { ChartPointInput, ChartSeriesInput } from "../ui";
+import type { AddedStepView, ChartPointInput, ChartSeriesInput, StepNoteView } from "../ui";
 
 /** Twelve mock builds, roughly weekly, ending on the gallery's fixed "now". */
 export const GALLERY_NOW = new Date(2026, 11, 19, 9, 41, 30).getTime();
@@ -64,3 +64,36 @@ export function trend(source: ChartSeriesInput, count = 12): readonly ChartPoint
 export function shortStamp(at: number): string {
   return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(at);
 }
+
+/**
+ * Mock step notes. The wording and the example.com links are placeholders that exercise the note
+ * panel; real notes come from src/checklists with public sources, and none of this text is one.
+ */
+const NOTE_FRAME = {
+  label: "Why",
+  heading: "Why this matters",
+  provenance: "This app's explanation, not the manufacturer's text. The manual's procedure is authoritative.",
+  sourcesLabel: "Sources",
+  newTabLabel: "opens in a new tab",
+} as const;
+
+export const SHORT_NOTE: StepNoteView = {
+  ...NOTE_FRAME,
+  text: "Mock note. A sentence on what this step protects against, kept short enough to read at the bench.",
+  sources: [{ title: "Example manual, revision A (mock)", url: "https://example.com/manual", where: "Section 4.2" }],
+};
+
+export const LONG_NOTE: StepNoteView = {
+  ...NOTE_FRAME,
+  text: "Mock note. Calibration ties each cell's millivolt output to a known oxygen partial pressure, and the handset scales every later reading from that one point in a straight line. A calibration that has drifted, or a cell that has aged since, moves every reading by the same proportion, which a surface check can miss. This placeholder shows how three sentences wrap on a phone.",
+  sources: [
+    { title: "Example manual, revision A (mock)", url: "https://example.com/manual", where: "Section 6.1, calibration" },
+    { title: "Example sensor data sheet (mock)", url: "https://example.com/sensor-data-sheet", where: "Page 2, output curve" },
+    { title: "Example training text on oxygen sensors, with a deliberately long title to test wrapping (mock)", url: "https://example.com/training" },
+  ],
+};
+
+export const ADDED_STEP: AddedStepView = {
+  label: "Added by this app",
+  note: "Mock origin note: the official list for this generation has no such item; it comes from the other generation's list.",
+};

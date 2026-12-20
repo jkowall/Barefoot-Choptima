@@ -1,7 +1,10 @@
 import { lazy, Suspense, useSyncExternalStore } from "react";
 
-// The component gallery (mock data only) loads on demand at #/gallery and never with the app.
-const Gallery = lazy(() => import("./gallery/Gallery"));
+// The component gallery (mock data only) is a review surface. It exists in development, and in a
+// build made with VITE_GALLERY=1; otherwise Vite drops it, so it is neither in the production
+// bundle nor in the offline cache. Where it exists it loads on demand at #/gallery.
+const GALLERY_ENABLED = import.meta.env.DEV || import.meta.env.VITE_GALLERY === "1";
+const Gallery = GALLERY_ENABLED ? lazy(() => import("./gallery/Gallery")) : null;
 const GALLERY_HASH = "#/gallery";
 
 function subscribeToHash(onChange: () => void): () => void {
@@ -30,7 +33,7 @@ const LEGAL_LINKS = [
 // Phase 0 placeholder. The checklist runner replaces this page in phase 1.
 export default function App() {
   const hash = useHash();
-  if (hash === GALLERY_HASH) {
+  if (Gallery && hash === GALLERY_HASH) {
     return (
       <Suspense fallback={<p className="bf-sr-only" role="status">Loading the component gallery</p>}>
         <Gallery />

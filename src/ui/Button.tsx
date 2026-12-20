@@ -6,7 +6,7 @@ export type ButtonSize = "default" | "large";
 export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & {
   /**
    * primary: gold, the one action that moves the diver forward. secondary: outlined. quiet: text
-   * only. destructive: a red outline for removing or deleting; never a filled red button.
+   * only. destructive: a neutral outline for removing or deleting, always with the delete icon; no button is ever red.
    */
   readonly variant?: ButtonVariant;
   /** large is 56 px tall, for the runner's primary action. Every size is at least 44 px. */

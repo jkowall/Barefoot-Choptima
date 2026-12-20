@@ -5,11 +5,14 @@
    Component styles read only the role tokens below, never a raw color, so a theme swaps by value.
 
    Color meaning is a safety rule (AGENTS.md, design.md):
-   red     brand chrome, and failed or out-of-range states only; never a primary button
-   gold    the active step, running timers, and the primary action
-   green   confirmed
-   neutral pending
-   violet  caution: a close expiry, a "possible" cell flag, an override, a skipped or stale step
+   red     brand chrome, and failed or out-of-range states only: a value outside its range, an
+           expired cell, a cell flag (every linearity, slow, or suspect cell flag is an alert);
+           never on any button
+   gold    the active step, timers (also once the minimum is reached), and the primary action
+   green   the diver confirmed it; nothing turns green on its own
+   neutral pending, and information
+   violet  caution: a close expiry, an override, a skipped or stale step, a step awaiting
+           re-verification, a check that could not run
    Every state also carries an icon, a shape, or a label. Contrast figures live in design.md and
    are enforced by src/ui/contrast.test.ts. */
 :root,

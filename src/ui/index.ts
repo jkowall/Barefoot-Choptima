@@ -12,6 +12,7 @@ export {
   StatusBadge,
   UnofficialNotice,
   UNOFFICIAL_NOTICE,
+  severityTone,
   toneIcon,
   type MessageTone,
   type StatusTone,
@@ -20,8 +21,24 @@ export { NumberField, SegmentedChoice, TextField, Toggle, type ChoiceOption, typ
 export * from "./icons";
 export { LineChart, type LineChartProps } from "./LineChart";
 export type { ChartBand, ChartPointInput, ChartReference, ChartSeriesInput, SeriesSlot } from "./lineChartModel";
-export { MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength, type ReasonDialogProps } from "./ReasonDialog";
+export { ConfirmDialog, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength, type ConfirmDialogProps, type ReasonDialogProps } from "./ReasonDialog";
 export { Sparkline, StatTile, type StatTileProps } from "./StatTile";
-export { StepCard, StepGlyph, StepList, StepRow, stepStateLabel, type RecordedValue, type StepCardProps, type StepRowProps, type StepVisualState } from "./steps";
+export {
+  AddedBadge,
+  ResumePanel,
+  StepCard,
+  StepGlyph,
+  StepList,
+  StepRow,
+  stepStateLabel,
+  type AddedStepView,
+  type RecordedValue,
+  type ResumePanelProps,
+  type StepCardProps,
+  type StepNoteSource,
+  type StepNoteView,
+  type StepRowProps,
+  type StepVisualState,
+} from "./steps";
 export { Timer, type TimerProps } from "./Timer";
 export { formatDuration, timerView, type TimerPhase, type TimerView } from "./timerModel";

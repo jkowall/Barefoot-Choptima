@@ -55,9 +55,9 @@ export function HistoryIcon(props: IconProps) {
   return <Icon {...props}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4 4.5v3.5h3.5" /><path d="M12 8v4.5l3 1.75" /></Icon>;
 }
 
-/** Settings: a gear. */
+/** Settings: three sliders. Not a cog or a sun, which beside a theme switch reads as brightness. */
 export function SettingsIcon(props: IconProps) {
-  return <Icon {...props}><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></Icon>;
+  return <Icon {...props}><path d="M4 6h3M11 6h9M4 12h9M17 12h3M4 18h2M10 18h10" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="8" cy="18" r="2" /></Icon>;
 }
 
 /* States. Each state has its own shape so it reads without color. */
@@ -178,4 +178,19 @@ export function ScrubberIcon(props: IconProps) {
 /** Dives: a descending trace. */
 export function DiveIcon(props: IconProps) {
   return <Icon {...props}><path d="M3 5h4l3 9h4l3-9h4" /><path d="M3 19.5h18" /></Icon>;
+}
+
+/** Minimum reached: a finish flag. Deliberately not a check, which only a diver's completion earns. */
+export function FlagIcon(props: IconProps) {
+  return <Icon {...props}><path d="M6 21V3.5" /><path d="M6 4h11l-2.5 4 2.5 4H6" /></Icon>;
+}
+
+/** Awaiting re-verification after an idle gap: an hourglass. */
+export function HourglassIcon(props: IconProps) {
+  return <Icon {...props}><path d="M7 3h10M7 21h10" /><path d="M8 3v2.5a4 4 0 0 0 1.6 3.2L12 12l2.4-3.3A4 4 0 0 0 16 5.5V3" /><path d="M8 21v-2.5a4 4 0 0 1 1.6-3.2L12 12l2.4 3.3a4 4 0 0 1 1.6 3.2V21" /></Icon>;
+}
+
+/** A step this app added: a tag, for where a step comes from. */
+export function TagIcon(props: IconProps) {
+  return <Icon {...props}><path d="M3.5 12.6V4.5a1 1 0 0 1 1-1h8.1a1 1 0 0 1 .7.3l7.4 7.4a1 1 0 0 1 0 1.4l-8.1 8.1a1 1 0 0 1-1.4 0l-7.4-7.4a1 1 0 0 1-.3-.7z" /><circle cx="8" cy="8" r="1.5" /></Icon>;
 }

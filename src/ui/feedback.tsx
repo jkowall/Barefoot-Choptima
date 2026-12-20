@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { MessageSeverity } from "../engine/cells/messages";
 import { ActiveIcon, AlertIcon, CautionIcon, CheckIcon, InfoIcon, PendingIcon } from "./icons";
 
 /**
@@ -25,6 +26,17 @@ const TONE_ICONS: Record<StatusTone, (() => ReactNode) | undefined> = {
   neutral: undefined,
 };
 
+/**
+ * The one mapping from a cell message's severity (src/engine/cells/messages.ts) to the tone it is
+ * shown in. Screens use this and never choose a color for a cell message. A message tone has no
+ * confirmed member, so no severity can reach green.
+ */
+const SEVERITY_TONES: Readonly<Record<MessageSeverity, MessageTone>> = { alert: "alert", caution: "caution", note: "info" };
+
+export function severityTone(severity: MessageSeverity): MessageTone {
+  return SEVERITY_TONES[severity];
+}
+
 /** The word a screen reader hears before a message, since the icon is decorative. */
 const TONE_WORDS: Record<MessageTone, string> = { info: "Information", caution: "Caution", alert: "Alert" };
 
@@ -34,9 +46,10 @@ export function toneIcon(tone: StatusTone): ReactNode {
 
 /** A short state label: always a word, with the tone's icon in front. */
 export function StatusBadge({ tone, icon, children }: { readonly tone: StatusTone; readonly icon?: ReactNode; readonly children: ReactNode }) {
+  const glyph = icon ?? toneIcon(tone);
   return (
-    <span className="bf-badge" data-tone={tone}>
-      {icon ?? toneIcon(tone)}
+    <span className="bf-badge" data-iconless={glyph ? undefined : ""} data-tone={tone}>
+      {glyph}
       <span>{children}</span>
     </span>
   );
@@ -55,10 +68,15 @@ export function InlineFlag({ tone, children, id }: { readonly tone: MessageTone;
   );
 }
 
-/** A block message with a title, for a standing note, a caution, or an alert. */
-export function Callout({ tone, title, children, actions }: { readonly tone: MessageTone; readonly title: string; readonly children?: ReactNode; readonly actions?: ReactNode }) {
+/**
+ * A block message with a title, for a standing note, a caution, or an alert. A standing message is
+ * a note, and its spoken tone word ("Alert") says what it is. Set `announce` only for a message
+ * that appears in response to the diver's action: it becomes role="alert" and interrupts a screen
+ * reader once, when it mounts.
+ */
+export function Callout({ tone, title, children, actions, announce = false }: { readonly tone: MessageTone; readonly title: string; readonly children?: ReactNode; readonly actions?: ReactNode; readonly announce?: boolean }) {
   return (
-    <aside className="bf-callout" data-tone={tone} role={tone === "alert" ? "alert" : "note"}>
+    <aside className="bf-callout" data-tone={tone} role={announce ? "alert" : "note"}>
       <span className="bf-callout__icon">{toneIcon(tone)}</span>
       <div className="bf-callout__body">
         <p className="bf-callout__title">

@@ -212,7 +212,7 @@ Note for Pass B: the delete-cell confirmation says Status shows a deleted cell's
 
 ### From the wording review: what the screens show
 
-The independent wording review changed three things the screens render. Each depends on work in another brief, and the lead says at dispatch which have landed. Build only those.
+The independent wording review changed three things the screens render. Item 1 is built (commit 37209dd). Items 2 and 3 can be built now: the content brief's Part 6 landed in commit 5c98548.
 
 1. **A timed step is run again after a gap** (after the engine brief's Part 6). `reverificationKind(definition, stepId)` says `"confirm"` or `"run-again"`. For `"run-again"` the recheck panel offers no confirm: its one action is the reopen, through the existing reason dialog, labeled "Reopen step 25 to run it again" with the step's own number. The step's `reverify` text and the count stay. A reopened step is pending with no timer and no values, so the diver runs it again from the start. `RESUME.recheckBody` becomes "Confirm each step again, or reopen it to redo it. A step with a timer is reopened and run again. Confirming records a confirmation only: what was recorded stays as it was." The list of steps shows the same state for both kinds. Browser test: after a gap past Assembly step 25, the panel offers no confirm for steps 24 and 25, reopening one returns it to the runner with its timer not started, and the run cannot finish until each is completed again.
 2. **Added fields are marked** (after the content brief's Part 6). A field the official item has no blank for carries `origin: "app"`. Render the content's exported mark beside the field's label in the step card, the list of steps, the summary, and the build sheet. For a step where every field is added, render the content's one sentence once instead of a mark on each field. No screen writes its own mark words.
@@ -245,6 +245,16 @@ Tests for pass B, in the browser:
 - The print stylesheet: the build sheet at print media has no navigation, no buttons, and no dark surfaces.
 - Delete a run from History: no gold button, focus on Cancel, and the run is gone from History, Status, and Today after a reload.
 - No screen in the app holds a verdict word. Extend the gallery's check to the built screens.
+
+### Carried from the review of Pass B
+
+Pass B, the eleven findings from Pass A, and the run-again recheck are reviewed and committed. Do these next, with items 2 and 3 of "From the wording review" above. Each is a rule the lead decided; new words live in `words.ts` and go on the owner's proofread list.
+
+1. **A chart's flag words come from the wording modules.** `LineChart` writes "Out of range" in its readout and table, and "outside expected range" in a point's accessible name, for every flagged point. On the oxygen-to-air ratio chart a point is flagged by its run's cell check. The between-cell check can flag a cell whose ratio sits inside the band, so those words can be false there, and a cell flag says "possible". The primitive takes a flagged point's words from its caller. The millivolt, battery, and pressure charts pass the range module's short line for the flag; the ratio chart passes the cell message module's words for the flag that marked the point. Browser test: a ratio point flagged only by the between-cell check, inside the band, does not read "Out of range".
+2. **The printed sheet carries the unofficial notice.** The build sheet leaves the app on paper, to instructors, charters, and logbooks. Show the shell's unofficial notice on the sheet, under the record line, on screen and in print, with the notice's existing words.
+3. **Time in service is in days.** "In service for 0 s" reads as a timer. Show whole days, and "Less than a day" under one day.
+4. **The run-delete confirmation names every place.** A deleted run's readings also leave each cell's page. The second body line becomes "Status, History, Today, and each cell's page stop showing it."
+5. **The readout covers the top axis label.** At 375 wide the ratio chart's readout sits over its top tick, and at 1440 the air chart's readout sits over its top tick. Keep the top tick clear of the readout.
 
 ## Documentation
 

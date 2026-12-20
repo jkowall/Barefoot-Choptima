@@ -219,3 +219,26 @@ A notes version bump, by the rule.
 ### Acceptance for this part
 
 `npx tsc --noEmit`, `npx vitest run src/checklists src/engine`, `npx eslint src/checklists src/engine`, `git diff --check`, and the dash sweep. Follow the content version and notes version rules in `AGENTS.md`. Report, for each ruling: the strings before and after, the files changed, what you ran, what you could not verify, every assumption, and the list of strings the owner now has to proofread.
+
+## Part 7: two follow-ups from the lead's review of Part 6
+
+Part 6 is reviewed and committed. The lead accepts the six rulings, both additions, the bump-and-append reading of the version rules, and the further note changes you reported. Two items remain. Do not touch `src/app/**`, `src/ui/**`, `src/styles/**`, or `tests/ui/**`: another agent works there.
+
+### 1. The calibration notes keep the stale-baseline consequence
+
+The owner's own example for step notes is calibration: one baseline, every PPO2 worked out from it as a straight line, so a cell whose output has changed since the baseline was taken reads wrong. Part 6 removed that last clause from `assembly/calibrate`, with the sentence that set it beside the manual's instruction. The fault was the juxtaposition, and the consequence can stay. Restore it in `assembly/calibrate` and in `survival/oxygen-flush-and-calibration`, in a sentence of its own that does not read as the manual's reason:
+
+- what a public source says about a cell's output changing over its life, cited at the place it says so (`cells-in-air` already cites a source for a used-up cell putting out less);
+- the arithmetic that follows from the linear model the note already states: a reading worked out from a baseline taken before that change is off in proportion to the change.
+
+Add no interval, no frequency, and no claim about how often this causes errors. No public source has been found for the owner's three-month figure or for the "most common mystery error" claim, and both stay out. If no public source carries the first point, report that and leave the two notes as they are. A notes version bump, by the rule.
+
+### 2. Pin the alert wording
+
+`AGENTS.md` ties a change to alert wording to a version bump in the same change, and nothing enforces it: the cell messages, the range words, and the mark strings in `text/sharedText.ts` sit outside both manifests and are held only by tests that quote strings. Add a version and an append-only hash pin for them, built like the content manifest, with a test that fails when any of that wording changes until the version is raised and an entry appended, and a header comment that states the rule. The pin covers every string those modules can produce, templates included, so a change to a template fails the test as surely as a change to a fixed string. You choose how to enumerate them; say how in the report.
+
+A run does not record this version. Recording it would change the event model, which is a separate decision for the owner. Say in the module headers and in `documentation/cells.md` that a past run's flags are worked out again from its recorded values and thresholds, and are shown in the current words.
+
+### Acceptance for this part
+
+As for Part 6: `npx tsc --noEmit`, `npx vitest run src/checklists src/engine`, `npx eslint src/checklists src/engine`, `git diff --check`, and the dash sweep. Report the strings before and after, the files changed, what you ran, what you could not verify, every assumption, and the strings the owner now has to proofread.

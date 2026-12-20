@@ -1,0 +1,146 @@
+import { useState } from "react";
+import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
+import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
+import { Button, Callout, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
+import { findStep, type RunContent } from "../content";
+import { formatSpan, formatTime } from "../format";
+import { issue, useApp, type LoadedRun } from "../store";
+import { commandErrorText, ERRORS, RESUME, RUNNER } from "../words";
+import { recordedEntries } from "./values";
+
+function latestState(runId: string, fallback: RunState): RunState {
+  return useApp.getState().runs.find((candidate) => candidate.runId === runId)?.state ?? fallback;
+}
+
+async function send(runId: string, fallback: RunState, make: (context: CommandContext, current: RunState) => CommandResult): Promise<string | undefined> {
+  const outcome = await issue((context) => make(context, latestState(runId, fallback)));
+  if (outcome.ok) return undefined;
+  if ("error" in outcome) return commandErrorText(outcome.error);
+  return "busy" in outcome ? undefined : ERRORS.storageBody;
+}
+
+/**
+ * The steps a return would ask the diver to recheck, worked out by the engine itself: the resume
+ * event the engine would issue now, folded with the run's events and never stored. Nothing is
+ * written until the diver records the return.
+ */
+function previewRecheck(content: RunContent, run: LoadedRun, nowMs: number): number {
+  const hlc = nextHlc(run.state.lastHlc, nowMs, "preview");
+  const id = uuidv7(nowMs, crypto.getRandomValues(new Uint8Array(UUID_RANDOM_BYTES)));
+  if (!hlc.ok || !id.ok) return 0;
+  const event = resumeRun(content.definition, run.state, {}, { now: new Date(nowMs).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: Number.MAX_SAFE_INTEGER });
+  if (!event.ok) return 0;
+  const state = foldRun([...run.events, event.value]);
+  return state === null ? 0 : stepsToReverify(content.definition, state).length;
+}
+
+/** The run sat idle past the diver's threshold: the engine refuses everything until the return is recorded. */
+export function ReturnGate({ run, content, gapSeconds, nowMs, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly gapSeconds: number; readonly nowMs: number; readonly onAbandon: () => void }) {
+  const { busy } = useApp();
+  const [error, setError] = useState<string | undefined>(undefined);
+  const awaiting = previewRecheck(content, run, nowMs);
+  return (
+    <>
+      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <ResumePanel
+        actions={(
+          <>
+            <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => resumeRun(content.definition, current, {}, context)).then(setError)} size="large" variant="primary">{RESUME.record}</Button>
+            <Button disabled={busy} onClick={onAbandon} variant="secondary">{RUNNER.abandon}</Button>
+          </>
+        )}
+        awaiting={awaiting}
+        awaitingLabel={RESUME.awaitingLabel}
+        gap={formatSpan(gapSeconds)}
+        gapLabel={RESUME.gapLabel}
+        title={RESUME.title}
+      >
+        <p>{awaiting === 0 ? RESUME.noneAwaiting : RESUME.body}</p>
+      </ResumePanel>
+    </>
+  );
+}
+
+function lastResumeGap(events: readonly RunEvent[]): number | undefined {
+  const resumes = events.filter((event): event is RunEvent & { type: "run.resumed"; gapSeconds: number } => event.type === "run.resumed");
+  resumes.sort((a, b) => (a.hlc < b.hlc ? 1 : -1));
+  return resumes[0]?.gapSeconds;
+}
+
+/**
+ * After the return: the hold point, then each completed step awaiting re-verification, most
+ * recent first (the engine's order). The first is in focus; confirming records a confirmation
+ * only and never replaces a recorded value or a timer record.
+ */
+export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly awaiting: readonly string[]; readonly onAbandon: () => void }) {
+  const { busy } = useApp();
+  const { definition, text } = content;
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [reopening, setReopening] = useState(false);
+  const held = nextStep(definition, run.state);
+  const heldText = held ? text.steps[held.stepId]?.action : undefined;
+  const [first, ...rest] = awaiting;
+  const located = first === undefined ? undefined : findStep(definition, first);
+  const stepState = first === undefined ? undefined : run.state.steps[first];
+  const gap = lastResumeGap(run.events);
+  const index = orderedSteps(definition, run.state).findIndex((view) => view.stepId === first) + 1;
+  const label = located ? RUNNER.stepLabel(located.step.officialNumber, index) : "";
+  return (
+    <div className="bf-runner__stack">
+      {error && <Callout announce title={ERRORS.commandTitle} tone="alert">{error}</Callout>}
+      <ResumePanel
+        actions={<Button disabled={busy} onClick={onAbandon} variant="secondary">{RUNNER.abandon}</Button>}
+        awaiting={awaiting.length}
+        awaitingLabel={RESUME.awaitingLabel}
+        gap={gap === undefined ? "" : formatSpan(gap)}
+        gapLabel={RESUME.gapLabel}
+        title={RESUME.recheckTitle}
+      >
+        <p>{RESUME.recheckBody}</p>
+        {held && (
+          <p className="bf-resume-held">
+            <span>{RESUME.heldAt}</span>
+            {held.officialNumber !== null && <span className="bf-reading">{held.officialNumber}</span>}
+            <span>{heldText}</span>
+          </p>
+        )}
+      </ResumePanel>
+      {first !== undefined && located !== undefined && (
+        <StepCard
+          action={text.steps[first]?.action ?? first}
+          {...(stepState?.completedAt ? { completedAt: formatTime(stepState.completedAt) } : {})}
+          listTitle={text.title}
+          officialNumber={located.step.officialNumber}
+          primaryAction={<Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => reverifyStep(definition, current, { stepId: first }, context)).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
+          recorded={stepState ? recordedEntries(located.step, stepState.values, text) : undefined}
+          reverifyLabel={RESUME.recheckNow}
+          reverifyText={text.steps[first]?.reverify ?? ""}
+          secondaryActions={<Button disabled={busy} icon={<RedoIcon />} onClick={() => setReopening(true)} variant="secondary">{RUNNER.reopenToRedo}</Button>}
+          {...(text.sections[located.sectionId]?.title ? { sectionTitle: text.sections[located.sectionId]?.title ?? "" } : {})}
+          state="reverify"
+        />
+      )}
+      {rest.length > 0 && (
+        <StepList label={RESUME.awaitingLabel}>
+          {rest.map((stepId) => {
+            const step = findStep(definition, stepId);
+            const completedAt = run.state.steps[stepId]?.completedAt;
+            return <StepRow action={text.steps[stepId]?.action ?? stepId} key={stepId} officialNumber={step?.step.officialNumber ?? null} state="reverify" {...(completedAt ? { time: formatTime(completedAt) } : {})} />;
+          })}
+        </StepList>
+      )}
+      <ReasonDialog
+        confirmLabel={RUNNER.reopenConfirm}
+        description={RUNNER.reopenDescription}
+        onCancel={() => setReopening(false)}
+        onConfirm={(reason) => {
+          setReopening(false);
+          if (first !== undefined) void send(run.runId, run.state, (context, current) => reopenStep(definition, current, { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then(setError);
+        }}
+        open={reopening}
+        required={false}
+        title={RUNNER.reopenTitle(label)}
+      />
+    </div>
+  );
+}

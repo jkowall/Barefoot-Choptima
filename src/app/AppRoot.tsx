@@ -1,0 +1,67 @@
+import { useEffect } from "react";
+import "../styles/screens.css";
+import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui";
+import { FirstRun } from "./FirstRun";
+import { navigate, useRoute } from "./hooks";
+import { NotBuilt, SettingsPage } from "./Placeholders";
+import { Runner } from "./runner/Runner";
+import { openApp, useApp } from "./store";
+import { Today } from "./Today";
+import { ERRORS, NAV } from "./words";
+
+const NAVIGATION: readonly NavigationItem[] = [
+  { key: "today", label: NAV.today },
+  { key: "run", label: NAV.run },
+  { key: "cells", label: NAV.cells },
+  { key: "status", label: NAV.status },
+  { key: "history", label: NAV.history },
+];
+
+let opening: Promise<void> | undefined;
+
+/**
+ * The application: first run until it is done, then the shell with its fixed hash routes. The
+ * address bar only ever holds a route name; the open run is kept in app state.
+ */
+export function AppRoot() {
+  const { phase, settings, storageError } = useApp();
+  const route = useRoute();
+
+  useEffect(() => {
+    opening ??= openApp();
+  }, []);
+
+  if (phase === "loading") return <p className="bf-sr-only" role="status">Loading</p>;
+  if (phase === "error") {
+    return (
+      <main className="bf-first-run">
+        <Callout title={ERRORS.storageTitle} tone="alert">
+          <p>{ERRORS.storageBody}</p>
+          {storageError && <p className="bf-reading">{storageError.code}</p>}
+        </Callout>
+        <UnofficialNotice />
+      </main>
+    );
+  }
+  // First run cannot be bypassed: whatever the address, nothing else shows until settings exist.
+  if (settings === undefined) return <main><FirstRun /></main>;
+
+  const active = route === "gallery" ? "today" : route;
+  return (
+    <AppShell
+      active={active}
+      footer={<UnofficialNotice variant="compact" />}
+      navigation={NAVIGATION}
+      onNavigate={(key, event) => {
+        event.preventDefault();
+        navigate(key);
+      }}
+      title={NAV[active]}
+    >
+      {active === "today" && <Today />}
+      {active === "run" && <Runner />}
+      {(active === "cells" || active === "status" || active === "history") && <NotBuilt />}
+      {active === "settings" && <SettingsPage />}
+    </AppShell>
+  );
+}

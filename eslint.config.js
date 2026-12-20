@@ -4,7 +4,8 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "android/", "ios/"] },
+  // private/ is git-ignored working material (plans, drafts, one-off tools). It is never part of the repository.
+  { ignores: ["dist/", "node_modules/", "android/", "ios/", "private/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

@@ -10,7 +10,7 @@ import { bcdNames, defaultUnit, initialRig, mediaNames, rigLabel, unitChoices, t
 import { available, controlsFor } from "./controls";
 import { Choices, Equipment } from "./Equipment";
 import { cueFor, inTray } from "./guide";
-import { canDetach, isRemoved, keyOf, partIds, parts, recordLinks, stepPart, togglePart, trayOwner, type PartId, type Selection } from "./parts";
+import { canDetach, coversTanks, isRemoved, keyOf, partIds, parts, partsForStep, recordLinks, stepPart, togglePart, trayOwner, type PartId, type Selection } from "./parts";
 import type { Details, Face, Layers, View } from "./scene";
 import { Viewport } from "./Viewport";
 import "./viewer.css";
@@ -50,6 +50,17 @@ function partLabel(item: Selection) {
   return item.detail ?? parts[item.part];
 }
 
+/** Everything a checklist step covers, named as the explorer names its parts and layers. */
+function coveredNames(step: string) {
+  return [...partsForStep(step).map(part => parts[part]), ...coversTanks(step) ? [layerNames.tanks] : []];
+}
+
+/** What a step preview highlights: the part in focus, the other covered parts, and the tanks. */
+function highlightedNames(view: View) {
+  return [...view.selected ? [partLabel(view.selected)] : [], ...(view.alsoParts ?? []).map(part => parts[part]),
+    ...view.tanksLit ? [layerNames.tanks] : []];
+}
+
 const fixed: Partial<Record<PartId, string>> = {
   counterlungs: "Both counterlungs stay in the bag. Select a water trap tube to remove it.",
   bag: "The front zipper runs below the cutter. The cable zipper and the opening of the scrubber cover are on the rear.",
@@ -71,13 +82,15 @@ function checklistView(base: View, run?: LoadedRun, step?: string): View & { blo
   const mapped = step && stepPart(step);
   const part = mapped && available(mapped, base.rig) ? mapped : undefined;
   const selected = part ? { part, detail: step === "bore-plug" ? "Bore plug nut" : undefined } : undefined;
+  const alsoParts = step ? partsForStep(step).filter(other => other !== part && available(other, base.rig)) : [];
+  const tanksLit = !!step && coversTanks(step);
   const assembly = run?.content?.definition.kind === "assembly";
   const recorded = assembly && run.state.steps["scrubber-record"]?.values.kind;
   const media = recorded && recorded.kind === "choice" ? recorded.option === "sorb" ? "granular" : "cartridge" : undefined;
   const cue = assembly && step && selected && base.layers.unit
     ? cueFor(step, media ?? base.rig.media ?? "cartridge", available("oxygen", base.rig), run.state.generation) : undefined;
   const blocked = !!cue && inTray(cue, base.tray);
-  return { ...base, selected, step, media, blocked, cue: blocked ? undefined : cue };
+  return { ...base, selected, alsoParts, tanksLit, step, media, blocked, cue: blocked ? undefined : cue };
 }
 
 function Follow({ run, step }: { run?: LoadedRun; step?: string }) {
@@ -86,14 +99,14 @@ function Follow({ run, step }: { run?: LoadedRun; step?: string }) {
   const counts = progress(definition, run.state);
   const number = definition.sections.flatMap(s => s.steps).find(s => s.id === step)?.officialNumber;
   const review = step && (stepsToReverify(definition, run.state).includes(step) || staleSteps(definition, text, run.state).includes(step));
-  const id = step && stepPart(step);
+  const names = step ? coveredNames(step) : [];
   return (
     <div className="rig-stack">
       <div>
         <p className="bf-eyebrow">{runTitle(text, run.state.sectionIds)}</p>
         <p className="rig-count">{counts.completed} recorded · {counts.skipped} skipped · {counts.pending} pending</p>
       </div>
-      <p>{number != null && <strong>Step {number} · </strong>}{id ? parts[id] : step ? "No specific part for this step" : "No pending step"}</p>
+      <p>{number != null && <strong>Step {number} · </strong>}{names.length ? names.join(", ") : step ? "No specific part for this step" : "No pending step"}</p>
       {review && <p className="rig-warning">Review in the checklist</p>}
       <p className="rig-note">The preview follows the checklist. It cannot confirm installation.</p>
       <Button onClick={() => { selectRun(run.runId); navigate("run"); }}>Return to checklist</Button>
@@ -106,12 +119,14 @@ export function StepModel({ run, step }: { run: LoadedRun; step: string }) {
   const rig = useApp(state => state.settings?.rig) ?? initialRig;
   const generation = run.state.generation;
   const mapped = stepPart(step);
-  const view = checklistView({ ...unitView, rig }, run, step);
+  // The preview has no layer controls, so a step that covers the tanks shows them.
+  const layers = coversTanks(step) ? { ...unitView.layers, tanks: true } : unitView.layers;
+  const view = checklistView({ ...unitView, rig, layers }, run, step);
   const id = view.selected?.part;
   return (
     <section className="rig-step">
       <div className="rig-row"><span className="bf-eyebrow">{GENERATION_SHORT[generation]} · Step preview</span>
-        <span>{view.cue && step === "cover-and-cylinder" ? "Rear cover & oxygen cylinder" : view.selected ? partLabel(view.selected) : "Whole unit"}</span></div>
+        <span>{view.cue && step === "cover-and-cylinder" ? "Rear cover & oxygen cylinder" : highlightedNames(view).join(", ") || "Whole unit"}</span></div>
       <Viewport generation={generation} view={view} />
       {mapped && !id && <p className="rig-note">Offboard oxygen selected. The onboard bottle and regulator are hidden.</p>}
       <p className="rig-note">
@@ -228,7 +243,7 @@ export function RigViewer({ generation }: { generation: UnitGeneration }) {
             <Viewport generation={generation} view={view} rear={mode === "gear" && gear === "cylinders" && visibleLayers.tanks} onFace={setFace} onPick={pick} onDetails={setDetails} />
             <div className="rig-caption">
               <span>{isolated ? "Isolated" : spread > 0 ? "Exploded" : bcdOnly ? "BCD only" : face ?? "3D view"}</span>
-              <span>{focus ? partLabel(focus) : "Drag to rotate"}</span>
+              <span>{highlightedNames(view).join(", ") || "Drag to rotate"}</span>
             </div>
           </div>
           <div className="rig-layers" role="group" aria-label="Visible layers">
@@ -275,6 +290,7 @@ export function RigViewer({ generation }: { generation: UnitGeneration }) {
               {view.media && focus?.part === "scrubber" && <p className="rig-note">{mediaNames[view.media]} preview from this checklist.</p>}
               {preview?.blocked && <p className="rig-note">Assembly motion is off while a related part is in the tray.</p>}
               {associated && !focus && <p className="rig-note">Offboard oxygen selected. The onboard bottle and regulator are hidden.</p>}
+              {preview?.tanksLit && !layers.tanks && <p className="rig-note">Tanks hidden</p>}
               {focus && (!layers.unit || isRemoved(focus, tray)) && <p className="rig-note">{!layers.unit ? "Rebreather hidden" : "Part in tray"}</p>}
               {focus && <Button onClick={() => { pick(focus); setIsolated(true); }}>Inspect part</Button>}
             </>

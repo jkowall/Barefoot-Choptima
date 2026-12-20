@@ -25,6 +25,8 @@ export function focusAngle({ part, detail }: Selection, step?: string) {
   if (step === "cover-and-cylinder") return coverAngle();
   if (step === "load-scrubber" || step === "install-lid") return new Vector3(-.33, .18, 1);
   if (step === "install-head") return new Vector3(.33, .18, 1);
+  // The ADV and the oxygen MAV sit on opposite sides, so the front shows both.
+  if (step === "adv-and-mavs") return new Vector3(0, .14, 1);
   return new Vector3(...(angles[part] ?? [-.2, .1, 1]));
 }
 

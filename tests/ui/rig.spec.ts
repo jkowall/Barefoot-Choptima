@@ -389,3 +389,41 @@ test("phone without WebGL can still use the parts list and change equipment", as
   await expect(part).toContainText("Granular absorbent");
   await expect(equipment(page).locator(".rig-tray")).toHaveCount(0);
 });
+
+test("filling cylinders lights the oxygen cylinder and the tanks, shown or noted as hidden", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await runUntil(page, "2");
+  await page.getByRole("button", { name: "Show 3D" }).click();
+  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
+  await page.goto("/#/status");
+  await button(page, "Checklist").click();
+  await expect(equipment(page)).toContainText("Step 2 · Oxygen cylinder & valve, Tanks");
+  await expect(equipment(page).locator(".rig-caption")).toContainText("Oxygen cylinder & valve, Tanks");
+  await expect(equipment(page)).toContainText("Tanks hidden");
+  await group(page, "Visible layers").getByRole("button", { name: "Tanks", exact: true }).click();
+  await expect(equipment(page)).not.toContainText("Tanks hidden");
+  expect(errors).toEqual([]);
+});
+
+test("the ADV step in Preflight lights both manual add valves", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
+  await page.getByRole("dialog", { name: "Start Preflight with no recent build?" })
+    .getByRole("button", { name: "Record the acknowledgement and start" }).click();
+  await runUntil(page, "#2");
+  await page.getByRole("button", { name: "Show 3D" }).click();
+  await expect(page.locator(".rig-step")).toContainText("Diluent ADV / MAV, Oxygen MAV");
+  await page.goto("/#/status");
+  await button(page, "Checklist").click();
+  await expect(equipment(page)).toContainText("Diluent ADV / MAV, Oxygen MAV");
+  expect(errors).toEqual([]);
+});

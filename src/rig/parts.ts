@@ -70,7 +70,8 @@ export const recordLinks: Partial<Record<PartId, "cells" | "electronics" | "gas"
 };
 
 // Stable IDs from the shipped content packs. No procedure or change to the run is encoded here.
-const stepParts: Record<string, PartId> = {
+// A step that covers several parts lists each one. The view centers on the first.
+const stepParts: Record<string, PartId | readonly [PartId, ...PartId[]]> = {
   "fill-cylinders": "oxygen", "cells-in-air": "cells", "battery-voltages": "power", "hud-check": "hud",
   "inspect-canister": "scrubber", "scrubber-record": "scrubber", "load-scrubber": "scrubber",
   "bore-plug": "scrubber", "install-head": "head", "install-lid": "lid", "calibrate": "cells",
@@ -79,11 +80,29 @@ const stepParts: Record<string, PartId> = {
   "route-cables": "electronics", "oxygen-supply": "gasLines", "cover-and-cylinder": "oxygen",
   "oxygen-on": "oxygen", "leak-down": "regulator", "computer-gases": "controller",
   "scrubber-installed": "scrubber", "voltages-and-cells-air": "cells", "oxygen-flush-and-calibration": "cells",
-  "adv-and-mavs": "diluent", "handsets-and-hud": "hud", "close-dsv": "dsv", "setpoint-low": "controller",
+  "adv-and-mavs": ["diluent", "oxygenMav"], "handsets-and-hud": "hud", "close-dsv": "dsv", "setpoint-low": "controller",
   "oxygen-and-dive-time": "oxygen", "remove-electronics": "electronics", "scrubber-out": "scrubber",
   "wipe-head": "head", "sanitize-counterlungs": "counterlungs", "flush-loop-parts": "loopHoses",
 };
 
-export function stepPart(stepId: string): PartId | undefined {
-  return Object.hasOwn(stepParts, stepId) ? stepParts[stepId] : undefined;
+// Steps that also cover the diver's own cylinders: the bailout and diluent tanks, which are not unit parts.
+const tankSteps: ReadonlySet<string> = new Set(["fill-cylinders"]);
+
+/** Every unit part a step covers, the one the view centers on first. */
+export function partsForStep(stepId: string): readonly PartId[] {
+  if (!Object.hasOwn(stepParts, stepId)) return [];
+  const mapped = stepParts[stepId];
+  return typeof mapped === "string" ? [mapped] : mapped;
 }
+
+export function stepPart(stepId: string): PartId | undefined {
+  return partsForStep(stepId)[0];
+}
+
+/** Whether a step also covers the diver's tanks. */
+export function coversTanks(stepId: string): boolean {
+  return tankSteps.has(stepId);
+}
+
+/** Every step the map names, so tests can hold it to the shipped lists. */
+export const mappedSteps: readonly string[] = [...new Set([...Object.keys(stepParts), ...tankSteps])];

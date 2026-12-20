@@ -24,6 +24,8 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
   const [edits, setEdits] = useState<Partial<RunHeader>>({});
   const [failed, setFailed] = useState(false);
   const pending = useRef<Partial<RunHeader>>({});
+  // Fields whose latest write failed. They stay pending and the warning stays until they are saved.
+  const unsaved = useRef(new Set<keyof RunHeader>());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runId = run.runId;
   const header: RunHeader = { ...(run.header ?? EMPTY), ...edits };
@@ -34,13 +36,21 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
     const next = pending.current;
     pending.current = {};
     if (Object.keys(next).length === 0) return;
+    const keys = Object.keys(next) as (keyof RunHeader)[];
     void writeRunHeader(runId, next).then((error) => {
-      setFailed(error !== undefined);
-      if (error !== undefined) return;
+      if (error !== undefined) {
+        // Kept for the next write (a later change or closing the group), where newer typing wins.
+        pending.current = { ...next, ...pending.current };
+        for (const key of keys) unsaved.current.add(key);
+        setFailed(true);
+        return;
+      }
+      for (const key of keys) unsaved.current.delete(key);
+      setFailed(unsaved.current.size > 0);
       // Once written, a field shows the record again, unless it was typed in since.
       setEdits((current) => {
         const kept = { ...current };
-        for (const key of Object.keys(next) as (keyof RunHeader)[]) if (kept[key] === next[key]) delete kept[key];
+        for (const key of keys) if (kept[key] === next[key]) delete kept[key];
         return kept;
       });
     });

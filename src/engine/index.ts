@@ -19,7 +19,7 @@ export { conditionHolds, fieldVisible, parseDecimal, sectionInScope, stepApplies
 export type { CurrentInput, FieldInput } from "./values";
 
 export { canonicalJson, foldRun } from "./fold";
-export { isInstant } from "./instant";
+export { compareInstants, isInstant } from "./instant";
 
 export {
   abandonRun,

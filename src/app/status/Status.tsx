@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CellPosition, ChecklistKind, FieldRole } from "../../checklists/types";
-import { activity, CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, positionSeries, pressureSeries, roleSeries, scrubberFacts } from "../../engine";
+import { activity, CELL_POSITIONS, cellExpiry, cellSeries, compareInstants, expiryLevel, positionSeries, pressureSeries, roleSeries, scrubberFacts } from "../../engine";
 import type { CellPoint, LinearityThresholds, RecordedValue, SeriesPoint, StatsRun } from "../../engine";
 import { describeExpiry } from "../../engine/cells/messages";
 import {
@@ -105,7 +105,7 @@ function CellsSection({ all, inRange, cells, current, now }: {
     }),
   ];
   // The four read most recently, then put in a fixed order (by label) so each keeps its look while the set is the same.
-  const chosen = [...candidates].sort((a, b) => (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0)).slice(0, MAX_LINES);
+  const chosen = [...candidates].sort((a, b) => compareInstants(b.latest, a.latest)).slice(0, MAX_LINES);
   const lines: CellLine[] = [...chosen]
     .sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))
     .map((line, index) => ({ id: line.id, label: line.label, slot: SLOTS[index] ?? 0, points: line.points, byPosition: line.byPosition }));

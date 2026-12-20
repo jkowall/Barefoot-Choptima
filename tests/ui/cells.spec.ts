@@ -167,6 +167,31 @@ test("deletes a cell only after a confirmation with no gold button that opens on
   await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
 });
 
+test("deleting a cell that took another out of service names that cell and its position first", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "A-1");
+  await addCell(page, "B-2");
+  await install(page, "A-1", "1");
+  await openCell(page, "B-2");
+  await page.getByRole("button", { name: "Install at position 1", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "Install at position 1?" });
+  await expect(ask).toContainText("Cell A-1 is in service at position 1 now.");
+  await ask.getByRole("button", { name: "Install at position 1", exact: true }).click();
+  await expect(page.locator(".bf-cell-page__status")).toContainText("In service at position 1");
+  await page.getByRole("button", { name: "Delete the cell" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete this cell?" });
+  await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
+  await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+  await expect(confirm).toContainText("Another cell goes back in service");
+  await expect(confirm).toContainText("Cell A-1 goes back in service at position 1");
+  await confirm.getByRole("button", { name: "Delete the cell" }).click();
+  // The list returns once the delete is written.
+  await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
+  await openCell(page, "A-1");
+  await expect(page.locator(".bf-cell-page__status")).toContainText("In service at position 1");
+});
+
 test("installing an expired spare asks in the irreversible form with its alert line, and confirming installs it", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

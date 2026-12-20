@@ -4,7 +4,7 @@ import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } fro
 import type { CellPoint, CellState } from "../../engine";
 import { describeExpiry, describeLinearityResult, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
-import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, retireEvent, type InstallPrompt } from "../cellActions";
+import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport } from "../cellCheck";
 import { runTitle } from "../content";
 import { formatDateTime, localCalendarDate } from "../format";
@@ -128,7 +128,7 @@ type Dialog =
 
 /** A cell's page: expiry and which clock set it, details, actions its state offers, the latest check, readings, and history. */
 function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdit: () => void }) {
-  const { cells, runs, settings, busy } = useApp();
+  const { cells, cellEvents, runs, settings, busy } = useApp();
   const today = localCalendarDate(useNow(60_000));
   const [dialog, setDialog] = useState<Dialog>(undefined);
   const [failed, setFailed] = useState(false);
@@ -144,6 +144,11 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     const outcome = await recordCellEvent(make);
     setFailed(outcome !== undefined && !outcome.ok);
   };
+
+  // Deleting this cell deletes its installs: a cell one of them took out of service goes back in.
+  const restored = dialog?.kind === "delete"
+    ? restoredByDeleting(record.id, cellEvents).map((item) => ({ ...item, serial: cells.find((cell) => cell.record.id === item.cellId)?.record.serial ?? item.cellId }))
+    : [];
 
   const install = (position: CellPosition) => {
     const displaced = displacedBy(position, record.id, cells.map((cell) => cell.state));
@@ -281,7 +286,16 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         title={CELLS.retireTitle}
       />
       <ConfirmDialog
-        body={<>{CELLS.deleteBody.map((line) => <p key={line}>{line}</p>)}</>}
+        body={
+          <>
+            {CELLS.deleteBody.map((line) => <p key={line}>{line}</p>)}
+            {restored.length > 0 && (
+              <Callout title={CELLS.deleteRestoresTitle(restored.length)} tone="caution">
+                {restored.map((item) => <p key={item.cellId}>{CELLS.deleteRestores(item.serial, item.position)}</p>)}
+              </Callout>
+            )}
+          </>
+        }
         confirmIcon={<DeleteIcon />}
         confirmLabel={CELLS.deleteConfirm}
         confirmTone="irreversible"

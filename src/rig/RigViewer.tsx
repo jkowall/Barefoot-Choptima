@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { UnitGeneration } from "../checklists/types";
-import { nextStep, progress, staleSteps, stepsToReverify } from "../engine";
+import { compareInstants, nextStep, progress, staleSteps, stepsToReverify } from "../engine";
 import { navigate } from "../app/hooks";
 import { selectCell, selectRun, updateSettings, useApp, type LoadedRun } from "../app/store";
 import { runTitle } from "../app/content";
@@ -31,15 +31,20 @@ const assemblies = {
 } satisfies Partial<Record<PartId, string>>;
 const unitView: View = { rig: initialRig, layers: stages.unit, isolated: false, spread: 0, tray: [] };
 
+/** Said wherever the model is shown (AGENTS.md: the explorer is an illustration of the unit). */
+const ILLUSTRATION_NOTE = "Illustration only. The model cannot verify installation.";
+
 export function RigShortcut({ generation }: { generation: UnitGeneration }) {
   const rig = useApp(state => state.settings?.rig) ?? initialRig;
+  const noteId = useId();
   return (
-    <button type="button" className="rig-shortcut" onClick={() => navigate("status")} aria-label="Explore equipment in Status">
+    <button type="button" className="rig-shortcut" onClick={() => navigate("status")} aria-label="Explore equipment in Status" aria-describedby={noteId}>
       <Viewport view={{ ...unitView, rig }} compact generation={generation} />
       <span className="rig-shortcut-copy">
         <span className="bf-eyebrow">{GENERATION_SHORT[generation]} · Equipment</span>
         <strong>Explore in 3D</strong>
         <span className="rig-note">{rigLabel(rig)} · {bcdNames[rig.bcd]}</span>
+        <span className="rig-note" id={noteId}>{ILLUSTRATION_NOTE}</span>
       </span>
       <ChevronRightIcon />
     </button>
@@ -131,7 +136,7 @@ export function StepModel({ run, step }: { run: LoadedRun; step: string }) {
       {mapped && !id && <p className="rig-note">Offboard oxygen selected. The onboard bottle and regulator are hidden.</p>}
       <p className="rig-note">
         {id === "scrubber" && <>{mediaNames[view.media ?? rig.media ?? "cartridge"]} preview from {view.media ? "this checklist" : "equipment settings"}. </>}
-        Illustration only. The model cannot verify installation.
+        {ILLUSTRATION_NOTE}
       </p>
     </section>
   );
@@ -141,7 +146,7 @@ export function RigViewer({ generation }: { generation: UnitGeneration }) {
   const { settings, runs, currentRunId, cells } = useApp();
   const rig = settings?.rig ?? initialRig;
   const active = runs.filter(run => run.content && run.state.generation === generation && run.state.status === "active")
-    .sort((a, b) => b.state.lastEventAt.localeCompare(a.state.lastEventAt));
+    .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
   const [followId, setFollowId] = useState<string>();
   const run = active.find(r => r.runId === (followId ?? currentRunId)) ?? active[0];
   const step = run && currentStep(run);

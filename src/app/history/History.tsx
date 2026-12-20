@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { activity, orderedSteps, runLinearity } from "../../engine";
+import { activity, compareInstants, orderedSteps, runLinearity, staleSteps } from "../../engine";
 import type { StatsRun } from "../../engine";
 import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, StatusBadge, UnofficialNotice } from "../../ui";
@@ -11,7 +11,8 @@ import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
 import { deleteRun, selectSheet, thresholds, useApp, type LoadedRun } from "../store";
-import { ERRORS, GENERATION_SHORT, HISTORY, SHEET, SUMMARY, TODAY } from "../words";
+import { ERRORS, GENERATION_SHORT, HISTORY, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
+import { runStatus } from "./status";
 
 /**
  * History: every run on this device, newest first, and a run's build sheet. Which run is open is
@@ -48,7 +49,7 @@ function listTitle(run: LoadedRun): string {
 function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const current = thresholds(settings);
-  const newestFirst = [...runs].sort((a, b) => (a.state.startedAt < b.state.startedAt ? 1 : a.state.startedAt > b.state.startedAt ? -1 : a.runId < b.runId ? 1 : -1));
+  const newestFirst = [...runs].sort((a, b) => compareInstants(b.state.startedAt, a.state.startedAt) || (a.runId < b.runId ? 1 : -1));
   if (newestFirst.length === 0) {
     return (
       <div className="bf-screen">
@@ -64,6 +65,7 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
           const counts = countsOf(run, current);
           const title = listTitle(run);
           const when = formatDateTime(run.state.startedAt);
+          const status = runStatus(run);
           return (
             <li key={run.runId}>
               <button className="bf-history__run" onClick={() => selectSheet(run.runId)} type="button">
@@ -77,7 +79,7 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
                   </span>
                 )}
                 <span className="bf-history__meta">
-                  <StatusBadge tone="neutral">{HISTORY.status[run.state.status]}</StatusBadge>
+                  <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                   <span className="bf-badge bf-history__generation">{GENERATION_SHORT[run.state.generation]}</span>
                   {counts === undefined ? (
                     <span className="bf-history__unknown">{HISTORY.unknownVersion}</span>
@@ -132,7 +134,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
         <dl className="bf-facts bf-sheet__facts">
           {headerLines(run.header).map((line) => <Fact key={line.key} label={line.label} text={!line.identifier}>{line.value}</Fact>)}
           <Fact label={SHEET.generation}>{GENERATION_SHORT[state.generation]}</Fact>
-          <Fact label={SHEET.status}>{HISTORY.status[state.status]}</Fact>
+          <Fact label={SHEET.status}>{runStatus(run).label}</Fact>
           <Fact label={SHEET.started}>{formatDateTime(state.startedAt)}</Fact>
           {ended !== undefined && <Fact label={SHEET.ended}>{formatDateTime(ended)}</Fact>}
           {duration !== undefined && <Fact label={SHEET.duration}>{formatSpan(duration)}</Fact>}
@@ -181,6 +183,8 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
   const { state } = run;
   const applying = new Map(orderedSteps(definition, state).map((view) => [view.stepId, view]));
   const steps = stepsOf(definition).filter(({ step }) => applying.has(step.id));
+  // A completed step whose answer it depends on changed later keeps its record but needs redoing.
+  const stale = new Set(staleSteps(definition, text, state));
   const hasCells = steps.some(({ step }) => step.fields.some((field) => field.role === "cell-mv"));
   const report = hasCells ? describeLinearityResult(runLinearity(definition, state, thresholds(settings))) : undefined;
   const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
@@ -193,6 +197,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
           {steps.map(({ step, sectionId }, index) => {
             const stepState = state.steps[step.id];
             const status = stepState?.status ?? "pending";
+            const shown = status === "completed" && stale.has(step.id) ? "stale" : status;
             const timer = stepState?.timer;
             const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
             const entries = stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : [];
@@ -200,14 +205,15 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
             const section = text.sections[sectionId]?.title;
             const previous = steps[index - 1];
             return (
-              <li className="bf-sheet__step" data-status={status} key={step.id}>
+              <li className="bf-sheet__step" data-status={shown} key={step.id}>
                 {section !== undefined && previous?.sectionId !== sectionId && <p className="bf-sheet__section-title">{section}</p>}
                 <div className="bf-sheet__step-head">
                   <span className="bf-sheet__number bf-reading">{step.officialNumber === null ? <span className="bf-sr-only">{SHEET.unnumbered}</span> : step.officialNumber}</span>
                   <p className="bf-sheet__action">{text.steps[step.id]?.action ?? step.id}</p>
-                  <span className="bf-sheet__status">{SHEET.stepStatus[status]}</span>
+                  <span className="bf-sheet__status">{SHEET.stepStatus[shown]}</span>
                 </div>
                 <div className="bf-sheet__step-body">
+                  {shown === "stale" && <p className="bf-sheet__line">{RUNNER.staleTitle}</p>}
                   {added !== undefined && <p className="bf-sheet__line bf-summary__origin">{added.label}{added.note === undefined ? "" : `. ${added.note}`}</p>}
                   {stepState?.completedAt !== undefined && status === "completed" && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.completedAt}</span> {formatDateTime(stepState.completedAt)}</p>}
                   {entries.length > 0 && allFieldsAddedNote(step) && <p className="bf-sheet__line bf-fields-note"><TagIcon />{allFieldsAddedNote(step)}</p>}

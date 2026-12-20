@@ -4,7 +4,7 @@
  * src/engine/stats/messages.ts or src/engine/cells/messages.ts; nothing here interprets a reading.
  */
 import type { ReactNode } from "react";
-import { AIR_OXYGEN_FRACTION, ratioBand, runLinearity } from "../../engine";
+import { AIR_OXYGEN_FRACTION, compareInstants, ratioBand, runLinearity } from "../../engine";
 import type { CellPoint, LinearityResult, LinearityThresholds, StatsRun } from "../../engine";
 import { describeLinearityResult, formatPercent, type LinearityReport } from "../../engine/cells/messages";
 import { ABANDONED_RUN_POINT_NOTE, airChartNotes, describeLowerOxygenPoint, oxygenChartNotes, POSITION_SERIES_NOTE, ratioChartNotes, type Notice } from "../../engine/stats/messages";
@@ -83,7 +83,7 @@ export function CellCharts({ lines, runs, current, emptyText, initialView }: {
   const series = (make: (line: CellLine) => ChartSeriesInput["points"]): readonly ChartSeriesInput[] =>
     lines.map((line) => ({ id: line.id, label: line.label, slot: line.slot, points: make(line) }));
   const all = lines.flatMap((line) => line.points);
-  const latest = [...all].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).at(-1);
+  const latest = [...all].sort((a, b) => compareInstants(a.at, b.at)).at(-1);
   // The band is drawn for the latest point's run: its oxygen fraction and the thresholds its check used.
   const fraction = latest?.oxygenFraction.value ?? 1;
   const bandThresholds = latest?.thresholds ?? current;

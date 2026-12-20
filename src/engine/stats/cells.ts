@@ -7,6 +7,7 @@
 import type { CellPosition, ChecklistKind, UnitGeneration } from "../../checklists/types";
 import { runCellReadings, runLinearity } from "../cells/readings";
 import type { CellReading, LinearityFlagKind, LinearityResult, LinearityThresholds } from "../cells/types";
+import { compareInstants } from "../instant";
 import type { Instant, RunStatus } from "../types";
 import { byInstant, liveRuns } from "./types";
 import type { StatsRun } from "./types";
@@ -74,7 +75,7 @@ function points(
       const cellId = here[0]?.cellId;
       const paired = check.ratios.find((ratio) => ratio.position === position && ratio.cellId === cellId);
       const shownId = byPosition ? undefined : cellId;
-      const instants = here.map((r) => r.at).sort();
+      const instants = here.map((r) => r.at).sort(compareInstants);
       result.push({
         runId: state.runId,
         runStatus: state.status,

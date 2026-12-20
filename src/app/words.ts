@@ -348,6 +348,7 @@ export const HISTORY = {
   columnOverrides: "Overrides",
   columnFlags: "Flags",
   status: { active: "In progress", completed: "Completed", abandoned: "Abandoned" },
+  openSteps: "Finished with open steps",
   unknownVersion: "Content version not held",
 } as const;
 
@@ -368,7 +369,7 @@ export const SHEET = {
   version: "List version",
   textPack: "Text",
   stepsTitle: "Steps",
-  stepStatus: { pending: "Not done", completed: "Done", skipped: "Skipped" },
+  stepStatus: { pending: "Not done", completed: "Done", skipped: "Skipped", stale: "Redo" },
   unnumbered: "No official number",
   completedAt: "Done at",
   timerTitle: "Timer",
@@ -448,6 +449,9 @@ export const CELLS = {
     "The cell's record and history are removed from this device permanently, and this cannot be undone.",
     "The readings it took stay in their runs, and Status shows them by position.",
   ],
+  deleteRestoresTitle: (count: number) => (count === 1 ? "Another cell goes back in service" : "Other cells go back in service"),
+  deleteRestores: (serial: string, position: string) =>
+    `Cell ${serial} goes back in service at position ${position}: deleting this cell also deletes its install, which is what took ${serial} out. If ${serial} really came out of the unit, remove it from position ${position} after you delete this cell.`,
   deleteConfirm: "Delete the cell",
   historyTitle: "History",
   noHistory: "No change of position or mark is recorded for this cell.",

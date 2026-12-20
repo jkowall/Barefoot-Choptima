@@ -23,7 +23,8 @@ export interface StepFocusProps {
   readonly onInput: (stepId: string, fieldId: string, value: FieldInput) => void;
   readonly stale: boolean;
   readonly position: { readonly index: number; readonly total: number };
-  readonly onCompleted: (stepId: string) => void;
+  /** After a completion or a skip. A completion has recorded what was typed, so its draft is gone. */
+  readonly onCompleted: (stepId: string, how: "completed" | "skipped") => void;
 }
 
 type Dialog = "skip" | "reopen" | "override" | "note" | "stop" | "restart" | undefined;
@@ -94,7 +95,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     );
     if (done) {
       await deleteDraft(run.runId, stepId);
-      onCompleted(stepId);
+      onCompleted(stepId, "completed");
     }
   };
 
@@ -217,7 +218,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         description={RUNNER.skipDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
-        onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => skipStep(definition, current, { stepId, reason }, context)).then((done) => { if (done) onCompleted(stepId); }); }}
+        onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => skipStep(definition, current, { stepId, reason }, context)).then((done) => { if (done) onCompleted(stepId, "skipped"); }); }}
         open={dialog === "skip"}
         title={RUNNER.skipTitle(label)}
       />

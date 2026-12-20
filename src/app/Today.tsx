@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
-import { idleGapSeconds, nextStep } from "../engine";
+import { compareInstants, idleGapSeconds, nextStep } from "../engine";
 import { Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, PlusIcon, RunIcon, StatusBadge } from "../ui";
 import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
@@ -48,7 +48,7 @@ export function Today() {
   const due = dueCells(cells, today);
   const active = runs
     .filter((run) => run.state.status === "active")
-    .sort((a, b) => (a.state.lastEventAt < b.state.lastEventAt ? 1 : -1));
+    .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
 
   if (generation === undefined) return null;
   const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0);

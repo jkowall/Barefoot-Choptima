@@ -55,6 +55,8 @@ interface AppState {
   readonly settings?: Settings;
   readonly runs: readonly LoadedRun[];
   readonly cells: readonly CellEntry[];
+  /** Every stored cell event, as the cells were folded from. The delete confirmation reads them. */
+  readonly cellEvents: readonly CellEvent[];
   /** The run the runner shows, chosen on Today. Never in the address bar. */
   readonly currentRunId?: string;
   /** The cell the Cells screen shows in detail. Never in the address bar. */
@@ -66,7 +68,7 @@ interface AppState {
   readonly busy: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], busy: false }));
+export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], busy: false }));
 
 function repo(): Repository {
   const value = useApp.getState().repo;
@@ -123,7 +125,7 @@ async function loadRunFrom(repository: Repository, runId: string, known?: RunRec
   return { runId, state, events: events.value, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }) };
 }
 
-async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells">> {
+async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents">> {
   const settings = await repository.readSettings();
   if (!settings.ok) throw settings.error;
   const summaries = await repository.listRuns();
@@ -134,18 +136,19 @@ async function loadEverything(repository: Repository): Promise<Pick<AppState, "s
     const run = await loadRunFrom(repository, summary.runId, summary.record);
     if (run !== undefined) runs.push(run);
   }
-  const cells = await loadCells(repository);
-  return { ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells };
+  const { cells, cellEvents } = await loadCells(repository);
+  return { ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells, cellEvents };
 }
 
 /** Every cell that is not deleted, with its state folded from every cell event (an install moves others). */
-async function loadCells(repository: Repository): Promise<readonly CellEntry[]> {
+async function loadCells(repository: Repository): Promise<Pick<AppState, "cells" | "cellEvents">> {
   const records = await repository.listCellRecords();
   if (!records.ok) throw records.error;
   const events = await repository.listCellEvents();
   if (!events.ok) throw events.error;
   const states = foldCells(events.value);
-  return records.value.filter((record) => !record.deleted).map((record) => ({ record, state: states[record.id] ?? spareCell(record.id) }));
+  const cells = records.value.filter((record) => !record.deleted).map((record) => ({ record, state: states[record.id] ?? spareCell(record.id) }));
+  return { cells, cellEvents: events.value };
 }
 
 function isStorageError(value: unknown): value is StorageError {
@@ -194,7 +197,7 @@ export async function reload(): Promise<void> {
 /** Reads the cells again after a cell write. */
 async function reloadCells(): Promise<void> {
   try {
-    useApp.setState({ cells: await loadCells(repo()) });
+    useApp.setState(await loadCells(repo()));
   } catch (cause) {
     useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
   }
@@ -234,17 +237,24 @@ export function settingsWith(current: Settings | undefined, change: SettingsChan
 
 /**
  * Writes the stored settings record with one change in it. The stamp comes from the repository's
- * clock. App state then holds the record the repository returns, so a screen never shows a setting
- * that was not written (if the stored copy won the merge, that copy).
+ * clock. The read, the merge, the write, and the update of app state run together in the write
+ * queue, and the merge starts from the stored record, so a save never puts back a setting that an
+ * earlier save, or another tab, changed. App state then holds the record the repository returns,
+ * so a screen never shows a setting that was not written (if the stored copy won the merge, that
+ * copy).
  */
-export async function updateSettings(change: SettingsChange): Promise<StorageError | undefined> {
-  const stamp = await repo().nextStamp();
-  if (!stamp.ok) return stamp.error;
-  const written = await repo().writeSettings(settingsWith(useApp.getState().settings, change, stamp.value));
-  if (!written.ok) return written.error;
-  useApp.setState({ settings: written.value.record });
-  announceChange();
-  return undefined;
+export function updateSettings(change: SettingsChange): Promise<StorageError | undefined> {
+  return enqueue(async () => {
+    const stored = await repo().readSettings();
+    if (!stored.ok) return stored.error;
+    const stamp = await repo().nextStamp();
+    if (!stamp.ok) return stamp.error;
+    const written = await repo().writeSettings(settingsWith(stored.value, change, stamp.value));
+    if (!written.ok) return written.error;
+    useApp.setState({ settings: written.value.record });
+    announceChange();
+    return undefined;
+  });
 }
 
 export function selectRun(runId: string | undefined): void {
@@ -421,8 +431,9 @@ export function newRunId(): string | StorageError {
   return id.ok ? id.value : id.error;
 }
 
-// Drafts: what the diver typed but has not completed. Writes are queued in order, so a later
-// keystroke never lands before an earlier one, and a completion waits for the queue.
+// The write queue: drafts (what the diver typed but has not completed), run headers, and settings.
+// Writes are queued in order, so a later keystroke or save never lands before an earlier one, and a
+// completion waits for the queue.
 
 let draftQueue: Promise<unknown> = Promise.resolve();
 

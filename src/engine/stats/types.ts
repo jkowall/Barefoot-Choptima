@@ -3,6 +3,7 @@
  * never judges: nothing here produces a verdict, a threshold, or a projection.
  */
 import type { ChecklistDefinition } from "../../checklists/types";
+import { compareInstants } from "../instant";
 import type { RunState } from "../types";
 
 /** One of the diver's runs: its folded state, the definition it ran against, and its tombstone. */
@@ -20,9 +21,14 @@ export function liveRuns(runs: readonly StatsRun[]): readonly StatsRun[] {
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Orders by instant, then by the given tiebreak keys, so the result never depends on input order. */
+/**
+ * Orders by instant (the first key, compared as a time), then by the given tiebreak keys, so the
+ * result never depends on input order.
+ */
 export function byInstant(a: readonly string[], b: readonly string[]): number {
-  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+  const time = compareInstants(a[0] ?? "", b[0] ?? "");
+  if (time !== 0) return time;
+  for (let index = 1; index < Math.max(a.length, b.length); index += 1) {
     const order = compare(a[index] ?? "", b[index] ?? "");
     if (order !== 0) return order;
   }

@@ -37,6 +37,7 @@ const EXPECTED_EXPORTS = [
   "cancelTimer",
   "canonicalJson",
   "checkDefinition",
+  "compareInstants",
   "completeRun",
   "completeStep",
   "conditionHolds",

@@ -56,6 +56,18 @@ describe("draft writes", () => {
   });
 });
 
+describe("settings writes", () => {
+  it("applies overlapping saves in order, so a later save keeps an earlier one's change", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const outcomes = await Promise.all([updateSettings({ pressureUnit: "psi" }), updateSettings({ signals: { sound: false, vibration: true } })]);
+    expect(outcomes).toEqual([undefined, undefined]);
+    expect(useApp.getState().settings).toMatchObject({ pressureUnit: "psi", signals: { sound: false, vibration: true } });
+    const stored = await useApp.getState().repo?.readSettings();
+    expect(stored?.ok ? stored.value : undefined).toMatchObject({ pressureUnit: "psi", signals: { sound: false, vibration: true } });
+  });
+});
+
 describe("run header writes", () => {
   it("writes only the fields given, so a field another tab stored since is kept", async () => {
     await openApp(new IDBFactory());

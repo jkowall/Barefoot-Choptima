@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome } from "../../engine";
+import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome, staleSteps } from "../../engine";
 import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
@@ -266,7 +266,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
             <span>{SUMMARY.stepsDisclosure(views.length)}</span>
           </summary>
           <div className="bf-disclosure__body">
-            <Overview content={content} stale={[]} state={state} />
+            <Overview content={content} stale={staleSteps(definition, text, state)} state={state} />
           </div>
         </details>
       </section>

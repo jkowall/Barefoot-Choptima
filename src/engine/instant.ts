@@ -18,3 +18,20 @@ export function instantMs(value: Instant): number | undefined {
 export function isInstant(value: string): boolean {
   return instantMs(value) !== undefined;
 }
+
+/**
+ * Orders two instants by the time they name. Plain string order breaks on instants written with
+ * different precision, which an imported file may hold: it puts `12:00:00.500Z` before
+ * `12:00:00Z`. Equal times fall back to the strings, so the order never depends on input order; a
+ * string that is not a valid instant sorts first.
+ */
+export function compareInstants(a: Instant, b: Instant): number {
+  const left = instantMs(a);
+  const right = instantMs(b);
+  if (left !== right) {
+    if (left === undefined) return -1;
+    if (right === undefined) return 1;
+    return left < right ? -1 : 1;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
+}

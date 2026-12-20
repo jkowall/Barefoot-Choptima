@@ -285,6 +285,39 @@ test("run details show a field changed in another tab, and an edit here keeps it
   await expect(second.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
 });
 
+test("run details keep a field whose save failed, and save it with the next change", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+  // The device refuses run record writes while the flag is set, as a full disk would.
+  await page.evaluate(() => {
+    const flag = window as unknown as { refuseRunRecords: boolean };
+    flag.refuseRunRecords = true;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+      if (this.name === "runRecords" && flag.refuseRunRecords) throw new DOMException("The device is full.", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await page.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  await page.clock.runFor(1_000);
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved" });
+  await expect(alert).toBeVisible();
+  await page.evaluate(() => { (window as unknown as { refuseRunRecords: boolean }).refuseRunRecords = false; });
+  await page.getByRole("textbox", { name: "Buddy" }).fill("Sam");
+  await page.clock.runFor(1_000);
+  // The warning goes only once the next write saved both fields.
+  await expect(alert).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+  await expect(page.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
+  await expect(page.getByRole("textbox", { name: "Buddy" })).toHaveValue("Sam");
+});
+
 test("after a Preflight on a stale build, the summary and Today both suggest the after-dive items", async ({ page }) => {
   test.setTimeout(90_000);
   await openFresh(page);

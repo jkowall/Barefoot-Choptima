@@ -12,7 +12,7 @@
  * Pure: no React, no storage, no clock.
  */
 import type { CellPosition } from "../checklists/types";
-import { CELL_POSITIONS } from "../engine";
+import { CELL_POSITIONS, foldCells } from "../engine";
 import type { CellEvent, CellState, CommandContext } from "../engine";
 
 /** What a cell event needs from the repository's clock: the instant, a stamp, and a fresh id. */
@@ -48,6 +48,26 @@ export function offeredActions(state: CellState): CellActionsOffered {
  */
 export function displacedBy(position: CellPosition, cellId: string, states: readonly CellState[]): CellState | undefined {
   return states.find((other) => other.cellId !== cellId && other.status === "in-service" && other.position === position);
+}
+
+/**
+ * The cells that deleting `cellId` puts back in service, each with its position, in position
+ * order. Deleting a cell removes its events, its installs included, so a cell that one of its
+ * installs took out of service is in service again, unless a later event moved it. How cell
+ * history is stored is unchanged: the delete confirmation names these cells, so the diver can
+ * remove one that really came out.
+ */
+export function restoredByDeleting(cellId: string, events: readonly CellEvent[]): readonly { readonly cellId: string; readonly position: CellPosition }[] {
+  const before = foldCells(events);
+  const after = foldCells(events.filter((event) => event.cellId !== cellId));
+  const restored: { cellId: string; position: CellPosition }[] = [];
+  for (const state of Object.values(after)) {
+    if (state.cellId === cellId || state.status !== "in-service" || state.position === undefined) continue;
+    const was = before[state.cellId];
+    if (was?.status === "in-service" && was.position === state.position) continue;
+    restored.push({ cellId: state.cellId, position: state.position });
+  }
+  return restored.sort((a, b) => CELL_POSITIONS.indexOf(a.position) - CELL_POSITIONS.indexOf(b.position));
 }
 
 function base(context: CellContext, cellId: string) {

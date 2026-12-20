@@ -1,6 +1,6 @@
 # Rig explorer
 
-Open **Today > Explore in 3D** or go to **Status**. The illustration uses the generation chosen in Settings. The charts below it still use the diver's recorded values. The model cannot assess fit, verify installation or show live instrument readings. The manufacturer's current documentation and training remain authoritative.
+Open **Today > Explore in 3D** or go to **Status**. The Today shortcut, the runner's step preview, and the explorer each say that the model is an illustration only and cannot verify installation. The illustration uses the generation chosen in Settings. The charts below it still use the diver's recorded values. The model cannot assess fit, verify installation or show live instrument readings. The manufacturer's current documentation and training remain authoritative.
 
 ## Inspect the model
 

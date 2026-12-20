@@ -7,7 +7,7 @@
  */
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { CommandContext, Hlc, Result, RunEvent, RunRecord, RunState } from "../engine";
-import { canonicalJson, foldRun, newDeviceId, nextHlc, observeHlc, progress, runOutcome, uuidv7 } from "../engine";
+import { canonicalJson, compareInstants, foldRun, newDeviceId, nextHlc, observeHlc, progress, runOutcome, uuidv7 } from "../engine";
 import { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES } from "../engine";
 import {
   asCellEvent,
@@ -379,11 +379,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             records.value.find((record) => record.id === runId),
           ),
         );
-        summaries.sort((a, b) => {
-          const at = a.started?.startedAt ?? "";
-          const bt = b.started?.startedAt ?? "";
-          return at < bt ? 1 : at > bt ? -1 : a.runId < b.runId ? -1 : 1;
-        });
+        summaries.sort((a, b) => compareInstants(b.started?.startedAt ?? "", a.started?.startedAt ?? "") || (a.runId < b.runId ? -1 : 1));
         return ok(summaries);
       }),
 

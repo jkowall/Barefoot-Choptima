@@ -159,6 +159,50 @@ test("skips a step with a reason, and reopens and corrects a completed step", as
   await expect(overviewRow(page, 3)).not.toContainText("diluent): O2 % 21 %");
 });
 
+test("reopening a completed step asks for its readings again, as after a reload", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "3");
+  await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "21" });
+  await activeCard(page).getByRole("button", { name: "Complete step 3" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 3).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("dialog", { name: "Reopen step 3" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(page).locator('input[name="oxygen-o2"]')).toHaveValue("");
+  await expect(activeCard(page).locator('input[name="diluent-o2"]')).toHaveValue("");
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 3 again" })).toBeDisabled();
+});
+
+test("the build sheet marks a step to redo when an answer it depends on changed after it was completed", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  // Steps 8 and 9 are completed with an EAC; then step 8 is corrected to sorb, which step 9's wording depends on.
+  await runUntil(page, "10");
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 8).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("dialog", { name: "Reopen step 8" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 8:/);
+  await activeCard(page).getByRole("radio", { name: "Sorb" }).check({ force: true });
+  await activeCard(page).getByRole("radio", { name: "New" }).check({ force: true });
+  await fillValues(page, { "sorb-type": "Sofnolime 797" });
+  await activeCard(page).getByRole("button", { name: "Complete step 8 again" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 9)).toContainText("Redo");
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  const sheetStep = (number: number) => page.locator("li.bf-sheet__step").filter({ has: page.locator(".bf-sheet__number", { hasText: new RegExp(`^${String(number)}$`) }) });
+  await expect(sheetStep(9)).toHaveAttribute("data-status", "stale");
+  await expect(sheetStep(9).locator(".bf-sheet__status")).toHaveText("Redo");
+  await expect(sheetStep(9)).toContainText("An earlier answer changed after this step was completed");
+  await expect(sheetStep(8).locator(".bf-sheet__status")).toHaveText("Done");
+  await expect(sheetStep(8)).toContainText("Sofnolime 797");
+});
+
 test("flags a value outside its range at once and still records it as typed", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

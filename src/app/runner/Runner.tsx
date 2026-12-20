@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { abandonRun, completeRun, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
+import { abandonRun, compareInstants, completeRun, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, RunIcon, StatusBadge } from "../../ui";
@@ -22,7 +22,7 @@ import { StepModel } from "../../rig/RigViewer";
 function pickRun(runs: readonly LoadedRun[], currentRunId: string | undefined): LoadedRun | undefined {
   const chosen = runs.find((run) => run.runId === currentRunId);
   if (chosen) return chosen;
-  const active = runs.filter((run) => run.state.status === "active").sort((a, b) => (a.state.lastEventAt < b.state.lastEventAt ? 1 : -1));
+  const active = runs.filter((run) => run.state.status === "active").sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
   if (active[0]) return active[0];
   return [...runs].sort((a, b) => ((a.state.endedAt ?? "") < (b.state.endedAt ?? "") ? 1 : -1))[0];
 }
@@ -147,7 +147,13 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     );
   }
 
-  const onCompleted = (stepId: string) => {
+  const onCompleted = (stepId: string, how: "completed" | "skipped") => {
+    if (how === "completed") {
+      // The values are recorded in the run and the stored draft is deleted, so what was typed goes
+      // too: reopening the step asks for fresh values, as it does after a reload.
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== stepId)));
+      setDraftFailed(false);
+    }
     const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
     setFocus(undefined);
     setView("step");

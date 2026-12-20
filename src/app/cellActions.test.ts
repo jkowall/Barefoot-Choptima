@@ -10,12 +10,14 @@ import {
   markSuspectEvent,
   offeredActions,
   removeEvent,
+  restoredByDeleting,
   retireEvent,
   type CellContext,
 } from "./cellActions";
 
 const CELL_A = "01936b2e-0000-7000-8000-00000000000a";
 const CELL_B = "01936b2e-0000-7000-8000-00000000000b";
+const CELL_C = "01936b2e-0000-7000-8000-00000000000c";
 let counter = 0;
 
 /** A context as the repository's clock would give it: a later stamp and a fresh UUIDv7 each time. */
@@ -111,5 +113,30 @@ describe("which installs ask first", () => {
     expect(installPrompt(spareCell(CELL_A), true, undefined)).toEqual({ ask: true, tone: "irreversible", expired: true, suspect: false });
     expect(installPrompt(suspect, false, undefined)).toEqual({ ask: true, tone: "irreversible", expired: false, suspect: true });
     expect(installPrompt(suspect, true, other)).toEqual({ ask: true, tone: "irreversible", expired: true, suspect: true, displaced: other });
+  });
+});
+
+describe("the cells a delete puts back in service", () => {
+  const must = (event: CellEvent | undefined): CellEvent => {
+    if (event === undefined) throw new Error("The action is not offered");
+    return event;
+  };
+  const stateOf = (events: readonly CellEvent[], cellId: string): CellState => foldCells(events)[cellId] ?? spareCell(cellId);
+  const installed = (events: readonly CellEvent[], cellId: string, position: "1" | "2"): CellEvent => must(installEvent(stateOf(events, cellId), position, context()));
+
+  it("names the cell that the deleted cell's install took out of service, with its position", () => {
+    const a = installed([], CELL_A, "1");
+    const b = installed([a], CELL_B, "1");
+    expect(stateOf([a, b], CELL_A).status).toBe("spare");
+    expect(restoredByDeleting(CELL_B, [a, b])).toEqual([{ cellId: CELL_A, position: "1" }]);
+    expect(restoredByDeleting(CELL_A, [a, b])).toEqual([]);
+  });
+
+  it("names nothing when a later event moved that cell, or another cell took the position", () => {
+    const a = installed([], CELL_A, "1");
+    const b = installed([a], CELL_B, "1");
+    expect(restoredByDeleting(CELL_B, [a, b, installed([a, b], CELL_A, "2")])).toEqual([]);
+    expect(restoredByDeleting(CELL_B, [a, b, installed([a, b], CELL_C, "1")])).toEqual([]);
+    expect(restoredByDeleting(CELL_B, [a, b, must(retireEvent(stateOf([a, b], CELL_A), "Past its date", context()))])).toEqual([]);
   });
 });

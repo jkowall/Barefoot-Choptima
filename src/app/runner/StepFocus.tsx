@@ -5,7 +5,7 @@ import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { primeSignal, signalMinimumReached } from "../../platform/signal";
 import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
 import type { StepVisualState } from "../../ui";
-import { addedMark, fieldLabel, findStep, stepNote, type RunContent } from "../content";
+import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, type RunContent } from "../content";
 import { formatTime } from "../format";
 import { deleteDraft, draftsSettled, issue, signalSettings, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
@@ -198,6 +198,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         position={position}
         primaryAction={primary}
         recorded={stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : undefined}
+        {...(allFieldsAddedNote(step) === undefined ? {} : { recordedNote: allFieldsAddedNote(step) })}
         secondaryActions={secondary}
         {...(sectionTitle ? { sectionTitle } : {})}
         {...(stepState?.skippedReason ? { skippedReason: stepState.skippedReason } : {})}

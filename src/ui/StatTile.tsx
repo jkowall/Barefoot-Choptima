@@ -21,7 +21,7 @@ export function Sparkline({ points, label, width = 120, height = 36, reference }
       {model.points.filter((point) => point.isolated && point !== model.points.at(-1)).map((point) => (
         <circle className="bf-sparkline__point" cx={point.x} cy={point.y} key={`i-${point.x}`} r={2} />
       ))}
-      {model.points.filter((point) => point.outOfRange).map((point) => (
+      {model.points.filter((point) => point.flagged).map((point) => (
         <circle className="bf-sparkline__alert" cx={point.x} cy={point.y} key={`a-${point.x}`} r={4.5} />
       ))}
       {model.last && <circle className="bf-sparkline__last" cx={model.last.x} cy={model.last.y} r={3} />}

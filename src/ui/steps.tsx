@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { StatusBadge, type StatusTone } from "./feedback";
+import { AddedFieldMark, type FieldMarkView } from "./fields";
 import { ActiveIcon, CheckIcon, ChevronRightIcon, ExternalIcon, HourglassIcon, InfoIcon, PendingIcon, RedoIcon, SkipIcon, TagIcon } from "./icons";
 
 /**
@@ -138,6 +139,8 @@ export interface RecordedValue {
   /** Exactly as typed, with its unit. */
   readonly value: string;
   readonly flag?: ReactNode;
+  /** Marks a value whose field this app added, beside its label. */
+  readonly mark?: FieldMarkView;
 }
 
 export interface StepCardProps {
@@ -155,6 +158,8 @@ export interface StepCardProps {
   readonly timer?: ReactNode;
   /** What was recorded, shown once the step is completed or stale. */
   readonly recorded?: readonly RecordedValue[];
+  /** One line under what was recorded, for example the content's sentence for a step whose fields are all added. */
+  readonly recordedNote?: string;
   /** When the standing completion was recorded, already formatted, for example "09:14". */
   readonly completedAt?: string;
   readonly skippedReason?: string;
@@ -178,7 +183,7 @@ export interface StepCardProps {
 
 /** The one step in focus: official number, action in large type, detail, fields, timer, actions. */
 export function StepCard(props: StepCardProps) {
-  const { state, officialNumber, listTitle, sectionTitle, position, action, detail, children, timer, recorded, completedAt, skippedReason, staleNote, reverifyText, reverifyLabel, note, noteOpen, added, notices, primaryAction, secondaryActions } = props;
+  const { state, officialNumber, listTitle, sectionTitle, position, action, detail, children, timer, recorded, recordedNote, completedAt, skippedReason, staleNote, reverifyText, reverifyLabel, note, noteOpen, added, notices, primaryAction, secondaryActions } = props;
   const style = STATES[state];
   const showEntry = state === "pending" || state === "active";
   const showRecorded = state === "completed" || state === "stale" || state === "reverify";
@@ -221,7 +226,7 @@ export function StepCard(props: StepCardProps) {
         <dl className="bf-recorded" data-stale={state === "stale" ? "" : undefined}>
           {recorded.map((entry) => (
             <div className="bf-recorded__item" key={entry.label}>
-              <dt>{entry.label}</dt>
+              <dt>{entry.label}{entry.mark && <> <AddedFieldMark mark={entry.mark} /></>}</dt>
               <dd>
                 <span className="bf-recorded__value">{entry.value}</span>
                 {entry.flag}
@@ -230,6 +235,7 @@ export function StepCard(props: StepCardProps) {
           ))}
         </dl>
       )}
+      {showRecorded && recorded && recorded.length > 0 && recordedNote && <p className="bf-fields-note"><TagIcon />{recordedNote}</p>}
       {state === "skipped" && skippedReason && (
         <p className="bf-step-card__reason"><span>Reason</span>{skippedReason}</p>
       )}

@@ -12,6 +12,7 @@ import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
 import { localCalendarDate } from "../format";
 import { Overview } from "./Overview";
+import { RunDetails } from "./RunDetails";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
 import { Summary } from "./Summary";
@@ -185,6 +186,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     body = (
       <>
         {duePanel}
+        <RunDetails key={run.runId} run={run} />
         <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
         <div className="bf-runner__footer">
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>

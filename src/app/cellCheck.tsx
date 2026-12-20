@@ -7,7 +7,6 @@
  */
 import type { LinearityReport } from "../engine/cells/messages";
 import { Callout, severityTone } from "../ui";
-import { SUMMARY } from "./words";
 
 export function CellCheckReport({ report }: { readonly report: LinearityReport }) {
   return (
@@ -18,8 +17,12 @@ export function CellCheckReport({ report }: { readonly report: LinearityReport }
       {report.flags.map((flag) => (
         <Callout key={flag.headline + flag.detail} title={flag.headline} tone={severityTone(flag.severity)}>
           <p>{flag.detail}</p>
-          <p className="bf-summary__causes-label">{SUMMARY.causes}</p>
-          <ol className="bf-summary__causes">{flag.causes.map((cause) => <li key={cause}>{cause}</li>)}</ol>
+          {flag.causes.length > 0 && (
+            <>
+              <p className="bf-summary__causes-label">{flag.causesTitle}</p>
+              <ol className="bf-summary__causes">{flag.causes.map((cause) => <li key={cause}>{cause}</li>)}</ol>
+            </>
+          )}
           {flag.action !== "" && <p>{flag.action}</p>}
         </Callout>
       ))}

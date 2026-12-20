@@ -2,7 +2,7 @@
  * Mock data for the component gallery. None of it is a reading, a threshold, or a manufacturer
  * value: the numbers exist only to exercise the primitives, and the gallery says so on screen.
  */
-import type { AddedStepView, ChartPointInput, ChartSeriesInput, StepNoteView } from "../ui";
+import type { AddedStepView, FieldMarkView, ChartPointInput, ChartSeriesInput, StepNoteView } from "../ui";
 
 /** Twelve mock builds, roughly weekly, ending on the gallery's fixed "now". */
 export const GALLERY_NOW = new Date(2026, 11, 19, 9, 41, 30).getTime();
@@ -21,7 +21,7 @@ function series(id: string, label: string, slot: 0 | 1 | 2 | 3, values: readonly
         at: BUILD_TIMES[index],
         value,
         display: raw === null ? "Not recorded" : `${raw} ${unit}`,
-        ...(value !== null && flag?.(value, index) ? { outOfRange: true } : {}),
+        ...(value !== null && flag?.(value, index) ? { flagged: "Below the expected range (mock)" } : {}),
         ...(notes[index] ? { note: notes[index] } : {}),
       };
     }),
@@ -91,6 +91,11 @@ export const LONG_NOTE: StepNoteView = {
     { title: "Example data sheet (mock)", url: "https://example.com/data-sheet", where: "Page 2 (mock)" },
     { title: "Example reference with a deliberately long title, to show how a source wraps on a narrow screen (mock)", url: "https://example.com/reference" },
   ],
+};
+
+export const ADDED_FIELD: FieldMarkView = {
+  label: "Added by this app",
+  note: "Mock note: the manufacturer's checklist has no blank for this value.",
 };
 
 export const ADDED_STEP: AddedStepView = {

@@ -212,7 +212,7 @@ Note for Pass B: the delete-cell confirmation says Status shows a deleted cell's
 
 ### From the wording review: what the screens show
 
-The independent wording review changed three things the screens render. Item 1 is built (commit 37209dd). Items 2 and 3 can be built now: the content brief's Part 6 landed in commit 5c98548.
+The independent wording review changed three things the screens render. Item 1 is built (commit 37209dd); items 2 and 3 are built in the commit after c3b3f66.
 
 1. **A timed step is run again after a gap** (after the engine brief's Part 6). `reverificationKind(definition, stepId)` says `"confirm"` or `"run-again"`. For `"run-again"` the recheck panel offers no confirm: its one action is the reopen, through the existing reason dialog, labeled "Reopen step 25 to run it again" with the step's own number. The step's `reverify` text and the count stay. A reopened step is pending with no timer and no values, so the diver runs it again from the start. `RESUME.recheckBody` becomes "Confirm each step again, or reopen it to redo it. A step with a timer is reopened and run again. Confirming records a confirmation only: what was recorded stays as it was." The list of steps shows the same state for both kinds. Browser test: after a gap past Assembly step 25, the panel offers no confirm for steps 24 and 25, reopening one returns it to the runner with its timer not started, and the run cannot finish until each is completed again.
 2. **Added fields are marked** (after the content brief's Part 6). A field the official item has no blank for carries `origin: "app"`. Render the content's exported mark beside the field's label in the step card, the list of steps, the summary, and the build sheet. For a step where every field is added, render the content's one sentence once instead of a mark on each field. No screen writes its own mark words.
@@ -247,6 +247,8 @@ Tests for pass B, in the browser:
 - No screen in the app holds a verdict word. Extend the gallery's check to the built screens.
 
 ### Carried from the review of Pass B
+
+Built in the commit after c3b3f66, with the run details (the run header written at start, edited in the runner while the run is active, and read by the summary, History, and the build sheet) and the lead's three follow-ups: the chart legend label from the caller, typed text in the text font, and the race in the browser helper `completeActive`.
 
 Pass B, the eleven findings from Pass A, and the run-again recheck are reviewed and committed. Do these next, with items 2 and 3 of "From the wording review" above. Each is a rule the lead decided; new words live in `words.ts` and go on the owner's proofread list.
 

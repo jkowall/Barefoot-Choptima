@@ -118,6 +118,8 @@
 .bf-facts dt { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
 .bf-facts dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--bf-space-1) var(--bf-space-3); }
 .bf-facts__value { font-family: var(--bf-font-mono); font-size: var(--bf-text-lg); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+/* Free text the diver typed, such as a run's location: wraps, keeps its spaces, and is set as text, not as a reading. */
+.bf-facts__value--text { min-width: 0; font-family: var(--bf-font-sans); font-size: var(--bf-text-md); overflow-wrap: anywhere; white-space: pre-wrap; }
 .bf-facts__when { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-sm); white-space: nowrap; }
 
 /* Today: cells due. */
@@ -217,6 +219,8 @@
 .bf-summary__header { display: grid; gap: var(--bf-space-4); }
 .bf-summary__header h2 { font-size: var(--bf-text-2xl); }
 .bf-summary__header .bf-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.bf-summary__header .bf-facts > div { align-content: start; min-width: 0; }
+.bf-summary__header .bf-facts__value { min-width: 0; white-space: normal; }
 .bf-summary__mark { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
 .bf-summary__list { display: grid; gap: var(--bf-space-4); margin: 0; padding: 0; list-style: none; }
 .bf-summary__list > li { display: grid; gap: var(--bf-space-2); }
@@ -396,7 +400,8 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-status__positions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
 .bf-status__position { display: grid; align-content: start; gap: var(--bf-space-3); min-width: 0; padding: var(--bf-space-3) var(--bf-space-4); border: 1px solid var(--bf-line); border-radius: var(--bf-radius-lg); background: var(--bf-surface-1); }
 .bf-status__position .bf-facts { gap: var(--bf-space-2); }
-.bf-status__position .bf-facts dd { overflow-wrap: anywhere; }
+.bf-status__position .bf-facts > div, .bf-status__position .bf-facts dd { min-width: 0; overflow-wrap: anywhere; }
+.bf-status__position .bf-facts__value { min-width: 0; white-space: normal; }
 .bf-status__position .bf-facts__value, .bf-status__position .bf-reading { font-size: var(--bf-text-md); }
 .bf-status__position .bf-badge { max-width: 100%; white-space: normal; }
 .bf-cell-charts { display: grid; gap: var(--bf-space-6); }
@@ -457,6 +462,10 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-history__counts { display: flex; flex-wrap: wrap; gap: var(--bf-space-1) var(--bf-space-4); color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
 .bf-history__counts .bf-reading { color: var(--bf-text); font-weight: 600; }
 .bf-history__unknown { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+.bf-history__details { display: flex; flex-wrap: wrap; gap: var(--bf-space-1) var(--bf-space-4); min-width: 0; color: var(--bf-text); font-size: var(--bf-text-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
+.bf-history__details-label { color: var(--bf-text-muted); }
+/* A run's header in the runner: four optional fields under a disclosure above the list of steps. */
+.bf-run-details__fields { display: grid; gap: var(--bf-space-4); max-width: var(--bf-measure); }
 .bf-history__chevron { position: absolute; top: 50%; right: var(--bf-space-3); width: 18px; height: 18px; color: var(--bf-text-muted); transform: translateY(-50%); }
 
 /* History: a build sheet. A record, laid out to print on one or two pages. */
@@ -467,7 +476,8 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-sheet__record-line { max-width: var(--bf-measure); padding: var(--bf-space-3) var(--bf-space-4); border: 1px solid var(--bf-line-strong); border-radius: var(--bf-radius); line-height: 1.5; }
 .bf-sheet__facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .bf-sheet__facts .bf-facts__value, .bf-sheet__facts .bf-reading { font-size: var(--bf-text-base); }
-.bf-sheet__facts dd { overflow-wrap: anywhere; }
+.bf-sheet__facts dd { min-width: 0; overflow-wrap: anywhere; }
+.bf-sheet__facts .bf-facts__value { min-width: 0; white-space: pre-wrap; }
 .bf-sheet__steps { display: grid; margin: 0; padding: 0; list-style: none; }
 .bf-sheet__step { display: grid; gap: var(--bf-space-1); padding: var(--bf-space-3) 0; border-bottom: 1px solid var(--bf-line); break-inside: avoid; }
 .bf-sheet__section-title { margin-bottom: var(--bf-space-1); color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 600; }

@@ -1,13 +1,14 @@
 /**
  * Starting a list: the engine's `startRun`, then any acknowledgement the diver gave before the
  * start (an expired cell in service for a build, no recent build for Preflight), each through the
- * engine's `acknowledge`, so it is recorded in the run.
+ * engine's `acknowledge`, so it is recorded in the run. The run's record is written between the two,
+ * with its header taken from Settings.
  */
 import { acknowledge, startRun } from "../engine";
 import type { UnitGeneration } from "../checklists/types";
 import type { AcknowledgementKind } from "../engine";
 import { currentContent, textPack } from "./content";
-import { issue, newRunId, selectRun, useApp, type IssueFailure } from "./store";
+import { headerFromSettings, issue, newRunId, selectRun, useApp, writeRunHeader, type IssueFailure } from "./store";
 import type { ListChoice } from "./suggest";
 
 export interface PendingAcknowledgement {
@@ -28,6 +29,12 @@ export async function startList(choice: ListChoice, generation: UnitGeneration, 
     startRun(definition, null, { runId, textPack: textPack(), ...(choice.sectionId === undefined ? {} : { sectionIds: [choice.sectionId] }) }, context),
   );
   if (!started.ok) return started;
+  // The run's header, from Settings at this moment: History shows what was recorded with the run.
+  const headerError = await writeRunHeader(runId, headerFromSettings(useApp.getState().settings));
+  if (headerError !== undefined) {
+    selectRun(runId);
+    return { ok: false, storage: headerError, runId };
+  }
   for (const item of acknowledgements) {
     const recorded = await issue((context) => {
       const run = useApp.getState().runs.find((candidate) => candidate.runId === runId);

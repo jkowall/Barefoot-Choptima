@@ -2,8 +2,9 @@ import { useState } from "react";
 import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome } from "../../engine";
 import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
-import { Button, Callout, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
-import { addedMark, currentContent, fieldLabel, runTitle, stepsOf, type RunContent } from "../content";
+import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
+import { headerLines } from "../runHeader";
+import { addedMark, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
 import { issue, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
@@ -86,6 +87,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
           {ended && <div><dt>{state.status === "abandoned" ? SUMMARY.abandonedAt : SUMMARY.finishedAt}</dt><dd><span className="bf-facts__value">{formatDateTime(ended)}</span></dd></div>}
           <div><dt>{SUMMARY.startedAt}</dt><dd><span className="bf-facts__value">{formatDateTime(state.startedAt)}</span></dd></div>
           {duration !== undefined && <div><dt>{SUMMARY.duration}</dt><dd><span className="bf-facts__value">{formatSpan(duration)}</span></dd></div>}
+          {headerLines(run.header).map((line) => <div key={line.key}><dt>{line.label}</dt><dd><span className={line.identifier ? "bf-facts__value" : "bf-facts__value bf-facts__value--text"}>{line.value}</span></dd></div>)}
         </dl>
         {officialLink}
         {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
@@ -236,13 +238,15 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
               return (
                 <section aria-label={stepName(step.officialNumber, step.id)} className="bf-record__step" key={step.id}>
                   <p className="bf-record__title">{stepName(step.officialNumber, step.id)}</p>
+                  {allFieldsAddedNote(step) && <p className="bf-fields-note"><TagIcon />{allFieldsAddedNote(step)}</p>}
                   <dl className="bf-record__values">
                     {step.fields.flatMap((field) => {
                       const value = values[field.id];
                       if (value === undefined) return [];
+                      const mark = fieldMark(step, field);
                       return [
                         <div className="bf-record__row" key={field.id}>
-                          <dt>{fieldLabel(text, step.id, field)}</dt>
+                          <dt>{fieldLabel(text, step.id, field)}{mark && <> <AddedFieldMark mark={mark} /></>}</dt>
                           <dd>
                             <span className="bf-record__value">{displayValue(field, value, text, step.id)}</span>
                             {outside.has(field.id) && <StatusBadge tone="alert">{SUMMARY.outOfRange}</StatusBadge>}

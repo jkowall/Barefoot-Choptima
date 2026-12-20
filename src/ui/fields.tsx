@@ -1,5 +1,34 @@
 import { type ChangeEvent, type ReactNode, useId } from "react";
-import { CheckIcon } from "./icons";
+import { CheckIcon, TagIcon } from "./icons";
+
+/**
+ * The mark on a field this app added (the official item has no blank for it). Every word comes
+ * from the caller, which takes them from the content. With a note, the mark opens to explain
+ * itself on request; without one it is a plain mark.
+ */
+export interface FieldMarkView {
+  readonly label: string;
+  readonly note?: string;
+}
+
+/** The neutral mark beside an added field's label: a tag glyph and the mark's words, never a color of meaning. */
+export function AddedFieldMark({ mark, id }: { readonly mark: FieldMarkView; readonly id?: string }) {
+  if (mark.note === undefined) {
+    return <span className="bf-field-mark" id={id}><TagIcon /><span>{mark.label}</span></span>;
+  }
+  return (
+    <details className="bf-field-mark bf-field-mark--explained">
+      <summary className="bf-field-mark__summary" id={id}><TagIcon /><span>{mark.label}</span></summary>
+      <span className="bf-field-mark__note">{mark.note}</span>
+    </details>
+  );
+}
+
+/** The label row of a field: its label, and the added-field mark beside it when there is one. */
+function FieldHead({ label, mark, markId }: { readonly label: ReactNode; readonly mark?: FieldMarkView; readonly markId?: string }) {
+  if (mark === undefined) return <>{label}</>;
+  return <div className="bf-field__head">{label}<AddedFieldMark id={markId} mark={mark} /></div>;
+}
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
   const joined = ids.filter(Boolean).join(" ");
@@ -27,26 +56,35 @@ export interface NumberFieldProps {
   readonly required?: boolean;
   readonly disabled?: boolean;
   readonly name?: string;
+  /** Marks a field this app added. */
+  readonly mark?: FieldMarkView;
 }
 
 /**
  * A reading. A text input with a decimal keypad on phones, so what is typed is what is stored:
  * no number spinner, no locale reformatting, no rounding.
  */
-export function NumberField({ label, value, onChange, unit, unitName, hint, flag, flagTone = "alert", required, disabled, name }: NumberFieldProps) {
+export function NumberField({ label, value, onChange, unit, unitName, hint, flag, flagTone = "alert", required, disabled, name, mark }: NumberFieldProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const flagId = `${id}-flag`;
+  const markId = mark ? `${id}-mark` : undefined;
   return (
     <div className="bf-field" data-flagged={flag ? flagTone : undefined}>
-      <label className="bf-field__label" htmlFor={id}>
-        <span>{label}</span>
-        <span className="bf-sr-only">, in {unitName ?? unit}</span>
-        {required && <span className="bf-field__required">Required</span>}
-      </label>
+      <FieldHead
+        label={(
+          <label className="bf-field__label" htmlFor={id}>
+            <span>{label}</span>
+            <span className="bf-sr-only">, in {unitName ?? unit}</span>
+            {required && <span className="bf-field__required">Required</span>}
+          </label>
+        )}
+        mark={mark}
+        markId={markId}
+      />
       <div className="bf-number" data-disabled={disabled ? "" : undefined}>
         <input
-          aria-describedby={describedBy(hintId, flag ? flagId : undefined)}
+          aria-describedby={describedBy(markId, hintId, flag ? flagId : undefined)}
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
@@ -85,15 +123,18 @@ export interface TextFieldProps {
   readonly disabled?: boolean;
   readonly placeholder?: string;
   readonly name?: string;
+  /** Marks a field this app added. */
+  readonly mark?: FieldMarkView;
 }
 
-export function TextField({ label, value, onChange, hint, error, errorTone = "alert", maxLength, multiline, required, disabled, placeholder, name }: TextFieldProps) {
+export function TextField({ label, value, onChange, hint, error, errorTone = "alert", maxLength, multiline, required, disabled, placeholder, name, mark }: TextFieldProps) {
   const id = useId();
+  const markId = mark ? `${id}-mark` : undefined;
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const countId = maxLength ? `${id}-count` : undefined;
   const shared = {
-    "aria-describedby": describedBy(hintId, errorId, countId),
+    "aria-describedby": describedBy(markId, hintId, errorId, countId),
     "aria-invalid": error ? true : undefined,
     className: "bf-text-input",
     disabled,
@@ -107,10 +148,16 @@ export function TextField({ label, value, onChange, hint, error, errorTone = "al
   };
   return (
     <div className="bf-field" data-invalid={error ? errorTone : undefined}>
-      <label className="bf-field__label" htmlFor={id}>
-        <span>{label}</span>
-        {required && <span className="bf-field__required">Required</span>}
-      </label>
+      <FieldHead
+        label={(
+          <label className="bf-field__label" htmlFor={id}>
+            <span>{label}</span>
+            {required && <span className="bf-field__required">Required</span>}
+          </label>
+        )}
+        mark={mark}
+        markId={markId}
+      />
       {multiline
         ? <textarea {...shared} onChange={(event) => onChange?.(event.target.value)} rows={3} />
         : <input {...shared} onChange={(event) => onChange?.(event.target.value)} type="text" />}
@@ -135,7 +182,7 @@ export interface ChoiceOption<T extends string> {
  * `message` is a flag under the options (for example an InlineFlag saying a choice is needed),
  * tied to the group for a screen reader along with the hint.
  */
-export function SegmentedChoice<T extends string>({ label, value, options, onChange, hint, name, message }: {
+export function SegmentedChoice<T extends string>({ label, value, options, onChange, hint, name, message, mark }: {
   readonly label: string;
   readonly value: T | undefined;
   readonly options: readonly ChoiceOption<T>[];
@@ -143,14 +190,18 @@ export function SegmentedChoice<T extends string>({ label, value, options, onCha
   readonly hint?: ReactNode;
   readonly name?: string;
   readonly message?: ReactNode;
+  /** Marks a field this app added. */
+  readonly mark?: FieldMarkView;
 }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const messageId = message ? `${id}-message` : undefined;
-  const describedBy = [messageId, hintId].filter(Boolean).join(" ") || undefined;
+  const markId = mark ? `${id}-mark` : undefined;
+  const describedBy = [markId, messageId, hintId].filter(Boolean).join(" ") || undefined;
   return (
     <fieldset aria-describedby={describedBy} className="bf-choice">
       <legend className="bf-field__label">{label}</legend>
+      {mark && <AddedFieldMark id={markId} mark={mark} />}
       <div className="bf-choice__options" data-count={options.length}>
         {options.map((option) => {
           const selected = option.value === value;
@@ -178,8 +229,10 @@ export function SegmentedChoice<T extends string>({ label, value, options, onCha
 }
 
 /** An on or off setting or observation. The state is written out as well as shown by the switch. */
-export function Toggle({ label, description, checked, onChange, disabled }: {
+export function Toggle({ label, description, checked, onChange, disabled, mark }: {
   readonly label: string;
+  /** Marks a field this app added. */
+  readonly mark?: FieldMarkView;
   readonly description?: ReactNode;
   readonly checked: boolean;
   readonly onChange?: (checked: boolean) => void;
@@ -190,11 +243,12 @@ export function Toggle({ label, description, checked, onChange, disabled }: {
     <div className="bf-toggle">
       <span className="bf-toggle__text">
         <span className="bf-toggle__label" id={`${id}-label`}>{label}</span>
+        {mark && <AddedFieldMark id={`${id}-mark`} mark={mark} />}
         {description && <span className="bf-toggle__description" id={`${id}-description`}>{description}</span>}
       </span>
       <button
         aria-checked={checked}
-        aria-describedby={description ? `${id}-description` : undefined}
+        aria-describedby={[mark ? `${id}-mark` : undefined, description ? `${id}-description` : undefined].filter(Boolean).join(" ") || undefined}
         aria-labelledby={`${id}-label`}
         className="bf-switch"
         data-on={checked ? "" : undefined}

@@ -3,7 +3,12 @@
  * and the unit a number field records in. Every word comes from src/checklists.
  */
 import {
+  ADDED_FIELD_MARK,
+  ADDED_FIELD_NOTE,
   ADDED_STEP_MARK,
+  ALL_FIELDS_ADDED_NOTE,
+  allFieldsAdded,
+  isAddedField,
   STEP_NOTE_WORDS,
   getChecklist,
   getChecklistById,
@@ -24,7 +29,7 @@ import type {
 } from "../checklists/types";
 import type { NumberUnit, PressureUnit } from "../engine";
 import type { ContentLookup } from "../storage";
-import type { AddedStepView, StepNoteView } from "../ui";
+import type { AddedStepView, FieldMarkView, StepNoteView } from "../ui";
 
 /** The text pack new runs use. "official" exists only once the owner authorizes it. */
 export const TEXT_PACK_ID = "original" as const;
@@ -111,6 +116,22 @@ export function addedMark(step: StepDefinition, text: ChecklistText): AddedStepV
   if (step.origin !== "app") return undefined;
   const note = text.steps[step.id]?.originNote;
   return note === undefined ? { label: ADDED_STEP_MARK } : { label: ADDED_STEP_MARK, note };
+}
+
+/**
+ * The mark for a field this app added, in the content's words. Undefined for a manufacturer's
+ * field, and for every field of a step whose fields are all added: that step shows
+ * `allFieldsAddedNote` once instead. `explained` adds the content's note, shown on request; it is
+ * used in one place only, the field as the diver types into it.
+ */
+export function fieldMark(step: StepDefinition, field: FieldDefinition, explained = false): FieldMarkView | undefined {
+  if (!isAddedField(field) || allFieldsAdded(step)) return undefined;
+  return explained ? { label: ADDED_FIELD_MARK, note: ADDED_FIELD_NOTE } : { label: ADDED_FIELD_MARK };
+}
+
+/** The content's one sentence for a step in which every field is added; undefined otherwise. */
+export function allFieldsAddedNote(step: StepDefinition): string | undefined {
+  return allFieldsAdded(step) ? ALL_FIELDS_ADDED_NOTE : undefined;
 }
 
 export function fieldLabel(text: ChecklistText, stepId: string, field: FieldDefinition): string {

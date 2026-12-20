@@ -1,8 +1,8 @@
 import type { ChecklistText, FieldDefinition, StepDefinition } from "../../checklists/types";
 import { fieldVisible, parseDecimal } from "../../engine";
 import type { FieldInput, PressureUnit, RunState } from "../../engine";
-import { InlineFlag, NumberField, SegmentedChoice, TextField, Toggle } from "../../ui";
-import { fieldLabel, fieldUnit, unitName } from "../content";
+import { InlineFlag, NumberField, SegmentedChoice, TagIcon, TextField, Toggle } from "../../ui";
+import { allFieldsAddedNote, fieldLabel, fieldMark, fieldUnit, unitName } from "../content";
 import { RUNNER } from "../words";
 import { flagFor, liveRangeFlags } from "./values";
 
@@ -22,12 +22,17 @@ export function visibleFields(step: StepDefinition, state: RunState, inputs: Rea
 
 export function StepFields({ step, text, state, inputs, pressureUnit, onChange }: StepFieldsProps) {
   const flags = liveRangeFlags(step, inputs);
+  const allAdded = allFieldsAddedNote(step);
   return (
     <>
+      {allAdded && <p className="bf-fields-note"><TagIcon />{allAdded}</p>}
       {visibleFields(step, state, inputs).map((field) => {
         const label = fieldLabel(text, step.id, field);
         const fieldText = text.steps[step.id]?.fields?.[field.id];
         const input = inputs[field.id];
+        // The mark explains itself on request here, where the diver types the value, and nowhere else.
+        const mark = fieldMark(step, field, true);
+        const marked = mark === undefined ? {} : { mark };
         switch (field.kind) {
           case "number": {
             const unit = input?.kind === "number" ? input.unit : fieldUnit(field, pressureUnit);
@@ -36,6 +41,7 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
             const flag = flags.find((candidate) => candidate.fieldId === field.id);
             return (
               <NumberField
+                {...marked}
                 flag={unreadable ? <InlineFlag tone="alert">{RUNNER.invalidNumber}</InlineFlag> : flag ? flagFor(flag, unit) : undefined}
                 hint={fieldText?.hint}
                 key={field.id}
@@ -52,6 +58,7 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
           case "choice":
             return (
               <SegmentedChoice
+                {...marked}
                 hint={fieldText?.hint}
                 key={field.id}
                 label={label}
@@ -64,6 +71,7 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
           case "text":
             return (
               <TextField
+                {...marked}
                 hint={fieldText?.hint}
                 key={field.id}
                 label={label}
@@ -77,6 +85,7 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
           case "toggle":
             return (
               <Toggle
+                {...marked}
                 checked={input?.kind === "toggle" ? input.on : false}
                 description={fieldText?.hint}
                 key={field.id}

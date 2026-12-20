@@ -52,15 +52,15 @@ describe("chart points keep the value as typed", () => {
     expect(readingPoints([point({})], "oxygen", () => undefined)).toEqual([]);
   });
 
-  it("marks a ratio point flagged only when its run flagged it, and carries a note", () => {
-    const points = ratioPoints([point({ ratio: 4.7712, flags: ["ratio-outlier"] })], () => true, () => "From a run that was abandoned.");
-    expect(points[0]).toMatchObject({ value: 4.7712, display: "4.77", outOfRange: true, note: "From a run that was abandoned." });
-    expect(ratioPoints([point({ ratio: 4.7712 })], () => false, () => undefined)[0]).not.toHaveProperty("outOfRange");
+  it("flags a ratio point with the words its caller gives, and carries a note", () => {
+    const points = ratioPoints([point({ ratio: 4.7712, flags: ["ratio-outlier"] })], () => "Possible cell problem: Cell 1", () => "From a run that was abandoned.");
+    expect(points[0]).toMatchObject({ value: 4.7712, display: "4.77", flagged: "Possible cell problem: Cell 1", note: "From a run that was abandoned." });
+    expect(ratioPoints([point({ ratio: 4.7712 })], () => undefined, () => undefined)[0]).not.toHaveProperty("flagged");
   });
 
   it("shows a pressure as typed in its unit while placing it in the chart's unit", () => {
     const base = { at: "2026-12-18T10:00:00.000Z", runId: "r1", runStatus: "completed" as const, kind: "assembly" as const, generation: "gen2" as const, stepId: "s", fieldId: "f" };
-    const points = seriesPoints([{ ...base, raw: "3000", unit: "psi" as const, value: 3000, chartValue: 206.84 }], () => false, (p) => p.chartValue);
+    const points = seriesPoints([{ ...base, raw: "3000", unit: "psi" as const, value: 3000, chartValue: 206.84 }], () => undefined, (p) => p.chartValue);
     expect(points[0]).toMatchObject({ value: 206.84, display: "3000\u00a0psi" });
   });
 

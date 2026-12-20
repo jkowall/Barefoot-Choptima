@@ -97,11 +97,13 @@ export async function completeActive(page: Page, values: StepValues = ASSEMBLY_V
   const complete = card.getByRole("button", { name: /^Complete (step \d+|this step)( again)?$/ });
   await expect(complete).toBeEnabled();
   await complete.click();
-  // Focus moves on: to the next step, a pause point, or the finish panel.
-  await expect(async () => {
-    const now = await activeCard(page).count() > 0 ? `${String(await activeCard(page).getAttribute("aria-label"))} ${String(await activeCard(page).locator(".bf-step-card__position").textContent())}` : "moved";
-    expect(now).not.toBe(`${String(before)} ${String(place)}`);
-  }).toPass();
+  // Focus moves on: to the next step, a pause point, or the finish panel. The card is read in one
+  // snapshot that never waits: reading it with getAttribute after a count could wait forever on a
+  // card that unmounted in between (a pause point replaced it), and toPass never retries a wait.
+  await expect.poll(async () => {
+    const cards = await activeCard(page).evaluateAll((elements) => elements.map((element) => `${element.getAttribute("aria-label") ?? ""} ${element.querySelector(".bf-step-card__position")?.textContent ?? ""}`));
+    return cards[0] ?? "moved";
+  }).not.toBe(`${String(before)} ${String(place)}`);
 }
 
 /** Walks the list in focus to its finish panel, continuing at each pause point. */

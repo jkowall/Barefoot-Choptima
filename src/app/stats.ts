@@ -5,8 +5,9 @@
  * the value exactly as typed for display; the parsed number only places it.
  */
 import type { ChecklistDefinition, FieldRole } from "../checklists/types";
-import { rangeFlags, runLinearity } from "../engine";
-import type { CellPoint, LinearityThresholds, SeriesPoint, StatsRun } from "../engine";
+import { rangeFlags, roleSeries, runLinearity } from "../engine";
+import { describeRangeFlag } from "../engine/rangeMessages";
+import type { CellPoint, LinearityThresholds, RangeFlag, SeriesPoint, StatsRun } from "../engine";
 import type { ChartPointInput } from "../ui";
 import type { LoadedRun } from "./store";
 
@@ -46,21 +47,31 @@ export function typed(raw: string, unit: string): string {
 
 export type ReadingKind = "air" | "oxygen";
 
-/** One cell or position's air or oxygen readings, for the chart: the millivolts place the point, the typed string is shown. */
-export function readingPoints(points: readonly CellPoint[], kind: ReadingKind, note: (point: CellPoint) => string | undefined): readonly ChartPointInput[] {
+/** A flagged point's words, from a wording module; undefined when the point is not flagged. */
+export type FlagWords<P> = (point: P) => string | undefined;
+
+function flagged(words: string | undefined): Partial<Pick<ChartPointInput, "flagged">> {
+  return words === undefined ? {} : { flagged: words };
+}
+
+/**
+ * One cell or position's air or oxygen readings, for the chart: the millivolts place the point,
+ * the typed string is shown, and a reading outside its range carries the range module's words.
+ */
+export function readingPoints(points: readonly CellPoint[], kind: ReadingKind, note: (point: CellPoint) => string | undefined, flag: FlagWords<CellPoint> = () => undefined): readonly ChartPointInput[] {
   return points.flatMap((point) => {
     const reading = kind === "air" ? point.air : point.oxygen;
     if (reading === undefined) return [];
     const extra = note(point);
-    return [{ at: ms(reading.at), value: reading.millivolts, display: typed(reading.raw, "mV"), ...(extra === undefined ? {} : { note: extra }) }];
+    return [{ at: ms(reading.at), value: reading.millivolts, display: typed(reading.raw, "mV"), ...flagged(flag(point)), ...(extra === undefined ? {} : { note: extra }) }];
   });
 }
 
 /**
- * The ratio points, one per paired reading. A point is drawn with the alert treatment only when
- * its own run's check flagged this cell: `flagged` is that run's report, not a judgment here.
+ * The ratio points, one per paired reading. A point is flagged only when its own run's check
+ * flagged this cell, and carries that flag's words from the cell message module.
  */
-export function ratioPoints(points: readonly CellPoint[], flagged: (point: CellPoint) => boolean, note: (point: CellPoint) => string | undefined): readonly ChartPointInput[] {
+export function ratioPoints(points: readonly CellPoint[], flag: FlagWords<CellPoint>, note: (point: CellPoint) => string | undefined): readonly ChartPointInput[] {
   return points.flatMap((point) => {
     if (point.ratio === undefined) return [];
     const extra = note(point);
@@ -69,14 +80,14 @@ export function ratioPoints(points: readonly CellPoint[], flagged: (point: CellP
       value: point.ratio,
       // The ratio is computed, not typed: it is shown to two places, the precision of the expected-ratio caption.
       display: point.ratio.toFixed(2),
-      ...(flagged(point) ? { outOfRange: true } : {}),
+      ...flagged(flag(point)),
       ...(extra === undefined ? {} : { note: extra }),
     }];
   });
 }
 
 /** Points for a field role: each value as typed with its unit; `place` gives the chart position (a pressure converted only to place it). */
-export function seriesPoints<P extends SeriesPoint>(points: readonly P[], outside: (point: P) => boolean, place: (point: P) => number | undefined = (point) => point.value, note?: (point: P) => string | undefined): readonly ChartPointInput[] {
+export function seriesPoints<P extends SeriesPoint>(points: readonly P[], flag: FlagWords<P>, place: (point: P) => number | undefined = (point) => point.value, note?: (point: P) => string | undefined): readonly ChartPointInput[] {
   return points.map((point) => {
     const value = place(point);
     const extra = note?.(point);
@@ -84,22 +95,47 @@ export function seriesPoints<P extends SeriesPoint>(points: readonly P[], outsid
       at: ms(point.at),
       value: value ?? null,
       display: typed(point.raw, point.unit),
-      ...(outside(point) ? { outOfRange: true } : {}),
+      ...flagged(flag(point)),
       ...(extra === undefined ? {} : { note: extra }),
     };
   });
 }
 
-/** True when the engine's range check flags this recorded value in its own run. */
-export function outsideRange(runs: readonly StatsRun[]): (point: SeriesPoint) => boolean {
+/** The engine's range flag on this recorded value in its own run, if it raised one. */
+export function rangeFlagOf(runs: readonly StatsRun[]): (point: SeriesPoint) => RangeFlag | undefined {
   const byId = new Map(runs.map((run) => [run.state.runId, run]));
   return (point) => {
     const run = byId.get(point.runId);
-    if (run === undefined) return false;
+    if (run === undefined) return undefined;
     const step = run.definition.sections.flatMap((section) => section.steps).find((candidate) => candidate.id === point.stepId);
     const values = run.state.steps[point.stepId]?.values;
-    if (step === undefined || values === undefined) return false;
-    return rangeFlags(step, values).some((flag) => flag.fieldId === point.fieldId);
+    if (step === undefined || values === undefined) return undefined;
+    return rangeFlags(step, values).find((flag) => flag.fieldId === point.fieldId);
+  };
+}
+
+/** The range module's short line for a recorded value outside its range; undefined inside it. */
+export function rangeWords(runs: readonly StatsRun[]): FlagWords<SeriesPoint> {
+  const flagOf = rangeFlagOf(runs);
+  return (point) => {
+    const flag = flagOf(point);
+    return flag === undefined ? undefined : describeRangeFlag(flag, point.unit).short;
+  };
+}
+
+/**
+ * The range words for a cell reading point: the cell-mv value the same run recorded at the same
+ * position in the same gas, checked by the engine and worded by the range module.
+ */
+export function cellReadingRangeWords(runs: readonly StatsRun[], kind: ReadingKind): FlagWords<CellPoint> {
+  const words = rangeWords(runs);
+  const byKey = new Map<string, SeriesPoint>();
+  for (const point of roleSeries(runs, "cell-mv")) {
+    if (point.position !== undefined && point.gas !== undefined) byKey.set(`${point.runId}|${point.position}|${point.gas}`, point);
+  }
+  return (point) => {
+    const recorded = byKey.get(`${point.runId}|${point.position}|${kind}`);
+    return recorded === undefined ? undefined : words(recorded);
   };
 }
 

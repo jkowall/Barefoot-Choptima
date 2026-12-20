@@ -50,7 +50,7 @@ describe("component gallery", () => {
   it("has four cells over twelve builds with one reading low", () => {
     expect(OXYGEN_SERIES).toHaveLength(4);
     for (const series of OXYGEN_SERIES) expect(series.points).toHaveLength(12);
-    const flagged = OXYGEN_SERIES.filter((series) => series.points.some((point) => point.outOfRange));
+    const flagged = OXYGEN_SERIES.filter((series) => series.points.some((point) => point.flagged !== undefined));
     expect(flagged.map((series) => series.label)).toEqual(["Cell 3C"]);
   });
 });

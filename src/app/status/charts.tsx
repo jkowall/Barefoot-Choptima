@@ -5,11 +5,11 @@
  */
 import type { ReactNode } from "react";
 import { AIR_OXYGEN_FRACTION, ratioBand, runLinearity } from "../../engine";
-import type { CellPoint, LinearityThresholds, StatsRun } from "../../engine";
-import { describeLinearityResult, formatPercent } from "../../engine/cells/messages";
+import type { CellPoint, LinearityResult, LinearityThresholds, StatsRun } from "../../engine";
+import { describeLinearityResult, formatPercent, type LinearityReport } from "../../engine/cells/messages";
 import { ABANDONED_RUN_POINT_NOTE, airChartNotes, describeLowerOxygenPoint, oxygenChartNotes, POSITION_SERIES_NOTE, ratioChartNotes, type Notice } from "../../engine/stats/messages";
 import { Callout, InfoIcon, LineChart, severityTone, type ChartSeriesInput, type SeriesSlot } from "../../ui";
-import { ratioPoints, readingPoints } from "../stats";
+import { cellReadingRangeWords, ratioPoints, readingPoints } from "../stats";
 import { STATUS } from "../words";
 
 /** Standing notes: a note reads as information; a caution or an alert takes its callout. */
@@ -48,19 +48,24 @@ function pointNote(point: CellPoint, withOxygen: boolean): string | undefined {
 }
 
 /**
- * A point is drawn as flagged only when its own run's check flagged this cell, and only in the
- * severity the wording module gives that flag (every linearity flag is an alert there).
+ * The words for a flagged ratio point: the headline of the first flag its own run's check raised
+ * that concerns this position, from the cell message module, when that message is an alert.
+ * Undefined when the run raised none for this cell.
  */
-function flaggedBy(runs: readonly StatsRun[], current: LinearityThresholds): (point: CellPoint) => boolean {
-  const alertRuns = new Map<string, boolean>();
+function cellFlagWords(runs: readonly StatsRun[], current: LinearityThresholds): (point: CellPoint) => string | undefined {
+  const reports = new Map<string, { readonly result: LinearityResult; readonly report: LinearityReport } | undefined>();
   return (point) => {
-    if (point.flags.length === 0) return false;
-    if (!alertRuns.has(point.runId)) {
+    if (point.flags.length === 0) return undefined;
+    if (!reports.has(point.runId)) {
       const run = runs.find((candidate) => candidate.state.runId === point.runId);
-      const report = run === undefined ? undefined : describeLinearityResult(runLinearity(run.definition, run.state, current));
-      alertRuns.set(point.runId, report?.flags.some((flag) => flag.severity === "alert") ?? false);
+      const result = run === undefined ? undefined : runLinearity(run.definition, run.state, current);
+      reports.set(point.runId, result === undefined ? undefined : { result, report: describeLinearityResult(result) });
     }
-    return alertRuns.get(point.runId) ?? false;
+    const found = reports.get(point.runId);
+    if (found === undefined) return undefined;
+    const index = found.result.flags.findIndex((flag) => flag.positions.length === 0 || flag.positions.includes(point.position));
+    const message = index < 0 ? undefined : found.report.flags[index];
+    return message?.severity === "alert" ? message.headline : undefined;
   };
 }
 
@@ -72,7 +77,9 @@ export function CellCharts({ lines, runs, current, emptyText, initialView }: {
   readonly emptyText: ReactNode;
   readonly initialView?: "chart" | "table";
 }) {
-  const flagged = flaggedBy(runs, current);
+  const ratioFlag = cellFlagWords(runs, current);
+  const airFlag = cellReadingRangeWords(runs, "air");
+  const oxygenFlag = cellReadingRangeWords(runs, "oxygen");
   const series = (make: (line: CellLine) => ChartSeriesInput["points"]): readonly ChartSeriesInput[] =>
     lines.map((line) => ({ id: line.id, label: line.label, slot: line.slot, points: make(line) }));
   const all = lines.flatMap((line) => line.points);
@@ -88,21 +95,21 @@ export function CellCharts({ lines, runs, current, emptyText, initialView }: {
     <div className="bf-cell-charts">
       <div className="bf-cell-charts__pair">
         <div className="bf-cell-charts__chart">
-          <LineChart axisLabel={STATUS.millivolts} emptyText={emptyText} series={series((line) => readingPoints(line.points, "air", (point) => pointNote(point, false)))} title={STATUS.airChart} {...view} />
+          <LineChart flagLegend={STATUS.flagLegend} axisLabel={STATUS.millivolts} emptyText={emptyText} series={series((line) => readingPoints(line.points, "air", (point) => pointNote(point, false), airFlag))} title={STATUS.airChart} {...view} />
           <NoticeLines notices={[...airChartNotes(), ...positionNote]} />
         </div>
         <div className="bf-cell-charts__chart">
-          <LineChart axisLabel={STATUS.millivolts} emptyText={emptyText} series={series((line) => readingPoints(line.points, "oxygen", (point) => pointNote(point, true)))} title={STATUS.oxygenChart} {...view} />
+          <LineChart flagLegend={STATUS.flagLegend} axisLabel={STATUS.millivolts} emptyText={emptyText} series={series((line) => readingPoints(line.points, "oxygen", (point) => pointNote(point, true), oxygenFlag))} title={STATUS.oxygenChart} {...view} />
           <NoticeLines notices={oxygenChartNotes()} />
         </div>
       </div>
       <div className="bf-cell-charts__chart">
-        <LineChart
+        <LineChart flagLegend={STATUS.flagLegend}
           axisLabel={STATUS.ratioAxis}
           band={{ from: band.low, to: band.high, label: STATUS.band(formatPercent(bandThresholds.absolute)) }}
           emptyText={emptyText}
           reference={{ value: expected, label: STATUS.expectedRatio(expected.toFixed(2)) }}
-          series={series((line) => ratioPoints(line.points, flagged, (point) => pointNote(point, true)))}
+          series={series((line) => ratioPoints(line.points, ratioFlag, (point) => pointNote(point, true)))}
           title={STATUS.ratioChart}
           {...view}
         />

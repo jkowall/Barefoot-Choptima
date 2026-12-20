@@ -242,3 +242,112 @@ test("no built screen holds a verdict word", async ({ page }) => {
     expect(verdicts.exec(text)?.[0], name).toBeUndefined();
   }
 });
+
+/** Cell 3C rises about 4% less than cells 1 and 2: outside the 3% between-cell threshold, inside the 5% band. */
+const BETWEEN_ONLY: StepValues = {
+  "#4": { "internal-volts": "6.10", "external-volts": "9.10", "cell-1-mv": "12.0", "cell-2-mv": "12.0", "cell-3c-mv": "12.0" },
+  "#5": { "cell-1-mv": "57.3", "cell-2-mv": "57.3", "cell-3c-mv": "55.0" },
+};
+
+test("a ratio point flagged only by the between-cell check, inside the band, carries the cell flag's words, not out of range", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await survival(page, BETWEEN_ONLY);
+  // The run's own check raised one flag: the between-cell one.
+  const check = page.locator("section", { has: page.locator("#summary-cells") });
+  await expect(check).toContainText(/Possible/);
+  await page.goto("/#/status");
+  const ratio = await chartTable(page, "Oxygen-to-air ratio");
+  await expect(ratio).toContainText((55.0 / 12.0).toFixed(2));
+  await expect(ratio).toContainText(/Possible/);
+  await expect(ratio).not.toContainText("Out of range");
+  // The chart's readout uses the same words.
+  const chart = page.locator("figure.bf-chart").filter({ has: page.getByRole("heading", { name: "Oxygen-to-air ratio", exact: true }) });
+  await chart.getByRole("button", { name: "Chart" }).click();
+  await expect(chart.locator(".bf-chart__readout")).not.toContainText("Out of range");
+  // The legend names the marker with one neutral label; the precise words stay with each point.
+  await expect(chart.locator(".bf-chart__legend")).toContainText("Flagged reading");
+  await expect(chart.locator(".bf-chart__legend")).not.toContainText("Outside expected range");
+});
+
+test("time in service reads in days, and the build sheet carries the unofficial notice and the full delete wording", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "T-1");
+  await install(page, "T-1", "1");
+  await survival(page);
+  await page.goto("/#/status");
+  await expect(page.locator(".bf-status__position").first()).toContainText("Less than a day");
+  await page.clock.fastForward(3 * 24 * 60 * 60 * 1000);
+  await page.goto("/#/status");
+  await expect(page.locator(".bf-status__position").first()).toContainText("3 days");
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  await expect(page.locator(".bf-sheet__header")).toContainText("Not affiliated with or endorsed by Dive Rite");
+  // Survival's fields are all added: each step with values says so once, and no value carries its own mark.
+  await expect(page.locator(".bf-sheet .bf-fields-note")).toHaveCount(2);
+  await expect(page.locator(".bf-sheet .bf-field-mark")).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".bf-sheet__header .bf-notice")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("button", { name: "Delete the run" }).click();
+  await expect(page.getByRole("dialog", { name: "Delete this run?" })).toContainText("Status, History, Today, and each cell's page stop showing it.");
+});
+
+test("a run keeps the details recorded with it: a later change in Settings does not rewrite its build sheet", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/settings");
+  const people = page.getByRole("region", { name: "Diver and unit" });
+  await people.getByLabel("Diver name").fill("Ana Diver");
+  await people.getByLabel("Unit serial").fill("CM-0042");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("Saved.")).toBeVisible();
+
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  const details = page.locator("details.bf-run-details");
+  await details.locator("summary").click();
+  // Prefilled from Settings when the run started.
+  await expect(details.getByRole("textbox", { name: "Diver" })).toHaveValue("Ana Diver");
+  await expect(details.getByRole("textbox", { name: "Unit serial" })).toHaveValue("CM-0042");
+  await details.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs, Devil's Eye");
+  await details.getByRole("textbox", { name: "Buddy" }).fill("  Sam  R.");
+  await page.clock.runFor(1_000);
+  await page.getByRole("button", { name: "Back to the step" }).click();
+  await runToFinish(page);
+  await page.getByRole("button", { name: "Finish Assembly" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
+  const header = page.locator(".bf-summary__header");
+  await expect(header).toContainText("Ginnie Springs, Devil's Eye");
+  // Once the run is completed its details are read only: no field to type into.
+  await expect(page.getByRole("textbox", { name: "Location" })).toHaveCount(0);
+
+  await page.goto("/#/settings");
+  await people.getByLabel("Unit serial").fill("CM-9999");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("Saved.")).toBeVisible();
+
+  await page.goto("/#/history");
+  const row = page.locator(".bf-history__run").first();
+  await expect(row.locator(".bf-history__details")).toContainText("CM-0042");
+  await row.click();
+  const facts = page.locator(".bf-sheet__facts");
+  await expect(facts.locator("div", { has: page.locator("dt", { hasText: /^Unit serial$/ }) }).locator("dd")).toHaveText("CM-0042");
+  await expect(facts).not.toContainText("CM-9999");
+  await expect(facts.locator("div", { has: page.locator("dt", { hasText: /^Diver$/ }) }).locator("dd")).toHaveText("Ana Diver");
+  // Exactly as typed, inner and outer spaces included.
+  expect(await facts.locator("div", { has: page.locator("dt", { hasText: /^Location$/ }) }).locator("dd").textContent()).toBe("Ginnie Springs, Devil's Eye");
+  expect(await facts.locator("div", { has: page.locator("dt", { hasText: /^Buddy$/ }) }).locator("dd").textContent()).toBe("  Sam  R.");
+  // Names and places are set as text; the unit serial, an identifier, in the reading font.
+  const font = (label: RegExp) => facts.locator("div", { has: page.locator("dt", { hasText: label }) }).locator(".bf-facts__value").evaluate((element) => getComputedStyle(element).fontFamily);
+  expect(await font(/^Location$/)).toContain("Plex Sans");
+  expect(await font(/^Buddy$/)).toContain("Plex Sans");
+  expect(await font(/^Diver$/)).toContain("Plex Sans");
+  expect(await font(/^Unit serial$/)).toContain("Plex Mono");
+});

@@ -82,9 +82,21 @@ describe("buildLineChartModel", () => {
   const cells: ChartSeriesInput[] = [
     { id: "a", label: "Cell 1", points: Array.from({ length: 12 }, (_, day) => point(day, 10.4 + (day % 3) * 0.1)) },
     { id: "b", label: "Cell 2", points: Array.from({ length: 12 }, (_, day) => point(day, 10.9 - (day % 2) * 0.1)) },
-    { id: "c", label: "Cell 3C", points: Array.from({ length: 12 }, (_, day) => point(day, day > 8 ? 8.1 : 10.2, { outOfRange: day > 8 })) },
+    { id: "c", label: "Cell 3C", points: Array.from({ length: 12 }, (_, day) => point(day, day > 8 ? 8.1 : 10.2, day > 8 ? { flagged: "Below the expected range" } : {})) },
     { id: "d", label: "Cell 3H", points: Array.from({ length: 12 }, (_, day) => point(day, 10.6)) },
   ];
+
+  it("draws every value-axis tick inside the plot, never above it where the readout sits", () => {
+    // Readings the Status air chart held when its top tick sat above the plot.
+    const values = [11.8, 12.0, 12.2, 12.3, 11.9];
+    for (const height of [232, 260, 300, 340]) {
+      const model = buildLineChartModel([{ id: "a", label: "Cell", points: values.map((value, day) => point(day, value)) }], { ...options, height });
+      for (const tick of model.yTicks) {
+        expect(tick.position).toBeGreaterThanOrEqual(model.plot.top - 1e-6);
+        expect(tick.position).toBeLessThanOrEqual(model.plot.bottom + 1e-6);
+      }
+    }
+  });
 
   it("places every value inside the plot and every time in a column", () => {
     const model = buildLineChartModel(cells, options);
@@ -107,8 +119,8 @@ describe("buildLineChartModel", () => {
     const model = buildLineChartModel(cells, options);
     const low = model.series[2].points.at(-1)!;
     expect(low.display).toBe("8.1 mV");
-    expect(low.outOfRange).toBe(true);
-    expect(model.series[0].points[0].outOfRange).toBeUndefined();
+    expect(low.flagged).toBe("Below the expected range");
+    expect(model.series[0].points[0].flagged).toBeUndefined();
   });
 
   it("gives each series its slot, explicit slots winning over order", () => {
@@ -196,10 +208,10 @@ describe("buildLineChartModel", () => {
 
 describe("buildSparklineModel", () => {
   it("draws a trend with its last point and flags out-of-range points", () => {
-    const model = buildSparklineModel([point(0, 10), point(1, 10.2), point(2, 8, { outOfRange: true })], { width: 120, height: 32 });
+    const model = buildSparklineModel([point(0, 10), point(1, 10.2), point(2, 8, { flagged: "Below the expected range" })], { width: 120, height: 32 });
     expect(model.path.startsWith("M")).toBe(true);
     expect(model.points).toHaveLength(3);
-    expect(model.last?.outOfRange).toBe(true);
+    expect(model.last?.flagged).toBe(true);
     expect(model.last?.x).toBeCloseTo(115, 5);
   });
 

@@ -9,6 +9,9 @@
 export const CELL_SERIAL_MAX_LENGTH = 40;
 /** Characters in a cell's sensor type. */
 export const CELL_TYPE_MAX_LENGTH = 60;
+/** Characters in a run's location, and in its buddy's name. The diver name and unit serial take storage's limits. */
+export const RUN_LOCATION_MAX_LENGTH = 80;
+export const RUN_BUDDY_MAX_LENGTH = 80;
 /** Characters in a reason: a skip, an override, a reopen, a suspect mark, a retirement. */
 export const REASON_MAX_LENGTH = 500;
 /** Characters in a note: a run note, or a cell's notes. */

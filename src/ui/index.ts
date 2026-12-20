@@ -17,7 +17,7 @@ export {
   type MessageTone,
   type StatusTone,
 } from "./feedback";
-export { NumberField, SegmentedChoice, TextField, Toggle, type ChoiceOption, type NumberFieldProps, type TextFieldProps } from "./fields";
+export { AddedFieldMark, NumberField, SegmentedChoice, TextField, Toggle, type ChoiceOption, type FieldMarkView, type NumberFieldProps, type TextFieldProps } from "./fields";
 export * from "./icons";
 export { LineChart, type LineChartProps } from "./LineChart";
 export type { ChartBand, ChartPointInput, ChartReference, ChartSeriesInput, SeriesSlot } from "./lineChartModel";

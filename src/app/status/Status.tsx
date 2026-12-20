@@ -17,7 +17,7 @@ import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from ".
 import { navigate, useNow } from "../hooks";
 import { displayValue } from "../runner/values";
 import { selectCell, thresholds, useApp, type CellEntry } from "../store";
-import { fieldMinimum, outsideRange, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type StatusRange } from "../stats";
+import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { CELLS, STATUS } from "../words";
 import { CellCharts, NoticeLines, type CellLine } from "./charts";
 
@@ -61,6 +61,12 @@ export function Status() {
       <ActivitySection all={all} generation={generation} inRange={inRange} now={now} />
     </div>
   );
+}
+
+/** Whole days in service; under one day, "Less than a day". It is not a timer. */
+function inService(seconds: number): string {
+  const days = Math.floor(seconds / 86_400);
+  return days < 1 ? STATUS.lessThanADay : STATUS.inServiceDays(days);
 }
 
 function latestWith(points: readonly CellPoint[], gas: "air" | "oxygen"): CellPoint | undefined {
@@ -179,7 +185,7 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
         {entry !== undefined && (
           <div>
             <dt>{STATUS.inServiceFor}</dt>
-            <dd>{span === undefined ? <span className="bf-cell-page__missing">{STATUS.notRecorded}</span> : <span className="bf-facts__value">{formatSpan(span)}</span>}</dd>
+            <dd>{span === undefined ? <span className="bf-cell-page__missing">{STATUS.notRecorded}</span> : <span className="bf-facts__value">{inService(span)}</span>}</dd>
           </div>
         )}
         {expiry !== undefined && (
@@ -201,12 +207,12 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
   );
 }
 
-function roleLine(runs: readonly StatsRun[], role: FieldRole, label: string, slot: SeriesSlot, outside: (point: SeriesPoint) => boolean): ChartSeriesInput {
+function roleLine(runs: readonly StatsRun[], role: FieldRole, label: string, slot: SeriesSlot, outside: FlagWords<SeriesPoint>): ChartSeriesInput {
   return { id: role, label, slot, points: seriesPoints(roleSeries(runs, role), outside) };
 }
 
 function ElectronicsSection({ inRange, generation }: { readonly inRange: readonly StatsRun[]; readonly generation: "gen1" | "gen2" }) {
-  const outside = outsideRange(inRange);
+  const outside = rangeWords(inRange);
   // The minimum is the one the diver's current Assembly list carries; it is never typed twice.
   const minimum = fieldMinimum(currentContent("assembly", generation).definition, "battery-external-volts");
   return (
@@ -214,7 +220,7 @@ function ElectronicsSection({ inRange, generation }: { readonly inRange: readonl
       <h2 className="bf-panel__title" id="status-electronics">{STATUS.electronicsTitle}</h2>
       <div className="bf-cell-charts__pair">
         <div className="bf-cell-charts__chart">
-          <LineChart
+          <LineChart flagLegend={STATUS.flagLegend}
             axisLabel={STATUS.volts}
             emptyText={STATUS.batteryEmpty}
             {...(minimum === undefined ? {} : { reference: { value: minimum, label: STATUS.minimumLine(String(minimum)) } })}
@@ -224,7 +230,7 @@ function ElectronicsSection({ inRange, generation }: { readonly inRange: readonl
           {minimum !== undefined && <NoticeLines notices={[describeExternalBatteryMinimum(minimum)]} />}
         </div>
         <div className="bf-cell-charts__chart">
-          <LineChart axisLabel={STATUS.volts} emptyText={STATUS.batteryEmpty} series={[roleLine(inRange, "battery-internal-volts", STATUS.internalChart, 1, outside)]} title={STATUS.internalChart} />
+          <LineChart flagLegend={STATUS.flagLegend} axisLabel={STATUS.volts} emptyText={STATUS.batteryEmpty} series={[roleLine(inRange, "battery-internal-volts", STATUS.internalChart, 1, outside)]} title={STATUS.internalChart} />
           <NoticeLines notices={[INTERNAL_BATTERY_NOTE]} />
         </div>
       </div>
@@ -233,7 +239,7 @@ function ElectronicsSection({ inRange, generation }: { readonly inRange: readonl
 }
 
 function GasSection({ inRange, pressureUnit }: { readonly inRange: readonly StatsRun[]; readonly pressureUnit: "bar" | "psi" }) {
-  const outside = outsideRange(inRange);
+  const outside = rangeWords(inRange);
   // A pressure typed in the other unit is converted only to place its point; the table shows it as typed.
   const pressure = (role: FieldRole, label: string, slot: SeriesSlot): ChartSeriesInput => ({
     id: role,
@@ -246,13 +252,13 @@ function GasSection({ inRange, pressureUnit }: { readonly inRange: readonly Stat
       <h2 className="bf-panel__title" id="status-gas">{STATUS.gasTitle}</h2>
       <NoticeLines notices={[GAS_VALUES_NOTE]} />
       <div className="bf-cell-charts__pair">
-        <LineChart
+        <LineChart flagLegend={STATUS.flagLegend}
           axisLabel={STATUS.pressureAxis(pressureUnit)}
           emptyText={STATUS.pressureEmpty}
           series={[pressure("oxygen-cylinder-pressure", STATUS.atBuild, 0), pressure("oxygen-pressure-remaining", STATUS.afterDive, 1)]}
           title={STATUS.cylinderChart}
         />
-        <LineChart
+        <LineChart flagLegend={STATUS.flagLegend}
           axisLabel={STATUS.pressureAxis(pressureUnit)}
           emptyText={STATUS.leakEmpty}
           series={[pressure("leakdown-start-pressure", STATUS.leakStart, 0), pressure("leakdown-end-pressure", STATUS.leakEnd, 1)]}
@@ -260,7 +266,7 @@ function GasSection({ inRange, pressureUnit }: { readonly inRange: readonly Stat
         />
       </div>
       <div className="bf-cell-charts__pair">
-        <LineChart
+        <LineChart flagLegend={STATUS.flagLegend}
           axisLabel={STATUS.percentAxis}
           emptyText={STATUS.mixEmpty}
           series={[
@@ -270,7 +276,7 @@ function GasSection({ inRange, pressureUnit }: { readonly inRange: readonly Stat
           ]}
           title={STATUS.mixChart}
         />
-        <LineChart
+        <LineChart flagLegend={STATUS.flagLegend}
           axisLabel={STATUS.percentAxis}
           emptyText={STATUS.mixEmpty}
           series={[roleLine(inRange, "bailout2-o2-percent", STATUS.bailoutO2, 0, outside), roleLine(inRange, "bailout2-he-percent", STATUS.bailoutHe, 2, outside)]}

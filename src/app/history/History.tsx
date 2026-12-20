@@ -2,11 +2,12 @@ import { useState, type ReactNode } from "react";
 import { activity, orderedSteps, runLinearity } from "../../engine";
 import type { StatsRun } from "../../engine";
 import { describeLinearityResult } from "../../engine/cells/messages";
-import { Button, Callout, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, StatusBadge } from "../../ui";
+import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, StatusBadge, UnofficialNotice } from "../../ui";
 import { acknowledgementText } from "../acknowledgements";
 import { CellCheckReport } from "../cellCheck";
-import { addedMark, runTitle, stepsOf, type RunContent } from "../content";
+import { addedMark, allFieldsAddedNote, runTitle, stepsOf, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
+import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
 import { deleteRun, selectSheet, thresholds, useApp, type LoadedRun } from "../store";
@@ -70,6 +71,11 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
                   <span className="bf-history__title">{title}</span>
                   <span className="bf-history__when">{when}</span>
                 </span>
+                {headerLines(run.header).length > 0 && (
+                  <span className="bf-history__details">
+                    {headerLines(run.header).map((line) => <span key={line.key}><span className="bf-history__details-label">{line.label}</span> {line.value}</span>)}
+                  </span>
+                )}
                 <span className="bf-history__meta">
                   <StatusBadge tone="neutral">{HISTORY.status[run.state.status]}</StatusBadge>
                   <span className="bf-badge bf-history__generation">{GENERATION_SHORT[run.state.generation]}</span>
@@ -93,18 +99,18 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
   );
 }
 
-function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+/** One fact on the sheet. `text` marks free text the diver typed (a name, a place), set as text rather than as a reading. */
+function Fact({ label, children, text = false }: { readonly label: string; readonly children: ReactNode; readonly text?: boolean }) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd><span className="bf-facts__value">{children}</span></dd>
+      <dd><span className={text ? "bf-facts__value bf-facts__value--text" : "bf-facts__value"}>{children}</span></dd>
     </div>
   );
 }
 
 /** A run as a build sheet: header, every step with what was recorded, then notes, acknowledgements, and anomalies. */
 function BuildSheet({ run }: { readonly run: LoadedRun }) {
-  const settings = useApp((state) => state.settings);
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
   const { state } = run;
@@ -122,9 +128,9 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
         <p className="bf-sheet__kicker">{SHEET.title}</p>
         <h2 className="bf-sheet__title">{listTitle(run)}</h2>
         <p className="bf-sheet__record-line">{SHEET.recordLine}</p>
+        <UnofficialNotice variant="compact" />
         <dl className="bf-facts bf-sheet__facts">
-          {settings?.diverName !== undefined && <Fact label={SHEET.diver}>{settings.diverName}</Fact>}
-          {settings?.unitSerial !== undefined && <Fact label={SHEET.unitSerial}><span className="bf-reading">{settings.unitSerial}</span></Fact>}
+          {headerLines(run.header).map((line) => <Fact key={line.key} label={line.label} text={!line.identifier}>{line.value}</Fact>)}
           <Fact label={SHEET.generation}>{GENERATION_SHORT[state.generation]}</Fact>
           <Fact label={SHEET.status}>{HISTORY.status[state.status]}</Fact>
           <Fact label={SHEET.started}>{formatDateTime(state.startedAt)}</Fact>
@@ -204,11 +210,12 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
                 <div className="bf-sheet__step-body">
                   {added !== undefined && <p className="bf-sheet__line bf-summary__origin">{added.label}{added.note === undefined ? "" : `. ${added.note}`}</p>}
                   {stepState?.completedAt !== undefined && status === "completed" && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.completedAt}</span> {formatDateTime(stepState.completedAt)}</p>}
+                  {entries.length > 0 && allFieldsAddedNote(step) && <p className="bf-sheet__line bf-fields-note"><TagIcon />{allFieldsAddedNote(step)}</p>}
                   {entries.length > 0 && (
                     <dl className="bf-record__values bf-sheet__values">
                       {entries.map((entry) => (
                         <div className="bf-record__row" key={entry.label}>
-                          <dt>{entry.label}</dt>
+                          <dt>{entry.label}{entry.mark && <> <AddedFieldMark mark={entry.mark} /></>}</dt>
                           <dd><span className="bf-record__value">{entry.value}</span>{entry.flag}</dd>
                         </div>
                       ))}

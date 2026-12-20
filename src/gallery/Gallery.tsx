@@ -43,7 +43,7 @@ import {
 } from "../ui";
 import * as icons from "../ui/icons";
 import type { MessageSeverity } from "../engine/cells/messages";
-import { ADDED_STEP, BATTERY_SERIES, BUILD_TIMES, LONG_NOTE, SHORT_NOTE, GALLERY_NOW, OXYGEN_SERIES, RATIO_SERIES, shortStamp, SINGLE_POINT_SERIES, trend } from "./mockData";
+import { ADDED_FIELD, ADDED_STEP, BATTERY_SERIES, BUILD_TIMES, LONG_NOTE, SHORT_NOTE, GALLERY_NOW, OXYGEN_SERIES, RATIO_SERIES, shortStamp, SINGLE_POINT_SERIES, trend } from "./mockData";
 
 const SECTIONS = [
   ["foundations", "Foundations"],
@@ -252,6 +252,9 @@ function Fields() {
         </Specimen>
         <Specimen label="Number, typed, in range">
           <NumberField hint="Expected 8.0 to 13.0 mV (mock)" label="Cell 2 in air" onChange={setAir} unit="mV" unitName="millivolts" value={air} />
+        </Specimen>
+        <Specimen label="Number, a field this app added">
+          <NumberField label="Cell 3H in air" mark={ADDED_FIELD} onChange={() => undefined} unit="mV" unitName="millivolts" value="" />
         </Specimen>
         <Specimen label="Number, outside its expected range">
           <NumberField
@@ -723,7 +726,7 @@ function Charts() {
     <Section description="Hand-built SVG. Up to four series, told apart by marker shape and line pattern as well as color, with a legend; a readout for the selected time by tap, drag, or keyboard; and a table of the same data. A point outside its range wears the red alert ring." id="charts" title="Charts">
       <div className="bf-gallery__charts">
         <div className="bf-gallery__panel bf-gallery__panel--wide">
-          <LineChart
+          <LineChart flagLegend="Flagged reading (mock)"
             axisLabel="Oxygen reading (mV)"
             description="Four cells over twelve builds; Cell 3C reads low over the last three. Mock data."
             series={OXYGEN_SERIES}
@@ -731,7 +734,7 @@ function Charts() {
           />
         </div>
         <div className="bf-gallery__panel bf-gallery__panel--wide">
-          <LineChart
+          <LineChart flagLegend="Flagged reading (mock)"
             axisLabel="Oxygen to air ratio"
             band={{ from: 4.5, to: 5.06, label: "Threshold band, 6% (mock)" }}
             description="Cell 2 was replaced after six builds, so its line starts later; one build has no air reading for Cell 1. Mock data."
@@ -741,16 +744,16 @@ function Charts() {
           />
         </div>
         <div className="bf-gallery__panel">
-          <LineChart axisLabel="Battery (V)" description="Two series far enough apart to be named at their ends. Mock data." series={BATTERY_SERIES} title="Battery voltage" />
+          <LineChart flagLegend="Flagged reading (mock)" axisLabel="Battery (V)" description="Two series far enough apart to be named at their ends. Mock data." series={BATTERY_SERIES} title="Battery voltage" />
         </div>
         <div className="bf-gallery__panel">
-          <LineChart axisLabel="Pressure (bar)" description="A single reading, centered, with a readable scale. Mock data." series={SINGLE_POINT_SERIES} title="Oxygen cylinder pressure" />
+          <LineChart flagLegend="Flagged reading (mock)" axisLabel="Pressure (bar)" description="A single reading, centered, with a readable scale. Mock data." series={SINGLE_POINT_SERIES} title="Oxygen cylinder pressure" />
         </div>
         <div className="bf-gallery__panel">
-          <LineChart axisLabel="Ratio" initialView="table" series={RATIO_SERIES.slice(0, 2)} title="Table view" description="The same data as a table, newest first. Mock data." />
+          <LineChart flagLegend="Flagged reading (mock)" axisLabel="Ratio" initialView="table" series={RATIO_SERIES.slice(0, 2)} title="Table view" description="The same data as a table, newest first. Mock data." />
         </div>
         <div className="bf-gallery__panel">
-          <LineChart
+          <LineChart flagLegend="Flagged reading (mock)"
             axisLabel="Minutes"
             emptyText={<EmptyState icon={<ScrubberIcon />} title="No scrubber entries yet">Minutes appear here after a completed Assembly that records the absorbent.</EmptyState>}
             series={[{ id: "none", label: "Scrubber", points: [] }]}

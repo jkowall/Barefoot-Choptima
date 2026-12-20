@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { noLongerApplying, orderedSteps } from "../../engine";
 import type { RunState } from "../../engine";
 import { StepList, StepRow, type StepVisualState } from "../../ui";
@@ -47,9 +48,9 @@ export function Overview({ content, state, focusedId, stale, recheck = [], onOpe
                 else if (view.status === "completed") visual = stale.includes(view.stepId) ? "stale" : "completed";
                 else if (view.status === "skipped") visual = "skipped";
                 else if (view.stepId === focusedId) visual = "active";
-                let summary: string | undefined;
+                let summary: ReactNode;
                 if (!applies) summary = RUNNER.noLongerApplies;
-                else if (view.status === "completed" && stepState) summary = valuesLine(located.step, stepState.values, text) || undefined;
+                else if (view.status === "completed" && stepState) summary = valuesLine(located.step, stepState.values, text);
                 else if (view.status === "skipped") summary = stepState?.skippedReason;
                 const flag = applies && view.status === "completed" && stepState ? rowFlags(located.step, stepState.values, text) : undefined;
                 const note = stepNote(definition.id, view.stepId);

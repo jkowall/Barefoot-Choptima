@@ -243,7 +243,6 @@ export const SUMMARY = {
   thresholdAbsolute: "Against the expected ratio",
   thresholdDefault: "default",
   thresholdDiffers: (value: string) => `differs from the default ${value}`,
-  causes: "Likely causes, most likely first",
   next: "Suggested next",
   officialDocument: "Official document",
   backToday: "Go to Today",
@@ -262,6 +261,8 @@ export const SUMMARY = {
 } as const;
 
 export const STATUS = {
+  /** The legend's one neutral name for the flag marker; each point's own words come from the wording modules. */
+  flagLegend: "Flagged reading",
   intro: "What your records show over time. Every value is shown as typed.",
   rangeLabel: "Showing",
   rangeHint: "Runs started in this period.",
@@ -270,6 +271,8 @@ export const STATUS = {
   position: (position: string) => `Position ${position}`,
   noCellAtPosition: "No cell registered",
   inServiceFor: "In service for",
+  inServiceDays: (days: number) => `${String(days)} ${days === 1 ? "day" : "days"}`,
+  lessThanADay: "Less than a day",
   latestAir: "Latest air",
   latestOxygen: "Latest oxygen",
   noReading: "None recorded",
@@ -379,9 +382,22 @@ export const SHEET = {
   deleteTitle: "Delete this run?",
   deleteBody: [
     "The run's record, its events, and its readings are removed from this device permanently, and this cannot be undone.",
-    "Status, History, and Today stop showing it.",
+    "Status, History, Today, and each cell's page stop showing it.",
   ],
   deleteConfirm: "Delete the run",
+} as const;
+
+/**
+ * A run's header: who dived it, on which unit, where, and with whom. Recorded with the run, so the
+ * build sheet shows what was entered then, never what Settings holds now.
+ */
+export const RUN_DETAILS = {
+  title: "Run details",
+  diver: SHEET.diver,
+  unitSerial: SHEET.unitSerial,
+  location: "Location",
+  buddy: "Buddy",
+  optionalHint: "Optional. Kept on this device and in your exports, and sent nowhere.",
 } as const;
 
 export const CELLS = {

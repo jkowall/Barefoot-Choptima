@@ -26,6 +26,12 @@ export interface LineChartProps {
   /** Shown in place of the plot when no series has a point. */
   readonly emptyText?: ReactNode;
   readonly initialView?: "chart" | "table";
+  /**
+   * The legend's name for the flag marker, from the caller's words, for example "Flagged reading".
+   * One neutral label for every flag on the chart: the readout and the table carry each point's
+   * own words. Required, so no chart falls back to flag words of its own.
+   */
+  readonly flagLegend: string;
 }
 
 const FALLBACK_WIDTH = 640;
@@ -49,7 +55,7 @@ function columnText(column: ChartColumn, series: readonly ChartSeriesInput[]): s
     const point = entry.point;
     const label = series[index]?.label ?? entry.seriesId;
     if (!point || point.value === null) return `${label}: no reading`;
-    return `${label}: ${point.display}${point.outOfRange ? ", outside expected range" : ""}${point.note ? `, ${point.note}` : ""}`;
+    return `${label}: ${point.display}${point.flagged !== undefined ? `, ${point.flagged}` : ""}${point.note ? `, ${point.note}` : ""}`;
   });
   return `${stamp.format(column.at)}. ${parts.join("; ")}`;
 }
@@ -60,7 +66,7 @@ function columnText(column: ChartColumn, series: readonly ChartSeriesInput[]): s
  * readout for the selected time that works by tap, drag, mouse, and keyboard; and a table view of
  * the same data. The model (scales, ticks, paths) lives in lineChartModel.ts.
  */
-export function LineChart({ title, description, axisLabel, series, reference, band, emptyText, initialView = "chart" }: LineChartProps) {
+export function LineChart({ title, description, axisLabel, series, reference, band, emptyText, initialView = "chart", flagLegend }: LineChartProps) {
   const titleId = useId();
   const hintId = useId();
   const [view, setView] = useState<"chart" | "table">(initialView);
@@ -151,7 +157,7 @@ export function LineChart({ title, description, axisLabel, series, reference, ba
               <Plot model={model} selected={selected} axisLabel={axisLabel} />
             </svg>
           </div>
-          <Legend model={model} />
+          <Legend flagLegend={flagLegend} model={model} />
           <p className="bf-chart__hint" id={hintId}>Tap or drag across the chart, or focus it and use the arrow keys, to read each recorded time.</p>
         </>
       )}
@@ -171,10 +177,10 @@ function Readout({ column, series, model }: { readonly column: ChartColumn; read
           const slot = model.series[index]?.slot ?? 0;
           const missing = !point || point.value === null;
           return (
-            <li className="bf-chart__readout-item" data-missing={missing ? "" : undefined} data-flagged={point?.outOfRange ? "" : undefined} key={entry.seriesId}>
+            <li className="bf-chart__readout-item" data-missing={missing ? "" : undefined} data-flagged={point?.flagged !== undefined ? "" : undefined} key={entry.seriesId}>
               <strong className="bf-chart__readout-value">{missing ? "No reading" : point.display}</strong>
               <span className="bf-chart__readout-series"><SeriesKey slot={slot} />{series[index]?.label}</span>
-              {point?.outOfRange && <span className="bf-chart__readout-flag"><AlertIcon />Out of range</span>}
+              {point?.flagged !== undefined && <span className="bf-chart__readout-flag"><AlertIcon />{point.flagged}</span>}
               {point?.note && <span className="bf-chart__readout-note">{point.note}</span>}
             </li>
           );
@@ -264,7 +270,7 @@ function Plot({ model, selected, axisLabel }: { readonly model: LineChartModel; 
           {series.path && <path className={`bf-chart__line bf-chart__line--slot-${series.slot + 1}`} d={series.path} />}
           {series.points.map((point) => (
             <g key={point.at}>
-              {point.outOfRange && <circle className="bf-chart__alert-ring" cx={point.x} cy={point.y} r={10} />}
+              {point.flagged !== undefined && <circle className="bf-chart__alert-ring" cx={point.x} cy={point.y} r={10} />}
               <MarkerShape className={point.columnIndex === selected ? "bf-mark--selected" : undefined} size={point.columnIndex === selected ? 1.3 : 1} slot={series.slot} x={point.x} y={point.y} />
             </g>
           ))}
@@ -277,8 +283,8 @@ function Plot({ model, selected, axisLabel }: { readonly model: LineChartModel; 
   );
 }
 
-function Legend({ model }: { readonly model: LineChartModel }) {
-  const flagged = model.series.some((series) => series.points.some((point) => point.outOfRange));
+function Legend({ model, flagLegend }: { readonly model: LineChartModel; readonly flagLegend: string }) {
+  const flagged = model.series.some((series) => series.points.some((point) => point.flagged !== undefined));
   const multiple = model.series.length > 1;
   if (!multiple && !model.reference && !model.band && !flagged) return null;
   return (
@@ -288,7 +294,7 @@ function Legend({ model }: { readonly model: LineChartModel }) {
       ))}
       {model.reference && <li><span aria-hidden="true" className="bf-chart__legend-reference" />{model.reference.label}</li>}
       {model.band && <li><span aria-hidden="true" className="bf-chart__legend-band" />{model.band.label}</li>}
-      {flagged && <li><AlertRingKey />Outside expected range</li>}
+      {flagged && <li><AlertRingKey />{flagLegend}</li>}
     </ul>
   );
 }
@@ -339,9 +345,9 @@ function DataTable({ model, series, title }: { readonly model: LineChartModel; r
                 const point = entry.point;
                 const missing = !point || point.value === null;
                 return (
-                  <td data-flagged={point?.outOfRange ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
+                  <td data-flagged={point?.flagged !== undefined ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
                     <span className="bf-table__value">{missing ? "No reading" : point.display}</span>
-                    {point?.outOfRange && <span className="bf-table__flag"><AlertIcon /><span>Out of range</span></span>}
+                    {point?.flagged !== undefined && <span className="bf-table__flag"><AlertIcon /><span>{point.flagged}</span></span>}
                     {point?.note && <span className="bf-table__note">{point.note}</span>}
                   </td>
                 );

@@ -6,7 +6,7 @@
  */
 import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, foldCells, foldRun, spareCell } from "../engine";
-import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunState } from "../engine";
+import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges } from "../platform/changes";
 import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
 import type { ImportReport, Repository, Settings, StepDraft, StorageError } from "../storage";
@@ -25,6 +25,11 @@ export interface LoadedRun {
   readonly events: readonly RunEvent[];
   /** Undefined when this app does not hold the content version the run started with. */
   readonly content?: RunContent;
+  /**
+   * The run's header as recorded with it: diver, unit serial, location, buddy. Undefined when the
+   * run has no record (older data, or an import without one); a screen then shows none of them.
+   */
+  readonly header?: RunHeader;
 }
 
 export interface CellEntry {
@@ -102,13 +107,20 @@ export function trimmedOrAbsent(text: string): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-async function loadRunFrom(repository: Repository, runId: string): Promise<LoadedRun | undefined> {
+async function loadRunFrom(repository: Repository, runId: string, known?: RunRecord): Promise<LoadedRun | undefined> {
   const events = await repository.listEvents(runId);
   if (!events.ok) throw events.error;
   const state = foldRun(events.value);
   if (state === null) return undefined;
   const content = contentFor(state.content);
-  return { runId, state, events: events.value, ...(content === undefined ? {} : { content }) };
+  let record = known;
+  if (record === undefined) {
+    const read = await repository.readRunRecord(runId);
+    if (!read.ok) throw read.error;
+    record = read.value;
+  }
+  const header = record === undefined || record.deleted ? undefined : record.header;
+  return { runId, state, events: events.value, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }) };
 }
 
 async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells">> {
@@ -119,7 +131,7 @@ async function loadEverything(repository: Repository): Promise<Pick<AppState, "s
   const runs: LoadedRun[] = [];
   for (const summary of summaries.value) {
     if (summary.record?.deleted === true || summary.started === undefined) continue;
-    const run = await loadRunFrom(repository, summary.runId);
+    const run = await loadRunFrom(repository, summary.runId, summary.record);
     if (run !== undefined) runs.push(run);
   }
   const cells = await loadCells(repository);
@@ -371,6 +383,31 @@ export async function issue(make: (context: CommandContext) => CommandResult): P
   } finally {
     useApp.setState({ busy: false });
   }
+}
+
+/**
+ * The header a run starts with: the diver name and unit serial in Settings at that moment, location
+ * and buddy empty. Copied into the run's record, so a later change in Settings never rewrites it.
+ */
+export function headerFromSettings(settings: Settings | undefined): RunHeader {
+  return { diver: settings?.diverName ?? "", unitSerial: settings?.unitSerial ?? "", location: "", buddy: "" };
+}
+
+/**
+ * Writes a run's record with this header, stamped by the repository's clock, then reads the run
+ * again. Writes are queued in order with the drafts, so a later edit never lands before an earlier
+ * one. The screens offer this only while the run is active: a finished run's record does not change.
+ */
+export function writeRunHeader(runId: string, header: RunHeader): Promise<StorageError | undefined> {
+  return enqueue(async () => {
+    const stamp = await repo().nextStamp();
+    if (!stamp.ok) return stamp.error;
+    const written = await repo().writeRunRecord({ id: runId, header, updated: stamp.value, deleted: false });
+    if (!written.ok) return written.error;
+    await reloadRun(runId);
+    announceChange();
+    return undefined;
+  });
 }
 
 /** A fresh UUIDv7 for a new run, from the repository. */

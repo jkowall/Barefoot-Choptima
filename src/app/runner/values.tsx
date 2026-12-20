@@ -8,8 +8,9 @@ import type { ChecklistText, FieldDefinition, StepDefinition } from "../../check
 import { rangeFlags } from "../../engine";
 import type { FieldInput, NumberUnit, RangeFlag, RecordedValue } from "../../engine";
 import { describeRangeFlag } from "../../engine/rangeMessages";
-import { InlineFlag, severityTone, type RecordedValue as RecordedEntry } from "../../ui";
-import { fieldLabel } from "../content";
+import type { ReactNode } from "react";
+import { AddedFieldMark, InlineFlag, severityTone, type RecordedValue as RecordedEntry } from "../../ui";
+import { allFieldsAddedNote, fieldLabel, fieldMark } from "../content";
 import { RUNNER } from "../words";
 
 export function displayValue(field: FieldDefinition | undefined, value: RecordedValue, text: ChecklistText, stepId: string): string {
@@ -40,9 +41,11 @@ export function recordedEntries(step: StepDefinition, values: Readonly<Record<st
     const value = values[field.id];
     if (value === undefined) return [];
     const flag = value.kind === "number" ? flags.find((candidate) => candidate.fieldId === field.id) : undefined;
+    const mark = fieldMark(step, field);
     return [{
       label: fieldLabel(text, step.id, field),
       value: displayValue(field, value, text, step.id),
+      ...(mark === undefined ? {} : { mark }),
       ...(flag !== undefined && value.kind === "number" ? { flag: flagFor(flag, value.unit) } : {}),
     }];
   });
@@ -78,12 +81,30 @@ export function rowFlags(step: StepDefinition, values: Readonly<Record<string, R
   );
 }
 
-/** A short line for an overview row: every recorded value, as typed. */
-export function valuesLine(step: StepDefinition, values: Readonly<Record<string, RecordedValue>>, text: ChecklistText): string {
-  return step.fields
-    .flatMap((field) => {
-      const value = values[field.id];
-      return value === undefined ? [] : [`${fieldLabel(text, step.id, field)} ${displayValue(field, value, text, step.id)}`];
-    })
-    .join(" · ");
+/**
+ * A short line for an overview row: every recorded value, as typed, an added field marked beside
+ * its label, and for a step whose fields are all added the content's one sentence after them.
+ * Undefined when nothing was recorded.
+ */
+export function valuesLine(step: StepDefinition, values: Readonly<Record<string, RecordedValue>>, text: ChecklistText): ReactNode {
+  const parts = step.fields.flatMap((field) => {
+    const value = values[field.id];
+    if (value === undefined) return [];
+    const mark = fieldMark(step, field);
+    return [(
+      <span className="bf-values-line__item" key={field.id}>
+        {fieldLabel(text, step.id, field)}
+        {mark && <> <AddedFieldMark mark={mark} /></>}
+        {" "}{displayValue(field, value, text, step.id)}
+      </span>
+    )];
+  });
+  if (parts.length === 0) return undefined;
+  const note = allFieldsAddedNote(step);
+  return (
+    <>
+      {parts.flatMap((part, index) => (index === 0 ? [part] : [<span aria-hidden="true" key={`sep-${String(index)}`}> · </span>, part]))}
+      {note && <span className="bf-values-line__note"> {note}</span>}
+    </>
+  );
 }

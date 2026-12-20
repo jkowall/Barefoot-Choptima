@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
 import { Button, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
-import { findStep, type RunContent } from "../content";
+import { allFieldsAddedNote, findStep, type RunContent } from "../content";
 import { formatSpan, formatTime } from "../format";
 import { issue, useApp, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -125,6 +125,7 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
             ? reopenButton("primary")
             : <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => reverifyStep(definition, current, { stepId: first }, context)).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
           recorded={stepState ? recordedEntries(located.step, stepState.values, text) : undefined}
+          {...(allFieldsAddedNote(located.step) === undefined ? {} : { recordedNote: allFieldsAddedNote(located.step) })}
           reverifyLabel={RESUME.recheckNow}
           reverifyText={text.steps[first]?.reverify ?? ""}
           {...(runAgain ? {} : { secondaryActions: reopenButton("secondary") })}

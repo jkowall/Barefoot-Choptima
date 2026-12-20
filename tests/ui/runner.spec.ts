@@ -12,6 +12,7 @@ import {
   runUntil,
   SURVIVAL_VALUES,
 } from "./app";
+import { ALL_FIELDS_ADDED_NOTE } from "../../src/checklists";
 
 function collectProblems(page: Page): string[] {
   const problems: string[] = [];
@@ -234,19 +235,32 @@ test("holds a run after an idle gap until the return is recorded and each step i
 });
 
 test("after a gap a step with a timer is reopened and run again, never confirmed", async ({ page }) => {
+  // Walking 26 steps with three timers is long under a loaded machine; the default 30 s is not enough.
+  test.setTimeout(90_000);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await startList(page, "Start Assembly");
   await runUntil(page, "26");
   await page.clock.runFor(31 * 60_000);
   await page.getByRole("button", { name: "Record the return" }).click();
-  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  const heading = page.getByRole("heading", { name: "Recheck before you continue" });
+  await expect(heading).toBeVisible();
+  const card = page.locator('article.bf-step-card[data-state="reverify"]');
+  // A definite state, read without waiting: the label of the step being rechecked, "done" once the
+  // recheck is over and a step is in focus, or "" while the screen is between the two.
+  const recheckState = async (): Promise<string> => {
+    const labels = await card.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label") ?? ""));
+    if (labels.length > 0) return labels[0] ?? "";
+    if (!(await heading.isVisible()) && (await activeCard(page).count()) > 0) return "done";
+    return "";
+  };
+  let current = "";
+  await expect.poll(async () => (current = await recheckState()), { timeout: 15_000 }).not.toBe("");
   // Work through the list: a timed step offers only the reopen; any other is confirmed.
   const reopened: string[] = [];
-  for (let guard = 0; guard < 20; guard += 1) {
-    if (!(await page.getByRole("heading", { name: "Recheck before you continue" }).isVisible())) break;
-    const card = page.locator('article.bf-step-card[data-state="reverify"]');
-    const number = /^Step (\d+):/.exec((await card.getAttribute("aria-label")) ?? "")?.[1] ?? "";
+  for (let guard = 0; guard < 20 && current !== "done"; guard += 1) {
+    const number = /^Step (\d+):/.exec(current)?.[1] ?? "";
+    expect(number).not.toBe("");
     if (number === "24" || number === "25") {
       await expect(card.getByRole("button", { name: /again$/ }).filter({ hasText: /^Confirm/ })).toHaveCount(0);
       await card.getByRole("button", { name: `Reopen step ${number} to run it again` }).click();
@@ -255,8 +269,11 @@ test("after a gap a step with a timer is reopened and run again, never confirmed
     } else {
       await card.getByRole("button", { name: `Confirm step ${number} again` }).click();
     }
-    await expect.poll(async () => (await card.count()) === 0 || !new RegExp(`^Step ${number}:`).test((await card.getAttribute("aria-label")) ?? "")).toBe(true);
+    // Wait for the next definite state: another step to recheck, or the recheck over.
+    const before = current;
+    await expect.poll(async () => { current = await recheckState(); return current !== "" && current !== before; }, { timeout: 15_000 }).toBe(true);
   }
+  expect(current).toBe("done");
   expect(reopened.sort()).toEqual(["24", "25"]);
   // The first reopened step is back in the runner with its timer not started, and the run cannot finish yet.
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 24:/);
@@ -359,6 +376,35 @@ test("marks the step this app added in the second generation Post Dive, in the c
   await runUntil(page, "#7", AFTER_DIVE_VALUES);
   await expect(activeCard(page)).toContainText("Added by this app");
   await page.getByRole("button", { name: "All steps" }).click();
-  await expect(page.locator("li.bf-step-row", { hasText: "Added by this app" })).toHaveCount(1);
+  // One step carries the step mark; the after-dive values step says its fields are added, which is a different mark.
+  await expect(page.locator("li.bf-step-row .bf-step-row__added")).toHaveCount(1);
+  await expect(page.locator("li.bf-step-row", { has: page.locator(".bf-step-row__added") })).toContainText("Added by this app");
   await expect(page.locator(".bf-step-row__origin")).toHaveCount(1);
+});
+
+test("an added field is marked beside its label and explains itself on request", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "4");
+  // Step 4: cell 3H is added; cells 1, 2, and 3C are the manufacturer's.
+  const marks = activeCard(page).locator(".bf-field-mark");
+  await expect(marks).toHaveCount(1);
+  const field = activeCard(page).locator(".bf-field").filter({ has: page.locator(".bf-field-mark") });
+  await expect(field).toContainText("3H");
+  const note = field.locator(".bf-field-mark__note");
+  await expect(note).toBeHidden();
+  await field.locator(".bf-field-mark__summary").click();
+  await expect(note).toBeVisible();
+  await expect(note).not.toHaveText("");
+});
+
+test("a step whose fields are all added says so once, and no field carries its own mark", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Survival");
+  await runUntil(page, "#4", SURVIVAL_VALUES);
+  await expect(activeCard(page).locator(".bf-fields-note")).toHaveCount(1);
+  await expect(activeCard(page).locator(".bf-fields-note")).toHaveText(ALL_FIELDS_ADDED_NOTE);
+  await expect(activeCard(page).locator(".bf-field-mark")).toHaveCount(0);
 });

@@ -17,8 +17,12 @@ export interface ChartPointInput {
   readonly value: number | null;
   /** Exactly as recorded, with its unit, for example "10.6 mV". Never reformatted. */
   readonly display: string;
-  /** The value sits outside its expected range: drawn with the alert treatment. */
-  readonly outOfRange?: boolean;
+  /**
+   * Present only on a flagged point, which is drawn with the alert treatment: the flag's words, from
+   * the caller's wording module (a range flag's short line, a cell flag's headline). A flagged point
+   * always carries its words, so the chart writes no flag words of its own.
+   */
+  readonly flagged?: string;
   /** A short fact about the point, for example "Abandoned run". */
   readonly note?: string;
 }
@@ -310,8 +314,11 @@ export function buildLineChartModel(input: readonly ChartSeriesInput[], options:
   const marginTop = 16;
   const marginBottom = 34;
   const yTickTarget = Math.max(3, Math.min(6, Math.round(height / 60)));
-  const yDomain = valueDomain([...values, ...referenceValues], yTickTarget);
-  const yTickValues = niceTicks(yDomain[0], yDomain[1], yTickTarget);
+  const roughDomain = valueDomain([...values, ...referenceValues], yTickTarget);
+  const yTickValues = niceTicks(roughDomain[0], roughDomain[1], yTickTarget);
+  // The ticks can reach past the rough domain when their step is coarser; the scale covers every
+  // tick, so none is drawn above the plot, where the readout sits.
+  const yDomain: readonly [number, number] = [Math.min(roughDomain[0], yTickValues[0] ?? roughDomain[0]), Math.max(roughDomain[1], yTickValues.at(-1) ?? roughDomain[1])];
   const marginLeft = Math.max(40, 14 + 8 * Math.max(...yTickValues.map((tick) => formatTickNumber(tick, yTickValues).length), 1));
   const top = marginTop;
   const bottom = height - marginBottom;
@@ -402,8 +409,8 @@ export function formatTickNumber(value: number, ticks: readonly number[]): strin
 
 export interface SparklineModel {
   readonly path: string;
-  readonly points: readonly { readonly x: number; readonly y: number; readonly outOfRange: boolean; readonly isolated: boolean }[];
-  readonly last?: { readonly x: number; readonly y: number; readonly outOfRange: boolean };
+  readonly points: readonly { readonly x: number; readonly y: number; readonly flagged: boolean; readonly isolated: boolean }[];
+  readonly last?: { readonly x: number; readonly y: number; readonly flagged: boolean };
   readonly referenceY?: number;
 }
 
@@ -423,15 +430,15 @@ export function buildSparklineModel(points: readonly ChartPointInput[], options:
     x: xScale(point.at),
     y: point.value === null || !Number.isFinite(point.value) ? 0 : yScale(point.value),
     gap: point.value === null || !Number.isFinite(point.value),
-    outOfRange: Boolean(point.outOfRange),
+    flagged: point.flagged !== undefined,
   }));
   const { path, isolatedIndexes } = linePath(located);
-  const plotted = located.flatMap((point, index) => (point.gap ? [] : [{ x: point.x, y: point.y, outOfRange: point.outOfRange, isolated: isolatedIndexes.includes(index) }]));
+  const plotted = located.flatMap((point, index) => (point.gap ? [] : [{ x: point.x, y: point.y, flagged: point.flagged, isolated: isolatedIndexes.includes(index) }]));
   const last = plotted.at(-1);
   return {
     path,
     points: plotted,
-    ...(last ? { last: { x: last.x, y: last.y, outOfRange: last.outOfRange } } : {}),
+    ...(last ? { last: { x: last.x, y: last.y, flagged: last.flagged } } : {}),
     ...(options.reference === undefined ? {} : { referenceY: yScale(options.reference) }),
   };
 }

@@ -111,6 +111,14 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - Any change to step wording, values, or alert wording requires a content version bump in the same change and the owner's proofread before release.
 - Use no Dive Rite logo, wordmark, or product photos. Never claim affiliation.
 
+### Step notes and added steps
+
+- A step note says why a step matters: what it protects against and how the mechanism works. It never says how to perform the step, and it adds no value, limit, or interval its sources do not state. The procedure stays with the manufacturer's manual, which the note links to.
+- Every note is original wording with at least one public source that carries its claim. A reason with no source is not written. No note attributes a statistic or a support experience to Dive Rite, or to anyone else, without a public source.
+- A note is this app's explanation in every text pack, and the screen says so. It is shown on request, is never needed to complete a step, and never reassures. It may say what a step cannot rule out.
+- A change to a note requires a notes version bump in the same change and the owner's proofread before release.
+- A step that the official list for a generation does not have is marked as added by this app wherever it is shown, with where it comes from. Adding or removing one is the owner's decision.
+
 ### Verdicts and claims
 
 - The app never shows a "safe to dive" verdict, a pass-the-whole-checklist badge, or any equivalent. It shows completion time and what was recorded.
@@ -193,6 +201,7 @@ Native gates arrive with the native shells in phase 4. Until then, use `npm run 
 8. Registering a service worker in the native WebView.
 9. Committing build output, signing material, local SDK paths, or secrets.
 10. Quoting or paraphrasing `private/` in a public file.
+11. Writing how-to text or an unsourced claim into a step note.
 
 ## Protected areas
 

@@ -13,6 +13,7 @@ Repository, build and test tooling, CI, deployment configuration, public legal p
 - Engine: step gating, timers, range flags, and an append-only run log.
 - Cell core: inventory, expiry, and build-time linearity flags.
 - Status dashboard: each cell's millivolt readings and oxygen-to-air ratio over time, battery voltages, pressures, scrubber use, and activity counts, as charts and tables of what was recorded.
+- Step notes: on each step, a short "why this matters" explanation in this app's words, with its sources. Purpose only; the procedure stays with the manufacturer's manual.
 - Local-only web app with run history and export.
 
 ## Phase 2: cells, reminders, and polish

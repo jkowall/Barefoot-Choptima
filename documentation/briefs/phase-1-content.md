@@ -117,3 +117,17 @@ npx eslint src/checklists src/engine/cells src/engine/stats
 ```
 
 `npm run check` may fail in files the implementer is editing. Report any failure outside the owned paths; do not fix it.
+
+## Part 3: the power-down step on a second generation unit
+
+The owner decided on 19 December 2026: the second generation Post Dive list gets the power-down step, as a marked addition. This answers question Q1. Do it in the same pass as Part 2, so the hashes are pinned once.
+
+The lead checked the second generation manual: its HUD has wet contacts that switch it on, and its post-dive prose tells the diver to switch off the controller and the HUD and to make sure the wet switch does not bring them back on. Its printed list has no such item. The addition rests on that prose and on the first generation list.
+
+1. **Structure.** The after-dive section of `POST_DIVE_GEN2` ends with `power-off`, after `close-valves`, the position it has in the first generation list. Same step id, marked for re-verification like the first generation step, with `origin: "app"` (a new optional field on `StepDefinition`) and `officialNumber: null`. The six printed items keep their order. The section stays `origin: "manufacturer"`.
+2. **Text.** The second generation text gains its own entry for the step. Check the wording against how the second generation manual describes switching its electronics off; do not assume the first generation wording fits. The entry carries a `reverify` text and an `originNote` (a new optional field on `StepText`): one sentence saying the printed second generation list has no such item, that the same manual's post-dive section describes it, and that the first generation list has it.
+3. **The mark's label.** Export the words for the mark beside the other shared words, so no screen writes them.
+4. **Tests.** The second generation after-dive section has seven steps: six from the manufacturer and one added. Every step with `origin: "app"` has `officialNumber: null` and an `originNote`. No other checklist has an added step. The count of manufacturer steps in each list still equals the official count.
+5. **`documentation/checklist-content.md`.** Q1 moves to the decisions, with the date and the owner as the decider. Sections 4, 5.1, 7, 8, and 9 (item 3) follow, and the Post Dive table shows the step with its mark. Q2 stays open.
+
+Step notes ("why this matters") are a separate piece of work with its own brief, `phase-1-step-notes.md`. Do not start it here.

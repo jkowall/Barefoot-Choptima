@@ -22,6 +22,7 @@ Production will be at https://choptima.barefootdive.app once the first release i
 - Post Dive, immediate items first, then end-of-day items.
 - Gen 1 and Gen 2 units through a unit-generation setting.
 - Step wording is original to this project, keyed to the official step numbers with identical values, and every list links to the official document.
+- A "why this matters" note on each step, in this project's words and with its sources. It explains the purpose of a step and leaves the procedure to the manufacturer's manual.
 
 **Built to resist box-ticking**
 

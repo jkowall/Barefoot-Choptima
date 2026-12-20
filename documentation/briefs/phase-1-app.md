@@ -33,6 +33,8 @@ A diver can open the web app with no account, run any of the four lists on a pho
 8. Words about a step, a timer, a cell, or a reading come from the text pack and the wording modules (`src/checklists/`, `src/engine/cells/messages.ts`, `src/engine/stats/messages.ts`), never from screen code. A cell message is shown with the severity it carries, through the one mapping in `src/ui`.
 9. The engine decides. A check in the screen (a required field, a reason's length, a timer minimum) is a convenience; when a command returns an error, the screen shows it and changes nothing. Every command takes its stamp and its time from the storage repository's clock.
 10. The component gallery stays out of the production bundle (development, or a build with `VITE_GALLERY=1`). Keep that when `src/App.tsx` gains its routes.
+11. Step notes are shown on request and never in the way. Every step that has a note shows the "Why" control; opening it changes nothing in the run and is not recorded. The note, its sources, and the labels around it come from the notes module in `src/checklists`. A screen never writes, shortens, or combines a note. Until the notes land, build against the gallery's mock note; a step with no note shows no control.
+12. A step this app added (`origin: "app"`) carries its mark and its `originNote` wherever the step appears: the runner, the summary, History, the printable sheet, and both exports.
 
 ## Part 1: first run, Today, and the runner
 

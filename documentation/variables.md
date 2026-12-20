@@ -4,7 +4,7 @@ No environment variables, runtime credentials, or secrets are required today. Th
 
 | Name or source | Used by | Scope | Notes |
 | --- | --- | --- | --- |
-| `package.json` version (`0.1.0`) | Placeholder page version display | Client | Change for a release |
+| `package.json` version (`0.1.0`) | Version shown in Settings, About | Client | Change for a release |
 | `wrangler.jsonc` | Worker name, asset directory, custom domain | Build and deployment | Review with deployment changes |
 | `capacitor.config.ts` | App ID and name for the future native shells | Build | App ID is fixed so store and sign-in records can be created against it |
 | `.node-version` | Node version for local use and CI | Build | Node 24 |

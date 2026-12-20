@@ -1,41 +1,37 @@
 # Architecture
 
-## What exists today (phase 0)
+## What exists today (phase 1, on a branch, unreleased)
 
-Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It renders a placeholder page. There is no backend, no accounts, no storage, and no native shell.
+Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There is no backend, no accounts, no sync, and no native shell. Phase 0 is what `main` serves; phase 1 is not released.
 
 | Area | Location | Notes |
 | --- | --- | --- |
-| Entry | `src/main.tsx` | Renders `App` and registers the PWA |
-| Placeholder page | `src/App.tsx` | Name, development status, version, unofficial notice, project and legal links |
-| PWA boundary | `src/platform/pwa.ts` | Skips service-worker registration on native platforms |
-| Styles | `src/index.css`, `src/styles/` | `tokens.css` (provisional values), `base.css`, `placeholder.css` |
+| Content | `src/checklists/` | Structure and the original text pack for both generations, step notes with sources (`notes/`), the content manifest pinning each version by hash |
+| Engine | `src/engine/` | Pure and deterministic: commands, the fold over the append-only run log, values, range flags, the clock, and the alert wording pin. Imports none of React, storage, or app state |
+| Cells | `src/engine/cells/` | Date codes, expiry, readings, linearity, cell wording |
+| Statistics | `src/engine/stats/` | Series, scrubber facts, activity, and their captions |
+| Storage | `src/storage/` | IndexedDB repository with a versioned schema, codec validation, export, and import |
+| Screens | `src/app/` | First run, Today, the runner, Cells, Status, History with a printable build sheet, Settings with export and import |
+| Design system | `src/styles/`, `src/ui/`, `src/gallery/` | Tokens, components, and a gallery kept out of production |
+| Platform boundary | `src/platform/` | Service worker registration (skipped on native), wake lock, signals, storage facts, tab messages, last export time |
 | Legal pages | `public/privacy`, `public/terms`, `public/support`, `public/legal.css` | Static pages; no inline styles |
 | Headers and CSP | `public/_headers`, meta tag in `index.html` | Kept identical; enforced by `src/contentSecurityPolicy.test.ts` |
 | Hosting config | `wrangler.jsonc` | Worker `barefoot-choptima`, static assets from `dist/` with single-page-application fallback, custom domain `choptima.barefootdive.app` |
 | Native config | `capacitor.config.ts` | App ID `com.trimixblender.barefootchoptima`; no `ios/` or `android/` yet |
 
+The run is an append-only event log and run state is a fold over it. A completed run records the content version and text pack it ran against. Details: [engine.md](engine.md), [cells.md](cells.md), [storage.md](storage.md), [flows.md](flows.md), [checklist-content.md](checklist-content.md), [step-notes.md](step-notes.md).
+
+### Known gap: one version of each list
+
+The content registry holds one version of each list. A run made with a version the build no longer holds is listed in History and can be deleted, but its steps cannot be shown. Nothing released depends on it yet. It has to be closed before the first content change after the first public release; [ROADMAP.md](../ROADMAP.md) lists it there.
+
 ## Planned architecture
 
 Everything below is planned. Section labels name the phase.
 
-### Content model (phase 1)
+### Reminders and cell trends (phase 2)
 
-- A structure layer in `src/checklists/`: stable step IDs, the official step number, input fields, ranges, and timer minimums, per unit generation.
-- A separate text pack: `original` (this project's wording) now, and `official` only if the manufacturer authorizes it, swappable as a data file with no code change. Each is labeled with the manufacturer revision it tracks.
-- A test pins step counts and a hash per generation and text pack. Changing wording requires a content version bump.
-
-### Engine event log (phase 1)
-
-- `src/engine/`, pure and deterministic.
-- A run is an append-only event log; run state is a fold over events, so every device computes the same state regardless of arrival order.
-- Gating (no bulk complete, reading required before completion), timer minimums with logged overrides, and range flags live here.
-- Cell and reminder logic (expiry, ratios, flags, drift, what is due) are pure functions here, shared by screens, the notification scheduler, and calendar export.
-- A completed run records the content version and text pack it ran against.
-
-### Storage (phase 1)
-
-- `src/storage/`: IndexedDB with a versioned schema and migrations, following the codec pattern used in the sibling Barefoot Dive repository.
+- Cell and reminder logic (what is due, drift) as pure functions in `src/engine/`, shared by screens, the notification scheduler, and calendar export. No reminder logic exists today.
 
 ### Backend (phase 3)
 

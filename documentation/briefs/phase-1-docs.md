@@ -2,6 +2,8 @@
 
 Role: docs-writer. Start only when the lead says the phase 1 screens are finished and committed. Read `AGENTS.md` from disk first.
 
+Status: implemented by the docs writer and reviewed by the lead (the commit that follows the screens). The pull request that merges phase 1 deletes this brief.
+
 ## Outcome
 
 Every document and public page describes the app as it is at the end of phase 1: a web app that keeps its records in one browser, with no account, no server, and no sync. Today most of them still describe the placeholder page. Nothing planned is described as existing, and nothing that exists is left described as planned.

@@ -6,35 +6,40 @@
 npm run lint        # ESLint
 npm run test        # Vitest, all suites
 npm run test:watch  # Vitest watch mode
-npm run test:ui     # Playwright desktop smoke suite
+npm run test:ui     # Playwright desktop suite (Chromium)
 npm run check       # lint, Vitest, and build
 npm run check:deploy
 ```
 
-## Current coverage (phase 0)
+## Current coverage
 
-| Suite | File | What it checks |
+Counts are left out on purpose; run the commands for the current numbers.
+
+| Area | Where | What it checks |
 | --- | --- | --- |
-| Foundation | `src/foundation.test.ts` | Platform registration is safe in a test environment |
-| PWA boundary | `src/platform/pwa.test.ts` | Service-worker registration behavior, including the native skip |
-| CSP | `src/contentSecurityPolicy.test.ts` | `public/_headers` policy is strict; `index.html` mirrors it; legal pages use `/legal.css` with no `<style>` elements or `style=` attributes |
-| Browser smoke | `tests/ui/smoke.spec.ts` | App name, development status, version, unofficial notice, project and legal links, load under the production CSP without errors, legal page headings |
+| Foundation and PWA boundary | `src/foundation.test.ts`, `src/platform/pwa.test.ts` | Registration is safe in a test environment; the service worker is skipped on native |
+| CSP and legal pages | `src/contentSecurityPolicy.test.ts` | `public/_headers` is strict; `index.html` mirrors it; legal pages use `/legal.css` with no `<style>` or `style=` |
+| Content integrity | `src/checklists/manifest.test.ts`, `canonical.test.ts`, `content.test.ts`, `text.test.ts`, `docs.test.ts`, `notes/notes.test.ts` | The newest manifest entry for each list matches the shipped structure and text hash for hash; the notes manifest matches the notes; step counts, ids, and official numbers; the documents agree with the code. Changing wording without a version bump fails |
+| Alert wording pin | `src/engine/alertWording.test.ts` | Every cell message, range flag, statistics caption, and added-step and added-field mark, with its severity, matches the pinned hash |
+| Engine | `src/engine/*.test.ts` | Gating, timers and overrides, the idle-gap rule, values, the clock, and that any ordering or duplication of events converges to the same run state |
+| Cells and statistics | `src/engine/cells/`, `src/engine/stats/` | Date codes, expiry, reading extraction, linearity flags, series, and captions |
+| Storage | `src/storage/*.test.ts` | Codec validation, merge, tombstones, export, and import, against a stand-in for IndexedDB (`fake-indexeddb`) |
+| Screens' logic | `src/app/*.test.ts` | Suggestions, due cells, store behavior, acknowledgements, outcome wording, statistics selection, the run header lines |
+| Design system | `src/ui/*.test.ts*`, `src/gallery/Gallery.test.tsx` | Color contrast, components, chart and timer models |
+| Browser | `tests/ui/*.spec.ts` | App name, unofficial notice, legal page headings, and the phase 1 flows (runner, cells, records, settings) under the production CSP, in Chromium |
 
-CI runs the web checks and the browser smoke job on pull requests and on `main`.
+CI runs the web checks and the browser job on pull requests and on `main`.
 
 ## Planned coverage
 
-Each item arrives with its phase.
-
-- **Content integrity (phase 1):** pinned step counts and a hash per generation and text pack; wording changes need a content version bump.
-- **Engine (phase 1):** gating, timer minimums and overrides, range flags; property-based tests that any ordering or duplication of events converges to the same run state.
-- **Cells (phase 1 and 2):** serial date-code decoding, both expiry clocks including month-end dates, ratio and flag logic on synthetic sets (one low cell, all cells low together, humid air), and drift suppressed below its minimum data.
 - **Reminders (phase 2):** fixed-clock tests of the due function across time zones and daylight-saving changes; idempotent scheduler reconcile; calendar file import.
 - **Visual regression (phase 2):** phone, tablet, and desktop baselines.
 - **Worker (phase 3):** forged ID tokens rejected, sync idempotent, one user cannot read another's records.
 - **Native (phase 4):** unsigned Android and iOS simulator builds, notification timing, and paywall behavior.
-- **End to end:** a full Assembly in the browser including timers, reload mid-run, and offline completion.
 
 ## Known gaps
 
-No visual-regression suite, native build gate, or content test exists yet. Passing tests does not establish that checklist content matches the manufacturer's documents; that is a human proofread and an independent drift review.
+- Browser tests run in Chromium only, so Safari on an iPhone is unchecked.
+- Storage is tested against a stand-in for IndexedDB in unit tests, not a real browser engine's.
+- There are no visual-regression baselines.
+- Passing tests do not show that the checklist content matches the manufacturer's documents. That is a human proofread and an independent wording review.

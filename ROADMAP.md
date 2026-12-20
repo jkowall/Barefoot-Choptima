@@ -2,11 +2,11 @@
 
 Barefoot Choptima is in development. Phases are ordered, not dated. The aim is to get a free, on-brand web version public early, then add sync and the native apps.
 
-## Phase 0: foundation (current)
+## Phase 0: foundation (released on `main`)
 
-Repository, build and test tooling, CI, deployment configuration, public legal pages, project documentation, and the logo. A placeholder page is the only screen.
+Repository, build and test tooling, CI, deployment configuration, public legal pages, project documentation, and the logo. A placeholder page is the only screen on `main`.
 
-## Phase 1: first public web release
+## Phase 1: first public web release (built on a branch, unreleased)
 
 - Design system: tokens, type, color roles, and the step-runner and Today layouts.
 - Checklist structure and original step wording for Gen 1 and Gen 2, with a link to the official document on every list.
@@ -14,10 +14,13 @@ Repository, build and test tooling, CI, deployment configuration, public legal p
 - Cell core: inventory, expiry, and build-time linearity flags.
 - Status dashboard: each cell's millivolt readings and oxygen-to-air ratio over time, battery voltages, pressures, scrubber use, and activity counts, as charts and tables of what was recorded.
 - Step notes: on each step, a short "why this matters" explanation in this app's words, with its sources. Purpose only; the procedure stays with the manufacturer's manual.
-- Local-only web app with run history and export.
+- Local-only web app with run history, a printable build sheet, and export and import.
+
+Delivered on the branch: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the owner's proofread of content and notes, owner sign-off on screenshots, and the deployment connection.
 
 ## Phase 2: cells, reminders, and polish
 
+- Close the known gap: the content registry holds one version of each list, so a run made with a version the build no longer holds cannot show its steps. Keep every released version beside the new one before the first content change after the first public release.
 - Drift estimates on the cell trends, and readings normalized for barometric pressure.
 - Maintenance reminders, a Due panel, and calendar export.
 - Themes, an accessibility pass, and visual regression baselines.

@@ -38,14 +38,15 @@ Work proceeds in phases. Phase 1 is the design system, checklist content for bot
 Today:
 
 - React 19 and strict TypeScript 6
+- Zustand for app state and IndexedDB (through `src/storage/`) for records
 - Vite 8 with `vite-plugin-pwa`
 - Vitest for unit tests, Playwright for browser smoke tests
-- Vanilla CSS: `src/index.css` imports `src/styles/` (tokens, base, placeholder); IBM Plex Sans and Mono are bundled locally
+- Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
 - Capacitor 9.1.1, core and CLI only; no native shells yet
 - Wrangler for Cloudflare Workers Static Assets
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: Zustand for state, IndexedDB storage with versioned migrations, a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
+Planned, by phase: a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
 
 There are currently no accounts, analytics SDKs, subscriptions, provider credentials, or network dependencies. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
@@ -53,22 +54,28 @@ There are currently no accounts, analytics SDKs, subscriptions, provider credent
 
 ```text
 src/
-├── platform/       # PWA and native platform boundary (pwa.ts)
-├── styles/         # tokens.css, base.css, placeholder.css
-├── App.tsx         # Placeholder page
+├── app/            # Screens, app state (Zustand), words
+├── checklists/     # Content for both generations, notes/, the content manifest
+├── engine/         # Pure run engine, cells/, stats/, alert wording pin
+├── storage/        # IndexedDB repository, codec, export and import
+├── platform/       # PWA boundary, wake lock, signals, storage facts, tab messages
+├── ui/             # Design system components
+├── gallery/        # Component gallery (development only)
+├── styles/         # tokens.css, base.css, and the component and screen styles
+├── App.tsx         # Gallery switch and app root
 ├── main.tsx        # Entry point and PWA registration
 └── index.css       # Style entry; imports src/styles/
-tests/ui/           # Playwright smoke tests
+tests/ui/           # Playwright browser tests
 public/             # _headers, derived logo files, legal.css, privacy/, terms/, support/
 assets/             # logo.png (master) and logo-transparent.png
 scripts/            # derive-icons.mjs: every logo size from the master
-documentation/      # Architecture, deployment, tests, variables, permissions, briefs/
+documentation/      # Architecture, flows, storage, engine, cells, content, deployment, tests, briefs/
 .github/            # CI, CodeQL, Dependabot, issue templates
 .claude/agents/     # Subagent definitions that mirror the model and effort policy
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/checklists/`, `src/engine/`, `src/storage/`, `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
+Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
 
 ## Development commands
 
@@ -278,6 +285,7 @@ Rules:
 - `ROADMAP.md`: phases and the v1.x list
 - `CHANGELOG.md`: user-visible changes
 - `documentation/architecture.md`: what exists, then planned architecture
+- `documentation/flows.md`, `storage.md`, `engine.md`, `cells.md`, `checklist-content.md`, `step-notes.md`: screens, storage, engine, cells, content, and notes
 - `documentation/deployment.md`: Cloudflare Workers Builds and verification
 - `documentation/tests.md`: commands, current coverage, planned coverage
 - `documentation/variables.md`: configuration and secrets inventory

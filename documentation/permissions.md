@@ -2,19 +2,52 @@
 
 ## Today
 
-Barefoot Choptima has no accounts, no server, and no stored data. The placeholder page requests no application-specific network, account, location, health, contacts, camera, microphone, or notification permission. `public/_headers` also disables camera, geolocation, microphone, and several sensor APIs by policy.
+Barefoot Choptima is a web app that keeps its records in one browser. It has no account and no server that receives records. It makes no network request beyond loading its own files. It asks for no location, camera, microphone, contacts, or notification permission, and `public/_headers` disables camera, geolocation, microphone, and several sensor APIs by policy.
 
-| Resource | Operation | Boundary |
+### What is stored, in IndexedDB
+
+Database `barefoot-choptima` (see [storage.md](storage.md)):
+
+| Store | Holds |
+| --- | --- |
+| `runRecords`, `runEvents` | Checklist runs: header (diver, buddy, and location text), and the append-only log of every value as typed, times, and notes |
+| `cellRecords`, `cellEvents` | Cells: serials, dates, status, notes, and the history of installs, marks, and retirement |
+| `settings` | Unit generation, pressure unit, time limits, thresholds, timer signals, optional diver name and unit serial, the acknowledgement |
+| `drafts` | What was typed in a step but not completed |
+| `device` | A random device id and the last clock stamp this installation issued |
+
+One more item sits in the browser's `localStorage`: the time of the last export on this device (`src/platform/lastExport.ts`).
+
+Names typed into a run, a buddy's included, are personal data. They stay on the device and are in exports like the rest.
+
+### Browser interfaces the app uses
+
+| Interface | Why | Where |
 | --- | --- | --- |
-| Static PWA bundle | Read | Browser |
-| Placeholder page | Render | Local React |
+| IndexedDB | Keeps the records above | `src/storage/` |
+| Service worker and its cache | Opens the app offline; skipped on native platforms | `src/platform/pwa.ts` |
+| Screen Wake Lock | Keeps the screen on while a run is active, where supported | `src/platform/wakeLock.ts` |
+| Vibration | A pulse when a timer reaches its minimum, if the diver's setting allows | `src/platform/signal.ts` |
+| Web Audio | A generated tone at a timer's minimum, with no audio file, if the setting allows | `src/platform/signal.ts` |
+| Storage manager (persistent storage) | Reports whether storage is persistent, and asks the browser to keep it only when the diver presses the button in Settings | `src/platform/storageFacts.ts` |
+| BroadcastChannel | Tells other open tabs of the app that something changed; carries no record contents | `src/platform/changes.ts` |
+| File download | Saves an export (JSON or CSV) built in memory | `src/app/settings/download.ts` |
+| File picker | Chooses a JSON export to import | `src/app/settings/ImportPanel.tsx` |
+| Print | Prints a run's build sheet | `src/app/history/History.tsx` |
+
+The tone and the vibration work only while the app is showing; a web page cannot signal from a locked phone.
+
+### Website analytics
 
 The hosted web domain may use Cloudflare Web Analytics injected at the edge. It reports page views and load timings to Cloudflare only and reads no application state.
 
+### Not a backup
+
+Browser storage can be cleared by the diver or by the browser and is not a backup. An exported file is the only copy outside the browser until sync exists.
+
 ## Planned
 
-- **Without an account:** records (runs, cells, reminders, settings) stay on the device in IndexedDB. Nothing leaves it. Local storage can be cleared by the user or platform and is not a backup; export is the backup.
 - **With an account (phase 3):** the server holds the sign-in identifier, email, and the records you sync, scoped to your user. One user cannot read another's records. You can delete the account and its data in the app.
-- **Sessions:** opaque tokens stored hashed on the server, revocable per device.
+- **Sessions (phase 3):** opaque tokens stored hashed on the server, revocable per device.
 - **Native permissions (phase 4):** notification permission is requested when you create your first reminder or timer, not at launch. Android may ask for exact-alarm access for timer alerts. No location, camera, or contacts access is planned for v1.
 - **Purchases (phase 4):** processed by the app stores and RevenueCat on native builds.

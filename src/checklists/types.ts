@@ -1,0 +1,208 @@
+/**
+ * Checklist content contracts.
+ *
+ * Content has two layers. The structure layer (this file's *Definition types) holds what a step
+ * records and enforces: stable ids, the manufacturer's step number, fields, expected ranges, and
+ * timer minimums. The text layer (the *Text types) holds the words, in a text pack. A run records
+ * the version of both layers it was run against, so history never changes when content does.
+ *
+ * Pure data. Nothing here imports React, storage, or the engine.
+ */
+
+/** O2ptima CM hardware generation. Content is selected by it and never mixed. */
+export type UnitGeneration = "gen1" | "gen2";
+
+export type ChecklistKind = "assembly" | "survival" | "preflight" | "postDive";
+
+/** Oxygen sensor positions: 1 and 2 are shared, 3C feeds the controller only, 3H the HUD only. */
+export type CellPosition = "1" | "2" | "3C" | "3H";
+
+/** The gas a cell reading was taken in. */
+export type ReadingGas = "air" | "oxygen";
+
+/** The manufacturer document a checklist tracks. The app links to it from every list. */
+export interface SourceDocument {
+  readonly title: string;
+  /** Revision as the manufacturer prints it, for example "August 2024". */
+  readonly revision: string;
+  readonly url: string;
+}
+
+/** True when the named choice field, earlier in the same checklist, holds the given option. */
+export interface Condition {
+  readonly stepId: string;
+  readonly fieldId: string;
+  readonly equals: string;
+}
+
+/** What a number measures. Pressure is entered in the diver's unit (bar or psi); the rest are fixed. */
+export type Quantity = "millivolts" | "volts" | "percent" | "pressure" | "minutes";
+
+/**
+ * What a field means to the rest of the app. Cell tracking, the consumables ledger, and the Today
+ * screen find values by role, never by step id, so content can be renumbered safely.
+ */
+export type FieldRole =
+  | "oxygen-o2-percent"
+  | "diluent-o2-percent"
+  | "diluent-he-percent"
+  | "bailout2-o2-percent"
+  | "bailout2-he-percent"
+  | "cell-mv"
+  | "cell-slow-response"
+  | "battery-external-volts"
+  | "battery-internal-volts"
+  | "scrubber-kind"
+  | "scrubber-sorb-type"
+  | "scrubber-condition"
+  | "scrubber-minutes-used"
+  | "oxygen-cylinder-pressure"
+  | "leakdown-start-pressure"
+  | "leakdown-end-pressure"
+  | "oxygen-pressure-remaining"
+  | "dive-time-minutes";
+
+/**
+ * A range the entered value is compared with. A value outside it raises a flag and is still
+ * recorded exactly as typed: ranges never block a step and never alter a value.
+ */
+export interface ExpectedRange {
+  readonly min?: number;
+  readonly max?: number;
+  /** "manufacturer": a value the official checklist states. "app": a default this project chose. */
+  readonly origin: "manufacturer" | "app";
+}
+
+interface FieldBase {
+  /** Unique within its step. Stable: never reused for a different meaning. */
+  readonly id: string;
+  readonly role?: FieldRole;
+  /** A visible required field must hold a value before its step can be completed. */
+  readonly required: boolean;
+  /** When set, the field is shown, and required, only while the condition holds. */
+  readonly visibleWhen?: Condition;
+}
+
+/** Which cell position, in which gas, a field belongs to. Required for the two cell roles. */
+export interface CellBinding {
+  readonly position: CellPosition;
+  readonly gas: ReadingGas;
+}
+
+export interface NumberField extends FieldBase {
+  readonly kind: "number";
+  readonly quantity: Quantity;
+  /** Not supported for pressure, which has no fixed unit. */
+  readonly expected?: ExpectedRange;
+  readonly cell?: CellBinding;
+}
+
+export interface ChoiceField extends FieldBase {
+  readonly kind: "choice";
+  /** Option ids. Labels live in the text pack. */
+  readonly options: readonly string[];
+}
+
+export interface TextField extends FieldBase {
+  readonly kind: "text";
+  readonly maxLength: number;
+}
+
+/** An observation the diver can mark, such as a cell that was slow to respond. */
+export interface ToggleField extends FieldBase {
+  readonly kind: "toggle";
+  readonly cell?: CellBinding;
+}
+
+export type FieldDefinition = NumberField | ChoiceField | TextField | ToggleField;
+
+/** A timed step. Ending before the minimum needs an override that is written to the run log. */
+export interface TimerDefinition {
+  /** The minimum duration the official checklist states, in seconds. */
+  readonly minimumSeconds: number;
+}
+
+export interface StepDefinition {
+  /** Unique within its checklist. Stable across content versions; never reused for another action. */
+  readonly id: string;
+  /** The step number printed in the official list, or null where the official list is unnumbered. */
+  readonly officialNumber: number | null;
+  readonly fields: readonly FieldDefinition[];
+  readonly timer?: TimerDefinition;
+  /**
+   * Shown for re-verification when a run resumes after a long gap. This is an app design choice,
+   * not a manufacturer rule.
+   */
+  readonly reverifyOnResume: boolean;
+  /** When set, the step applies only while the condition holds; otherwise it is not required. */
+  readonly appliesWhen?: Condition;
+}
+
+/** A pause point. Sections never reorder or renumber the official steps. */
+export interface SectionDefinition {
+  readonly id: string;
+  /** "manufacturer": a grouping the official list has. "app": a pause point this project added. */
+  readonly origin: "manufacturer" | "app";
+  readonly steps: readonly StepDefinition[];
+}
+
+export interface ChecklistDefinition {
+  /** `${kind}.${generation}`, for example "assembly.gen2". */
+  readonly id: string;
+  readonly kind: ChecklistKind;
+  readonly generation: UnitGeneration;
+  /** Increases with any change to this checklist's structure or values. */
+  readonly structureVersion: number;
+  readonly source: SourceDocument;
+  readonly sections: readonly SectionDefinition[];
+}
+
+/** "original": this project's wording. "official": the manufacturer's text, only once authorized. */
+export type TextPackId = "original" | "official";
+
+export interface FieldText {
+  readonly label: string;
+  /** Labels for a choice field's options, keyed by option id. */
+  readonly options?: Readonly<Record<string, string>>;
+  /** Supporting text, for example the expected range and what it applies to. */
+  readonly hint?: string;
+}
+
+export interface StepWording {
+  /** The action, as one short imperative sentence. */
+  readonly action: string;
+  /** What to look for, values, and cautions. */
+  readonly detail?: string;
+}
+
+export interface StepText extends StepWording {
+  readonly fields?: Readonly<Record<string, FieldText>>;
+  /** Alternative wording; the first variant whose condition holds replaces action and detail. */
+  readonly variants?: readonly (StepWording & { readonly when: Condition })[];
+}
+
+export interface ChecklistText {
+  readonly checklistId: string;
+  /** Increases with any change to this checklist's wording in this pack. */
+  readonly textVersion: number;
+  readonly title: string;
+  /** One line on when the list is run. */
+  readonly purpose: string;
+  readonly sections: Readonly<Record<string, { readonly title: string }>>;
+  readonly steps: Readonly<Record<string, StepText>>;
+  /** Standing reminders the official list carries outside its steps, in this pack's words. */
+  readonly reminders: readonly string[];
+}
+
+export interface TextPack {
+  readonly id: TextPackId;
+  readonly checklists: Readonly<Record<string, ChecklistText>>;
+}
+
+/** The content a run was started against. Stored with the run and never changed afterwards. */
+export interface ContentRef {
+  readonly checklistId: string;
+  readonly structureVersion: number;
+  readonly textPackId: TextPackId;
+  readonly textVersion: number;
+}

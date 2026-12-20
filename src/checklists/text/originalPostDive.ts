@@ -1,13 +1,15 @@
 /**
  * Post Dive wording, original pack. Written fresh for this project; it is not the manufacturer's
  * text. The end-of-day items are the same in both manuals. The after-dive items differ: see
- * src/checklists/postDive.ts and the open questions in documentation/checklist-content.md.
+ * src/checklists/postDive.ts and the decisions and questions in
+ * documentation/checklist-content.md.
  */
 import type { ChecklistText, StepText, UnitGeneration } from "../types";
 
 const AFTER_DIVE_SHARED: Readonly<Record<string, StepText>> = {
   "close-dsv": {
     action: "Shut the DSV.",
+    reverify: "Look at the DSV now. Confirm only if it is still shut. If it was opened, reopen this step and shut it again.",
   },
   "setpoint-low": {
     action: "Lower the setpoint to 0.19 PO2.",
@@ -21,7 +23,7 @@ const AFTER_DIVE_SHARED: Readonly<Record<string, StepText>> = {
   },
   "oxygen-and-dive-time": {
     action: "Record the oxygen pressure remaining and the total dive time.",
-    detail: "Use both to work out scrubber usage.",
+    detail: "This record is for working out scrubber usage.",
     fields: {
       "oxygen-pressure": { label: "Oxygen pressure remaining" },
       "dive-time": { label: "Total dive time" },
@@ -31,6 +33,8 @@ const AFTER_DIVE_SHARED: Readonly<Record<string, StepText>> = {
     action: "Shut the cylinder valves, then bleed down the system.",
     detail:
       "Wait until you have left the water and taken the unit off. Never before. Bleed down through the manual add valves.",
+    reverify:
+      "Check every cylinder valve now. Confirm only if each one is still shut. If one was opened, reopen this step and do it again.",
   },
 };
 
@@ -39,13 +43,32 @@ const AFTER_DIVE_GEN1_ONLY: Readonly<Record<string, StepText>> = {
   "power-off": {
     action: "Power down the HUD and the controller.",
     detail: "Dry the HUD electrical contacts first.",
+    reverify:
+      "Look at the HUD and the controller now. Wet contacts can switch the electronics back on. Confirm only if both are still off. If either is on, reopen this step and do it again.",
   },
 };
 
-/** Second generation only: the item printed on the same line as the first one. */
+/**
+ * Second generation only: the item printed on the same line as the first one, and the power-down
+ * step this project added.
+ *
+ * The power-down wording is its own, not the first generation step's. The first generation list
+ * has the diver dry the HUD contacts and then switch off. The second generation manual has no list
+ * item; its post-dive section has the diver switch off the controller and the HUD and see that the
+ * wet switch does not bring them back on, and it does not mention drying the contacts. So this
+ * step does not either.
+ */
 const AFTER_DIVE_GEN2_ONLY: Readonly<Record<string, StepText>> = {
   "cylinder-contents": {
     action: "Confirm the gas and the pressure in the diluent and oxygen cylinders.",
+  },
+  "power-off": {
+    action: "Switch off the controller and the HUD.",
+    detail: "Wet contacts can switch them back on. Check that both stay off.",
+    reverify:
+      "Look at the controller and the HUD now. Wet contacts can switch the electronics back on. Confirm only if both are still off. If either is on, reopen this step and do it again.",
+    originNote:
+      "The printed Gen 2 list has no such item, but the post-dive section of the same manual describes it and the Gen 1 list has it.",
   },
 };
 

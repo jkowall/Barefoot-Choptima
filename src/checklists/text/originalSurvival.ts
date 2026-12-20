@@ -9,6 +9,7 @@ import {
   cellMillivoltText,
   EXTERNAL_BATTERY_TEXT,
   INTERNAL_BATTERY_TEXT,
+  loopTestReverify,
 } from "./sharedText";
 
 const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
@@ -18,10 +19,13 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
   },
   "cylinder-contents": {
     action: "Confirm the gas and the pressure in the diluent and oxygen cylinders.",
+    reverify:
+      "Read the diluent and oxygen cylinder pressures again now. Confirm only if neither cylinder has been changed and neither has lost pressure. Otherwise reopen this step and do it again.",
   },
   "valves-and-pressure-checks": {
     action: "Check the DSV mushroom valves, then test the loop both ways.",
     detail: "A positive check. A negative check.",
+    reverify: loopTestReverify("the positive and negative checks", "do it again"),
   },
   "voltages-and-cells-air": {
     action: "Record both battery voltages and each cell in air.",
@@ -35,6 +39,8 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
     action: "Flush with oxygen, record each cell, and confirm calibration.",
     detail: "Calibration is confirmed on the HUD and on the controller.",
     fields: { ...cellMillivoltText("oxygen"), ...CELL_SLOW_RESPONSE_TEXT },
+    reverify:
+      "Check the PPO2 on the HUD and on the controller with oxygen in the loop. Confirm only if both read the PPO2 you expect for that oxygen. Confirming keeps the cell readings already recorded. If either is off, or to record the cells again, reopen this step and do it again.",
   },
   "preflight-next": {
     action: "Before you dive, run Preflight.",

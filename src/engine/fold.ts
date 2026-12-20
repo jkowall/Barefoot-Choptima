@@ -8,7 +8,7 @@ import type { FoldAnomaly, RunEvent, RunState, StepState } from "./types";
 type StepEvent = Extract<RunEvent, { readonly stepId: string }>;
 
 /** JSON with object keys sorted, so equal events give equal strings whatever their key order. */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value)
@@ -23,13 +23,21 @@ function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+export interface CanonicalEvents {
+  /** One event per id, in ascending `hlc` then `id`. */
+  readonly ordered: readonly RunEvent[];
+  /** Ids held by two or more different events, sorted. */
+  readonly conflictingIds: readonly string[];
+}
+
 /**
  * Rules 3.1 and 3.2: one event per id, in ascending `hlc` then `id`. Two different events that share
- * an id should not exist; if they do, the one with the smaller stamp, then the smaller canonical
- * JSON, is kept, so the choice never depends on array order.
+ * an id should not exist; if they do, the one with the lower stamp, then the lower canonical JSON,
+ * is kept, so the choice never depends on array order, and the id is reported.
  */
-export function canonicalOrder(events: readonly RunEvent[]): readonly RunEvent[] {
+export function canonicalOrder(events: readonly RunEvent[]): CanonicalEvents {
   const byId = new Map<string, { readonly event: RunEvent; readonly json: string }>();
+  const conflicting = new Set<string>();
   for (const event of events) {
     const json = canonicalJson(event);
     const kept = byId.get(event.id);
@@ -37,12 +45,14 @@ export function canonicalOrder(events: readonly RunEvent[]): readonly RunEvent[]
       byId.set(event.id, { event, json });
       continue;
     }
+    if (json !== kept.json) conflicting.add(event.id);
     const order = compareStrings(event.hlc, kept.event.hlc) || compareStrings(json, kept.json);
     if (order < 0) byId.set(event.id, { event, json });
   }
-  return [...byId.values()]
+  const ordered = [...byId.values()]
     .map((entry) => entry.event)
     .sort((a, b) => compareStrings(a.hlc, b.hlc) || compareStrings(a.id, b.id));
+  return { ordered, conflictingIds: [...conflicting].sort() };
 }
 
 const EMPTY_STEP: StepState = { status: "pending", values: {}, completions: 0 };
@@ -92,14 +102,16 @@ function applyStepEvent(step: StepState, event: StepEvent): StepState {
  * (rule 4.2).
  */
 export function foldRun(events: readonly RunEvent[]): RunState | null {
-  const ordered = canonicalOrder(events);
+  const { ordered, conflictingIds } = canonicalOrder(events);
   const startIndex = ordered.findIndex((event) => event.type === "run.started");
   const start = ordered[startIndex];
   if (start === undefined || start.type !== "run.started") return null;
 
-  const anomalies: FoldAnomaly[] = ordered
-    .slice(0, startIndex)
-    .map((event) => ({ eventId: event.id, reason: "before-run-started" }));
+  // Rule 3.2: conflicting ids first, sorted by id; then anomalies in canonical order.
+  const anomalies: FoldAnomaly[] = [
+    ...conflictingIds.map((eventId): FoldAnomaly => ({ eventId, reason: "conflicting-id" })),
+    ...ordered.slice(0, startIndex).map((event): FoldAnomaly => ({ eventId: event.id, reason: "before-run-started" })),
+  ];
 
   let state: RunState = {
     runId: start.runId,
@@ -113,6 +125,8 @@ export function foldRun(events: readonly RunEvent[]): RunState | null {
     acknowledgements: [],
     notes: [],
     lastEventAt: start.at,
+    // Rule 4.10: the highest stamp of all, applied or not. `ordered` is sorted by stamp.
+    lastHlc: ordered[ordered.length - 1]?.hlc ?? start.hlc,
     anomalies: [],
   };
 
@@ -134,13 +148,15 @@ export function foldRun(events: readonly RunEvent[]): RunState | null {
 function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>): RunState {
   switch (event.type) {
     case "run.completed":
-      return { ...state, status: "completed", endedAt: event.at };
+      // Rules 4.3 and 6.8: the ending event's thresholds go onto the state.
+      return { ...state, status: "completed", endedAt: event.at, ...(event.linearityThresholds === undefined ? {} : { linearityThresholds: event.linearityThresholds }) };
     case "run.abandoned":
       return {
         ...state,
         status: "abandoned",
         endedAt: event.at,
         ...(event.reason === undefined ? {} : { abandonedReason: event.reason }),
+        ...(event.linearityThresholds === undefined ? {} : { linearityThresholds: event.linearityThresholds }),
       };
     case "acknowledgement.recorded":
       return { ...state, acknowledgements: [...state.acknowledgements, { at: event.at, kind: event.kind, detail: event.detail }] };

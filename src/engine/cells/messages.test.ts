@@ -8,33 +8,47 @@ import {
   checkReachBar,
   describeDateCodeSuggestion,
   describeExpiry,
-  describeExpiryClock,
   describeLinearityFlag,
   describeLinearityResult,
-  describeMissingDates,
   describeRatioBand,
   formatCalendarDate,
   formatDeviation,
   formatPercent,
   formatYearMonth,
-  REPLACE_SUSPECT_CELL,
+  MESSAGE_SEVERITIES,
+  REPLACEMENT_RULE_NOTE,
   SLOW_RESPONSE_NOTE,
   SURFACE_CHECK_NOTE,
+  SUSPECT_CELL_NOTE,
   THRESHOLD_NOTES,
 } from "./messages";
-import type { CellMessage, ExpiryMessage, LinearityReport } from "./messages";
-import type { CellExpiry, ExpiryClock, ExpiryLevel, LinearityFlag, LinearityFlagKind, LinearityResult } from "./types";
+import type { CellMessage, ExpiryMessage, LinearityReport, MessageSeverity, Notice } from "./messages";
+import type {
+  CellExpiry,
+  CellStatus,
+  ExpiryClock,
+  ExpiryLevel,
+  LinearityFlag,
+  LinearityFlagKind,
+  LinearityResult,
+} from "./types";
 
 const EXPECTED_AT_100 = 1 / 0.2095;
 const DEFAULTS = { betweenCells: 0.03, absolute: 0.05 };
+const REPLACE_SUSPECT_CELL = "Replace a suspect cell before diving.";
+const CALIBRATE_AGAIN = "Calibrate again. The calibration used the same flush and the same gas, so it can be off too.";
 
+/** Ratios for registered cells: ids c1 to c4 at positions 1, 2, 3C, 3H. */
 function ratios(...values: readonly (readonly [CellPosition, number])[]): LinearityResult["ratios"] {
-  return values.map(([position, ratio], index) => ({ cellId: `c${(index + 1).toString()}`, position, ratio }));
+  const ids: Readonly<Record<CellPosition, string>> = { "1": "c1", "2": "c2", "3C": "c3", "3H": "c4" };
+  return values.map(([position, ratio]) => ({ cellId: ids[position], position, ratio }));
 }
 
 function result(overrides: Partial<LinearityResult>): LinearityResult {
   return {
     ratios: [],
+    notMeasured: [],
+    thresholds: DEFAULTS,
     expectedRatio: EXPECTED_AT_100,
     oxygenFraction: { value: 1, origin: "default" },
     flags: [],
@@ -46,67 +60,121 @@ function result(overrides: Partial<LinearityResult>): LinearityResult {
 /** L1: three cells, no flag. */
 const NO_FLAG = result({
   ratios: ratios(["1", 4.776786], ["2", 4.771186], ["3C", 4.774194]),
+  resolution: 0.005423,
   medianRatio: 4.774194,
   betweenCellsChecked: true,
 });
 
 /** L2: Cell 2 low against the others. */
-const OUTLIER_LOW_FLAG: LinearityFlag = { kind: "ratio-outlier", cellIds: ["c2"], direction: "low", deviation: 0.048557, threshold: 0.03 };
+const OUTLIER_LOW_FLAG: LinearityFlag = { kind: "ratio-outlier", positions: ["2"], direction: "low", deviation: 0.048557, threshold: 0.03 };
 const OUTLIER_LOW = result({
   ratios: ratios(["1", 4.776786], ["2", 4.542373], ["3C", 4.774194]),
+  resolution: 0.005423,
   medianRatio: 4.774194,
   flags: [OUTLIER_LOW_FLAG],
   betweenCellsChecked: true,
 });
 
 /** L3: every cell low against expected. */
-const ALL_LOW_FLAG: LinearityFlag = { kind: "all-cells-off-expected", cellIds: [], direction: "low", deviation: 0.068473, threshold: 0.05 };
+const ALL_LOW_FLAG: LinearityFlag = { kind: "all-cells-off-expected", positions: [], direction: "low", deviation: 0.068473, threshold: 0.05 };
 const ALL_LOW = result({
   ratios: ratios(["1", 4.446429], ["2", 4.449153], ["3C", 4.443548]),
+  resolution: 0.005493,
   medianRatio: 4.446429,
   flags: [ALL_LOW_FLAG],
   betweenCellsChecked: true,
 });
 
 /** L4: two cells that disagree. */
-const DISAGREE_FLAG: LinearityFlag = { kind: "cells-disagree", cellIds: ["c1", "c2"], deviation: 0.050308, threshold: 0.03 };
+const DISAGREE_FLAG: LinearityFlag = { kind: "cells-disagree", positions: ["1", "2"], deviation: 0.050308, threshold: 0.03 };
 const DISAGREE = result({
   ratios: ratios(["1", 4.776786], ["2", 4.542373]),
+  resolution: 0.005423,
   medianRatio: 4.659579,
   flags: [DISAGREE_FLAG],
 });
 
 /** L8: every cell high, and Cell 3C an outlier among them. */
-const ALL_HIGH_FLAG: LinearityFlag = { kind: "all-cells-off-expected", cellIds: [], direction: "high", deviation: 0.077716, threshold: 0.05 };
-const OUTLIER_HIGH_FLAG: LinearityFlag = { kind: "ratio-outlier", cellIds: ["c3"], direction: "high", deviation: 0.058171, threshold: 0.03 };
+const ALL_HIGH_FLAG: LinearityFlag = { kind: "all-cells-off-expected", positions: [], direction: "high", deviation: 0.077716, threshold: 0.05 };
+const OUTLIER_HIGH_FLAG: LinearityFlag = { kind: "ratio-outlier", positions: ["3C"], direction: "high", deviation: 0.058171, threshold: 0.03 };
 const ALL_HIGH = result({
   ratios: ratios(["1", 5.144231], ["2", 5.118182], ["3C", 5.443478]),
+  resolution: 0.00577,
   medianRatio: 5.144231,
   flags: [ALL_HIGH_FLAG, OUTLIER_HIGH_FLAG],
   betweenCellsChecked: true,
 });
 
 /** L11: a single cell, low against expected. */
-const SINGLE_LOW_FLAG: LinearityFlag = { kind: "ratio-off-expected", cellIds: ["c1"], direction: "low", deviation: 0.064732, threshold: 0.05 };
-const SINGLE_LOW = result({ ratios: ratios(["1", 4.464286]), flags: [SINGLE_LOW_FLAG] });
+const SINGLE_LOW_FLAG: LinearityFlag = { kind: "ratio-off-expected", positions: ["1"], direction: "low", deviation: 0.064732, threshold: 0.05 };
+const SINGLE_LOW = result({ ratios: ratios(["1", 4.464286]), resolution: 0.005489, flags: [SINGLE_LOW_FLAG] });
 
 /** L7: Cell 2 low on both checks. */
-const OFF_EXPECTED_LOW_FLAG: LinearityFlag = { kind: "ratio-off-expected", cellIds: ["c2"], direction: "low", deviation: 0.060801, threshold: 0.05 };
+const OFF_EXPECTED_LOW_FLAG: LinearityFlag = { kind: "ratio-off-expected", positions: ["2"], direction: "low", deviation: 0.060801, threshold: 0.05 };
 const BOTH_CHECKS = result({
   ratios: ratios(["1", 4.776786], ["2", 4.483051], ["3C", 4.774194]),
+  resolution: 0.005423,
   medianRatio: 4.774194,
   flags: [{ ...OUTLIER_LOW_FLAG, deviation: 0.060983 }, OFF_EXPECTED_LOW_FLAG],
+  betweenCellsChecked: true,
+});
+
+/** L16: whole millivolts. The flag comes from rounding alone. */
+const WHOLE_MILLIVOLTS = result({
+  ratios: ratios(["1", 4.909091], ["2", 4.666667], ["3C", 4.916667]),
+  resolution: 0.057319,
+  medianRatio: 4.909091,
+  flags: [{ kind: "ratio-outlier", positions: ["2"], direction: "low", deviation: 0.049383, threshold: 0.03 }],
   betweenCellsChecked: true,
 });
 
 /** L20: 70% oxygen, no flag. */
 const SEVENTY_PERCENT = result({
   ratios: ratios(["1", 3.348214], ["2", 3.338983], ["3C", 3.346774]),
+  resolution: 0.005824,
   medianRatio: 3.346774,
   expectedRatio: 0.7 / 0.2095,
   oxygenFraction: { value: 0.7, origin: "analyzed" },
   betweenCellsChecked: true,
 });
+
+/** L24: no cell is registered, so no ratio carries a cell id. Same readings as L2. */
+const UNREGISTERED = result({
+  ratios: [
+    { position: "1", ratio: 4.776786 },
+    { position: "2", ratio: 4.542373 },
+    { position: "3C", ratio: 4.774194 },
+  ],
+  resolution: 0.005423,
+  medianRatio: 4.774194,
+  flags: [OUTLIER_LOW_FLAG],
+  betweenCellsChecked: true,
+});
+
+/** L25: a cell was registered in position 2 between the two readings, so position 2 is not measured. */
+const REGISTERED_BETWEEN = result({
+  ratios: ratios(["1", 4.776786], ["3C", 4.774194]),
+  notMeasured: ["2"],
+  resolution: 0.005423,
+  medianRatio: 4.77549,
+});
+
+const NOTHING_MEASURED = result({});
+
+const EVERY_RESULT: readonly LinearityResult[] = [
+  NO_FLAG,
+  OUTLIER_LOW,
+  ALL_LOW,
+  DISAGREE,
+  ALL_HIGH,
+  SINGLE_LOW,
+  BOTH_CHECKS,
+  WHOLE_MILLIVOLTS,
+  SEVENTY_PERCENT,
+  UNREGISTERED,
+  REGISTERED_BETWEEN,
+  NOTHING_MEASURED,
+];
 
 const KINDS: readonly LinearityFlagKind[] = ["ratio-outlier", "ratio-off-expected", "all-cells-off-expected", "cells-disagree"];
 const DIRECTIONS: readonly ("low" | "high" | undefined)[] = ["low", "high", undefined];
@@ -123,10 +191,10 @@ function everyFlagMessage(): { readonly label: string; readonly message: CellMes
           { value: 1, origin: "analyzed" },
           { value: 0.985, origin: "analyzed" },
         ] as const) {
-          const cellIds = kind === "all-cells-off-expected" ? [] : kind === "cells-disagree" ? ["c1", "c2"] : ["c1"];
+          const positions: CellPosition[] = kind === "all-cells-off-expected" ? [] : kind === "cells-disagree" ? ["1", "2"] : ["1"];
           const flag: LinearityFlag = {
             kind,
-            cellIds,
+            positions,
             ...(direction === undefined ? {} : { direction }),
             deviation: 0.0612,
             threshold: kind === "ratio-outlier" || kind === "cells-disagree" ? 0.03 : 0.05,
@@ -152,18 +220,23 @@ function everyFlagMessage(): { readonly label: string; readonly message: CellMes
 const EXPIRY_LEVELS: readonly ExpiryLevel[] = ["none", "within-60-days", "within-30-days", "within-7-days", "expired", "unknown"];
 const EXPIRY_CLOCKS: readonly ExpiryClock[] = ["unpackaged-12-months", "label-do-not-use-after", "manufacture-16-months"];
 
+const CELL_STATUSES: readonly CellStatus[] = ["in-service", "spare", "retired"];
+
 function everyExpiryMessage(): ExpiryMessage[] {
   const all: ExpiryMessage[] = [];
   for (const level of EXPIRY_LEVELS) {
-    for (const clock of EXPIRY_CLOCKS) {
-      all.push(
-        describeExpiry(
-          { expiresOn: "2026-03-10", clock, estimated: clock === "manufacture-16-months", missing: ["unpackagedOn", "doNotUseAfter", "manufactureMonth"] },
-          level,
-        ),
-      );
+    for (const status of CELL_STATUSES) {
+      for (const clock of EXPIRY_CLOCKS) {
+        all.push(
+          describeExpiry(
+            { expiresOn: "2026-03-10", clock, estimated: clock === "manufacture-16-months", missing: ["unpackagedOn", "doNotUseAfter", "manufactureMonth"] },
+            level,
+            status,
+          ),
+        );
+      }
+      all.push(describeExpiry({ estimated: false, missing: ["unpackagedOn", "doNotUseAfter", "manufactureMonth"] }, level, status));
     }
-    all.push(describeExpiry({ estimated: false, missing: ["unpackagedOn", "doNotUseAfter", "manufactureMonth"] }, level));
   }
   return all;
 }
@@ -172,31 +245,42 @@ function reportStrings(report: LinearityReport): string[] {
   return [
     report.headline,
     ...report.summary,
-    ...report.notes,
+    ...report.notes.map((note) => note.text),
     ...report.flags.flatMap((flag) => [flag.headline, flag.detail, flag.action, ...flag.causes]),
+  ];
+}
+
+function everyReport(): LinearityReport[] {
+  return EVERY_RESULT.flatMap((value) => [
+    describeLinearityResult(value),
+    describeLinearityResult({ ...value, notMeasured: ["3H"], resolution: 0.0574 }),
+    describeLinearityResult({ ...value, resolution: Number.POSITIVE_INFINITY }),
+  ]);
+}
+
+/** Every standing line a screen can show as its own message. */
+function everyNotice(): Notice[] {
+  return [
+    REPLACEMENT_RULE_NOTE,
+    SLOW_RESPONSE_NOTE,
+    SUSPECT_CELL_NOTE,
+    SURFACE_CHECK_NOTE,
+    THRESHOLD_NOTES.betweenCells,
+    THRESHOLD_NOTES.absolute,
+    describeDateCodeSuggestion("2026-12"),
+    describeRatioBand(1, DEFAULTS),
+    describeRatioBand(0.985, { betweenCells: 0.025, absolute: 0.04 }),
+    ...everyReport().flatMap((report) => report.notes),
   ];
 }
 
 /** Every string this module can show, for the rules that apply to all of them. */
 function everyString(): string[] {
-  const reports = [NO_FLAG, OUTLIER_LOW, ALL_LOW, DISAGREE, ALL_HIGH, SINGLE_LOW, BOTH_CHECKS, SEVENTY_PERCENT, result({})].flatMap((value) => [
-    describeLinearityResult(value),
-    describeLinearityResult(value, { thresholds: DEFAULTS, notMeasured: ["3H"], resolution: 0.0574 }),
-    describeLinearityResult(value, { resolution: Number.POSITIVE_INFINITY }),
-  ]);
   return [
-    ...reports.flatMap(reportStrings),
+    ...everyReport().flatMap(reportStrings),
     ...everyFlagMessage().flatMap(({ message }) => [message.headline, message.detail, message.action, ...message.causes]),
     ...everyExpiryMessage().flatMap((message) => [message.headline, message.detail, message.basis, message.action, ...message.missing]),
-    ...EXPIRY_CLOCKS.map(describeExpiryClock),
-    describeDateCodeSuggestion("2026-12"),
-    describeRatioBand(1, DEFAULTS),
-    describeRatioBand(0.985, { betweenCells: 0.025, absolute: 0.04 }),
-    REPLACE_SUSPECT_CELL,
-    SLOW_RESPONSE_NOTE,
-    SURFACE_CHECK_NOTE,
-    THRESHOLD_NOTES.betweenCells,
-    THRESHOLD_NOTES.absolute,
+    ...everyNotice().map((notice) => notice.text),
   ].filter((text) => text !== "");
 }
 
@@ -233,6 +317,110 @@ describe("rules for every string", () => {
   });
 });
 
+describe("severity", () => {
+  test("the type has exactly three values, and none means good, confirmed, or passed", () => {
+    // Fails to compile when a value is added to or removed from the type.
+    const exhaustive: Readonly<Record<MessageSeverity, true>> = { alert: true, caution: true, note: true };
+    expect(Object.keys(exhaustive).sort()).toEqual(["alert", "caution", "note"]);
+    expect(MESSAGE_SEVERITIES).toEqual(["alert", "caution", "note"]);
+  });
+
+  test("every message this module returns carries one of the three", () => {
+    const severities = [
+      ...everyFlagMessage().map(({ message }) => message.severity),
+      ...everyExpiryMessage().map((message) => message.severity),
+      ...everyReport().flatMap((report) => [report.severity, ...report.flags.map((flag) => flag.severity)]),
+      ...everyNotice().map((notice) => notice.severity),
+    ];
+    expect(severities.length).toBeGreaterThan(300);
+    for (const severity of severities) expect(MESSAGE_SEVERITIES).toContain(severity);
+  });
+
+  test.each(everyFlagMessage())("$label is an alert", ({ message }) => {
+    expect(message.severity).toBe("alert");
+  });
+
+  test("a result with a flag is an alert, and each flag in it is an alert", () => {
+    for (const value of [OUTLIER_LOW, ALL_LOW, DISAGREE, ALL_HIGH, SINGLE_LOW, BOTH_CHECKS, WHOLE_MILLIVOLTS, UNREGISTERED]) {
+      const report = describeLinearityResult(value);
+      expect(report.severity).toBe("alert");
+      expect(report.flags.map((flag) => flag.severity)).toEqual(report.flags.map(() => "alert"));
+    }
+  });
+
+  test("a result with no flag is a note", () => {
+    expect(describeLinearityResult(NO_FLAG).severity).toBe("note");
+    expect(describeLinearityResult(SEVENTY_PERCENT).severity).toBe("note");
+  });
+
+  test("a recorded reading that could not be measured makes an unflagged result a caution", () => {
+    expect(describeLinearityResult({ ...NOTHING_MEASURED, notMeasured: ["1", "2"] })).toMatchObject({
+      severity: "caution",
+      headline: "Not checked",
+    });
+    expect(describeLinearityResult(REGISTERED_BETWEEN)).toMatchObject({ severity: "caution", headline: "No flag up to 1.0 bar" });
+    // No cell reading in the run at all: nothing went unchecked.
+    expect(describeLinearityResult(NOTHING_MEASURED)).toMatchObject({ severity: "note", headline: "Not checked" });
+    // A flag outranks it.
+    expect(describeLinearityResult({ ...OUTLIER_LOW, notMeasured: ["3H"] }).severity).toBe("alert");
+  });
+
+  test("the coarse-readings note and the short-reach note are cautions, and the standing note is a note", () => {
+    expect(describeLinearityResult(WHOLE_MILLIVOLTS).notes.map((note) => note.severity)).toEqual(["caution", "note"]);
+    expect(describeLinearityResult(SEVENTY_PERCENT).notes.map((note) => note.severity)).toEqual(["caution", "note"]);
+    expect(describeLinearityResult(NO_FLAG).notes).toEqual([SURFACE_CHECK_NOTE]);
+    expect(SURFACE_CHECK_NOTE.severity).toBe("note");
+  });
+
+  test("each expiry level has its severity", () => {
+    const dated: CellExpiry = { expiresOn: "2026-03-10", clock: "label-do-not-use-after", estimated: false, missing: [] };
+    const expected: Readonly<Record<ExpiryLevel, MessageSeverity>> = {
+      expired: "alert",
+      "within-7-days": "caution",
+      "within-30-days": "caution",
+      "within-60-days": "caution",
+      none: "note",
+      unknown: "caution",
+    };
+    for (const level of EXPIRY_LEVELS) expect({ level, severity: describeExpiry(dated, level).severity }).toEqual({ level, severity: expected[level] });
+    // A known date reads the same for a spare and a retired cell.
+    for (const status of CELL_STATUSES) {
+      for (const level of EXPIRY_LEVELS.filter((value) => value !== "unknown")) {
+        expect(describeExpiry(dated, level, status).severity).toBe(expected[level]);
+      }
+    }
+  });
+
+  test("an unknown expiry is a caution for a cell in service and a note for one that is not", () => {
+    const none: CellExpiry = { estimated: false, missing: ["unpackagedOn", "doNotUseAfter", "manufactureMonth"] };
+    for (const level of EXPIRY_LEVELS) {
+      expect(describeExpiry(none, level).severity).toBe("caution");
+      expect(describeExpiry(none, level, "in-service").severity).toBe("caution");
+      expect(describeExpiry(none, level, "spare").severity).toBe("note");
+      expect(describeExpiry(none, level, "retired").severity).toBe("note");
+    }
+  });
+
+  test("a slow cell and a suspect cell are alerts, and both repeat the rule", () => {
+    expect(SLOW_RESPONSE_NOTE).toEqual({
+      severity: "alert",
+      text: "A cell that is slow to respond is suspect. Replace a suspect cell before diving.",
+    });
+    expect(SUSPECT_CELL_NOTE).toEqual({
+      severity: "alert",
+      text: "This cell is marked suspect. Replace a suspect cell before diving.",
+    });
+  });
+
+  test("the rule on its own is a caution, and the suggestion, the thresholds, and the chart caption are notes", () => {
+    expect(REPLACEMENT_RULE_NOTE).toEqual({ severity: "caution", text: REPLACE_SUSPECT_CELL });
+    expect(describeDateCodeSuggestion("2026-12").severity).toBe("note");
+    expect(THRESHOLD_NOTES.betweenCells.severity).toBe("note");
+    expect(THRESHOLD_NOTES.absolute.severity).toBe("note");
+    expect(describeRatioBand(1, DEFAULTS).severity).toBe("note");
+  });
+});
+
 describe("linearity flags", () => {
   const messages = everyFlagMessage();
 
@@ -245,8 +433,13 @@ describe("linearity flags", () => {
     expect(message.action.endsWith(REPLACE_SUSPECT_CELL)).toBe(true);
   });
 
+  test.each(messages)("$label: an action that flushes again also calibrates again", ({ message }) => {
+    expect(message.action.includes("Flush with oxygen again")).toBe(message.action.includes(CALIBRATE_AGAIN));
+  });
+
   test("an outlier that reads low names the cell first and the readings after", () => {
     expect(describeLinearityFlag(OUTLIER_LOW_FLAG, OUTLIER_LOW)).toEqual({
+      severity: "alert",
       headline: "Possible cell problem: Cell 2",
       detail:
         "Cell 2 rose less from air to oxygen than the other cells. Its oxygen-to-air ratio is 4.9% below the median. Threshold: 3%.",
@@ -258,6 +451,11 @@ describe("linearity flags", () => {
       ],
       action: "Check the typed readings against the handset. Take both readings again. Replace a suspect cell before diving.",
     });
+  });
+
+  test("the wording is the same with no registered cells, because flags name positions", () => {
+    expect(describeLinearityFlag(OUTLIER_LOW_FLAG, UNREGISTERED)).toEqual(describeLinearityFlag(OUTLIER_LOW_FLAG, OUTLIER_LOW));
+    expect(describeLinearityResult(UNREGISTERED)).toEqual(describeLinearityResult(OUTLIER_LOW));
   });
 
   test("an outlier that reads high says the other cells may be the ones that are limited", () => {
@@ -274,8 +472,9 @@ describe("linearity flags", () => {
     expect(message.action).toContain("If the result repeats, suspect the other cells too.");
   });
 
-  test("every cell low points at the flush and the gas first, then at the cells", () => {
+  test("every cell low points at the flush and the gas first, then at the cells, and sends the diver back to the calibration", () => {
     expect(describeLinearityFlag(ALL_LOW_FLAG, ALL_LOW)).toEqual({
+      severity: "alert",
       headline: "Possible flush, gas, or cell problem: all cells below expected",
       detail:
         "Every measured cell rose less from air to oxygen than 100% oxygen predicts. The median oxygen-to-air ratio is 6.9% below the expected ratio. Threshold: 5%.",
@@ -286,16 +485,18 @@ describe("linearity flags", () => {
         "Every cell's output is limited in oxygen. Cells of the same age can fail together.",
       ],
       action:
-        "Flush with oxygen again until the readings stop moving. Check the oxygen analysis. Record the readings again. If the result repeats, treat every cell as suspect. Replace a suspect cell before diving.",
+        "Check the oxygen analysis. Flush with oxygen again until the readings stop moving. Calibrate again. The calibration used the same flush and the same gas, so it can be off too. Record the oxygen readings again. If the result repeats, treat every cell as suspect. Replace a suspect cell before diving.",
     });
   });
 
-  test("every cell high points at humid air first", () => {
+  test("every cell high points at humid air first, and a new flush still means a new calibration", () => {
     const message = describeLinearityFlag(ALL_HIGH_FLAG, ALL_HIGH);
     expect(message.headline).toBe("Possible humidity, flush, or cell problem: all cells above expected");
     expect(message.causes[0]).toBe("Humid air lowered the air readings. Cylinder oxygen is dry.");
     expect(message.detail).toContain("is 7.8% above the expected ratio. Threshold: 5%.");
-    expect(message.action).toContain("If the result repeats, treat every cell as suspect.");
+    expect(message.action).toBe(
+      "Take the air readings again with dry cells in open air. Flush with oxygen again with the gas free to vent. Calibrate again. The calibration used the same flush and the same gas, so it can be off too. Record the oxygen readings again. If the result repeats, treat every cell as suspect. Replace a suspect cell before diving.",
+    );
   });
 
   test("the oxygen cause names the analyzed value, and offers the high side only when it can apply", () => {
@@ -312,6 +513,7 @@ describe("linearity flags", () => {
 
   test("two cells that disagree are both named, and neither is singled out", () => {
     expect(describeLinearityFlag(DISAGREE_FLAG, DISAGREE)).toEqual({
+      severity: "alert",
       headline: "Possible cell problem: Cell 1 or Cell 2",
       detail: "Cell 1 and Cell 2 differ by 5.1% in their oxygen-to-air ratios. Threshold: 3%. Two cells cannot show which one is off.",
       causes: [
@@ -336,6 +538,9 @@ describe("linearity flags", () => {
       "The oxygen content is below the 100% the check assumed.",
       "The cell's output is limited in oxygen, from age or current limiting.",
     ]);
+    expect(message.action).toBe(
+      "Check the typed readings against the handset. Check the oxygen analysis. Flush with oxygen again until the reading stops moving. Calibrate again. The calibration used the same flush and the same gas, so it can be off too. Record the oxygen reading again. Replace a suspect cell before diving.",
+    );
   });
 
   test("a cell off expected among other cells is described as a cell problem", () => {
@@ -345,34 +550,35 @@ describe("linearity flags", () => {
       "Cell 2 rose less from air to oxygen than 100% oxygen predicts. Its oxygen-to-air ratio is 6.1% below the expected ratio. Threshold: 5%.",
     );
     expect(message.causes[0]).toBe("The cell's output is limited in oxygen, from age or current limiting.");
+    expect(message.action).not.toContain("Calibrate again");
   });
 
-  test("a flag whose cell is not among the ratios still reads as a sentence", () => {
-    const orphan: LinearityFlag = { ...OUTLIER_LOW_FLAG, cellIds: ["gone"] };
+  test("a flag that names no position, or one of a pair, still reads as a sentence", () => {
+    const orphan: LinearityFlag = { ...OUTLIER_LOW_FLAG, positions: [] };
     expect(describeLinearityFlag(orphan, OUTLIER_LOW).headline).toBe("Possible cell problem: A cell");
-    const pair: LinearityFlag = { ...DISAGREE_FLAG, cellIds: ["gone", "c1"] };
+    const pair: LinearityFlag = { ...DISAGREE_FLAG, positions: ["1"] };
     const message = describeLinearityFlag(pair, DISAGREE);
     expect(message.headline).toBe("Possible cell problem: one of two cells");
     expect(message.detail.startsWith("The two cells differ by 5.1%")).toBe(true);
   });
 
   test("a flag with no direction does not claim one", () => {
-    const flag: LinearityFlag = { kind: "ratio-outlier", cellIds: ["c2"], deviation: 0.05, threshold: 0.03 };
+    const flag: LinearityFlag = { kind: "ratio-outlier", positions: ["2"], deviation: 0.05, threshold: 0.03 };
     expect(describeLinearityFlag(flag, OUTLIER_LOW).detail).toBe(
       "Cell 2 rose by a different amount from air to oxygen than the other cells. Its oxygen-to-air ratio is 5.0% away from the median. Threshold: 3%.",
     );
   });
 
-  test("cells are named in position order whatever order the ids come in", () => {
-    const flag: LinearityFlag = { ...DISAGREE_FLAG, cellIds: ["c2", "c1"] };
+  test("cells are named in position order whatever order the positions come in", () => {
+    const flag: LinearityFlag = { ...DISAGREE_FLAG, positions: ["2", "1"] };
     expect(describeLinearityFlag(flag, DISAGREE).headline).toBe("Possible cell problem: Cell 1 or Cell 2");
   });
 });
 
 describe("linearity results", () => {
-  test("no flag reads 'No flag up to 1.0 bar' and carries the standing note", () => {
-    const report = describeLinearityResult(NO_FLAG, { thresholds: DEFAULTS });
-    expect(report).toEqual({
+  test("no flag reads 'No flag up to 1.0 bar', shows the thresholds, and carries the standing note", () => {
+    expect(describeLinearityResult(NO_FLAG)).toEqual({
+      severity: "note",
       headline: "No flag up to 1.0 bar",
       summary: [
         "Cells measured: Cell 1, Cell 2, and Cell 3C.",
@@ -385,27 +591,30 @@ describe("linearity results", () => {
     });
   });
 
-  test("the standing note says what a surface check cannot show", () => {
-    expect(SURFACE_CHECK_NOTE).toContain("Surface readings cannot rule out a current-limited cell.");
-    expect(SURFACE_CHECK_NOTE).toContain("1.0 bar");
+  test("the thresholds shown are the ones the check ran with", () => {
+    const report = describeLinearityResult({ ...NO_FLAG, thresholds: { betweenCells: 0.025, absolute: 0.04 } });
+    expect(report.summary.at(-1)).toBe("Thresholds: 2.5% between cells, 4% against the expected ratio.");
   });
 
-  test.each([NO_FLAG, OUTLIER_LOW, ALL_LOW, DISAGREE, ALL_HIGH, SINGLE_LOW, BOTH_CHECKS, SEVENTY_PERCENT, result({})])(
-    "every result ends with the standing note (%#)",
-    (value) => {
-      expect(describeLinearityResult(value).notes.at(-1)).toBe(SURFACE_CHECK_NOTE);
-    },
-  );
+  test("the standing note says what a surface check cannot show", () => {
+    expect(SURFACE_CHECK_NOTE.text).toContain("Surface readings cannot rule out a current-limited cell.");
+    expect(SURFACE_CHECK_NOTE.text).toContain("1.0 bar");
+  });
+
+  test.each(EVERY_RESULT)("every result ends with the standing note (%#)", (value) => {
+    expect(describeLinearityResult(value).notes.at(-1)).toBe(SURFACE_CHECK_NOTE);
+  });
 
   test("nothing measured reads 'Not checked', never 'No flag'", () => {
-    const report = describeLinearityResult(result({}), { notMeasured: ["2", "1"] });
+    const report = describeLinearityResult({ ...NOTHING_MEASURED, notMeasured: ["2", "1"] });
     expect(report.headline).toBe("Not checked");
     expect(report.summary).toEqual([
       "No cell has both an air reading and an oxygen reading in this run.",
-      "Not measured: Cell 1 and Cell 2. A cell needs an air reading and an oxygen reading, both above zero.",
+      "Not measured: Cell 1 and Cell 2. A cell needs an air reading and an oxygen reading, both above zero and both from the same cell.",
     ]);
     expect(report.flags).toEqual([]);
     expect(reportStrings(report).join(" ")).not.toContain("No flag");
+    expect(describeLinearityResult(NOTHING_MEASURED).summary).toEqual(["No cell has both an air reading and an oxygen reading in this run."]);
   });
 
   test("flags are counted in the headline and described in order", () => {
@@ -433,15 +642,26 @@ describe("linearity results", () => {
     expect(describeLinearityResult(SINGLE_LOW).summary).toContain("One cell was measured. It was compared with the expected ratio only.");
   });
 
-  test("cells that could not be measured are listed, and a measured cell is never listed as not measured", () => {
-    const report = describeLinearityResult(NO_FLAG, { notMeasured: ["3H", "1"] });
-    expect(report.summary[1]).toBe("Not measured: Cell 3H. A cell needs an air reading and an oxygen reading, both above zero.");
+  test("a position that could not be measured is listed, and a measured one never is", () => {
+    const report = describeLinearityResult(REGISTERED_BETWEEN);
+    expect(report.headline).toBe("No flag up to 1.0 bar");
+    expect(report.summary.slice(0, 2)).toEqual([
+      "Cells measured: Cell 1 and Cell 3C.",
+      "Not measured: Cell 2. A cell needs an air reading and an oxygen reading, both above zero and both from the same cell.",
+    ]);
+    const overlapping = describeLinearityResult({ ...NO_FLAG, notMeasured: ["3H", "1"] });
+    expect(overlapping.summary[1]).toBe(
+      "Not measured: Cell 3H. A cell needs an air reading and an oxygen reading, both above zero and both from the same cell.",
+    );
   });
 
   test("the reach is never overstated when the oxygen is weak", () => {
     const report = describeLinearityResult(SEVENTY_PERCENT);
     expect(report.headline).toBe("No flag up to 0.7 bar");
-    expect(report.notes).toEqual(["The oxygen was 70%, so this check reaches about 0.7 bar at sea level.", SURFACE_CHECK_NOTE]);
+    expect(report.notes).toEqual([
+      { severity: "caution", text: "The oxygen was 70%, so this check reaches about 0.7 bar at sea level." },
+      SURFACE_CHECK_NOTE,
+    ]);
     expect(checkReachBar(1)).toBe("1.0");
     expect(checkReachBar(0.985)).toBe("1.0");
     expect(checkReachBar(0.95)).toBe("1.0");
@@ -451,26 +671,59 @@ describe("linearity results", () => {
     expect(checkReachBar(0.7)).toBe("0.7");
   });
 
-  test("coarse readings get a note only when they are coarser than the between-cell threshold", () => {
-    const coarse = describeLinearityResult(NO_FLAG, { thresholds: DEFAULTS, resolution: 0.057319 });
-    expect(coarse.notes).toEqual([
-      "The readings as typed are coarse. Rounding alone can move a ratio by up to 5.8%, which is more than the 3% threshold. It can raise a flag or hide one. Record tenths of a millivolt if the handset shows them.",
+  test("coarse readings get a note when rounding alone could raise a flag", () => {
+    expect(describeLinearityResult(WHOLE_MILLIVOLTS).notes).toEqual([
+      {
+        severity: "caution",
+        text: "The readings as typed are coarse. Rounding alone can move a cell's ratio by up to 5.8%, and the gap between two cells by twice that. At these thresholds that can raise a flag or hide one. Type the decimal when the handset shows one. Look on its millivolt screen, not its calibration screen.",
+      },
       SURFACE_CHECK_NOTE,
     ]);
-    expect(describeLinearityResult(NO_FLAG, { thresholds: DEFAULTS, resolution: 0.005423 }).notes).toEqual([SURFACE_CHECK_NOTE]);
-    expect(describeLinearityResult(NO_FLAG, { thresholds: DEFAULTS, resolution: 0.03 }).notes).toEqual([SURFACE_CHECK_NOTE]);
-    // With no thresholds given, the note uses the threshold on a between-cell flag, then the default.
-    const wide = { ...OUTLIER_LOW, flags: [{ ...OUTLIER_LOW_FLAG, threshold: 0.06 }] };
-    expect(describeLinearityResult(wide, { resolution: 0.057319 }).notes).toEqual([SURFACE_CHECK_NOTE]);
-    expect(describeLinearityResult(NO_FLAG, { resolution: 0.057319 }).notes).toHaveLength(2);
-    expect(describeLinearityResult(NO_FLAG, { resolution: Number.POSITIVE_INFINITY }).notes[0]).toContain("move a ratio by any amount");
+    // Tenths of a millivolt: 0.005423. Twice that is far below 3%.
+    expect(describeLinearityResult(NO_FLAG).notes).toEqual([SURFACE_CHECK_NOTE]);
+  });
+
+  test("the note compares twice the resolution with the between-cell threshold", () => {
+    // Air in tenths with oxygen in whole millivolts (11.2 and 54): 0.013785. Twice that is 0.02757, below 3%.
+    expect(describeLinearityResult({ ...NO_FLAG, resolution: 0.013785 }).notes).toEqual([SURFACE_CHECK_NOTE]);
+    // The same precision at the low end of both ranges (10.0 and 50): 0.015075. Twice that is above 3%.
+    expect(describeLinearityResult({ ...NO_FLAG, resolution: 0.015075 }).notes[0]?.text).toContain(
+      "Rounding alone can move a cell's ratio by up to 1.6%, and the gap between two cells by twice that.",
+    );
+    // Exactly half the threshold is not above it.
+    expect(describeLinearityResult({ ...NO_FLAG, resolution: 0.015 }).notes).toEqual([SURFACE_CHECK_NOTE]);
+    // A tighter between-cell setting brings the mixed case over the line.
+    const tight = { ...NO_FLAG, resolution: 0.013785, thresholds: { betweenCells: 0.025, absolute: 0.05 } };
+    expect(describeLinearityResult(tight).notes).toHaveLength(2);
+  });
+
+  test("the note also appears when the resolution is above the absolute threshold", () => {
+    const wide = { betweenCells: 0.1, absolute: 0.04 };
+    // Twice 0.045 is 0.09, under the 0.1 between-cell setting. 0.045 alone is above the 0.04 absolute setting.
+    expect(describeLinearityResult({ ...NO_FLAG, resolution: 0.045, thresholds: wide }).notes).toHaveLength(2);
+    expect(describeLinearityResult({ ...NO_FLAG, resolution: 0.04, thresholds: wide }).notes).toEqual([SURFACE_CHECK_NOTE]);
+    // With both settings wide, whole millivolts raise no note.
+    expect(describeLinearityResult({ ...WHOLE_MILLIVOLTS, thresholds: { betweenCells: 0.12, absolute: 0.06 } }).notes).toEqual([
+      SURFACE_CHECK_NOTE,
+    ]);
+  });
+
+  test("a resolution with no bound, or none at all, reads as a sentence", () => {
+    const unbounded = describeLinearityResult({ ...NO_FLAG, resolution: Number.POSITIVE_INFINITY }).notes[0];
+    expect(unbounded).toEqual({
+      severity: "caution",
+      text: "The readings as typed are coarse. Rounding alone can move a cell's ratio by any amount. At these thresholds that can raise a flag or hide one. Type the decimal when the handset shows one. Look on its millivolt screen, not its calibration screen.",
+    });
+    const { resolution: _unset, ...withoutResolution } = NO_FLAG;
+    expect(_unset).toBe(0.005423);
+    expect(describeLinearityResult(withoutResolution).notes).toEqual([SURFACE_CHECK_NOTE]);
   });
 
   test("the chart band caption shows the expected ratio and the threshold", () => {
-    expect(describeRatioBand(1, DEFAULTS)).toBe(
+    expect(describeRatioBand(1, DEFAULTS).text).toBe(
       "Band: the expected oxygen-to-air ratio for 100% oxygen (4.77), plus or minus 5%. A point outside the band is a possible problem. A point inside it is not a verdict on the cell.",
     );
-    expect(describeRatioBand(0.985, DEFAULTS)).toContain("for 98.5% oxygen (4.70)");
+    expect(describeRatioBand(0.985, DEFAULTS).text).toContain("for 98.5% oxygen (4.70)");
   });
 });
 
@@ -479,6 +732,7 @@ describe("expiry", () => {
 
   test("each level has its own headline and action", () => {
     expect(describeExpiry(dated, "none")).toEqual({
+      severity: "note",
       headline: "Expires Mar 10, 2026",
       detail: "Expires on Mar 10, 2026.",
       basis: "Basis: 12 months from the day the cell left its packaging.",
@@ -508,8 +762,12 @@ describe("expiry", () => {
     ]);
   });
 
-  test("the label clock has its own basis line", () => {
-    expect(describeExpiryClock("label-do-not-use-after")).toBe("Basis: the do-not-use-after date on the cell label.");
+  test("each clock has its own basis line", () => {
+    const basis = (clock: ExpiryClock): string => describeExpiry({ expiresOn: "2026-03-10", clock, estimated: false, missing: [] }, "none").basis;
+    expect(basis("label-do-not-use-after")).toBe("Basis: the do-not-use-after date on the cell label.");
+    expect(basis("unpackaged-12-months")).toBe("Basis: 12 months from the day the cell left its packaging.");
+    expect(new Set(EXPIRY_CLOCKS.map(basis)).size).toBe(3);
+    expect(describeExpiry({ expiresOn: "2026-03-10", estimated: false, missing: [] }, "none").basis).toBe("");
   });
 
   test("no date is 'Expiry unknown' at every level, so a cell with no date never shows time left", () => {
@@ -526,17 +784,19 @@ describe("expiry", () => {
   });
 
   test("missing dates keep the order given", () => {
-    expect(describeMissingDates([])).toEqual([]);
-    expect(describeMissingDates(["manufactureMonth", "unpackagedOn"])).toEqual([
+    const missingLines = (missing: CellExpiry["missing"]): readonly string[] => describeExpiry({ ...dated, missing }, "none").missing;
+    expect(missingLines([])).toEqual([]);
+    expect(missingLines(["manufactureMonth", "unpackagedOn"])).toEqual([
       "Not entered: the manufacture month.",
       "Not entered: the day the cell left its packaging. The 12 months of use count from that day.",
     ]);
   });
 
   test("a date code suggestion sends the diver to the label", () => {
-    expect(describeDateCodeSuggestion("2026-12")).toBe(
-      "The serial suggests a manufacture month of Dec 2026. Confirm it against the cell label. The label is the authority.",
-    );
+    expect(describeDateCodeSuggestion("2026-12")).toEqual({
+      severity: "note",
+      text: "The serial suggests a manufacture month of Dec 2026. Confirm it against the cell label. The label is the authority.",
+    });
   });
 });
 

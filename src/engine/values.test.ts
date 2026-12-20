@@ -19,6 +19,7 @@ function stateWith(steps: RunState["steps"], sectionIds?: readonly string[]): Ru
     acknowledgements: [],
     notes: [],
     lastEventAt: "2026-12-19T12:00:00.000Z",
+    lastHlc: "0000000000001-0000-test",
     anomalies: [],
   };
 }

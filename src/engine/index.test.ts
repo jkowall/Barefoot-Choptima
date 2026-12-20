@@ -1,15 +1,41 @@
 import { describe, expect, it } from "vitest";
 import * as engine from "./index";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "./index";
-import { createDriver, checklistText, definition, testId, textPack } from "./testing/fixtures";
+import { THRESHOLDS, createDriver, checklistText, definition, testId, textPack } from "./testing/fixtures";
 
 const EXPECTED_EXPORTS = [
+  "AIR_OXYGEN_FRACTION",
+  "CELL_POSITIONS",
+  "DEFAULT_LINEARITY_THRESHOLDS",
+  "PSI_PER_BAR",
+  "activity",
+  "cellExpiry",
+  "cellSeries",
+  "cellsByPosition",
+  "convertPressure",
+  "daysLeft",
+  "expiryLevel",
+  "foldCells",
+  "liveRuns",
+  "positionSeries",
+  "pressureSeries",
+  "ratioBand",
+  "recordedCellIds",
+  "roleSeries",
+  "runCellReadings",
+  "runLinearity",
+  "runThresholds",
+  "scrubberFacts",
+  "spareCell",
+  "suggestManufactureMonth",
+  "valueByRole",
   "DEVICE_ID_RANDOM_BYTES",
   "UUID_RANDOM_BYTES",
   "abandonRun",
   "acknowledge",
   "addNote",
   "cancelTimer",
+  "canonicalJson",
   "checkDefinition",
   "completeRun",
   "completeStep",
@@ -19,6 +45,7 @@ const EXPECTED_EXPORTS = [
   "formatHlc",
   "idleGapSeconds",
   "isDeviceId",
+  "isInstant",
   "isUuidV7",
   "newDeviceId",
   "nextHlc",
@@ -95,8 +122,8 @@ describe("public API", () => {
       ["addNote", engine.addNote(definition, s, { text: "n" }, c)],
       ["acknowledge", engine.acknowledge(definition, s, { kind: "stale-build", detail: {} }, c)],
       ["resumeRun", engine.resumeRun(definition, s, {}, c)],
-      ["abandonRun", engine.abandonRun(definition, s, {}, c)],
-      ["completeRun", engine.completeRun(definition, s, { text: checklistText }, c)],
+      ["abandonRun", engine.abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, c)],
+      ["completeRun", engine.completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)],
       ["skipStep", engine.skipStep(definition, s, { stepId: "battery", reason: "why not" }, c)],
     ];
     // Without a resume nothing awaits re-verification, and steps are outstanding; the rest are accepted.
@@ -116,7 +143,7 @@ describe("public API", () => {
       expect(d.run((c) => engine.skipStep(definition, d.state(), { stepId, reason: "skip it" }, c)).ok).toBe(true);
     }
     const before = d.state().steps;
-    expect(d.run((c) => engine.completeRun(definition, d.state(), { text: checklistText }, c)).ok).toBe(true);
+    expect(d.run((c) => engine.completeRun(definition, d.state(), { text: checklistText, linearityThresholds: THRESHOLDS }, c)).ok).toBe(true);
     expect(d.state().steps).toEqual(before);
   });
 });
@@ -167,8 +194,8 @@ describe("immutability", () => {
       () => engine.resumeRun(def, state, deepFreeze({}), c),
       () => engine.acknowledge(def, state, deepFreeze({ kind: "expired-cell", detail: { cellId: "A" } }), c),
       () => engine.addNote(def, state, deepFreeze({ text: "note", stepId: "cells" }), c),
-      () => engine.completeRun(def, state, deepFreeze({ text }), c),
-      () => engine.abandonRun(def, state, deepFreeze({ reason: "done" }), c),
+      () => engine.completeRun(def, state, deepFreeze({ text, linearityThresholds: THRESHOLDS }), c),
+      () => engine.abandonRun(def, state, deepFreeze({ reason: "done", linearityThresholds: THRESHOLDS }), c),
       () => engine.orderedSteps(def, state),
       () => engine.staleSteps(def, text, state),
       () => engine.stepsToReverify(def, state),

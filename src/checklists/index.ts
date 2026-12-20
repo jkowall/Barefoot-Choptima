@@ -91,5 +91,6 @@ export function getContentRef(id: string, packId: TextPackId): ContentRef | unde
   };
 }
 
+export { ADDED_STEP_MARK } from "./text/sharedText";
 export { CONTENT_MANIFEST } from "./manifest";
 export type { ChecklistManifest, ManifestEntry } from "./manifest";

@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import type { RunEvent } from "../engine";
+import { cellEventProblems, cellRecordProblems, deviceProblems, draftProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
+import { runsToCsv } from "./exportFormat";
+import { contentFor } from "./testing";
+
+const ID = "0193e1a0-0000-7000-8000-000000000001";
+const RUN = "0193e1a0-0000-7000-8000-000000000002";
+const HLC = "1766145600000-0000-device1";
+const AT = "2026-12-19T12:00:00.000Z";
+const base = { id: ID, runId: RUN, hlc: HLC, at: AT };
+
+describe("record validation", () => {
+  it("accepts every run event type in its valid shape", () => {
+    const events: unknown[] = [
+      { ...base, type: "run.started", content: { checklistId: "assembly.gen2", structureVersion: 1, textPackId: "original", textVersion: 3 }, kind: "assembly", generation: "gen2", sectionIds: ["a"] },
+      { ...base, type: "step.completed", stepId: "s", values: { a: { kind: "number", raw: "1", unit: "psi", cellId: ID }, b: { kind: "choice", option: "x" }, c: { kind: "text", text: "" }, d: { kind: "toggle", on: false } }, timer: { startedAt: AT, endedAt: AT, minimumSeconds: 180, override: { reason: "why" } } },
+      { ...base, type: "step.reopened", stepId: "s" },
+      { ...base, type: "step.skipped", stepId: "s", reason: "why" },
+      { ...base, type: "step.reverified", stepId: "s" },
+      { ...base, type: "timer.started", stepId: "s" },
+      { ...base, type: "timer.cancelled", stepId: "s" },
+      { ...base, type: "acknowledgement.recorded", kind: "expired-cell", detail: { cellId: ID, days: 3 } },
+      { ...base, type: "run.resumed", gapSeconds: 900 },
+      { ...base, type: "note.added", text: "n" },
+      { ...base, type: "run.completed" },
+      { ...base, type: "run.completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } },
+      { ...base, type: "run.abandoned", reason: "weather" },
+      { ...base, type: "run.abandoned", linearityThresholds: { betweenCells: 1, absolute: 0.005 } },
+    ];
+    for (const event of events) expect(runEventProblems(event)).toEqual([]);
+  });
+
+  it("names every problem: ids, stamps, instants, enums, values, and unknown types", () => {
+    expect(runEventProblems(null)).toEqual(["event is not an object"]);
+    expect(runEventProblems({ ...base, id: "x", hlc: "1-2-3", at: "2026-02-30T00:00:00Z", type: "nope" })).toEqual([
+      "event.id is not a UUIDv7",
+      "event.hlc is not a clock stamp",
+      "event.at is not an ISO 8601 UTC instant",
+      "event.type is not a run event type",
+    ]);
+    expect(runEventProblems({ ...base, type: "step.completed", stepId: "s", values: { a: { kind: "number", raw: 1, unit: "kPa", cellId: "c" } } })).toEqual([
+      "event.values.a.raw is not a string",
+      "event.values.a.unit is not one of mV, V, %, min, bar, psi",
+      "event.values.a.cellId is not a UUIDv7",
+    ]);
+    expect(runEventProblems({ ...base, type: "acknowledgement.recorded", kind: "idle-gap", detail: { a: Number.NaN } })).toHaveLength(2);
+    expect(runEventProblems({ ...base, type: "run.resumed", gapSeconds: -1 })).toEqual(["event.gapSeconds is not a non-negative number"]);
+  });
+
+  it("5.15 a stored ending event with malformed thresholds is a problem like any other", () => {
+    expect(runEventProblems({ ...base, type: "run.completed", linearityThresholds: { betweenCells: 0, absolute: 1.5 } })).toEqual([
+      "event.linearityThresholds.betweenCells is not a number above 0 and at most 1",
+      "event.linearityThresholds.absolute is not a number above 0 and at most 1",
+    ]);
+    expect(runEventProblems({ ...base, type: "run.abandoned", linearityThresholds: "strict" })).toEqual(["event.linearityThresholds is not an object"]);
+  });
+
+  it("validates run records, cell records, cell events, settings, drafts, and device metadata", () => {
+    expect(runRecordProblems({ id: ID, header: { diver: "", buddy: "", location: "", unitSerial: "" }, updated: HLC, deleted: false })).toEqual([]);
+    expect(runRecordProblems({ id: ID, header: { diver: 1 }, updated: HLC, deleted: "no" })).toHaveLength(5);
+    const cell = { id: ID, serial: "1", sensorType: "R22D", notes: "", updated: HLC, deleted: false };
+    expect(cellRecordProblems({ ...cell, manufactureMonth: "2026-01", doNotUseAfter: "2027-06-30", unpackagedOn: "2026-02-01" })).toEqual([]);
+    expect(cellRecordProblems({ ...cell, manufactureMonth: "2026-13", doNotUseAfter: "June 2027", unpackagedOn: "2026-02" })).toHaveLength(3);
+    expect(cellEventProblems({ id: ID, cellId: ID, hlc: HLC, at: AT, type: "cell.installed", position: "3C" })).toEqual([]);
+    expect(cellEventProblems({ id: ID, cellId: ID, hlc: HLC, at: AT, type: "cell.installed", position: "4" })).toHaveLength(1);
+    expect(cellEventProblems({ id: ID, cellId: ID, hlc: HLC, at: AT, type: "cell.retired" })).toEqual(["cellEvent.reason is not a string"]);
+    expect(settingsProblems({ pressureUnit: "bar", idleGapThresholdSeconds: 600, linearityThresholds: { betweenCells: 0.05, absolute: 0.1 }, updated: HLC })).toEqual([]);
+    expect(settingsProblems({ pressureUnit: "kPa", idleGapThresholdSeconds: 600, updated: HLC })).toHaveLength(1);
+    expect(draftProblems({ runId: RUN, stepId: "s", values: { a: { kind: "text", text: "x" } }, updated: HLC })).toEqual([]);
+    expect(deviceProblems({ deviceId: "abc123", lastHlc: HLC })).toEqual([]);
+    expect(deviceProblems({ deviceId: "ABC-1" })).toEqual(["device.deviceId is not a device id"]);
+  });
+});
+
+describe("runs CSV", () => {
+  it("quotes values with commas, quotes, line breaks, or edge spaces, and changes nothing else", () => {
+    const events: RunEvent[] = [
+      { ...base, type: "run.started", content: { checklistId: "unknown", structureVersion: 1, textPackId: "original", textVersion: 1 }, kind: "assembly", generation: "gen1" },
+      {
+        ...base,
+        id: "0193e1a0-0000-7000-8000-000000000003",
+        hlc: "1766145600001-0000-device1",
+        type: "step.completed",
+        stepId: "s",
+        values: { a: { kind: "text", text: 'He said "ok",\nthen left ' }, b: { kind: "number", raw: "-0,50", unit: "bar" } },
+      },
+    ];
+    const lines = runsToCsv(events, contentFor).split("\r\n");
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,`);
+  });
+});

@@ -5,9 +5,12 @@
  * The after-dive group differs between the two manuals, so each generation has its own:
  *
  * - First generation (Rev D): six items, ending with the step that powers the electronics down.
- * - Second generation: six items as printed. One line of that list holds two items run together;
- *   each is kept as its own step. The list has no item for powering the electronics down, so
- *   this structure has none either. Both points are open questions for the owner in
+ * - Second generation: six items as printed, then one step this project added. The first line of
+ *   the printed list prints two checkbox items; each is its own step. The printed list has no
+ *   item for powering the electronics down. Both were checked on the manual's page. The owner
+ *   decided on 19 December 2026 that a second generation unit carries the power-down step as a
+ *   marked addition, last in the group, where the first generation list has it. What the second
+ *   item on the first line is there for is still a question for the owner in
  *   documentation/checklist-content.md.
  *
  * The end-of-day group is the same twelve items in both manuals and is shared.
@@ -45,8 +48,16 @@ const oxygenAndDiveTime: StepDefinition = {
 // Gas off is a valve state that can change while the unit sits.
 const closeValves = plainStep("close-valves", null, true);
 
-// First generation only. The HUD has wet contacts that can switch it back on.
+// The last after-dive item in the first generation list. The HUD has wet contacts that can switch it back on.
 const powerOff = plainStep("power-off", null, true);
+
+/**
+ * The same step on a second generation unit, added by this project on the owner's decision. The
+ * printed second generation list has no such item. The post-dive section of the same manual
+ * describes it, and that manual's HUD has the same wet contacts. An added step carries no official
+ * number, and its text carries an origin note.
+ */
+const powerOffAdded: StepDefinition = { ...powerOff, origin: "app" };
 
 const END_OF_DAY: SectionDefinition = {
   id: "end-of-day",
@@ -93,7 +104,16 @@ export const POST_DIVE_GEN2: ChecklistDefinition = {
     {
       id: "after-dive",
       origin: "manufacturer",
-      steps: [closeDsv, plainStep("cylinder-contents", null), setpointLow, batteryVoltages, oxygenAndDiveTime, closeValves],
+      // The six printed items in their printed order, then the added step.
+      steps: [
+        closeDsv,
+        plainStep("cylinder-contents", null),
+        setpointLow,
+        batteryVoltages,
+        oxygenAndDiveTime,
+        closeValves,
+        powerOffAdded,
+      ],
     },
     END_OF_DAY,
   ],

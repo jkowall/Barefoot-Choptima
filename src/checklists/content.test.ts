@@ -128,7 +128,8 @@ describe("step counts and numbering", () => {
     ["preflight", "gen1", 6],
     ["preflight", "gen2", 6],
     ["postDive", "gen1", 18],
-    ["postDive", "gen2", 18],
+    // The 18 printed items and the power-down step this project added.
+    ["postDive", "gen2", 19],
   ];
 
   test.each(counts)("%s %s has %i steps", (kind, generation, count) => {
@@ -152,7 +153,81 @@ describe("step counts and numbering", () => {
     const sections = getChecklist("postDive", generation).sections;
     expect(sections.map((section) => section.id)).toEqual(["after-dive", "end-of-day"]);
     expect(sections.map((section) => section.origin)).toEqual(["manufacturer", "manufacturer"]);
-    expect(sections.map((section) => section.steps.length)).toEqual([6, 12]);
+    expect(sections.map((section) => section.steps.filter((step) => step.origin !== "app").length)).toEqual([6, 12]);
+  });
+});
+
+/** AGENTS.md, "Step notes and added steps", and documentation/engine.md rule 6.7. */
+describe("added steps", () => {
+  const added = CHECKLISTS.flatMap((checklist) =>
+    stepsOf(checklist)
+      .filter((step) => step.origin === "app")
+      .map((step) => `${checklist.id}:${step.id}`),
+  );
+
+  test("the only added step is the power-down step on a second generation unit", () => {
+    expect(added).toEqual(["postDive.gen2:power-off"]);
+  });
+
+  test("no other checklist has an added step", () => {
+    for (const checklist of CHECKLISTS) {
+      if (checklist.id === "postDive.gen2") continue;
+      expect(stepsOf(checklist).filter((step) => step.origin !== undefined)).toEqual([]);
+    }
+  });
+
+  test("the second generation after-dive section has seven steps: six from the manufacturer, then one added", () => {
+    const afterDive = getChecklist("postDive", "gen2").sections[0];
+    expect(afterDive?.id).toBe("after-dive");
+    expect(afterDive?.origin).toBe("manufacturer");
+    expect(afterDive?.steps.map((step) => [step.id, step.origin ?? "manufacturer"])).toEqual([
+      ["close-dsv", "manufacturer"],
+      ["cylinder-contents", "manufacturer"],
+      ["setpoint-low", "manufacturer"],
+      ["battery-voltages", "manufacturer"],
+      ["oxygen-and-dive-time", "manufacturer"],
+      ["close-valves", "manufacturer"],
+      ["power-off", "app"],
+    ]);
+  });
+
+  test("the added step sits where the first generation list has it: last in the group, after the valves", () => {
+    for (const generation of UNIT_GENERATIONS) {
+      const ids = getChecklist("postDive", generation).sections[0]?.steps.map((step) => step.id) ?? [];
+      expect(ids.slice(-2)).toEqual(["close-valves", "power-off"]);
+    }
+  });
+
+  test.each(ALL)("%s: an added step carries no official number, and its text carries an origin note", (_id, checklist) => {
+    const text = getChecklistText(checklist.id, "original");
+    for (const step of stepsOf(checklist)) {
+      const note = text?.steps[step.id]?.originNote;
+      expect({ step: step.id, hasNote: note !== undefined }).toEqual({ step: step.id, hasNote: step.origin === "app" });
+      if (step.origin !== "app") continue;
+      expect(step.officialNumber).toBeNull();
+      expect(note?.trim()).not.toBe("");
+    }
+  });
+
+  test("the added step is the first generation step with a mark of origin, and nothing else differs", () => {
+    const gen1 = findStep(getChecklist("postDive", "gen1"), "power-off");
+    const gen2 = findStep(getChecklist("postDive", "gen2"), "power-off");
+    expect(gen1.origin).toBeUndefined();
+    expect(gen2).toEqual({ ...gen1, origin: "app" });
+    expect(gen2).toEqual({ id: "power-off", officialNumber: null, fields: [], reverifyOnResume: true, origin: "app" });
+  });
+
+  const official: readonly (readonly [ChecklistKind, number])[] = [
+    ["assembly", 30],
+    ["survival", 6],
+    ["preflight", 6],
+    ["postDive", 18],
+  ];
+
+  test.each(official)("%s: the count of manufacturer steps equals the official count, %i, in both generations", (kind, count) => {
+    for (const generation of UNIT_GENERATIONS) {
+      expect(stepsOf(getChecklist(kind, generation)).filter((step) => step.origin !== "app")).toHaveLength(count);
+    }
   });
 });
 
@@ -547,7 +622,20 @@ describe("re-verification marks", () => {
       .map((step) => step.id);
 
   test.each(UNIT_GENERATIONS)("assembly %s", (generation) => {
-    expect(marked("assembly", generation)).toEqual(["calibrate", "oxygen-supply", "negative-test", "positive-test", "prebreathe"]);
+    expect(marked("assembly", generation)).toEqual([
+      "oxygen-flush",
+      "calibrate",
+      "oxygen-supply",
+      "negative-test",
+      "positive-test",
+      "prebreathe",
+    ]);
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s leaves steps 26 and 27 unmarked: each leaves a valve the next step moves on purpose", (generation) => {
+    const assembly = getChecklist("assembly", generation);
+    expect(findStep(assembly, "oxygen-on")).toMatchObject({ officialNumber: 26, reverifyOnResume: false });
+    expect(findStep(assembly, "leak-down")).toMatchObject({ officialNumber: 27, reverifyOnResume: false });
   });
 
   test.each(UNIT_GENERATIONS)("survival %s", (generation) => {
@@ -564,7 +652,44 @@ describe("re-verification marks", () => {
 
   test("post dive marks the after-dive valve and power states only", () => {
     expect(marked("postDive", "gen1")).toEqual(["close-dsv", "close-valves", "power-off"]);
-    expect(marked("postDive", "gen2")).toEqual(["close-dsv", "close-valves"]);
+    expect(marked("postDive", "gen2")).toEqual(["close-dsv", "close-valves", "power-off"]);
+  });
+});
+
+/** documentation/engine.md rule 6.7: where a re-verification mark may end. */
+describe("re-verification scope", () => {
+  test.each(ALL)("%s: reverifyUntil sits only on a marked step and names a later step of the same checklist", (_id, checklist) => {
+    const order = stepIds(checklist);
+    for (const step of stepsOf(checklist)) {
+      if (step.reverifyUntil === undefined) continue;
+      expect({ step: step.id, marked: step.reverifyOnResume }).toEqual({ step: step.id, marked: true });
+      const target = order.indexOf(step.reverifyUntil);
+      expect({ step: step.id, names: step.reverifyUntil, found: target !== -1 }).toEqual({
+        step: step.id,
+        names: step.reverifyUntil,
+        found: true,
+      });
+      expect(target).toBeGreaterThan(order.indexOf(step.id));
+    }
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s: the oxygen flush is re-verified only until the oxygen readings are recorded", (generation) => {
+    const assembly = getChecklist("assembly", generation);
+    expect(findStep(assembly, "oxygen-flush")).toMatchObject({
+      officialNumber: 13,
+      reverifyOnResume: true,
+      reverifyUntil: "cells-in-oxygen",
+    });
+    expect(findStep(assembly, "cells-in-oxygen").officialNumber).toBe(15);
+  });
+
+  test("no other step ends its mark early", () => {
+    const scoped = CHECKLISTS.flatMap((checklist) =>
+      stepsOf(checklist)
+        .filter((step) => step.reverifyUntil !== undefined)
+        .map((step) => `${checklist.id}:${step.id}`),
+    );
+    expect(scoped).toEqual(["assembly.gen1:oxygen-flush", "assembly.gen2:oxygen-flush"]);
   });
 });
 
@@ -594,6 +719,7 @@ describe("what the generations share", () => {
       "battery-voltages",
       "oxygen-and-dive-time",
       "close-valves",
+      "power-off",
     ]);
     expect(endOfDay1?.steps.map((step) => step.id)).toEqual([
       "rinse-unit",

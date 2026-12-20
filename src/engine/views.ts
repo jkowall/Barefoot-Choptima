@@ -102,7 +102,8 @@ export function noLongerApplying(definition: ChecklistDefinition, state: RunStat
 /**
  * Rule 8.4: after a resume, the steps awaiting re-verification: they apply, are completed, are
  * marked `reverifyOnResume`, were completed before the latest resume, and have not been re-verified
- * since. Most recently completed first.
+ * since. A step with `reverifyUntil` is listed only while that later step applies and is pending.
+ * Most recently completed first.
  */
 export function stepsToReverify(definition: ChecklistDefinition, state: RunState): readonly string[] {
   const resumed = state.resumedHlc;
@@ -112,6 +113,14 @@ export function stepsToReverify(definition: ChecklistDefinition, state: RunState
       const own = state.steps[step.id];
       if (!step.reverifyOnResume || own === undefined || own.status !== "completed") return false;
       if (!stepApplies(definition, step, state)) return false;
+      if (step.reverifyUntil !== undefined) {
+        // Listed only while the named later step applies and is pending. An unknown target is
+        // invalid content (rule 6.7); the step then stays listed, the conservative reading.
+        const until = findStep(definition, step.reverifyUntil);
+        if (until !== undefined && (!stepApplies(definition, until.step, state) || statusOf(state, until.step.id) !== "pending")) {
+          return false;
+        }
+      }
       const completed = own.completedHlc ?? "";
       return completed < resumed && (own.reverifiedHlc === undefined || own.reverifiedHlc < resumed);
     })

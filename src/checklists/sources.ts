@@ -21,11 +21,12 @@ export const GEN1_MANUAL_REV_D: SourceDocument = {
 };
 
 /**
- * The second-generation user manual. Its front page prints April 2026; its revision table and back
- * page print a later date. See the open questions in documentation/checklist-content.md.
+ * The second-generation user manual. Its revision table ends at Rev E, dated November 2026, and
+ * its back page prints November 2026. Its copyright page prints April 2026. The revision table is
+ * the manufacturer's own record of the document's history, so it names the revision.
  */
 export const GEN2_MANUAL: SourceDocument = {
   title: "O2ptima CM User Manual, 2nd Gen",
-  revision: "April 2026",
+  revision: "Rev E, November 2026",
   url: "https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf",
 };

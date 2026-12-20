@@ -2,12 +2,14 @@
 
 This document specifies the cell math: when a cell counts as expired, what a serial number suggests about its age, and what the surface linearity check computes from the readings a checklist already collects. It is written to be implemented and tested as it stands. The words shown to the diver are in `src/engine/cells/messages.ts`; the contracts are in `src/engine/cells/types.ts`.
 
-**Status:** specification for phase 1, written by the safety designer from the lead's math. Section 8 lists where this specification differs from the lead's brief. Section 9 lists contract changes it asks for. Section 10 lists what could not be verified. Every threshold and every sentence a diver reads needs the owner's proofread before release.
+**Status:** specification for phase 1, written by the safety designer from the lead's math and revised after the lead's review. Section 7 holds the wording rules and the severity of every message. Section 8 lists where this specification differs from the lead's brief. Section 9 lists the contract changes it asked for, all adopted. Section 10 lists what could not be verified. Every threshold, every severity, and every sentence a diver reads needs the owner's proofread before release.
 
 **Sources.** Facts about the sensors come from the manufacturer's user manuals, including the sensor maker's appendix at the end of each:
 
 - [O2ptima CM user manual, first generation, Rev D, August 2022](https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf)
-- [O2ptima CM user manual, second generation](https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf)
+- [O2ptima CM user manual, second generation, Rev E, November 2026](https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf)
+
+Facts about how the handset shows millivolts, and about the controller's own calibration limits, come from the [Petrel 3 DiveCAN controller manual](https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf) (sections 3.7 and 5).
 
 Those documents are authoritative. This document restates the facts it needs in its own words and never quotes them.
 
@@ -167,7 +169,7 @@ The check therefore covers two points: about 0.21 bar and about 1.0 bar at sea l
 
 ### 3.2 Inputs
 
-- The cell readings of one run: for each position, at most one reading in air and one in oxygen (the values in the standing completions of the steps that hold `cell-mv` fields). Each reading carries the string as typed, the parsed millivolts, and the id of the cell that sat in that position when the step was completed.
+- The cell readings of one run: for each position, at most one reading in air and one in oxygen (the values in the standing completions of the steps that hold `cell-mv` fields). Each reading carries the string as typed, the parsed millivolts, and, when a cell was registered in that position at the moment the step was completed, that cell's id. A diver who has registered no cells records readings with no cell id (`documentation/engine.md` rule 5.5), and the check still runs, by position.
 - The analyzed oxygen percentage from the same run, as typed: the value recorded under the role `oxygen-o2-percent`, when the run has one. Assembly has it (official step 3). Survival and the other lists do not.
 - The two thresholds (section 4).
 
@@ -180,11 +182,22 @@ Positions are taken in the order 1, 2, 3C, 3H. A position is **measured** when a
 1. it has an air reading and an oxygen reading in the run;
 2. both parse as numbers under `documentation/engine.md` rule 6.2;
 3. both are above zero;
-4. both carry the same cell id.
+4. the two readings pair: both carry the same cell id, or neither carries one.
 
-Otherwise the position is **not measured**. It takes no part in any check, and the result screen lists it as not measured. Nothing is ever divided by a value that is not above zero.
+Otherwise the position is **not measured**. It takes no part in any check. Nothing is ever divided by a value that is not above zero.
 
-Rule 4 covers a cell that was swapped between the two steps: the two readings then belong to different cells and are not a pair.
+Rule 4 has four cases:
+
+| Air reading | Oxygen reading | Result |
+| --- | --- | --- |
+| No cell id | No cell id | A pair. No cell is registered in the position, and the check runs by position. |
+| Cell id `x` | Cell id `x` | A pair. |
+| Cell id `x` | Cell id `y` | Not measured. The cell was swapped between the two steps, so the readings belong to two cells. |
+| One has a cell id, the other has none | | Not measured. A cell was registered in the position, or removed from it, between the two steps. The app cannot tell whether the same cell gave both readings, so it does not pair them. |
+
+`notMeasured` lists, in position order, every position that has at least one reading in the run and is not measured. A position with no reading at all is in neither list. The result screen names the positions that were not measured, and an unflagged result that has any is shown as a caution (section 7).
+
+A measured cell's entry in `ratios` carries the cell id when the pair has one, and none otherwise. Flags name positions, never cell ids, so the wording is the same for a diver with registered cells and for one without. The cell in a flagged position, when one is registered, is found through `ratios`.
 
 `n` is the number of measured cells.
 
@@ -200,8 +213,8 @@ Rule 4 covers a cell that was swapped between the two steps: the two readings th
 
 This check compares the cells with each other. Flush quality, gas purity, humidity, and temperature move every cell together, so they largely cancel here.
 
-- **`n` of 3 or more.** For each measured cell, `deviation = |ratio - medianRatio| / medianRatio`. When `deviation > thresholds.betweenCells`, raise `ratio-outlier` for that cell, with `direction` `low` when its ratio is below the median and `high` when it is above.
-- **`n` of exactly 2.** `deviation = |ratio1 - ratio2| / medianRatio`. When `deviation > thresholds.betweenCells`, raise one `cells-disagree` flag naming both cells, with no direction. Two cells cannot show which one is off. The full difference is used, so this is twice as strict as each cell's distance from their mean.
+- **`n` of 3 or more.** For each measured cell, `deviation = |ratio - medianRatio| / medianRatio`. When `deviation > thresholds.betweenCells`, raise `ratio-outlier` naming that cell's position, with `direction` `low` when its ratio is below the median and `high` when it is above.
+- **`n` of exactly 2.** `deviation = |ratio1 - ratio2| / medianRatio`. When `deviation > thresholds.betweenCells`, raise one `cells-disagree` flag naming both positions, with no direction. Two cells cannot show which one is off. The full difference is used, so this is twice as strict as each cell's distance from their mean.
 - **`n` below 2.** No between-cell check.
 
 ### 3.6 Absolute check (secondary)
@@ -210,8 +223,8 @@ This check compares each cell with the expected ratio. It is the only check that
 
 For each measured cell, `deviation = |ratio - expectedRatio| / expectedRatio`, with `direction` `low` when the ratio is below the expected ratio and `high` when it is above. A cell **exceeds** when `deviation > thresholds.absolute`.
 
-- **Whole-set flag.** When `n` is 2 or more, every measured cell exceeds, and all are in the same direction: raise one `all-cells-off-expected` flag and no per-cell absolute flags. Its `cellIds` is empty, its `direction` is the shared direction, and its `deviation` is `|medianRatio - expectedRatio| / expectedRatio`.
-- **Per-cell flags.** In every other case, raise `ratio-off-expected` for each cell that exceeds, with that cell's deviation and direction. This includes a single measured cell, and cells that exceed in opposite directions.
+- **Whole-set flag.** When `n` is 2 or more, every measured cell exceeds, and all are in the same direction: raise one `all-cells-off-expected` flag and no per-cell absolute flags. Its `positions` is empty, its `direction` is the shared direction, and its `deviation` is `|medianRatio - expectedRatio| / expectedRatio`.
+- **Per-cell flags.** In every other case, raise `ratio-off-expected` for each cell that exceeds, naming its position, with that cell's deviation and direction. This includes a single measured cell, and cells that exceed in opposite directions.
 
 The two checks are independent. One cell can carry both a `ratio-outlier` and a `ratio-off-expected` flag, and a whole-set flag can stand beside a `ratio-outlier`.
 
@@ -221,12 +234,23 @@ The two checks are independent. One cell can carry both a `ratio-outlier` and a 
 2. On screen a flagged deviation is rounded **up** to a tenth of a percent, so a flagged value never displays as equal to or below its threshold (`formatDeviation` in `messages.ts`).
 3. `flags` is ordered: the whole-set flag first; then between-cell flags in position order; then per-cell absolute flags in position order.
 4. `ratios` is in position order and holds measured cells only.
-5. **Reading resolution.** A reading typed with `k` decimals is known to within half a unit of its last digit: `h = 0.5 * 10^(-k)` millivolts. For one cell, rounding alone can move the ratio by up to `resolution = (1 + h_oxygen / oxygen) / (1 - h_air / air) - 1`, or without bound when `h_air` is not below the air reading. The run's resolution is the largest value among its measured cells. Readings in whole millivolts give about 0.057 (5.7%), which is larger than the between-cell threshold. Readings in tenths give about 0.005.
-6. Resolution never changes a flag. A flag raised from coarse readings stands, because hiding it would be the unsafe choice. When the resolution is larger than `thresholds.betweenCells`, the result screen adds the note from `messages.ts` saying that rounding alone can raise or hide a flag.
+5. **Reading resolution.** A reading typed with `k` decimals is known to within half a unit of its last digit: `h = 0.5 * 10^(-k)` millivolts. For one cell, rounding alone can move the ratio by up to `resolution = (1 + h_oxygen / oxygen) / (1 - h_air / air) - 1`, or without bound when `h_air` is not below the air reading. The run's `resolution` is the largest value among its measured cells, and it is undefined when no cell is measured.
+6. **What the resolution means for each check.** Rounding moves one cell's ratio by up to the resolution. The between-cell check compares two ratios, the cell's and the median, and both move, so rounding alone can move that comparison by up to about twice the resolution. The absolute check compares one ratio with a fixed number, so rounding alone moves it by up to the resolution.
+
+   | Air / oxygen as typed | Resolution | Twice the resolution | Against the defaults (0.03 between cells, 0.05 absolute) |
+   | --- | --- | --- | --- |
+   | `11` / `54`, both in whole millivolts | 0.057319 | 0.114638 | Rounding alone can raise either flag. |
+   | `11.2` / `54`, air in tenths and oxygen in whole millivolts | 0.013785 | 0.027570 | Rounding alone cannot raise a flag, but it uses up nearly all of the between-cell threshold: a true difference of 0.3% can read as a flag, and one of 5.7% can read as none. |
+   | `10.0` / `50`, the same precision at the low end of both ranges | 0.015075 | 0.030150 | Rounding alone can just raise a between-cell flag. |
+   | `11.2` / `53.5`, both in tenths | 0.005423 | 0.010846 | Rounding leaves about two thirds of the between-cell threshold. |
+
+   The air reading sets the resolution. Half a millivolt is 4.5% of an 11 mV air reading and 0.9% of a 54 mV oxygen reading. A decimal on the air reading matters about five times as much as one on the oxygen reading.
+7. **Resolution never changes a flag.** A flag raised from coarse readings stands, because hiding it would be the unsafe choice. When rounding alone could raise a flag, that is when twice the resolution is above `thresholds.betweenCells` or the resolution is above `thresholds.absolute`, the result carries the coarse-readings note from `messages.ts`, as a caution. The first delivery of this specification compared the resolution itself with the between-cell threshold. That understated the between-cell case by a factor of two and is corrected here.
+8. **What the handset shows.** The Petrel 3 DiveCAN controller manual shows two places to read cell millivolts. Its millivolt information screen is drawn with one decimal in the manual's example. Its calibration screen is drawn with whole millivolts. This matters most at the oxygen reading, which the diver takes right after calibrating: read from the calibration screen it is a whole number, and read from the millivolt screen it carries the decimal. So the likely real case is the mixed one in the table above, or better. Three things follow in the app: every cell field carries the hint "Type the decimal when the display shows one."; the coarse-readings note tells the diver to look on the millivolt screen, not the calibration screen; and neither names a handset model, so both hold for any handset. What a real unit shows was not checked (section 10).
 
 ### 3.8 The band on a ratio chart
 
-For a run, the band runs from `expectedRatio * (1 - thresholds.absolute)` to `expectedRatio * (1 + thresholds.absolute)`. With the defaults and 100% oxygen that is 4.534606 to 5.011933. A chart over many runs draws the band for 100% oxygen and marks any point whose run used a lower analyzed fraction, because that point's own band sits lower by the same factor. The caption comes from `describeRatioBand` in `messages.ts`.
+For a run, the band runs from `expectedRatio * (1 - thresholds.absolute)` to `expectedRatio * (1 + thresholds.absolute)`. With the defaults and 100% oxygen that is 4.534606 to 5.011933. A chart over many runs draws the band for 100% oxygen and marks any point whose run used a lower analyzed fraction, because that point's own band sits lower by the same factor. The band caption comes from `describeRatioBand` in `messages.ts`, and the caption on such a point from `describeLowerOxygenPoint` in `src/engine/stats/messages.ts` (section 7.5).
 
 ## 4. Thresholds and their sources
 
@@ -270,11 +294,12 @@ These limits are stated to the diver by the standing note in `messages.ts`, and 
 5. **Measurement quality.** An incomplete flush, oxygen below the recorded percentage, pressure in the head during the flush, moisture on a cell face, a reading taken before it settled, a change in temperature between the two readings, and a typing error all move the result. The flag wording lists them as causes.
 6. **Coarse readings.** Whole-millivolt readings cannot support a 3% comparison (section 3.7).
 7. **The manufacturer's millivolt ranges are a separate matter.** The official list gives a range for the air reading and one for the oxygen reading. Those are `expected` ranges on the checklist fields and are flagged by the run engine. They are not part of this math, and a reading inside both ranges can still raise a flag here.
-8. **No verdict.** No result of this check says a cell is fit to dive. The manufacturer's rule stands: a suspect cell is replaced before diving.
+8. **The controller's own calibration limits are a third set of numbers.** The Petrel 3 DiveCAN controller manual states the controller's limits for a calibration in 100% oxygen at sea level: it describes a sensor in working order as reading 35 to 65 mV, and the controller fails a sensor's calibration outside 30 to 70 mV. The manual says the allowed range scales with the calibration gas fraction and the barometric pressure, and that the handset marks a reading outside it. This math uses none of those numbers and does not repeat that check: the controller applies it at calibration, with the pressure it measures. The three sets answer three questions and can disagree. The Assembly list's ranges (10 to 14 mV and 50 to 62 mV) are what the diver compares a reading with at the step. The controller's limits decide whether a calibration is accepted. The ratio check asks whether a cell's two readings are in proportion. A cell can sit inside the controller's limits and outside the list's range, or inside both and still raise a flag here.
+9. **No verdict.** No result of this check says a cell is fit to dive. The manufacturer's rule stands: a suspect cell is replaced before diving.
 
 ## 6. Test vectors: linearity
 
-Default thresholds (0.03 and 0.05) unless stated. Cell ids are `c1`, `c2`, `c3`, `c4` at positions 1, 2, 3C, 3H. Values are rounded to 6 decimals here; compare computed values to within 0.000001.
+Default thresholds (0.03 and 0.05) unless stated. Cells `c1`, `c2`, `c3`, `c4` are registered at positions 1, 2, 3C, 3H, and every reading carries its position's cell id, unless the case says otherwise (L24 to L26). Flags name positions. Values are rounded to 6 decimals here; compare computed values to within 0.000001.
 
 Inputs:
 
@@ -303,6 +328,10 @@ Inputs:
 | L21 | Thresholds 0.05 and 0.05 | as L2 | none |
 | L22 | Two of three cells low together | 1: 11.2 / 50.3; 2: 11.8 / 53.0; 3C: 12.4 / 59.2 | none |
 | L23 | Oxygen percentage of zero | as L1 | 0 |
+| L24 | No registered cells: no reading carries a cell id | as L2 | none |
+| L25 | A cell registered between the two readings: at position 2 the air reading carries no cell id and the oxygen reading carries `c2` | as L1 | none |
+| L26 | A cell swapped between the two readings: at position 2 the air reading carries `c2` and the oxygen reading carries `c5` | as L1 | none |
+| L27 | Air in tenths, oxygen in whole millivolts | 1: 11.2 / 54; 2: 11.8 / 56; 3C: 12.4 / 59 | none |
 
 Expected results:
 
@@ -331,45 +360,59 @@ Expected results:
 | L21 | as L2 | 4.774194 | 4.773270 | 1, default | true | none | 0.005423 |
 | L22 | 1: 4.491071; 2: 4.491525; 3C: 4.774194 | 4.491525 | 4.773270 | 1, default | true | none | 0.005483 |
 | L23 | as L1 | 4.774194 | 4.773270 | 1, default | true | none | 0.005423 |
+| L24 | as L2, and no entry in `ratios` carries a cell id | 4.774194 | 4.773270 | 1, default | true | none | 0.005423 |
+| L25 | 1: 4.776786; 3C: 4.774194 | 4.775490 | 4.773270 | 1, default | false | 2 | 0.005423 |
+| L26 | 1: 4.776786; 3C: 4.774194 | 4.775490 | 4.773270 | 1, default | false | 2 | 0.005423 |
+| L27 | 1: 4.821429; 2: 4.745763; 3C: 4.758065 | 4.758065 | 4.773270 | 1, default | true | none | 0.013785 |
 
-Expected flags, in order. Each entry is kind, cell ids, direction, deviation, threshold:
+Expected flags, in order. Each entry is kind, positions, direction, deviation, threshold:
 
 | Id | Flags |
 | --- | --- |
 | L1 | none |
-| L2 | `ratio-outlier`, [c2], low, 0.048557, 0.03 |
+| L2 | `ratio-outlier`, [2], low, 0.048557, 0.03 |
 | L3 | `all-cells-off-expected`, [], low, 0.068473, 0.05 |
-| L4 | `cells-disagree`, [c1, c2], no direction, 0.050308, 0.03 |
+| L4 | `cells-disagree`, [1, 2], no direction, 0.050308, 0.03 |
 | L5 | none |
 | L6 | none (each cell is about 0.015 high against expected) |
-| L7 | `ratio-outlier`, [c2], low, 0.060983, 0.03; then `ratio-off-expected`, [c2], low, 0.060801, 0.05 |
-| L8 | `all-cells-off-expected`, [], high, 0.077716, 0.05; then `ratio-outlier`, [c3], high, 0.058171, 0.03 |
-| L9 | none |
-| L10 | none |
-| L11 | `ratio-off-expected`, [c1], low, 0.064732, 0.05 |
+| L7 | `ratio-outlier`, [2], low, 0.060983, 0.03; then `ratio-off-expected`, [2], low, 0.060801, 0.05 |
+| L8 | `all-cells-off-expected`, [], high, 0.077716, 0.05; then `ratio-outlier`, [3C], high, 0.058171, 0.03 |
+| L9 | none. Position 2 is listed as not measured, so the result is a caution. |
+| L10 | none. Positions 2 and 3C are listed as not measured, so the result is a caution. |
+| L11 | `ratio-off-expected`, [1], low, 0.064732, 0.05 |
 | L12 | `all-cells-off-expected`, [], low, 0.068188, 0.05 |
-| L13 | `ratio-outlier`, [c1], high, 0.060952, 0.03; `ratio-outlier`, [c2], low, 0.060952, 0.03; `ratio-off-expected`, [c1], high, 0.060832, 0.05; `ratio-off-expected`, [c2], low, 0.061059, 0.05 |
+| L13 | `ratio-outlier`, [1], high, 0.060952, 0.03; `ratio-outlier`, [2], low, 0.060952, 0.03; `ratio-off-expected`, [1], high, 0.060832, 0.05; `ratio-off-expected`, [2], low, 0.061059, 0.05 |
 | L14 | none (cell 3C deviates 0.029905 from the median) |
-| L15 | `ratio-outlier`, [c3], low, 0.030095, 0.03 |
-| L16 | `ratio-outlier`, [c2], low, 0.049383, 0.03 (raised by rounding alone: see the resolution) |
+| L15 | `ratio-outlier`, [3C], low, 0.030095, 0.03 |
+| L16 | `ratio-outlier`, [2], low, 0.049383, 0.03 (raised by rounding alone: see the resolution). The result carries the coarse-readings note. |
 | L17 | none |
 | L18 | none. The screen reads "Not checked", never "No flag". |
 | L19 | none |
 | L20 | none. The headline reads "No flag up to 0.7 bar". |
 | L21 | none (0.048557 is not above 0.05) |
-| L22 | `ratio-outlier`, [c3], high, 0.062934, 0.03; `ratio-off-expected`, [c1], low, 0.059121, 0.05; `ratio-off-expected`, [c2], low, 0.059025, 0.05 |
+| L22 | `ratio-outlier`, [3C], high, 0.062934, 0.03; `ratio-off-expected`, [1], low, 0.059121, 0.05; `ratio-off-expected`, [2], low, 0.059025, 0.05 |
 | L23 | none |
+| L24 | `ratio-outlier`, [2], low, 0.048557, 0.03. The same result and the same words as L2. |
+| L25 | none. Position 2 is not measured: one reading has a cell id and the other has none. Two cells remain, so the between-cell check for three does not run. |
+| L26 | none. Position 2 is not measured: the two readings carry different cell ids. |
+| L27 | none. Twice the resolution is 0.027570, below 0.03, so the coarse-readings note does not appear. |
 
-Resolution examples (section 3.7), air / oxygen as typed: `11` / `54` gives 0.057319; `11.2` / `53.5` gives 0.005423; `11.20` / `53.50` gives 0.000540; `12` / `56.3` gives 0.044405; `0.4` / `53.5` gives 0.143925.
+Resolution examples (section 3.7), air / oxygen as typed: `11` / `54` gives 0.057319; `11.2` / `53.5` gives 0.005423; `11.2` / `54` gives 0.013785; `10.0` / `50` gives 0.015075; `14.0` / `62` gives 0.011678; `11.20` / `53.50` gives 0.000540; `12` / `56.3` gives 0.044405; `0.4` / `53.5` gives 0.143925.
 
-## 7. Wording
+## 7. Wording and severity
 
-`src/engine/cells/messages.ts` turns these results into words, and its tests pin them. The rules, from `AGENTS.md`:
+`src/engine/cells/messages.ts` turns these results into words, and its tests pin them. The standing notes and captions of the Status dashboard are in `src/engine/stats/messages.ts` and follow the same rules.
+
+### 7.1 Rules
+
+From `AGENTS.md`:
 
 - A flag says "possible", lists likely causes with the most likely first, shows its threshold, and repeats that a suspect cell is replaced before diving.
 - A result with no flag reads "No flag up to 1.0 bar". With nothing measured it reads "Not checked".
 - The standing note, shown with every result and beside every cell chart, says that surface readings cannot rule out a current-limited cell.
 - No string calls a cell or a result good, passed, or OK.
+
+### 7.2 Order of causes
 
 The order of causes follows what each check can and cannot separate:
 
@@ -384,6 +427,90 @@ The order of causes follows what each check can and cannot separate:
 
 The likelihood order is the safety designer's judgment. No field data backs it. The owner should review it.
 
+### 7.3 The calibration is named wherever the flush is
+
+The calibration in the same run was made, or confirmed, on the same flush with the same gas as the oxygen readings. Assembly flushes at step 13, calibrates at step 14, and records the oxygen readings at step 15. Survival does all three in one item. So when the flush or the gas is a likely cause of a flag, the calibration is off for the same reason:
+
+- **An incomplete flush, or oxygen weaker than the value set on the controller.** The partial pressure at the cells was lower than the controller assumed. The controller then reads high until it is calibrated again, and the loop holds less oxygen than the display shows.
+- **Pressure built up in the head during the flush.** The partial pressure at the cells was higher than the controller assumed. The controller then reads low until it is calibrated again, and the loop holds more oxygen than the display shows.
+
+Both are errors in the reading the diver's life depends on, and neither shows on the handset. A diver who only repeated the flush and the readings would clear the flag and keep the bad calibration.
+
+Decision: every action that sends the diver back to the flush also sends them back to the calibration, with the reason in one sentence: "Calibrate again. The calibration used the same flush and the same gas, so it can be off too." That covers four messages: every cell low, every cell high, and a single measured cell low or high. A test holds the rule: an action contains the flush exactly when it contains the calibration.
+
+The order of the action for a low result is: check the oxygen analysis, flush again until the readings stop moving, calibrate again, record the oxygen readings again. The analysis comes first because the calibration gas setting on the controller depends on it.
+
+The messages that single out one cell among others (`ratio-outlier`, `cells-disagree`, and `ratio-off-expected` with other cells measured) do not name the calibration. Their causes are the cell and its readings, not the flush, and the action is to take both readings again.
+
+### 7.4 Severity
+
+Every message carries a severity, and a screen shows a message in the treatment its severity names. No screen picks a color for a cell message. The type is `MessageSeverity` in `messages.ts`, with exactly three values:
+
+| Severity | Treatment | Meaning |
+| --- | --- | --- |
+| `alert` | Red | A failed or out-of-range state. |
+| `caution` | Violet | Something the diver needs to act on or allow for, with no failed state. |
+| `note` | Neutral | A fact, a limit, or a caption. |
+
+No value means good, confirmed, or passed, and none may be added. A cell message can therefore never be shown green, which `AGENTS.md` keeps for what the diver confirmed.
+
+The mapping is the lead's decision. The lines marked "added" were not in the lead's list and are the safety designer's, for the lead's review.
+
+| Message | Severity | Reason |
+| --- | --- | --- |
+| Every linearity flag, all four kinds | `alert` | `AGENTS.md` reserves red for failed or out-of-range states. A ratio beyond its threshold is out of range, and the action is the strongest the app gives: replace before diving. The word "possible" qualifies the cause, not the urgency. Under-signaling is the unsafe direction. |
+| A result with any flag ("2 possible problems flagged") | `alert` | Added. It follows its flags. |
+| A cell marked slow to respond | `alert` | The manufacturer's rule is that such a cell is replaced. |
+| A cell marked suspect | `alert` | The same rule. |
+| An expired cell | `alert` | A date limit is passed. |
+| Expiry within 60, 30, or 7 days | `caution` | Nothing has failed. The diver needs to act before the date. |
+| An in-service cell whose expiry is unknown | `caution` | Its dates are missing, so the app cannot say it is inside them. |
+| A spare or retired cell whose expiry is unknown | `note` | Added. The cell is not in the unit. The caution appears when it goes into service. |
+| "Not checked", when the run recorded cell readings that could not be measured | `caution` | The diver expected a check and did not get one. |
+| "No flag up to X bar", when a recorded reading could not be measured | `caution` | Added. The headline then speaks for only some of the cells. It is the same gap as the line above, on a result that otherwise reads as complete. |
+| The coarse-readings note | `caution` | The result may be an artifact of rounding, in either direction. |
+| The short-reach note, shown when the oxygen was below 95% | `caution` | Added. The check covered less of the range than a check on oxygen does. |
+| The replacement rule shown on its own | `caution` | Added. It is an instruction about life-support parts with no failed state attached, so red would break the color rule and neutral would under-signal it. |
+| "No flag up to X bar" | `note` | It is not a verdict, and it must not look like one. Neutral, never green. |
+| "Not checked", when the run recorded no cell reading at all | `note` | Added. Nothing went unchecked. |
+| The standing surface-check note | `note` | A standing limit. |
+| The date-code suggestion | `note` | A suggestion to confirm. |
+| The threshold notes | `note` | Where a default comes from. |
+| An expiry date more than 60 days out | `note` | Added. A date, with nothing to do yet. |
+| Chart captions and the Status dashboard notes | `note` | They say what a chart shows and what it cannot. |
+| The scrubber time note on the Status dashboard | `caution` | Added. The total counts only the dive time recorded in Post Dive, so it can only undercount the time on the scrubber, and an undercount is the unsafe direction. |
+
+The shape is one pattern. A message with parts (`CellMessage`, `ExpiryMessage`, `LinearityReport`) has a `severity` field. A single line that a screen shows as its own message is a `Notice`: `{ severity, text }`. The standing constants and the caption functions return a `Notice`, and a report's notes are a list of them, each with its own severity. The replacement rule as bare text is not exported, so a screen cannot show it without a severity.
+
+`describeExpiry` takes the cell's status for one purpose: an unknown expiry is a caution for a cell in service and a note for a spare or a retired cell. It defaults to in service, the stronger signal.
+
+### 7.5 Status dashboard notes
+
+The Status dashboard reports what was recorded and never judges it. Its standing notes and captions are in `src/engine/stats/messages.ts`. They are listed here for the owner's proofread, and a test fails when a line below differs from the code. None of them is a verdict, none projects a value forward, and none is an alert.
+
+| Where | Severity | Text |
+| --- | --- | --- |
+| Air readings chart | note | An air reading moves with more than the cell. Air pressure changes with altitude and weather. Humidity, temperature, moisture on the cell face, and oxygen left in the head from a flush also move it. A change between builds can come from any of these or from the cell. |
+| Oxygen readings chart | note | An oxygen reading moves with more than the cell. It depends on how complete the flush was, the oxygen content of the gas, and pressure built up in the head. Altitude, weather, and temperature also move it. A change between builds can come from any of these or from the cell. |
+| Ratio chart | note | The ratio divides a cell's oxygen reading by its air reading from the same build, so air pressure cancels. The flush, the oxygen content, humidity, and temperature still move it. |
+| Every cell chart | note | A steady line is not a verdict on a cell. Cells also fail without warning. A cell's expiry date stands whatever its line shows. |
+| A point from a run whose oxygen was analyzed below 100% (here 96%) | note | This run analyzed its oxygen at 96%. That alone puts its oxygen reading and its ratio about 4% below a run on 100% oxygen. |
+| A series recorded with no registered cell | note | No cell is registered at this position. The line follows the position, so it can cover more than one cell. |
+| A point from an abandoned run | note | From a run that was abandoned. The value is shown as it was typed. |
+| External battery chart, the minimum line | note | Line: 7.6 V, the external battery minimum in the Assembly list. That minimum is for a reading taken while the solenoid fires. A reading taken with the solenoid at rest can sit above the line on a battery that falls below it under load. |
+| Internal battery chart | note | No line for the internal battery. Its minimum depends on the battery type. |
+| Gas charts | note | Values are shown as typed. Pressures typed in different units are converted only to place the points on one axis. The table shows each value as typed. |
+| Scrubber | note | This shows what was recorded: the scrubber and the minutes entered at the latest build, and the dive time recorded since. The app tracks no scrubber limit and shows no time remaining. |
+| Scrubber, the dive time since the latest build | caution | The dive time counts only what was recorded in Post Dive. Any other time on the loop is not in it. |
+| Activity counts | note | These are counts of what was recorded: steps skipped, timers finished early, and values outside their expected range. They are not a score. A count of zero is not a verdict on a build or on the unit. |
+
+Notes on the list:
+
+- The ratio chart shows four lines in this order: the band caption from `describeRatioBand`, the ratio note, the steady-line note, and last the standing surface-check note.
+- The external battery minimum is passed in from the checklist content, where the Assembly step carries it, so the number is typed once. The Assembly reading is taken while the solenoid fires. The Survival and Post Dive items do not say to fire it, which is why the caption says what a reading at rest can hide. That a battery reads lower under load is general electrical behavior and is not a statement from the manufacturer.
+- The causes named for the air and oxygen readings are the ones in section 5, item 5, and section 4. Their sizes, other than humidity, are not sourced (section 10).
+- The scrubber time line is the one caution. The total counts the dive time typed in Post Dive since the latest build ended. A dive with no Post Dive run, and any time breathing the loop outside a recorded dive, is missing from it. The total can therefore only undercount the time on the scrubber, and the app tracks no limit to compare it with.
+
 ## 8. Review of the lead's math
 
 Agreed as written: the three clocks, end-of-month clamping, the label readings for a full date and for a month, the conservative first-of-month reading for Clock C, the level bands, the ratio and expected ratio, the constant 0.2095, the median with an even count, the two default thresholds, the strict comparison, the whole-set flag replacing per-cell absolute flags, and keeping the manufacturer's millivolt ranges separate.
@@ -392,32 +519,40 @@ Where this specification differs or adds, and why:
 
 1. **A single cell never raises the whole-set flag.** Read literally, "every measured cell exceeds in the same direction" is true of one cell. One cell raises `ratio-off-expected` instead, so the message can name the cell, and the wording adds the flush and the gas as causes (section 3.6).
 2. **The oxygen reading is checked like the air reading.** A missing, unparseable, or non-positive oxygen reading also leaves the cell out. The brief named the air reading only.
-3. **The pair must be one cell.** Both readings must carry the same cell id (section 3.3).
+3. **The pair must be one cell.** Both readings must carry the same cell id, or neither carries one (section 3.3). One with and one without is not a pair.
 4. **An analyzed percentage above 100 is clamped to 1 and stays `analyzed`.** Analyzers commonly read a little over 100. A percentage of zero, or one that does not parse, falls back to the default.
 5. **Ties between clocks** are resolved B, A, C, and `estimated` is true only when Clock C sets the date (section 1.4).
 6. **Humidity is a one-sided bias, not noise.** The lead's 3% figure is right, and its direction matters: it raises every ratio. The symmetric 5% band is therefore tight on the high side and loose on the low side, where current limiting falls (section 4). Options for the owner: (a) keep it and state the limit, as this specification does; (b) add optional air temperature and humidity inputs and correct the expected ratio; (c) use a tighter threshold on the low side. Option (b) is the only one that restores sensitivity, and it needs two new fields.
 7. **The 3% between-cell default is tighter than the factory band guarantees between two cells** (section 4, item 3). Kept, because it errs toward a flag.
-8. **Whole-millivolt readings cannot support either threshold.** Vector L16 raises a flag from rounding alone. The specification adds the resolution measure and a note, and never suppresses a flag (section 3.7).
+8. **Whole-millivolt readings cannot support either threshold.** Vector L16 raises a flag from rounding alone. The specification adds the resolution measure and a note, and never suppresses a flag (section 3.7). The note appears when twice the resolution is above the between-cell threshold, because that comparison involves two rounded ratios.
 9. **"No flag up to 1.0 bar" is true only for strong oxygen at sea level.** The headline scales with the analyzed fraction and the standing note covers altitude (section 5, item 2). With the default fraction it always reads 1.0.
 10. **Nothing measured is "Not checked".** A run with no usable pair must not read as a result with no flag.
 11. **The date code is limited to exactly 8 digits**, the only confirmed shape, and the decade ambiguity is stated as unsafe in direction (section 2).
 12. **No limit on the time between the two readings.** An Assembly run can sit for hours between its air step and its oxygen step. Temperature changes then move all cells together, which the whole-set wording names as a cause. No cutoff is specified, because none could be sourced. The owner may want one.
 13. **Deviations are compared unrounded and displayed rounded up** (section 3.7), so the number on screen and the decision always agree.
 
-## 9. Contract requests
+## 9. Contract requests: adopted
 
-Changes to `src/engine/cells/types.ts` that this specification needs. None was made; the contracts were not edited.
+The first delivery asked for four changes to `src/engine/cells/types.ts`. The lead made all four. The contracts were not edited by this work.
 
-1. **Cells with no inventory record cannot be checked.** `CellReading.cellId`, `CellRatio.cellId`, and `LinearityFlag.cellIds` are required, but the run engine records a cell id only when a cell is registered in that position (`documentation/engine.md` rule 5.5), and the app brief says the checklists work with no cells entered. As the contract stands, a diver who has not registered cells gets no linearity check at all. Requested: make `cellId` optional on `CellReading` and `CellRatio`, add `readonly positions: readonly CellPosition[]` to `LinearityFlag`, and pair readings by position when neither carries a cell id. The math in section 3 is written per position and does not change.
-2. **No place to list cells that were not measured.** Requested: `readonly notMeasured: readonly CellPosition[]` on `LinearityResult`. Until then the caller derives it (every position with a `cell-mv` field value in the run that has no entry in `ratios`) and passes it to `describeLinearityResult`.
-3. **No place for the thresholds on a result with no flag.** Requested: `readonly thresholds: LinearityThresholds` on `LinearityResult`. Until then the caller passes them to `describeLinearityResult`.
-4. **No place for the reading resolution.** Requested: `readonly resolution?: number` on `LinearityResult` (section 3.7). Until then it is a separate pure function and an option to `describeLinearityResult`.
+| # | Request | Adopted as |
+| --- | --- | --- |
+| 1 | A diver with no registered cells got no check, because every reading, ratio, and flag needed a cell id. | `CellReading.cellId` and `CellRatio.cellId` are optional. `LinearityFlag.positions` replaces `cellIds`. Readings pair when both carry the same cell id or neither carries one (section 3.3). Vectors L24 to L26. |
+| 2 | No place to list cells that were not measured. | `LinearityResult.notMeasured`, in position order. |
+| 3 | No place for the thresholds on a result with no flag. | `LinearityResult.thresholds`. |
+| 4 | No place for the reading resolution. | `LinearityResult.resolution`: the largest value among the measured cells, infinity when it has no bound, undefined when no cell is measured. |
+
+`describeLinearityResult` takes all of them from the result and has no options argument.
+
+No new contract request comes from this revision. The severity of a message lives in the wording modules, not in the contracts.
 
 ## 10. Not verified
 
-- **How many decimals the handset shows for millivolts.** If the controller shows whole millivolts only, section 3.7 applies to every run and the between-cell threshold cannot do its job. This needs a look at the real unit.
+- **What a real handset shows.** The Petrel 3 DiveCAN controller manual draws its millivolt information screen with one decimal and its calibration screen with whole millivolts (section 3.7). Those are example screens in a manual. No real unit was looked at, the first generation unit's controller manual was not read, and what a HUD-side display shows for cell 3H is not known. If a unit shows whole millivolts everywhere, the between-cell threshold cannot do its job on that unit and the coarse-readings note appears on every run.
+- **Whether the controller records whole millivolts in a calibration history.** The lead's review says so. The text of the controller manual read for this work shows the calibration screen with whole millivolts and has no passage on a calibration history, so that point is not repeated in section 3.7.
 - **The sign of the factory band.** The text extract of the appendix shows the 3% band with a damaged symbol. It is read here as plus or minus 3%.
 - **The date code** beyond the single 2009 example.
 - **The likelihood order of causes** in the flag wording.
-- **The size of real effects** other than humidity: flush completeness, head pressure during the flush, and temperature change between readings were not measured or sourced.
+- **The size of real effects** other than humidity: flush completeness, head pressure during the flush, and temperature change between readings were not measured or sourced. Section 7.3 depends only on their direction.
 - **The 0.05 absolute threshold** has no published basis.
+- **The factor of two in section 3.7, item 6,** is a bound from the arithmetic, not a measurement: it assumes the cell's ratio and the median are rounded in opposite directions by the full amount.

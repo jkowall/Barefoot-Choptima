@@ -20,7 +20,7 @@ import type { FieldInput } from "./values";
 import { foldRun } from "./fold";
 import { noLongerApplying, outstandingSteps, rangeFlags, runOutcome, staleSteps, stepsToReverify, timerStatus } from "./views";
 import type { Driver } from "./testing/fixtures";
-import { SECTION_CHECKS, SECTION_PREP, checklistText, createDriver, definition, instantAt, testId, textPack } from "./testing/fixtures";
+import { SECTION_CHECKS, SECTION_PREP, THRESHOLDS, checklistText, createDriver, definition, instantAt, testId, textPack } from "./testing/fixtures";
 
 const RUN_ID = testId(9999);
 const CELLS = { "1": "cell-A", "2": "cell-B" } as const;
@@ -67,7 +67,7 @@ function doAll(d: Driver, kind: "axial" | "radial" = "axial") {
   doLoop(d);
 }
 
-const finish = (d: Driver) => d.run((c) => completeRun(definition, d.state(), { text: checklistText }, c));
+const finish = (d: Driver) => d.run((c) => completeRun(definition, d.state(), { text: checklistText, linearityThresholds: THRESHOLDS }, c));
 
 describe("context and content checks", () => {
   it("5 rejects a malformed context with a typed error", () => {
@@ -81,7 +81,7 @@ describe("context and content checks", () => {
       [{ ...good, idleGapThresholdSeconds: Number.NaN }, "idleGapThresholdSeconds"],
     ];
     for (const [context, field] of cases) {
-      expect(abandonRun(definition, d.state(), {}, context)).toEqual({ ok: false, error: { code: "invalid-context", field } });
+      expect(abandonRun(definition, d.state(), { linearityThresholds: THRESHOLDS }, context)).toEqual({ ok: false, error: { code: "invalid-context", field } });
     }
   });
 
@@ -89,8 +89,8 @@ describe("context and content checks", () => {
     const d = start();
     const other = { ...definition, structureVersion: 2 };
     expect(complete(d, "pressure").ok).toBe(false);
-    expect(d.run((c) => abandonRun(other, d.state(), {}, c))).toEqual({ ok: false, error: { code: "content-mismatch" } });
-    expect(d.run((c) => completeRun(definition, d.state(), { text: { ...checklistText, textVersion: 4 } }, c))).toEqual({
+    expect(d.run((c) => abandonRun(other, d.state(), { linearityThresholds: THRESHOLDS }, c))).toEqual({ ok: false, error: { code: "content-mismatch" } });
+    expect(d.run((c) => completeRun(definition, d.state(), { text: { ...checklistText, textVersion: 4 }, linearityThresholds: THRESHOLDS }, c))).toEqual({
       ok: false,
       error: { code: "content-mismatch" },
     });
@@ -104,6 +104,79 @@ describe("2.2 instants", () => {
     const event = must(addNote(definition, d.state(), { text: "n" }, { ...d.context(), now, newId: testId(7777) }));
     expect(event.at).toBe(now);
     expect(foldRun([...d.events(), event])?.notes[0]?.at).toBe(now);
+  });
+});
+
+describe("5.13 and 5.14 stamps and content", () => {
+  it("5.13 every command on an existing run is rejected with stamp-not-later unless its stamp is later than lastHlc", () => {
+    const d = start();
+    doPressure(d);
+    const s = d.state();
+    const last = d.events().at(-1)?.hlc ?? "";
+    expect(s.lastHlc).toBe(last);
+    const equal = { ...d.context(), hlc: last };
+    const earlier = { ...d.context(), hlc: d.events()[0]?.hlc ?? "" };
+    const rejected = { ok: false, error: { code: "stamp-not-later", lastHlc: last } };
+    expect(addNote(definition, s, { text: "n" }, equal)).toEqual(rejected);
+    expect(abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, earlier)).toEqual(rejected);
+    expect(resumeRun(definition, s, {}, equal)).toEqual(rejected);
+    expect(completeStep(definition, s, { stepId: "battery", values: { volts: num("1.6", "V") }, cellsByPosition: {} }, equal)).toEqual(rejected);
+    expect(addNote(definition, s, { text: "n" }, d.context()).ok).toBe(true);
+  });
+
+  it("5.13 an event the fold did not apply still raises lastHlc, so commands stamp after it", () => {
+    const d = start();
+    must(d.run((c) => abandonRun(definition, d.state(), { linearityThresholds: THRESHOLDS }, c)));
+    const late = must(abandonRun(definition, { ...d.state(), status: "active" }, { reason: "again", linearityThresholds: THRESHOLDS }, d.context()));
+    // A second terminal event ordered after the end is an anomaly, but its stamp still counts.
+    const state = foldRun([...d.events(), late]);
+    expect(state?.anomalies).toEqual([{ eventId: late.id, reason: "after-run-ended" }]);
+    expect(state?.lastHlc).toBe(late.hlc);
+  });
+
+  it("5.14 rejects a definition of another content version, a malformed context, and a second start", () => {
+    const d = start();
+    expect(abandonRun({ ...definition, structureVersion: 2 }, d.state(), { linearityThresholds: THRESHOLDS }, d.context())).toEqual({ ok: false, error: { code: "content-mismatch" } });
+    expect(abandonRun(definition, d.state(), { linearityThresholds: THRESHOLDS }, { ...d.context(), now: "soon" })).toEqual({ ok: false, error: { code: "invalid-context", field: "now" } });
+    expect(startRun(definition, d.state(), { runId: RUN_ID, textPack }, d.context())).toEqual({ ok: false, error: { code: "run-already-started" } });
+  });
+});
+
+describe("5.15 cell check thresholds on the ending event", () => {
+  it("5.15 completeRun records the thresholds on its event, and only the two thresholds", () => {
+    const d = start();
+    doAll(d);
+    const event = must(d.run((c) => completeRun(definition, d.state(), { text: checklistText, linearityThresholds: { ...THRESHOLDS, extra: 9 } as typeof THRESHOLDS }, c)));
+    expect(event).toMatchObject({ type: "run.completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } });
+    expect(event.type === "run.completed" ? Object.keys(event.linearityThresholds ?? {}) : []).toEqual(["betweenCells", "absolute"]);
+    expect(d.state().linearityThresholds).toEqual(THRESHOLDS);
+  });
+
+  it("5.15 abandonRun records the thresholds on its event", () => {
+    const d = start();
+    const event = must(d.run((c) => abandonRun(definition, d.state(), { reason: "weather", linearityThresholds: { betweenCells: 0.1, absolute: 1 } }, c)));
+    expect(event).toMatchObject({ type: "run.abandoned", reason: "weather", linearityThresholds: { betweenCells: 0.1, absolute: 1 } });
+  });
+
+  it("5.15 each threshold must be a finite number above 0 and at most 1, otherwise invalid-thresholds", () => {
+    const d = start();
+    const bad: readonly (readonly [number, number, "betweenCells" | "absolute"])[] = [
+      [0, 0.05, "betweenCells"],
+      [-0.01, 0.05, "betweenCells"],
+      [Number.NaN, 0.05, "betweenCells"],
+      [Number.POSITIVE_INFINITY, 0.05, "betweenCells"],
+      [0.03, 1.0001, "absolute"],
+      [0.03, 0, "absolute"],
+    ];
+    for (const [betweenCells, absolute, field] of bad) {
+      expect(abandonRun(definition, d.state(), { linearityThresholds: { betweenCells, absolute } }, d.context())).toEqual({ ok: false, error: { code: "invalid-thresholds", field } });
+    }
+    doAll(d);
+    expect(completeRun(definition, d.state(), { text: checklistText, linearityThresholds: { betweenCells: 2, absolute: 0.05 } }, d.context())).toEqual({
+      ok: false,
+      error: { code: "invalid-thresholds", field: "betweenCells" },
+    });
+    expect(d.state().status).toBe("active");
   });
 });
 
@@ -149,7 +222,7 @@ describe("5.3 startRun", () => {
 describe("5.2 ended runs", () => {
   it("5.2 once the run has ended every command is rejected with run-ended, except addNote", () => {
     const d = start();
-    must(d.run((c) => abandonRun(definition, d.state(), { reason: "weather" }, c)));
+    must(d.run((c) => abandonRun(definition, d.state(), { reason: "weather", linearityThresholds: THRESHOLDS }, c)));
     const s = d.state();
     const c = d.context();
     const ended = { ok: false, error: { code: "run-ended" } };
@@ -162,8 +235,8 @@ describe("5.2 ended runs", () => {
     expect(reverifyStep(definition, s, { stepId: "cells" }, c)).toEqual(ended);
     expect(resumeRun(definition, s, {}, c)).toEqual(ended);
     expect(acknowledge(definition, s, { kind: "stale-build", detail: {} }, c)).toEqual(ended);
-    expect(completeRun(definition, s, { text: checklistText }, c)).toEqual(ended);
-    expect(abandonRun(definition, s, {}, c)).toEqual(ended);
+    expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual(ended);
+    expect(abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, c)).toEqual(ended);
     must(d.run((ctx) => addNote(definition, d.state(), { text: "Loop flooded on the boat." }, ctx)));
     expect(d.state().notes).toEqual([{ at: d.events()[2]?.at, text: "Loop flooded on the boat." }]);
   });
@@ -186,11 +259,13 @@ describe("5.4 and 5.5 completeStep", () => {
     expect(complete(d, "pressure", { o2: num("200", "bar") })).toEqual({ ok: false, error: { code: "step-not-applicable", stepId: "pressure" } });
   });
 
-  it("5.4 rejects a completed step until it is reopened; a skipped step can be completed directly", () => {
+  it("5.4 rejects a completed step (already-completed) or a skipped one (not-pending) until it is reopened", () => {
     const d = start();
     doPressure(d);
     expect(complete(d, "pressure", { o2: num("190", "bar") })).toEqual({ ok: false, error: { code: "already-completed", stepId: "pressure" } });
     must(d.run((c) => skipStep(definition, d.state(), { stepId: "battery", reason: "spare pack" }, c)));
+    expect(complete(d, "battery", { volts: num("1.6", "V") })).toEqual({ ok: false, error: { code: "not-pending", stepId: "battery" } });
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "battery" }, c)));
     must(complete(d, "battery", { volts: num("1.6", "V") }));
     expect(d.state().steps["battery"]).toMatchObject({ status: "completed", completions: 1 });
   });
@@ -562,8 +637,8 @@ describe("section 8: resuming after a gap", () => {
     expect(reverifyStep(definition, s, { stepId: "cells" }, c)).toEqual(idle);
     expect(acknowledge(definition, s, { kind: "stale-build", detail: {} }, c)).toEqual(idle);
     expect(addNote(definition, s, { text: "note" }, c)).toEqual(idle);
-    expect(completeRun(definition, s, { text: checklistText }, c)).toEqual(idle);
-    expect(abandonRun(definition, s, {}, c).ok).toBe(true);
+    expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual(idle);
+    expect(abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, c).ok).toBe(true);
     expect(resumeRun(definition, s, {}, c)).toMatchObject({ ok: true, value: { type: "run.resumed", gapSeconds: 900 } });
     // At exactly the threshold the gap does not exceed it.
     expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, { ...c, now: instantAt(d.now() - 300) }).ok).toBe(true);
@@ -583,7 +658,24 @@ describe("section 8: resuming after a gap", () => {
     doBattery(d);
     expect(stepsToReverify(definition, d.state())).toEqual([]);
     must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
-    expect(stepsToReverify(definition, d.state())).toEqual(["battery", "cells"]);
+    expect(stepsToReverify(definition, d.state())).toEqual(["battery", "pressure", "cells"]);
+  });
+
+  it("8.4 a step with reverifyUntil awaits re-verification only while that later step applies and is pending", () => {
+    const d = start();
+    doPressure(d);
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    expect(stepsToReverify(definition, d.state())).toEqual(["pressure"]);
+    must(d.run((c) => reverifyStep(definition, d.state(), { stepId: "pressure" }, c)));
+    doPrebreathe(d);
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    // The oxygen-control check is done, so the state pressure left no longer matters.
+    expect(stepsToReverify(definition, d.state())).toEqual([]);
+    const scoped = start([SECTION_PREP]);
+    doPressure(scoped);
+    must(scoped.run((c) => resumeRun(definition, scoped.state(), {}, c)));
+    // prebreathe is outside the scope, so it does not apply.
+    expect(stepsToReverify(definition, scoped.state())).toEqual([]);
   });
 
   it("8.5 while steps await re-verification, completeStep, skipStep, startTimer, and completeRun are rejected", () => {
@@ -596,7 +688,7 @@ describe("section 8: resuming after a gap", () => {
     expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, c)).toEqual(blocked);
     expect(skipStep(definition, s, { stepId: "pressure", reason: "because" }, c)).toEqual(blocked);
     expect(startTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(blocked);
-    expect(completeRun(definition, s, { text: checklistText }, c)).toEqual(blocked);
+    expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual(blocked);
     expect(addNote(definition, s, { text: "still allowed" }, c).ok).toBe(true);
     expect(reverifyStep(definition, s, { stepId: "pressure" }, c)).toEqual({ ok: false, error: { code: "not-awaiting-reverification", stepId: "pressure" } });
     must(d.run((ctx) => reverifyStep(definition, d.state(), { stepId: "cells" }, ctx)));

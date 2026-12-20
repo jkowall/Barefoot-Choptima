@@ -37,7 +37,7 @@ describe("foldRun: model and order", () => {
     const sameHlc = testHlc(5_000_000);
     const a = ev(2, { type: "step.completed", stepId: "s", values: { x: mv("1") } }, { hlc: sameHlc, id: testId(20) });
     const b = ev(3, { type: "step.reopened", stepId: "s" }, { hlc: sameHlc, id: testId(10) });
-    const ordered = canonicalOrder([ev(1, started), a, b]);
+    const { ordered } = canonicalOrder([ev(1, started), a, b]);
     expect(ordered.map((e) => e.id)).toEqual([testId(1), testId(10), testId(20)]);
     // The reopen sorts first by id, so the completion stands.
     expect(foldRun([a, b, ev(1, started)])?.steps["s"]?.status).toBe("completed");
@@ -49,10 +49,22 @@ describe("foldRun: model and order", () => {
     expect(state?.steps["s"]?.completions).toBe(1);
   });
 
-  it("3.2 two different events that share an id resolve the same way in any order", () => {
+  it("3.2 two different events that share an id resolve the same way in any order and report conflicting-id", () => {
     const one = ev(2, { type: "note.added", text: "first" });
     const two = { ...one, text: "second" } as RunEvent;
-    expect(foldRun([ev(1, started), one, two])).toEqual(foldRun([two, ev(1, started), one]));
+    const state = foldRun([ev(1, started), one, two]);
+    expect(state).toEqual(foldRun([two, ev(1, started), one]));
+    expect(state?.notes).toEqual([{ at: instantAt(2), text: "first" }]);
+    expect(state?.anomalies).toEqual([{ eventId: testId(2), reason: "conflicting-id" }]);
+    // Identical copies are not a conflict, whatever their key order.
+    const reordered = { text: "first", type: "note.added", at: one.at, hlc: one.hlc, runId: one.runId, id: one.id } as RunEvent;
+    expect(foldRun([ev(1, started), one, reordered])?.anomalies).toEqual([]);
+  });
+
+  it("3.2 of two conflicting events the one with the lower stamp is kept", () => {
+    const low = ev(2, { type: "note.added", text: "low" });
+    const high = { ...ev(2, { type: "note.added", text: "high" }), hlc: testHlc(9_000_000) } as RunEvent;
+    expect(foldRun([high, ev(1, started), low])?.notes).toEqual([{ at: instantAt(2), text: "low" }]);
   });
 });
 
@@ -238,12 +250,14 @@ describe("foldRun: rules", () => {
     ]);
     expect(state?.acknowledgements).toEqual([{ at: instantAt(2), kind: "expired-cell", detail: { cellId: "c", days: 3 } }]);
     const resumed = foldRun([...events, ev(5, { type: "run.resumed", gapSeconds: 900 })]);
-    expect(resumed).toEqual({ ...state, lastEventAt: instantAt(5), resumedHlc: testHlc(1_005_000) });
+    expect(resumed).toEqual({ ...state, lastEventAt: instantAt(5), lastHlc: testHlc(1_005_000), resumedHlc: testHlc(1_005_000) });
   });
 
-  it("4.10 lastEventAt is the at of the last applied event, not of an anomaly", () => {
-    const state = foldRun([ev(1, started), ev(2, { type: "note.added", text: "n" }), ev(3, started)]);
+  it("4.10 lastEventAt is the at of the last applied event; lastHlc is the highest stamp, applied or not", () => {
+    const state = foldRun([ev(0, { type: "note.added", text: "early" }), ev(1, started), ev(2, { type: "note.added", text: "n" }), ev(3, started)]);
     expect(state?.lastEventAt).toBe(instantAt(2));
+    expect(state?.lastHlc).toBe(testHlc(1_003_000));
+    expect(foldRun([ev(1, started)])?.lastHlc).toBe(testHlc(1_001_000));
   });
 
   it("4.11 the fold accepts events for step ids it does not know", () => {
@@ -257,6 +271,24 @@ describe("foldRun: rules", () => {
     expect(state?.notes).toEqual([{ at: instantAt(3), text: "after" }]);
     expect(state?.anomalies).toEqual([]);
     expect(state?.status).toBe("completed");
+  });
+
+  it("4.3 the ending event's thresholds go onto the state; an active run and an ending event without them carry none", () => {
+    const strict = { betweenCells: 0.02, absolute: 0.04 };
+    expect(foldRun([ev(1, started), ev(2, { type: "run.completed", linearityThresholds: strict })])?.linearityThresholds).toEqual(strict);
+    expect(foldRun([ev(1, started), ev(2, { type: "run.abandoned", linearityThresholds: strict })])?.linearityThresholds).toEqual(strict);
+    expect(foldRun([ev(1, started)])).not.toHaveProperty("linearityThresholds");
+    expect(foldRun([ev(1, started), ev(2, { type: "run.completed" })])).not.toHaveProperty("linearityThresholds");
+  });
+
+  it("4.3 two ending events from two devices: the first in canonical order wins, with its thresholds, in either arrival order", () => {
+    const a = ev(2, { type: "run.completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } }, { hlc: testHlc(1_002_000, 0, "devicea") });
+    const b = ev(3, { type: "run.abandoned", reason: "x", linearityThresholds: { betweenCells: 0.1, absolute: 0.1 } }, { hlc: testHlc(1_002_000, 0, "deviceb") });
+    for (const order of [[a, b], [b, a]]) {
+      const state = foldRun([ev(1, started), ...order]);
+      expect(state).toMatchObject({ status: "completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } });
+      expect(state?.anomalies).toEqual([{ eventId: testId(3), reason: "after-run-ended" }]);
+    }
   });
 });
 

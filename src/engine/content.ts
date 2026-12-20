@@ -48,7 +48,40 @@ export type DefinitionViolation =
   | { readonly code: "condition-unknown-option"; readonly site: ConditionSite; readonly condition: Condition }
   /** The condition names a later step, or (for `appliesWhen`) its own step. */
   | { readonly code: "condition-out-of-order"; readonly site: ConditionSite; readonly condition: Condition }
-  | { readonly code: "text-unknown-step"; readonly stepId: string };
+  | { readonly code: "text-unknown-step"; readonly stepId: string }
+  /** A pressure field with an expected range: a range has no unit. */
+  | { readonly code: "pressure-range"; readonly stepId: string; readonly fieldId: string }
+  | { readonly code: "reverify-until-unmarked"; readonly stepId: string }
+  /** `reverifyUntil` names no step, or a step that is not later in the checklist. */
+  | { readonly code: "reverify-until-not-later"; readonly stepId: string; readonly target: string }
+  | { readonly code: "text-missing-step"; readonly stepId: string }
+  | { readonly code: "text-missing-action"; readonly stepId: string }
+  | { readonly code: "text-missing-field-label"; readonly stepId: string; readonly fieldId: string }
+  | { readonly code: "text-missing-option-label"; readonly stepId: string; readonly fieldId: string; readonly option: string }
+  | { readonly code: "text-missing-reverify"; readonly stepId: string }
+  | { readonly code: "text-missing-timer-label"; readonly stepId: string };
+
+function blank(value: string | undefined): boolean {
+  return value === undefined || value.trim() === "";
+}
+
+/** Rule 6.7, text layer: every step, field, and option has its words. */
+function checkStepText(step: StepDefinition, text: StepText | undefined): readonly DefinitionViolation[] {
+  if (text === undefined) return [{ code: "text-missing-step", stepId: step.id }];
+  const violations: DefinitionViolation[] = [];
+  if (blank(text.action)) violations.push({ code: "text-missing-action", stepId: step.id });
+  for (const field of step.fields) {
+    const fieldText = text.fields?.[field.id];
+    if (blank(fieldText?.label)) violations.push({ code: "text-missing-field-label", stepId: step.id, fieldId: field.id });
+    if (field.kind !== "choice") continue;
+    for (const option of field.options) {
+      if (blank(fieldText?.options?.[option])) violations.push({ code: "text-missing-option-label", stepId: step.id, fieldId: field.id, option });
+    }
+  }
+  if (step.reverifyOnResume && blank(text.reverify)) violations.push({ code: "text-missing-reverify", stepId: step.id });
+  if (step.timer !== undefined && blank(text.timerLabel)) violations.push({ code: "text-missing-timer-label", stepId: step.id });
+  return violations;
+}
 
 function duplicates(ids: readonly string[]): readonly string[] {
   return [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
@@ -74,8 +107,11 @@ function checkCondition(
 /**
  * Rule 6.7: every violation in a definition and its text. Conditions must name a choice field and
  * one of its options, in the same step (field `visibleWhen` and text variants only) or an earlier
- * step; `appliesWhen` never names its own step. Duplicate section, step, and field ids are listed,
- * and so is text for a step the definition does not have. An empty list means valid.
+ * step; `appliesWhen` never names its own step. A pressure field has no expected range.
+ * `reverifyUntil` sits on a marked step and names a later step. The text gives every step an action,
+ * every field and choice option a label, every marked step a `reverify` text, and every timed step a
+ * `timerLabel`. Duplicate ids are listed, and so is text for a step the definition does not have.
+ * An empty list means valid.
  */
 export function checkDefinition(definition: ChecklistDefinition, text: ChecklistText): readonly DefinitionViolation[] {
   const steps = allSteps(definition);
@@ -90,6 +126,18 @@ export function checkDefinition(definition: ChecklistDefinition, text: Checklist
   for (const owner of steps) {
     const step = owner.step;
     for (const fieldId of duplicates(step.fields.map((field) => field.id))) add({ code: "duplicate-field-id", stepId: step.id, fieldId });
+    for (const field of step.fields) {
+      if (field.kind === "number" && field.quantity === "pressure" && field.expected !== undefined) {
+        add({ code: "pressure-range", stepId: step.id, fieldId: field.id });
+      }
+    }
+    if (step.reverifyUntil !== undefined) {
+      const target = step.reverifyUntil;
+      if (!step.reverifyOnResume) add({ code: "reverify-until-unmarked", stepId: step.id });
+      const later = steps.find((located) => located.step.id === target);
+      if (later === undefined || later.index <= owner.index) add({ code: "reverify-until-not-later", stepId: step.id, target });
+    }
+    for (const violation of checkStepText(step, text.steps[step.id])) add(violation);
     if (step.appliesWhen !== undefined) add(checkCondition(steps, owner, { kind: "appliesWhen", stepId: step.id }, step.appliesWhen));
     for (const field of step.fields) {
       if (field.visibleWhen === undefined) continue;

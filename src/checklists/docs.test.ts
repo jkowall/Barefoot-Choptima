@@ -3,15 +3,18 @@
  * every file this content work owns.
  *
  * documentation/checklist-content.md is what the owner proofreads. If a step's wording, a field
- * label, a hint, a timer, or a content hash in the data is missing from it, the document is stale
- * and must be regenerated and proofread again.
+ * label, a hint, a timer, a timer label, a re-verification text, the mark and origin note of an
+ * added step, or a content hash in the data is missing from it, the document is stale and must be
+ * regenerated and proofread again.
  */
 import { describe, expect, test } from "vitest";
 import cellsDocument from "../../documentation/cells.md?raw";
 import contentDocument from "../../documentation/checklist-content.md?raw";
 import messagesSource from "../engine/cells/messages.ts?raw";
 import messagesTestSource from "../engine/cells/messages.test.ts?raw";
-import { CHECKLISTS, CONTENT_MANIFEST, getChecklistText } from "./index";
+import statsMessagesSource from "../engine/stats/messages.ts?raw";
+import statsMessagesTestSource from "../engine/stats/messages.test.ts?raw";
+import { ADDED_STEP_MARK, CHECKLISTS, CONTENT_MANIFEST, getChecklistText } from "./index";
 import type { ChecklistDefinition } from "./types";
 
 const checklistSources = import.meta.glob<string>("./**/*.ts", { query: "?raw", import: "default", eager: true });
@@ -39,12 +42,16 @@ function requiredStrings(checklist: ChecklistDefinition): string[] {
       const wording = text.steps[step.id];
       if (wording === undefined) throw new Error(`no wording for ${checklist.id} ${step.id}`);
       required.push(`\`${step.id}\``, wording.action);
+      if (step.origin === "app") required.push(`**${ADDED_STEP_MARK}.** ${wording.originNote ?? "missing origin note"}`);
       if (wording.detail !== undefined) required.push(wording.detail);
       for (const variant of wording.variants ?? []) {
         required.push(variant.action);
         if (variant.detail !== undefined) required.push(variant.detail);
       }
       if (step.timer !== undefined) required.push(`${step.timer.minimumSeconds.toString()} s`);
+      if (wording.timerLabel !== undefined) required.push(`Timer label: **${wording.timerLabel}**`);
+      if (wording.reverify !== undefined) required.push(`After an idle gap: ${wording.reverify}`);
+      if (step.reverifyUntil !== undefined) required.push(`until \`${step.reverifyUntil}\` is no longer pending`);
       for (const field of step.fields) {
         const fieldText = wording.fields?.[field.id];
         required.push(`\`${field.id}\``, `**${fieldText?.label ?? "missing label"}**`);
@@ -68,6 +75,31 @@ describe("documentation/checklist-content.md", () => {
     expect(missing).toEqual([]);
   });
 
+  test("the document shows no re-verification text and no timer label that the data does not hold", () => {
+    const wordings = CHECKLISTS.flatMap((checklist) => Object.values(getChecklistText(checklist.id, "original")?.steps ?? {}));
+    const reverifyTexts = new Set(wordings.flatMap((wording) => (wording.reverify === undefined ? [] : [wording.reverify])));
+    const timerLabels = new Set(wordings.flatMap((wording) => (wording.timerLabel === undefined ? [] : [wording.timerLabel])));
+    expect(reverifyTexts.size).toBeGreaterThanOrEqual(18);
+    expect(timerLabels.size).toBe(3);
+
+    const shownTexts = [...contentDocument.matchAll(/After an idle gap: (.+?) \|/g)].map((match) => match[1] ?? "");
+    const shownLabels = [...contentDocument.matchAll(/Timer label: \*\*(.+?)\*\*/g)].map((match) => match[1] ?? "");
+    expect(shownTexts.length).toBeGreaterThanOrEqual(reverifyTexts.size);
+    expect(shownLabels.length).toBeGreaterThanOrEqual(timerLabels.size);
+    expect(shownTexts.filter((text) => !reverifyTexts.has(text))).toEqual([]);
+    expect(shownLabels.filter((label) => !timerLabels.has(label))).toEqual([]);
+  });
+
+  test("the document marks a step as added exactly where the data does", () => {
+    const addedSteps = CHECKLISTS.flatMap((checklist) => checklist.sections.flatMap((section) => section.steps)).filter(
+      (step) => step.origin === "app",
+    );
+    expect(addedSteps.map((step) => step.id)).toEqual(["power-off"]);
+    const marks = contentDocument.split(`**${ADDED_STEP_MARK}.**`).length - 1;
+    expect(marks).toBe(addedSteps.length);
+    expect(contentDocument).toMatch(/^\| 7 \(added\) \| `power-off` \| /m);
+  });
+
   test("the document shows every official step number of Assembly", () => {
     for (let number = 1; number <= 30; number += 1) {
       expect(contentDocument).toMatch(new RegExp(`^\\| ${number.toString()} \\| \``, "m"));
@@ -89,6 +121,8 @@ describe("no em dashes or en dashes in any file this work owns", () => {
     "documentation/cells.md": cellsDocument,
     "src/engine/cells/messages.ts": messagesSource,
     "src/engine/cells/messages.test.ts": messagesTestSource,
+    "src/engine/stats/messages.ts": statsMessagesSource,
+    "src/engine/stats/messages.test.ts": statsMessagesTestSource,
   };
 
   test("the sweep sees the files", () => {

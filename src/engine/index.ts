@@ -18,7 +18,8 @@ export type { ConditionSite, DefinitionViolation } from "./content";
 export { conditionHolds, fieldVisible, parseDecimal, sectionInScope, stepApplies } from "./values";
 export type { CurrentInput, FieldInput } from "./values";
 
-export { foldRun } from "./fold";
+export { canonicalJson, foldRun } from "./fold";
+export { isInstant } from "./instant";
 
 export {
   abandonRun,
@@ -53,3 +54,25 @@ export {
   valuesForCompletion,
 } from "./views";
 export type { CompletionValuesInput, Progress, RangeFlag, RunOutcome, StepView, TimerStatus, ValueError } from "./views";
+
+// Cells. The linearity check of a run is reached only through `runLinearity`, so the thresholds
+// always follow rule 6.8.
+export { cellsByPosition, foldCells, spareCell } from "./cells/fold";
+export { cellExpiry, daysLeft, expiryLevel } from "./cells/expiry";
+export type { ExpiryInput } from "./cells/expiry";
+export { suggestManufactureMonth } from "./cells/dateCode";
+export { AIR_OXYGEN_FRACTION, CELL_POSITIONS, DEFAULT_LINEARITY_THRESHOLDS, ratioBand } from "./cells/linearity";
+export { runCellReadings, runLinearity, runThresholds, valueByRole } from "./cells/readings";
+export type * from "./cells/types";
+
+// Statistics for the Status dashboard.
+export { PSI_PER_BAR, convertPressure, pressureSeries, roleSeries } from "./stats/series";
+export type { PressurePoint, SeriesPoint } from "./stats/series";
+export { cellSeries, positionSeries, recordedCellIds } from "./stats/cells";
+export type { CellPoint, ReadingPoint } from "./stats/cells";
+export { activity } from "./stats/activity";
+export type { Activity, LatestRun, RunCounts } from "./stats/activity";
+export { scrubberFacts } from "./stats/scrubber";
+export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
+export { liveRuns } from "./stats/types";
+export type { StatsRun } from "./stats/types";

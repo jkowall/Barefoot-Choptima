@@ -42,6 +42,17 @@ export interface TimerRecord {
   readonly override?: { readonly reason: string };
 }
 
+/**
+ * The cell check thresholds, as fractions (0.03 is 3%). Defined here because a run records the
+ * pair in effect when it ended, so its flags never change with a later setting (engine.md 6.8).
+ */
+export interface LinearityThresholds {
+  /** Between-cell check: allowed deviation of a cell's ratio from the median ratio. */
+  readonly betweenCells: number;
+  /** Absolute check: allowed deviation of a cell's ratio from the expected ratio. */
+  readonly absolute: number;
+}
+
 /** A return after an idle gap is recorded by `run.resumed`, not by an acknowledgement. */
 export type AcknowledgementKind = "expired-cell" | "stale-build";
 
@@ -83,8 +94,8 @@ export type RunEvent = EventBase &
       }
     | { readonly type: "run.resumed"; readonly gapSeconds: number }
     | { readonly type: "note.added"; readonly text: string; readonly stepId?: string }
-    | { readonly type: "run.completed" }
-    | { readonly type: "run.abandoned"; readonly reason?: string }
+    | { readonly type: "run.completed"; readonly linearityThresholds?: LinearityThresholds }
+    | { readonly type: "run.abandoned"; readonly reason?: string; readonly linearityThresholds?: LinearityThresholds }
   );
 
 export type RunEventType = RunEvent["type"];
@@ -132,7 +143,7 @@ export interface StepState {
 /** An event the fold did not apply, and why. Shown to the diver; never silently dropped. */
 export interface FoldAnomaly {
   readonly eventId: string;
-  readonly reason: "duplicate-start" | "after-run-ended" | "before-run-started";
+  readonly reason: "duplicate-start" | "after-run-ended" | "before-run-started" | "conflicting-id";
 }
 
 export interface RunNote {
@@ -161,11 +172,15 @@ export interface RunState {
   /** The stamp of the latest `run.resumed`. Steps completed before it may await re-verification. */
   readonly resumedHlc?: Hlc;
   readonly abandonedReason?: string;
+  /** The cell check thresholds recorded by the event that ended the run. Absent while it is active. */
+  readonly linearityThresholds?: LinearityThresholds;
   /** Keyed by step id. A step with no events has no entry and counts as pending. */
   readonly steps: Readonly<Record<string, StepState>>;
   readonly acknowledgements: readonly RunAcknowledgement[];
   readonly notes: readonly RunNote[];
   /** The latest applied event's instant. Used for the idle-gap check. */
   readonly lastEventAt: Instant;
+  /** The highest stamp among the run's events, applied or not. Commands must stamp later (engine.md 5.13). */
+  readonly lastHlc: Hlc;
   readonly anomalies: readonly FoldAnomaly[];
 }

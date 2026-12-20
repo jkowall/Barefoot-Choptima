@@ -16,7 +16,8 @@ export const SECTION_CHECKS = "checks";
  * Steps:
  * - `cells`: two cell-bound millivolt readings with a manufacturer range, an optional cell-bound
  *   toggle, re-verified on resume.
- * - `pressure`: an oxygen cylinder pressure (no fixed unit, no range).
+ * - `pressure`: an oxygen cylinder pressure (no fixed unit, no range), re-verified on resume only
+ *   while `prebreathe` applies and is pending.
  * - `scrubber`: choice `kind` (axial or radial), choice `sorb`, and `minutes`, visible and required
  *   only while `kind` is radial, with an app range; an optional text note.
  * - `packing`: applies only while scrubber `kind` is radial; wording varies with scrubber `sorb`.
@@ -64,7 +65,8 @@ export const definition: ChecklistDefinition = {
         {
           id: "pressure",
           officialNumber: 2,
-          reverifyOnResume: false,
+          reverifyOnResume: true,
+          reverifyUntil: "prebreathe",
           fields: [{ id: "o2", kind: "number", quantity: "pressure", role: "oxygen-cylinder-pressure", required: true }],
         },
         {
@@ -141,17 +143,29 @@ export const checklistText: ChecklistText = {
   purpose: "Test fixture.",
   sections: { [SECTION_PREP]: { title: "Prep" }, [SECTION_CHECKS]: { title: "Checks" } },
   steps: {
-    cells: { action: "Read the cells in air." },
-    pressure: { action: "Read the oxygen pressure." },
-    scrubber: { action: "Record the scrubber." },
+    cells: {
+      action: "Read the cells in air.",
+      reverify: "Cells still read in air.",
+      fields: { c1: { label: "Cell 1" }, c2: { label: "Cell 2" }, slow1: { label: "Cell 1 slow" } },
+    },
+    pressure: { action: "Read the oxygen pressure.", reverify: "Oxygen valve still open.", fields: { o2: { label: "Oxygen" } } },
+    scrubber: {
+      action: "Record the scrubber.",
+      fields: {
+        kind: { label: "Kind", options: { axial: "Axial", radial: "Radial" } },
+        sorb: { label: "Sorb", options: { granular: "Granular", cartridge: "Cartridge" } },
+        minutes: { label: "Minutes used" },
+        note: { label: "Note" },
+      },
+    },
     packing: {
       action: "Check the granular packing.",
       detail: "Granular detail.",
       variants: [{ when: { stepId: "scrubber", fieldId: "sorb", equals: "cartridge" }, action: "Seat the cartridge." }],
     },
-    prebreathe: { action: "Run the oxygen-control check." },
-    battery: { action: "Read the battery." },
-    loop: { action: "Inspect the loop." },
+    prebreathe: { action: "Run the oxygen-control check.", timerLabel: "Oxygen-control check" },
+    battery: { action: "Read the battery.", reverify: "Battery still reads.", fields: { volts: { label: "Volts" } } },
+    loop: { action: "Inspect the loop.", fields: { remark: { label: "Remark" } } },
   },
   reminders: [],
 };
@@ -191,6 +205,7 @@ export interface Driver {
   readonly now: () => number;
   /** Advances the clock without issuing a command. */
   readonly wait: (seconds: number) => void;
+  /** A context for a command issued outside `run`, stamped after every event so far. */
   readonly context: () => CommandContext;
   /** Sets the idle-gap threshold passed in every context. */
   readonly setThreshold: (seconds: number) => void;
@@ -203,12 +218,14 @@ export function createDriver(startSeconds = 0): Driver {
   let seconds = startSeconds;
   let sequence = 0;
   let threshold = 3600;
-  const context = (): CommandContext => ({
+  const contextFor = (n: number): CommandContext => ({
     now: instantAt(seconds),
-    hlc: testHlc(BASE_MS + seconds * 1000, sequence % 0x10000),
-    newId: testId(sequence),
+    hlc: testHlc(BASE_MS + seconds * 1000, n % 0x10000),
+    newId: testId(n),
     idleGapThresholdSeconds: threshold,
   });
+  // A context outside `run` stamps after the last event: same millisecond, a higher counter.
+  const context = (): CommandContext => contextFor(sequence + 1);
   return {
     events: () => log,
     state: () => {
@@ -227,9 +244,12 @@ export function createDriver(startSeconds = 0): Driver {
     run: (command) => {
       seconds += 1;
       sequence += 1;
-      const result = command(context());
+      const result = command(contextFor(sequence));
       if (result.ok) log.push(result.value);
       return result;
     },
   };
 }
+
+/** The default cell check thresholds (documentation/cells.md section 4), for ending runs in tests. */
+export const THRESHOLDS = { betweenCells: 0.03, absolute: 0.05 } as const;

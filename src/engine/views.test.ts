@@ -28,6 +28,7 @@ function stateWith(steps: RunState["steps"], extra: Partial<RunState> = {}): Run
     acknowledgements: [],
     notes: [],
     lastEventAt: instantAt(10),
+    lastHlc: "0000000000001-0000-test",
     anomalies: [],
     ...extra,
   };

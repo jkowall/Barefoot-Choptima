@@ -3,7 +3,7 @@
  * the safety and content rules in AGENTS.md. A failure here means wording changed or drifted.
  */
 import { describe, expect, test } from "vitest";
-import { CHECKLISTS, getChecklist, getChecklistText, UNIT_GENERATIONS } from "./index";
+import { ADDED_STEP_MARK, CHECKLISTS, getChecklist, getChecklistText, UNIT_GENERATIONS } from "./index";
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, StepDefinition, StepText } from "./types";
 
 const stepsOf = (checklist: ChecklistDefinition): readonly StepDefinition[] =>
@@ -21,10 +21,16 @@ const stepText = (kind: ChecklistKind, generation: "gen1" | "gen2", stepId: stri
   return text;
 };
 
-/** Every string a diver can see for one step: action, detail, variants, labels, options, hints. */
+/**
+ * Every string a diver can see for one step: action, detail, variants, labels, options, hints, the
+ * re-verification text, the timer label, and the origin note.
+ */
 const stepStrings = (text: StepText): readonly string[] => [
   text.action,
   ...(text.detail === undefined ? [] : [text.detail]),
+  ...(text.reverify === undefined ? [] : [text.reverify]),
+  ...(text.timerLabel === undefined ? [] : [text.timerLabel]),
+  ...(text.originNote === undefined ? [] : [text.originNote]),
   ...(text.variants ?? []).flatMap((variant) => [variant.action, ...(variant.detail === undefined ? [] : [variant.detail])]),
   ...Object.values(text.fields ?? {}).flatMap((field) => [
     field.label,
@@ -116,6 +122,8 @@ describe("wording rules", () => {
       ...text.reminders,
       ...Object.values(text.steps).flatMap((step) => [
         ...(step.detail === undefined ? [] : [step.detail]),
+        ...(step.reverify === undefined ? [] : [step.reverify]),
+        ...(step.originNote === undefined ? [] : [step.originNote]),
         ...(step.variants ?? []).flatMap((variant) => (variant.detail === undefined ? [] : [variant.detail])),
         ...Object.values(step.fields ?? {}).flatMap((field) => (field.hint === undefined ? [] : [field.hint])),
       ]),
@@ -143,6 +151,19 @@ describe("wording rules", () => {
     expect(stepText("preflight", "gen2", "prebreathe").detail).toContain("oxygen-control check");
   });
 
+  test.each(ALL)("%s: a cell reading hint asks for the decimal, and no other hint does", (_id, checklist) => {
+    const text = textOf(checklist);
+    for (const step of stepsOf(checklist)) {
+      for (const field of step.fields) {
+        const hint = text.steps[step.id]?.fields?.[field.id]?.hint ?? "";
+        expect({ field: field.id, asks: hint.endsWith("Type the decimal when the display shows one.") }).toEqual({
+          field: field.id,
+          asks: field.role === "cell-mv",
+        });
+      }
+    }
+  });
+
   test.each(ALL)("%s: a hint states a range exactly when the field has one", (_id, checklist) => {
     const text = textOf(checklist);
     for (const step of stepsOf(checklist)) {
@@ -159,6 +180,172 @@ describe("wording rules", () => {
           expect(hint).toContain(`Minimum ${expected.min} V`);
         }
       }
+    }
+  });
+});
+
+describe("re-verification wording", () => {
+  test.each(ALL)("%s: a marked step has re-verification text and an unmarked step has none", (_id, checklist) => {
+    const text = textOf(checklist);
+    for (const step of stepsOf(checklist)) {
+      const reverify = text.steps[step.id]?.reverify;
+      expect({ step: step.id, hasText: reverify !== undefined }).toEqual({ step: step.id, hasText: step.reverifyOnResume });
+      if (reverify !== undefined) expect(reverify.trim()).not.toBe("");
+    }
+  });
+
+  test.each(ALL)("%s: every re-verification text says when to confirm, and adds no number", (_id, checklist) => {
+    for (const [stepId, step] of Object.entries(textOf(checklist).steps)) {
+      if (step.reverify === undefined) continue;
+      expect({ stepId, saysWhen: /\bConfirm (only|once)\b|Then confirm this step\./.test(step.reverify) }).toEqual({ stepId, saysWhen: true });
+      expect(step.reverify.replace(/PPO2|PO2|O2/g, "")).not.toMatch(/\d/);
+    }
+  });
+
+  test.each(ALL)("%s: a step that keeps a value or a timer record says how to do it again", (_id, checklist) => {
+    const text = textOf(checklist);
+    for (const step of stepsOf(checklist)) {
+      const reverify = text.steps[step.id]?.reverify;
+      if (reverify === undefined) continue;
+      // Confirming never replaces a recorded value or a timer record, so the text names the reopen.
+      if (step.timer !== undefined || step.fields.length > 0) expect(reverify).toContain("reopen this step");
+    }
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s: a loop test is confirmed only when nothing disturbed the unit, and run again otherwise", (generation) => {
+    for (const stepId of ["negative-test", "positive-test"]) {
+      const reverify = stepText("assembly", generation, stepId).reverify ?? "";
+      expect(reverify).toContain("Looking at the unit cannot show that the loop still holds.");
+      expect(reverify).toContain("Confirm only if the unit has not been moved, opened, or left unattended since");
+      expect(reverify).toContain("Otherwise reopen this step and run the test again.");
+    }
+    expect(stepText("assembly", generation, "negative-test").reverify).toContain("since the negative test.");
+    expect(stepText("assembly", generation, "positive-test").reverify).toContain("since the positive test.");
+    expect(stepText("assembly", generation, "prebreathe").reverify).toBe(
+      "Check now: oxygen cylinder open, counterlung exhaust valve open, controller on. Confirm only if all three hold and the unit has not been opened or left unattended since the prebreathe. Otherwise reopen this step and prebreathe again.",
+    );
+    expect(stepText("survival", generation, "valves-and-pressure-checks").reverify).toBe(
+      "Looking at the unit cannot show that the loop still holds. Confirm only if the unit has not been moved, opened, or left unattended since the positive and negative checks. Otherwise reopen this step and do it again.",
+    );
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s: the flush is done again, and the calibration is checked against oxygen", (generation) => {
+    expect(stepText("assembly", generation, "oxygen-flush").reverify).toBe(
+      "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted.",
+    );
+    expect(stepText("assembly", generation, "calibrate").reverify).toBe(
+      "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if both read the PPO2 you expect for that oxygen. If either is off, or you cannot check now, reopen this step and calibrate again.",
+    );
+    expect(stepText("survival", generation, "oxygen-flush-and-calibration").reverify).toContain(
+      "Confirming keeps the cell readings already recorded.",
+    );
+  });
+
+  test.each(UNIT_GENERATIONS)("preflight %s: every step is done again, now", (generation) => {
+    for (const step of Object.values(textOf(getChecklist("preflight", generation)).steps)) {
+      expect(step.reverify).toContain("again now");
+    }
+  });
+});
+
+describe("added steps", () => {
+  test.each(ALL)("%s: a step has an origin note exactly when this project added it", (_id, checklist) => {
+    const text = textOf(checklist);
+    for (const step of stepsOf(checklist)) {
+      const note = text.steps[step.id]?.originNote;
+      expect({ step: step.id, hasNote: note !== undefined }).toEqual({ step: step.id, hasNote: step.origin === "app" });
+    }
+  });
+
+  test("the only origin note is on the second generation power-down step", () => {
+    const notes = CHECKLISTS.flatMap((checklist) =>
+      Object.entries(textOf(checklist).steps).flatMap(([stepId, step]) =>
+        step.originNote === undefined ? [] : [[checklist.id, stepId, step.originNote]],
+      ),
+    );
+    expect(notes).toEqual([
+      [
+        "postDive.gen2",
+        "power-off",
+        "The printed Gen 2 list has no such item, but the post-dive section of the same manual describes it and the Gen 1 list has it.",
+      ],
+    ]);
+  });
+
+  test("an origin note is one sentence, and it claims no manufacturer backing for the step being in the list", () => {
+    for (const checklist of CHECKLISTS) {
+      for (const step of Object.values(textOf(checklist).steps)) {
+        if (step.originNote === undefined) continue;
+        expect(step.originNote.endsWith(".")).toBe(true);
+        expect(step.originNote.slice(0, -1)).not.toContain(".");
+        expect(step.originNote.length).toBeLessThanOrEqual(160);
+        expect(step.originNote).toContain("has no such item");
+        expect(step.originNote).not.toMatch(/official|required|recommend|endorse|approved|Dive Rite/i);
+      }
+    }
+  });
+
+  test("the words for the mark are exported, short, and say who added the step", () => {
+    expect(ADDED_STEP_MARK).toBe("Added by this app");
+    expect(ADDED_STEP_MARK).not.toMatch(/[.!\u2012-\u2015]/);
+  });
+
+  test("the second generation power-down step has its own wording, from that manual's post-dive section", () => {
+    expect(stepText("postDive", "gen2", "power-off")).toEqual({
+      action: "Switch off the controller and the HUD.",
+      detail: "Wet contacts can switch them back on. Check that both stay off.",
+      reverify:
+        "Look at the controller and the HUD now. Wet contacts can switch the electronics back on. Confirm only if both are still off. If either is on, reopen this step and do it again.",
+      originNote:
+        "The printed Gen 2 list has no such item, but the post-dive section of the same manual describes it and the Gen 1 list has it.",
+    });
+    // Drying the HUD contacts is in the first generation list only. The second generation manual does not say it.
+    expect(JSON.stringify(stepText("postDive", "gen2", "power-off"))).not.toMatch(/\bdry\b/i);
+    expect(stepText("postDive", "gen1", "power-off")).toEqual({
+      action: "Power down the HUD and the controller.",
+      detail: "Dry the HUD electrical contacts first.",
+      reverify:
+        "Look at the HUD and the controller now. Wet contacts can switch the electronics back on. Confirm only if both are still off. If either is on, reopen this step and do it again.",
+    });
+  });
+});
+
+describe("timer labels", () => {
+  test.each(ALL)("%s: a timed step has a label and an untimed step has none", (_id, checklist) => {
+    const text = textOf(checklist);
+    for (const step of stepsOf(checklist)) {
+      const label = text.steps[step.id]?.timerLabel;
+      expect({ step: step.id, hasLabel: label !== undefined }).toEqual({ step: step.id, hasLabel: step.timer !== undefined });
+    }
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s names its three timers", (generation) => {
+    const labels = Object.entries(textOf(getChecklist("assembly", generation)).steps)
+      .filter(([, step]) => step.timerLabel !== undefined)
+      .map(([stepId, step]) => [stepId, step.timerLabel]);
+    expect(labels).toEqual([
+      ["negative-test", "Negative pressure test"],
+      ["positive-test", "Positive pressure test"],
+      ["prebreathe", "Prebreathe: oxygen-control check"],
+    ]);
+  });
+
+  test("a label is short, carries no number, and never mentions CO2 or the scrubber", () => {
+    const labels = CHECKLISTS.flatMap((checklist) =>
+      Object.values(textOf(checklist).steps).flatMap((step) => (step.timerLabel === undefined ? [] : [step.timerLabel])),
+    );
+    expect(labels).toHaveLength(6);
+    for (const label of labels) {
+      expect(label.length).toBeLessThanOrEqual(40);
+      expect(label).not.toMatch(/\d/);
+      expect(label.endsWith(".")).toBe(false);
+      expect(label).not.toMatch(/CO2|carbon dioxide|scrubber|sorb|absorbent|hypercapnia/i);
+    }
+  });
+
+  test("the prebreathe label carries the words oxygen-control check", () => {
+    for (const generation of UNIT_GENERATIONS) {
+      expect(stepText("assembly", generation, "prebreathe").timerLabel).toContain("oxygen-control check");
     }
   });
 });
@@ -217,6 +404,13 @@ describe("official values in the wording", () => {
     }
   });
 
+  test.each(UNIT_GENERATIONS)("post dive %s ties the oxygen and dive time record to scrubber usage without saying how", (generation) => {
+    expect(stepText("postDive", generation, "oxygen-and-dive-time")).toMatchObject({
+      action: "Record the oxygen pressure remaining and the total dive time.",
+      detail: "This record is for working out scrubber usage.",
+    });
+  });
+
   test.each(UNIT_GENERATIONS)("post dive %s states the one official value", (generation) => {
     expect(stepText("postDive", generation, "setpoint-low").action).toContain("0.19");
     const numbers = Object.values(textOf(getChecklist("postDive", generation)).steps).flatMap(
@@ -253,14 +447,16 @@ describe("what differs between the generations", () => {
     expect(gen2.reminders).toEqual([]);
   });
 
-  test("post dive wording matches wherever both generations have the step", () => {
+  test("post dive wording matches wherever both generations have the manufacturer's step", () => {
     const gen1 = textOf(getChecklist("postDive", "gen1"));
     const gen2 = textOf(getChecklist("postDive", "gen2"));
     for (const stepId of Object.keys(gen1.steps)) {
+      // The manufacturer's item on a first generation unit; an added step with its own wording on a second.
       if (stepId === "power-off") continue;
       expect(gen2.steps[stepId]).toEqual(gen1.steps[stepId]);
     }
-    expect(gen2.steps["power-off"]).toBeUndefined();
+    expect(gen2.steps["power-off"]).not.toEqual(gen1.steps["power-off"]);
+    expect(Object.keys(gen2.steps).filter((stepId) => gen1.steps[stepId] === undefined)).toEqual(["cylinder-contents"]);
     expect(gen1.steps["cylinder-contents"]).toBeUndefined();
     expect(gen2.steps["cylinder-contents"]?.action).toBe(
       textOf(getChecklist("survival", "gen2")).steps["cylinder-contents"]?.action,

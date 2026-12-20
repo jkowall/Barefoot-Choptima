@@ -1,10 +1,12 @@
 /**
  * Checklist content contracts.
  *
- * Content has two layers. The structure layer (this file's *Definition types) holds what a step
- * records and enforces: stable ids, the manufacturer's step number, fields, expected ranges, and
- * timer minimums. The text layer (the *Text types) holds the words, in a text pack. A run records
- * the version of both layers it was run against, so history never changes when content does.
+ * Content has two layers that a run depends on. The structure layer (this file's *Definition
+ * types) holds what a step records and enforces: stable ids, the manufacturer's step number,
+ * fields, expected ranges, and timer minimums. The text layer (the *Text types) holds the words,
+ * in a text pack. A run records the version of both layers it was run against, so history never
+ * changes when content does. Step notes (the *Note types) are a third layer that explains and
+ * that no run depends on.
  *
  * Pure data. Nothing here imports React, storage, or the engine.
  */
@@ -134,8 +136,20 @@ export interface StepDefinition {
    * not a manufacturer rule.
    */
   readonly reverifyOnResume: boolean;
+  /**
+   * Narrows `reverifyOnResume`: the step is re-verified only while the named later step applies and
+   * is still pending. For a state that a later step ends on purpose, such as an oxygen flush that
+   * matters only until the oxygen readings are recorded.
+   */
+  readonly reverifyUntil?: string;
   /** When set, the step applies only while the condition holds; otherwise it is not required. */
   readonly appliesWhen?: Condition;
+  /**
+   * "app": a step this project added, because the official list for this generation has no such
+   * item. Absent or "manufacturer": the official list has it. An added step carries no official
+   * number, is marked as added wherever it is shown, and exists only by the owner's decision.
+   */
+  readonly origin?: "manufacturer" | "app";
 }
 
 /** A pause point. Sections never reorder or renumber the official steps. */
@@ -179,6 +193,18 @@ export interface StepText extends StepWording {
   readonly fields?: Readonly<Record<string, FieldText>>;
   /** Alternative wording; the first variant whose condition holds replaces action and detail. */
   readonly variants?: readonly (StepWording & { readonly when: Condition })[];
+  /**
+   * What the diver confirms, or does again, when this step is re-verified after an idle gap: the
+   * state to check now, in this pack's words. Required for a step marked `reverifyOnResume`.
+   */
+  readonly reverify?: string;
+  /** A short name for the step's timer, for the timer display and notifications. Required for a timed step. */
+  readonly timerLabel?: string;
+  /**
+   * For a step this project added: where it comes from, in one sentence, in this pack's words.
+   * Required when the step's `origin` is "app".
+   */
+  readonly originNote?: string;
 }
 
 export interface ChecklistText {
@@ -205,4 +231,38 @@ export interface ContentRef {
   readonly structureVersion: number;
   readonly textPackId: TextPackId;
   readonly textVersion: number;
+}
+
+/**
+ * Step notes: why a step matters. A third layer, outside every text pack, because a note is this
+ * project's explanation and never the manufacturer's text, whichever pack supplies the step
+ * wording. Notes are shown on request, are never needed to complete a step, and are not part of
+ * what a run records, so a `ContentRef` does not name them.
+ */
+
+/** Where a claim in a note can be checked. */
+export interface NoteSource {
+  /** The document as it is cited, with its revision where it has one. */
+  readonly title: string;
+  readonly url: string;
+  /** The section, page, or figure that carries the claim. */
+  readonly where?: string;
+}
+
+export interface StepNote {
+  /**
+   * What the step protects against and how the mechanism works, in at most three short sentences.
+   * Never how to perform the step, and never a value the cited sources do not state.
+   */
+  readonly why: string;
+  /** At least one. A reason with no public source is not written. */
+  readonly sources: readonly NoteSource[];
+}
+
+export interface ChecklistNotes {
+  readonly checklistId: string;
+  /** Increases with any change to this checklist's notes. */
+  readonly notesVersion: number;
+  /** Keyed by step id. A step with no sourced reason has no entry and shows no note. */
+  readonly steps: Readonly<Record<string, StepNote>>;
 }

@@ -5,7 +5,7 @@
  * manual carry the same 30 steps with the same values, so both generations share this structure.
  * The one difference between the lists is a word in step 21, which lives in the text pack.
  * documentation/checklist-content.md has the step-by-step comparison and the reason for every
- * `reverifyOnResume` mark.
+ * `reverifyOnResume` mark, and for the steps left unmarked.
  *
  * Sections are pause points this project added. The official list has no groups.
  */
@@ -91,7 +91,9 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
     id: "calibration",
     origin: "app",
     steps: [
-      plainStep("oxygen-flush", 13),
+      // The canister holds its oxygen only for a while. The flush matters until the oxygen readings
+      // of step 15 are recorded, and not after: the loop is opened to build it up.
+      { id: "oxygen-flush", officialNumber: 13, fields: [], reverifyOnResume: true, reverifyUntil: "cells-in-oxygen" },
       // Calibration drifts with time and temperature.
       plainStep("calibrate", 14, true),
       {
@@ -127,14 +129,18 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
       {
         id: "oxygen-on",
         officialNumber: 26,
+        // Not marked: step 27 closes this valve on purpose, and its leak-down check is the check
+        // of the pressure recorded here. Nothing relies on the state in between.
         reverifyOnResume: false,
         fields: [{ id: "oxygen-pressure", kind: "number", quantity: "pressure", role: "oxygen-cylinder-pressure", required: true }],
       },
       {
         id: "leak-down",
         officialNumber: 27,
-        // Not marked: it leaves the oxygen off, and step 28 turns it back on. A prompt to confirm
-        // this step after step 28 would describe the wrong valve position.
+        // Not marked: it leaves the oxygen off, and step 28 turns it back on. A prompt after step 28
+        // would describe the wrong valve position, and a diver who ran the check again there would
+        // close the oxygen after the step that opens it for the dive. The mark on step 28 covers
+        // the oxygen supply after a gap.
         reverifyOnResume: false,
         fields: [
           // App additions: the official list has no blanks on this step.

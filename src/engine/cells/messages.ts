@@ -10,13 +10,18 @@
  * - A result with no flag reads "No flag up to 1.0 bar". Nothing here calls a cell or a result
  *   good, passed, or OK, and nothing here says a cell is fit to dive.
  * - The standing note says what a surface check cannot show.
+ * - Every message carries a severity. A screen shows a message in the treatment its severity
+ *   names and never picks one itself. No severity means good, confirmed, or passed, so no cell
+ *   message can be shown green. The mapping and its reasons are in documentation/cells.md, section 7.
  *
- * Changing any wording here is a content change: it needs the owner's proofread before release.
+ * Changing any wording or severity here is a content change: it needs the owner's proofread
+ * before release.
  */
 import type { CellPosition } from "../../checklists/types";
 import type {
   CalendarDate,
   CellExpiry,
+  CellStatus,
   ExpiryClock,
   ExpiryLevel,
   LinearityFlag,
@@ -25,8 +30,25 @@ import type {
   YearMonth,
 } from "./types";
 
-/** One message about a cell or a set of cells. */
+/**
+ * How a message is shown: "alert" is the red treatment for a failed or out-of-range state,
+ * "caution" the violet one, "note" the neutral one. There is no value for good, confirmed, or
+ * passed, and none may be added.
+ */
+export type MessageSeverity = "alert" | "caution" | "note";
+
+/** Every severity, strongest first. */
+export const MESSAGE_SEVERITIES: readonly MessageSeverity[] = ["alert", "caution", "note"];
+
+/** One line a screen shows as its own message, with the treatment it is shown in. */
+export interface Notice {
+  readonly severity: MessageSeverity;
+  readonly text: string;
+}
+
+/** One message about a cell or a set of cells. Every linearity flag is an alert. */
 export interface CellMessage {
+  readonly severity: MessageSeverity;
   /** One short line. A flag's headline starts with "Possible". */
   readonly headline: string;
   /** What was measured, with the threshold it was compared with. */
@@ -37,8 +59,9 @@ export interface CellMessage {
   readonly action: string;
 }
 
-/** The words for a cell's expiry. */
+/** The words for a cell's expiry. The lines in it are shown together, under its severity. */
 export interface ExpiryMessage {
+  readonly severity: MessageSeverity;
   readonly headline: string;
   /** The date. Empty when no date is known. */
   readonly detail: string;
@@ -50,51 +73,65 @@ export interface ExpiryMessage {
   readonly action: string;
 }
 
-/** What the linearity math knows beyond `LinearityResult`. See "Contract requests" in documentation/cells.md. */
-export interface LinearityReportOptions {
-  /** The thresholds the check ran with. Shown on a result with no flag, where no flag carries them. */
-  readonly thresholds?: LinearityThresholds;
-  /** Positions with a reading field in the run that could not be measured. */
-  readonly notMeasured?: readonly CellPosition[];
-  /** The worst ratio resolution of the readings as typed, as a fraction (documentation/cells.md, section 3.7). */
-  readonly resolution?: number;
-}
-
 /** The whole result of one surface linearity check, in words. */
 export interface LinearityReport {
+  /**
+   * The severity of the headline and the summary under it: an alert with any flag, a caution when
+   * a recorded reading could not be measured, and a note otherwise.
+   */
+  readonly severity: MessageSeverity;
   readonly headline: string;
   /** What was measured and how: one line each. */
   readonly summary: readonly string[];
   /** One message per flag, in the order of `result.flags`. */
   readonly flags: readonly CellMessage[];
-  /** Standing notes. The last one is always `SURFACE_CHECK_NOTE`. */
-  readonly notes: readonly string[];
+  /** Standing notes, each with its own severity. The last one is always `SURFACE_CHECK_NOTE`. */
+  readonly notes: readonly Notice[];
 }
 
-/** The rule every flag repeats. */
-export const REPLACE_SUSPECT_CELL = "Replace a suspect cell before diving.";
+/** The rule every flag repeats. Not exported: on its own a screen shows `REPLACEMENT_RULE_NOTE`. */
+const REPLACE_SUSPECT_CELL = "Replace a suspect cell before diving.";
+
+/**
+ * The replacement rule shown on its own, with no flagged, slow, or suspect cell beside it. A
+ * caution: it is an instruction about life-support parts, and no failed state is attached to it.
+ */
+export const REPLACEMENT_RULE_NOTE: Notice = { severity: "caution", text: REPLACE_SUSPECT_CELL };
 
 /** The standing note shown with every linearity result and beside every cell chart. */
-export const SURFACE_CHECK_NOTE =
-  "Surface readings cannot rule out a current-limited cell. This check reaches about 1.0 bar at sea level, and less at altitude. A cell can read correctly up to there and still limit at a higher PO2.";
+export const SURFACE_CHECK_NOTE: Notice = {
+  severity: "note",
+  text: "Surface readings cannot rule out a current-limited cell. This check reaches about 1.0 bar at sea level, and less at altitude. A cell can read correctly up to there and still limit at a higher PO2.",
+};
 
 /** Shown when a cell is marked slow to respond at the oxygen reading step. */
-export const SLOW_RESPONSE_NOTE = `A cell that is slow to respond is suspect. ${REPLACE_SUSPECT_CELL}`;
+export const SLOW_RESPONSE_NOTE: Notice = {
+  severity: "alert",
+  text: `A cell that is slow to respond is suspect. ${REPLACE_SUSPECT_CELL}`,
+};
+
+/** Shown on a cell the diver has marked suspect, above the reason the diver gave. */
+export const SUSPECT_CELL_NOTE: Notice = {
+  severity: "alert",
+  text: `This cell is marked suspect. ${REPLACE_SUSPECT_CELL}`,
+};
 
 /** Shown beside the two thresholds in Settings: the default and where it comes from. */
-export const THRESHOLD_NOTES: Readonly<Record<keyof LinearityThresholds, string>> = {
-  betweenCells:
-    "Default 3%. The sensor maker's factory linearity test uses a 3% band. This check is not that test. It compares your cells with each other.",
-  absolute:
-    "Default 5%. This project's estimate, not a published figure. Humid air alone raises the ratio by about 3% at 25 °C (77 °F).",
+export const THRESHOLD_NOTES: Readonly<Record<keyof LinearityThresholds, Notice>> = {
+  betweenCells: {
+    severity: "note",
+    text: "Default 3%. The sensor maker's factory linearity test uses a 3% band. This check is not that test. It compares your cells with each other.",
+  },
+  absolute: {
+    severity: "note",
+    text: "Default 5%. This project's estimate, not a published figure. Humid air alone raises the ratio by about 3% at 25 °C (77 °F).",
+  },
 };
 
 const POSITION_ORDER: readonly CellPosition[] = ["1", "2", "3C", "3H"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 /** Oxygen fraction of dry air, the same constant the math uses. */
 const OXYGEN_IN_AIR = 0.2095;
-/** The default between-cell threshold, used for the resolution note when no threshold is given. */
-const DEFAULT_BETWEEN_CELLS = 0.03;
 
 /** "Cell 3C". */
 export function cellLabel(position: CellPosition): string {
@@ -180,24 +217,27 @@ const MISSING_DATES: Readonly<Record<CellExpiry["missing"][number], string>> = {
   manufactureMonth: "Not entered: the manufacture month.",
 };
 
-/** Which clock set the expiry date, in words. */
-export function describeExpiryClock(clock: ExpiryClock): string {
-  return CLOCK_BASIS[clock];
-}
-
-/** One line per date the diver has not entered, in the order given. */
-export function describeMissingDates(missing: CellExpiry["missing"]): readonly string[] {
-  return missing.map((name) => MISSING_DATES[name]);
-}
+/** An expired cell is an alert, a close date a caution, and a date further out a note. */
+const EXPIRY_SEVERITIES: Readonly<Record<Exclude<ExpiryLevel, "unknown">, MessageSeverity>> = {
+  expired: "alert",
+  "within-7-days": "caution",
+  "within-30-days": "caution",
+  "within-60-days": "caution",
+  none: "note",
+};
 
 /**
  * A cell's expiry in words. With no date, the result is "Expiry unknown" whatever level is passed,
  * so a cell with no date is never shown as having time left.
+ *
+ * `status` matters only when the expiry is unknown: that is a caution for a cell in service and a
+ * note for a spare or a retired cell. It defaults to in service, the stronger signal.
  */
-export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel): ExpiryMessage {
-  const missing = describeMissingDates(expiry.missing);
+export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel, status: CellStatus = "in-service"): ExpiryMessage {
+  const missing = expiry.missing.map((name) => MISSING_DATES[name]);
   if (expiry.expiresOn === undefined || level === "unknown") {
     return {
+      severity: status === "in-service" ? "caution" : "note",
       headline: "Expiry unknown",
       detail: "",
       basis: "",
@@ -208,31 +248,37 @@ export function describeExpiry(expiry: CellExpiry, level: ExpiryLevel): ExpiryMe
   const date = formatCalendarDate(expiry.expiresOn);
   const estimate = expiry.estimated ? " This date is an estimate." : "";
   return {
+    severity: EXPIRY_SEVERITIES[level],
     headline: level === "none" ? `Expires ${date}` : EXPIRY_HEADLINES[level],
     detail: `${level === "expired" ? "Expired" : "Expires"} on ${date}.${estimate}`,
-    basis: expiry.clock === undefined ? "" : describeExpiryClock(expiry.clock),
+    basis: expiry.clock === undefined ? "" : CLOCK_BASIS[expiry.clock],
     missing,
     action: EXPIRY_ACTIONS[level],
   };
 }
 
 /** Offered when a typed serial carries a date code. The diver confirms it against the label. */
-export function describeDateCodeSuggestion(month: YearMonth): string {
-  return `The serial suggests a manufacture month of ${formatYearMonth(month)}. Confirm it against the cell label. The label is the authority.`;
+export function describeDateCodeSuggestion(month: YearMonth): Notice {
+  return {
+    severity: "note",
+    text: `The serial suggests a manufacture month of ${formatYearMonth(month)}. Confirm it against the cell label. The label is the authority.`,
+  };
 }
 
 // Linearity
 
 type Direction = "low" | "high" | undefined;
 
+/** A flag's words. `describeLinearityFlag` adds the severity in one place, so no kind can differ. */
+type FlagWords = Omit<CellMessage, "severity">;
+
 function oxygenPercent(result: LinearityResult): string {
   return formatPercent(result.oxygenFraction.value);
 }
 
-/** The positions a flag concerns, found through the ratios, in display order. */
-function flagPositions(flag: LinearityFlag, result: LinearityResult): CellPosition[] {
-  const positions = result.ratios.filter((ratio) => flag.cellIds.includes(ratio.cellId)).map((ratio) => ratio.position);
-  return inPositionOrder(positions);
+/** The positions a flag concerns, in display order. */
+function flagPositions(flag: LinearityFlag): CellPosition[] {
+  return inPositionOrder(flag.positions);
 }
 
 function oxygenBelowCause(result: LinearityResult): string {
@@ -261,6 +307,12 @@ const SET_NOT_SETTLED = "The readings had not settled, or the temperature change
 
 const CHECK_TYPED = "Check the typed readings against the handset.";
 const READ_AGAIN = "Take both readings again.";
+/**
+ * The calibration in the same run was done on the same flush with the same gas. When the flush or
+ * the gas is a likely cause, the calibration is off as well, so every action that sends the diver
+ * back to the flush also sends them back to the calibration (documentation/cells.md, section 7).
+ */
+const CALIBRATE_AGAIN = "Calibrate again. The calibration used the same flush and the same gas, so it can be off too.";
 
 function directionWords(direction: Direction): { rose: string; side: string } {
   if (direction === "low") return { rose: "rose less", side: "below" };
@@ -268,7 +320,7 @@ function directionWords(direction: Direction): { rose: string; side: string } {
   return { rose: "rose by a different amount", side: "away from" };
 }
 
-function outlierMessage(flag: LinearityFlag, cell: string): CellMessage {
+function outlierMessage(flag: LinearityFlag, cell: string): FlagWords {
   const { rose, side } = directionWords(flag.direction);
   const high = flag.direction === "high";
   return {
@@ -283,7 +335,7 @@ function outlierMessage(flag: LinearityFlag, cell: string): CellMessage {
   };
 }
 
-function disagreeMessage(flag: LinearityFlag, positions: readonly CellPosition[]): CellMessage {
+function disagreeMessage(flag: LinearityFlag, positions: readonly CellPosition[]): FlagWords {
   const labels = positions.map(cellLabel);
   const pair = labels.length === 2 ? labels : ["The two cells"];
   return {
@@ -299,7 +351,7 @@ function disagreeMessage(flag: LinearityFlag, positions: readonly CellPosition[]
   };
 }
 
-function offExpectedMessage(flag: LinearityFlag, cell: string, result: LinearityResult): CellMessage {
+function offExpectedMessage(flag: LinearityFlag, cell: string, result: LinearityResult): FlagWords {
   const { rose, side } = directionWords(flag.direction);
   const high = flag.direction === "high";
   const detail = `${cell} ${rose} from air to oxygen than ${oxygenPercent(result)} oxygen predicts. Its oxygen-to-air ratio is ${formatDeviation(flag.deviation)} ${side} the expected ratio. Threshold: ${formatPercent(flag.threshold)}.`;
@@ -319,8 +371,8 @@ function offExpectedMessage(flag: LinearityFlag, cell: string, result: Linearity
           ]
         : [FLUSH_INCOMPLETE, oxygenBelowCause(result), CELL_LIMITED, READING_NOT_SETTLED, TYPING_ERROR],
       action: high
-        ? `${CHECK_TYPED} Take the air reading again with a dry cell in open air. Flush with oxygen again with the gas free to vent. ${REPLACE_SUSPECT_CELL}`
-        : `${CHECK_TYPED} Flush with oxygen again until the reading stops moving. Check the oxygen analysis. ${REPLACE_SUSPECT_CELL}`,
+        ? `${CHECK_TYPED} Take the air reading again with a dry cell in open air. Flush with oxygen again with the gas free to vent. ${CALIBRATE_AGAIN} Record the oxygen reading again. ${REPLACE_SUSPECT_CELL}`
+        : `${CHECK_TYPED} Check the oxygen analysis. Flush with oxygen again until the reading stops moving. ${CALIBRATE_AGAIN} Record the oxygen reading again. ${REPLACE_SUSPECT_CELL}`,
     };
   }
   return {
@@ -333,7 +385,7 @@ function offExpectedMessage(flag: LinearityFlag, cell: string, result: Linearity
   };
 }
 
-function wholeSetMessage(flag: LinearityFlag, result: LinearityResult): CellMessage {
+function wholeSetMessage(flag: LinearityFlag, result: LinearityResult): FlagWords {
   const { rose, side } = directionWords(flag.direction);
   const detail = `Every measured cell ${rose} from air to oxygen than ${oxygenPercent(result)} oxygen predicts. The median oxygen-to-air ratio is ${formatDeviation(flag.deviation)} ${side} the expected ratio. Threshold: ${formatPercent(flag.threshold)}.`;
   if (flag.direction === "high") {
@@ -347,7 +399,7 @@ function wholeSetMessage(flag: LinearityFlag, result: LinearityResult): CellMess
         HEAD_PRESSURE,
         SET_NOT_SETTLED,
       ],
-      action: `Take the air readings again with dry cells in open air. Flush with oxygen again with the gas free to vent. If the result repeats, treat every cell as suspect. ${REPLACE_SUSPECT_CELL}`,
+      action: `Take the air readings again with dry cells in open air. Flush with oxygen again with the gas free to vent. ${CALIBRATE_AGAIN} Record the oxygen readings again. If the result repeats, treat every cell as suspect. ${REPLACE_SUSPECT_CELL}`,
     };
   }
   return {
@@ -359,16 +411,12 @@ function wholeSetMessage(flag: LinearityFlag, result: LinearityResult): CellMess
       SET_NOT_SETTLED,
       "Every cell's output is limited in oxygen. Cells of the same age can fail together.",
     ],
-    action: `Flush with oxygen again until the readings stop moving. Check the oxygen analysis. Record the readings again. If the result repeats, treat every cell as suspect. ${REPLACE_SUSPECT_CELL}`,
+    action: `Check the oxygen analysis. Flush with oxygen again until the readings stop moving. ${CALIBRATE_AGAIN} Record the oxygen readings again. If the result repeats, treat every cell as suspect. ${REPLACE_SUSPECT_CELL}`,
   };
 }
 
-/**
- * One flag in words. The result supplies what the flag alone does not carry: which position each
- * cell sits in, how many cells were measured, and the oxygen fraction the check used.
- */
-export function describeLinearityFlag(flag: LinearityFlag, result: LinearityResult): CellMessage {
-  const positions = flagPositions(flag, result);
+function flagWords(flag: LinearityFlag, result: LinearityResult): FlagWords {
+  const positions = flagPositions(flag);
   const cell = positions.length === 0 ? "A cell" : joinWith(positions.map(cellLabel), "and");
   switch (flag.kind) {
     case "ratio-outlier":
@@ -380,6 +428,19 @@ export function describeLinearityFlag(flag: LinearityFlag, result: LinearityResu
     case "all-cells-off-expected":
       return wholeSetMessage(flag, result);
   }
+}
+
+/**
+ * One flag in words. The result supplies what the flag alone does not carry: how many cells were
+ * measured and the oxygen fraction the check used. Cells are named by position, so the wording is
+ * the same whether or not the diver has registered cells.
+ *
+ * Every flag is an alert, whatever its kind. A ratio beyond its threshold is an out-of-range
+ * state, and the action is the strongest the app gives. "Possible" qualifies the cause, not the
+ * urgency.
+ */
+export function describeLinearityFlag(flag: LinearityFlag, result: LinearityResult): CellMessage {
+  return { severity: "alert", ...flagWords(flag, result) };
 }
 
 /**
@@ -399,27 +460,43 @@ function scopeLine(measured: number): string {
   return "One cell was measured. It was compared with the expected ratio only.";
 }
 
-function resolutionNote(resolution: number | undefined, betweenCells: number): string[] {
-  if (resolution === undefined || !(resolution > betweenCells)) return [];
-  const size = Number.isFinite(resolution) ? `by up to ${formatDeviation(resolution)}` : "by any amount";
+/**
+ * The coarse-readings note (documentation/cells.md, section 3.7). Rounding moves one cell's ratio
+ * by up to the resolution, so it moves the gap between two cells by up to twice that. The note
+ * appears when rounding alone could raise a flag: twice the resolution is above the between-cell
+ * threshold, or the resolution is above the absolute one.
+ */
+function resolutionNote(resolution: number | undefined, thresholds: LinearityThresholds): Notice[] {
+  if (resolution === undefined) return [];
+  if (!(2 * resolution > thresholds.betweenCells || resolution > thresholds.absolute)) return [];
+  const size = Number.isFinite(resolution)
+    ? `by up to ${formatDeviation(resolution)}, and the gap between two cells by twice that`
+    : "by any amount";
   return [
-    `The readings as typed are coarse. Rounding alone can move a ratio ${size}, which is more than the ${formatPercent(betweenCells)} threshold. It can raise a flag or hide one. Record tenths of a millivolt if the handset shows them.`,
+    {
+      severity: "caution",
+      text: `The readings as typed are coarse. Rounding alone can move a cell's ratio ${size}. At these thresholds that can raise a flag or hide one. Type the decimal when the handset shows one. Look on its millivolt screen, not its calibration screen.`,
+    },
   ];
 }
 
 /** The result of one surface linearity check, in words. */
-export function describeLinearityResult(result: LinearityResult, options: LinearityReportOptions = {}): LinearityReport {
+export function describeLinearityResult(result: LinearityResult): LinearityReport {
   const measured = inPositionOrder(result.ratios.map((ratio) => ratio.position));
-  const notMeasured = inPositionOrder(options.notMeasured ?? []).filter((position) => !measured.includes(position));
+  const notMeasured = inPositionOrder(result.notMeasured).filter((position) => !measured.includes(position));
   const notMeasuredLine =
     notMeasured.length === 0
       ? []
       : [
-          `Not measured: ${joinWith(notMeasured.map(cellLabel), "and")}. A cell needs an air reading and an oxygen reading, both above zero.`,
+          `Not measured: ${joinWith(notMeasured.map(cellLabel), "and")}. A cell needs an air reading and an oxygen reading, both above zero and both from the same cell.`,
         ];
+
+  // A reading the run recorded went unchecked: the headline then speaks for part of the set at most.
+  const unflagged: MessageSeverity = notMeasured.length === 0 ? "note" : "caution";
 
   if (measured.length === 0) {
     return {
+      severity: unflagged,
       headline: "Not checked",
       summary: ["No cell has both an air reading and an oxygen reading in this run.", ...notMeasuredLine],
       flags: [],
@@ -438,32 +515,24 @@ export function describeLinearityResult(result: LinearityResult, options: Linear
     result.oxygenFraction.origin === "analyzed"
       ? `Oxygen used for the check: ${oxygenPercent(result)}, as analyzed in this run.`
       : "No oxygen analysis was recorded in this run. The check assumed 100% oxygen.";
-  const thresholdLine =
-    options.thresholds === undefined
-      ? []
-      : [
-          `Thresholds: ${formatPercent(options.thresholds.betweenCells)} between cells, ${formatPercent(options.thresholds.absolute)} against the expected ratio.`,
-        ];
-  const reachNote =
+  const thresholdLine = `Thresholds: ${formatPercent(result.thresholds.betweenCells)} between cells, ${formatPercent(result.thresholds.absolute)} against the expected ratio.`;
+  // A caution: the check covered less of the range than a check on oxygen does.
+  const reachNote: Notice[] =
     result.oxygenFraction.value < 0.95
-      ? [`The oxygen was ${oxygenPercent(result)}, so this check reaches about ${reach} bar at sea level.`]
+      ? [{ severity: "caution", text: `The oxygen was ${oxygenPercent(result)}, so this check reaches about ${reach} bar at sea level.` }]
       : [];
-  const betweenCells =
-    options.thresholds?.betweenCells ??
-    result.flags.find((flag) => flag.kind === "ratio-outlier" || flag.kind === "cells-disagree")?.threshold ??
-    DEFAULT_BETWEEN_CELLS;
-
   return {
+    severity: flags.length === 0 ? unflagged : "alert",
     headline,
     summary: [
       `Cells measured: ${joinWith(measured.map(cellLabel), "and")}.`,
       ...notMeasuredLine,
       oxygenLine,
       scopeLine(measured.length),
-      ...thresholdLine,
+      thresholdLine,
     ],
     flags,
-    notes: [...reachNote, ...resolutionNote(options.resolution, betweenCells), SURFACE_CHECK_NOTE],
+    notes: [...reachNote, ...resolutionNote(result.resolution, result.thresholds), SURFACE_CHECK_NOTE],
   };
 }
 
@@ -471,7 +540,10 @@ export function describeLinearityResult(result: LinearityResult, options: Linear
  * The caption for the band on a ratio chart: the expected ratio for an oxygen fraction, and the
  * absolute threshold around it.
  */
-export function describeRatioBand(oxygenFraction: number, thresholds: LinearityThresholds): string {
+export function describeRatioBand(oxygenFraction: number, thresholds: LinearityThresholds): Notice {
   const expected = (oxygenFraction / OXYGEN_IN_AIR).toFixed(2);
-  return `Band: the expected oxygen-to-air ratio for ${formatPercent(oxygenFraction)} oxygen (${expected}), plus or minus ${formatPercent(thresholds.absolute)}. A point outside the band is a possible problem. A point inside it is not a verdict on the cell.`;
+  return {
+    severity: "note",
+    text: `Band: the expected oxygen-to-air ratio for ${formatPercent(oxygenFraction)} oxygen (${expected}), plus or minus ${formatPercent(thresholds.absolute)}. A point outside the band is a possible problem. A point inside it is not a verdict on the cell.`,
+  };
 }

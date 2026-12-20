@@ -1,0 +1,149 @@
+/**
+ * The export document and the runs CSV. Pure: no IndexedDB here, so both are tested directly.
+ */
+import type { RunEvent, RecordedValue } from "../engine";
+import { canonicalJson, foldRun } from "../engine";
+import type { Result } from "../engine";
+import { cellEventProblems, cellRecordProblems, draftProblems, isObject, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
+import type { ContentLookup, ExportDocument, StorageError } from "./types";
+import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
+
+function listProblems(doc: Record<string, unknown>, key: string, check: (value: unknown, path: string) => readonly string[]): string[] {
+  const list = doc[key];
+  if (!Array.isArray(list)) return [`${key} is not a list`];
+  return list.flatMap((item, index) => check(item, `${key}[${index}]`));
+}
+
+/**
+ * Validates an export document in full before anything is imported. A newer version is reported as
+ * such; any malformed record rejects the whole document. Two different events that share an id
+ * within the document are rejected too (engine.md 3.2).
+ */
+export function parseExport(value: unknown): Result<ExportDocument, StorageError> {
+  if (!isObject(value) || value.format !== EXPORT_FORMAT) {
+    return { ok: false, error: { code: "invalid-import", problems: ["not a Barefoot Choptima export"] } };
+  }
+  const version = value.version;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+    return { ok: false, error: { code: "invalid-import", problems: ["version is not a positive integer"] } };
+  }
+  if (version > EXPORT_VERSION) return { ok: false, error: { code: "newer-import", version } };
+  const problems = [
+    ...(typeof value.exportedAt === "string" ? [] : ["exportedAt is not a string"]),
+    ...(typeof value.sourceDeviceId === "string" ? [] : ["sourceDeviceId is not a string"]),
+    ...listProblems(value, "runRecords", runRecordProblems),
+    ...listProblems(value, "runEvents", runEventProblems),
+    ...listProblems(value, "cellRecords", cellRecordProblems),
+    ...listProblems(value, "cellEvents", cellEventProblems),
+    ...listProblems(value, "drafts", draftProblems),
+    ...(value.settings === undefined ? [] : settingsProblems(value.settings, "settings")),
+  ];
+  if (problems.length > 0) return { ok: false, error: { code: "invalid-import", problems } };
+  const doc = value as unknown as ExportDocument;
+  for (const [key, list] of [
+    ["runEvents", doc.runEvents],
+    ["cellEvents", doc.cellEvents],
+  ] as const) {
+    const seen = new Map<string, string>();
+    const conflicts = new Set<string>();
+    for (const event of list) {
+      const json = canonicalJson(event);
+      const earlier = seen.get(event.id);
+      if (earlier !== undefined && earlier !== json) conflicts.add(event.id);
+      seen.set(event.id, earlier ?? json);
+    }
+    if (conflicts.size > 0) return { ok: false, error: { code: "conflicting-event", store: key, ids: [...conflicts].sort() } };
+  }
+  return { ok: true, value: doc };
+}
+
+const CSV_COLUMNS = [
+  "run_id",
+  "checklist_id",
+  "generation",
+  "run_status",
+  "run_started_at",
+  "step_id",
+  "official_number",
+  "completed_at",
+  "completion",
+  "field_id",
+  "role",
+  "value_kind",
+  "value",
+  "unit",
+  "cell_id",
+] as const;
+
+/** RFC 4180 quoting. Values are never altered otherwise: what was typed is what is exported. */
+function csvCell(value: string): string {
+  return /[",\r\n]|^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+function valueColumns(value: RecordedValue): readonly [string, string, string, string] {
+  switch (value.kind) {
+    case "number":
+      return ["number", value.raw, value.unit, value.cellId ?? ""];
+    case "choice":
+      return ["choice", value.option, "", ""];
+    case "text":
+      return ["text", value.text, "", ""];
+    case "toggle":
+      return ["toggle", value.on ? "on" : "off", "", value.cellId ?? ""];
+  }
+}
+
+/**
+ * One row per recorded value, values exactly as typed. Every completion in the log is exported:
+ * `completion` says whether it is the standing one, was superseded by a reopen or a later
+ * completion, or was not applied by the fold (an anomaly). Roles and official step numbers come
+ * from the content when this app holds the version the run started with.
+ */
+export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): string {
+  const byRun = new Map<string, RunEvent[]>();
+  for (const event of events) byRun.set(event.runId, [...(byRun.get(event.runId) ?? []), event]);
+  const rows: string[] = [CSV_COLUMNS.join(",")];
+  for (const runId of [...byRun.keys()].sort()) {
+    const runEvents = byRun.get(runId) ?? [];
+    const state = foldRun(runEvents);
+    const content = state === null ? undefined : lookup(state.content);
+    const steps = content?.definition.sections.flatMap((section) => section.steps) ?? [];
+    const notApplied = new Set(state?.anomalies.map((anomaly) => anomaly.eventId) ?? []);
+    const completions = runEvents
+      .filter((event): event is Extract<RunEvent, { type: "step.completed" }> => event.type === "step.completed")
+      .filter((event, index, list) => list.findIndex((other) => other.id === event.id) === index)
+      .sort((a, b) => (a.hlc < b.hlc ? -1 : a.hlc > b.hlc ? 1 : a.id < b.id ? -1 : 1));
+    for (const event of completions) {
+      const stepState = state?.steps[event.stepId];
+      const completion = notApplied.has(event.id)
+        ? "not-applied"
+        : stepState?.status === "completed" && stepState.completedHlc === event.hlc
+          ? "standing"
+          : "superseded";
+      const step = steps.find((candidate) => candidate.id === event.stepId);
+      for (const [fieldId, value] of Object.entries(event.values).sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const role = step?.fields.find((field) => field.id === fieldId)?.role ?? "";
+        const [kind, text, unit, cellId] = valueColumns(value);
+        const row = [
+          runId,
+          state?.content.checklistId ?? "",
+          state?.generation ?? "",
+          state?.status ?? "",
+          state?.startedAt ?? "",
+          event.stepId,
+          step?.officialNumber === null || step === undefined ? "" : String(step.officialNumber),
+          event.at,
+          completion,
+          fieldId,
+          role,
+          kind,
+          text,
+          unit,
+          cellId,
+        ];
+        rows.push(row.map(csvCell).join(","));
+      }
+    }
+  }
+  return `${rows.join("\r\n")}\r\n`;
+}

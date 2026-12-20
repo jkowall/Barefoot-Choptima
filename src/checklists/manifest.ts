@@ -7,11 +7,15 @@
  *
  * Rules:
  *
- * - Append only. Never edit or remove an entry. A released run points at a version, and that
- *   version must keep meaning what it meant.
+ * - Until the first public release, nothing points at a version, so version 1 may be pinned
+ *   again: a content change replaces the version 1 hash and every version stays at 1. Nothing has
+ *   been released yet.
+ * - From the first public release on, the manifest is append-only. Never edit or remove an entry.
+ *   A released run points at a version, and that version must keep meaning what it meant.
  * - Any change to a step, field, value, timer, range, source, or word changes a hash. The tests
- *   then fail until the version is raised by one and a new entry is appended here.
- * - Raising a version is a content change. It needs the owner's proofread before release.
+ *   then fail until the hash here matches: before the first public release by pinning version 1
+ *   again, and after it by raising the version by one and appending a new entry.
+ * - Any content change needs the owner's proofread before release, whichever way it is pinned.
  */
 import type { TextPackId } from "./types";
 
@@ -28,35 +32,35 @@ export interface ChecklistManifest {
 
 export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
   "assembly.gen1": {
-    structure: [{ version: 1, hash: "0fb0fca2b28d6681c47a25457997cc4ef805199585b3e3b358558e9ca7d58709" }],
-    text: { original: [{ version: 1, hash: "22572817e7bbe2979220e13cd2d6e295090360be58e34ce416d649d85589efbd" }] },
+    structure: [{ version: 1, hash: "4d067f476ecb435dbbcd3f389ac2072174461d39ff6066365583baaf28c4c635" }],
+    text: { original: [{ version: 1, hash: "160ca7a1421943eb4eb9029a6bbd15951f96baf55581f955e1d76759b0e84f45" }] },
   },
   "assembly.gen2": {
-    structure: [{ version: 1, hash: "cb1a84432d95640222d517c940572d9f33ce717eded3161f5b74bf86d97bdd8b" }],
-    text: { original: [{ version: 1, hash: "705b095e23dfe52e875f19720ce0a0a1f99dd185fe1a1ac462e5d2cf42b0cb25" }] },
+    structure: [{ version: 1, hash: "9ce590fa587f35df188a434f33daad104852ec9b08e27f7b23b4438fd8557e19" }],
+    text: { original: [{ version: 1, hash: "533cd213d8e0c411151cd2602f4cef7d25824596d8ffe00a5e6757089e87b4f6" }] },
   },
   "survival.gen1": {
     structure: [{ version: 1, hash: "338c552e79bdb242d1d9e82322d3ab6f193499fd6ee343e0b48ead429a80629d" }],
-    text: { original: [{ version: 1, hash: "872fb80af681cf52e488cde228241ca780613d996577eb42b71295b1e67aa039" }] },
+    text: { original: [{ version: 1, hash: "aa8237202bbae2f294600ac206483ff7445fc8d78109af6da1d942027c52d34e" }] },
   },
   "survival.gen2": {
-    structure: [{ version: 1, hash: "f5ee96a15952953580648de8d799408a2c0915ddd3a2fe819096604bf6309955" }],
-    text: { original: [{ version: 1, hash: "bd33d2a3b16ba23d0a2151f1bfb2c38b58f22be025e1552aa9cdb431fa60cf61" }] },
+    structure: [{ version: 1, hash: "0c2b185af073b82bcb29311131ae96fb5c9d5aaed29c3b8f5f44c96f681102ab" }],
+    text: { original: [{ version: 1, hash: "e8b4fa5db95c2686e78be539fc39b31c487cbb1d736dd007aaf5776acfd77348" }] },
   },
   "preflight.gen1": {
     structure: [{ version: 1, hash: "469d8b31548f291ddd61f433080c310166c36808c10c6c56a3bac6e517ea42ff" }],
-    text: { original: [{ version: 1, hash: "9a355f3d4f71f2ce6b2a6daf4539c687dee9f71425a87f20cbf8674f0f0e109e" }] },
+    text: { original: [{ version: 1, hash: "820ede6bf834cc1d066d558ce5435db34583ee30cbbe2762987a370caa7e1a0c" }] },
   },
   "preflight.gen2": {
-    structure: [{ version: 1, hash: "dd84a363a713e08ee3411925f4135babbde18ac1d9e4ef166e51acaca450f0b8" }],
-    text: { original: [{ version: 1, hash: "1f7bdf9cd8c0dbe9e7b64c3617d1bad984b8b86fc63b486241c89149432094e9" }] },
+    structure: [{ version: 1, hash: "0e248a736f33c45c631451f2c75152652996d883694232d978493a9f40e413cd" }],
+    text: { original: [{ version: 1, hash: "ee630ec1fa5e5c3d2b78c0b8fde09d1be76955a55aa16af6b8f465de2617bbd4" }] },
   },
   "postDive.gen1": {
     structure: [{ version: 1, hash: "8de6a3394f56abba8bfc614abcdcf6c58f2dcafd68557dba5769ced705ab5051" }],
-    text: { original: [{ version: 1, hash: "e65244d07eb181a97f03b81158dc0306bf42f18bf20d691ca2f87c9c4216f62b" }] },
+    text: { original: [{ version: 1, hash: "566278357f7b683c580b73403434afef6f7a50ac4cc8f747320ee40fdaedd94d" }] },
   },
   "postDive.gen2": {
-    structure: [{ version: 1, hash: "30323c375b7f5601407f4bd2b571e1b0220a02b26456216f995ced18ad7d651c" }],
-    text: { original: [{ version: 1, hash: "efe65cfa71d2cc6dc3e7978d5c87b5ebf9ca24e7333ffcd97621add56cb88f93" }] },
+    structure: [{ version: 1, hash: "242ee3bbd4bea3c89aa7cc283e250a28bfdda94278abd25863061fdddb6c9f77" }],
+    text: { original: [{ version: 1, hash: "d97eba0d03855648c3648d02a2787946a7f61682968888bdb232d3564bf9e496" }] },
   },
 };

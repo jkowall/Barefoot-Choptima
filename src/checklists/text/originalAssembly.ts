@@ -8,6 +8,7 @@ import {
   cellMillivoltText,
   EXTERNAL_BATTERY_TEXT,
   INTERNAL_BATTERY_TEXT,
+  loopTestReverify,
 } from "./sharedText";
 
 /** Step 21: the first-generation lists name pockets; the second-generation list names one pocket. */
@@ -98,9 +99,13 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Set up for calibration, then flush with oxygen.",
       detail:
         "Setup: calibration caps fitted, oxygen hose connected, controller on. Keep flushing until the PPO2 readings stop moving.",
+      reverify:
+        "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted.",
     },
     calibrate: {
       action: "Run the calibration on the controller and on the HUD.",
+      reverify:
+        "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if both read the PPO2 you expect for that oxygen. If either is off, or you cannot check now, reopen this step and calibrate again.",
     },
     "cells-in-oxygen": {
       action: "Record each cell in oxygen.",
@@ -135,6 +140,8 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Connect the oxygen supply to the head and the oxygen MAV.",
       detail:
         "Solenoid supply hose: onto the fitting on the head. Manual add feed: onto the oxygen MAV. Inline shutoff: on, and locked open with the lock clip.",
+      reverify:
+        "Look at the oxygen supply now. Solenoid supply hose: on the fitting on the head. Manual add feed: on the oxygen MAV. Inline shutoff: on, with the lock clip in place. Confirm only if all three hold. If anything has changed, reopen this step and do it again.",
     },
     "cover-and-cylinder": {
       action: "Close the canister cover, then mount the oxygen cylinder.",
@@ -143,10 +150,14 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     "negative-test": {
       action: "Run a negative pressure test with the ADV turned off.",
       detail: "Hold the test for at least 30 seconds.",
+      reverify: loopTestReverify("the negative test", "run the test again"),
+      timerLabel: "Negative pressure test",
     },
     "positive-test": {
       action: "Run a positive pressure test with the counterlung exhaust valve closed.",
       detail: "Hold the test for at least 2 minutes.",
+      reverify: loopTestReverify("the positive test", "run the test again"),
+      timerLabel: "Positive pressure test",
     },
     "oxygen-on": {
       action: "Open the oxygen cylinder and record its pressure.",
@@ -163,6 +174,9 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Set up, then prebreathe for 5 minutes.",
       detail:
         "First: oxygen cylinder open again, counterlung exhaust valve open, setpoint 0.5. During the prebreathe, confirm the solenoid operates correctly. This is an oxygen-control check.",
+      reverify:
+        "Check now: oxygen cylinder open, counterlung exhaust valve open, controller on. Confirm only if all three hold and the unit has not been opened or left unattended since the prebreathe. Otherwise reopen this step and prebreathe again.",
+      timerLabel: "Prebreathe: oxygen-control check",
     },
     "computer-gases": {
       action: "Check the gases and the mode in each computer.",

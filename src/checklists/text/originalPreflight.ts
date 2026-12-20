@@ -1,9 +1,12 @@
 /**
  * Preflight wording, original pack. Written fresh for this project; it is not the manufacturer's
  * text. The six items are the same in both manuals. The first-generation manual prints two
- * standing reminders under the list; the second-generation manual, as read for this project,
- * prints none, so its reminder list is empty. That difference is an open question for the owner
- * in documentation/checklist-content.md.
+ * standing reminders directly under the list. The second-generation manual's Preflight page prints
+ * none, so its reminder list is empty.
+ *
+ * Every step is re-verified after an idle gap, and each `reverify` text tells the diver to do the
+ * check again: Preflight confirms the unit at the moment of entry, and none of that carries
+ * across a gap.
  */
 import type { ChecklistText, StepText, UnitGeneration } from "../types";
 
@@ -11,23 +14,29 @@ const PREFLIGHT_STEPS: Readonly<Record<string, StepText>> = {
   "gas-on": {
     action: "Turn on the gas and verify it.",
     detail: "Cylinders on. Inline shutoffs on. Pressures verified.",
+    reverify: "Check the gas again now. Cylinders on. Inline shutoffs on. Pressures verified. Confirm only when all three hold.",
   },
   "adv-and-mavs": {
     action: "Confirm the ADV works and check the manual add valves.",
+    reverify: "Test the ADV and the manual add valves again now. Confirm only if each one works.",
   },
   "handsets-and-hud": {
     action: "Check each handset and the HUD.",
+    reverify: "Check each handset and the HUD again now. Confirm once you have checked each one.",
   },
   prebreathe: {
     action: "Prebreathe the loop.",
     detail: "Setpoint verified. PO2 confirmed. This is an oxygen-control check.",
+    reverify: "Prebreathe the loop again now. Verify the setpoint. Confirm the PO2. Then confirm this step.",
   },
   "bcd-and-drysuit": {
     action: "Test that the BCD and dry suit work.",
+    reverify: "Test the BCD and the dry suit again now. Confirm only if both work.",
   },
   bailout: {
     action: "Don the bailout and verify it works.",
     detail: "Check the bailout pressures.",
+    reverify: "Check the bailout again now: donned, working, pressures checked. Confirm only when all three hold.",
   },
 };
 

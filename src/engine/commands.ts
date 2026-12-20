@@ -4,7 +4,7 @@
  * to append, or a typed error. None mutates its inputs, none returns more than one event, and none
  * completes more than one step (rule 5.1).
  */
-import type { AcknowledgementKind, Hlc, Instant, RunEvent, RunState, TimerRecord } from "./types";
+import type { AcknowledgementKind, Hlc, Instant, LinearityThresholds, RunEvent, RunState, TimerRecord } from "./types";
 import type { ChecklistDefinition, ChecklistText, TextPack } from "../checklists/types";
 import type { Result } from "./result";
 import { findStep } from "./content";
@@ -31,6 +31,7 @@ export type CommandError =
   | { readonly code: "invalid-context"; readonly field: "now" | "hlc" | "newId" | "idleGapThresholdSeconds" }
   | { readonly code: "invalid-input"; readonly field: string }
   | { readonly code: "content-mismatch" }
+  | { readonly code: "stamp-not-later"; readonly lastHlc: Hlc }
   | { readonly code: "run-already-started" }
   | { readonly code: "text-missing"; readonly checklistId: string }
   | { readonly code: "invalid-scope" }
@@ -50,7 +51,8 @@ export type CommandError =
   | { readonly code: "empty-note" }
   | { readonly code: "steps-outstanding"; readonly stepIds: readonly string[] }
   | { readonly code: "steps-stale"; readonly stepIds: readonly string[] }
-  | { readonly code: "reverification-outstanding"; readonly stepIds: readonly string[] };
+  | { readonly code: "reverification-outstanding"; readonly stepIds: readonly string[] }
+  | { readonly code: "invalid-thresholds"; readonly field: keyof LinearityThresholds };
 
 export type CommandResult = Result<RunEvent, CommandError>;
 
@@ -86,9 +88,9 @@ interface GuardOptions {
 }
 
 /**
- * Checks shared by every command on an existing run, in this order: a well-formed context, content
- * that matches the run's ContentRef, the run not ended (5.2), no idle gap past the threshold (8.2),
- * and no re-verification outstanding (8.5).
+ * Checks shared by every command on an existing run, in this order: a well-formed context and
+ * content that matches the run's ContentRef (5.14), a stamp later than `lastHlc` (5.13), the run not
+ * ended (5.2), no idle gap past the threshold (8.2), and no re-verification outstanding (8.5).
  */
 function guard(
   definition: ChecklistDefinition,
@@ -101,6 +103,8 @@ function guard(
   if (definition.id !== state.content.checklistId || definition.structureVersion !== state.content.structureVersion) {
     return { code: "content-mismatch" };
   }
+  // Rule 5.13: the new event must sort after everything in the state it was checked against.
+  if (!(context.hlc > state.lastHlc)) return { code: "stamp-not-later", lastHlc: state.lastHlc };
   if (state.status !== "active") return options.allowEnded === true ? undefined : { code: "run-ended" };
   // An unreadable `lastEventAt` gives no gap; storage validates instants when events are read.
   const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
@@ -168,7 +172,7 @@ export interface CompleteStepInput extends CompletionValuesInput {
   readonly overrideReason?: string;
 }
 
-/** Rules 5.4 and 5.5. Completes exactly one step. A skipped step can be completed directly. */
+/** Rules 5.4 and 5.5. Completes exactly one step. A skipped step must be reopened first. */
 export function completeStep(
   definition: ChecklistDefinition,
   state: RunState,
@@ -184,6 +188,7 @@ export function completeStep(
   if (!stepApplies(definition, step, state, current)) return fail({ code: "step-not-applicable", stepId: step.id });
   const stepState = state.steps[step.id];
   if (stepState?.status === "completed") return fail({ code: "already-completed", stepId: step.id });
+  if (stepState?.status === "skipped") return fail({ code: "not-pending", stepId: step.id });
 
   const values = valuesForCompletion(definition, state, input);
   if (!values.ok) return fail(values.error);
@@ -337,10 +342,10 @@ export function acknowledge(
 export function completeRun(
   definition: ChecklistDefinition,
   state: RunState,
-  input: { readonly text: ChecklistText },
+  input: { readonly text: ChecklistText; readonly linearityThresholds: LinearityThresholds },
   context: CommandContext,
 ): CommandResult {
-  const bad = guard(definition, state, context, { blockedByReverification: true });
+  const bad = guard(definition, state, context, { blockedByReverification: true }) ?? thresholdsError(input.linearityThresholds);
   if (bad !== undefined) return fail(bad);
   if (input.text.checklistId !== definition.id || input.text.textVersion !== state.content.textVersion) {
     return fail({ code: "content-mismatch" });
@@ -349,18 +354,32 @@ export function completeRun(
   if (outstanding.length > 0) return fail({ code: "steps-outstanding", stepIds: outstanding });
   const stale = staleSteps(definition, input.text, state);
   if (stale.length > 0) return fail({ code: "steps-stale", stepIds: stale });
-  return ok({ ...base(state, context), type: "run.completed" });
+  return ok({ ...base(state, context), type: "run.completed", linearityThresholds: copyThresholds(input.linearityThresholds) });
 }
 
 /** Ends the run without completing it (rule 4.3). Accepted after an idle gap (rule 8.2). */
 export function abandonRun(
   definition: ChecklistDefinition,
   state: RunState,
-  input: { readonly reason?: string },
+  input: { readonly reason?: string; readonly linearityThresholds: LinearityThresholds },
   context: CommandContext,
 ): CommandResult {
-  const bad = guard(definition, state, context, { allowIdle: true });
+  const bad = guard(definition, state, context, { allowIdle: true }) ?? thresholdsError(input.linearityThresholds);
   if (bad !== undefined) return fail(bad);
   const reason = input.reason === undefined ? {} : { reason: input.reason };
-  return ok({ ...base(state, context), type: "run.abandoned", ...reason });
+  return ok({ ...base(state, context), type: "run.abandoned", ...reason, linearityThresholds: copyThresholds(input.linearityThresholds) });
+}
+
+/** Rule 5.15: each threshold is a finite number above 0 and at most 1. */
+function thresholdsError(thresholds: LinearityThresholds): CommandError | undefined {
+  for (const field of ["betweenCells", "absolute"] as const) {
+    const value: unknown = thresholds[field];
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1) return { code: "invalid-thresholds", field };
+  }
+  return undefined;
+}
+
+/** Only the two thresholds go onto the event, whatever else the caller's object holds. */
+function copyThresholds(thresholds: LinearityThresholds): LinearityThresholds {
+  return { betweenCells: thresholds.betweenCells, absolute: thresholds.absolute };
 }

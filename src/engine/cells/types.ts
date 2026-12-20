@@ -7,7 +7,7 @@
  * and merges cleanly across devices. Nothing here imports React or storage.
  */
 import type { CellPosition, ReadingGas } from "../../checklists/types";
-import type { Hlc, Instant } from "../types";
+import type { Hlc, Instant, LinearityThresholds } from "../types";
 
 /** A calendar month, "YYYY-MM". */
 export type YearMonth = string;
@@ -67,11 +67,17 @@ export interface CellHistoryEntry {
   readonly type: CellEvent["type"];
   readonly position?: CellPosition;
   readonly reason?: string;
+  /**
+   * On a `cell.removed` entry that no event recorded: the cell that was installed in this cell's
+   * position, which took it out of service. The history then shows why the cell became a spare.
+   */
+  readonly displacedBy?: string;
 }
 
 /** One cell's millivolt reading in one gas, taken from a completed checklist step. */
 export interface CellReading {
-  readonly cellId: string;
+  /** The cell registered in this position when the step was completed. Absent when none was. */
+  readonly cellId?: string;
   readonly position: CellPosition;
   readonly gas: ReadingGas;
   /** Exactly as typed. */
@@ -98,12 +104,7 @@ export interface CellExpiry {
 export type ExpiryLevel = "none" | "within-60-days" | "within-30-days" | "within-7-days" | "expired" | "unknown";
 
 /** Adjustable thresholds. Every flag shows the threshold that produced it. */
-export interface LinearityThresholds {
-  /** Between-cell check: allowed deviation of a cell's ratio from the median ratio, as a fraction. */
-  readonly betweenCells: number;
-  /** Absolute check: allowed deviation of a cell's ratio from the expected ratio, as a fraction. */
-  readonly absolute: number;
-}
+export type { LinearityThresholds } from "../types";
 
 export type LinearityFlagKind =
   /** One cell's oxygen-to-air ratio differs from the other cells'. */
@@ -117,8 +118,11 @@ export type LinearityFlagKind =
 
 export interface LinearityFlag {
   readonly kind: LinearityFlagKind;
-  /** The cells the flag concerns. Empty for flags about the whole set. */
-  readonly cellIds: readonly string[];
+  /**
+   * The positions the flag concerns, in position order. Empty for flags about the whole set. The
+   * cell in a position, when one is registered, is found through `LinearityResult.ratios`.
+   */
+  readonly positions: readonly CellPosition[];
   readonly direction?: "low" | "high";
   /** The measured deviation, as a fraction. */
   readonly deviation: number;
@@ -127,14 +131,25 @@ export interface LinearityFlag {
 }
 
 export interface CellRatio {
-  readonly cellId: string;
+  /** The cell registered in this position when both readings were taken. Absent when none was. */
+  readonly cellId?: string;
   readonly position: CellPosition;
   /** Millivolts in oxygen divided by millivolts in air. */
   readonly ratio: number;
 }
 
 export interface LinearityResult {
+  /** The measured cells, in position order. */
   readonly ratios: readonly CellRatio[];
+  /** Positions that have a reading in the run and could not be measured, in position order. */
+  readonly notMeasured: readonly CellPosition[];
+  /** The thresholds the check ran with. */
+  readonly thresholds: LinearityThresholds;
+  /**
+   * How far rounding of the readings as typed can move a ratio, as a fraction: the largest value
+   * among the measured cells. Infinity when it has no bound. Undefined when no cell was measured.
+   */
+  readonly resolution?: number;
   /** The median of the measured ratios. Undefined with fewer than two cells. */
   readonly medianRatio?: number;
   /** The ratio expected from the analyzed oxygen fraction. */

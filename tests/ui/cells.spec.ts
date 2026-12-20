@@ -77,6 +77,26 @@ test("names four installed cells in a build, shows each one's readings as typed,
   expect(page.url()).not.toContain("C-10");
 });
 
+test("a reading the run could not measure reads Not checked on the cell's page, never No flag", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  for (const [serial, position] of [["N-1", "1"], ["N-3H", "3H"]] as const) {
+    await addCell(page, serial, { label: "2028-06", unpackaged: "2026-10-01" });
+    await install(page, serial, position);
+  }
+  // Cell 3H gets an air reading and no oxygen reading, so the run cannot check it.
+  await survival(page, { ...SURVIVAL_VALUES, "#4": { ...SURVIVAL_VALUES["#4"], "cell-3h-mv": "12.1" } });
+  await openCell(page, "N-3H");
+  const unchecked = page.getByRole("region", { name: "Readings" }).locator("tbody tr").first();
+  await expect(unchecked).toContainText("12.1\u00a0mV");
+  await expect(unchecked).toContainText("Not checked");
+  await expect(unchecked).not.toContainText("No flag");
+  // A cell the same run measured, with no flag, still reads "No flag".
+  await openCell(page, "N-1");
+  await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first()).toContainText("No flag");
+});
+
 test("asks to acknowledge an expired cell before a build, and the summary shows it in words", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

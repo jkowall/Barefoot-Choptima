@@ -403,6 +403,8 @@ Resolution examples (section 3.7), air / oxygen as typed: `11` / `54` gives 0.05
 
 `src/engine/cells/messages.ts` turns these results into words, and its tests pin them. The standing notes and captions of the Status dashboard are in `src/engine/stats/messages.ts` and follow the same rules.
 
+The wording of these messages, of the range flag words in `src/engine/rangeMessages.ts`, of the Status dashboard notes and captions in `src/engine/stats/messages.ts`, and of the added-step and added-field marks is pinned by one hash in `src/engine/alertWording.ts`, with its version, `ALERT_WORDING_VERSION`. The pin is append-only: a change to any of those words raises the version and appends an entry in the same change, and the owner proofreads it before release. A run does not record this version. A past run's flags are worked out again from its recorded values and thresholds and are shown in the current words, not in the words of the build that ran it. Recording the version on a run would change the event model, and that is the owner's decision.
+
 ### 7.1 Rules
 
 From `AGENTS.md`:

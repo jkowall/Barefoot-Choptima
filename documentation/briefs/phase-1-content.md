@@ -222,7 +222,7 @@ A notes version bump, by the rule.
 
 ## Part 7: two follow-ups from the lead's review of Part 6
 
-Part 6 is reviewed and committed. The lead accepts the six rulings, both additions, the bump-and-append reading of the version rules, and the further note changes you reported. Two items remain. Do not touch `src/app/**`, `src/ui/**`, `src/styles/**`, or `tests/ui/**`: another agent works there.
+Part 6 is reviewed and committed. The lead accepts the six rulings, both additions, the bump-and-append reading of the version rules, and the further note changes you reported. Two items remain. Item 2 is done: the implementer built the pin in `src/engine/alertWording.ts`, and it also covers the Status captions in `src/engine/stats/messages.ts`. Item 1 remains for the safety designer. Do not touch `src/app/**`, `src/ui/**`, `src/styles/**`, or `tests/ui/**`: another agent works there.
 
 ### 1. The calibration notes keep the stale-baseline consequence
 

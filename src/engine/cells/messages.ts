@@ -24,6 +24,11 @@
  *
  * Changing any wording or severity here is a content change: it needs the owner's proofread
  * before release.
+ *
+ * Every string and severity here is pinned by hash in src/engine/alertWording.ts, templates
+ * included. The pin is append-only: a change raises `ALERT_WORDING_VERSION` and appends an entry
+ * there in the same change. A run does not record that version. A past run's flags are worked
+ * out again from its recorded values and thresholds and are shown in the current words.
  */
 import type { CellPosition } from "../../checklists/types";
 import type {

@@ -20,6 +20,11 @@
  *
  * Changing any wording or severity here is a content change: it needs the owner's proofread
  * before release. The strings are listed in documentation/checklist-content.md, section 7.1.
+ *
+ * Every string and severity here is pinned by hash in src/engine/alertWording.ts, templates
+ * included. The pin is append-only: a change raises `ALERT_WORDING_VERSION` and appends an entry
+ * there in the same change. A run does not record that version. A past run's range flags are
+ * worked out again from its recorded values and are shown in the current words.
  */
 import type { ExpectedRange } from "../checklists/types";
 import type { MessageSeverity } from "./cells/messages";

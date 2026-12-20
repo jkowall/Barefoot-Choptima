@@ -12,6 +12,10 @@
  *
  * Changing any wording or severity here is a content change: it needs the owner's proofread
  * before release.
+ *
+ * Every string and severity here is pinned by hash in src/engine/alertWording.ts, templates
+ * included. The pin is append-only: a change raises `ALERT_WORDING_VERSION` and appends an entry
+ * there in the same change.
  */
 import { describeRatioBand, formatPercent, SURFACE_CHECK_NOTE } from "../cells/messages";
 import type { MessageSeverity, Notice } from "../cells/messages";

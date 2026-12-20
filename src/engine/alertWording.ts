@@ -1,0 +1,48 @@
+/**
+ * The alert wording manifest: the version of the alert wording, and the history of its versions,
+ * each pinned by hash.
+ *
+ * The alert wording is every string, with its severity, that these produce:
+ * - the cell messages, src/engine/cells/messages.ts (expiry, date code, linearity flags and
+ *   results, the standing notes, the threshold notes, the ratio band caption);
+ * - the range flag words, src/engine/rangeMessages.ts;
+ * - the Status dashboard notes and captions, src/engine/stats/messages.ts;
+ * - the marks on added steps and fields in src/checklists/text/sharedText.ts (`ADDED_STEP_MARK`,
+ *   `ADDED_FIELD_MARK`, `ADDED_FIELD_NOTE`, `ALL_FIELDS_ADDED_NOTE`).
+ *
+ * The hash is SHA-256 over the canonical JSON form (src/checklists/canonical.ts, the helper the
+ * content manifest uses) of the corpus built in src/engine/alertWording.test.ts: every exported
+ * constant, and the output of every exported function over a fixed set of inputs that reaches
+ * every branch, each output listed with the input that produced it. A template is pinned through
+ * what it produces, so an edit to a template changes the hash as surely as an edit to a fixed
+ * string.
+ *
+ * Rules, the same as the content manifest's (AGENTS.md, "Authority and wording": any change to
+ * alert wording requires a content version bump in the same change):
+ *
+ * - The manifest is append-only. Any change to a word, a template, a severity, or the order of
+ *   causes changes the hash. The change raises `ALERT_WORDING_VERSION` by one and appends an entry
+ *   here in the same change. An entry is never edited or removed.
+ * - A change to the enumeration of inputs in the test also changes the hash, and is handled the
+ *   same way: raise the version and append.
+ * - The test fails until the newest entry matches the wording the code produces, hash for hash.
+ * - Any change needs the owner's proofread before release.
+ *
+ * A run does not record this version. A past run's flags are worked out again from its recorded
+ * values and thresholds and are shown in the current words (documentation/cells.md, section 7).
+ * Recording the version on a run would change the event model, which is the owner's decision.
+ *
+ * Nothing has been released. Version 1 is the wording as of 20 December 2026, after the
+ * independent wording review of 19 December 2026 was applied.
+ */
+
+export interface AlertWordingEntry {
+  readonly version: number;
+  /** SHA-256, lowercase hexadecimal, 64 characters. */
+  readonly hash: string;
+}
+
+/** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
+export const ALERT_WORDING_VERSION = 1;
+
+export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [{ version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" }];

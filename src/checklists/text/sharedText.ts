@@ -2,6 +2,10 @@
  * Wording shared by more than one list: the field wording for cells and battery voltages, and the
  * words for the marks on an added step and an added field. Original wording; the ranges are the
  * values the official Assembly list states.
+ *
+ * The four mark strings (`ADDED_STEP_MARK`, `ADDED_FIELD_MARK`, `ADDED_FIELD_NOTE`,
+ * `ALL_FIELDS_ADDED_NOTE`) are alert wording, pinned by hash in src/engine/alertWording.ts. A
+ * change to one raises `ALERT_WORDING_VERSION` and appends an entry there in the same change.
  */
 import type { FieldText, ReadingGas } from "../types";
 

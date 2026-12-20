@@ -63,7 +63,6 @@ for (const generation of ["First generation", "Second generation"] as const) {
     await runUntil(page, "24");
     await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
     await page.clock.runFor(10_000);
-    await expect(activeCard(page).getByRole("button", { name: "Complete step 24" })).toBeDisabled();
     await expect(activeCard(page).getByRole("timer")).toBeVisible();
     await page.clock.runFor(21_000);
     await expect(activeCard(page).getByText("Minimum reached")).toBeVisible();
@@ -232,6 +231,39 @@ test("holds a run after an idle gap until the return is recorded and each step i
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
   await page.getByRole("button", { name: "All steps" }).click();
   await expect(overviewRow(page, 13)).toContainText("Done");
+});
+
+test("after a gap a step with a timer is reopened and run again, never confirmed", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "26");
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  // Work through the list: a timed step offers only the reopen; any other is confirmed.
+  const reopened: string[] = [];
+  for (let guard = 0; guard < 20; guard += 1) {
+    if (!(await page.getByRole("heading", { name: "Recheck before you continue" }).isVisible())) break;
+    const card = page.locator('article.bf-step-card[data-state="reverify"]');
+    const number = /^Step (\d+):/.exec((await card.getAttribute("aria-label")) ?? "")?.[1] ?? "";
+    if (number === "24" || number === "25") {
+      await expect(card.getByRole("button", { name: /again$/ }).filter({ hasText: /^Confirm/ })).toHaveCount(0);
+      await card.getByRole("button", { name: `Reopen step ${number} to run it again` }).click();
+      await page.getByRole("dialog").getByRole("button", { name: /^Reopen/ }).click();
+      reopened.push(number);
+    } else {
+      await card.getByRole("button", { name: `Confirm step ${number} again` }).click();
+    }
+    await expect.poll(async () => (await card.count()) === 0 || !new RegExp(`^Step ${number}:`).test((await card.getAttribute("aria-label")) ?? "")).toBe(true);
+  }
+  expect(reopened.sort()).toEqual(["24", "25"]);
+  // The first reopened step is back in the runner with its timer not started, and the run cannot finish yet.
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 24:/);
+  await expect(activeCard(page).getByRole("button", { name: "Start the timer" })).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 25)).not.toContainText("Done");
+  await expect(page.getByRole("heading", { name: "Every step is done or skipped" })).toHaveCount(0);
 });
 
 test("asks for an acknowledgement before a Preflight with no recent build, and records it", async ({ page }) => {

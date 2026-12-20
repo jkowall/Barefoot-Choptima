@@ -1,0 +1,277 @@
+import { useState, type ReactNode } from "react";
+import { activity, orderedSteps, runLinearity } from "../../engine";
+import type { StatsRun } from "../../engine";
+import { describeLinearityResult } from "../../engine/cells/messages";
+import { Button, Callout, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, StatusBadge } from "../../ui";
+import { acknowledgementText } from "../acknowledgements";
+import { CellCheckReport } from "../cellCheck";
+import { addedMark, runTitle, stepsOf, type RunContent } from "../content";
+import { formatDateTime, formatSpan, secondsBetween } from "../format";
+import { recordedEntries } from "../runner/values";
+import { cellFlagCount } from "../stats";
+import { deleteRun, selectSheet, thresholds, useApp, type LoadedRun } from "../store";
+import { ERRORS, GENERATION_SHORT, HISTORY, SHEET, SUMMARY, TODAY } from "../words";
+
+/**
+ * History: every run on this device, newest first, and a run's build sheet. Which run is open is
+ * kept in app state, never in the address. The sheet is a record of what was entered, never a
+ * certificate: it carries the line that says so.
+ */
+export function History() {
+  const runs = useApp((state) => state.runs);
+  const currentSheetRunId = useApp((state) => state.currentSheetRunId);
+  const open = currentSheetRunId === undefined ? undefined : runs.find((run) => run.runId === currentSheetRunId);
+  if (open !== undefined) return <BuildSheet run={open} />;
+  return <RunList runs={runs} />;
+}
+
+interface RunCountsView {
+  readonly skipped: number;
+  readonly overrides: number;
+  readonly flags: number;
+}
+
+/** The counts for one run: from the engine's activity counts, and the flags its own cell check raised. */
+function countsOf(run: LoadedRun, current: ReturnType<typeof thresholds>): RunCountsView | undefined {
+  if (run.content === undefined) return undefined;
+  const stats: StatsRun = { definition: run.content.definition, state: run.state };
+  const counts = activity([stats]).runs[0];
+  if (counts === undefined) return undefined;
+  return { skipped: counts.skippedSteps, overrides: counts.timersFinishedEarly, flags: counts.valuesOutOfRange + cellFlagCount(stats, current) };
+}
+
+function listTitle(run: LoadedRun): string {
+  return run.content === undefined ? run.state.content.checklistId : runTitle(run.content.text, run.state.sectionIds);
+}
+
+function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
+  const settings = useApp((state) => state.settings);
+  const current = thresholds(settings);
+  const newestFirst = [...runs].sort((a, b) => (a.state.startedAt < b.state.startedAt ? 1 : a.state.startedAt > b.state.startedAt ? -1 : a.runId < b.runId ? 1 : -1));
+  if (newestFirst.length === 0) {
+    return (
+      <div className="bf-screen">
+        <EmptyState icon={<DocumentIcon />} title={HISTORY.emptyTitle}>{HISTORY.empty}</EmptyState>
+      </div>
+    );
+  }
+  return (
+    <div className="bf-screen bf-history">
+      <p className="bf-panel__note">{HISTORY.intro}</p>
+      <ol aria-label={HISTORY.intro} className="bf-history__list">
+        {newestFirst.map((run) => {
+          const counts = countsOf(run, current);
+          const title = listTitle(run);
+          const when = formatDateTime(run.state.startedAt);
+          return (
+            <li key={run.runId}>
+              <button className="bf-history__run" onClick={() => selectSheet(run.runId)} type="button">
+                <span className="bf-history__head">
+                  <span className="bf-history__title">{title}</span>
+                  <span className="bf-history__when">{when}</span>
+                </span>
+                <span className="bf-history__meta">
+                  <StatusBadge tone="neutral">{HISTORY.status[run.state.status]}</StatusBadge>
+                  <span className="bf-badge bf-history__generation">{GENERATION_SHORT[run.state.generation]}</span>
+                  {counts === undefined ? (
+                    <span className="bf-history__unknown">{HISTORY.unknownVersion}</span>
+                  ) : (
+                    <span className="bf-history__counts">
+                      <span>{HISTORY.columnSkipped} <span className="bf-reading">{counts.skipped}</span></span>
+                      <span>{HISTORY.columnOverrides} <span className="bf-reading">{counts.overrides}</span></span>
+                      <span>{HISTORY.columnFlags} <span className="bf-reading">{counts.flags}</span></span>
+                    </span>
+                  )}
+                </span>
+                <ChevronRightIcon className="bf-icon bf-history__chevron" />
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd><span className="bf-facts__value">{children}</span></dd>
+    </div>
+  );
+}
+
+/** A run as a build sheet: header, every step with what was recorded, then notes, acknowledgements, and anomalies. */
+function BuildSheet({ run }: { readonly run: LoadedRun }) {
+  const settings = useApp((state) => state.settings);
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { state } = run;
+  const ended = state.endedAt;
+  const duration = ended === undefined ? undefined : secondsBetween(state.startedAt, Date.parse(ended));
+
+  return (
+    <div className="bf-screen bf-sheet">
+      <div className="bf-sheet__top">
+        <Button icon={<ChevronLeftIcon />} onClick={() => selectSheet(undefined)} variant="quiet">{SHEET.back}</Button>
+        {run.content !== undefined && <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{SHEET.print}</Button>}
+      </div>
+      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+      <header className="bf-sheet__header">
+        <p className="bf-sheet__kicker">{SHEET.title}</p>
+        <h2 className="bf-sheet__title">{listTitle(run)}</h2>
+        <p className="bf-sheet__record-line">{SHEET.recordLine}</p>
+        <dl className="bf-facts bf-sheet__facts">
+          {settings?.diverName !== undefined && <Fact label={SHEET.diver}>{settings.diverName}</Fact>}
+          {settings?.unitSerial !== undefined && <Fact label={SHEET.unitSerial}><span className="bf-reading">{settings.unitSerial}</span></Fact>}
+          <Fact label={SHEET.generation}>{GENERATION_SHORT[state.generation]}</Fact>
+          <Fact label={SHEET.status}>{HISTORY.status[state.status]}</Fact>
+          <Fact label={SHEET.started}>{formatDateTime(state.startedAt)}</Fact>
+          {ended !== undefined && <Fact label={SHEET.ended}>{formatDateTime(ended)}</Fact>}
+          {duration !== undefined && <Fact label={SHEET.duration}>{formatSpan(duration)}</Fact>}
+          {state.status === "abandoned" && state.abandonedReason !== undefined && <Fact label={SHEET.abandonedReason}>{state.abandonedReason}</Fact>}
+          <Fact label={SHEET.version}><span className="bf-reading">{state.content.checklistId} {String(state.content.structureVersion)}.{String(state.content.textVersion)}</span></Fact>
+          <Fact label={SHEET.textPack}><span className="bf-reading">{state.content.textPackId}</span></Fact>
+        </dl>
+        {run.content !== undefined && (
+          <a className="bf-lists__source" href={run.content.definition.source.url} rel="noopener noreferrer" target="_blank">
+            <span>{SHEET.officialDocument}: {run.content.definition.source.title}, {run.content.definition.source.revision}</span>
+            <ExternalIcon />
+            <span className="bf-sr-only"> ({TODAY.opensNewTab})</span>
+          </a>
+        )}
+      </header>
+
+      {run.content === undefined ? (
+        <Callout title={ERRORS.unknownVersionTitle} tone="info"><p>{ERRORS.unknownVersionBody}</p></Callout>
+      ) : (
+        <SheetBody content={run.content} run={run} />
+      )}
+
+      <section aria-label={SHEET.delete} className="bf-cell-page__delete bf-sheet__delete">
+        <Button icon={<DeleteIcon />} onClick={() => setConfirming(true)} variant="destructive">{SHEET.delete}</Button>
+      </section>
+      <ConfirmDialog
+        body={<>{SHEET.deleteBody.map((line) => <p key={line}>{line}</p>)}</>}
+        confirmIcon={<DeleteIcon />}
+        confirmLabel={SHEET.deleteConfirm}
+        confirmTone="irreversible"
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void deleteRun(run.runId).then((error) => setFailed(error !== undefined));
+        }}
+        open={confirming}
+        title={SHEET.deleteTitle}
+      />
+    </div>
+  );
+}
+
+function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content: RunContent }) {
+  const settings = useApp((state) => state.settings);
+  const { definition, text } = content;
+  const { state } = run;
+  const applying = new Map(orderedSteps(definition, state).map((view) => [view.stepId, view]));
+  const steps = stepsOf(definition).filter(({ step }) => applying.has(step.id));
+  const hasCells = steps.some(({ step }) => step.fields.some((field) => field.role === "cell-mv"));
+  const report = hasCells ? describeLinearityResult(runLinearity(definition, state, thresholds(settings))) : undefined;
+  const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
+
+  return (
+    <>
+      <section aria-labelledby="sheet-steps" className="bf-panel bf-sheet__section">
+        <h3 className="bf-panel__title" id="sheet-steps">{SHEET.stepsTitle}</h3>
+        <ol className="bf-sheet__steps">
+          {steps.map(({ step, sectionId }, index) => {
+            const stepState = state.steps[step.id];
+            const status = stepState?.status ?? "pending";
+            const timer = stepState?.timer;
+            const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
+            const entries = stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : [];
+            const added = addedMark(step, text);
+            const section = text.sections[sectionId]?.title;
+            const previous = steps[index - 1];
+            return (
+              <li className="bf-sheet__step" data-status={status} key={step.id}>
+                {section !== undefined && previous?.sectionId !== sectionId && <p className="bf-sheet__section-title">{section}</p>}
+                <div className="bf-sheet__step-head">
+                  <span className="bf-sheet__number bf-reading">{step.officialNumber === null ? <span className="bf-sr-only">{SHEET.unnumbered}</span> : step.officialNumber}</span>
+                  <p className="bf-sheet__action">{text.steps[step.id]?.action ?? step.id}</p>
+                  <span className="bf-sheet__status">{SHEET.stepStatus[status]}</span>
+                </div>
+                <div className="bf-sheet__step-body">
+                  {added !== undefined && <p className="bf-sheet__line bf-summary__origin">{added.label}{added.note === undefined ? "" : `. ${added.note}`}</p>}
+                  {stepState?.completedAt !== undefined && status === "completed" && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.completedAt}</span> {formatDateTime(stepState.completedAt)}</p>}
+                  {entries.length > 0 && (
+                    <dl className="bf-record__values bf-sheet__values">
+                      {entries.map((entry) => (
+                        <div className="bf-record__row" key={entry.label}>
+                          <dt>{entry.label}</dt>
+                          <dd><span className="bf-record__value">{entry.value}</span>{entry.flag}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {timer !== undefined && (
+                    <p className="bf-sheet__line">
+                      <span className="bf-sheet__label">{SHEET.timerTitle}</span>{" "}
+                      {[ran === undefined ? undefined : SHEET.timerRan(formatDuration(ran), formatDuration(timer.minimumSeconds)), SHEET.timerStartedAt(formatDateTime(timer.startedAt))].filter((part) => part !== undefined).join(", ")}
+                    </p>
+                  )}
+                  {timer?.override !== undefined && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.timerOverride}</span> {SHEET.reason}: {timer.override.reason}</p>}
+                  {status === "skipped" && stepState?.skippedReason !== undefined && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.reason}</span> {stepState.skippedReason}</p>}
+                  {stepState !== undefined && stepState.completions > 1 && status === "completed" && <p className="bf-sheet__line">{SHEET.corrected(stepState.completions)}</p>}
+                  {stepState?.reverifiedAt !== undefined && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.reverified}</span> {formatDateTime(stepState.reverifiedAt)}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      {report !== undefined && (
+        <section aria-labelledby="sheet-cells" className="bf-panel bf-sheet__section">
+          <h3 className="bf-panel__title" id="sheet-cells">{SUMMARY.cellCheckTitle}</h3>
+          <CellCheckReport report={report} />
+        </section>
+      )}
+
+      {state.notes.length > 0 && (
+        <section aria-labelledby="sheet-notes" className="bf-panel bf-sheet__section">
+          <h3 className="bf-panel__title" id="sheet-notes">{SUMMARY.notesTitle}</h3>
+          <ul className="bf-summary__list">
+            {state.notes.map((note) => (
+              <li key={`${note.at}-${note.text}`}>
+                <p className="bf-summary__item-title">{formatDateTime(note.at)}{note.stepId ? `, ${stepName(stepsOf(definition).find(({ step }) => step.id === note.stepId)?.step.officialNumber ?? null, note.stepId)}` : ""}</p>
+                <p>{note.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {state.acknowledgements.length > 0 && (
+        <section aria-labelledby="sheet-acknowledgements" className="bf-panel bf-sheet__section">
+          <h3 className="bf-panel__title" id="sheet-acknowledgements">{SUMMARY.acknowledgementsTitle}</h3>
+          <ul className="bf-summary__list">
+            {state.acknowledgements.map((item) => (
+              <li key={`${item.at}-${item.kind}`}>
+                <p className="bf-summary__item-title">{SUMMARY.acknowledgementKinds[item.kind]}, {formatDateTime(item.at)}</p>
+                <p>{acknowledgementText(item)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {state.anomalies.length > 0 && (
+        <section aria-labelledby="sheet-anomalies" className="bf-panel bf-sheet__section">
+          <h3 className="bf-panel__title" id="sheet-anomalies">{SUMMARY.anomaliesTitle}</h3>
+          <ul className="bf-summary__list">
+            {state.anomalies.map((anomaly) => <li key={anomaly.eventId}><Callout title={SUMMARY.anomalyWords[anomaly.reason]} tone="caution"><p className="bf-reading">{anomaly.eventId}</p></Callout></li>)}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}

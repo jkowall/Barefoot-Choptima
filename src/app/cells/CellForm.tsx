@@ -3,7 +3,7 @@ import { suggestManufactureMonth } from "../../engine";
 import type { CellRecord } from "../../engine";
 import { parseCalendarDate, parseYearMonth } from "../../engine/cells/dates";
 import { describeDateCodeSuggestion } from "../../engine/cells/messages";
-import { Button, Callout, severityTone, TextField } from "../../ui";
+import { Button, Callout, InlineFlag, severityTone, TextField } from "../../ui";
 import { localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { CELL_SERIAL_MAX_LENGTH, CELL_TYPE_MAX_LENGTH, NOTE_MAX_LENGTH } from "../limits";
@@ -84,10 +84,10 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
           void save();
         }}
       >
-        <TextField error={tried && problems.serial ? CELL_FORM.serialRequired : undefined} errorTone="caution" hint={CELL_FORM.serialHint} label={CELL_FORM.serialLabel} maxLength={CELL_SERIAL_MAX_LENGTH} name="cell-serial" onChange={setSerial} required value={serial} />
+        <TextField error={tried && problems.serial ? <InlineFlag tone="caution">{CELL_FORM.serialRequired}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.serialHint} label={CELL_FORM.serialLabel} maxLength={CELL_SERIAL_MAX_LENGTH} name="cell-serial" onChange={setSerial} required value={serial} />
         <TextField hint={CELL_FORM.typeHint} label={CELL_FORM.typeLabel} maxLength={CELL_TYPE_MAX_LENGTH} name="cell-type" onChange={setSensorType} value={sensorType} />
         <div className="bf-cell-form__month">
-          <TextField error={tried && problems.month ? CELL_FORM.monthInvalid : undefined} errorTone="caution" hint={CELL_FORM.monthHint} label={CELL_FORM.monthLabel} maxLength={7} name="cell-month" onChange={setMonth} placeholder="YYYY-MM" value={month} />
+          <TextField error={tried && problems.month ? <InlineFlag tone="caution">{CELL_FORM.monthInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.monthHint} label={CELL_FORM.monthLabel} maxLength={7} name="cell-month" onChange={setMonth} placeholder="YYYY-MM" value={month} />
           {suggestion !== undefined && suggestionNote !== undefined && (
             <Callout
               actions={<Button onClick={() => setMonth(suggestion)} type="button" variant="secondary">{CELL_FORM.suggestionButton(suggestion)}</Button>}
@@ -96,8 +96,8 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
             />
           )}
         </div>
-        <TextField error={tried && problems.label ? CELL_FORM.labelInvalid : undefined} errorTone="caution" hint={CELL_FORM.labelHint} label={CELL_FORM.labelLabel} maxLength={10} name="cell-label-date" onChange={setLabel} placeholder="YYYY-MM or YYYY-MM-DD" value={label} />
-        <TextField error={tried && problems.unpackaged ? CELL_FORM.dateInvalid : undefined} errorTone="caution" hint={CELL_FORM.unpackagedHint} label={CELL_FORM.unpackagedLabel} maxLength={10} name="cell-unpackaged" onChange={setUnpackaged} placeholder="YYYY-MM-DD" value={unpackaged} />
+        <TextField error={tried && problems.label ? <InlineFlag tone="caution">{CELL_FORM.labelInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.labelHint} label={CELL_FORM.labelLabel} maxLength={10} name="cell-label-date" onChange={setLabel} placeholder="YYYY-MM or YYYY-MM-DD" value={label} />
+        <TextField error={tried && problems.unpackaged ? <InlineFlag tone="caution">{CELL_FORM.dateInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.unpackagedHint} label={CELL_FORM.unpackagedLabel} maxLength={10} name="cell-unpackaged" onChange={setUnpackaged} placeholder="YYYY-MM-DD" value={unpackaged} />
         <TextField label={CELL_FORM.notesLabel} maxLength={NOTE_MAX_LENGTH} multiline name="cell-notes" onChange={setNotes} value={notes} />
         {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
         <div className="bf-cell-form__actions">

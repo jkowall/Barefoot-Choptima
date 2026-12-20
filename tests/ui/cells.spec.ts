@@ -20,7 +20,7 @@ async function addCell(page: Page, serial: string, dates: { readonly label?: str
 async function openCell(page: Page, serial: string): Promise<void> {
   await page.goto("/#/cells");
   if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
-  await page.getByRole("button", { name: `Serial ${serial}`, exact: true }).click();
+  await page.getByRole("button", { name: new RegExp(`^Serial ${serial} `) }).click();
   await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
 }
 
@@ -161,6 +161,39 @@ test("deletes a cell only after a confirmation with no gold button that opens on
   await confirm.getByRole("button", { name: "Delete the cell" }).click();
   await page.reload();
   await page.goto("/#/cells");
-  await expect(page.getByRole("button", { name: "Serial Z-1", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Serial Z-1 / })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
+});
+
+test("installing an expired spare asks in the irreversible form with its alert line, and confirming installs it", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "E-500", { label: "2026-11-30" });
+  await page.getByRole("button", { name: "Install at position 2", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Install at position 2?" });
+  await expect(confirm.locator('[data-tone="alert"]')).toHaveCount(1);
+  await expect(confirm.locator('[data-tone="alert"]')).toContainText("Expired");
+  await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
+  await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
+  await confirm.getByRole("button", { name: "Install at position 2" }).click();
+  await expect(page.locator(".bf-cell-page__status")).toContainText("In service at position 2");
+});
+
+test("a cell card is named by its content: status, expiry headline, and suspect mark", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "K-77", { label: "2026-11-30" });
+  await page.getByRole("button", { name: "Mark suspect" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Saved in the cell's history exactly as written.");
+  await dialog.getByRole("textbox").fill("Slow in oxygen");
+  await dialog.getByRole("button", { name: "Mark suspect" }).click();
+  await page.goto("/#/cells");
+  await page.getByRole("button", { name: "All cells" }).click().catch(() => undefined);
+  const name = await page.getByRole("button", { name: /^Serial K-77 / }).evaluate((element) => element.textContent ?? "");
+  const card = page.getByRole("button", { name: /^Serial K-77 / });
+  await expect(card).toHaveAccessibleName(/Spare/);
+  await expect(card).toHaveAccessibleName(/Expired/);
+  await expect(card).toHaveAccessibleName(/Suspect/);
+  expect(name).toContain("K-77");
 });

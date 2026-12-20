@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
 import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
-import type { CellPoint, CellState, StatsRun } from "../../engine";
+import type { CellPoint, CellState } from "../../engine";
 import { describeExpiry, describeLinearityResult, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
-import { clearSuspectEvent, displacedBy, installEvent, markSuspectEvent, offeredActions, removeEvent, retireEvent } from "../cellActions";
+import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport } from "../cellCheck";
 import { runTitle } from "../content";
 import { formatDateTime, localCalendarDate } from "../format";
@@ -12,6 +12,8 @@ import { useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { CELLS, ERRORS } from "../words";
+import { statsRuns } from "../stats";
+import { CellCharts } from "../status/charts";
 import { CellForm } from "./CellForm";
 
 type Editing = { readonly kind: "add" } | { readonly kind: "edit"; readonly cellId: string } | undefined;
@@ -100,10 +102,11 @@ function CellCard({ entry, today }: { readonly entry: CellEntry; readonly today:
   const expiry = cellExpiry(record);
   const message = describeExpiry(expiry, expiryLevel(expiry, today), state.status);
   return (
-    <button aria-label={`${CELLS.serial} ${record.serial}`} className="bf-cell-card" onClick={() => selectCell(record.id)} type="button">
+    // The content names the button, so its status, expiry, and suspect mark are announced with the serial.
+    <button className="bf-cell-card" onClick={() => selectCell(record.id)} type="button">
       <span className="bf-cell-card__head">
         <CellIcon />
-        <span className="bf-reading bf-cell-card__serial">{record.serial}</span>
+        <span className="bf-reading bf-cell-card__serial"><span className="bf-sr-only">{CELLS.serial} </span>{record.serial}</span>
       </span>
       <span className="bf-cell-card__type">{record.sensorType === "" ? CELLS.noType : record.sensorType}</span>
       <span className="bf-cell-card__badges">
@@ -117,15 +120,11 @@ function CellCard({ entry, today }: { readonly entry: CellEntry; readonly today:
 }
 
 type Dialog =
-  | { readonly kind: "install"; readonly position: CellPosition; readonly displaced: CellEntry }
+  | { readonly kind: "install"; readonly position: CellPosition; readonly prompt: Extract<InstallPrompt, { ask: true }>; readonly displaced?: CellEntry }
   | { readonly kind: "suspect" }
   | { readonly kind: "retire" }
   | { readonly kind: "delete" }
   | undefined;
-
-function statsRuns(runs: readonly LoadedRun[]): readonly StatsRun[] {
-  return runs.flatMap((run) => (run.content === undefined ? [] : [{ definition: run.content.definition, state: run.state }]));
-}
 
 /** A cell's page: expiry and which clock set it, details, actions its state offers, the latest check, readings, and history. */
 function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdit: () => void }) {
@@ -136,7 +135,8 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const { record, state } = entry;
   const offered = offeredActions(state);
   const expiry = cellExpiry(record);
-  const expiryMessage = describeExpiry(expiry, expiryLevel(expiry, today), state.status);
+  const level = expiryLevel(expiry, today);
+  const expiryMessage = describeExpiry(expiry, level, state.status);
   const points = cellSeries(statsRuns(runs), record.id, thresholds(settings));
 
   const act = async (make: Parameters<typeof recordCellEvent>[0]) => {
@@ -148,7 +148,8 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const install = (position: CellPosition) => {
     const displaced = displacedBy(position, record.id, cells.map((cell) => cell.state));
     const displacedEntry = displaced === undefined ? undefined : cells.find((cell) => cell.record.id === displaced.cellId);
-    if (displacedEntry !== undefined) setDialog({ kind: "install", position, displaced: displacedEntry });
+    const prompt = installPrompt(state, level === "expired", displaced);
+    if (prompt.ask) setDialog({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
     else void act((context) => installEvent(state, position, context));
   };
 
@@ -217,6 +218,10 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
       </section>
 
       <LatestCheck points={points} runs={runs} />
+      <section aria-labelledby="cell-charts" className="bf-panel">
+        <h2 className="bf-panel__title" id="cell-charts">{CELLS.chartsTitle}</h2>
+        <CellCharts current={thresholds(settings)} emptyText={CELLS.noReadings} lines={[{ id: record.id, label: record.serial, slot: 0, points, byPosition: false }]} runs={statsRuns(runs)} />
+      </section>
       <Readings points={points} runs={runs} />
       <History cells={cells} state={state} />
 
@@ -225,7 +230,22 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
       </section>
 
       <ConfirmDialog
-        body={dialog?.kind === "install" ? <p>{CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p> : ""}
+        body={dialog?.kind === "install" ? (
+          <div className="bf-install-confirm">
+            {dialog.prompt.expired && (
+              <Callout title={expiryMessage.headline} tone={severityTone(expiryMessage.severity)}>
+                {expiryMessage.action !== "" && <p>{expiryMessage.action}</p>}
+              </Callout>
+            )}
+            {dialog.prompt.suspect && (
+              <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
+                {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
+              </Callout>
+            )}
+            {dialog.displaced !== undefined && <p>{CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p>}
+          </div>
+        ) : ""}
+        confirmTone={dialog?.kind === "install" ? dialog.prompt.tone : "forward"}
         confirmLabel={dialog?.kind === "install" ? CELLS.installConfirm(dialog.position) : ""}
         onCancel={() => setDialog(undefined)}
         onConfirm={() => {
@@ -243,6 +263,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         label={CELLS.reason}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
+        savedNote={CELLS.savedInHistory}
         onConfirm={(reason) => void act((context) => markSuspectEvent(state, reason, context))}
         open={dialog?.kind === "suspect"}
         title={CELLS.suspectTitle}
@@ -254,6 +275,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         label={CELLS.reason}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
+        savedNote={CELLS.savedInHistory}
         onConfirm={(reason) => void act((context) => retireEvent(state, reason, context))}
         open={dialog?.kind === "retire"}
         title={CELLS.retireTitle}
@@ -333,7 +355,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
           <p className="bf-panel__note">{CELLS.readingsNote}</p>
           <div className="bf-table-wrap">
             <div className="bf-table-scroll">
-            <table className="bf-table bf-readings">
+            <table className="bf-table bf-table--stack bf-readings">
               <thead>
                 <tr>
                   <th scope="col">{CELLS.columnWhen}</th>
@@ -347,12 +369,12 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
               <tbody>
                 {newestFirst.map((point) => (
                   <tr key={`${point.runId}-${point.position}`}>
-                    <td>{formatDateTime(point.at)}</td>
-                    <td>{listName(runs, point.runId)}</td>
-                    <td className="bf-reading">{point.position}</td>
-                    <td className="bf-table__number bf-reading">{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
-                    <td className="bf-table__number bf-reading">{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
-                    <td>{point.flags.length > 0 ? <StatusBadge tone={flagTone(point) ?? "neutral"}>{CELLS.flagged}</StatusBadge> : <span className="bf-readings__none">{CELLS.noFlag}</span>}</td>
+                    <td className="bf-table__lead">{formatDateTime(point.at)}</td>
+                    <td className="bf-table__lead">{listName(runs, point.runId)}</td>
+                    <td className="bf-reading" data-label={CELLS.columnPosition}>{point.position}</td>
+                    <td className="bf-table__number bf-reading" data-label={CELLS.columnAir}>{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
+                    <td className="bf-table__number bf-reading" data-label={CELLS.columnOxygen}>{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
+                    <td data-label={CELLS.columnCheck}>{point.flags.length > 0 ? <StatusBadge tone={flagTone(point) ?? "neutral"}>{CELLS.flagged}</StatusBadge> : <span className="bf-readings__none">{CELLS.noFlag}</span>}</td>
                   </tr>
                 ))}
               </tbody>

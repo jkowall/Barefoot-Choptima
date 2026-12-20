@@ -6,6 +6,7 @@ import {
   clearSuspectEvent,
   displacedBy,
   installEvent,
+  installPrompt,
   markSuspectEvent,
   offeredActions,
   removeEvent,
@@ -91,5 +92,24 @@ describe("the cell actions a state offers", () => {
   it("stamps each event with the context it is given", () => {
     const given = context();
     expect(must(installEvent(spareCell(CELL_A), "3H", given))).toEqual({ id: given.newId, cellId: CELL_A, hlc: given.hlc, at: given.now, type: "cell.installed", position: "3H" });
+  });
+});
+
+describe("which installs ask first", () => {
+  const other = { ...spareCell(CELL_B), status: "in-service" as const, position: "1" as const };
+  const suspect = { ...spareCell(CELL_A), suspect: true, suspectReason: "Slow" };
+
+  it("does not ask for a cell that is neither expired nor suspect and displaces nothing", () => {
+    expect(installPrompt(spareCell(CELL_A), false, undefined)).toEqual({ ask: false });
+  });
+
+  it("asks in the ordinary form when the install only displaces a cell", () => {
+    expect(installPrompt(spareCell(CELL_A), false, other)).toEqual({ ask: true, tone: "forward", expired: false, suspect: false, displaced: other });
+  });
+
+  it("always asks in the irreversible form for an expired or suspect cell, displacing or not", () => {
+    expect(installPrompt(spareCell(CELL_A), true, undefined)).toEqual({ ask: true, tone: "irreversible", expired: true, suspect: false });
+    expect(installPrompt(suspect, false, undefined)).toEqual({ ask: true, tone: "irreversible", expired: false, suspect: true });
+    expect(installPrompt(suspect, true, other)).toEqual({ ask: true, tone: "irreversible", expired: true, suspect: true, displaced: other });
   });
 });

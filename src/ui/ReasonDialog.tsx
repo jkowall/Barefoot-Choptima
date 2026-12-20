@@ -26,6 +26,8 @@ export interface ReasonDialogProps {
   readonly required?: boolean;
   /** Text already in the field, for the gallery. */
   readonly initialReason?: string;
+  /** Where the text is kept, under the field. Default: "Saved in the run record exactly as written." */
+  readonly savedNote?: string;
   /** The longest text the field takes: 500 for a reason (the default), 2,000 for a note. */
   readonly maxLength?: number;
   /**
@@ -139,7 +141,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = "
   );
 }
 
-function ReasonForm({ id, title, description, label = "Reason", confirmLabel, onConfirm, onCancel, required = true, initialReason = "", maxLength = 500, confirmTone = "forward" }: ReasonDialogProps & { readonly id: string }) {
+function ReasonForm({ id, title, description, label = "Reason", confirmLabel, onConfirm, onCancel, required = true, initialReason = "", maxLength = 500, confirmTone = "forward", savedNote = "Saved in the run record exactly as written." }: ReasonDialogProps & { readonly id: string }) {
   const [reason, setReason] = useState(initialReason);
   const [tried, setTried] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -179,7 +181,7 @@ function ReasonForm({ id, title, description, label = "Reason", confirmLabel, on
           value={reason}
         />
         <p className="bf-field__hint" id={`${id}-hint`}>
-          {required ? `At least ${MINIMUM_REASON_CHARACTERS} characters. ` : ""}Saved in the run record exactly as written.
+          {required ? `At least ${MINIMUM_REASON_CHARACTERS} characters. ` : ""}{savedNote}
         </p>
         {tried && !valid && (
           <div className="bf-field__flag" id={`${id}-error`}>

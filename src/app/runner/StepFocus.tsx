@@ -75,7 +75,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     wasMet.current = minimumMet;
   }, [minimumMet]);
 
-  if (located === undefined) return null;
+  // No screen assumes a pressure unit: first run guarantees the settings record, and with none the step renders nothing.
+  if (located === undefined || settings === undefined) return null;
   const { step, sectionId } = located;
   const stepText = text.steps[stepId];
   const wording = stepText ? stepWording(stepText, state, status === "pending" ? { stepId, values: inputs } : undefined) : { action: stepId };
@@ -208,7 +209,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
           <StepFields
             inputs={inputs}
             onChange={(fieldId, value) => onInput(stepId, fieldId, value)}
-            pressureUnit={settings?.pressureUnit ?? "bar"}
+            pressureUnit={settings.pressureUnit}
             state={state}
             step={step}
             text={text}

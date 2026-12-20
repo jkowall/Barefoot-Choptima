@@ -14,12 +14,15 @@ import {
   UNIT_SERIAL_MAX_LENGTH,
 } from "../../storage";
 import type { Settings } from "../../storage";
-import { Button, Callout, DocumentIcon, InlineFlag, NumberField, SegmentedChoice, TextField, Toggle, UnofficialNotice } from "../../ui";
+import type { UnitGeneration } from "../../checklists/types";
+import { Button, Callout, ConfirmDialog, DocumentIcon, InlineFlag, NumberField, SegmentedChoice, TextField, Toggle, UnofficialNotice } from "../../ui";
 import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsChange } from "../store";
 import { useStorageFacts } from "../storageFacts";
 import { ERRORS, EXPORT, FIRST_RUN, IMPORT, SETTINGS, STORAGE } from "../words";
+
+const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 import { downloadText } from "./download";
 import { ImportPanel } from "./ImportPanel";
 
@@ -201,13 +204,16 @@ function NotSaved({ failed }: { readonly failed: boolean }) {
 
 function UnitGroup({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
+  // The generation selects the list content, so a change asks first; the control shows the stored
+  // generation until the diver confirms.
+  const [pending, setPending] = useState<UnitGeneration | undefined>(undefined);
   return (
     <Group id="settings-unit" title={SETTINGS.unitTitle}>
       <SegmentedChoice
         hint={SETTINGS.generationHint}
         label={FIRST_RUN.generationLabel}
         name="settings-generation"
-        onChange={(generation) => void save({ generation })}
+        onChange={(generation) => { if (generation !== settings.generation) setPending(generation); }}
         options={[
           { value: "gen1", label: FIRST_RUN.generationOptions.gen1 },
           { value: "gen2", label: FIRST_RUN.generationOptions.gen2 },
@@ -226,6 +232,18 @@ function UnitGroup({ settings }: { readonly settings: Settings }) {
         value={settings.pressureUnit}
       />
       <NotSaved failed={failed} />
+      <ConfirmDialog
+        body={<p>{pending === undefined ? "" : SETTINGS.generationBody(GENERATION_WORDS[pending])}</p>}
+        confirmLabel={pending === undefined ? "" : SETTINGS.generationConfirm(GENERATION_WORDS[pending])}
+        onCancel={() => setPending(undefined)}
+        onConfirm={() => {
+          const generation = pending;
+          setPending(undefined);
+          if (generation !== undefined) void save({ generation });
+        }}
+        open={pending !== undefined}
+        title={pending === undefined ? "" : SETTINGS.generationTitle(GENERATION_WORDS[pending])}
+      />
     </Group>
   );
 }
@@ -400,7 +418,11 @@ function ExportGroup() {
     <Group id="settings-export" title={EXPORT.title}>
       <p className="bf-settings__statement-line">{EXPORT.statement}</p>
       <dl className="bf-facts">
-        <div><dt>{EXPORT.lastExport}</dt><dd><span className="bf-settings__fact">{last === undefined ? EXPORT.never : formatDateTime(last)}</span></dd></div>
+        <div>
+          <dt>{EXPORT.lastExport}</dt>
+          <dd><span className="bf-settings__fact">{last === undefined ? EXPORT.never : formatDateTime(last)}</span></dd>
+          <dd className="bf-field__hint">{EXPORT.lastExportMeaning}</dd>
+        </div>
       </dl>
       <div className="bf-export">
         <div className="bf-export__item">

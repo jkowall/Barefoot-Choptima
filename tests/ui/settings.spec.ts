@@ -40,9 +40,19 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await acceptAndSetUp(page, "Second generation");
   await openSettings(page);
   const unit = page.getByRole("region", { name: "Your unit" });
-  // Each choice is written at once; the radio shows the stored record once the write returns.
+  // A change of generation asks first; the stored generation stays until the diver confirms.
   await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
+  const confirm = page.getByRole("dialog", { name: "Use the first generation lists?" });
+  await expect(confirm).toContainText("Runs already started keep theirs.");
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  expect((await settingsRecord(page)).generation).toBe("gen2");
+  await confirm.locator("[data-dialog-cancel]").click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  expect((await settingsRecord(page)).generation).toBe("gen2");
+  await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
+  await confirm.getByRole("button", { name: "Use the first generation lists" }).click();
   await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
+  // The pressure unit writes on one tap.
   await unit.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
   await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
   const people = page.getByRole("region", { name: "Diver and unit" });
@@ -185,7 +195,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   await expect(importRegion).toContainText("Check this device's date and time first.");
   await expect(importRegion).toContainText("Nothing on this device was changed.");
   await page.goto("/#/cells");
-  await expect(page.getByRole("button", { name: "Serial F-2", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Serial F-2 / })).toHaveCount(0);
 
   await openSettings(page);
   await importRegion.locator('input[type="file"]').setInputFiles(file);
@@ -196,7 +206,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   await confirm.getByRole("button", { name: "Import anyway" }).click();
   await expect(importRegion).toContainText("Imported");
   await page.goto("/#/cells");
-  await expect(page.getByRole("button", { name: "Serial F-2", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Serial F-2 / })).toBeVisible();
   await ahead.close();
   await here.close();
 });

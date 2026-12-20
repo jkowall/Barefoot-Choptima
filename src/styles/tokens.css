@@ -129,6 +129,56 @@
   --bf-scrim: rgb(18 16 11 / 55%);
 }
 
+/* Print: a build sheet goes on light paper whatever the screen theme. The same pairs as the
+   light theme, with white surfaces so no dark or tinted panel prints. */
+@media print {
+  :root[data-theme="dark"],
+  :root:not([data-theme]) {
+    color-scheme: light;
+
+    --bf-bg: #ffffff;
+    --bf-surface-1: #ffffff;
+    --bf-surface-2: #ffffff;
+    --bf-surface-3: #ffffff;
+    --bf-line: #c9bfac;
+    --bf-line-strong: #6b6253;
+
+    --bf-text: #12100b;
+    --bf-text-muted: #3b352b;
+    --bf-text-faint: #574f42;
+
+    --bf-accent: #e0a530;
+    --bf-accent-hover: #eab452;
+    --bf-accent-ink: #1a1406;
+    --bf-accent-text: #6e4c00;
+    --bf-accent-edge: #6e4c00;
+    --bf-accent-bg: #f8ecd0;
+
+    --bf-safe: #0b6a4a;
+    --bf-safe-ink: #ffffff;
+    --bf-safe-bg: #dcf0e6;
+
+    --bf-caution: #5f37b8;
+    --bf-caution-ink: #ffffff;
+    --bf-caution-bg: #ebe4fa;
+
+    --bf-danger: #b0261c;
+    --bf-danger-ink: #ffffff;
+    --bf-danger-bg: #f8e1dd;
+
+    --bf-brand-red: #9e2a1f;
+
+    --bf-series-1: #1f66b8;
+    --bf-series-2: #b03a7c;
+    --bf-series-3: #3d372d;
+    --bf-series-4: #74389a;
+    --bf-chart-band: rgb(18 16 11 / 7%);
+    --bf-chart-band-edge: rgb(18 16 11 / 35%);
+
+    --bf-scrim: rgb(18 16 11 / 55%);
+  }
+}
+
 :root {
   /* Type. Jost for headings, IBM Plex Sans for body, IBM Plex Mono for readings and timers. */
   --bf-font-display: "Jost", "Futura", "Avenir Next", system-ui, sans-serif;

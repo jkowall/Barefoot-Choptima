@@ -1,6 +1,6 @@
 # Screens and flows
 
-What each screen of the app shows, what it reads and writes, and how a diving day moves through them. This page covers first run, Today, the runner, Cells, Settings, and export and import. Status and History are under way; until they land those routes show a "Not built yet" panel.
+What each screen of the app shows, what it reads and writes, and how a diving day moves through them. This page covers first run, Today, the runner, Cells, Status, History, Settings, and export and import.
 
 Everything here runs on the device. The app makes no network request beyond loading itself. Local storage is not a backup.
 
@@ -81,7 +81,7 @@ The step card shows the list and section, the place in the list, the official st
 
 ### Return after an idle gap
 
-When the time since the run's last event passes the idle-gap threshold (the diver's setting, default 30 minutes), the engine refuses every command but the return and abandoning. The runner shows how long the run sat and how many steps will need a recheck, worked out by folding the resume event the engine would issue without storing it. Recording the return appends `run.resumed`. Then the hold point (the next pending step) and the completed steps awaiting re-verification, most recent first: the first is in focus with its `reverify` text and what was recorded, confirmed again (`reverifyStep`) or reopened to redo it. Confirming records a confirmation only. A small neutral line under the recheck body says rechecks after a gap are this app's addition and the manufacturer's lists have no such step. The state is folded from stored events, so a reload in the middle returns to the same place.
+When the time since the run's last event passes the idle-gap threshold (the diver's setting, default 30 minutes), the engine refuses every command but the return and abandoning. The runner shows how long the run sat and how many steps will need a recheck, worked out by folding the resume event the engine would issue without storing it. Recording the return appends `run.resumed`. Then the hold point (the next pending step) and the completed steps awaiting re-verification, most recent first: the first is in focus with its `reverify` text and what was recorded. Which actions it offers comes from the engine's `reverificationKind`: a step without a timer is confirmed again (`reverifyStep`) or reopened to redo it; a step with a timer offers no confirm, and its one action is "Reopen step N to run it again", through the reason dialog. A reopened step is pending with no timer and no values, so the diver runs it again from the start, and the run cannot finish until it is completed again. The list of steps shows both kinds in the same recheck state. Confirming records a confirmation only. A small neutral line under the recheck body says rechecks after a gap are this app's addition and the manufacturer's lists have no such step. The state is folded from stored events, so a reload in the middle returns to the same place.
 
 ### Finished list
 
@@ -107,29 +107,63 @@ One helper (`src/app/outcome.tsx`) turns every command's outcome into what the s
 
 ## Cells (`#/cells`)
 
-The list shows the four positions (1, 2, 3C, 3H) with the cell in service at each or "No cell registered here", then the spares, then the retired cells. Each cell shows its serial, sensor type, status, the expiry headline in the severity `describeExpiry` gives for its status, and a suspect mark. "Add a cell" is the gold action.
+The list shows the four positions (1, 2, 3C, 3H) with the cell in service at each or "No cell registered here", then the spares, then the retired cells. Each cell shows its serial, sensor type, status, the expiry headline in the severity `describeExpiry` gives for its status, and a suspect mark; the card's accessible name is its content, so all of these are announced with the serial. "Add a cell" is the gold action.
 
 A cell's page (the cell is chosen in app state, never in the address):
 
 1. Serial and status; the suspect note with the diver's reason when the cell is marked suspect.
 2. **Expiry.** The `describeExpiry` message: date, which clock set it, the dates not entered, and the action line when it is not empty (a retired cell's is empty, so it shows none). An expired cell in service or a spare is an alert; a retired cell's expiry is a note.
 3. **Details.** Serial, sensor type, manufacture month, the label's do-not-use-after date as the label prints it, the day it left its packaging, notes. "Edit details" opens the form.
-4. **Position and marks.** Only what the state offers (`offeredActions`): install at each position but the one it holds, take out of service, mark suspect (reason required), clear the mark, retire (reason required, a dialog with no gold button). An install at a position another cell holds first names that cell and says it becomes a spare. A retired cell offers nothing here and says it cannot be installed again.
+4. **Position and marks.** Only what the state offers (`offeredActions`): install at each position but the one it holds, take out of service, mark suspect (reason required), clear the mark, retire (reason required, a dialog with no gold button). Which installs ask first, and how, comes from `installPrompt` in `src/app/cellActions.ts`: an expired or suspect cell always asks in the irreversible form (no gold button, neutral confirm, focus on Cancel), showing the expiry headline and action line, the suspect note with its reason, and the displaced cell when there is one; an ordinary install asks only when it displaces a cell, in the ordinary form. The suspect and retire dialogs say the reason is saved in the cell's history exactly as written. A retired cell offers nothing here and says it cannot be installed again.
 5. **Latest cell check.** The run that last read this cell, its list and time, and its check in the words of `describeLinearityResult`, ending with the standing surface note. With no reading yet, a line saying so and the surface note.
-6. **Readings.** Every reading of the cell from `cellSeries`, newest first: when, list, position, air and oxygen exactly as typed, and whether that run's check flagged it.
-7. **History.** Each install, removal (with the cell whose install displaced it), suspect mark, clearing, and retirement, newest first, with reasons as written.
-8. **Delete the cell.** The irreversible confirmation (neutral confirm, no gold button, opens on Cancel). It says the record and history are removed permanently and that the cell's readings stay in their runs, where Status shows them by position.
+6. **Over time.** The cell's air, oxygen, and ratio charts over its whole history (the same charts as Status, one line), each with a table view.
+7. **Readings.** Every reading of the cell from `cellSeries`, newest first: when, list, position, air and oxygen exactly as typed, and whether that run's check flagged it. Under 600 px each reading is a stacked block, with no sideways scroll.
+8. **History.** Each install, removal (with the cell whose install displaced it), suspect mark, clearing, and retirement, newest first, with reasons as written.
+9. **Delete the cell.** The irreversible confirmation (neutral confirm, no gold button, opens on Cancel). It says the record and history are removed permanently and that the cell's readings stay in their runs, where Status shows them by position.
 
 **Add and edit.** Serial (required, 40 characters), sensor type (60), manufacture month, the label's date as a month or a full date, the day it left its packaging, and notes (2,000). Every date is checked with the engine's `parseYearMonth` and `parseCalendarDate`; a refused date shows in the caution treatment. When the serial carries a date code and no month is typed, `describeDateCodeSuggestion` is shown with a "Use" button; the month is never filled in on its own.
 
 - Reads: cells (records and events), runs (for readings and checks), settings (thresholds).
 - Writes: cell records (`writeCellRecord`, trimmed text, an empty date left out), cell events from `src/app/cellActions.ts` (`appendCellEvent`), `deleteCell`.
 
+## Status (`#/status`)
+
+What the records show over time, from `src/engine/stats/`. It reports and never judges. Every value is shown as typed; the parsed number only places a point. Every caption beside a chart comes from `src/engine/stats/messages.ts` or `src/engine/cells/messages.ts`, in the treatment its severity names.
+
+- **Range.** 30 days, 90 days (the default), 1 year, or all: the runs started in the period (`runsInRange` in `src/app/stats.ts`). The choice is screen state, not stored.
+- **Cells.** For each position: the cell in service (serial, time in service since its last install, the expiry headline in its severity) and the latest air and oxygen readings as typed, over every run. With no cell at a position, its latest readings by position. Then the air, oxygen, and oxygen-to-air ratio charts, one line per cell (`cellSeries`, so a line follows the cell wherever it sat), plus one line per position for readings with no existing cell (`positionSeries`: readings taken with no registered cell, and a deleted cell's readings). At most four lines, the four read most recently in the range; a line says how many more there are. The ratio chart draws the expected ratio and the band for the latest point's run (`ratioBand`, the oxygen fraction and thresholds that run's check used), and marks a point in the alert treatment only when that run's own check flagged the cell. A point from an abandoned run, or a run on oxygen below 100%, carries the stats module's caption. Then every cell, retired ones included, as a link to its page in Cells, which shows its whole history as charts and a table.
+- **Electronics.** External and internal battery voltage over time. The external chart draws the minimum the diver's current Assembly list carries, with `describeExternalBatteryMinimum`; the internal chart has no line and says why.
+- **Gas.** Oxygen cylinder pressure at each build and after each dive, the leak-down start and end pressures, the analyzed oxygen and diluent mixes, and the bailout mix. Pressures are placed in the diver's pressure unit (`pressureSeries`); the table shows each value as typed in its own unit.
+- **Scrubber.** From `scrubberFacts` over every run: the latest completed Assembly, the scrubber, sorb, condition, and minutes it recorded, and the dive time recorded in Post Dive since, with the stats module's note and its caution. No limit and no time remaining.
+- **Activity.** From `activity` over the range: each list's completed runs, dives and dive time logged, time since the last build (over every run), and for the latest five completed builds the counts of skipped steps, timers finished early, and values outside their range, with the note that the counts are not a score.
+
+Every chart has a table view, and every empty chart says what will appear there and which list records it. A run whose content version this build does not hold is left out.
+
+- Reads: runs, cells, settings (generation, pressure unit, thresholds).
+- Writes: nothing. Opening a cell sets the open cell in app state and goes to Cells.
+
+## History (`#/history`)
+
+Every run on this device, newest first by start: list, start time, status, generation, and the counts of skipped steps, overrides (timers finished early), and flags (values outside their range plus the flags the run's own cell check raised). A run whose content version this build does not hold says so in place of counts.
+
+A run opens as a build sheet (the run is chosen in app state, never in the address):
+
+1. **Header.** "Build sheet", the list, and the line that the sheet records what the diver entered in an unofficial app and states nothing about whether the unit is fit to dive. The diver name and unit serial when Settings holds them, generation, status, start and end, duration, the abandon reason when there is one, the list version and text pack, and the official document and revision (new tab).
+2. **Steps.** Every step that applies, in official order under its section: official number, wording, done, skipped, or not done, the time it was done, its recorded values as typed with their range flags, its timer record (how long it ran of its minimum, and when it started), an early finish with its reason, a skip reason, a correction count, and a confirmation after a gap. A step this app added carries its mark.
+3. **Cell check**, **Notes**, **Acknowledgements**, and **Anomalies**, as on the summary.
+4. **Print.** A print stylesheet shows the sheet alone on light paper: no navigation, no buttons, no dark surfaces (a print token set in `tokens.css`). A Survival sheet prints on two Letter pages.
+5. **Delete the run.** The irreversible confirmation (neutral confirm, no gold button, opens on Cancel). Storage writes the run's tombstone and removes its events and drafts; every screen then reads its data again, so the run leaves History, Status, and Today.
+
+A run made with a list version this build does not hold shows the header it can and the words that it cannot be shown here and that its records are kept and are in the export. It can still be deleted.
+
+- Reads: runs, settings (diver name, unit serial, thresholds).
+- Writes: `deleteRun`.
+
 ## Settings (`#/settings`)
 
 Groups, in order. Every write goes through `updateSettings()`.
 
-1. **Your unit.** Generation and pressure unit, written when chosen. A change applies to runs started afterwards.
+1. **Your unit.** Generation and pressure unit. A generation change asks first, in the ordinary confirmation ("Use the first generation lists?"), and the control shows the stored generation until the diver confirms. The pressure unit is written on one tap. A change applies to runs started afterwards.
 2. **Diver and unit.** Diver name and unit serial, trimmed, left out when empty.
 3. **Time limits.** The idle gap before a recheck (10 to 1,440 minutes, default 30) and when a build counts as stale (1 to 168 hours, default 24), each labeled as the diver's own choice with no published validity window.
 4. **Cell check thresholds.** Between cells and against the expected ratio, as percentages from 1 to 10, each with its default and source from `THRESHOLD_NOTES`, and "Use the defaults" when either is set.
@@ -145,9 +179,9 @@ A number outside its bounds is refused at its field, with the bounds in the mess
 
 ## Export and import
 
-**Export.** "Export everything (JSON)" saves every run, cell, and setting as stored, in a file named with the local date (`barefoot-choptima-YYYY-MM-DD.json`); it is the file an import takes. "Export runs (CSV)" saves one row per recorded value as typed (`barefoot-choptima-runs-YYYY-MM-DD.csv`); it cannot be imported. The group states once that the browser's storage is not a backup, and shows the last export of everything on this device, or none. The file is built in memory and saved by the browser; nothing is sent.
+**Export.** "Export everything (JSON)" saves every run, cell, and setting as stored, in a file named with the local date (`barefoot-choptima-YYYY-MM-DD.json`); it is the file an import takes. "Export runs (CSV)" saves one row per recorded value as typed (`barefoot-choptima-runs-YYYY-MM-DD.csv`); it cannot be imported. The group states once that the browser's storage is not a backup, and shows the last export of everything on this device, or none, with a line saying it is the time this app made the file and cannot tell whether the file was saved or is still there. The file is built in memory and saved by the browser; nothing is sent.
 
-**Import.** All or nothing, through the repository's `importAll`. A file over 50 MB is refused before it is read. A refused file says why (not an export of this app, damaged, made by a newer version, or holding an event that differs from the one on this device) and that nothing changed. Times more than a day ahead of this device's clock are explained first: how many, the latest date and time, and to check the device clock. When the repository says the import may be taken anyway, "Import anyway" opens the irreversible confirmation (neutral confirm, focus on Cancel, the consequence in the caution treatment): until the real time passes the latest imported time, this device orders new records after the imported ones. A time more than 10 years ahead has no way through. A finished import shows the repository's counts, and every screen reads its data again.
+**Import.** All or nothing, through the repository's `importAll`. A file over 50 MB is refused before it is read. A refused file says why (not an export of this app, damaged, a file the browser could not read, made by a newer version, or holding an event that differs from the one on this device) and that nothing changed. Times more than a day ahead of this device's clock are explained first: how many, the latest date and time, and to check the device clock. When the repository says the import may be taken anyway, "Import anyway" opens the irreversible confirmation (neutral confirm, focus on Cancel, the consequence in the caution treatment): until the real time passes the latest imported time, this device orders new records after the imported ones. A time more than 10 years ahead has no way through. A finished import shows the repository's counts, and every screen reads its data again.
 
 - Reads: the export document from the repository; a chosen file.
 - Writes: the repository's import; the time of the last export to the browser's local storage on this device.

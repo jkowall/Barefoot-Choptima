@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
+import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
 import { Button, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
 import { findStep, type RunContent } from "../content";
@@ -87,6 +87,13 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
   const gap = lastResumeGap(run.events);
   const index = orderedSteps(definition, run.state).findIndex((view) => view.stepId === first) + 1;
   const label = located ? RUNNER.stepLabel(located.step.officialNumber, index) : "";
+  // A step with a timer is never confirmed after a gap: its one action is the reopen, and the diver runs it again.
+  const runAgain = first !== undefined && reverificationKind(definition, first) === "run-again";
+  const reopenButton = (variant: "primary" | "secondary") => (
+    <Button disabled={busy} icon={<RedoIcon />} onClick={() => setReopening(true)} size={variant === "primary" ? "large" : "default"} variant={variant}>
+      {runAgain ? RESUME.reopenToRunAgain(label) : RUNNER.reopenToRedo}
+    </Button>
+  );
   return (
     <div className="bf-runner__stack">
       <OutcomeCallout message={error} />
@@ -114,11 +121,13 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
           {...(stepState?.completedAt ? { completedAt: formatTime(stepState.completedAt) } : {})}
           listTitle={text.title}
           officialNumber={located.step.officialNumber}
-          primaryAction={<Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => reverifyStep(definition, current, { stepId: first }, context)).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
+          primaryAction={runAgain
+            ? reopenButton("primary")
+            : <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => reverifyStep(definition, current, { stepId: first }, context)).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
           recorded={stepState ? recordedEntries(located.step, stepState.values, text) : undefined}
           reverifyLabel={RESUME.recheckNow}
           reverifyText={text.steps[first]?.reverify ?? ""}
-          secondaryActions={<Button disabled={busy} icon={<RedoIcon />} onClick={() => setReopening(true)} variant="secondary">{RUNNER.reopenToRedo}</Button>}
+          {...(runAgain ? {} : { secondaryActions: reopenButton("secondary") })}
           {...(text.sections[located.sectionId]?.title ? { sectionTitle: text.sections[located.sectionId]?.title ?? "" } : {})}
           state="reverify"
         />

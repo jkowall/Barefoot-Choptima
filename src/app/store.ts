@@ -54,6 +54,8 @@ interface AppState {
   readonly currentRunId?: string;
   /** The cell the Cells screen shows in detail. Never in the address bar. */
   readonly currentCellId?: string;
+  /** The run History shows as a build sheet. Never in the address bar. */
+  readonly currentSheetRunId?: string;
   /** A Settings group to bring into view when Settings opens, for example from Today's storage line. */
   readonly settingsSection?: "storage";
   readonly busy: boolean;
@@ -235,6 +237,27 @@ export async function updateSettings(change: SettingsChange): Promise<StorageErr
 
 export function selectRun(runId: string | undefined): void {
   useApp.setState(runId === undefined ? { currentRunId: undefined } : { currentRunId: runId });
+}
+
+export function selectSheet(runId: string | undefined): void {
+  useApp.setState(runId === undefined ? { currentSheetRunId: undefined } : { currentSheetRunId: runId });
+}
+
+/**
+ * Deletes a run from this device permanently: storage writes its tombstone and removes its events
+ * and drafts. Then every screen reads its data again, so the run leaves History, Status, and Today.
+ */
+export async function deleteRun(runId: string): Promise<StorageError | undefined> {
+  const deleted = await repo().deleteRun(runId);
+  if (!deleted.ok) return deleted.error;
+  const { currentRunId, currentSheetRunId } = useApp.getState();
+  useApp.setState({
+    ...(currentRunId === runId ? { currentRunId: undefined } : {}),
+    ...(currentSheetRunId === runId ? { currentSheetRunId: undefined } : {}),
+  });
+  await reload();
+  announceChange();
+  return undefined;
 }
 
 export function selectCell(cellId: string | undefined): void {

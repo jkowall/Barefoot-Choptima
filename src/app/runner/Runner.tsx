@@ -26,8 +26,9 @@ function pickRun(runs: readonly LoadedRun[], currentRunId: string | undefined): 
 }
 
 export function Runner() {
-  const { runs, currentRunId } = useApp();
+  const { runs, currentRunId, settings } = useApp();
   const run = pickRun(runs, currentRunId);
+  if (settings === undefined) return null;
   if (run === undefined) {
     return (
       <EmptyState action={<Button onClick={() => navigate("today")} variant="primary">{RUNNER.goToday}</Button>} icon={<RunIcon />} title={RUNNER.noRun}>

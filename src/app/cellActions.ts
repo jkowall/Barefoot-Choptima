@@ -84,3 +84,36 @@ export function retireEvent(state: CellState, reason: string, context: CellConte
   if (!offeredActions(state).retire || trimmed === "") return undefined;
   return { ...base(context, state.cellId), type: "cell.retired", reason: trimmed };
 }
+
+/** Whether an install asks first, and in which form. */
+export type InstallPrompt =
+  | { readonly ask: false }
+  | {
+      readonly ask: true;
+      /**
+       * "irreversible" when the cell is expired or suspect: no gold button, a neutral confirm, focus on
+       * Cancel, because the app does not steer toward putting such a cell in service. "forward" when
+       * it only displaces another cell.
+       */
+      readonly tone: "forward" | "irreversible";
+      readonly expired: boolean;
+      readonly suspect: boolean;
+      readonly displaced?: CellState;
+    };
+
+/**
+ * An install of a cell past its expiry or marked suspect always asks, in the irreversible form,
+ * whether or not it displaces a cell. Any other install asks only when it displaces a cell, in the
+ * ordinary form. The app records the install either way; it does not block.
+ */
+export function installPrompt(state: CellState, expired: boolean, displaced: CellState | undefined): InstallPrompt {
+  const suspect = state.suspect;
+  if (!expired && !suspect && displaced === undefined) return { ask: false };
+  return {
+    ask: true,
+    tone: expired || suspect ? "irreversible" : "forward",
+    expired,
+    suspect,
+    ...(displaced === undefined ? {} : { displaced }),
+  };
+}

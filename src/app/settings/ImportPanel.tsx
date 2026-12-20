@@ -37,7 +37,15 @@ export function ImportPanel({ onImported }: { readonly onImported?: () => void }
       return;
     }
     setView({ kind: "reading" });
-    const parsed = parseJson(await file.text());
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      // The browser could not read the file (moved, removed, or no permission): nothing changed.
+      setView({ kind: "refused", reason: IMPORT.unreadable });
+      return;
+    }
+    const parsed = parseJson(text);
     if (!parsed.ok) {
       setView({ kind: "refused", reason: IMPORT.notExport });
       return;

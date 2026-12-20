@@ -4,7 +4,8 @@ import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui"
 import { FirstRun } from "./FirstRun";
 import { navigate, useRoute } from "./hooks";
 import { Cells } from "./cells/Cells";
-import { NotBuilt } from "./Placeholders";
+import { History } from "./history/History";
+import { Status } from "./status/Status";
 import { SettingsScreen } from "./settings/Settings";
 import { Runner } from "./runner/Runner";
 import { firstRunComplete, openApp, useApp } from "./store";
@@ -64,7 +65,8 @@ export function AppRoot() {
       {active === "today" && <Today />}
       {active === "run" && <Runner />}
       {active === "cells" && <Cells />}
-      {(active === "status" || active === "history") && <NotBuilt />}
+      {active === "status" && <Status />}
+      {active === "history" && <History />}
       {active === "settings" && <SettingsScreen />}
     </AppShell>
   );

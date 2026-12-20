@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { abandonRun, compareInstants, completeRun, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
@@ -147,23 +148,28 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     );
   }
 
+  // Called once the completion or skip is recorded. By then the run's new state has already
+  // rendered with the next pending step in focus, so these updates are applied at once: left to a
+  // later render, the next section's first step would show before its pause point replaced it.
   const onCompleted = (stepId: string, how: "completed" | "skipped") => {
-    if (how === "completed") {
-      // The values are recorded in the run and the stored draft is deleted, so what was typed goes
-      // too: reopening the step asks for fresh values, as it does after a reload.
-      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== stepId)));
-      setDraftFailed(false);
-    }
-    const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-    setFocus(undefined);
-    setView("step");
-    if (latest === undefined) return;
-    const after = orderedSteps(definition, latest);
-    const section = views.find((candidate) => candidate.stepId === stepId)?.sectionId;
-    const sectionOpen = after.some((candidate) => candidate.sectionId === section && candidate.status === "pending");
-    const upcoming = nextStep(definition, latest);
-    if (section !== undefined && !sectionOpen && upcoming !== undefined && upcoming.sectionId !== section) setPause(section);
-    else setPause(undefined);
+    flushSync(() => {
+      if (how === "completed") {
+        // The values are recorded in the run and the stored draft is deleted, so what was typed goes
+        // too: reopening the step asks for fresh values, as it does after a reload.
+        setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== stepId)));
+        setDraftFailed(false);
+      }
+      const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
+      setFocus(undefined);
+      setView("step");
+      if (latest === undefined) return;
+      const after = orderedSteps(definition, latest);
+      const section = views.find((candidate) => candidate.stepId === stepId)?.sectionId;
+      const sectionOpen = after.some((candidate) => candidate.sectionId === section && candidate.status === "pending");
+      const upcoming = nextStep(definition, latest);
+      if (section !== undefined && !sectionOpen && upcoming !== undefined && upcoming.sectionId !== section) setPause(section);
+      else setPause(undefined);
+    });
   };
 
   const finish = async () => {

@@ -94,8 +94,10 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context),
     );
     if (done) {
-      await deleteDraft(run.runId, stepId);
+      // What comes next is decided before the stored draft is deleted: the run already shows the
+      // completion, and waiting on the delete would show the next step before a pause point.
       onCompleted(stepId, "completed");
+      await deleteDraft(run.runId, stepId);
     }
   };
 

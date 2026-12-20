@@ -481,6 +481,58 @@ test("keeps the sample Assembly summary short at phone width", async ({ page }) 
   expect(height).toBeLessThan(5000);
 });
 
+test("the last step of a section hands over to its pause point without showing the next step first", async ({ page }) => {
+  type Probe = { screens: string[]; sampling: boolean; holding: boolean };
+  const typed = { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" };
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  await fillValues(page, typed);
+  await expectDraftsSaved(page, typed);
+  // Sample what the runner shows once per task, the grain at which a screen can be painted, and
+  // hold the drafts store, so deleting the step's stored draft waits for as long as the hold lasts.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const probe = window as unknown as Probe;
+    probe.screens = [];
+    probe.sampling = true;
+    probe.holding = true;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const card = document.querySelector('article.bf-step-card[data-state="active"]');
+      const screen = document.getElementById("pause-title") !== null ? "pause" : (card?.getAttribute("aria-label") ?? "none").split(":")[0] ?? "none";
+      if (probe.screens.at(-1) !== screen) probe.screens.push(screen);
+      if (probe.sampling) channel.port2.postMessage(null);
+    };
+    channel.port2.postMessage(null);
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => { reject(open.error ?? new Error("open failed")); };
+    open.onsuccess = () => {
+      const db = open.result;
+      const store = db.transaction("drafts", "readwrite").objectStore("drafts");
+      store.transaction.oncomplete = () => { db.close(); };
+      let held = false;
+      const spin = () => {
+        store.count().onsuccess = () => {
+          if (!held) { held = true; resolve(); }
+          if (probe.holding) spin();
+        };
+      };
+      spin();
+    };
+  }));
+  await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Probe).screens.some((screen) => screen === "pause" || screen === "Step 16"))).toBe(true);
+  await page.evaluate(() => { (window as unknown as Probe).holding = false; });
+  await expect(page.locator("#pause-title")).toBeVisible();
+  const screens = await page.evaluate(() => {
+    const probe = window as unknown as Probe;
+    probe.sampling = false;
+    return probe.screens;
+  });
+  expect(screens).toEqual(["Step 15", "pause"]);
+});
+
 test("marks the step this app added in the second generation Post Dive, in the card and the overview", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

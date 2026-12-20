@@ -158,9 +158,29 @@ describe("buildLineChartModel", () => {
     expect(model.series[0].path.match(/M/g)).toHaveLength(1);
     expect(model.series[0].isolated.map((p) => p.at)).toEqual([START]);
     expect(model.series[1].gaps).toBe(2);
-    expect(model.columns[0].entries[1].point).toBeUndefined();
-    expect(model.columns[1].entries[0].point?.value).toBeNull();
-    expect(model.columns[2].entries.map((entry) => entry.point?.display)).toEqual(["10.2 mV", "9.8 mV"]);
+    expect(model.columns[0].entries[1].points).toEqual([]);
+    expect(model.columns[1].entries[0].points.map((entry) => entry.value)).toEqual([null]);
+    expect(model.columns[2].entries.map((entry) => entry.points.map((reading) => reading.display))).toEqual([["10.2 mV"], ["9.8 mV"]]);
+  });
+
+  it("keeps every reading that shares a time, in recorded order", () => {
+    const model = buildLineChartModel([
+      { id: "a", label: "Cell 1", points: [point(0, 10), point(1, 10.4, { note: "Run A" }), point(1, 9.6, { note: "Run B", flagged: "Possible low cell" }), point(2, 10.1)] },
+      { id: "b", label: "Cell 2", points: [point(1, 9.9)] },
+    ], options);
+    expect(model.columns.map((column) => column.at)).toEqual([0, 1, 2].map((day) => START + day * DAY));
+    expect(model.columns[1].entries[0].points.map((entry) => [entry.display, entry.note, entry.flagged])).toEqual([["10.4 mV", "Run A", undefined], ["9.6 mV", "Run B", "Possible low cell"]]);
+    expect(model.columns[1].entries[1].points.map((entry) => entry.display)).toEqual(["9.9 mV"]);
+    expect(model.columns[0].entries[1].points).toEqual([]);
+    // Both readings are drawn, and both belong to the column a tap or a key selects.
+    expect(model.series[0].points.filter((entry) => entry.columnIndex === 1).map((entry) => entry.display)).toEqual(["10.4 mV", "9.6 mV"]);
+  });
+
+  it("marks the lone point after a gap, not an earlier point at the same time", () => {
+    const model = buildLineChartModel([
+      { id: "a", label: "Cell 1", points: [point(0, 10), point(1, 10.5), point(1, null), point(1, 9.5)] },
+    ], options);
+    expect(model.series[0].isolated.map((entry) => entry.display)).toEqual(["9.5 mV"]);
   });
 
   it("includes the reference line and band in the value domain", () => {

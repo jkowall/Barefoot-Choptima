@@ -105,6 +105,8 @@ test("with no cells, one line per position; a deleted cell's readings stay on St
   await page.getByRole("button", { name: "Delete the cell" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete the cell" }).click();
   await expect(page.getByRole("button", { name: "Add a cell" })).toBeVisible();
+  // The list shows at once; the cell leaves it, and Status, once the delete has read everything again.
+  await expect(page.getByRole("button", { name: /^Serial D-1 / })).toHaveCount(0);
 
   await page.goto("/#/status");
   air = await chartTable(page, "Air readings");

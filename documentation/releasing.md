@@ -51,7 +51,7 @@ A unit test checks these headings, and the release workflow refuses a tag whose 
    git push origin v0.1.0
    ```
 
-5. The [release workflow](../.github/workflows/release.yml) checks that the tagged commit is on `main`, that the tag matches `package.json`, and that `CHANGELOG.md` has a dated section for it. It runs `npm run check`, then publishes the GitHub release with that section as its notes.
+5. The [release workflow](../.github/workflows/release.yml) first checks the tag's signature. It refuses a lightweight tag, an unsigned tag, and a tag signed by any key other than a GPG key or SSH signing key registered on the repository owner's GitHub account, so the key that signs the tag must be added there. It then checks that the tagged commit is on `main`, that the tag matches `package.json`, and that `CHANGELOG.md` has a dated section for it. It runs `npm run check`, then publishes the GitHub release with that section as its notes. The workflow runs as it stands at the tagged commit, so the signature check catches a tag made by mistake; it does not stop someone who can push to `main` and change the workflow.
 
 ## What deploys, and when
 

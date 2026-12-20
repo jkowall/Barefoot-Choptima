@@ -492,6 +492,9 @@ test("the last step of a section hands over to its pause point without showing t
   await expectDraftsSaved(page, typed);
   // Sample what the runner shows once per task, the grain at which a screen can be painted, and
   // hold the drafts store, so deleting the step's stored draft waits for as long as the hold lasts.
+  // The hold is a read: it holds back a write to the drafts store and nothing else. Recent Chrome
+  // (159 on GitHub's runner) runs one write at a time across a database, so a held write would
+  // also hold back recording the completion.
   await page.evaluate(() => new Promise<void>((resolve, reject) => {
     const probe = window as unknown as Probe;
     probe.screens = [];
@@ -509,7 +512,7 @@ test("the last step of a section hands over to its pause point without showing t
     open.onerror = () => { reject(open.error ?? new Error("open failed")); };
     open.onsuccess = () => {
       const db = open.result;
-      const store = db.transaction("drafts", "readwrite").objectStore("drafts");
+      const store = db.transaction("drafts", "readonly").objectStore("drafts");
       store.transaction.oncomplete = () => { db.close(); };
       let held = false;
       const spin = () => {

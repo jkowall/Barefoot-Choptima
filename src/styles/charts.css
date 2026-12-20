@@ -118,6 +118,9 @@
 .bf-table__series { display: inline-flex; align-items: center; gap: var(--bf-space-2); }
 .bf-table__value { font-family: var(--bf-font-mono); font-weight: 600; }
 .bf-table td[data-missing] .bf-table__value { color: var(--bf-text-muted); font-weight: 400; }
+.bf-table__reading { display: block; }
+.bf-table__reading + .bf-table__reading { margin-top: var(--bf-space-2); }
+.bf-table__reading[data-missing] .bf-table__value { color: var(--bf-text-muted); font-weight: 400; }
 .bf-table__flag { display: inline-flex; align-items: center; gap: var(--bf-space-1); margin-left: var(--bf-space-2); color: var(--bf-danger); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; vertical-align: middle; }
 .bf-table__flag .bf-icon { width: 16px; height: 16px; }
 .bf-table__note { display: block; margin-top: 2px; color: var(--bf-text-muted); font-size: var(--bf-text-xs); }

@@ -6,8 +6,9 @@ import { useWakeLock } from "../../platform/wakeLock";
 import { Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, RunIcon, StatusBadge } from "../../ui";
 import { runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteDraft, idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
+import { completedSince, latestCompletions } from "./completions";
 import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
@@ -76,6 +77,22 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     });
     return () => { cancelled = true; };
   }, [run.runId]);
+
+  // A step completed in another tab reaches this one with a reload of the run. What this tab holds
+  // typed for that step is spent then, as after a completion here: it goes, with its stored copy,
+  // so reopening the step asks for fresh values. Only a new completion takes a draft away, so what
+  // is typed after a later reopen stays.
+  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, string> } | undefined>(undefined);
+  useEffect(() => {
+    const stamps = latestCompletions(run.events);
+    const seen = completionsSeen.current;
+    completionsSeen.current = { runId: run.runId, stamps };
+    if (seen?.runId !== run.runId) return;
+    const spent = completedSince(seen.stamps, stamps);
+    if (spent.length === 0) return;
+    setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([stepId]) => !spent.includes(stepId))));
+    for (const stepId of spent) void deleteDraft(run.runId, stepId);
+  }, [run.events, run.runId]);
 
   const onInput = (stepId: string, fieldId: string, value: FieldInput) => {
     const values = { ...(drafts[stepId] ?? {}), [fieldId]: value };

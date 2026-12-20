@@ -181,14 +181,55 @@ export async function openApp(indexedDB: IDBFactory | undefined = globalThis.ind
   }
 }
 
+// Reads of the stored records overlap: a reload after another tab's write reads every store, one
+// after another, while a command here writes and reads its own run again. So each read takes a
+// ticket before it starts (a settings write takes one once its write is stored), and it puts a
+// slice of app state in place (one run, the cells, or the settings) only if no read that started
+// later has put that slice in place already. A read that starts later sees every write stored
+// before it, so the newest read wins, whichever finishes first.
+let lastTicket = 0;
+const sliceTickets = new Map<string, number>();
+
+function takeTicket(): number {
+  lastTicket += 1;
+  return lastTicket;
+}
+
+/** Whether a read with this ticket may put this slice in place. If it may, its ticket is now the slice's. */
+function claim(slice: string, ticket: number): boolean {
+  if ((sliceTickets.get(slice) ?? 0) > ticket) return false;
+  sliceTickets.set(slice, ticket);
+  return true;
+}
+
+type Snapshot = Awaited<ReturnType<typeof loadEverything>>;
+
+/**
+ * App state after a full read: each slice as the read found it, unless a read that started later
+ * has put that slice in place already (a run that a command here read again meanwhile, for
+ * example). Then the newer slice stays, a run this read did not find included.
+ */
+function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<AppState> {
+  const settings = claim("settings", ticket) ? { settings: loaded.settings } : {};
+  const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents } : {};
+  const ids = [...new Set([...loaded.runs, ...current.runs].map((run) => run.runId))];
+  const runs = ids.flatMap((runId) => {
+    const source = claim(`run:${runId}`, ticket) ? loaded.runs : current.runs;
+    const run = source.find((candidate) => candidate.runId === runId);
+    return run === undefined ? [] : [run];
+  });
+  return { ...settings, ...cells, runs };
+}
+
 /**
  * Reads everything again: at open, after an import, after a delete, and when another tab says it
  * wrote something. A command touches one run, so `issue` reads only that run again (`reloadRun`).
  */
 export async function reload(): Promise<void> {
+  const ticket = takeTicket();
   try {
     const loaded = await loadEverything(repo());
-    useApp.setState({ ...loaded, settings: loaded.settings });
+    useApp.setState((current) => newestOf(current, loaded, ticket));
   } catch (cause) {
     useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
   }
@@ -196,8 +237,10 @@ export async function reload(): Promise<void> {
 
 /** Reads the cells again after a cell write. */
 async function reloadCells(): Promise<void> {
+  const ticket = takeTicket();
   try {
-    useApp.setState(await loadCells(repo()));
+    const loaded = await loadCells(repo());
+    if (claim("cells", ticket)) useApp.setState(loaded);
   } catch (cause) {
     useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
   }
@@ -205,8 +248,10 @@ async function reloadCells(): Promise<void> {
 
 /** Reads one run again after a command appended to it, and replaces only that run in app state. */
 export async function reloadRun(runId: string): Promise<void> {
+  const ticket = takeTicket();
   try {
     const loaded = await loadRunFrom(repo(), runId);
+    if (!claim(`run:${runId}`, ticket)) return;
     const others = useApp.getState().runs.filter((run) => run.runId !== runId);
     useApp.setState({ runs: loaded === undefined ? others : [...others, loaded] });
   } catch (cause) {
@@ -259,7 +304,9 @@ export function updateSettings(update: SettingsUpdate): Promise<StorageError | u
     if (!stamp.ok) return stamp.error;
     const written = await repo().writeSettings(settingsWith(stored.value, change, stamp.value));
     if (!written.ok) return written.error;
-    useApp.setState({ settings: written.value.record });
+    // The ticket is taken once the write is stored, so a reload that started earlier, and may have
+    // read the record before this write, cannot put that older record back.
+    if (claim("settings", takeTicket())) useApp.setState({ settings: written.value.record });
     announceChange();
     return undefined;
   });

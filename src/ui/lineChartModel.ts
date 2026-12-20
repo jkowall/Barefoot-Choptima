@@ -81,8 +81,12 @@ export interface PlottedSeries {
 
 export interface ColumnEntry {
   readonly seriesId: string;
-  /** The point at this time, if the series has one; its value may be null (a recorded gap). */
-  readonly point?: ChartPointInput;
+  /**
+   * Every point the series has at this time, in recorded order, and empty when it has none. Two
+   * readings can share a time (two imported runs, for example), and each stays. A value may be
+   * null (a recorded gap).
+   */
+  readonly points: readonly ChartPointInput[];
 }
 
 export interface ChartColumn {
@@ -361,19 +365,28 @@ export function buildLineChartModel(input: readonly ChartSeriesInput[], options:
     }));
     const { path, isolatedIndexes } = linePath(located);
     const plotted: PlottedPoint[] = [];
+    // By place in the series, not by time: points that share a time are told apart.
+    const placed: (PlottedPoint | undefined)[] = [];
     points.forEach((point, order) => {
       if (located[order].gap || point.value === null) return;
-      plotted.push({ ...point, value: point.value, x: located[order].x, y: located[order].y, columnIndex: columnIndex.get(point.at) ?? 0 });
+      const entry: PlottedPoint = { ...point, value: point.value, x: located[order].x, y: located[order].y, columnIndex: columnIndex.get(point.at) ?? 0 };
+      plotted.push(entry);
+      placed[order] = entry;
     });
-    const isolated = isolatedIndexes.map((order) => plotted.find((point) => point.at === points[order].at)).filter((point): point is PlottedPoint => point !== undefined);
+    const isolated = isolatedIndexes.map((order) => placed[order]).filter((point): point is PlottedPoint => point !== undefined);
     const present = new Set(plotted.map((point) => point.at));
     return { id: entry.id, label: entry.label, slot: slotOf(entry, index), points: plotted, path, isolated, gaps: times.filter((time) => !present.has(time)).length };
   });
 
+  const byTime = sorted.map((points) => {
+    const grouped = new Map<number, ChartPointInput[]>();
+    for (const point of points) grouped.set(point.at, [...(grouped.get(point.at) ?? []), point]);
+    return grouped;
+  });
   const columns: ChartColumn[] = times.map((at) => ({
     at,
     x: xScale(at),
-    entries: seriesInput.map((entry, index) => ({ seriesId: entry.id, point: sorted[index].find((point) => point.at === at) })),
+    entries: seriesInput.map((entry, index) => ({ seriesId: entry.id, points: byTime[index].get(at) ?? [] })),
   }));
 
   const endLabels: EndLabel[] = endLabelsFit

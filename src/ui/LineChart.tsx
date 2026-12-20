@@ -7,8 +7,10 @@ import {
   nearestColumn,
   type ChartBand,
   type ChartColumn,
+  type ChartPointInput,
   type ChartReference,
   type ChartSeriesInput,
+  type ColumnEntry,
   type LineChartModel,
   type TimeUnit,
 } from "./lineChartModel";
@@ -50,12 +52,18 @@ function chartHeight(width: number): number {
   return Math.round(Math.min(340, Math.max(260, width * 0.42)));
 }
 
+/** Each point a series has at a column's time, or a single undefined when it has none: shown as "No reading". */
+function shownPoints(entry: ColumnEntry): readonly (ChartPointInput | undefined)[] {
+  return entry.points.length > 0 ? entry.points : [undefined];
+}
+
 function columnText(column: ChartColumn, series: readonly ChartSeriesInput[]): string {
-  const parts = column.entries.map((entry, index) => {
-    const point = entry.point;
+  const parts = column.entries.flatMap((entry, index) => {
     const label = series[index]?.label ?? entry.seriesId;
-    if (!point || point.value === null) return `${label}: no reading`;
-    return `${label}: ${point.display}${point.flagged !== undefined ? `, ${point.flagged}` : ""}${point.note ? `, ${point.note}` : ""}`;
+    return shownPoints(entry).map((point) => {
+      if (!point || point.value === null) return `${label}: no reading${point?.note ? `, ${point.note}` : ""}`;
+      return `${label}: ${point.display}${point.flagged !== undefined ? `, ${point.flagged}` : ""}${point.note ? `, ${point.note}` : ""}`;
+    });
   });
   return `${stamp.format(column.at)}. ${parts.join("; ")}`;
 }
@@ -172,18 +180,19 @@ function Readout({ column, series, model }: { readonly column: ChartColumn; read
     <div className="bf-chart__readout">
       <p className="bf-chart__readout-time">{stamp.format(column.at)}</p>
       <ul className="bf-chart__readout-list">
-        {column.entries.map((entry, index) => {
-          const point = entry.point;
+        {column.entries.flatMap((entry, index) => {
           const slot = model.series[index]?.slot ?? 0;
-          const missing = !point || point.value === null;
-          return (
-            <li className="bf-chart__readout-item" data-missing={missing ? "" : undefined} data-flagged={point?.flagged !== undefined ? "" : undefined} key={entry.seriesId}>
-              <strong className="bf-chart__readout-value">{missing ? "No reading" : point.display}</strong>
-              <span className="bf-chart__readout-series"><SeriesKey slot={slot} />{series[index]?.label}</span>
-              {point?.flagged !== undefined && <span className="bf-chart__readout-flag"><AlertIcon />{point.flagged}</span>}
-              {point?.note && <span className="bf-chart__readout-note">{point.note}</span>}
-            </li>
-          );
+          return shownPoints(entry).map((point, order) => {
+            const missing = !point || point.value === null;
+            return (
+              <li className="bf-chart__readout-item" data-missing={missing ? "" : undefined} data-flagged={point?.flagged !== undefined ? "" : undefined} key={`${entry.seriesId}-${String(order)}`}>
+                <strong className="bf-chart__readout-value">{missing ? "No reading" : point.display}</strong>
+                <span className="bf-chart__readout-series"><SeriesKey slot={slot} />{series[index]?.label}</span>
+                {point?.flagged !== undefined && <span className="bf-chart__readout-flag"><AlertIcon />{point.flagged}</span>}
+                {point?.note && <span className="bf-chart__readout-note">{point.note}</span>}
+              </li>
+            );
+          });
         })}
       </ul>
     </div>
@@ -342,13 +351,20 @@ function DataTable({ model, series, title }: { readonly model: LineChartModel; r
             <tr key={column.at}>
               <th scope="row">{rowStamp.format(column.at)}</th>
               {column.entries.map((entry) => {
-                const point = entry.point;
-                const missing = !point || point.value === null;
+                const shown = shownPoints(entry);
+                const missing = shown.every((point) => !point || point.value === null);
                 return (
-                  <td data-flagged={point?.flagged !== undefined ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
-                    <span className="bf-table__value">{missing ? "No reading" : point.display}</span>
-                    {point?.flagged !== undefined && <span className="bf-table__flag"><AlertIcon /><span>{point.flagged}</span></span>}
-                    {point?.note && <span className="bf-table__note">{point.note}</span>}
+                  <td data-flagged={shown.some((point) => point?.flagged !== undefined) ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
+                    {shown.map((point, order) => {
+                      const absent = !point || point.value === null;
+                      return (
+                        <span className="bf-table__reading" data-missing={absent ? "" : undefined} key={order}>
+                          <span className="bf-table__value">{absent ? "No reading" : point.display}</span>
+                          {point?.flagged !== undefined && <span className="bf-table__flag"><AlertIcon /><span>{point.flagged}</span></span>}
+                          {point?.note && <span className="bf-table__note">{point.note}</span>}
+                        </span>
+                      );
+                    })}
                   </td>
                 );
               })}

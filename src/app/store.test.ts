@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { completeStep } from "../engine";
 import { currentContent } from "./content";
 import { startList } from "./start";
-import { firstRunComplete, issue, listDrafts, openApp, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
+import { firstRunComplete, issue, listDrafts, openApp, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 describe("app state after a command", () => {
@@ -35,6 +35,89 @@ describe("app state after a command", () => {
     expect(useApp.getState().runs.find((run) => run.runId === first.runId)?.state.steps[firstStep]?.status).toBe("completed");
     // The other run is the same object as before: it was not read or folded again.
     expect(useApp.getState().runs.find((run) => run.runId === second.runId)).toBe(untouched);
+  });
+});
+
+describe("reads that overlap", () => {
+  /**
+   * Holds the next full reload after its last read (the cell events), so all it read is older than
+   * a write made here before `release`.
+   */
+  function holdReloadAfterItsReads(): { readonly read: Promise<void>; readonly release: () => void } {
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const listCellEvents = repo.listCellEvents;
+    let reached = (): void => undefined;
+    let release = (): void => undefined;
+    const read = new Promise<void>((resolve) => { reached = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(repo, "listCellEvents").mockImplementationOnce(async (cellId) => {
+      const events = await listCellEvents(cellId);
+      reached();
+      await gate;
+      return events;
+    });
+    return { read, release: () => { release(); } };
+  }
+
+  it("keeps a run that a command here read again while an earlier reload was reading", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2", []);
+    if (!run.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
+    const hold = holdReloadAfterItsReads();
+    const reloading = reload();
+    await hold.read;
+    const outcome = await issue((context) => {
+      const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
+      if (state === undefined) throw new Error("No run");
+      return completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context);
+    });
+    expect(outcome.ok).toBe(true);
+    hold.release();
+    await reloading;
+    expect(useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state.steps[firstStep]?.status).toBe("completed");
+  });
+
+  it("keeps a settings change saved here while an earlier reload was reading", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const hold = holdReloadAfterItsReads();
+    const reloading = reload();
+    await hold.read;
+    expect(await updateSettings({ pressureUnit: "psi" })).toBeUndefined();
+    hold.release();
+    await reloading;
+    expect(useApp.getState().settings?.pressureUnit).toBe("psi");
+  });
+
+  it("keeps a cell saved here while an earlier reload was reading", async () => {
+    await openApp(new IDBFactory());
+    const hold = holdReloadAfterItsReads();
+    const reloading = reload();
+    await hold.read;
+    const saved = await saveCellRecord({ serial: "A-1", sensorType: "R22D", notes: "" });
+    expect(saved.ok).toBe(true);
+    hold.release();
+    await reloading;
+    expect(useApp.getState().cells.map((cell) => cell.record.serial)).toEqual(["A-1"]);
+  });
+
+  it("still takes what a reload that started later read", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    // Another tab's write: stored directly, then this tab reads everything again.
+    const stored = await repo.readSettings();
+    if (!stored.ok || stored.value === undefined) throw new Error("No settings");
+    const stamp = await repo.nextStamp();
+    if (!stamp.ok) throw new Error("No stamp");
+    expect((await repo.writeSettings(settingsWith(stored.value, { pressureUnit: "psi" }, stamp.value))).ok).toBe(true);
+    await reload();
+    expect(useApp.getState().settings?.pressureUnit).toBe("psi");
   });
 });
 

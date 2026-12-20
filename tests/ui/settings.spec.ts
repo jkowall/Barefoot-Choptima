@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, completeActive, openFresh, runToFinish, START, SURVIVAL_VALUES } from "./app";
+import { acceptAndSetUp, activeCard, completeActive, expectDraftsSaved, fillValues, openFresh, overviewRow, runToFinish, runUntil, START, SURVIVAL_VALUES } from "./app";
 
 async function openSettings(page: Page): Promise<void> {
   await page.goto("/#/settings");
@@ -257,6 +257,40 @@ test("shows a step completed in one tab in a second tab without a reload", async
   await expect(progress).toContainText(/^0 of/);
   await completeActive(first, SURVIVAL_VALUES);
   await expect(progress).toContainText(/^1 of/);
+});
+
+test("what a tab typed for a step that another tab completes is dropped, so reopening it asks again", async ({ context }) => {
+  const typed = { "oxygen-o2": "99.5", "diluent-o2": "21" };
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "3");
+  await fillValues(first, typed);
+  await expectDraftsSaved(first, typed);
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 3:/);
+  await fillValues(second, { "oxygen-o2": "98.0", "diluent-o2": "21" });
+  await activeCard(second).getByRole("button", { name: "Complete step 3" }).click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 4:/);
+  await first.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(first, 3).locator(".bf-step-row__hit").click();
+  await first.getByRole("button", { name: "Reopen to correct" }).click();
+  await first.getByRole("dialog", { name: "Reopen step 3" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(first).locator('input[name="oxygen-o2"]')).toHaveValue("");
+  await expect(activeCard(first).locator('input[name="diluent-o2"]')).toHaveValue("");
+  await expect(activeCard(first).getByRole("button", { name: "Complete step 3 again" })).toBeDisabled();
+  // What is typed after the reopen stays when another step's completion in the other tab reloads the run.
+  await fillValues(first, { "oxygen-o2": "99.6" });
+  await expectDraftsSaved(first, { "oxygen-o2": "99.6" });
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 4).locator(".bf-step-row__hit").click();
+  await completeActive(second);
+  await expect(first.locator(".bf-runner__count")).toContainText(/^3 of/);
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 3:/);
+  await expect(activeCard(first).locator('input[name="oxygen-o2"]')).toHaveValue("99.6");
 });
 
 test("run details show a field changed in another tab, and an edit here keeps it", async ({ context }) => {

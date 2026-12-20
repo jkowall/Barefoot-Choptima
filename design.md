@@ -123,7 +123,7 @@ Built for the Status dashboard: cell readings, battery, and other recorded value
 - Text on a chart always uses text tokens, never a series color.
 - One y-axis only. Ticks use 1, 2, 2.5, or 5 steps and show only the decimals the step needs. Time ticks align to calendar hours, days, or months; a label that would touch its neighbor is left off.
 - Optional reference line (1.5 px, dashed, named in the row above the plot and in the legend) and shaded band.
-- The plot is a focusable `role="slider"`: tap or drag to select a recorded time; arrows, Page Up and Down, Home, and End step through times. A readout above the plot shows every series' value at that time, exactly as recorded, with "No reading" for a gap.
+- The plot is a focusable `role="slider"`: tap or drag to select a recorded time; arrows, Page Up and Down, Home, and End step through times. A readout above the plot shows every series' value at that time, exactly as recorded, with "No reading" for a gap. Two readings a series holds at one time are both shown, in the readout and in the table.
 - Every chart has a table view of the same data, newest first. On a narrow screen the time column stays in place while the values scroll sideways, and a "More columns" line shows while more remain to the right.
 - Edge cases handled: a single point (centered in a six-day window so its date shows), gaps (the line breaks; isolated points still draw), series of different lengths (lined up by time), and no data (an empty state in a single dashed frame).
 - Sparkline: the muted ink, the latest point marked, out-of-range points ringed in red, and a text label for screen readers.

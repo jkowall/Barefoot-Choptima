@@ -60,4 +60,18 @@ describe("in-water cell comparison", () => {
     expect(report.flags).toEqual([]);
     expect(report.notes.map((note) => note.text).join(" ")).toContain("millivolts scale differently");
   });
+  it("does not flag a difference of exactly the threshold", () => {
+    const three = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.1, 1.1, 0.9] }));
+    expect(compareCells(three).stretches).toEqual([]);
+    const two = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.1, 0.9] }));
+    expect(compareCells(two).stretches).toEqual([]);
+    const over = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.1, 1.1, 0.89] }));
+    expect(compareCells(over).stretches).toHaveLength(1);
+  });
+
+  it("names a cell by the log's own number when another is missing", () => {
+    const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.2, undefined, 0.8] }));
+    const report = describeComparison(compareCells(samples), "ppo2", 2);
+    expect(report.flags[0]?.headline).toMatch(/cell 1 in the log and cell 3 in the log|cells? 1 .*3/i);
+  });
 });

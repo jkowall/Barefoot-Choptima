@@ -574,13 +574,13 @@ No new contract request comes from this revision. The severity of a message live
 
 ### 11.1 What is read
 
-A CSV file the diver exports from their controller's software and opens on Status. It is read on the device by `src/engine/cells/diveLog.ts` and nothing from it is stored. The app recognizes a header row within the first 60 rows that names a time column (time, elapsed, run time, dive time, seconds) and at least two cell columns ("sensor", "cell", "PPO2", or "mV" with a number from 1 to 3, and a unit of PPO2 or millivolts). When a header has both, the PPO2 columns are used. When nothing is recognized, the diver picks the columns. Time is read as seconds, minutes, or a clock reading (m:ss or h:mm:ss), and samples are moved to start at zero. A row with no readable time is left out and counted; a missing cell value stays missing.
+A CSV file the diver exports from their controller's software and opens on Status. It is read on the device by `src/engine/cells/diveLog.ts` and nothing from it is stored. The app recognizes a header row within the first 60 rows that names a time column (time, elapsed, run time, dive time, seconds) and at least two cell columns ("sensor", "cell", "PPO2", or "mV" with a number from 1 to 3, and a unit of PPO2 or millivolts). When a header has both, the PPO2 columns are used. The separator (comma, semicolon, or tab) is the one under which such a header is found, or else the one that splits the most rows evenly into numbers, so a semicolon file with decimal commas reads correctly. Each cell keeps the number its header gives it, so a log with cells 1 and 3 names cell 3. When nothing is recognized, the diver picks the columns; a column used for two cells, or for a cell and the time, is refused, because it would count one sensor twice. Time is read as seconds, minutes, or a clock reading (m:ss or h:mm:ss, fractions of a second kept), and samples are moved to start at zero. A row with no readable time is left out and counted; a missing cell value stays missing.
 
 The column names of each controller's export were not verified against a real file for this work (section 11.5).
 
 ### 11.2 The rule
 
-For each sample with three or more cell readings in bar, the median of the readings is taken, and a cell is apart when its reading differs from the median by more than the threshold, in bar. With exactly two readings, the two disagree when they differ by more than the threshold, and nothing shows which one is off. A stretch is a run of consecutive samples in which the same cell (or the same two cells) stays apart. It ends at the first sample in which it is not, or which lacks that cell. A stretch counts only when the time from its first sample to its last is at least the minimum time. Samples with fewer than two readings are counted as not compared.
+For each sample with three or more cell readings in bar, the median of the readings is taken, and a cell is apart when its reading differs from the median by more than the threshold, in bar. A difference of exactly the threshold is not more than it: the comparison allows for floating-point rounding (1e-9 bar). With exactly two readings, the two disagree when they differ by more than the threshold, and nothing shows which one is off. A stretch is a run of consecutive samples in which the same cell (or the same two cells) stays apart. It ends at the first sample in which it is not, or which lacks that cell. A stretch counts only when the time from its first sample to its last is at least the minimum time. Samples with fewer than two readings are counted as not compared.
 
 The median is used, not the mean, so one cell far off does not pull the reference toward itself. This mirrors the surface check's between-cell comparison (section 3.5) in shape only; no threshold is shared.
 
@@ -588,7 +588,7 @@ The median is used, not the mean, so one cell far off does not pull the referenc
 
 | Threshold | Default | Bounds | Basis |
 | --- | --- | --- | --- |
-| Apart by more than | 0.20 bar | 0.05 to 1 bar | None published. This app's starting point. |
+| Apart by more than | 0.20 bar | 0.05 to 1 bar, at most two decimal places | None published. This app's starting point. |
 | For at least | 30 seconds | 5 to 600 seconds | None published. Long enough that a single noisy sample raises nothing. |
 
 Both are inputs on the screen for one comparison and are not saved. The screen says the defaults are this app's starting point, not a published limit, and every flag carries the threshold that raised it. The owner decides the defaults before release.

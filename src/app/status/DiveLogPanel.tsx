@@ -1,7 +1,7 @@
-import { useId, useMemo, useState, type ChangeEvent } from "react";
+import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
-  compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
-  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, logNumber, parseCsv, readDiveLog,
+  compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
+  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison } from "../../engine/cells/divergenceMessages";
@@ -38,20 +38,25 @@ export function DiveLogPanel() {
   const [error, setError] = useState<string | undefined>(undefined);
   const [barText, setBarText] = useState(String(DEFAULT_DIVERGENCE_THRESHOLDS.bar));
   const [secondsText, setSecondsText] = useState(String(DEFAULT_DIVERGENCE_THRESHOLDS.seconds));
+  // Each file read gets a number; only the latest one may show what it read, so a slow read that
+  // finishes after Close or after a newer file is opened is dropped.
+  const request = useRef(0);
 
   const open = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file === undefined) return;
+    const mine = ++request.current;
     setError(undefined);
     if (file.size > DIVE_LOG_MAX_CHARACTERS) { setError(DIVE_LOG.tooLarge); return; }
     let text: string;
     try {
       text = await file.text();
     } catch {
-      setError(DIVE_LOG.unreadable);
+      if (mine === request.current) setError(DIVE_LOG.unreadable);
       return;
     }
+    if (mine !== request.current) return;
     const rows = parseCsv(text);
     const mapping = detectColumns(rows);
     setLoaded({ name: file.name, rows, recognized: mapping !== undefined, ...(mapping === undefined ? {} : { mapping }) });
@@ -59,7 +64,9 @@ export function DiveLogPanel() {
 
   const bar = logNumber(barText);
   const seconds = logNumber(secondsText);
-  const barOk = bar !== undefined && bar >= DIVERGENCE_BAR_MIN && bar <= DIVERGENCE_BAR_MAX;
+  // At most two decimals, so the threshold the report states is exactly the one compared.
+  const barDecimals = /[.,](\d+)$/.exec(barText.trim())?.[1]?.length ?? 0;
+  const barOk = bar !== undefined && barDecimals <= DIVERGENCE_BAR_DECIMALS && bar >= DIVERGENCE_BAR_MIN && bar <= DIVERGENCE_BAR_MAX;
   const secondsOk = seconds !== undefined && Number.isInteger(seconds) && seconds >= DIVERGENCE_SECONDS_MIN && seconds <= DIVERGENCE_SECONDS_MAX;
   const thresholds: DivergenceThresholds = { bar: barOk ? bar : DEFAULT_DIVERGENCE_THRESHOLDS.bar, seconds: secondsOk ? seconds : DEFAULT_DIVERGENCE_THRESHOLDS.seconds };
 
@@ -73,7 +80,7 @@ export function DiveLogPanel() {
           <DocumentIcon />
           <span className="bf-button__label">{DIVE_LOG.choose}</span>
         </label>
-        {loaded !== undefined && <Button onClick={() => { setLoaded(undefined); setError(undefined); }} variant="quiet">{DIVE_LOG.close}</Button>}
+        {loaded !== undefined && <Button onClick={() => { request.current++; setLoaded(undefined); setError(undefined); }} variant="quiet">{DIVE_LOG.close}</Button>}
       </div>
       {error !== undefined && <Callout announce title={error} tone="caution" />}
       {loaded !== undefined && (
@@ -85,7 +92,7 @@ export function DiveLogPanel() {
             <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
-          {loaded.mapping !== undefined && loaded.mapping.cells.length >= 2 && (
+          {loaded.mapping !== undefined && mappingProblem(loaded.mapping) === undefined && (
             <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
           )}
         </>
@@ -96,15 +103,18 @@ export function DiveLogPanel() {
 
 /** The columns the log is read with: recognized from the header, or picked by the diver. */
 function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly onChange: (mapping: DiveLogMapping) => void }) {
-  const mapping = loaded.mapping ?? { headerRow: likelyHeaderRow(loaded.rows), time: -1, timeUnit: "seconds", cells: [], unit: "ppo2" };
+  const mapping: DiveLogMapping = loaded.mapping ?? { headerRow: likelyHeaderRow(loaded.rows), time: -1, timeUnit: "seconds", cells: [], unit: "ppo2" };
   const headers = loaded.rows[mapping.headerRow] ?? [];
   const options = headers.map((header, index) => ({ index, label: header === "" ? `#${String(index + 1)}` : header }));
   const set = (change: Partial<DiveLogMapping>) => onChange({ ...mapping, ...change });
   const cell = (slot: number) => mapping.cells[slot] ?? -1;
+  // A slot is the log's own cell number, so clearing cell 2 leaves cell 3 named cell 3.
   const setCell = (slot: number, column: number) => {
-    const cells = [0, 1, 2].map((i) => (i === slot ? column : cell(i))).filter((value) => value >= 0);
+    const cells = [0, 1, 2].map((i) => (i === slot ? column : cell(i))).map((value) => (value < 0 ? undefined : value));
+    while (cells.length > 0 && cells.at(-1) === undefined) cells.pop();
     set({ cells });
   };
+  const problem = mappingProblem(mapping);
   const pickers = (
     <>
       {loaded.recognized ? <p className="bf-panel__note">{DIVE_LOG.columnsNote}</p> : <Callout title={DIVE_LOG.notFound} tone="caution" />}
@@ -139,11 +149,12 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
           </select>
         </label>
       </div>
-      {(mapping.time < 0 || mapping.cells.length < 2) && <p className="bf-panel__note">{DIVE_LOG.needTwo}</p>}
+      {(problem === "time" || problem === "few") && <p className="bf-panel__note">{DIVE_LOG.needTwo}</p>}
+      {problem === "repeated" && <Callout title={DIVE_LOG.repeated} tone="caution" />}
     </>
   );
   // Columns the diver is picking stay in view; recognized ones fold away under a summary.
-  if (!loaded.recognized || mapping.time < 0 || mapping.cells.length < 2) {
+  if (!loaded.recognized || problem !== undefined) {
     return (
       <div className="bf-dive__columns" role="group" aria-label={DIVE_LOG.columnsTitle}>
         <p className="bf-dive__columns-title">{DIVE_LOG.columnsTitle}</p>
@@ -163,7 +174,7 @@ function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thres
   const usable = log.mapping.time >= 0 && log.samples.some((sample) => sample.values.some((value) => value !== undefined));
   const result = useMemo(() => (log.mapping.unit === "ppo2" ? compareCells(log.samples, thresholds) : undefined), [log, thresholds]);
   if (!usable) return <Callout title={DIVE_LOG.noSamples} tone="caution" />;
-  const report = describeComparison(result, log.mapping.unit, log.mapping.cells.length);
+  const report = describeComparison(result, log.mapping.unit, mappedCellCount(log.mapping));
   return (
     <>
       <DiveChart log={log} stretches={result?.stretches ?? []} />
@@ -187,7 +198,8 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
   const xTicks = niceTicks(0, Math.max(1, end / 60), 6);
   const x = scaleLinear([0, Math.max(xTicks.at(-1) ?? 1, end / 60)], [MARGIN.left, WIDTH - MARGIN.right]);
   const y = scaleLinear([yTicks[0] ?? 0, yTicks.at(-1) ?? 1], [HEIGHT - MARGIN.bottom, MARGIN.top]);
-  const cells = log.mapping.cells.length;
+  // Each mapped cell by its own number, so its color and name stay with it.
+  const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
   const path = (cell: number) => {
     let d = "";
     let pen = false;
@@ -204,10 +216,10 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
     <figure className="bf-chart bf-dive__chart">
       <figcaption className="bf-chart__title">{DIVE_LOG.chartTitle}</figcaption>
       <ul className="bf-chart__legend">
-        {Array.from({ length: cells }, (_, cell) => <li key={cell}><SeriesKey slot={cell as SeriesSlot} />{DIVE_LOG.cellLegend(cell + 1)}</li>)}
+        {slots.map((cell) => <li key={cell}><SeriesKey slot={cell as SeriesSlot} />{DIVE_LOG.cellLegend(cell + 1)}</li>)}
         {stretches.length > 0 && <li><span className="bf-dive__flag-key" /><AlertIcon />{DIVE_LOG.flagLegend}</li>}
       </ul>
-      <svg aria-label={DIVE_LOG.chartLabel(cells, (end / 60).toFixed(0))} className="bf-dive__svg" role="img" viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}>
+      <svg aria-label={DIVE_LOG.chartLabel(slots.length, (end / 60).toFixed(0))} className="bf-dive__svg" role="img" viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}>
         <g className="bf-dive__flags">
           {stretches.map((stretch) => (
             <rect height={HEIGHT - MARGIN.top - MARGIN.bottom} key={`${stretch.kind}-${stretch.cells.join("-")}-${String(stretch.fromSeconds)}`}
@@ -232,7 +244,7 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
         </g>
         <line className="bf-chart__baseline" x1={MARGIN.left} x2={WIDTH - MARGIN.right} y1={HEIGHT - MARGIN.bottom} y2={HEIGHT - MARGIN.bottom} />
         <g className="bf-chart__series">
-          {Array.from({ length: cells }, (_, cell) => <path className={`bf-chart__line bf-chart__line--slot-${String(cell + 1)}`} d={path(cell)} key={cell} />)}
+          {slots.map((cell) => <path className={`bf-chart__line bf-chart__line--slot-${String(cell + 1)}`} d={path(cell)} key={cell} />)}
         </g>
         <text className="bf-dive__axis" textAnchor="middle" x={(MARGIN.left + WIDTH - MARGIN.right) / 2} y={HEIGHT - 4}>{DIVE_LOG.chartTime}</text>
         <text className="bf-dive__axis" textAnchor="middle" transform={`translate(14 ${String((MARGIN.top + HEIGHT - MARGIN.bottom) / 2)}) rotate(-90)`}>{axis}</text>

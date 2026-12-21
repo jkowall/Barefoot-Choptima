@@ -14,15 +14,19 @@ export interface DiveLogMapping {
   readonly time: number;
   /** How the time column counts. */
   readonly timeUnit: "seconds" | "minutes" | "clock";
-  /** One to three cell columns, in the order the log numbers them. */
-  readonly cells: readonly number[];
+  /**
+   * The column of each cell, by the log's own cell number: index 0 is cell 1, and a cell the log
+   * does not hold is undefined. A cell keeps its number whichever others are mapped, so a log with
+   * cells 1 and 3 still names cell 3.
+   */
+  readonly cells: readonly (number | undefined)[];
   readonly unit: DiveLogUnit;
 }
 
 export interface DiveLogSample {
   /** Seconds from the first sample's time. */
   readonly seconds: number;
-  /** One value per mapped cell column; undefined where the row holds none. */
+  /** One value per cell number, as in the mapping; undefined where the row holds none or the cell is not mapped. */
   readonly values: readonly (number | undefined)[];
 }
 
@@ -39,12 +43,38 @@ export const DIVE_LOG_MAX_CHARACTERS = 20_000_000;
 /** The most rows read before a header must have been found. */
 const HEADER_SEARCH_ROWS = 60;
 
-/** Split CSV text into rows of cells. Quotes, doubled quotes, CRLF, a byte-order mark, and comma, semicolon, or tab separators. */
-export function parseCsv(text: string): string[][] {
+const SEPARATORS = [",", ";", "\t"] as const;
+export type CsvSeparator = (typeof SEPARATORS)[number];
+
+/**
+ * The separator a CSV most likely uses. A separator under which a header with a time column and
+ * two cell columns is found wins. Otherwise, the one that splits the most of the first rows into
+ * the same number of cells, more than one, and then the one whose cells read as numbers. Counting raw characters would misread a semicolon file
+ * whose numbers use a decimal comma, so each candidate is tried by splitting rows, quotes kept.
+ */
+export function detectSeparator(text: string): CsvSeparator {
   const body = text.startsWith("\uFEFF") ? text.slice(1) : text;
-  const firstLines = body.split(/\r?\n/, 20).join("\n");
-  const counts = [",", ";", "\t"].map((separator) => [separator, firstLines.split(separator).length] as const);
-  const separator = counts.reduce((best, item) => (item[1] > best[1] ? item : best))[0];
+  const head = body.split(/\r?\n/, HEADER_SEARCH_ROWS + 20).join("\n");
+  const tried = SEPARATORS.map((separator) => ({ separator, rows: splitCsv(head, separator) }));
+  const found = tried.find(({ rows }) => detectColumns(rows) !== undefined);
+  if (found !== undefined) return found.separator;
+  // Rows that split evenly come first; between equals, the one whose cells read as numbers more often.
+  const score = (rows: readonly (readonly string[])[]) => {
+    const counts = new Map<number, number>();
+    for (const row of rows) if (row.length > 1) counts.set(row.length, (counts.get(row.length) ?? 0) + 1);
+    const numbers = rows.reduce((sum, row) => sum + row.filter((cell) => logNumber(cell) !== undefined).length, 0);
+    return [Math.max(0, ...counts.values()), numbers] as const;
+  };
+  const better = (a: readonly [number, number], b: readonly [number, number]) => a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+  return tried.reduce((best, item) => (better(score(item.rows), score(best.rows)) ? item : best)).separator;
+}
+
+/** Split CSV text into rows of cells. Quotes, doubled quotes, CRLF, a byte-order mark, and comma, semicolon, or tab separators, detected unless given. */
+export function parseCsv(text: string, separator: CsvSeparator = detectSeparator(text)): string[][] {
+  return splitCsv(text.startsWith("\uFEFF") ? text.slice(1) : text, separator);
+}
+
+function splitCsv(body: string, separator: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -102,10 +132,29 @@ export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapp
       byUnit[unit][number] ??= column;
     });
     for (const unit of ["ppo2", "mv"] as const) {
-      const cells = byUnit[unit].filter((column): column is number => column !== undefined);
-      if (cells.length >= 2) return { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
+      const cells = [0, 1, 2].map((number) => byUnit[unit][number]);
+      while (cells.length > 0 && cells.at(-1) === undefined) cells.pop();
+      if (cells.filter((column) => column !== undefined).length >= 2) return { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
     }
   }
+  return undefined;
+}
+
+/** How many cells a mapping reads. */
+export function mappedCellCount(mapping: DiveLogMapping): number {
+  return mapping.cells.filter((column) => column !== undefined).length;
+}
+
+/**
+ * Why a mapping cannot be compared, or undefined when it can: no time column, fewer than two
+ * cells, or a column used twice (two cells on one column, or a cell on the time column), which
+ * would give one sensor two votes.
+ */
+export function mappingProblem(mapping: DiveLogMapping): "time" | "few" | "repeated" | undefined {
+  if (mapping.time < 0) return "time";
+  const columns = mapping.cells.filter((column): column is number => column !== undefined);
+  if (columns.length < 2) return "few";
+  if (new Set(columns).size < columns.length || columns.includes(mapping.time)) return "repeated";
   return undefined;
 }
 
@@ -121,8 +170,8 @@ export function logNumber(raw: string | undefined): number | undefined {
 /** A time in seconds: a number in the mapped unit, or a clock reading "m:ss" or "h:mm:ss". */
 function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]): number | undefined {
   if (raw === undefined) return undefined;
-  const clock = /^(?:(\d+):)?(\d{1,3}):(\d{2})(?:[.,]\d+)?$/.exec(raw.trim());
-  if (clock !== null) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number(clock[3]);
+  const clock = /^(?:(\d+):)?(\d{1,3}):(\d{2}(?:[.,]\d+)?)$/.exec(raw.trim());
+  if (clock !== null) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number((clock[3] ?? "0").replace(",", "."));
   const value = logNumber(raw);
   if (value === undefined) return undefined;
   return unit === "minutes" ? value * 60 : value;
@@ -138,7 +187,7 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
     const time = timeSeconds(row[mapping.time], mapping.timeUnit);
     if (time === undefined) { skippedRows++; continue; }
     first ??= time;
-    samples.push({ seconds: time - first, values: mapping.cells.map((column) => logNumber(row[column])) });
+    samples.push({ seconds: time - first, values: mapping.cells.map((column) => (column === undefined ? undefined : logNumber(row[column]))) });
   }
   return { headers, mapping, samples, skippedRows };
 }

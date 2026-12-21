@@ -25,11 +25,19 @@ export const DIVERGENCE_BAR_MIN = 0.05;
 export const DIVERGENCE_BAR_MAX = 1;
 export const DIVERGENCE_SECONDS_MIN = 5;
 export const DIVERGENCE_SECONDS_MAX = 600;
+/** Decimal places a bar threshold may carry, so the threshold a report states is the one compared. */
+export const DIVERGENCE_BAR_DECIMALS = 2;
+
+/**
+ * Differences are computed in binary floating point, so 1.1 - 0.9 is a hair over 0.2. A gap
+ * counts as more than the threshold only past this tolerance, far below any cell's resolution.
+ */
+const TOLERANCE = 1e-9;
 
 export interface DivergenceStretch {
   /** "apart": one cell against the median of three or more. "disagree": two readings, no third. */
   readonly kind: "apart" | "disagree";
-  /** Zero-based cell indexes in the log's order: one for "apart", two for "disagree". */
+  /** Zero-based cell numbers as the log numbers them (0 is cell 1): one for "apart", two for "disagree". */
   readonly cells: readonly number[];
   readonly fromSeconds: number;
   readonly toSeconds: number;
@@ -70,14 +78,14 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
       const middle = median(present.map((item) => item.value));
       for (const { cell, value } of present) {
         const gap = Math.abs(value - middle);
-        if (gap > thresholds.bar) apart.set(`apart-${String(cell)}`, { kind: "apart", cells: [cell], gap });
+        if (gap - thresholds.bar > TOLERANCE) apart.set(`apart-${String(cell)}`, { kind: "apart", cells: [cell], gap });
       }
     } else if (present.length === 2) {
       compared++;
       const [a, b] = present;
       if (a !== undefined && b !== undefined) {
         const gap = Math.abs(a.value - b.value);
-        if (gap > thresholds.bar) apart.set(`disagree-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
+        if (gap - thresholds.bar > TOLERANCE) apart.set(`disagree-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
       }
     }
     const next = new Map<string, Open>();

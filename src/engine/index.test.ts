@@ -31,6 +31,7 @@ const EXPECTED_EXPORTS = [
   "valueByRole",
   // The in-water cell comparison from a dive log: pure readers, no command.
   "DEFAULT_DIVERGENCE_THRESHOLDS",
+  "DIVERGENCE_BAR_DECIMALS",
   "DIVERGENCE_BAR_MAX",
   "DIVERGENCE_BAR_MIN",
   "DIVERGENCE_SECONDS_MAX",
@@ -38,7 +39,10 @@ const EXPECTED_EXPORTS = [
   "DIVE_LOG_MAX_CHARACTERS",
   "compareCells",
   "detectColumns",
+  "detectSeparator",
   "logNumber",
+  "mappedCellCount",
+  "mappingProblem",
   "parseCsv",
   "readDiveLog",
   "DEVICE_ID_RANDOM_BYTES",

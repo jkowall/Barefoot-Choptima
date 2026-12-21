@@ -65,9 +65,9 @@ export { suggestManufactureMonth } from "./cells/dateCode";
 export { AIR_OXYGEN_FRACTION, CELL_POSITIONS, DEFAULT_LINEARITY_THRESHOLDS, ratioBand } from "./cells/linearity";
 export { runCellReadings, runLinearity, runThresholds, valueByRole } from "./cells/readings";
 export type * from "./cells/types";
-export { detectColumns, DIVE_LOG_MAX_CHARACTERS, logNumber, parseCsv, readDiveLog } from "./cells/diveLog";
-export type { DiveLog, DiveLogMapping, DiveLogSample, DiveLogUnit } from "./cells/diveLog";
-export { compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN, DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN } from "./cells/divergence";
+export { detectColumns, detectSeparator, DIVE_LOG_MAX_CHARACTERS, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog } from "./cells/diveLog";
+export type { CsvSeparator, DiveLog, DiveLogMapping, DiveLogSample, DiveLogUnit } from "./cells/diveLog";
+export { compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN, DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN } from "./cells/divergence";
 export type { DivergenceResult, DivergenceStretch, DivergenceThresholds } from "./cells/divergence";
 
 // Statistics for the Status dashboard.

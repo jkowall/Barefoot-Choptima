@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectColumns, logNumber, parseCsv, readDiveLog } from "./diveLog";
+import { detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog } from "./diveLog";
 
 const SHEARWATER_LIKE = [
   "Dive Number,Start Date,Product",
@@ -48,6 +48,39 @@ describe("dive log CSV", () => {
     expect(log.samples.map((sample) => sample.seconds)).toEqual([0, 90, 3665]);
     const minutes = readDiveLog(parseCsv("Time (min),Sensor 1 PPO2,Sensor 2 PPO2\n0.5,1,1\n1.5,1,1"), { headerRow: 0, time: 0, timeUnit: "minutes", cells: [1, 2], unit: "ppo2" });
     expect(minutes.samples.map((sample) => sample.seconds)).toEqual([0, 60]);
+  });
+
+  it("reads a semicolon file with decimal commas as semicolons, even when commas outnumber them", () => {
+    const text = ["Dive log", "Time;Sensor 1 PPO2;Sensor 2 PPO2;Sensor 3 PPO2", ...Array.from({ length: 30 }, (_, i) => `${String(i * 10)};1,05;0,98;1,01`)].join("\n");
+    expect(detectSeparator(text)).toBe(";");
+    const rows = parseCsv(text);
+    expect(rows[1]).toEqual(["Time", "Sensor 1 PPO2", "Sensor 2 PPO2", "Sensor 3 PPO2"]);
+    // Without a recognizable header, the separator that splits rows evenly wins over raw counts.
+    expect(detectSeparator(Array.from({ length: 10 }, () => "1;2,5;3,5;4,5").join("\n"))).toBe(";");
+  });
+
+  it("keeps each cell's own number when the log skips one", () => {
+    const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 3 PPO2\n0,1.0,1.1");
+    const mapping = detectColumns(rows);
+    expect(mapping).toEqual({ headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, undefined, 2], unit: "ppo2" });
+    if (mapping === undefined) throw new Error("no mapping");
+    expect(mappedCellCount(mapping)).toBe(2);
+    expect(readDiveLog(rows, mapping).samples[0]?.values).toEqual([1.0, undefined, 1.1]);
+  });
+
+  it("refuses a mapping that uses a column twice", () => {
+    const base = { headerRow: 0, time: 0, timeUnit: "seconds", unit: "ppo2" } as const;
+    expect(mappingProblem({ ...base, cells: [1, 2, 3] })).toBeUndefined();
+    expect(mappingProblem({ ...base, time: -1, cells: [1, 2] })).toBe("time");
+    expect(mappingProblem({ ...base, cells: [1, undefined] })).toBe("few");
+    expect(mappingProblem({ ...base, cells: [1, 1, 2] })).toBe("repeated");
+    expect(mappingProblem({ ...base, cells: [0, 1] })).toBe("repeated");
+  });
+
+  it("keeps fractions of a second in a clock time", () => {
+    const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00.90,1,1\n0:30.10,1,1\n0:31,5,1,1");
+    const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });
+    expect(log.samples[1]?.seconds).toBeCloseTo(29.2, 6);
   });
 
   it("reads a number with a point or a comma, and nothing else", () => {

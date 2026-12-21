@@ -19,4 +19,4 @@ Set an order lead time in days, and a cell that expires within it is listed on T
 
 ## Add to calendar
 
-**Download calendar file** makes a calendar file on your device with each reminder's next due date, each cell's expiry date, and, with a lead time, each cell's order-by date. Open it with your calendar app. The file holds the dates as they are on the day you make it, so download it again after a change.
+**Download calendar file** makes a calendar file on your device with each reminder's next due date, each cell's expiry date, and, with a lead time, each cell's order-by date. Open it with your calendar app. The file holds the dates as they are on the day you make it, so download it again after a change. Your calendar keeps events from the earlier file, such as one for a reminder you deleted, so remove those in your calendar.

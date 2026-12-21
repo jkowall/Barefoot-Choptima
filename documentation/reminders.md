@@ -40,7 +40,7 @@ The app supplies no maintenance interval. The diver names each job, sets its int
 
 ## The calendar file
 
-"Download calendar file" on the Maintenance screen writes an iCalendar file (RFC 5545) on the device (`buildCalendar`, `src/app/maintenance/calendarFile.ts`): an all-day event for each reminder's next due date, each cell's expiry date, and, with a lead time, each cell's order-by date, each with a display alarm at 09:00 that the calendar may change. Text is escaped and lines are folded at 75 octets. Each event has a stable identifier (`reminder-<id>@choptima.barefootdive.app`, `cell-expiry-<id>@…`, `cell-order-<id>@…`). The file is a copy of the dates on the day it is made; the screen says to download it again after a change, and that a new file does not remove an event it leaves out, so the diver deletes those in the calendar. Retired and deleted cells and reminders without a date are left out.
+"Download calendar file" on the Maintenance screen writes an iCalendar file (RFC 5545) on the device (`buildCalendar`, `src/app/maintenance/calendarFile.ts`): an all-day event for each reminder's next due date, each cell's expiry date, and, with a lead time, each cell's order-by date, each with a display alarm at 09:00 that the calendar may change. Text is escaped and lines are folded at 75 octets. Each event has a stable identifier (`reminder-<id>@choptima.barefootdive.app`, `cell-expiry-<id>@…`, `cell-order-<id>@…`). The file is a copy of the dates on the day it is made; the screen says to download it again after a change, and that the calendar keeps events from the earlier file, which the diver removes there. Retired and deleted cells and reminders without a date are left out.
 
 ## Later phases
 

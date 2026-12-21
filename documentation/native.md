@@ -12,7 +12,7 @@ The iOS and Android apps are Capacitor 9 shells around the same web build that t
 
 The copied web build (`ios/App/App/public/`, `android/app/src/main/assets/public/`) and the generated `capacitor.config.json` files are git-ignored. `npm run native:sync` writes them.
 
-The name under the home screen icon is "BF Choptima" (`CFBundleDisplayName` in `ios/App/App/Info.plist`, `app_name` in `android/app/src/main/res/values/strings.xml`), because "Barefoot Choptima" is cut off there. The app's name everywhere else, the store listing included, stays "Barefoot Choptima" (owner's decision, 21 December 2026).
+The name under the home screen icon is "BF Choptima" (`CFBundleDisplayName` in `ios/App/App/Info.plist`, `app_name` and `title_activity_main`, which the launcher shows, in `android/app/src/main/res/values/strings.xml`), because "Barefoot Choptima" is cut off there. The app's name everywhere else, the store listing included, stays "Barefoot Choptima" (owner's decision, 21 December 2026).
 
 Versions: iOS `MARKETING_VERSION` and Android `versionName` are `0.1.0`, matching `package.json`; the build numbers are 1. They move with the app version when store builds begin (phase 5).
 

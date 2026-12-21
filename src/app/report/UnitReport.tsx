@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { cellExpiry, cellSeries, expiryLevel, runCellReadings, runLinearity } from "../../engine";
 import { describeCellCheck, describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
 import { Button, Callout, ChevronLeftIcon, DocumentIcon, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
@@ -10,7 +10,7 @@ import { useNow } from "../hooks";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { firstRunAt, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
+import { firstRunAt, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -33,17 +33,18 @@ export function UnitReport() {
   const now = useNow(60_000);
   const current = thresholds(settings);
   const serialSetting = settings?.unitSerial;
-  // Every build for this unit is searched for the latest cell check; the table lists the newest ten.
-  const allBuilds = recentBuilds(runs, current, Number.POSITIVE_INFINITY, serialSetting);
-  const builds = allBuilds.slice(0, REPORT_BUILD_COUNT);
+  // Every build for this unit is searched for the latest cell check; only the newest ten, which the
+  // table lists, have their counts worked out.
+  const allBuilds = useMemo(() => unitBuilds(runs, serialSetting), [runs, serialSetting]);
+  const builds = useMemo(() => recentBuilds(runs, current, REPORT_BUILD_COUNT, serialSetting), [runs, current, serialSetting]);
   const otherUnitBuilds = otherUnitBuildCount(runs, serialSetting);
   const first = firstRunAt(runs);
   const serial = settings?.unitSerial;
   // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.
-  const checked = builds.map((build) => ({ ...build, check: buildCheck(build.run, current) }));
+  const checked = useMemo(() => builds.map((build) => ({ ...build, check: buildCheck(build.run, current) })), [builds, current]);
   // The newest build that recorded, or may have recorded, cell readings: one whose list this build
   // does not hold counts, so an older check is never shown as the latest.
-  const latestChecked = latestCheck(allBuilds, current);
+  const latestChecked = useMemo(() => latestCheck(allBuilds, current), [allBuilds, current]);
   const ordered = [...cells].sort((a, b) => STATUS_ORDER[a.state.status] - STATUS_ORDER[b.state.status] || (a.state.position ?? "").localeCompare(b.state.position ?? "") || a.record.serial.localeCompare(b.record.serial));
 
   return (
@@ -154,10 +155,10 @@ function buildCheck(run: Build, current: ReturnType<typeof thresholds>): BuildCh
 }
 
 /** The newest build whose check is recorded or not known, worked out one build at a time from the newest. */
-function latestCheck(builds: ReturnType<typeof recentBuilds>, current: ReturnType<typeof thresholds>): { readonly run: Build; readonly check: BuildCheck } | undefined {
-  for (const build of builds) {
-    const check = buildCheck(build.run, current);
-    if (check.kind !== "none") return { run: build.run, check };
+function latestCheck(builds: readonly Build[], current: ReturnType<typeof thresholds>): { readonly run: Build; readonly check: BuildCheck } | undefined {
+  for (const run of builds) {
+    const check = buildCheck(run, current);
+    if (check.kind !== "none") return { run, check };
   }
   return undefined;
 }

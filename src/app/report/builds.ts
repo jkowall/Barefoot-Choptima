@@ -40,10 +40,15 @@ export function otherUnitBuildCount(runs: readonly LoadedRun[], serial: string |
   return runs.filter((run) => isBuild(run) && otherUnit(run, serial)).length;
 }
 
-export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT, serial?: string): readonly ReportBuild[] {
+/** Every build for this unit, newest first, with nothing worked out for it. */
+export function unitBuilds(runs: readonly LoadedRun[], serial?: string): readonly LoadedRun[] {
   return runs
     .filter((run) => isBuild(run) && !otherUnit(run, serial))
-    .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? "") || (a.runId < b.runId ? 1 : -1))
+    .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? "") || (a.runId < b.runId ? 1 : -1));
+}
+
+export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT, serial?: string): readonly ReportBuild[] {
+  return unitBuilds(runs, serial)
     .slice(0, count)
     .map((run) => {
       if (run.content === undefined) return { run };

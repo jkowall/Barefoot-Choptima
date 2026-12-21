@@ -429,6 +429,10 @@ export const REPORT = {
   columnFlags: "Out of range",
   columnCells: "Cell check",
   noCellCheck: "No cell readings",
+  latestCheckTitle: "Latest cell check",
+  latestCheckFrom: (list: string, when: string) => `From ${list}, finished ${when}. Each run's own build sheet in History has its full cell check.`,
+  noLatestCheck: "No completed build with cell readings is recorded on this device.",
+  cellCheckFrom: (when: string) => `Checked in the run finished ${when}.`,
 } as const;
 
 /**

@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
 import { cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
-import { describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
-import { Button, ChevronLeftIcon, DocumentIcon, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
+import { describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
+import { Button, Callout, ChevronLeftIcon, DocumentIcon, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
+import { CellCheckReport } from "../cellCheck";
 import { cellHistoryLine } from "../cells/historyLine";
 import { runTitle } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
-import { CELLS, GENERATION_SHORT, REPORT, SHEET } from "../words";
+import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
 import { firstRunAt, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
@@ -34,6 +35,9 @@ export function UnitReport() {
   const builds = recentBuilds(runs, current);
   const first = firstRunAt(runs);
   const serial = settings?.unitSerial;
+  // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.
+  const checked = builds.map((build) => ({ ...build, check: buildCheck(build.run, current) }));
+  const latestChecked = checked.find((build) => build.check.kind === "checked");
   const ordered = [...cells].sort((a, b) => STATUS_ORDER[a.state.status] - STATUS_ORDER[b.state.status] || (a.state.position ?? "").localeCompare(b.state.position ?? "") || a.record.serial.localeCompare(b.record.serial));
 
   return (
@@ -72,6 +76,16 @@ export function UnitReport() {
         )}
       </section>
 
+      <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
+        <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
+        {latestChecked === undefined || latestChecked.check.kind !== "checked" ? <p className="bf-panel__empty">{REPORT.noLatestCheck}</p> : (
+          <>
+            <p className="bf-panel__note">{REPORT.latestCheckFrom(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))}</p>
+            <CellCheckReport report={latestChecked.check.report} />
+          </>
+        )}
+      </section>
+
       <section aria-labelledby="report-builds" className="bf-panel bf-sheet__section">
         <h3 className="bf-panel__title" id="report-builds">{REPORT.buildsTitle}</h3>
         {builds.length === 0 ? <p className="bf-panel__empty">{REPORT.noBuilds}</p> : (
@@ -92,20 +106,18 @@ export function UnitReport() {
                     </tr>
                   </thead>
                   <tbody>
-                    {builds.map(({ run, counts }) => {
+                    {checked.map(({ run, counts, check }) => {
                       const ended = run.state.endedAt ?? run.state.startedAt;
                       const duration = secondsBetween(run.state.startedAt, Date.parse(ended));
-                      const hasCells = run.content?.definition.sections.some((section) => section.steps.some((step) => step.fields.some((field) => field.role === "cell-mv"))) === true;
-                      const report = run.content !== undefined && hasCells ? describeLinearityResult(runLinearity(run.content.definition, run.state, current)) : undefined;
                       return (
                         <tr key={run.runId}>
                           <td className="bf-table__lead">{formatDateTime(ended)}</td>
-                          <td className="bf-table__lead">{run.content === undefined ? run.state.content.checklistId : runTitle(run.content.text, run.state.sectionIds)} <span className="bf-badge">{GENERATION_SHORT[run.state.generation]}</span></td>
+                          <td className="bf-table__lead">{buildTitle(run)} <span className="bf-badge">{GENERATION_SHORT[run.state.generation]}</span></td>
                           <td data-label={REPORT.columnDuration}>{duration === undefined ? "" : formatSpan(duration)}</td>
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnSkipped}>{counts?.skipped ?? ""}</td>
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnEarly}>{counts?.early ?? ""}</td>
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnFlags}>{counts?.flags ?? ""}</td>
-                          <td data-label={REPORT.columnCells}>{report === undefined ? REPORT.noCellCheck : <StatusBadge tone={severityTone(report.severity)}>{report.headline}</StatusBadge>}</td>
+                          <td data-label={REPORT.columnCells}>{check.kind === "unknown" ? HISTORY.unknownVersion : check.kind === "none" ? REPORT.noCellCheck : <StatusBadge tone={severityTone(check.report.severity)}>{check.report.headline}</StatusBadge>}</td>
                         </tr>
                       );
                     })}
@@ -118,6 +130,20 @@ export function UnitReport() {
       </section>
     </div>
   );
+}
+
+type Build = ReturnType<typeof recentBuilds>[number]["run"];
+type BuildCheck = { readonly kind: "unknown" } | { readonly kind: "none" } | { readonly kind: "checked"; readonly report: LinearityReport };
+
+/** A build's cell check: not known when this build holds no copy of its list, none when the list takes no cell readings. */
+function buildCheck(run: Build, current: ReturnType<typeof thresholds>): BuildCheck {
+  if (run.content === undefined) return { kind: "unknown" };
+  const hasCells = run.content.definition.sections.some((section) => section.steps.some((step) => step.fields.some((field) => field.role === "cell-mv")));
+  return hasCells ? { kind: "checked", report: describeLinearityResult(runLinearity(run.content.definition, run.state, current)) } : { kind: "none" };
+}
+
+function buildTitle(run: Build): string {
+  return run.content === undefined ? run.state.content.checklistId : runTitle(run.content.text, run.state.sectionIds);
 }
 
 function statusText(entry: CellEntry): string {
@@ -145,16 +171,24 @@ function ReportCell({ entry, cells, today }: { readonly entry: CellEntry; readon
     : latest.ratio === undefined ? <StatusBadge tone={severityTone(POSITION_NOT_CHECKED.severity)}>{POSITION_NOT_CHECKED.text}</StatusBadge>
     : latest.flags.length > 0 ? <StatusBadge tone={flagTone(latest.runId) ?? "neutral"}>{CELLS.flagged}</StatusBadge>
     : <span>{CELLS.noFlag}</span>;
+  const suspect = state.suspect && state.status !== "retired";
   return (
     <li className="bf-report__cell">
       <div className="bf-report__cell-head">
         <span className="bf-reading bf-report__serial"><span className="bf-sr-only">{CELLS.serial} </span>{record.serial}</span>
         <span className="bf-report__badges">
           <StatusBadge tone="neutral">{statusText(entry)}</StatusBadge>
-          <StatusBadge tone={severityTone(message.severity)}>{message.headline}</StatusBadge>
-          {state.suspect && state.status !== "retired" && <StatusBadge tone={severityTone(SUSPECT_CELL_NOTE.severity)}>{CELLS.suspect}</StatusBadge>}
+          {suspect && <StatusBadge tone={severityTone(SUSPECT_CELL_NOTE.severity)}>{CELLS.suspect}</StatusBadge>}
         </span>
       </div>
+      {suspect && (
+        <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
+          {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
+        </Callout>
+      )}
+      <Callout title={message.headline} tone={severityTone(message.severity)}>
+        {[message.detail, message.basis, ...message.missing, message.action].filter((line) => line !== "").map((line) => <p key={line}>{line}</p>)}
+      </Callout>
       <dl className="bf-facts bf-report__facts">
         <Fact label={REPORT.type}>{record.sensorType === "" ? CELLS.noType : record.sensorType}</Fact>
         <Fact label={REPORT.manufactured}>{record.manufactureMonth === undefined ? REPORT.notEntered : formatYearMonth(record.manufactureMonth)}</Fact>
@@ -165,7 +199,8 @@ function ReportCell({ entry, cells, today }: { readonly entry: CellEntry; readon
           <Fact label={REPORT.latestReading}>
             {formatDateTime(latest.at)}, {CELLS.position(latest.position)}.{" "}
             <span className="bf-reading">{REPORT.latestValues(latest.air === undefined ? CELLS.noReading : `${latest.air.raw}\u00a0mV`, latest.oxygen === undefined ? CELLS.noReading : `${latest.oxygen.raw}\u00a0mV`)}</span>{" "}
-            {latestCheck}
+            {latestCheck}{" "}
+            {latest.ratio !== undefined && <span className="bf-report__check-from">{REPORT.cellCheckFrom(formatDateTime(runs.find((run) => run.runId === latest.runId)?.state.endedAt ?? latest.at))}</span>}
           </Fact>
         )}
       </dl>

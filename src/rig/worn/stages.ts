@@ -8,11 +8,19 @@ import { tankBody, valve } from "./tanks";
 const BAND = "#e9e2d2";
 const INK = "#14120f";
 
-/** Where a stage hangs: on the diver's left, stacked outward from `inner` (mm), the valve at chest height. */
-export function stagePlace(index: number, size: Stage["size"], inner = 262) {
-  const { diameter, length } = stageProfile(size);
+/** Clearance between neighboring stages (mm), wide enough for the gauge hose that runs down each one's outer side. */
+export const STAGE_GAP = 40;
+
+/**
+ * Where a stage hangs: on the diver's left, stacked outward from `inner` (mm), the valve at chest
+ * height. Each stage starts past the full width of those inside it, so no two bodies meet whatever
+ * the mix of sizes.
+ */
+export function stagePlace(index: number, list: readonly Stage[], inner = 262) {
+  const { diameter, length } = stageProfile(list[index]?.size ?? 40);
   const r = diameter * 500, h = length * 1000;
-  const x = inner + index * 95 + r;
+  const before = list.slice(0, index).reduce((sum, stage) => sum + stageProfile(stage.size).diameter * 1000 + STAGE_GAP, 0);
+  const x = inner + before + r;
   const top = 120;
   const z = -40 - index * 30;
   return { x, top, z, r, h };
@@ -54,7 +62,7 @@ function lettering(text: string, r: number, height: number, center: Point): Mesh
 export function stages(d: Layer, list: readonly Stage[], withRegulators: boolean, inner?: number): Mesh[] {
   const labels: Mesh[] = [];
   list.forEach((stage, index) => {
-    const { x, top, z, r, h } = stagePlace(index, stage.size, inner);
+    const { x, top, z, r, h } = stagePlace(index, list, inner);
     tankBody(d, x, top, z, r, h, false);
     valve(d, x, top, z, 1);
     if (withRegulators) {

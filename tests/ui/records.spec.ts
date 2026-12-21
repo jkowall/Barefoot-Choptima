@@ -377,6 +377,12 @@ test("the unit report lists each cell with its dates, latest reading as typed, a
   const builds = page.getByRole("region", { name: "Recent builds" });
   await expect(builds.locator("tbody tr")).toHaveCount(1);
   await expect(builds).toContainText("Survival");
+  // The latest check carries the engine's whole result, notes included, and says which run it came from.
+  const latest = page.getByRole("region", { name: "Latest cell check" });
+  await expect(latest).toContainText("From Survival");
+  await expect(latest.locator(".bf-callout")).not.toHaveCount(0);
+  await expect(cell).toContainText("Checked in the run finished");
+  await expect(cell.locator(".bf-callout")).not.toHaveCount(0);
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
   // Nothing on the report is green: no cell result or summary is.
   await expect(page.locator(".bf-report [data-tone='confirmed']")).toHaveCount(0);

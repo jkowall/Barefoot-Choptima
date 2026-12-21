@@ -524,8 +524,10 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-report__serial { font-size: var(--bf-text-lg); font-weight: 600; }
 .bf-report__badges { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); }
 .bf-report__facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-.bf-report__facts .bf-facts__value { font-size: var(--bf-text-sm); }
+.bf-report__facts > div, .bf-report__facts dd { min-width: 0; overflow-wrap: anywhere; }
+.bf-report__facts .bf-facts__value { min-width: 0; font-size: var(--bf-text-sm); white-space: normal; }
 .bf-report__builds .bf-badge { margin-left: var(--bf-space-1); }
+.bf-report__check-from { color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
 
 /* Status: comparing cells from a dive log. Flagged stretches wear the alert treatment: a cell flag. */
 .bf-dive { display: grid; gap: var(--bf-space-4); }
@@ -551,7 +553,12 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
    light token set comes from tokens.css. */
 @media print {
   .bf-nav, .bf-rail, .bf-topbar, .bf-skip-link, .bf-shell__footer, .bf-sheet__top, .bf-sheet__delete, button, .bf-button { display: none !important; }
-  .bf-report .bf-table-scroll { overflow: visible; }
+  /* The builds table fits the page: nothing clips it, and long words and badges wrap. */
+  .bf-report .bf-table-wrap, .bf-report .bf-table-scroll { overflow: visible; }
+  .bf-report__builds { table-layout: fixed; }
+  .bf-report__builds th, .bf-report__builds td { padding: 3pt 4pt; white-space: normal; overflow-wrap: anywhere; }
+  .bf-report__builds .bf-badge { white-space: normal; }
+  .bf-report__builds th:first-child { position: static; }
   .bf-report__facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2pt 12pt; }
   /* Doubled classes outrank the shell's own layout rules, which load after this file. */
   .bf-shell.bf-shell, .bf-shell__workspace.bf-shell__workspace, .bf-shell__main.bf-shell__main { display: block; width: auto; max-width: none; min-height: 0; padding: 0; margin: 0; background: var(--bf-bg); }

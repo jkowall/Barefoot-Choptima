@@ -20,7 +20,10 @@ export async function saveText(text: string, fileName: string, type: string): Pr
   let uri: string;
   try {
     const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
-    ({ uri } = await Filesystem.writeFile({ path: fileName, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 }));
+    // Each export gets its own folder, so a second export never replaces a file the share sheet
+    // may still be reading. The file keeps its name, which is what the recipient sees.
+    const folder = `exports/${crypto.randomUUID()}`;
+    ({ uri } = await Filesystem.writeFile({ path: `${folder}/${fileName}`, data: text, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true }));
   } catch {
     return "failed";
   }

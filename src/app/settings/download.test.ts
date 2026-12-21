@@ -43,8 +43,25 @@ describe("saving an export", () => {
     mocks.share.mockResolvedValue({});
 
     await expect(saveText("{\"v\":1.05}", "a.json", "application/json")).resolves.toBe("handed-off");
-    expect(mocks.writeFile).toHaveBeenCalledWith({ path: "a.json", data: "{\"v\":1.05}", directory: "CACHE", encoding: "utf8" });
+    expect(mocks.writeFile).toHaveBeenCalledWith({
+      path: expect.stringMatching(/^exports\/[0-9a-f-]{36}\/a\.json$/),
+      data: "{\"v\":1.05}",
+      directory: "CACHE",
+      encoding: "utf8",
+      recursive: true,
+    });
     expect(mocks.share).toHaveBeenCalledWith({ title: "a.json", files: ["file:///cache/a.json"] });
+  });
+
+  it("writes overlapping exports of the same file to different places", async () => {
+    mocks.isNativePlatform.mockReturnValue(true);
+    mocks.writeFile.mockImplementation(({ path }: { path: string }) => Promise.resolve({ uri: `file:///cache/${path}` }));
+    mocks.share.mockResolvedValue({});
+
+    await Promise.all([saveText("1", "a.json", "application/json"), saveText("2", "a.json", "application/json")]);
+    const paths = mocks.writeFile.mock.calls.map((call) => (call[0] as { path: string }).path);
+    expect(new Set(paths).size).toBe(2);
+    expect(paths.every((path: string) => path.endsWith("/a.json"))).toBe(true);
   });
 
   it("reports a closed share sheet as cancelled, not as an export", async () => {

@@ -115,7 +115,7 @@ export const MAINTENANCE = {
   orderTurnOff: "Turn off",
   calendarTitle: "Add to calendar",
   calendarIntro: "A calendar file with each reminder's next due date, each cell's expiry date, and, when a lead time is set, each cell's order-by date. It is made on this device and opened by your calendar app.",
-  calendarSnapshot: "The file holds today's dates. After you change a reminder or a cell, download it again. Your calendar keeps events from the earlier file, such as one for a reminder you deleted, so remove those in your calendar.",
+  calendarSnapshot: "The calendar file holds the dates as of the day you download it. After you change a reminder or a cell, select Download calendar file again. Your calendar keeps events from an earlier download, such as one for a reminder you deleted, so delete those in your calendar app.",
   calendarButton: "Download calendar file",
   calendarEmpty: "Nothing has a date yet: no reminder has a last-done date and no cell has an expiry date.",
   calendarName: "Barefoot Choptima",

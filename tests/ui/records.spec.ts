@@ -383,6 +383,8 @@ test("the unit report lists each cell with its dates, latest reading as typed, a
   await expect(latest.locator(".bf-callout")).not.toHaveCount(0);
   await expect(cell).toContainText("Checked in the run finished");
   await expect(cell.locator(".bf-callout")).not.toHaveCount(0);
+  // This cell's latest check is the one shown in full above, so it is not repeated under the cell.
+  await expect(cell.locator(".bf-report__cell-check")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
   // Nothing on the report is green: no cell result or summary is.
   await expect(page.locator(".bf-report [data-tone='confirmed']")).toHaveCount(0);

@@ -73,7 +73,7 @@ export function UnitReport() {
           <>
             <p className="bf-panel__note">{REPORT.cellsNote}</p>
             <ul className="bf-report__cells">
-              {ordered.map((entry) => <ReportCell cells={cells} entry={entry} key={entry.record.id} today={localCalendarDate(now)} />)}
+              {ordered.map((entry) => <ReportCell cells={cells} entry={entry} key={entry.record.id} shownRunId={latestChecked?.check.kind === "checked" ? latestChecked.run.runId : undefined} today={localCalendarDate(now)} />)}
             </ul>
           </>
         )}
@@ -167,7 +167,7 @@ function statusText(entry: CellEntry): string {
 }
 
 /** One cell: its details and dates, the expiry in the wording module's words, its latest reading, and its history. */
-function ReportCell({ entry, cells, today }: { readonly entry: CellEntry; readonly cells: readonly CellEntry[]; readonly today: string }) {
+function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellEntry; readonly cells: readonly CellEntry[]; readonly today: string; readonly shownRunId: string | undefined }) {
   const { runs, settings } = useApp();
   const { record, state } = entry;
   const expiry = cellExpiry(record);
@@ -185,6 +185,10 @@ function ReportCell({ entry, cells, today }: { readonly entry: CellEntry; readon
     : latest.ratio === undefined ? <StatusBadge tone={severityTone(POSITION_NOT_CHECKED.severity)}>{POSITION_NOT_CHECKED.text}</StatusBadge>
     : latest.flags.length > 0 ? <StatusBadge tone={flagTone(latest.runId) ?? "neutral"}>{CELLS.flagged}</StatusBadge>
     : <span>{CELLS.noFlag}</span>;
+  // When this cell's latest check is not the one the report shows in full, its own run's full check
+  // is shown here, so a flag or a "No flag" never stands without its thresholds, action, and limits.
+  const ownRun = latest?.ratio === undefined || latest.runId === shownRunId ? undefined : runs.find((run) => run.runId === latest.runId);
+  const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
   return (
     <li className="bf-report__cell">
@@ -218,6 +222,12 @@ function ReportCell({ entry, cells, today }: { readonly entry: CellEntry; readon
           </Fact>
         )}
       </dl>
+      {ownReport !== undefined && (
+        <div className="bf-report__cell-check">
+          <p className="bf-sheet__label">{REPORT.cellOwnCheck}</p>
+          <CellCheckReport report={ownReport} />
+        </div>
+      )}
       {state.history.length > 0 && (
         <>
           <p className="bf-sheet__label">{REPORT.history}</p>

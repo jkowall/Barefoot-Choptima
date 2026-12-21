@@ -526,6 +526,7 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-report__facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
 .bf-report__facts > div, .bf-report__facts dd { min-width: 0; overflow-wrap: anywhere; }
 .bf-report__facts .bf-facts__value { min-width: 0; font-size: var(--bf-text-sm); white-space: normal; }
+.bf-report__cell-check { display: grid; gap: var(--bf-space-2); }
 .bf-report__builds .bf-badge { margin-left: var(--bf-space-1); }
 .bf-report__check-from { color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
 

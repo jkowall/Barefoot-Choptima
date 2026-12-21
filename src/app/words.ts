@@ -439,6 +439,7 @@ export const REPORT = {
   noBuildsThisUnit: "No completed build is recorded for this unit serial on this device.",
   latestUnknown: (list: string, when: string) => `The newest build, ${list} finished ${when}, was made with a list version this build does not hold, so its cell check cannot be shown here. An older check would not be the latest.`,
   cellCheckFrom: (when: string) => `Checked in the run finished ${when}.`,
+  cellOwnCheck: "The full cell check from the run of this cell's latest reading",
   cellCheckOpen: (when: string) => `Checked in a run not yet finished, started ${when}.`,
 } as const;
 

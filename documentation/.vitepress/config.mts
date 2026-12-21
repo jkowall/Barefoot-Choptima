@@ -109,6 +109,7 @@ const technical: DefaultTheme.SidebarItem = {
     { text: "Checklist content", link: "/checklist-content" },
     { text: "Step notes", link: "/step-notes" },
     { text: "Storage", link: "/storage" },
+    { text: "Backend", link: "/backend" },
     { text: "Data and permissions", link: "/permissions" },
     { text: "Configuration", link: "/variables" },
     { text: "Deployment", link: "/deployment" },

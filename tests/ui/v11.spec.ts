@@ -106,6 +106,10 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await acceptAndSetUp(page, "Second generation");
   await page.goto("/#/status");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  // A quoted value that never closes would swallow the rows after it: the file is refused.
+  await panel.locator('input[type="file"]').setInputFiles({ name: "broken.csv", mimeType: "text/csv", buffer: Buffer.from('Time (sec),Sensor 1 PPO2,Sensor 2 PPO2,Note\n0,1.2,1.2,"open\n10,1.2,1.2,') });
+  await expect(panel).toContainText("a quoted value that is never closed");
+  await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
   const rows = ["t,a,b,c"];
   for (let t = 0; t <= 120; t += 10) rows.push(`${String(t)},10.1,9.8,11.2`);
   await panel.locator('input[type="file"]').setInputFiles({ name: "odd.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
@@ -130,6 +134,24 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   await expect(panel).toContainText("millivolts scale differently");
   await expect(panel).not.toContainText("Nothing is compared until both thresholds");
+});
+
+test("a cell column whose header names another unit is never compared as bar, even when the diver confirms bar", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/status");
+  const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  const rows = ["Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (kPa)"];
+  for (let t = 0; t <= 120; t += 10) rows.push(`${String(t)},1.2,1.2,120`);
+  await panel.locator('input[type="file"]').setInputFiles({ name: "kpa.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  await expect(panel).toContainText("No time column and cell columns were recognized");
+  await panel.getByLabel("Time column").selectOption("Time (sec)");
+  await panel.getByLabel("Cell 1 column").selectOption("Sensor 1 PPO2 (bar)");
+  await panel.getByLabel("Cell 2 column").selectOption("Sensor 2 PPO2 (bar)");
+  await panel.getByLabel("Cell 3 column").selectOption("Sensor 3 PPO2 (kPa)");
+  await panel.getByLabel("Cell readings are").selectOption("ppo2");
+  await expect(panel).toContainText("The column header for cell 3 names a different unit");
+  await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
 });
 
 test("a time column picked by hand takes the unit its header states", async ({ page }) => {

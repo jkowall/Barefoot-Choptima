@@ -459,7 +459,8 @@ test("regulators can be hidden, and stage cylinders are added, labeled, and kept
   await expect(rig.getByLabel("Stage 2 label")).toHaveValue("O2");
   await group(page, "Stage 2 size").getByRole("button", { name: "AL80" }).click();
   await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
-  await expect(rig.getByRole("group", { name: "Equipment setup" })).toBeEnabled();
+  // Every change is written before the reload: the setup says it is busy while one is waiting.
+  await expect(rig.getByRole("group", { name: "Equipment setup" })).toHaveAttribute("aria-busy", "false");
   await page.reload();
   await button(page, "Equipment").click();
   await expect(rig.getByRole("checkbox", { name: "Regulators" })).not.toBeChecked();

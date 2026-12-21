@@ -62,6 +62,9 @@ export interface DivergenceStretch {
   readonly cells: readonly number[];
   readonly fromSeconds: number;
   readonly toSeconds: number;
+  /** Indexes of the stretch's first and last sample, which tell readings that share a time apart. */
+  readonly fromSample: number;
+  readonly toSample: number;
   /** The largest difference in the stretch, in bar. */
   readonly largestBar: number;
 }
@@ -86,7 +89,7 @@ function median(values: readonly number[]): number {
   return sorted.length % 2 === 1 ? sorted[middle] ?? 0 : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-interface Open { readonly key: string; readonly kind: DivergenceStretch["kind"]; readonly cells: readonly number[]; readonly from: number; to: number; largest: number }
+interface Open { readonly key: string; readonly kind: DivergenceStretch["kind"]; readonly cells: readonly number[]; readonly from: number; to: number; readonly fromSample: number; toSample: number; largest: number }
 
 /**
  * Compare the cells sample by sample. `cells` names the cell numbers the log maps (0 is cell 1);
@@ -106,7 +109,7 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   const candidates: DivergenceStretch[] = [];
   const close = (item: Open) => {
     if (item.to - item.from >= thresholds.seconds - TOLERANCE) {
-      candidates.push({ kind: item.kind, cells: item.cells, fromSeconds: item.from, toSeconds: item.to, largestBar: item.largest });
+      candidates.push({ kind: item.kind, cells: item.cells, fromSeconds: item.from, toSeconds: item.to, fromSample: item.fromSample, toSample: item.toSample, largestBar: item.largest });
     }
   };
   for (const [index, sample] of samples.entries()) {
@@ -141,9 +144,10 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
     const next = new Map<string, Open>();
     for (const [key, item] of apart) {
       const running = open.get(key);
-      if (running === undefined) next.set(key, { key, kind: item.kind, cells: item.cells, from: sample.seconds, to: sample.seconds, largest: item.gap });
+      if (running === undefined) next.set(key, { key, kind: item.kind, cells: item.cells, from: sample.seconds, to: sample.seconds, fromSample: index, toSample: index, largest: item.gap });
       else {
         running.to = sample.seconds;
+        running.toSample = index;
         running.largest = Math.max(running.largest, item.gap);
         next.set(key, running);
       }

@@ -13,7 +13,11 @@ export interface DiveLogMapping {
   readonly headerRow: number;
   readonly time: number;
   /** How the time column counts. */
-  readonly timeUnit: "seconds" | "milliseconds" | "minutes" | "clock";
+  /**
+   * "clock": an elapsed time written as m:ss or h:mm:ss, kept as stated. "timeOfDay": a time of
+   * day written the same way, counted from the log's first sample.
+   */
+  readonly timeUnit: "seconds" | "milliseconds" | "minutes" | "clock" | "timeOfDay";
   /**
    * The column of each cell, by the log's own cell number: index 0 is cell 1, and a cell the log
    * does not hold is undefined. A cell keeps its number whichever others are mapped, so a log with
@@ -76,12 +80,31 @@ export function detectSeparator(text: string): CsvSeparator {
   return tried.reduce((best, item) => (better(score(item.rows), score(best.rows)) ? item : best)).separator;
 }
 
-/** Split CSV text into rows of cells. Quotes, doubled quotes, CRLF, a byte-order mark, and comma, semicolon, or tab separators, detected unless given. */
+/** A file whose quotes never close: the rest of it would read as one cell, so its samples would silently drop out. */
+export class MalformedCsvError extends Error {
+  constructor() {
+    super("A quoted value in the file is never closed.");
+    this.name = "MalformedCsvError";
+  }
+}
+
+/**
+ * Split CSV text into rows of cells. Quotes, doubled quotes, CRLF, a byte-order mark, and comma,
+ * semicolon, or tab separators, detected unless given. Throws `MalformedCsvError` when a quoted
+ * value is never closed.
+ */
 export function parseCsv(text: string, separator: CsvSeparator = detectSeparator(text)): string[][] {
-  return splitCsv(text.startsWith("\uFEFF") ? text.slice(1) : text, separator);
+  const { rows, unclosed } = splitCsvParts(text.startsWith("\uFEFF") ? text.slice(1) : text, separator);
+  if (unclosed) throw new MalformedCsvError();
+  return rows;
 }
 
 function splitCsv(body: string, separator: string): string[][] {
+  return splitCsvParts(body, separator).rows;
+}
+
+/** The rows, and whether the text ended inside a quoted value. */
+function splitCsvParts(body: string, separator: string): { rows: string[][]; unclosed: boolean } {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -92,7 +115,8 @@ function splitCsv(body: string, separator: string): string[][] {
       if (char === '"') {
         if (body[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
       } else cell += char;
-    } else if (char === '"') quoted = true;
+    // A quote opens a quoted value only at the start of a cell; inside one (12"3) it is just a character.
+    } else if (char === '"' && cell.trim() === "") quoted = true;
     else if (char === separator) { row.push(cell.trim()); cell = ""; }
     else if (char === "\n" || char === "\r") {
       if (char === "\r" && body[i + 1] === "\n") i++;
@@ -104,7 +128,7 @@ function splitCsv(body: string, separator: string): string[][] {
   }
   if (cell !== "" || row.length > 0) { row.push(cell.trim()); rows.push(row); }
   // Blank lines and rows of empty cells (",,,") are kept, so a reader sees the gap they mark.
-  return rows;
+  return { rows, unclosed: quoted };
 }
 
 const TIME_HEADER = /^(sample\s*)?(time|elapsed|run\s*time|runtime|dive\s*time|seconds?)\b/i;
@@ -116,11 +140,14 @@ function words(header: string): string {
   return header.replace(/_+/g, " ");
 }
 
+/** Pressure units other than bar, which are never read as bar. */
+const OTHER_PRESSURE = /\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw|m\s*pa)\b/i;
+
 function unitOf(raw: string): DiveLogUnit | undefined {
   const header = words(raw);
   if (/\bm\s*v\b|millivolt/i.test(header)) return "mv";
   // A partial pressure in another unit is not read as bar: the diver maps it, or it is not compared.
-  if (/\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw|m\s*pa)\b/i.test(header)) return undefined;
+  if (OTHER_PRESSURE.test(header)) return undefined;
   if (/pp?o2|po₂|\bbar\b/i.test(header)) return "ppo2";
   return undefined;
 }
@@ -142,17 +169,27 @@ export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapp
     const time = headers.findIndex((header) => TIME_HEADER.test(words(header)));
     if (time < 0) continue;
     const byUnit: Record<DiveLogUnit, (number | undefined)[]> = { mv: [], ppo2: [] };
+    // Every cell number a header names, in any unit, read or not.
+    const named = new Set<number>();
     headers.forEach((header, column) => {
       const match = CELL_HEADER.exec(words(header));
-      const unit = unitOf(header);
-      if (match === null || unit === undefined) return;
+      if (match === null) return;
       const number = Number(match[1] ?? match[2]) - 1;
+      named.add(number);
+      const unit = unitOf(header);
+      if (unit === undefined) return;
       byUnit[unit][number] ??= column;
     });
     for (const unit of ["ppo2", "mv"] as const) {
       const cells = [0, 1, 2].map((number) => byUnit[unit][number]);
       while (cells.length > 0 && cells.at(-1) === undefined) cells.pop();
-      if (cells.filter((column) => column !== undefined).length >= 2) return { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
+      // A unit that leaves out a cell the header names (cell 3 in kPa beside cells 1 and 2 in bar)
+      // is not taken: the comparison would leave that cell out without a word. The diver maps it.
+      if ([...named].some((number) => byUnit[unit][number] === undefined)) continue;
+      if (cells.filter((column) => column !== undefined).length < 2) continue;
+      // The unit the header or the times state, else the header's guess.
+      const found: DiveLogMapping = { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
+      return { ...found, timeUnit: statedTimeUnit(rows, found) ?? found.timeUnit };
     }
   }
   return undefined;
@@ -191,9 +228,10 @@ function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]):
   const clock = /^(?:(\d+):)?(\d{1,3}):(\d{2}(?:[.,]\d+)?)$/.exec(raw.trim());
   if (clock !== null) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number((clock[3] ?? "0").replace(",", "."));
   // In a clock column a plain number is ambiguous, so its row is left out like any unreadable time.
-  if (unit === "clock") return undefined;
+  if (unit === "clock" || unit === "timeOfDay") return undefined;
   const value = logNumber(raw);
-  if (value === undefined) return undefined;
+  // A time into the dive is never negative: such a row is left out as unreadable, not compared.
+  if (value === undefined || value < 0) return undefined;
   return unit === "minutes" ? value * 60 : unit === "milliseconds" ? value / 1000 : value;
 }
 
@@ -206,6 +244,22 @@ export function cellUnitStated(rows: readonly (readonly string[])[], mapping: Di
   const stated = mapping.unit === "ppo2" ? /\bbar\b/i : /\bm\s*v\b|millivolt/i;
   const columns = mapping.cells.filter((column): column is number => column !== undefined);
   return columns.length > 0 && columns.every((column) => stated.test(words(headers[column] ?? "")));
+}
+
+/**
+ * The cell columns (by the log's cell number, 0 for cell 1) whose header names a unit other than
+ * the mapping's: another pressure unit such as kPa or mbar, millivolts for a PPO2 mapping, or a
+ * partial pressure for a millivolt one. Confirming the unit never overrides such a header, since
+ * its values would be compared unconverted. A header that names no unit is not counted.
+ */
+export function cellUnitConflicts(rows: readonly (readonly string[])[], mapping: DiveLogMapping): readonly number[] {
+  const headers = rows[mapping.headerRow] ?? [];
+  return mapping.cells.flatMap((column, cell) => {
+    if (column === undefined) return [];
+    const header = words(headers[column] ?? "");
+    const stated = /\bm\s*v\b|millivolt/i.test(header) ? "mv" : OTHER_PRESSURE.test(header) ? "other" : /pp?o2|po₂|\bbar\b/i.test(header) ? "ppo2" : undefined;
+    return stated === undefined || stated === mapping.unit ? [] : [cell];
+  });
 }
 
 /**
@@ -224,10 +278,14 @@ export function statedTimeUnit(rows: readonly (readonly string[])[], mapping: Di
   if (/\bmins?\b|minutes?/i.test(header)) return "minutes";
   if (/\b(?:s|secs?|seconds?)\b/i.test(header)) return "seconds";
   const times = rows.slice(mapping.headerRow + 1).map((row) => row[mapping.time]?.trim() ?? "").filter((value) => value !== "");
-  return times.length > 0 && times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value)) ? "clock" : undefined;
+  if (times.length === 0 || !times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value))) return undefined;
+  // Clock-style times can be a time into the dive or a time of day; only the header tells them apart.
+  if (/\b(?:elapsed|run\s*time|runtime|dive\s*time|duration)\b/i.test(header)) return "clock";
+  if (/\b(?:time\s*of\s*day|clock|local|wall)\b/i.test(header)) return "timeOfDay";
+  return undefined;
 }
 
-/** Read the samples under a mapping. Times are moved to start at zero and kept in file order. */
+/** Read the samples under a mapping, kept in file order: elapsed times as stated, a time of day from the first sample. */
 export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveLogMapping): DiveLog {
   const headers = rows[mapping.headerRow] ?? [];
   const samples: DiveLogSample[] = [];
@@ -246,9 +304,9 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
     if (emptyRows > 0) { skippedRows += emptyRows; emptyRows = 0; gap = true; }
     if (previous !== undefined && time < previous) backwardRows++;
     previous = time;
-    // An elapsed-time column already counts from the start of the dive, so an export that begins
-    // partway through keeps its offset. A clock time counts from the first sample.
-    first ??= mapping.timeUnit === "clock" ? time : 0;
+    // An elapsed time (a number or m:ss) already counts from the start of the dive, so an export
+    // that begins partway through keeps its offset. A time of day counts from the first sample.
+    first ??= mapping.timeUnit === "timeOfDay" ? time : 0;
     // A partial pressure cannot be negative: a negative PPO2 (often -1 for a missing sensor) is missing.
     const values = mapping.cells.map((column) => {
       const value = column === undefined ? undefined : logNumber(row[column]);

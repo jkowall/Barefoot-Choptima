@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
-  cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
-  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
+  cellUnitConflicts, cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
+  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison, formatDiveTime } from "../../engine/cells/divergenceMessages";
@@ -56,6 +56,8 @@ export function DiveLogPanel() {
     if (file === undefined) return;
     const mine = ++request.current;
     setError(undefined);
+    // The open file's results go as soon as another is chosen, so none stands under a new file's error.
+    setLoaded(undefined);
     if (file.size > DIVE_LOG_MAX_CHARACTERS) { setError(DIVE_LOG.tooLarge); return; }
     let text: string;
     try {
@@ -68,7 +70,15 @@ export function DiveLogPanel() {
     // The thresholds are for one comparison: a new file starts from the defaults again.
     setBarText(String(DEFAULT_DIVERGENCE_THRESHOLDS.bar));
     setSecondsText(String(DEFAULT_DIVERGENCE_THRESHOLDS.seconds));
-    const rows = parseCsv(text);
+    let rows: string[][];
+    try {
+      rows = parseCsv(text);
+    } catch (problem) {
+      if (!(problem instanceof MalformedCsvError)) throw problem;
+      setLoaded(undefined);
+      setError(DIVE_LOG.malformed);
+      return;
+    }
     const mapping = detectColumns(rows);
     setLoaded({ name: file.name, rows, recognized: mapping !== undefined, unitKnown: mapping !== undefined && cellUnitStated(rows, mapping), timeKnown: mapping !== undefined && timeUnitStated(rows, mapping), ...(mapping === undefined ? {} : { mapping }) });
   };
@@ -86,6 +96,7 @@ export function DiveLogPanel() {
   const rows = loaded?.rows;
   const mapping = loaded?.mapping;
   const log = useMemo(() => (rows === undefined || mapping === undefined ? undefined : readDiveLog(rows, mapping)), [rows, mapping]);
+  const conflicts = useMemo(() => (rows === undefined || mapping === undefined ? [] : cellUnitConflicts(rows, mapping)), [rows, mapping]);
 
   return (
     <section aria-labelledby="status-dive-log" className="bf-panel bf-dive">
@@ -109,7 +120,8 @@ export function DiveLogPanel() {
             <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
-          {log !== undefined && loaded.unitKnown && loaded.timeKnown && mappingProblem(log.mapping) === undefined && (
+          {conflicts.length > 0 && <Callout title={DIVE_LOG.unitConflict(conflicts.map((cell) => `cell ${String(cell + 1)}`).join(" and "))} tone="caution" />}
+          {log !== undefined && conflicts.length === 0 && loaded.unitKnown && loaded.timeKnown && mappingProblem(log.mapping) === undefined && (
             // Millivolt logs are never compared, so a threshold being corrected never hides their chart.
             thresholds === undefined && log.mapping.unit === "ppo2" ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={log} thresholds={thresholds} />
           )}
@@ -234,9 +246,7 @@ function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thres
 function drawn(log: DiveLog, stretches: readonly DivergenceStretch[]) {
   // Each mapped cell by its own number, so its color and name stay with it.
   const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
-  const edges = new Set<number>();
-  const edgeTimes = new Set(stretches.flatMap((stretch) => [stretch.fromSeconds, stretch.toSeconds]));
-  log.samples.forEach((sample, index) => { if (edgeTimes.has(sample.seconds)) edges.add(index); });
+  const edges = new Set(stretches.flatMap((stretch) => [stretch.fromSample, stretch.toSample]));
   // Thinned per cell, from that cell's own readings, so no cell's series drops out of the chart,
   // keeping each bucket's lowest and highest reading so a short excursion stays visible.
   const thinned = new Map(slots.map((cell) => {
@@ -260,6 +270,27 @@ function drawn(log: DiveLog, stretches: readonly DivergenceStretch[]) {
   return { slots, thinned, thinnedAny, low, high };
 }
 
+/** Each cell's flagged sample indexes as sorted, merged [first, last] runs. */
+function flaggedRuns(stretches: readonly DivergenceStretch[]): ReadonlyMap<number, readonly (readonly [number, number])[]> {
+  const byCell = new Map<number, [number, number][]>();
+  for (const stretch of stretches) for (const cell of stretch.cells) {
+    const list = byCell.get(cell) ?? [];
+    list.push([stretch.fromSample, stretch.toSample]);
+    byCell.set(cell, list);
+  }
+  for (const [cell, list] of byCell) {
+    list.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const run of list) {
+      const last = merged.at(-1);
+      if (last !== undefined && run[0] <= last[1]) last[1] = Math.max(last[1], run[1]);
+      else merged.push([run[0], run[1]]);
+    }
+    byCell.set(cell, merged);
+  }
+  return byCell;
+}
+
 /**
  * The chart's samples as a table, for anyone who cannot read the lines: each drawn sample's time,
  * each cell's reading, and a mark on a reading inside a flagged stretch. Built only once opened.
@@ -272,7 +303,22 @@ function ReadingsTable({ log, slots, stretches, thinned }: {
 }) {
   const [opened, setOpened] = useState(false);
   const indexes = useMemo(() => (opened ? [...new Set([...thinned.values()].flatMap((item) => item.indexes))].sort((a, b) => a - b) : []), [opened, thinned]);
-  const flagged = (cell: number, seconds: number) => stretches.some((stretch) => stretch.cells.includes(cell) && stretch.fromSeconds <= seconds && seconds <= stretch.toSeconds);
+  // Each cell's flagged samples as merged runs of sample indexes, so a reading is looked up by a
+  // binary search, and a reading sharing a stretch edge's time but outside it is never marked.
+  const runs = useMemo(() => flaggedRuns(stretches), [stretches]);
+  const flagged = (cell: number, index: number) => {
+    const list = runs.get(cell) ?? [];
+    let lo = 0, hi = list.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const run = list[mid];
+      if (run === undefined) break;
+      if (index < run[0]) hi = mid - 1;
+      else if (index > run[1]) lo = mid + 1;
+      else return true;
+    }
+    return false;
+  };
   const unit = log.mapping.unit === "ppo2" ? "bar" : "mV";
   return (
     <details className="bf-dive__table" onToggle={(event) => setOpened(event.currentTarget.open)}>
@@ -299,7 +345,7 @@ function ReadingsTable({ log, slots, stretches, thinned }: {
                         <th scope="row">{formatDiveTime(sample.seconds)}</th>
                         {slots.map((cell) => {
                           const value = sample.values[cell];
-                          const mark = value !== undefined && flagged(cell, sample.seconds);
+                          const mark = value !== undefined && flagged(cell, index);
                           return (
                             <td data-missing={value === undefined ? "" : undefined} key={cell}>
                               <span className="bf-table__reading">

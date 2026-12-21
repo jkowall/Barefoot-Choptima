@@ -19,6 +19,7 @@ Counts are left out on purpose; run the commands for the current numbers.
 | Area | Where | What it checks |
 | --- | --- | --- |
 | Foundation and PWA boundary | `src/foundation.test.ts`, `src/platform/pwa.test.ts`, `src/platform/wakeLock.test.ts` | Registration is safe in a test environment; the service worker is skipped on native; every screen wake lock granted is released when the run leaves the screen, also when two requests overlap |
+| Worker (sign-in and sync transport, off) | `worker/idToken.test.ts`, `worker/worker.test.ts` | Forged, altered, expired, wrong-issuer, wrong-audience, wrong-nonce, and `alg: none` ID tokens refused; key set caching and rotation; Google and Apple sign-in with state, nonce, PKCE, single-use and ten-minute transactions bound to the browser; linking and unlinking; session list, revoke, expiry, and sign-out; cross-origin writes refused; account deletion leaves no rows; sync stores a retried push once, returns bodies byte for byte, never to the sender, pages, and keeps accounts apart. D1 is a stand-in over Node's built-in SQLite (`worker/testing/d1.ts`) |
 | CSP and legal pages | `src/contentSecurityPolicy.test.ts` | `public/_headers` is strict; `index.html` mirrors it; legal pages use `/legal.css` with no `<style>` or `style=` |
 | Content integrity | `src/checklists/manifest.test.ts`, `canonical.test.ts`, `content.test.ts`, `text.test.ts`, `docs.test.ts`, `notes/notes.test.ts` | The newest manifest entry for each list matches the shipped structure and text hash for hash; the notes manifest matches the notes; step counts, ids, and official numbers; the documents agree with the code. Changing wording without a version bump fails |
 | Alert wording pin | `src/engine/alertWording.test.ts` | Every cell message, range flag, statistics caption, and added-step and added-field mark, and every in-water comparison message, with its severity, matches the pinned hash |
@@ -41,7 +42,7 @@ CI runs the web checks on every pull request and push to `main`, because some un
 
 - **Reminders (phase 4):** idempotent notification scheduler reconcile; importing the calendar file into real calendar apps.
 - **Visual regression (phase 2):** phone, tablet, and desktop baselines.
-- **Worker (phase 3):** forged ID tokens rejected, sync idempotent, one user cannot read another's records.
+- **Worker (phase 3):** the sign-in screens and sync client end to end against `wrangler dev`, and the merge rules once they exist.
 - **Native (phase 4):** unsigned Android and iOS simulator builds, notification timing, and paywall behavior.
 
 ## Known gaps

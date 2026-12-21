@@ -41,8 +41,9 @@ export default defineConfig({
         // of the offline cache saves about 840 KB on first load.
         globIgnores: ["**/node_modules/**/*", "logo-192.png", "logo-512.png", "logo-512-maskable.png"],
         // The legal pages are static documents, not app routes. Without this, the service worker
-        // answers a navigation to /privacy (no trailing slash) with the app shell.
-        navigateFallbackDenylist: [/^\/(privacy|terms|support)(\/|$)/],
+        // answers a navigation to /privacy (no trailing slash) with the app shell. The same goes for
+        // /api/: a sign-in redirect must reach the Worker, never the cached app shell.
+        navigateFallbackDenylist: [/^\/(privacy|terms|support|api)(\/|$)/],
       },
       includeManifestIcons: false,
       manifest: {

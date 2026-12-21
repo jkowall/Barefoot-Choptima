@@ -54,9 +54,25 @@ export function Maintenance() {
   const [deleting, setDeleting] = useState<ReminderRecord | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [calendarFailed, setCalendarFailed] = useState(false);
+  // Reminders whose Done today is being saved: a second click before it settles would be refused
+  // as based on an older version, and would report a completion that was saved as not saved.
+  const completing = useRef(new Set<string>());
+  const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
   const lead = settings?.cellOrderLeadDays;
 
   const done = async (reminder: ReminderRecord) => {
+    if (completing.current.has(reminder.id)) return;
+    completing.current.add(reminder.id);
+    setSavingIds(new Set(completing.current));
+    try {
+      await complete(reminder);
+    } finally {
+      completing.current.delete(reminder.id);
+      setSavingIds(new Set(completing.current));
+    }
+  };
+
+  const complete = async (reminder: ReminderRecord) => {
     // The date at the moment of the click, not the display clock, which ticks once a minute.
     const fields: ReminderFields = { title: reminder.title, interval: reminder.interval, noticeDays: reminder.noticeDays, notes: reminder.notes, lastDoneOn: todayAtAction() };
     // Based on the version shown: a completion or edit from another tab in between is not overwritten.
@@ -104,6 +120,7 @@ export function Maintenance() {
                 onEdit={() => setEditing({ kind: "edit", reminder })}
                 // The open form holds this reminder's last-done date; Done today here would be undone by its Save.
                 editing={editing?.kind === "edit" && editing.reminder.id === reminder.id}
+                saving={savingIds.has(reminder.id)}
                 reminder={reminder}
                 status={status}
                 today={today}
@@ -164,9 +181,10 @@ export function Maintenance() {
   );
 }
 
-function ReminderItem({ reminder, status, today, editing, onDone, onEdit, onDelete }: {
+function ReminderItem({ reminder, status, today, editing, saving, onDone, onEdit, onDelete }: {
   readonly reminder: ReminderRecord;
   readonly editing: boolean;
+  readonly saving: boolean;
   readonly status: ReminderStatus;
   readonly today: string;
   readonly onDone: () => void;
@@ -188,7 +206,7 @@ function ReminderItem({ reminder, status, today, editing, onDone, onEdit, onDele
         {reminder.notes !== "" && <div><dt>{MAINTENANCE.notes}</dt><dd>{reminder.notes}</dd></div>}
       </dl>
       <div className="bf-reminders__actions">
-        <Button disabled={busy || editing || reminder.lastDoneOn === today} onClick={onDone} variant="secondary">{MAINTENANCE.doneToday}</Button>
+        <Button disabled={busy || editing || saving || reminder.lastDoneOn === today} onClick={onDone} variant="secondary">{MAINTENANCE.doneToday}</Button>
         <Button onClick={onEdit} variant="secondary">{MAINTENANCE.edit}</Button>
         <Button icon={<DeleteIcon />} onClick={onDelete} variant="destructive">{MAINTENANCE.delete}</Button>
       </div>

@@ -110,6 +110,17 @@ test("Done today just after midnight records the new day, before the display clo
   await expect(item).toContainText("Dec 20, 2026");
 });
 
+test("a double click on Done today saves once and reports no failure", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/maintenance");
+  await addReminder(page, { title: "Replace mushroom valves", count: "90", unit: "Days", lastDone: "2026-12-01" });
+  const item = page.getByRole("region", { name: "Reminders", exact: true }).locator(".bf-reminders__item").filter({ hasText: "Replace mushroom valves" });
+  await item.getByRole("button", { name: "Done today" }).dblclick();
+  await expect(item).toContainText("Next due Mar 19, 2027");
+  await expect(page.getByText("Not saved")).toHaveCount(0);
+});
+
 test("the order lead time lists a cell before it expires, and the calendar file carries every date", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

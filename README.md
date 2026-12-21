@@ -31,7 +31,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 - Cell trend estimates, maintenance reminders, and themes (phase 2).
 - Optional accounts with sync across devices (phase 3).
 - iOS and Android apps with native notifications and subscription (phases 4 and 5).
-- No reminder logic, backend, accounts, sync, or native shell exists yet.
+- No reminder logic, accounts, sync, or native shell exists yet. The backend groundwork for sign-in and sync (`worker/`) is switched off, and nothing in the app calls it.
 
 **Privacy stance**
 

@@ -1,0 +1,260 @@
+/**
+ * Sign-in, account linking, sessions, and account deletion.
+ *
+ * GET    /api/auth/:provider/start          redirect to the provider (?link=1 links to the signed-in account)
+ * GET    /api/auth/google/callback          Google returns here with a code
+ * POST   /api/auth/apple/callback           Apple posts its ID token here
+ * GET    /api/auth/session                  who is signed in, and with which providers
+ * POST   /api/auth/signout                  end this session
+ * GET    /api/account/sessions              this account's sessions
+ * DELETE /api/account/sessions/:id          end one session
+ * DELETE /api/account/identities/:provider  unlink a provider, if another stays linked
+ * DELETE /api/account                       delete the account and everything synced to it
+ */
+import type { Env, RateLimit } from "./env";
+import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
+import { clearCookie, error, hostCookie, isSameOrigin, json, readCookie, redirect } from "./http";
+import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
+import { clearSessionCookie, createSession, currentSession, type Session } from "./sessions";
+
+export interface Deps {
+  readonly now: () => number;
+  readonly fetch: typeof fetch;
+}
+
+export const OAUTH_COOKIE = "__Host-choptima_oauth";
+/** A sign-in must come back from the provider within this long. */
+const TRANSACTION_TTL_MS = 600_000;
+
+interface TransactionRow {
+  provider: ProviderName;
+  state: string;
+  nonce: string;
+  code_verifier: string | null;
+  link_user_id: string | null;
+  created_at: number;
+}
+
+export function authEnabled(env: Env): boolean {
+  return env.AUTH_ENABLED === "true" && typeof env.APP_ORIGIN === "string" && env.APP_ORIGIN.startsWith("http");
+}
+
+export async function withinLimit(limiter: RateLimit | undefined, key: string): Promise<boolean> {
+  if (limiter === undefined) return true;
+  const { success } = await limiter.limit({ key });
+  return success;
+}
+
+function clientKey(request: Request): string {
+  return request.headers.get("cf-connecting-ip") ?? "unknown";
+}
+
+/** Where the browser lands after a sign-in, with a short outcome code the app can show. */
+function backToApp(env: Env, outcome: string, cookies: string[]): Response {
+  return redirect(`${env.APP_ORIGIN}/?account=${encodeURIComponent(outcome)}`, [...cookies, clearCookie(OAUTH_COOKIE, "None")]);
+}
+
+async function start(request: Request, env: Env, provider: ProviderName, deps: Deps): Promise<Response> {
+  const client = clientId(env, provider);
+  if (client === null) return error(503, "provider-not-configured");
+  if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return error(429, "rate-limited");
+
+  const now = deps.now();
+  let linkUserId: string | null = null;
+  if (new URL(request.url).searchParams.get("link") === "1") {
+    const session = await currentSession(env, request, now);
+    if (session === null) return error(401, "signed-out");
+    linkUserId = session.userId;
+  }
+
+  const binding = randomToken(32);
+  const state = randomToken(32);
+  const nonce = randomToken(32);
+  const codeVerifier = provider === "google" ? randomToken(48) : null;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM oauth_transactions WHERE created_at < ?").bind(now - TRANSACTION_TTL_MS),
+    env.DB.prepare(
+      "INSERT INTO oauth_transactions (id_hash, provider, state, nonce, code_verifier, link_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).bind(await sha256Base64Url(binding), provider, state, nonce, codeVerifier, linkUserId, now),
+  ]);
+
+  const location = authorizeUrl(env, provider, client, {
+    state,
+    nonce,
+    codeChallenge: codeVerifier === null ? undefined : await sha256Base64Url(codeVerifier),
+  });
+  // SameSite=None: Apple returns with a cross-site POST, which a Lax cookie would not accompany.
+  // The cookie only names a single-use transaction; it grants nothing on its own.
+  const cookie = hostCookie(OAUTH_COOKIE, binding, { maxAgeSeconds: TRANSACTION_TTL_MS / 1000, sameSite: "None" });
+  const headers = new Headers({ location, "cache-control": "no-store", "referrer-policy": "no-referrer" });
+  headers.append("set-cookie", cookie);
+  return new Response(null, { status: 302, headers });
+}
+
+/** Reads and consumes the transaction this browser started. Single use whatever the outcome. */
+async function takeTransaction(env: Env, request: Request, provider: ProviderName, now: number): Promise<TransactionRow | null> {
+  const binding = readCookie(request, OAUTH_COOKIE);
+  if (binding === null || !/^[A-Za-z0-9_-]{43}$/.test(binding)) return null;
+  const idHash = await sha256Base64Url(binding);
+  const row = await env.DB.prepare(
+    "SELECT provider, state, nonce, code_verifier, link_user_id, created_at FROM oauth_transactions WHERE id_hash = ?",
+  )
+    .bind(idHash)
+    .first<TransactionRow>();
+  if (row === null) return null;
+  await env.DB.prepare("DELETE FROM oauth_transactions WHERE id_hash = ?").bind(idHash).run();
+  if (row.provider !== provider || now - row.created_at > TRANSACTION_TTL_MS) return null;
+  return row;
+}
+
+/** Signs in (creating the account on first use) or links, once the provider's identity is verified. */
+async function finish(env: Env, provider: ProviderName, subject: string, linkUserId: string | null, now: number): Promise<Response> {
+  const existing = await env.DB.prepare("SELECT user_id FROM identities WHERE provider = ? AND subject = ?")
+    .bind(provider, subject)
+    .first<{ user_id: string }>();
+
+  if (linkUserId !== null) {
+    const user = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(linkUserId).first();
+    if (user === null) return backToApp(env, "signed-out", []);
+    if (existing !== null) return backToApp(env, existing.user_id === linkUserId ? "linked" : "identity-in-use", []);
+    const sameProvider = await env.DB.prepare("SELECT 1 FROM identities WHERE user_id = ? AND provider = ?").bind(linkUserId, provider).first();
+    if (sameProvider !== null) return backToApp(env, "provider-already-linked", []);
+    await env.DB.prepare("INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)")
+      .bind(provider, subject, linkUserId, now)
+      .run();
+    return backToApp(env, "linked", []);
+  }
+
+  let userId = existing?.user_id;
+  if (userId === undefined) {
+    userId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").bind(userId, now),
+      env.DB.prepare("INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)").bind(provider, subject, userId, now),
+    ]);
+  }
+  const { cookie } = await createSession(env, userId, now);
+  return backToApp(env, "signed-in", [cookie]);
+}
+
+async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
+  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return error(429, "rate-limited");
+  const now = deps.now();
+  const transaction = await takeTransaction(env, request, "google", now);
+  const query = new URL(request.url).searchParams;
+  if (transaction === null || transaction.code_verifier === null) return backToApp(env, "expired", []);
+  if (!timingSafeEqual(query.get("state") ?? "", transaction.state)) return backToApp(env, "failed", []);
+  const code = query.get("code");
+  if (code === null) return backToApp(env, query.get("error") === "access_denied" ? "cancelled" : "failed", []);
+  const result = await googleIdentity(env, code, transaction.code_verifier, transaction.nonce, deps.fetch, now);
+  if (!result.ok) return backToApp(env, "failed", []);
+  return finish(env, "google", result.subject, transaction.link_user_id, now);
+}
+
+async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
+  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return error(429, "rate-limited");
+  const now = deps.now();
+  const transaction = await takeTransaction(env, request, "apple", now);
+  if (transaction === null) return backToApp(env, "expired", []);
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return backToApp(env, "failed", []);
+  }
+  const field = (name: string): string => {
+    const value = form.get(name);
+    return typeof value === "string" ? value : "";
+  };
+  if (!timingSafeEqual(field("state"), transaction.state)) return backToApp(env, "failed", []);
+  if (field("error") !== "") return backToApp(env, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed", []);
+  const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
+  if (!result.ok) return backToApp(env, "failed", []);
+  return finish(env, "apple", result.subject, transaction.link_user_id, now);
+}
+
+async function providersOf(env: Env, userId: string): Promise<ProviderName[]> {
+  const { results } = await env.DB.prepare("SELECT provider FROM identities WHERE user_id = ? ORDER BY provider")
+    .bind(userId)
+    .all<{ provider: ProviderName }>();
+  return results.map((row) => row.provider);
+}
+
+async function deleteAccount(env: Env, session: Session): Promise<Response> {
+  const id = session.userId;
+  // Explicit deletes rather than relying on ON DELETE CASCADE alone, so nothing is left behind if
+  // foreign keys are ever off.
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM record_versions WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM oauth_transactions WHERE link_user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM identities WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
+  ]);
+  return json({ deleted: true }, 200, { "set-cookie": clearSessionCookie() });
+}
+
+/** Routes /api/auth/* and /api/account*. Returns null for a path it does not own. */
+export async function routeAuth(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
+  const [area, first, second] = path;
+  if (area !== "auth" && area !== "account") return null;
+  if (!authEnabled(env)) return error(503, "accounts-disabled");
+  const method = request.method;
+
+  if (area === "auth" && first !== undefined && isProviderName(first)) {
+    if (second === "start" && method === "GET") return start(request, env, first, deps);
+    if (second === "callback" && first === "google" && method === "GET") return googleCallback(request, env, deps);
+    if (second === "callback" && first === "apple" && method === "POST") return appleCallback(request, env, deps);
+    return error(404, "not-found");
+  }
+
+  // Every write below is cookie-authenticated, so it must come from the app's own origin.
+  if (method !== "GET" && !isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");
+  const now = deps.now();
+  const session = await currentSession(env, request, now);
+
+  if (area === "auth" && first === "session" && method === "GET") {
+    if (session === null) return json({ signedIn: false });
+    return json({ signedIn: true, sessionId: session.id, providers: await providersOf(env, session.userId) });
+  }
+  if (area === "auth" && first === "signout" && method === "POST") {
+    if (session !== null) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(session.id).run();
+    return json({ signedIn: false }, 200, { "set-cookie": clearSessionCookie() });
+  }
+  if (area === "auth") return error(404, "not-found");
+
+  if (session === null) return error(401, "signed-out");
+
+  if (first === undefined && method === "DELETE") return deleteAccount(env, session);
+  if (first === "sessions" && second === undefined && method === "GET") {
+    const { results } = await env.DB.prepare(
+      "SELECT id, client, created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
+    )
+      .bind(session.userId, now)
+      .all<{ id: string; client: string; created_at: number; last_seen_at: number; expires_at: number }>();
+    return json({
+      sessions: results.map((row) => ({
+        id: row.id,
+        client: row.client,
+        createdAt: row.created_at,
+        lastSeenAt: row.last_seen_at,
+        expiresAt: row.expires_at,
+        current: row.id === session.id,
+      })),
+    });
+  }
+  if (first === "sessions" && second !== undefined && method === "DELETE") {
+    const { meta } = await env.DB.prepare("DELETE FROM sessions WHERE id = ? AND user_id = ?").bind(second, session.userId).run();
+    if (meta.changes === 0) return error(404, "not-found");
+    return json({ revoked: true }, 200, second === session.id ? { "set-cookie": clearSessionCookie() } : {});
+  }
+  if (first === "identities" && second !== undefined && isProviderName(second) && method === "DELETE") {
+    const providers = await providersOf(env, session.userId);
+    if (!providers.includes(second)) return error(404, "not-found");
+    // The last sign-in method cannot be removed; deleting the account is the way out.
+    if (providers.length < 2) return error(409, "last-identity");
+    await env.DB.prepare("DELETE FROM identities WHERE user_id = ? AND provider = ?").bind(session.userId, second).run();
+    return json({ providers: providers.filter((provider) => provider !== second) });
+  }
+  return error(404, "not-found");
+}

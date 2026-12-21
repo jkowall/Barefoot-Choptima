@@ -1,0 +1,94 @@
+# Backend: sign-in and sync transport
+
+The Worker in `worker/` answers `/api/*`. It holds the phase 3 groundwork: Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. **All of it is off.** `wrangler.jsonc` sets `AUTH_ENABLED` and `SYNC_ENABLED` to `"false"`, so every account and sync endpoint answers 503, and the app has no sign-in screen and no sync client yet. Nothing here is a backup of the records in a browser.
+
+What is still to come in phase 3: the sign-in screens in Settings, the sync client in `src/sync/`, and the sync merge rules. The merge rules wait until the phase 2 record types are fixed (reminders add new ones), and they need the security and safety review set out in `AGENTS.md`.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `worker/index.ts` | Entry: `/api/health`, then the auth and sync routes; any other path goes to the static assets |
+| `worker/auth.ts` | Sign-in start and callbacks, linking, sessions, account deletion |
+| `worker/providers.ts` | Google and Apple endpoints, authorize URLs, the Google code exchange |
+| `worker/idToken.ts` | ID token verification (RS256 against the provider's key set) |
+| `worker/sessions.ts` | Session creation and lookup |
+| `worker/sync.ts` | `POST /api/sync` |
+| `worker/env.ts` | Bindings and configuration, and the subset of the D1 API the Worker uses |
+| `migrations/` | D1 schema, applied with Wrangler; a released migration is never edited |
+| `worker/testing/` | A D1 stand-in over Node's built-in SQLite and a test identity provider |
+
+`wrangler.jsonc` runs the Worker first only for `/api/*` (`assets.run_worker_first`); every other path is served as a static asset exactly as before. The service worker never answers a navigation under `/api/` with the app shell (`navigateFallbackDenylist` in `vite.config.ts`).
+
+## Endpoints
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/health` | `{ ok, accounts, sync }`: whether each switch is on |
+| `GET /api/auth/google/start`, `GET /api/auth/apple/start` | Redirects to the provider. `?link=1` links the provider to the signed-in account instead of signing in |
+| `GET /api/auth/google/callback` | Google returns here with a code |
+| `POST /api/auth/apple/callback` | Apple posts its ID token here (`response_mode=form_post`) |
+| `GET /api/auth/session` | `{ signedIn, sessionId, providers }` |
+| `POST /api/auth/signout` | Ends this session |
+| `GET /api/account/sessions` | This account's sessions, with which one is current |
+| `DELETE /api/account/sessions/:id` | Ends one session (another device's, or this one) |
+| `DELETE /api/account/identities/:provider` | Unlinks a provider. The last one cannot be unlinked; deleting the account is the way out |
+| `DELETE /api/account` | Deletes the account, its identities, its sessions, and every synced record version |
+| `POST /api/sync` | Pushes a device's changes and pulls other devices' changes after a cursor |
+
+A callback ends with a 303 back to the app at `/?account=<outcome>`, where the outcome is one of `signed-in`, `linked`, `cancelled`, `expired`, `failed`, `identity-in-use`, `provider-already-linked`, or `signed-out`.
+
+## Trust boundary
+
+- **What the account holds.** A random user ID, the provider and subject ID of each linked sign-in, sessions, and synced record versions. No name, email address, or profile: Google is asked only for `openid`, and Apple for no scope.
+- **Sign-in transactions.** Each start stores a single-use row with a random `state`, a random `nonce`, and for Google a PKCE verifier. The browser holds a random value in `__Host-choptima_oauth` (Secure, HttpOnly, SameSite=None because Apple returns with a cross-site POST), and D1 stores only its SHA-256 hash. A callback must carry that cookie and the matching `state`, within ten minutes, once.
+- **ID tokens.** Verified in `worker/idToken.ts`: RS256 only (refuses `none` and any other algorithm), a key from the provider's key set by `kid`, issuer, audience equal to the configured client ID, expiry and issue time with 60 seconds of skew, and the nonce this Worker issued. The Google token is verified even though it arrives from Google's token endpoint. Key sets are cached by their `Cache-Control` max-age and fetched again early for an unknown key ID at most once a minute.
+- **Sessions.** 32 random bytes in `__Host-choptima_session` (Secure, HttpOnly, SameSite=Lax), 90 days from sign-in; D1 stores only the SHA-256 hash.
+- **Cross-site writes.** Every cookie-authenticated write (sign-out, session and identity changes, account deletion, sync) needs the `Origin` header to equal `APP_ORIGIN`.
+- **Rate limits.** `AUTH_LIMITER` (20 a minute per client IP) on sign-in starts and callbacks; `SYNC_LIMITER` (60 a minute per account) on sync.
+- **Logs.** An unexpected error logs only its message, never a request, a cookie, or a token.
+
+## Sync transport
+
+`POST /api/sync` takes `{ deviceId, cursor, changes }`, where each change is `{ kind, id, hlc, deleted, body }`, and returns `{ accepted, cursor, more, changes }`.
+
+- The server stores every version it is sent and resolves nothing. Which version wins is the merge rules' decision, not the transport's.
+- `body` is a string the device serialized. The server stores and returns it byte for byte and never parses it, so no reading inside can be rounded or reformatted. A tombstone (`deleted: true`) carries no body.
+- `kind` is one of `runRecord`, `runEvent`, `cellRecord`, `cellEvent`, `settings`. Drafts and the device record stay on the device. Phase 2 adds its kinds.
+- A push is idempotent: a version is unique by account, kind, record ID, clock stamp, and device, so a retried push stores nothing twice.
+- A pull returns other devices' versions after the cursor, 100 at a time, with `more` when another page waits. The cursor never skips a version another device commits during the call.
+- Limits: 1 MiB per request, 200 changes per push, 64 KiB per body.
+
+## Configuration
+
+| Name | Kind | Value or source |
+| --- | --- | --- |
+| `DB` | D1 binding | `barefoot-choptima` |
+| `AUTH_LIMITER`, `SYNC_LIMITER` | Rate-limit bindings | Namespaces 1001 and 1002 |
+| `APP_ORIGIN` | Variable | `https://choptima.barefootdive.app`; redirect URIs derive from it |
+| `AUTH_ENABLED`, `SYNC_ENABLED` | Variables | `"false"`; `"true"` turns each on, and sync also needs sign-in on |
+| `GOOGLE_CLIENT_ID` | Variable | The "Choptima web" OAuth client in the `barefoot-choptima` Google Cloud project |
+| `APPLE_SERVICES_ID` | Variable | `com.trimixblender.barefootchoptima.web` |
+| `GOOGLE_CLIENT_SECRET` | Secret | Set by the owner: `npx wrangler secret put GOOGLE_CLIENT_SECRET` |
+
+Sign in with Apple on the web needs no secret: the ID token arrives in Apple's form post, and the code is not exchanged. The Sign in with Apple key is needed once Apple token revocation is added (see below).
+
+## Turning it on
+
+These steps are the owner's. Each changes production.
+
+1. Apply the schema: `npx wrangler d1 migrations apply barefoot-choptima --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy.
+2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`.
+3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`.
+4. `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
+5. Update the privacy policy, [permissions.md](permissions.md), and the store privacy labels for what an account holds, before anyone can sign in.
+6. Set `AUTH_ENABLED` to `"true"`. `SYNC_ENABLED` stays `"false"` until the merge rules and the sync client exist.
+
+For local development, put `APP_ORIGIN=http://localhost:8787` and the other values in a git-ignored `.dev.vars`, run `npx wrangler d1 migrations apply barefoot-choptima --local`, and register the localhost redirect URI with Google. Apple accepts only HTTPS return URLs.
+
+## Open items before sign-in is turned on
+
+- Independent review of `worker/` by a different model family, as `AGENTS.md` requires for auth and sync.
+- Apple token revocation on account deletion. The web flow holds no Apple token today, because the code is never exchanged; whether Apple's account deletion requirement still calls for an exchange and a revoke needs settling before store review.
+- Native sign-in (phase 4): an endpoint that takes the ID token from the iOS and Android SDKs, with their client IDs added as accepted audiences, and a bearer session for the native apps.
+- Expired session and transaction rows are deleted when they are next touched; a scheduled cleanup can follow if the tables grow.

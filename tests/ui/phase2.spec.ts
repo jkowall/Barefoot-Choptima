@@ -134,6 +134,8 @@ test("a surface pressure is optional, typed in the run details, and one the tren
   await expect(details).toContainText("Not used for trends: enter a number of millibar from 500 to 1100.");
   await field.fill("1009");
   await expect(details).not.toContainText("Not used for trends");
+  // The input stops at the stored length, as a text field does, rather than rewriting what was kept.
+  await expect(field).toHaveAttribute("maxlength", "12");
 });
 
 test("a cell read in three builds over a month shows a trend, normalized when each build has a surface pressure", async ({ page }) => {

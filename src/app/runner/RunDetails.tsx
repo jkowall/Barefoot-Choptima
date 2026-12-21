@@ -62,9 +62,7 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
   // A pending edit is written when the group goes away, so leaving the list of steps loses nothing.
   useEffect(() => () => flush(), [flush]);
 
-  const change = (key: keyof RunHeader) => (typed: string) => {
-    // The surface pressure is held to its stored length here, as the other fields are by their inputs.
-    const value = key === "surfacePressure" ? [...typed].slice(0, SURFACE_PRESSURE_MAX_LENGTH).join("") : typed;
+  const change = (key: keyof RunHeader) => (value: string) => {
     setEdits((current) => ({ ...current, [key]: value }));
     pending.current = { ...pending.current, [key]: value };
     if (timer.current !== undefined) clearTimeout(timer.current);
@@ -89,6 +87,7 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
           flagTone="caution"
           hint={SURFACE_PRESSURE_NOTE.text}
           label={RUN_DETAILS.surfacePressure}
+          maxLength={SURFACE_PRESSURE_MAX_LENGTH}
           name="run-surface-pressure"
           unit="mbar"
           unitName="millibar"

@@ -662,6 +662,19 @@ describe("export and import", () => {
     }
   });
 
+  it("an allowed future reminder stamp moves the clock, so the next edit of that reminder is kept", async () => {
+    const source = await testEnvironment("reminder-ahead-source").open();
+    const id = value(source.newId());
+    const ahead = formatStamp(BASE_MS + IMPORT_CLOCK_TOLERANCE_MS + 60_000);
+    const reminder: ReminderRecord = { id, title: "Annual service", interval: { count: 12, unit: "months" }, noticeDays: 30, notes: "", updated: ahead, deleted: false };
+    const doc = { ...value(await source.exportAll()), reminders: [reminder] };
+    const target = await testEnvironment("reminder-ahead-target").open();
+    value(await target.importAll(JSON.parse(JSON.stringify(doc)), { allowFutureStamps: true }));
+    const stamp = value(await target.nextStamp());
+    expect(stamp > ahead).toBe(true);
+    expect(value(await target.writeReminder({ ...reminder, title: "Edited", updated: stamp })).written).toBe(true);
+  });
+
   it("future stamps, band 3: past 10 years is always refused, the option changes nothing, and nothing is written", async () => {
     const { doc } = await populated();
     const { doc: ahead } = withStampAhead(doc, IMPORT_CLOCK_LIMIT_MS + 1);

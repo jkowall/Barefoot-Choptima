@@ -868,3 +868,48 @@ test("after a gap Survival's calibration is offered only a redo, with its rechec
   await expect(activeCard(page).locator(".bf-step-card__position")).toHaveText(/^5 of /);
   await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveValue("");
 });
+
+test("readings typed for step 15 before step 14 is reopened are cleared, and stay cleared after a reload", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  await fillValues(page, { "cell-1-mv": "40.1", "cell-2-mv": "40.2", "cell-3c-mv": "40.3" });
+  await expectDraftsSaved(page, { "cell-1-mv": "40.1", "cell-2-mv": "40.2", "cell-3c-mv": "40.3" });
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 14).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 13:/);
+  await completeActive(page);
+  await completeActive(page);
+  // Calibrated again: step 15 asks for fresh readings, and a reload brings none back.
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
+  for (const field of ["cell-1-mv", "cell-2-mv", "cell-3c-mv"]) await expect(activeCard(page).locator(`input[name="${field}"]`)).toHaveValue("");
+  await page.reload();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
+  for (const field of ["cell-1-mv", "cell-2-mv", "cell-3c-mv"]) await expect(activeCard(page).locator(`input[name="${field}"]`)).toHaveValue("");
+});
+
+test("reopening step 14 from the recheck after a gap moves the focus to step 13, away from the step chosen before the gap", async ({ page }) => {
+  // Walking 27 steps with two timers is long under a loaded machine; the default 30 s is not enough.
+  test.setTimeout(90_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "28");
+  // The diver picks the prebreathe from the list, so the runner holds it as the chosen step.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 28).locator(".bf-step-row__hit").click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 28:/);
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm step 22 again" }).click();
+  await page.getByRole("button", { name: "Reopen to redo" }).click();
+  await page.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 13:/);
+  await page.getByRole("button", { name: "All steps" }).click();
+  for (const number of [13, 14, 15, 16, 27]) await expect(overviewRow(page, number)).not.toContainText("Done");
+  await expect(overviewRow(page, 12)).toContainText("Done");
+});

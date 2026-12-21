@@ -8,7 +8,7 @@ import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { deleteSpentDrafts, idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { completedSince, latestCompletions } from "./completions";
+import { latestSpends, spentSince } from "./completions";
 import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
@@ -98,7 +98,9 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   // run's events: a draft typed after the completion, once the step was reopened, here or in
   // another tab, is newer and stays, however late this tab learns of the completion. A draft that
   // stays comes back on screen, as a reload would show it, unless this tab typed for the step, or
-  // saw it completed again, while storage was deciding.
+  // saw it completed again, while storage was deciding. A reopening of Assembly's step 13 or 14
+  // spends the same way what was typed for every step it names (rule 8.7): calibrating again takes
+  // the unit apart, so readings typed for step 15 or later before it no longer describe the unit.
   const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, string> } | undefined>(undefined);
   const draftTurns = useRef(new Map<string, number>());
   const nextTurn = (stepId: string): number => {
@@ -107,11 +109,11 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     return turn;
   };
   useEffect(() => {
-    const stamps = latestCompletions(run.events);
+    const stamps = latestSpends(run.events);
     const seen = completionsSeen.current;
     completionsSeen.current = { runId: run.runId, stamps };
     if (seen?.runId !== run.runId) return;
-    const spent = completedSince(seen.stamps, stamps);
+    const spent = spentSince(seen.stamps, stamps);
     if (spent.length === 0) return;
     setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([stepId]) => !spent.includes(stepId))));
     markUnsaved(spent, false);
@@ -187,12 +189,21 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     );
   }
 
+  // The steps reopened together are run again in order: the earliest of them takes the focus, and
+  // any pause point goes. A reopening from the recheck after a gap does the same, so a step chosen
+  // before the gap, such as the prebreathe, does not stay in focus while steps before it are pending.
+  const onReopenedWith = (stepIds: readonly string[]) => {
+    const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state;
+    setFocus(orderedSteps(definition, latest).find((candidate) => stepIds.includes(candidate.stepId))?.stepId);
+    setPause(undefined);
+  };
+
   const recheck = stepsToReverify(definition, state);
   if (recheck.length > 0) {
     return (
       <div className="bf-runner">
         {header}
-        <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} run={run} />
+        <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} run={run} />
         {abandonDialog}
       </div>
     );
@@ -308,12 +319,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
         now={now}
         onCompleted={onCompleted}
         onInput={onInput}
-        onReopenedWith={(stepIds) => {
-          // The steps reopened together are run again in order: the earliest of them takes the focus.
-          const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state;
-          setFocus(orderedSteps(definition, latest).find((candidate) => stepIds.includes(candidate.stepId))?.stepId);
-          setPause(undefined);
-        }}
+        onReopenedWith={onReopenedWith}
         position={{ index: index + 1, total: views.length }}
         run={run}
         stale={stale.includes(focusedId)}

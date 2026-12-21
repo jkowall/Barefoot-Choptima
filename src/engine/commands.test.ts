@@ -987,7 +987,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     });
   });
 
-  it("8.7 reopening the first or a middle step reopens every other completed or skipped step of the sequence in one event", () => {
+  it("8.7 reopening the first or a middle step reopens every other step of the sequence in one event", () => {
     const d = start();
     must(completeIn(sequenceDefinition, d, "cells", cellValues));
     must(d.run((c) => skipStep(sequenceDefinition, d.state(), { stepId: "pressure", reason: "gauge away" }, c)));
@@ -1002,12 +1002,15 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     }
     expect([s.steps["cells"]?.completions, s.steps["pressure"]?.completions, s.steps["battery"]?.completions]).toEqual([1, 0, 1]);
 
-    // A middle step takes the earlier and the later ones along; a pending one is not named.
+    // A middle step takes the earlier and the later ones along. A pending one is named too, so
+    // nothing typed or timed for it before the reopening still counts.
     const m = start();
     must(completeIn(sequenceDefinition, m, "cells", cellValues));
     must(completeIn(sequenceDefinition, m, "pressure", pressureValues));
-    expect(reopenIn(sequenceDefinition, m, "pressure")).toMatchObject({ stepId: "pressure", alsoReopened: ["cells"] });
+    const middle = reopenIn(sequenceDefinition, m, "pressure");
+    expect(middle).toMatchObject({ stepId: "pressure", alsoReopened: ["cells", "battery"] });
     expect(m.state().steps["cells"]?.status).toBe("pending");
+    expect(m.state().steps["battery"]).toEqual({ status: "pending", values: {}, changedHlc: middle.hlc, completions: 0 });
   });
 
   it("8.7 reopening the last step of the sequence, or a step outside it, reopens only that step, as the event did before", () => {
@@ -1022,10 +1025,10 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     expect(d.state().steps["pressure"]?.status).toBe("completed");
     const outside = reopenIn(sequenceDefinition, d, "loop");
     expect(outside).not.toHaveProperty("alsoReopened");
-    // The first step with nothing else completed reopens alone.
+    // The first step with nothing else completed still names the rest of the sequence.
     const lone = start();
     must(completeIn(sequenceDefinition, lone, "cells", cellValues));
-    expect(reopenIn(sequenceDefinition, lone, "cells")).not.toHaveProperty("alsoReopened");
+    expect(reopenIn(sequenceDefinition, lone, "cells")).toMatchObject({ alsoReopened: ["pressure", "battery"] });
   });
 
   it("8.7 and 8.5 after a gap, reopening a listed sequence step is not blocked and takes the sequence along", () => {
@@ -1057,7 +1060,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
 const laterDefinition: ChecklistDefinition = { ...definition, redoSequence: ["cells", "pressure"], redoReopensLaterSteps: true };
 
 describe("section 8: a redo sequence that also reopens the later steps (rule 8.7)", () => {
-  it("8.7 reopening the first step names the sequence, then every later completed or skipped step that applies, in list order", () => {
+  it("8.7 reopening the first step names the sequence, then every later step that applies or is pending, in list order", () => {
     const d = start();
     must(completeIn(laterDefinition, d, "cells", cellValues));
     must(completeIn(laterDefinition, d, "pressure", pressureValues));
@@ -1067,15 +1070,17 @@ describe("section 8: a redo sequence that also reopens the later steps (rule 8.7
     const before = d.events().length;
     const event = reopenIn(laterDefinition, d, "cells");
     expect(d.events()).toHaveLength(before + 1);
-    // `packing` does not apply (axial) and `loop` is pending: neither is named.
-    expect(event).toMatchObject({ type: "step.reopened", stepId: "cells", alsoReopened: ["pressure", "scrubber", "prebreathe", "battery"] });
+    // `packing` does not apply (axial) and `loop` is pending: both are pending, so both are named.
+    expect(event).toMatchObject({
+      type: "step.reopened",
+      stepId: "cells",
+      alsoReopened: ["pressure", "scrubber", "packing", "prebreathe", "battery", "loop"],
+    });
     const s = d.state();
-    for (const stepId of ["cells", "pressure", "scrubber", "prebreathe", "battery"]) {
+    for (const stepId of ["cells", "pressure", "scrubber", "packing", "prebreathe", "battery", "loop"]) {
       expect(s.steps[stepId]).toMatchObject({ status: "pending", values: {}, changedHlc: event.hlc });
       expect(s.steps[stepId]?.timer).toBeUndefined();
     }
-    expect(s.steps["loop"]).toBeUndefined();
-    expect(s.steps["packing"]).toBeUndefined();
   });
 
   it("8.7 a later step that does not apply is left as it is, even when it holds a completion from when it did", () => {
@@ -1088,7 +1093,7 @@ describe("section 8: a redo sequence that also reopens the later steps (rule 8.7
     must(d.run((c) => reopenStep(laterDefinition, d.state(), { stepId: "scrubber" }, c)));
     must(completeIn(laterDefinition, d, "scrubber", { kind: choice("axial"), sorb: choice("granular") }));
     expect(d.state().steps["packing"]?.status).toBe("completed");
-    expect(reopenIn(laterDefinition, d, "cells")).toMatchObject({ stepId: "cells", alsoReopened: ["pressure", "scrubber"] });
+    expect(reopenIn(laterDefinition, d, "cells")).toMatchObject({ stepId: "cells", alsoReopened: ["pressure", "scrubber", "prebreathe", "battery", "loop"] });
     expect(d.state().steps["packing"]?.status).toBe("completed");
   });
 
@@ -1119,7 +1124,29 @@ describe("section 8: a redo sequence that also reopens the later steps (rule 8.7
     must(d.run((c) => skipStep(laterDefinition, d.state(), { stepId: "pressure", reason: "gauge away" }, c)));
     must(d.run((c) => reopenStep(laterDefinition, d.state(), { stepId: "pressure" }, c)));
     must(completeIn(laterDefinition, d, "scrubber", { kind: choice("axial"), sorb: choice("granular") }));
-    expect(reopenIn(laterDefinition, d, "cells")).toMatchObject({ stepId: "cells", alsoReopened: ["scrubber"] });
+    expect(reopenIn(laterDefinition, d, "cells")).toMatchObject({ stepId: "cells", alsoReopened: ["pressure", "scrubber", "packing", "prebreathe", "battery", "loop"] });
+  });
+
+  it("8.7 a timer running on a later pending step stops with the reopening, so it cannot count a test from before it", () => {
+    const d = start();
+    must(completeIn(laterDefinition, d, "cells", cellValues));
+    must(completeIn(laterDefinition, d, "pressure", pressureValues));
+    must(completeIn(laterDefinition, d, "scrubber", { kind: choice("axial"), sorb: choice("granular") }));
+    must(d.run((c) => startTimer(laterDefinition, d.state(), { stepId: "prebreathe" }, c)));
+    expect(d.state().steps["prebreathe"]?.timerStartedAt).toBeDefined();
+    const event = reopenIn(laterDefinition, d, "pressure");
+    expect(event).not.toHaveProperty("alsoReopened");
+    // Reopening the last step of the sequence takes nothing along, so the timer is left running.
+    expect(d.state().steps["prebreathe"]?.timerStartedAt).toBeDefined();
+    must(completeIn(laterDefinition, d, "pressure", pressureValues));
+    const late = reopenIn(laterDefinition, d, "cells");
+    expect(late.type === "step.reopened" ? late.alsoReopened : undefined).toContain("prebreathe");
+    expect(d.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: late.hlc, completions: 0 });
+    // Completing it afterwards needs a fresh start.
+    must(completeIn(laterDefinition, d, "cells", cellValues));
+    must(completeIn(laterDefinition, d, "pressure", pressureValues));
+    must(completeIn(laterDefinition, d, "scrubber", { kind: choice("axial"), sorb: choice("granular") }));
+    expect(completeIn(laterDefinition, d, "prebreathe")).toEqual({ ok: false, error: { code: "timer-not-started", stepId: "prebreathe" } });
   });
 });
 

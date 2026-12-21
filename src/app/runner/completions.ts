@@ -1,20 +1,29 @@
 import type { RunEvent } from "../../engine";
 
-/** The stamp of each step's latest completion in a run's log. */
-export function latestCompletions(events: readonly RunEvent[]): ReadonlyMap<string, string> {
+/**
+ * The stamp of the latest event in a run's log that spends what was typed for each step: the
+ * step's own completion, which recorded the values, or a reopening that names the step in
+ * `alsoReopened` (rule 8.7), which undoes the work the values described. A reopening of the step
+ * itself spends nothing: the step was completed or skipped, so nothing was typed for it since.
+ */
+export function latestSpends(events: readonly RunEvent[]): ReadonlyMap<string, string> {
   const latest = new Map<string, string>();
+  const note = (stepId: string, hlc: string) => {
+    const seen = latest.get(stepId);
+    if (seen === undefined || hlc > seen) latest.set(stepId, hlc);
+  };
   for (const event of events) {
-    if (event.type !== "step.completed") continue;
-    const seen = latest.get(event.stepId);
-    if (seen === undefined || event.hlc > seen) latest.set(event.stepId, event.hlc);
+    if (event.type === "step.completed") note(event.stepId, event.hlc);
+    else if (event.type === "step.reopened") for (const stepId of event.alsoReopened ?? []) note(stepId, event.hlc);
   }
   return latest;
 }
 
 /**
- * The steps whose latest completion is not the one seen before: each was completed since, in this
- * tab or another. What was typed for such a step before that completion is spent.
+ * The steps whose latest spending event is not the one seen before: each was completed, or
+ * reopened along with an earlier step, since, in this tab or another. What was typed for such a
+ * step before that event is spent.
  */
-export function completedSince(seen: ReadonlyMap<string, string>, latest: ReadonlyMap<string, string>): readonly string[] {
+export function spentSince(seen: ReadonlyMap<string, string>, latest: ReadonlyMap<string, string>): readonly string[] {
   return [...latest].filter(([stepId, stamp]) => seen.get(stepId) !== stamp).map(([stepId]) => stepId);
 }

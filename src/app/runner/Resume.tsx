@@ -73,7 +73,14 @@ function lastResumeGap(events: readonly RunEvent[]): number | undefined {
  * recent first (the engine's order). The first is in focus; confirming records a confirmation
  * only and never replaces a recorded value or a timer record.
  */
-export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly awaiting: readonly string[]; readonly onAbandon: () => void }) {
+export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith }: {
+  readonly run: LoadedRun;
+  readonly content: RunContent;
+  readonly awaiting: readonly string[];
+  readonly onAbandon: () => void;
+  /** Called with the reopened step and every step reopened with it, once the reopening is recorded. */
+  readonly onReopenedWith?: (stepIds: readonly string[]) => void;
+}) {
   const { busy } = useApp();
   const { definition, text } = content;
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
@@ -155,7 +162,12 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
         onCancel={() => setReopening(false)}
         onConfirm={(reason) => {
           setReopening(false);
-          if (first !== undefined) void send(run.runId, run.state, (context, current) => reopenStep(definition, current, { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then(setError);
+          if (first === undefined) return;
+          void issue((context) => reopenStep(definition, latestState(run.runId, run.state), { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then((outcome) => {
+            setError(outcomeMessage(outcome));
+            // The runner focuses the earliest reopened step, as a reopening from the step itself does.
+            if (outcome.ok && outcome.event.type === "step.reopened") onReopenedWith?.([outcome.event.stepId, ...(outcome.event.alsoReopened ?? [])]);
+          });
         }}
         open={reopening}
         required={false}

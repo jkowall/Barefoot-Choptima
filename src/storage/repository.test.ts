@@ -206,6 +206,34 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.readDraft(RUN_ID, "cells"))).toEqual(fresh);
   });
 
+  it("8.7 a reopening that names a pending step spends the draft typed for it before, and keeps one typed after", async () => {
+    // The fixture with a redo sequence, as Assembly declares one: reopening `cells` names `pressure`.
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const repo = await testEnvironment("reopen-spends").open();
+    await startedRun(repo);
+    await doCells(repo);
+    // Readings typed for the pending later step, then the earlier step is reopened.
+    const before: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
+    value(await repo.writeDraft(before));
+    const s = await state(repo);
+    const reopened = await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
+    expect(reopened).toMatchObject({ alsoReopened: ["pressure"] });
+    // Left in place, as after a crash before the runner deletes it, it is not listed.
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
+    expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["pressure"]))).toEqual([]);
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    // Typed after the reopening, it is newer and stays.
+    const after: StepDraft = { ...before, values: { o2: num("190", "bar") }, updated: value(await repo.nextStamp()) };
+    value(await repo.writeDraft(after));
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([after]);
+    expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["pressure"]))).toEqual([after]);
+    // An import of the old draft alongside the reopening does not bring it back.
+    const doc = value(await repo.exportAll());
+    const target = await testEnvironment("reopen-spends-target").open();
+    value(await target.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [before] }))));
+    expect(value(await target.listDrafts(RUN_ID))).toEqual([]);
+  });
+
   it("drafts are kept per run and step, and deleted on request", async () => {
     const repo = await testEnvironment().open();
     const draft: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num(" 10.5") }, updated: value(await repo.nextStamp()) };

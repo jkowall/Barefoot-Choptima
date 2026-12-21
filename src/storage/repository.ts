@@ -118,22 +118,29 @@ async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
   await deleteByIndex(tx, "cellEvents", "cellId", cellId);
 }
 
-/** The latest completion stamp of each step in a run's events. */
-function latestCompletions(events: readonly RunEvent[]): ReadonlyMap<string, Hlc> {
+/**
+ * The stamp of the latest event that spends what was typed for each step of a run: the step's own
+ * completion, or a reopening that names the step in `alsoReopened` (rule 8.7).
+ */
+function latestSpends(events: readonly RunEvent[]): ReadonlyMap<string, Hlc> {
   const latest = new Map<string, Hlc>();
+  const note = (stepId: string, hlc: Hlc) => {
+    const seen = latest.get(stepId);
+    if (seen === undefined || hlc > seen) latest.set(stepId, hlc);
+  };
   for (const event of events) {
-    if (event.type !== "step.completed") continue;
-    const seen = latest.get(event.stepId);
-    if (seen === undefined || event.hlc > seen) latest.set(event.stepId, event.hlc);
+    if (event.type === "step.completed") note(event.stepId, event.hlc);
+    else if (event.type === "step.reopened") for (const stepId of event.alsoReopened ?? []) note(stepId, event.hlc);
   }
   return latest;
 }
 
 /**
- * A draft typed before its step's latest completion. The completion recorded the values, and the
- * runner deletes the draft then (`deleteSupersededDrafts`), so such a draft is spent: reopening the
- * step asks for fresh values. A draft typed after the completion, once the step was reopened, is
- * newer and stays.
+ * A draft typed before its step's latest completion, or before a reopening of an earlier step
+ * that named it (rule 8.7: recalibrating takes the unit apart, so what was typed for a later step
+ * no longer describes it). The completion recorded the values, and the runner deletes the draft
+ * then (`deleteSupersededDrafts`), so such a draft is spent: the step asks for fresh values. A
+ * draft typed after that event is newer and stays.
  */
 function supersededDraft(draft: StepDraft, completions: ReadonlyMap<string, Hlc>): boolean {
   const completed = completions.get(draft.stepId);
@@ -451,7 +458,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (!drafts.ok) return drafts;
         const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
         if (!events.ok) return events;
-        const completions = latestCompletions(events.value);
+        const completions = latestSpends(events.value);
         return ok(drafts.value.filter((draft) => !supersededDraft(draft, completions)));
       }),
 
@@ -482,7 +489,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       write(["drafts", "runEvents"], async (tx) => {
         const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
         if (!events.ok) return events;
-        const completions = latestCompletions(events.value);
+        const completions = latestSpends(events.value);
         const kept: StepDraft[] = [];
         for (const stepId of new Set(stepIds)) {
           const draft = await getOne(tx, "drafts", [runId, stepId], asDraft);
@@ -626,7 +633,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (known !== undefined) return ok(known);
           const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
           if (!events.ok) return events;
-          const latest = latestCompletions(events.value);
+          const latest = latestSpends(events.value);
           completionsByRun.set(runId, latest);
           return ok(latest);
         };

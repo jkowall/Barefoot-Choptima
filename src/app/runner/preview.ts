@@ -23,13 +23,16 @@ export function previewContext(state: RunState): CommandContext | undefined {
  * The other steps the engine would return to pending if this step were reopened now, in the
  * content's order: for Assembly's oxygen flush or calibration, the other steps of that sequence
  * that are completed or skipped, then every later step that is (documentation/engine.md, rule
- * 8.7). Empty for any other step.
+ * 8.7). The engine also names the pending steps of that range, to stop their timers and spend
+ * what was typed for them; they are already pending, so they are left out here. Empty for any
+ * other step.
  */
 export function reopenedWith(definition: ChecklistDefinition, state: RunState, stepId: string): readonly string[] {
   const context = previewContext(state);
   if (context === undefined) return [];
   const event = reopenStep(definition, state, { stepId }, context);
-  return event.ok && event.value.type === "step.reopened" ? event.value.alsoReopened ?? [] : [];
+  if (!event.ok || event.value.type !== "step.reopened") return [];
+  return (event.value.alsoReopened ?? []).filter((otherId) => (state.steps[otherId]?.status ?? "pending") !== "pending");
 }
 
 /** How a screen names a step of this run: "step 13", or "item 4" for an unnumbered list. */

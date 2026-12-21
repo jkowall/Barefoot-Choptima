@@ -31,7 +31,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 - Cell trend estimates, maintenance reminders, and themes (phase 2).
 - Optional accounts with sync across devices (phase 3).
 - iOS and Android apps with native notifications and subscription (phases 4 and 5).
-- No reminder logic, backend, accounts, sync, or native shell exists yet.
+- No reminder logic, backend, accounts, or sync exists yet. The iOS and Android shells build from the repository but are not released.
 
 **Privacy stance**
 
@@ -57,7 +57,7 @@ Before contributing, read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGE
 
 ## Technology
 
-React 19, strict TypeScript, Vite 8 PWA, Three.js for the rig explorer, Vitest, Playwright, Zustand, IndexedDB, Capacitor 9 (native shells arrive in a later phase), Cloudflare Workers Static Assets, and VitePress for the documentation site.
+React 19, strict TypeScript, Vite 8 PWA, Three.js for the rig explorer, Vitest, Playwright, Zustand, IndexedDB, Capacitor 9 for the iOS and Android shells, Cloudflare Workers Static Assets, and VitePress for the documentation site.
 
 ## License
 

@@ -41,7 +41,7 @@ CI runs the web checks on every pull request and push to `main`, because some un
 - **Reminders (phase 2):** fixed-clock tests of the due function across time zones and daylight-saving changes; idempotent scheduler reconcile; calendar file import.
 - **Visual regression (phase 2):** phone, tablet, and desktop baselines.
 - **Worker (phase 3):** forged ID tokens rejected, sync idempotent, one user cannot read another's records.
-- **Native (phase 4):** unsigned Android and iOS simulator builds, notification timing, and paywall behavior.
+- **Native (phase 4):** notification timing and paywall behavior. Unsigned Android and iOS simulator builds are run by hand today (see [Native shells](native.md)); there is no automated native test.
 
 ## Known gaps
 

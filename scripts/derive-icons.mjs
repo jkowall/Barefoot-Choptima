@@ -21,6 +21,16 @@
 //   public/logo-512-maskable.png    the cutout inside the maskable safe zone on the app background
 //   documentation/public/logo.png   the cutout, for the documentation site's header
 //   documentation/public/favicon.png  the cutout, for the documentation site's favicon
+//   ios/.../AppIcon-512@2x.png      the cutout on the app background, 1024 square with no alpha
+//                                   channel (App Store Connect refuses an icon that has one)
+//   ios/.../Splash.imageset/*.png   the launch image: the cutout, small, on the app background
+//   android/.../mipmap-*/ic_launcher_foreground.png  the adaptive icon's foreground: the cutout
+//                                   inside the 66 dp safe zone of the 108 dp layer
+//   android/.../mipmap-*/ic_launcher.png, ic_launcher_round.png  the cutout on the app background,
+//                                   square and round, for launchers that ignore adaptive icons
+//
+// The adaptive icon's background and the Android launch screen take the app background as a color,
+// in android/app/src/main/res/values/ic_launcher_background.xml and values/styles.xml.
 //
 // It draws with a headless Chromium canvas through Playwright, which the project already uses for
 // its browser tests, so it needs no image library and runs on any platform.
@@ -28,6 +38,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { deflateSync } from "node:zlib";
 import { chromium } from "@playwright/test";
 
 const APP_BACKGROUND = "#0c0b09";
@@ -37,7 +48,9 @@ const BACKGROUND_TOLERANCE = 14;
 // Edge pixels up to this distance are blended, which removes the light fringe around the cutout.
 const FRINGE_DISTANCE = 72;
 // Share of the canvas the artwork fills. Maskable icons keep the art inside the central 80% circle.
-const FILL = { tile: 0.9, maskable: 0.7, cutout: 0.96 };
+// Android's adaptive foreground keeps the art inside the 66 dp safe zone of its 108 dp layer, and the
+// launch image shows the badge small in the middle of a square that the screen crops to fit.
+const FILL = { tile: 0.9, maskable: 0.7, cutout: 0.96, round: 0.8, foreground: 0.6, splash: 0.22 };
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const masterPath = path.resolve(process.argv[2] ?? path.join(repositoryRoot, "assets/logo.png"));
@@ -51,6 +64,52 @@ const root = process.argv[3] ? path.resolve(process.argv[3]) : repositoryRoot;
 const macChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const executablePath = process.env.PLAYWRIGHT_CHROME_EXECUTABLE ?? (existsSync(macChrome) ? macChrome : undefined);
 
+const IOS_ASSETS = "ios/App/App/Assets.xcassets";
+const ANDROID_RES = "android/app/src/main/res";
+const ANDROID_DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+
+// Canvas PNGs always carry an alpha channel. An opaque output is written from its raw pixels as an
+// 8-bit RGB PNG instead.
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = (bytes) => {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+const chunk = (type, data) => {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+};
+const encodeRgbPng = (rgba, size) => {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // color type: RGB, no alpha
+  const rows = Buffer.alloc(size * (size * 3 + 1));
+  for (let y = 0; y < size; y += 1) {
+    const row = y * (size * 3 + 1);
+    for (let x = 0; x < size; x += 1) {
+      const from = (y * size + x) * 4;
+      rows.set(rgba.subarray(from, from + 3), row + 1 + x * 3);
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+};
+
 const outputs = [
   { file: "assets/logo.png", size: MASTER_SIZE, kind: "artwork", type: "image/png" },
   { file: "assets/logo-transparent.png", size: MASTER_SIZE, kind: "cutout", type: "image/png" },
@@ -63,6 +122,14 @@ const outputs = [
   { file: "public/logo-512-maskable.png", size: 512, kind: "maskable", type: "image/png" },
   { file: "documentation/public/logo.png", size: 384, kind: "cutout", type: "image/png" },
   { file: "documentation/public/favicon.png", size: 64, kind: "cutout", type: "image/png" },
+  { file: `${IOS_ASSETS}/AppIcon.appiconset/AppIcon-512@2x.png`, size: 1024, kind: "tile", type: "image/png", opaque: true },
+  ...["splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"].map((name) => (
+    { file: `${IOS_ASSETS}/Splash.imageset/${name}`, size: 2732, kind: "splash", type: "image/png" })),
+  ...Object.entries(ANDROID_DENSITIES).flatMap(([density, scale]) => [
+    { file: `${ANDROID_RES}/mipmap-${density}/ic_launcher_foreground.png`, size: 108 * scale, kind: "foreground", type: "image/png" },
+    { file: `${ANDROID_RES}/mipmap-${density}/ic_launcher.png`, size: 48 * scale, kind: "tile", type: "image/png" },
+    { file: `${ANDROID_RES}/mipmap-${density}/ic_launcher_round.png`, size: 48 * scale, kind: "round", type: "image/png" },
+  ]),
   // Rewriting the master from itself would soften it a little on every run.
 ].filter(({ file }) => path.join(root, file) !== masterPath);
 
@@ -161,7 +228,7 @@ try {
       const side = Math.max(box.w, box.h);
 
       // Halve repeatedly before the final draw. One large downscale step aliases fine engraving.
-      const draw = (layer, size, share, backdrop, type) => {
+      const draw = (layer, size, share, backdrop, type, { round = false, opaque = false } = {}) => {
         let current = document.createElement("canvas");
         current.width = side;
         current.height = side;
@@ -182,11 +249,27 @@ try {
         const outContext = out.getContext("2d");
         if (backdrop) {
           outContext.fillStyle = backdrop;
-          outContext.fillRect(0, 0, size, size);
+          if (round) {
+            outContext.beginPath();
+            outContext.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+            outContext.fill();
+            outContext.clip();
+          } else {
+            outContext.fillRect(0, 0, size, size);
+          }
         }
         outContext.imageSmoothingQuality = "high";
         const inset = (size - target) / 2;
         outContext.drawImage(current, inset, inset, target, target);
+        if (opaque) {
+          // Raw RGBA, base64 encoded; the caller writes it without the alpha channel.
+          const raw = outContext.getImageData(0, 0, size, size).data;
+          let binary = "";
+          for (let offset = 0; offset < raw.length; offset += 0x8000) {
+            binary += String.fromCharCode(...raw.subarray(offset, offset + 0x8000));
+          }
+          return btoa(binary);
+        }
         return out.toDataURL(type, 0.9).split(",")[1];
       };
 
@@ -194,22 +277,28 @@ try {
       return {
         background,
         box,
-        files: outputs.map(({ file, size, kind, type }) => ({
+        files: outputs.map(({ file, size, kind, type, opaque = false }) => ({
           file,
+          size,
+          opaque,
           base64:
             kind === "artwork" ? draw(artworkLayer, size, fill.tile, masterBackground, type)
             : kind === "cutout" ? draw(cutoutLayer, size, fill.cutout, null, type)
-            : draw(cutoutLayer, size, kind === "maskable" ? fill.maskable : fill.tile, appBackground, type),
+            : kind === "foreground" ? draw(cutoutLayer, size, fill.foreground, null, type)
+            : kind === "splash" ? draw(cutoutLayer, size, fill.splash, appBackground, type)
+            : kind === "round" ? draw(cutoutLayer, size, fill.round, appBackground, type, { round: true })
+            : draw(cutoutLayer, size, kind === "maskable" ? fill.maskable : fill.tile, appBackground, type, { opaque }),
         })),
       };
     },
     { source, outputs, appBackground: APP_BACKGROUND, tolerance: BACKGROUND_TOLERANCE, fringe: FRINGE_DISTANCE, fill: FILL },
   );
 
-  for (const { file, base64 } of rendered.files) {
+  for (const { file, size, opaque, base64 } of rendered.files) {
     const target = path.join(root, file);
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, Buffer.from(base64, "base64"));
+    const bytes = Buffer.from(base64, "base64");
+    await writeFile(target, opaque ? encodeRgbPng(bytes, size) : bytes);
     console.log(`wrote ${file}`);
   }
   console.log(`background rgb(${rendered.background.join(", ")}), artwork box ${rendered.box.w} x ${rendered.box.h}`);

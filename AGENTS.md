@@ -27,7 +27,9 @@ Phase 0 laid the repository scaffolding: lint, unit tests, a Playwright smoke te
 
 Phase 1 is on `main` and unreleased: no version is tagged, and the app is not deployed. Landed so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
 
-There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+Phase 4 has begun on its own: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens and no native features. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
+
+There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native feature (notifications, sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -43,12 +45,12 @@ Today:
 - Three.js for the 3D rig explorer, loaded only when a 3D view opens
 - Vitest for unit tests, Playwright for browser smoke tests
 - Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
-- Capacitor 9, core and CLI only; no native shells yet
+- Capacitor 9 with iOS (Swift Package Manager) and Android shells; no native plugins yet
 - Wrangler for Cloudflare Workers Static Assets
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
+Planned, by phase: a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, and local notifications.
 
 There are currently no accounts, analytics SDKs, subscriptions, provider credentials, or network dependencies. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
@@ -71,14 +73,16 @@ src/
 tests/ui/           # Playwright browser tests
 public/             # _headers, derived logo files, legal.css, privacy/, terms/, support/
 assets/             # logo.png (master) and logo-transparent.png
-scripts/            # derive-icons.mjs: every logo size; release-notes.mjs: the release check
+scripts/            # derive-icons.mjs: every logo size, native icons included; release-notes.mjs: the release check
+ios/                # Capacitor iOS shell (Xcode project, Swift Package Manager); copied web build is git-ignored
+android/            # Capacitor Android shell (Gradle project); copied web build is git-ignored
 documentation/      # The documentation site (.vitepress/), user guide (guide/), technical documents, briefs/
 .github/            # CI, CodeQL, Docs, and Release workflows, Dependabot, issue and PR templates, CODEOWNERS
 .claude/agents/     # Subagent definitions that mirror the model and effort policy
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
+Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`.
 
 ## Development commands
 
@@ -93,6 +97,7 @@ npm run build          # TypeScript no-emit check plus production and PWA build
 npm run preview        # Serve the production build
 npm run check          # lint, Vitest, and build
 npm run check:deploy   # Wrangler dry run of the deployment package
+npm run native:sync    # Production build, then copy it into the iOS and Android shells
 npm run docs:dev       # Documentation site development server
 npm run docs:build     # Build the documentation site; a dead link fails the build
 npm run docs:preview   # Serve the built documentation site
@@ -217,7 +222,12 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 
 ### PWA or native wiring
 
-Native gates arrive with the native shells in phase 4. Until then, use `npm run check` and `npm run test:ui`.
+- `npm run check`
+- `npm run test:ui`
+- `npm run native:sync`
+- An unsigned Android debug build (`cd android && ./gradlew assembleDebug`), which needs the Android SDK
+- An unsigned iOS simulator build (see `documentation/native.md`), which needs Xcode on macOS
+- Report any native build that could not run where you are.
 
 ## Common pitfalls
 
@@ -315,6 +325,7 @@ Rules:
 - `documentation/flows.md`, `storage.md`, `engine.md`, `cells.md`, `checklist-content.md`, `step-notes.md`: screens, storage, engine, cells, content, and notes
 - `documentation/deployment.md`: Cloudflare Workers Builds, the documentation site deploy, and verification
 - `documentation/releasing.md`: versions, the changelog, tags, and what deploys when
+- `documentation/native.md`: the iOS and Android shells and how to build them
 - `documentation/rig.md`: the 3D rig explorer
 - `documentation/tests.md`: commands, current coverage, planned coverage
 - `documentation/variables.md`: configuration and secrets inventory

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareCells } from "./divergence";
-import { cellUnitConflicts, cellUnitStated, detectColumns, detectSeparator, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
+import { cellUnitConflicts, cellUnitStated, detectColumns, detectSeparator, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, namedCells, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
 
 const SHEARWATER_LIKE = [
   "Dive Number,Start Date,Product",
@@ -55,15 +55,17 @@ describe("dive log CSV", () => {
   });
 
   it("reads clock-style times by what the header says they are: into the dive, or a time of day", () => {
-    const at = (header: string) => {
-      const rows = parseCsv(`${header},Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar)\n12:00,1,1\n13:30,1,1`);
+    const at = (header: string, times = ["12:00", "13:30"]) => {
+      const rows = parseCsv(`${header},Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar)\n${times[0] ?? ""},1,1\n${times[1] ?? ""},1,1`);
       const mapping = detectColumns(rows);
       if (mapping === undefined) throw new Error("no mapping");
       return { unit: mapping.timeUnit, stated: timeUnitStated(rows, mapping), seconds: readDiveLog(rows, mapping).samples.map((sample) => sample.seconds) };
     };
     // A time into the dive keeps its offset, so an export that starts at 12:00 starts there.
     expect(at("Dive time")).toEqual({ unit: "clock", stated: true, seconds: [720, 810] });
-    expect(at("Time of day")).toEqual({ unit: "timeOfDay", stated: true, seconds: [0, 90] });
+    expect(at("Time of day", ["12:00:00", "12:01:30"])).toEqual({ unit: "timeOfDay", stated: true, seconds: [0, 90] });
+    // Without its hours a time of day is not taken as stated: 12:00 could be minutes.
+    expect(at("Time of day").stated).toBe(false);
     // A bare "Time" could be either, so the diver is asked.
     expect(at("Time").stated).toBe(false);
   });
@@ -128,6 +130,17 @@ describe("dive log CSV", () => {
     expect(mapping?.timeUnit).toBe("milliseconds");
     if (mapping === undefined) throw new Error("no mapping");
     expect(readDiveLog(rows, mapping).samples.map((sample) => sample.seconds)).toEqual([0, 30]);
+  });
+
+  it("reads a time of day only with its hours, so 12:10 is never taken as 12 minutes", () => {
+    const log = readDiveLog(parseCsv("Time of day,Sensor 1 PPO2,Sensor 2 PPO2\n12:00,1,1\n12:10,1,1\n12:20:00,1,1\n12:30:00,1,1"), { headerRow: 0, time: 0, timeUnit: "timeOfDay", cells: [1, 2], unit: "ppo2" });
+    expect(log.samples.map((sample) => sample.seconds)).toEqual([0, 600]);
+    expect(log.skippedRows).toBe(2);
+  });
+
+  it("names every cell a header names, in any unit", () => {
+    expect(namedCells(["Time", "Sensor 1 PPO2", "Sensor 3 (mV)", "Cell 2", "Depth"])).toEqual([0, 1, 2]);
+    expect(namedCells(["Time", "Depth"])).toEqual([]);
   });
 
   it("leaves out a negative time into the dive as unreadable", () => {

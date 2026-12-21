@@ -154,6 +154,20 @@ test("a cell column whose header names another unit is never compared as bar, ev
   await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
 });
 
+test("a cell the header names but no column is picked for keeps a result with no flag from speaking for every cell", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/status");
+  const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  await panel.locator('input[type="file"]').setInputFiles({ name: "dive-9.csv", mimeType: "text/csv", buffer: Buffer.from(diveCsv(() => "1.19")) });
+  await expect(panel).toContainText("No cell apart by more than 0.20 bar for 600 seconds or longer");
+  await panel.getByText("Columns", { exact: true }).click();
+  await panel.getByLabel("Cell 3 column").selectOption({ index: 0 });
+  await panel.getByLabel("Cell readings are").selectOption("ppo2");
+  await expect(panel).toContainText("in the parts of the log that could be compared");
+  await expect(panel).toContainText("Cell 3 in the log had a reading in 0 of 61 samples");
+});
+
 test("a time column picked by hand takes the unit its header states", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

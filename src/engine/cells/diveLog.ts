@@ -195,6 +195,16 @@ export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapp
   return undefined;
 }
 
+/** The cell numbers (0 for cell 1) any header names, in any unit, in order. */
+export function namedCells(headers: readonly string[]): readonly number[] {
+  const named = new Set<number>();
+  for (const header of headers) {
+    const match = CELL_HEADER.exec(words(header));
+    if (match !== null) named.add(Number(match[1] ?? match[2]) - 1);
+  }
+  return [...named].sort((a, b) => a - b);
+}
+
 /** How many cells a mapping reads. */
 export function mappedCellCount(mapping: DiveLogMapping): number {
   return mapping.cells.filter((column) => column !== undefined).length;
@@ -226,6 +236,8 @@ export function logNumber(raw: string | undefined): number | undefined {
 function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]): number | undefined {
   if (raw === undefined) return undefined;
   const clock = /^(?:(\d+):)?(\d{1,3}):(\d{2}(?:[.,]\d+)?)$/.exec(raw.trim());
+  // A time of day needs its hours: "12:10" could be 12 minutes or 12 hours, so only h:mm:ss is read.
+  if (unit === "timeOfDay" && clock !== null && clock[1] === undefined) return undefined;
   if (clock !== null) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number((clock[3] ?? "0").replace(",", "."));
   // In a clock column a plain number is ambiguous, so its row is left out like any unreadable time.
   if (unit === "clock" || unit === "timeOfDay") return undefined;
@@ -281,7 +293,8 @@ export function statedTimeUnit(rows: readonly (readonly string[])[], mapping: Di
   if (times.length === 0 || !times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value))) return undefined;
   // Clock-style times can be a time into the dive or a time of day; only the header tells them apart.
   if (/\b(?:elapsed|run\s*time|runtime|dive\s*time|duration)\b/i.test(header)) return "clock";
-  if (/\b(?:time\s*of\s*day|clock|local|wall)\b/i.test(header)) return "timeOfDay";
+  // A time of day is read only with its hours (h:mm:ss); without them the diver is asked.
+  if (/\b(?:time\s*of\s*day|clock|local|wall)\b/i.test(header)) return times.every((value) => /^\d+:\d{1,3}:\d{2}/.test(value)) ? "timeOfDay" : undefined;
   return undefined;
 }
 

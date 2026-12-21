@@ -117,6 +117,42 @@ for (const from of ["Today", "the Preflight tag"]) {
   });
 }
 
+test("a stale build deleted while its acknowledgement is open is not acknowledged, and nothing starts", async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, "BroadcastChannel"); });
+  await openWith(page, driveRun({ kind: "assembly", generation: "gen2", seed: 96, startSeconds: -3 * 86_400 }).events);
+  await page.goto("/#/today");
+  await page.getByRole("button", { name: "Start Preflight" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Start Preflight with no recent build?" });
+  await expect(dialog).toBeVisible();
+
+  const other = await page.context().newPage();
+  await other.clock.install({ time: NOW });
+  await other.goto("/#/history");
+  await other.getByRole("button", { name: /Assembly/ }).first().click();
+  await other.getByRole("button", { name: "Delete the run" }).click();
+  await other.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+  // The dialog closes before the delete is stored; the sheet closes once it is.
+  await expect(other.getByRole("button", { name: "Delete the run" })).toHaveCount(0);
+  await other.reload();
+  await expect(other.getByText("No runs")).toBeVisible();
+  await other.close();
+
+  await dialog.getByRole("button", { name: "Record the acknowledgement and start" }).click();
+  await expect(page.getByText("so this list was not started")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Last build" }).getByText("No build is recorded")).toBeVisible();
+  await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
+});
+
+test("a build of the other generation is no last build, and a Preflight after it asks first", async ({ page }) => {
+  await openWith(page, driveRun({ kind: "assembly", generation: "gen1", seed: 97, startSeconds: 0 }).events);
+  await page.goto("/#/today");
+  await expect(page.getByRole("region", { name: "Last build" }).getByText("No build is recorded")).toBeVisible();
+  await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
+  await page.goto("/#/preflight");
+  await page.getByRole("region", { name: "Opened from your Preflight tag" }).getByRole("button", { name: "Start Preflight" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Record the acknowledgement and start");
+});
+
 test("a run in progress whose records clash offers its record and Abandon, and nothing else", async ({ page }) => {
   const { events, action } = clashingRun("assembly", 60, "cells-in-oxygen");
   await openWith(page, events);
@@ -139,6 +175,10 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.getByText(/done or skipped/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Complete|Skip|Start the timer|Finish)/ })).toHaveCount(0);
+
+  // Its details take no typing either.
+  await page.locator("summary", { hasText: "Run details" }).click();
+  await expect(page.getByRole("textbox", { name: "Location" })).toHaveAttribute("readonly", "");
 
   await page.getByRole("button", { name: "Abandon the run" }).click();
   await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();

@@ -429,6 +429,7 @@ export function draftProblems(value: unknown, path = "draft"): readonly string[]
   string(value, "stepId", path, problems);
   valueMap(value, "values", path, problems, true);
   string(value, "overrideReason", path, problems, true);
+  if (value.seen !== undefined && !(Array.isArray(value.seen) && value.seen.every((id) => typeof id === "string" && isUuidV7(id)))) problems.push(`${path}.seen is not a list of event ids`);
   hlc(value, "updated", path, problems);
   return problems;
 }
@@ -449,4 +450,6 @@ export const asCellEvent = (value: unknown): CellEvent | undefined => (cellEvent
 export const asSettings = (value: unknown): Settings | undefined => (settingsProblems(value).length === 0 ? (value as Settings) : undefined);
 export const asReminder = (value: unknown): ReminderRecord | undefined => (reminderProblems(value).length === 0 ? (value as ReminderRecord) : undefined);
 export const asDraft = (value: unknown): StepDraft | undefined => (draftProblems(value).length === 0 ? (value as StepDraft) : undefined);
+/** That a return is due on a run after the work with this stamp (engine.md 8.2). */
+export const asReturnDue = (value: unknown): { readonly lastWorkHlc: string } | undefined => (isObject(value) && typeof value.lastWorkHlc === "string" && parseHlc(value.lastWorkHlc).ok ? { lastWorkHlc: value.lastWorkHlc } : undefined);
 export const asDevice = (value: unknown): DeviceMeta | undefined => (deviceProblems(value).length === 0 ? (value as DeviceMeta) : undefined);

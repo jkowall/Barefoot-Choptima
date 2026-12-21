@@ -7,7 +7,7 @@ import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { useReturnGap } from "../returnGap";
-import { deleteSpentDrafts, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
@@ -218,6 +218,8 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
 
   const abandon = async () => {
     setAbandoning(false);
+    // Details typed just before are written first: once the run ends, its record does not change.
+    await draftsSettled();
     const outcome = await issueOn(run, (context, current) => abandonRun(definition, current, { linearityThresholds: thresholds(useApp.getState().settings) }, context));
     setError(outcomeMessage(outcome));
   };
@@ -264,7 +266,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
           <div className="bf-runner__footer">
             <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
           </div>
-          <RunDetails key={run.runId} run={run} />
+          <RunDetails key={run.runId} readOnly run={run} />
           <Overview content={content} recheck={stepsToReverify(definition, state)} stale={stale} state={state} />
         </div>
         {abandonDialog}
@@ -339,6 +341,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     // Finish was offered for the run on screen, whose records fit together (rule 5.17). The command
     // is checked against that run, and storage appends it only while the log is still that one: an
     // import, or another tab's entry, that lands while this waits is never finished unseen.
+    await draftsSettled();
     const outcome = await issueOn(run, (context, current) => completeRun(definition, current, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context));
     setError(outcomeMessage(outcome));
   };
@@ -373,7 +376,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     body = (
       <>
         {duePanel}
-        <RunDetails key={run.runId} run={run} />
+        <RunDetails key={run.runId} onEnded={() => setError({ title: ERRORS.notSavedTitle, body: ERRORS.detailsEndedBody, tone: "caution" })} run={run} />
         <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
         <div className="bf-runner__footer">
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>

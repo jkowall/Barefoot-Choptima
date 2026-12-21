@@ -9,7 +9,7 @@ From top to bottom:
 1. **In progress.** Each run that is still open: its list, the next step that applies and is pending ("Next"), how long it has been idle, and when it started. The button "Continue" opens it in the runner. A run left open always comes first.
 2. **Suggested next.** A list the app suggests from the runs this device has recorded, with a one-line reason. Starting it is a gold button only when no run is in progress. Other lists the same records point to appear beside it under "Or".
 3. **Explore in 3D.** A small preview of your unit with your saved equipment. It opens the [3D rig explorer](../rig.md) on Status. It is an illustration and records nothing.
-4. **Last build.** The latest completed Assembly or Survival, how long ago and when. For an Assembly it also shows the time since its "Prebreathe step". With no build recorded it reads "No build is recorded on this device."
+4. **Last build.** The latest completed Assembly or Survival of the unit in [Settings](settings.md), how long ago and when. A build of the other generation, or one recorded with another unit serial, does not count. For an Assembly it also shows the time since its "Prebreathe step". With no build recorded it reads "No build is recorded on this device."
 5. **Cells due.** Registered cells that need attention. See below.
 6. **All lists.** Every list for your unit generation, each with its purpose, a link to the official document that opens in a new tab, and its start button.
 7. **The storage line.** See [Getting started](getting-started.md#keeping-your-records).

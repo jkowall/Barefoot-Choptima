@@ -359,6 +359,32 @@ test("run details show a field changed in another tab, and an edit here keeps it
   await expect(second.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
 });
 
+test("run details typed for a run that another tab ended are not added, and the screen says so", async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, "BroadcastChannel"); });
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+
+  const other = await page.context().newPage();
+  await other.goto("/#/run");
+  await other.getByRole("button", { name: "All steps" }).click();
+  await other.getByRole("button", { name: "Abandon the run" }).click();
+  await other.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  // The summary shows only once the end is stored.
+  await expect(other.getByRole("heading", { level: 2, name: /abandoned/ })).toBeVisible();
+  await other.close();
+
+  // This tab has not heard of it, and still takes typing.
+  await page.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  await page.getByRole("textbox", { name: "Location" }).blur();
+  await expect(page.getByText("before the details you typed were saved")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /abandoned/ })).toBeVisible();
+  await expect(page.getByText("Ginnie Springs")).toHaveCount(0);
+});
+
 test("run details keep a field whose save failed, and save it with the next change", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { completeStep, resumeRun, skipStep } from "../engine";
 import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
+import { spendIds } from "./runner/completions";
 import { startList } from "./start";
+import { startBasis } from "./startBasis";
 import { deleteSpentDrafts, firstRunComplete, issueOn, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
 
@@ -19,8 +21,8 @@ describe("app state after a command", () => {
     await openApp(new IDBFactory());
     expect(useApp.getState().phase).toBe("ready");
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const first = await startList({ kind: "survival" }, "gen2", []);
-    const second = await startList({ kind: "preflight" }, "gen2", []);
+    const first = await startList({ kind: "survival" }, "gen2");
+    const second = await startList({ kind: "preflight" }, "gen2", startBasis({ kind: "preflight" }, useApp.getState(), Date.now()));
     if (!first.ok || !second.ok) throw new Error("A run did not start");
     expect(useApp.getState().runs).toHaveLength(2);
     const untouched = useApp.getState().runs.find((run) => run.runId === second.runId);
@@ -67,7 +69,7 @@ describe("reads that overlap", () => {
   it("keeps a run that a command here read again while an earlier reload was reading", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const { definition } = currentContent("survival", "gen2");
     const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
@@ -125,7 +127,7 @@ describe("draft writes", () => {
   it("returns the storage error when a draft is not stored, and nothing once one is", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const stepId = currentContent("survival", "gen2").definition.sections[0]?.steps[0]?.id ?? "";
     const repo = useApp.getState().repo;
@@ -143,7 +145,7 @@ describe("spent drafts", () => {
   it("deletes a draft typed before its step's completion, and keeps one typed after it, even while that write is queued", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
@@ -155,8 +157,8 @@ describe("spent drafts", () => {
     expect(await deleteSpentDrafts(run.runId, [stepId])).toEqual([]);
     expect(await repo.readDraft(run.runId, stepId)).toEqual({ ok: true, value: undefined });
     // The step reopened and typed again, here or in another tab: the delete queued behind that
-    // write judges the draft as stored, newer than the completion, and keeps it.
-    const typed = writeDraft({ runId: run.runId, stepId, values: {} });
+    // write judges the draft as stored, typed by a tab that had seen the completion, and keeps it.
+    const typed = writeDraft({ runId: run.runId, stepId, values: {} }, spendIds(heldRun(run.runId).events, stepId));
     const kept = await deleteSpentDrafts(run.runId, [stepId]);
     expect(await typed).toBeUndefined();
     expect(kept?.map((draft) => draft.stepId)).toEqual([stepId]);
@@ -168,7 +170,7 @@ describe("a command on the run a screen shows", () => {
   it("is refused, and stores nothing, when the run changed since, even though this tab holds the change by then", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const started = await startList({ kind: "survival" }, "gen2", []);
+    const started = await startList({ kind: "survival" }, "gen2");
     if (!started.ok) throw new Error("A run did not start");
     const { definition } = currentContent("survival", "gen2");
     const [first, second] = definition.sections[0]?.steps.map((step) => step.id) ?? [];
@@ -191,7 +193,7 @@ describe("a run or a cell another tab deleted first", () => {
   it("reports a command on the run as not recorded, and stores nothing", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
@@ -257,7 +259,7 @@ describe("run header writes", () => {
   it("writes only the fields given, so a field another tab stored since is kept", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     expect(await writeRunHeader(run.runId, { buddy: "Sam" })).toBeUndefined();
     expect(await writeRunHeader(run.runId, { location: "Ginnie Springs" })).toBeUndefined();
@@ -270,7 +272,7 @@ describe("a device id that could not be read when the app opened", () => {
   it("is learned from the first command, even one that is refused", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const deviceId = useApp.getState().deviceId;
     expect(deviceId).toBeDefined();
@@ -285,7 +287,7 @@ describe("a return found due", () => {
   it("is still asked for after the clock is corrected, and only until it is recorded", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const { definition } = currentContent("survival", "gen2");
     const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
@@ -301,29 +303,6 @@ describe("a return found due", () => {
     expect(returned.ok && returned.event).not.toHaveProperty("gapSeconds");
     expect(await complete()).toMatchObject({ ok: true });
     clock.mockRestore();
-  });
-});
-
-describe("a Preflight started on a build", () => {
-  it("does not start when storage no longer holds that build as the screen does, and reads the runs again", async () => {
-    await openApp(new IDBFactory());
-    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const build = await startList({ kind: "survival" }, "gen2", []);
-    if (!build.ok) throw new Error("A run did not start");
-    const { definition } = currentContent("survival", "gen2");
-    const shown = heldRun(build.runId);
-    // Another tab changes the build, and this one has not heard of it.
-    const repo = useApp.getState().repo;
-    if (repo === undefined) throw new Error("No repository");
-    const context = await repo.commandContext(1800);
-    if (!context.ok) throw new Error("No context");
-    const change = completeStep(definition, shown.state, { stepId: definition.sections[0]?.steps[0]?.id ?? "", values: {}, cellsByPosition: {} }, context.value);
-    if (!change.ok) throw new Error("refused");
-    await repo.appendEvent(change.value);
-    expect(await startList({ kind: "preflight" }, "gen2", [], shown)).toEqual({ ok: false, buildChanged: true });
-    expect(useApp.getState().runs.map((run) => run.runId)).toEqual([build.runId]);
-    expect(heldRun(build.runId).events).toHaveLength(2);
-    expect(await startList({ kind: "preflight" }, "gen2", [], heldRun(build.runId))).toMatchObject({ ok: true });
   });
 });
 

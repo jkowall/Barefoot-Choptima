@@ -8,7 +8,7 @@ import { RUN_BUDDY_MAX_LENGTH, RUN_LOCATION_MAX_LENGTH } from "../limits";
 import { writeRunHeader, type LoadedRun } from "../store";
 import { ERRORS, RUN_DETAILS } from "../words";
 
-/** How long typing pauses before the header is written. Leaving the group writes at once. */
+/** How long typing pauses before the header is written. Leaving a field, or the group, writes at once. */
 const WRITE_AFTER_MS = 400;
 
 const EMPTY: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "" };
@@ -19,8 +19,14 @@ const EMPTY: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "" };
  * active each change is written to the run's record, exactly as typed. Once the run is completed or
  * abandoned the fields are read only: a finished run's record does not change.
  */
-export function RunDetails({ run }: { readonly run: LoadedRun }) {
-  const editable = run.state.status === "active";
+export function RunDetails({ run, readOnly = false, onEnded }: {
+  readonly run: LoadedRun;
+  /** For a run that cannot go on: its details are shown and take no typing. */
+  readonly readOnly?: boolean;
+  /** When the run ended, in another tab for example, before what was typed here was written. */
+  readonly onEnded?: () => void;
+}) {
+  const editable = run.state.status === "active" && !readOnly;
   // Only the fields typed here are held and written; the others show the run's latest record, so a
   // change made in another tab is shown here and never written back over.
   const [edits, setEdits] = useState<Partial<RunHeader>>({});
@@ -30,6 +36,8 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
   const unsaved = useRef(new Set<keyof RunHeader>());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runId = run.runId;
+  const ended = useRef(onEnded);
+  useEffect(() => { ended.current = onEnded; });
   const header: RunHeader = { ...(run.header ?? EMPTY), ...edits };
   const pressure = header.surfacePressure ?? "";
 
@@ -41,6 +49,11 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
     if (Object.keys(next).length === 0) return;
     const keys = Object.keys(next) as (keyof RunHeader)[];
     void writeRunHeader(runId, next).then((error) => {
+      if (error === "ended") {
+        setEdits({});
+        ended.current?.();
+        return;
+      }
       if (error !== undefined) {
         // Kept for the next write (a later change or closing the group), where newer typing wins.
         pending.current = { ...next, ...pending.current };
@@ -71,7 +84,7 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
   const edit = (key: keyof RunHeader) => (editable ? { onChange: change(key) } : {});
 
   return (
-    <details className="bf-disclosure bf-run-details">
+    <details className="bf-disclosure bf-run-details" onBlur={flush}>
       <summary className="bf-disclosure__summary">
         <ChevronRightIcon className="bf-icon bf-disclosure__chevron" />
         <span>{RUN_DETAILS.title}</span>

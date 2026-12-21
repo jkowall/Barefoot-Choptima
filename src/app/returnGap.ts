@@ -1,43 +1,41 @@
 /**
  * Whether a run is owed a return (engine.md rules 8.1 and 8.2), as the screens show it. What the
- * clock shows is kept once it calls for a return (src/platform/returnsDue.ts), so a gap that was on
- * screen, or passed while another screen was open, does not go away when the clock is corrected.
+ * clock shows is kept once it calls for a return (`keepReturnDue`), so a gap that was on screen, or
+ * passed while another screen was open, does not go away when the clock is corrected.
  */
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { returnGap } from "../engine";
 import type { ReturnGap } from "../engine";
-import { forgetReturnsDue, noteReturnDue, returnDueHlc } from "../platform/returnsDue";
-import { useNow } from "./hooks";
-import { idleThreshold, useApp, type LoadedRun } from "./store";
+import { clockNow, useNow } from "./hooks";
+import { idleThreshold, keepReturnDue, useApp, type LoadedRun } from "./store";
+
+type Run = Pick<LoadedRun, "runId" | "state">;
 
 /** A device id not read yet matches no entry, so the gap reads as unknown rather than as none. */
-function gapAt({ runId, state }: Pick<LoadedRun, "runId" | "state">, nowMs: number): ReturnGap {
-  const { settings, deviceId } = useApp.getState();
-  return returnGap(state, new Date(nowMs).toISOString(), deviceId ?? "", idleThreshold(settings), returnDueHlc(runId));
+function gapAt({ runId, state }: Run, nowMs: number): ReturnGap {
+  const { settings, deviceId, returnsDue } = useApp.getState();
+  return returnGap(state, new Date(nowMs).toISOString(), deviceId ?? "", idleThreshold(settings), returnsDue[runId]);
 }
 
 /**
- * Keeps the return when one is due by the clock as it reads now. Never by a screen's own time: a tab
- * in the background may not have ticked since before another tab's latest entry, and that entry would
- * then seem to come from the future.
+ * The gap of the run a screen shows. What is shown and what is kept come from one reading of the
+ * clock, so a return on screen is always kept. The clock is read again whenever the run changes,
+ * and never taken from the last tick: a tab in the background may not have ticked since before
+ * another tab's latest entry, which would then seem to come from the future.
  */
-function keepIfDue(run: Pick<LoadedRun, "runId" | "state">): void {
-  if (gapAt(run, Date.now()).due) noteReturnDue(run.runId, run.state.lastWorkHlc);
+export function useReturnGap(run: LoadedRun, tick: number): ReturnGap {
+  const reading = useMemo(() => ({ run, tick, at: clockNow() }), [run, tick]);
+  const gap = gapAt(run, reading.at);
+  useEffect(() => { if (gap.due) keepReturnDue(run); }, [run, gap.due]);
+  return gap;
 }
 
-/** The gap of the run a screen shows, at the screen's own time. A return found due is kept. */
-export function useReturnGap(run: LoadedRun, now: number): ReturnGap {
-  useEffect(() => { keepIfDue(run); }, [run, now]);
-  return gapAt(run, now);
-}
-
-/** Watches every run in progress, whichever screen is open, and lets go of the ones that ended. */
+/** Watches every run in progress, whichever screen is open. */
 export function useReturnsDue(): void {
   const { runs, phase } = useApp();
   const now = useNow();
   useEffect(() => {
     if (phase !== "ready") return;
-    for (const run of runs) if (run.state.status === "active") keepIfDue(run);
-    forgetReturnsDue(runs.filter((run) => run.state.status !== "active").map((run) => run.runId));
+    for (const run of runs) if (run.state.status === "active" && gapAt(run, clockNow()).due) keepReturnDue(run);
   }, [runs, now, phase]);
 }

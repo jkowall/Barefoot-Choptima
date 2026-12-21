@@ -8,7 +8,7 @@ describe("the status History shows for a run", () => {
   it("names a completed run with open steps as such, in the caution tone, and other runs by their status", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const started = await startList({ kind: "survival" }, "gen2", []);
+    const started = await startList({ kind: "survival" }, "gen2");
     if (!started.ok) throw new Error("A run did not start");
     const run = useApp.getState().runs.find((candidate) => candidate.runId === started.runId);
     if (run === undefined) throw new Error("The run is not loaded");

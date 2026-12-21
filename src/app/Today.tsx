@@ -5,10 +5,11 @@ import { AddedBadge, Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalI
 import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, runTitle } from "./content";
-import { dueCells, expiredInService } from "./due";
-import { formatDateTime, formatSpan, localCalendarDate, localCalendarDateNow, secondsBetween } from "./format";
-import { navigate, useNow } from "./hooks";
-import { startList, type PendingAcknowledgement } from "./start";
+import { dueCells } from "./due";
+import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
+import { clockNow, navigate, useNow } from "./hooks";
+import { startList } from "./start";
+import { BUILD_KINDS, currentUnitRuns, lastBuild, startBasis, type StartBasis } from "./startBasis";
 import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
@@ -23,7 +24,6 @@ import { mayStartBuild } from "./subscription/state";
 import { subscriptionGates } from "../platform/subscription";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
-const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
 /** The Assembly step whose completion time Today reports as the prebreathe. */
 const PREBREATHE_STEP_ID = "prebreathe";
 
@@ -36,7 +36,8 @@ interface PendingStart {
   readonly choice: ListChoice;
   readonly title: string;
   readonly body: readonly string[];
-  readonly acknowledgements: readonly PendingAcknowledgement[];
+  /** What the confirmation is about. It holds for that alone, so the start is refused once it changed. */
+  readonly basis: StartBasis;
 }
 
 export function Today() {
@@ -59,7 +60,9 @@ export function Today() {
   // Rule 5.17: a run whose merged records clash counts as no finished list, for the suggestion,
   // the last build, the stale-build acknowledgement, and the start from a Preflight tag alike.
   const states = countedStates(runs);
-  const facts = buildFacts(states, now, staleSeconds);
+  // Another unit's lists say nothing about this one: not its build, nor where its diver is in the day.
+  const unitStates = countedStates(currentUnitRuns({ runs, ...(settings === undefined ? {} : { settings }) }));
+  const facts = lastBuild({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   // An unresolved run finished after every run that counts, whichever list it was.
   const latestCounted = states
     .flatMap((state) => (state.status === "completed" && state.endedAt !== undefined ? [state.endedAt] : []))
@@ -69,7 +72,7 @@ export function Today() {
   const [unresolvedTitle, unresolvedBody] = unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
     : unresolvedKind === "incomplete" ? [CONFLICT.todayIncompleteTitle, CONFLICT.todayIncompleteBody]
     : [CONFLICT.todayTitle, CONFLICT.todayBody];
-  const suggestion = suggestNext(states, now, staleSeconds);
+  const suggestion = suggestNext(unitStates, now, staleSeconds);
   const today = localCalendarDate(now);
   const due = dueCells(cells, today);
   const active = runs
@@ -81,15 +84,13 @@ export function Today() {
   if (generation === undefined) return null;
   const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0 || reminders.length > 0);
 
-  const begin = async (choice: ListChoice, acknowledgements: readonly PendingAcknowledgement[]) => {
+  const begin = async (choice: ListChoice, basis: StartBasis) => {
     setPending(undefined);
     setError(undefined);
-    // A Preflight goes on what this screen says of the last build, so it starts only on that build.
-    const build = choice.kind === "preflight" ? runs.find((run) => run.runId === facts.latest?.runId) : undefined;
-    const outcome = await startList(choice, generation, acknowledgements, build);
+    const outcome = await startList(choice, generation, basis);
     // A run that started without its acknowledgement stays on Today, in progress, with the message.
     if (outcome.ok) navigate("run");
-    else setError("buildChanged" in outcome ? { title: ERRORS.notStartedTitle, body: ERRORS.buildChangedBody, tone: "caution" } : outcomeMessage(outcome));
+    else setError("basisChanged" in outcome ? { title: ERRORS.notStartedTitle, body: ERRORS.startChangedBody, tone: "caution" } : outcomeMessage(outcome));
   };
 
   const requestStart = (choice: ListChoice) => {
@@ -108,44 +109,21 @@ export function Today() {
   };
 
   const continueStart = (choice: ListChoice) => {
-    const title = choiceTitle(choice, generation);
-    if (BUILD_KINDS.has(choice.kind)) {
-      // Read the cells and the date now, not from the render that asked: in the apps a store check
-      // or a purchase can run in between, possibly across midnight on a cell's expiry date.
-      const day = localCalendarDateNow();
-      const expired = expiredInService(useApp.getState().cells, day);
-      if (expired.length > 0) {
-        setPending({
-          choice,
-          title,
-          body: [ACKNOWLEDGE.expiredBody],
-          acknowledgements: expired.map(({ entry, expiresOn }) => ({
-            kind: "expired-cell",
-            detail: { cellId: entry.record.id, serial: entry.record.serial, position: entry.state.position ?? "", expiresOn, today: day },
-          })),
-        });
-        return;
-      }
-    }
-    if (choice.kind === "preflight" && facts.stale) {
-      const age = facts.latest === undefined ? undefined : formatSpan(facts.latest.ageSeconds);
-      setPending({
-        choice,
-        title,
-        body: [age === undefined ? ACKNOWLEDGE.staleNone : ACKNOWLEDGE.staleOld(age, formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody],
-        acknowledgements: [{
-          kind: "stale-build",
-          detail: facts.latest === undefined
-            ? { lastBuild: "none", staleBuildSeconds: staleSeconds }
-            : { lastBuildRunId: facts.latest.runId, lastBuildEndedAt: facts.latest.endedAt, ageSeconds: facts.latest.ageSeconds, staleBuildSeconds: staleSeconds },
-        }],
-      });
+    // Judged by the records and the clock now, not by the render that asked: in the apps a store check
+    // or a purchase can run in between, possibly across midnight on a cell's expiry date.
+    const basis = startBasis(choice, useApp.getState(), clockNow());
+    if (basis.acknowledgements.length === 0) {
+      void begin(choice, basis);
       return;
     }
-    void begin(choice, []);
+    const last = basis.build?.latest;
+    const body = basis.build === undefined
+      ? [ACKNOWLEDGE.expiredBody]
+      : [last === undefined ? ACKNOWLEDGE.staleNone : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody];
+    setPending({ choice, title: choiceTitle(choice, generation), body, basis });
   };
 
-  const expiredToShow = pending?.acknowledgements.filter((item) => item.kind === "expired-cell") ?? [];
+  const expiredToShow = pending?.basis.acknowledgements.filter((item) => item.kind === "expired-cell") ?? [];
 
   return (
     <div className="bf-screen">
@@ -284,7 +262,7 @@ export function Today() {
         ) : ""}
         confirmLabel={ACKNOWLEDGE.confirm}
         onCancel={() => setPending(undefined)}
-        onConfirm={() => { if (pending) void begin(pending.choice, pending.acknowledgements); }}
+        onConfirm={() => { if (pending) void begin(pending.choice, pending.basis); }}
         open={pending !== undefined}
         title={pending?.choice.kind === "preflight" ? ACKNOWLEDGE.staleTitle : ACKNOWLEDGE.expiredTitle}
       />

@@ -64,7 +64,7 @@ describe("when a timer's minimum is signaled", () => {
   it("lists the started timers of pending steps in active runs, with when each reaches its minimum", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "assembly" }, "gen2", []);
+    const run = await startList({ kind: "assembly" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     expect(runningTimers(useApp.getState().runs, useApp.getState().deviceId)).toEqual([]);
     const { definition } = currentContent("assembly", "gen2");

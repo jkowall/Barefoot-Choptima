@@ -7,8 +7,8 @@
  */
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
-import type { CommandContext, Hlc, Result, RunEvent, RunRecord, RunState } from "../engine";
-import { canonicalJson, compareInstants, foldRun, newDeviceId, nextHlc, observeHlc, progress, runOutcome, uuidv7 } from "../engine";
+import type { CommandContext, Hlc, Result, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
+import { canonicalJson, compareInstants, deviceOf, foldRun, newDeviceId, nextHlc, observeHlc, progress, returnGap, runOutcome, uuidv7 } from "../engine";
 import { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES } from "../engine";
 import {
   asCellEvent,
@@ -16,6 +16,7 @@ import {
   asDevice,
   asDraft,
   asReminder,
+  asReturnDue,
   asRunEvent,
   asRunRecord,
   asSettings,
@@ -32,7 +33,7 @@ import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./expor
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import type { AppendOutcome, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
+import type { AppendOutcome, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoredRecords, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -114,6 +115,19 @@ async function deleteByIndex(tx: IDBTransaction, store: StoreName, index: string
 async function purgeRun(tx: IDBTransaction, runId: string): Promise<void> {
   await deleteByIndex(tx, "runEvents", "runId", runId);
   await deleteByIndex(tx, "drafts", "runId", runId);
+  await request(tx.objectStore("device").delete(returnDueKey(runId)));
+}
+
+const RETURN_DUE_PREFIX = "return-due:";
+
+/** Where the device store keeps that a return is due on a run (engine.md 8.2), beside the device record. */
+function returnDueKey(runId: string): string {
+  return `${RETURN_DUE_PREFIX}${runId}`;
+}
+
+/** The events a run takes while a return is due (engine.md 8.2): the return, an abandonment, and a note. */
+function acceptedInGap(event: RunEvent): boolean {
+  return event.type === "run.resumed" || event.type === "run.abandoned" || event.type === "note.added";
 }
 
 /** Rule 1.3: a deleted cell keeps only its tombstone. Its events leave the device. */
@@ -137,34 +151,20 @@ function spendingIds(events: readonly RunEvent[], stepId: string): ReadonlySet<s
   return new Set(events.filter((event) => stepsSpentBy(event).includes(stepId)).map((event) => event.id));
 }
 
-/** True when `held` holds an id that `seen` lacks. */
-function spentUnseen(held: ReadonlySet<string>, seen: Iterable<string>): boolean {
-  const known = new Set(seen);
-  return [...held].some((id) => !known.has(id));
-}
-
-/** The stamp of the latest event that spends what was typed for each step of a run (`stepsSpentBy`). */
-function latestSpends(events: readonly RunEvent[]): ReadonlyMap<string, Hlc> {
-  const latest = new Map<string, Hlc>();
-  for (const event of events) {
-    for (const stepId of stepsSpentBy(event)) {
-      const seen = latest.get(stepId);
-      if (seen === undefined || event.hlc > seen) latest.set(stepId, event.hlc);
-    }
-  }
-  return latest;
-}
-
 /**
- * A draft typed before its step's latest completion, or before a reopening of an earlier step
- * that named it (rule 8.7: recalibrating takes the unit apart, so what was typed for a later step
- * no longer describes it). The completion recorded the values, and the runner deletes the draft
- * then (`deleteSupersededDrafts`), so such a draft is spent: the step asks for fresh values. A
- * draft typed after that event is newer and stays.
+ * Whether a draft is spent: the run's log holds an event that spends what is typed for its step
+ * (`stepsSpentBy`) and that the draft does not name in `seen`, so whoever typed it had not heard of
+ * that event. A completion recorded the values; a reopening of an earlier step took the unit apart
+ * (rule 8.7), so what was typed for a later one no longer describes it. The step then asks for
+ * fresh values.
+ *
+ * Judged by what the draft's writer had seen and never by stamps. A stamp is taken before the write
+ * it goes with, so a draft can carry a later one than an event it was typed before. A draft with no
+ * `seen`, as 0.1.0 wrote, cannot show that it was typed after such an event, so any one spends it.
  */
-function supersededDraft(draft: StepDraft, completions: ReadonlyMap<string, Hlc>): boolean {
-  const completed = completions.get(draft.stepId);
-  return completed !== undefined && completed > draft.updated;
+function draftSpent(draft: StepDraft, events: readonly RunEvent[]): boolean {
+  const seen = new Set(draft.seen ?? []);
+  return [...spendingIds(events, draft.stepId)].some((id) => !seen.has(id));
 }
 
 function invalidInput<T>(store: StoreName, problems: readonly string[]): R<T> | undefined {
@@ -292,13 +292,56 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     return record.ok ? ok(isTombstone(record.value)) : record;
   }
 
-  /** True when the run's stored log is no longer at `basedOn` (null: a run with no events yet). */
-  async function runMovedIn(tx: IDBTransaction, runId: string, basedOn: RunRevision | null): Promise<R<boolean>> {
-    const stored = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+  function eventsIn(tx: IDBTransaction, runId: string): Promise<R<RunEvent[]>> {
+    return getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+  }
+
+  /** The stamp of the last work a return on this run was found due after (rule 8.2), if one was. */
+  async function returnDueIn(tx: IDBTransaction, runId: string): Promise<R<Hlc | undefined>> {
+    const stored = await getOne(tx, "device", returnDueKey(runId), asReturnDue);
+    return stored.ok ? ok(stored.value?.lastWorkHlc) : stored;
+  }
+
+  /** Keeps that a return is due on this run after the work with this stamp. False when that, or later, was kept already. */
+  async function keepReturnDueIn(tx: IDBTransaction, runId: string, lastWorkHlc: Hlc): Promise<R<boolean>> {
+    const known = await returnDueIn(tx, runId);
+    if (!known.ok) return known;
+    if (known.value !== undefined && known.value >= lastWorkHlc) return ok(false);
+    await request(tx.objectStore("device").put(wrap({ lastWorkHlc }), returnDueKey(runId)));
+    return ok(true);
+  }
+
+  /** The diver's idle-gap threshold as stored now, or the one the caller applies when none is. */
+  async function idleGapIn(tx: IDBTransaction, whenNone: number): Promise<R<number>> {
+    const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
+    return settings.ok ? ok(settings.value?.idleGapThresholdSeconds ?? whenNone) : settings;
+  }
+
+  /**
+   * Whether an event may be stored on the run as its log, the settings, and the returns found due
+   * stand in this transaction. `stale`: the log is no longer the one the event was built from.
+   * `return-due`: the event is work, and a return is due first (rule 8.2), which the caller could
+   * not know if it fell due, another tab found it due, or the threshold changed, after the command
+   * was checked.
+   * That a return is due is then kept in the same transaction.
+   */
+  async function admitIn(tx: IDBTransaction, event: RunEvent, basedOn: RunRevision): Promise<R<"ok" | "stale" | "return-due">> {
+    const stored = await eventsIn(tx, event.runId);
     if (!stored.ok) return stored;
-    if (stored.value.length === 0) return ok(basedOn !== null);
-    const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), stored.value[0]?.hlc ?? "");
-    return ok(basedOn === null || latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount);
+    const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), "");
+    if (latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount) return ok("stale");
+    if (acceptedInGap(event)) return ok("ok");
+    const state = foldRun(stored.value);
+    const threshold = await idleGapIn(tx, Number.POSITIVE_INFINITY);
+    if (!threshold.ok) return threshold;
+    const kept = await returnDueIn(tx, event.runId);
+    if (!kept.ok) return kept;
+    if (state === null) return ok("ok");
+    // At the event's own time, and by the clock now: the transaction can have waited past the threshold.
+    const times = [event.at, new Date(nowMs()).toISOString()];
+    if (!times.some((now) => returnGap(state, now, deviceOf(event.hlc) ?? "", threshold.value, kept.value).due)) return ok("ok");
+    const noted = await keepReturnDueIn(tx, event.runId, state.lastWorkHlc);
+    return noted.ok ? ok("return-due") : noted;
   }
 
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
@@ -310,21 +353,21 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     problems: readonly string[],
     decode: Decoder<T>,
     deleted: (tx: IDBTransaction) => Promise<R<boolean>>,
-    moved?: (tx: IDBTransaction) => Promise<R<boolean>>,
+    admit?: (tx: IDBTransaction) => Promise<R<"ok" | "stale" | "return-due">>,
     added?: (tx: IDBTransaction) => Promise<void>,
   ): Promise<R<AppendOutcome>> {
     const bad = invalidInput<AppendOutcome>(store, problems);
     if (bad !== undefined) return bad;
-    return write([store, "runRecords", "cellRecords", "drafts", "device"], async (tx) => {
+    return write(store === "runEvents" ? [...STORES] : [store, "runRecords", "cellRecords", "device"], async (tx) => {
       // Rule 1.3: an event for a deleted run or cell is not stored.
       const gone = await deleted(tx);
       if (!gone.ok) return gone;
       if (gone.value) return ok("skipped-deleted" as const);
       // Checked in the same transaction as the write, so no other tab can append in between.
-      if (moved !== undefined) {
-        const changed = await moved(tx);
-        if (!changed.ok) return changed;
-        if (changed.value) return ok("stale" as const);
+      if (admit !== undefined) {
+        const admitted = await admit(tx);
+        if (!admitted.ok) return admitted;
+        if (admitted.value !== "ok") return ok(admitted.value);
       }
       const put = await putEventIn(tx, store, event, decode);
       if (!put.ok) return put;
@@ -373,15 +416,50 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     /** A new stamp, strictly later than every stamp this device issued or observed (engine.md 5.13). */
     nextStamp: (): Promise<R<Hlc>> => write(["device"], (tx) => stampIn(tx, nowMs())),
 
-    /** Everything a command needs: now, a fresh stamp, a fresh UUIDv7, and the idle-gap threshold. */
-    commandContext: (idleGapThresholdSeconds: number): Promise<R<CommandContext>> =>
-      write(["device"], async (tx) => {
+    /**
+     * Everything a command needs: now, a fresh stamp, a fresh UUIDv7, the idle-gap threshold as
+     * stored now (`idleGapSeconds` when none is), and, for a command on a run, the stamp of the last
+     * work a return on it was already found due after (engine.md 8.2).
+     */
+    commandContext: (idleGapSeconds: number, runId?: string): Promise<R<CommandContext>> =>
+      write(["device", "settings"], async (tx) => {
         const ms = nowMs();
         const hlc = await stampIn(tx, ms);
         if (!hlc.ok) return hlc;
         const id = uuidv7(ms, randomBytes(UUID_RANDOM_BYTES));
         if (!id.ok) return fail({ code: "clock", message: id.error.code });
-        return ok({ now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds });
+        const threshold = await idleGapIn(tx, idleGapSeconds);
+        if (!threshold.ok) return threshold;
+        const due = runId === undefined ? ok(undefined) : await returnDueIn(tx, runId);
+        if (!due.ok) return due;
+        return ok({ now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: threshold.value, ...(due.value === undefined ? {} : { returnDueHlc: due.value }) });
+      }),
+
+    /**
+     * Keeps that a return is due on a run after the work with this stamp, until work after it is
+     * recorded (engine.md 8.2). It is a fact about this device: it is neither exported nor synced.
+     * One entry for each run, so tabs that find different returns due never overwrite each other.
+     * False when it was kept already, or the run is deleted.
+     */
+    keepReturnDue: (runId: string, lastWorkHlc: Hlc): Promise<R<boolean>> =>
+      write(["device", "runRecords"], async (tx) => {
+        const gone = await runDeletedIn(tx, runId);
+        if (!gone.ok) return gone;
+        return gone.value ? ok(false) : keepReturnDueIn(tx, runId, lastWorkHlc);
+      }),
+
+    /** The returns found due, as `keepReturnDue` stored them: the stamp of the last work then, by run. */
+    listReturnsDue: (): Promise<R<Readonly<Record<string, Hlc>>>> =>
+      read(["device"], async (tx) => {
+        const due: Record<string, Hlc> = {};
+        for (const key of await request(tx.objectStore("device").getAllKeys())) {
+          if (typeof key !== "string" || !key.startsWith(RETURN_DUE_PREFIX)) continue;
+          const runId = key.slice(RETURN_DUE_PREFIX.length);
+          const stored = await returnDueIn(tx, runId);
+          if (!stored.ok) return stored;
+          if (stored.value !== undefined) due[runId] = stored.value;
+        }
+        return ok(due);
       }),
 
     /** A fresh UUIDv7, for a new run or cell. */
@@ -394,41 +472,59 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      * Appends a run event. An event of a deleted run is not stored (engine.md 1.3).
      *
      * With `basedOn`, the revision of the run's log the event was built from (its latest stamp and
-     * event count, or null for a run with no events yet), the event is stored only if the stored log
-     * is still at that revision; otherwise nothing is stored and the outcome is `stale`. The count
-     * catches an import that added an event stamped before the latest one. A command checked against
-     * a tab's copy of the run is so never appended after another tab changed the run, such as
-     * completing step 15 with readings from before a recalibration.
+     * event count), the event is stored only if the stored log is still at that revision; otherwise
+     * nothing is stored and the outcome is `stale`. The count catches an import that added an event
+     * stamped before the latest one. A command checked against a tab's copy of the run is so never
+     * appended after another tab changed the run, such as completing step 15 with readings from
+     * before a recalibration. Whether a return is due first is judged again in the same transaction
+     * (`admitIn`); if one is, nothing but that is stored and the outcome is `return-due`.
      *
-     * With `relies`, another run the caller judged this event by, such as the build a Preflight
-     * follows, the event is stored only if that run too is still at the given revision.
-     *
-     * The event also deletes the stored drafts of every step it spends (`stepsSpentBy`), in the same
-     * transaction and whatever their stamps. Each was typed before the event was in the log, though
-     * another tab may have written it after the event's stamp was taken. A draft written later by a
-     * tab that has not heard of the event is dropped by `writeDraft`.
+     * The event also deletes the stored drafts of every step it spends (`stepsSpentBy`): each was
+     * typed before the event was in the log. A draft written later by a tab that has not heard of
+     * the event is not stored (`writeDraft`). A return, or the run's end, settles a return found due.
      */
-    appendEvent: (event: RunEvent, basedOn?: RunRevision | null, relies?: { readonly runId: string; readonly revision: RunRevision }): Promise<R<AppendOutcome>> =>
+    appendEvent: (event: RunEvent, basedOn?: RunRevision): Promise<R<AppendOutcome>> =>
       appendEventTo(
         "runEvents",
         event,
         runEventProblems(event),
         asRunEvent,
         (tx) => runDeletedIn(tx, event.runId),
-        async (tx) => {
-          const own = basedOn === undefined ? ok(false) : await runMovedIn(tx, event.runId, basedOn);
-          return !own.ok || own.value || relies === undefined ? own : runMovedIn(tx, relies.runId, relies.revision);
-        },
+        basedOn === undefined ? undefined : (tx) => admitIn(tx, event, basedOn),
         async (tx) => {
           for (const stepId of stepsSpentBy(event)) await request(tx.objectStore("drafts").delete([event.runId, stepId]));
+          if (event.type === "run.resumed" || event.type === "run.completed" || event.type === "run.abandoned") await request(tx.objectStore("device").delete(returnDueKey(event.runId)));
         },
       ),
 
-    listEvents: (runId: string): Promise<R<RunEvent[]>> => read(["runEvents"], (tx) => getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId })),
+    /**
+     * Stores a run's first event, only while `stillHolds` accepts everything stored as it stands in
+     * this transaction: what the diver was shown and confirmed before the start (the last build, the
+     * cells in service, the unit, and the settings) is then what the run starts on. Otherwise, or
+     * when the run exists already, nothing is stored and the outcome is `stale`.
+     */
+    startRun: (event: RunEvent, stillHolds: (stored: StoredRecords) => boolean): Promise<R<AppendOutcome>> =>
+      appendEventTo("runEvents", event, runEventProblems(event), asRunEvent, (tx) => runDeletedIn(tx, event.runId), async (tx) => {
+        const runEvents = await getAll(tx, "runEvents", asRunEvent);
+        if (!runEvents.ok) return runEvents;
+        const runRecords = await getAll(tx, "runRecords", asRunRecord);
+        if (!runRecords.ok) return runRecords;
+        const cellRecords = await getAll(tx, "cellRecords", asCellRecord);
+        if (!cellRecords.ok) return cellRecords;
+        const cellEvents = await getAll(tx, "cellEvents", asCellEvent);
+        if (!cellEvents.ok) return cellEvents;
+        const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
+        if (!settings.ok) return settings;
+        const exists = runEvents.value.some((other) => other.runId === event.runId);
+        const stored = { runEvents: runEvents.value, runRecords: runRecords.value, cellRecords: cellRecords.value, cellEvents: cellEvents.value, ...(settings.value === undefined ? {} : { settings: settings.value }) };
+        return ok(!exists && stillHolds(stored) ? "ok" : "stale");
+      }),
+
+    listEvents: (runId: string): Promise<R<RunEvent[]>> => read(["runEvents"], (tx) => eventsIn(tx, runId)),
 
     /** The run folded from its stored log, or null when the log holds no `run.started`. */
     loadRun: async (runId: string): Promise<R<RunState | null>> => {
-      const events = await read(["runEvents"], (tx) => getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId }));
+      const events = await read(["runEvents"], (tx) => eventsIn(tx, runId));
       return events.ok ? ok(foldRun(events.value)) : events;
     },
 
@@ -437,6 +533,28 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     writeRunRecord: async (record: RunRecord): Promise<R<{ readonly written: boolean; readonly record: RunRecord }>> =>
       invalidInput<{ readonly written: boolean; readonly record: RunRecord }>("runRecords", runRecordProblems(record)) ??
       await write(["runRecords", "runEvents", "drafts", "device"], (tx) => putRunRecordIn(tx, record)),
+
+    /**
+     * Changes fields of an active run's header, over whatever is stored now and in one transaction,
+     * so a field another tab stored since stays. A finished run's record does not change: once the
+     * run ended nothing is written, however long ago the change was typed, and the result says so.
+     */
+    changeRunHeader: (runId: string, changes: Partial<RunHeader>): Promise<R<"written" | "ended" | "deleted">> =>
+      write(["runRecords", "runEvents", "drafts", "device"], async (tx) => {
+        const record = await getOne(tx, "runRecords", runId, asRunRecord);
+        if (!record.ok) return record;
+        if (isTombstone(record.value)) return ok("deleted" as const);
+        const events = await eventsIn(tx, runId);
+        if (!events.ok) return events;
+        if (foldRun(events.value)?.status !== "active") return ok("ended" as const);
+        const updated = await stampIn(tx, nowMs());
+        if (!updated.ok) return updated;
+        const next: RunRecord = { id: runId, header: { diver: "", unitSerial: "", location: "", buddy: "", ...record.value?.header, ...changes }, updated: updated.value, deleted: false };
+        const bad = runRecordProblems(next);
+        if (bad.length > 0) return fail({ code: "invalid-input", store: "runRecords", problems: bad });
+        const put = await putRunRecordIn(tx, next);
+        return put.ok ? ok("written" as const) : put;
+      }),
 
     /**
      * Deletes a run (engine.md 1.3): writes its tombstone, with the header emptied, and removes its
@@ -519,38 +637,39 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     readDraft: (runId: string, stepId: string): Promise<R<StepDraft | undefined>> => read(["drafts"], (tx) => getOne(tx, "drafts", [runId, stepId], asDraft)),
 
-    /** A run's drafts, less any that a later completion of its step spent (`supersededDraft`). */
+    /** A run's drafts, less any that is spent (`draftSpent`). */
     listDrafts: (runId: string): Promise<R<StepDraft[]>> =>
       read(["drafts", "runEvents"], async (tx) => {
         const drafts = await getAll(tx, "drafts", asDraft, { name: "runId", key: runId });
         if (!drafts.ok) return drafts;
-        const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+        const events = await eventsIn(tx, runId);
         if (!events.ok) return events;
-        const completions = latestSpends(events.value);
-        return ok(drafts.value.filter((draft) => !supersededDraft(draft, completions)));
+        return ok(drafts.value.filter((draft) => !draftSpent(draft, events.value)));
       }),
 
     /**
-     * Writes a draft, last write wins by its stamp. With `seenSpends`, the ids of the events that
-     * spend the step's typed values (`spendingIds`) in the run's log as the tab held it when the
-     * values were typed, a draft whose step has been spent since (a completion of it, or a
-     * reopening that names it, that the tab had not seen, from this device or imported) is not
-     * stored: it was typed before that event, even if its own stamp, taken when the write ran, is
-     * later, and whatever that event's stamp.
+     * Writes a draft, last write wins by its stamp among drafts that are not spent. Its `seen` names
+     * the events that spend the step's typed values in the run's log as the tab held it when the
+     * values were typed. When the log holds another one by now (a completion of the step, or a
+     * reopening that names it, that the tab had not heard of, from this device or imported), the draft
+     * is spent (`draftSpent`) and is not stored.
      */
-    writeDraft: async (draft: StepDraft, seenSpends?: readonly string[]): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
+    writeDraft: async (draft: StepDraft): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
       invalidInput<{ readonly written: boolean; readonly record: StepDraft }>("drafts", draftProblems(draft)) ??
       await write(["drafts", "runRecords", "runEvents", "device"], async (tx) => {
         // A draft of a deleted run is not stored.
         const gone = await runDeletedIn(tx, draft.runId);
         if (!gone.ok) return gone;
         if (gone.value) return ok({ written: false, record: draft });
-        if (seenSpends !== undefined) {
-          const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: draft.runId });
-          if (!events.ok) return events;
-          if (spentUnseen(spendingIds(events.value, draft.stepId), seenSpends)) return ok({ written: false, record: draft });
-        }
-        return putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
+        const events = await eventsIn(tx, draft.runId);
+        if (!events.ok) return events;
+        if (draftSpent(draft, events.value)) return ok({ written: false, record: draft });
+        const key = [draft.runId, draft.stepId];
+        const stored = await getOne(tx, "drafts", key, asDraft);
+        if (!stored.ok) return stored;
+        // One an older version left behind never stands in the way, whatever its stamp.
+        if (stored.value !== undefined && draftSpent(stored.value, events.value)) await request(tx.objectStore("drafts").delete(key));
+        return putLatestIn(tx, "drafts", key, draft, asDraft);
       }),
 
     /** Removes a draft, for example once its step is completed. Drafts are never part of the run log. */
@@ -561,22 +680,21 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }),
 
     /**
-     * Deletes the drafts of these steps that a later completion of their step spent
-     * (`supersededDraft`), and returns the ones that stay. The run's events are read in the same
+     * Deletes the drafts of these steps that are spent (`draftSpent`), and returns the ones that
+     * stay. The run's events are read in the same
      * transaction, so a draft typed after the completion, once the step was reopened, in this tab or
      * another, is never deleted, however late a tab learns of the completion.
      */
     deleteSupersededDrafts: (runId: string, stepIds: readonly string[]): Promise<R<StepDraft[]>> =>
       write(["drafts", "runEvents"], async (tx) => {
-        const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+        const events = await eventsIn(tx, runId);
         if (!events.ok) return events;
-        const completions = latestSpends(events.value);
         const kept: StepDraft[] = [];
         for (const stepId of new Set(stepIds)) {
           const draft = await getOne(tx, "drafts", [runId, stepId], asDraft);
           if (!draft.ok) return draft;
           if (draft.value === undefined) continue;
-          if (supersededDraft(draft.value, completions)) await request(tx.objectStore("drafts").delete([runId, stepId]));
+          if (draftSpent(draft.value, events.value)) await request(tx.objectStore("drafts").delete([runId, stepId]));
           else kept.push(draft.value);
         }
         return ok(kept);
@@ -715,13 +833,6 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!result.ok) return result;
         }
 
-        // Steps that an event new to this device spends (a completion, or a reopening that names
-        // them). No tab here had heard of that event, so a draft stored here before the import was
-        // typed before it, whatever the two stamps say: an event from another device may carry an
-        // earlier stamp than a draft typed here later.
-        const newlySpent = new Set<string>();
-        const draftKey = (runId: string, stepId: string) => JSON.stringify([runId, stepId]);
-        const fileDrafts = new Map<string, StepDraft>();
         const conflicts: string[] = [];
         const count = (put: R<"added" | "present">, id: string): R<void> => {
           if (put.ok) {
@@ -740,11 +851,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             eventsSkippedDeleted += 1;
             continue;
           }
-          const put = await putEventIn(tx, "runEvents", event, asRunEvent);
-          if (put.ok && put.value === "added") {
-            for (const stepId of stepsSpentBy(event)) newlySpent.add(draftKey(event.runId, stepId));
-          }
-          const result = count(put, event.id);
+          const result = count(await putEventIn(tx, "runEvents", event, asRunEvent), event.id);
           if (!result.ok) return result;
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "runEvents", ids: conflicts.sort() });
@@ -760,26 +867,21 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "cellEvents", ids: conflicts.sort() });
 
-        // Read after the events are merged, so a completion from either side spends a draft.
-        const completionsByRun = new Map<string, ReadonlyMap<string, Hlc>>();
+        // Drafts are judged against the events as merged. First the ones stored here, which an event
+        // this file brought in may spend, so that none of them stands in the way of the file's.
         const eventsByRun = new Map<string, readonly RunEvent[]>();
-        const eventsOf = async (runId: string): Promise<R<readonly RunEvent[]>> => {
-          const known = eventsByRun.get(runId);
-          if (known !== undefined) return ok(known);
-          const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+        for (const runId of new Set([...doc.runEvents.map((event) => event.runId), ...doc.drafts.map((draft) => draft.runId)])) {
+          const events = await eventsIn(tx, runId);
           if (!events.ok) return events;
           eventsByRun.set(runId, events.value);
-          return ok(events.value);
-        };
-        const completionsOf = async (runId: string): Promise<R<ReadonlyMap<string, Hlc>>> => {
-          const known = completionsByRun.get(runId);
-          if (known !== undefined) return ok(known);
-          const events = await eventsOf(runId);
-          if (!events.ok) return events;
-          const latest = latestSpends(events.value);
-          completionsByRun.set(runId, latest);
-          return ok(latest);
-        };
+          const stored = await getAll(tx, "drafts", asDraft, { name: "runId", key: runId });
+          if (!stored.ok) return stored;
+          for (const draft of stored.value) {
+            if (!draftSpent(draft, events.value)) continue;
+            await request(tx.objectStore("drafts").delete([draft.runId, draft.stepId]));
+            draftsSuperseded += 1;
+          }
+        }
         for (const draft of doc.drafts) {
           const gone = await runDeletedIn(tx, draft.runId);
           if (!gone.ok) return gone;
@@ -787,47 +889,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             draftsSkippedDeleted += 1;
             continue;
           }
-          const completions = await completionsOf(draft.runId);
-          if (!completions.ok) return completions;
-          if (supersededDraft(draft, completions.value)) {
+          if (draftSpent(draft, eventsByRun.get(draft.runId) ?? [])) {
             draftsSuperseded += 1;
             continue;
           }
-          // The file's device had seen only the events the file holds. A draft whose step is spent
-          // by an event the file lacks was typed before that event, whatever its stamp: the file is
-          // older than a reset stored here, or was exported before it reached that device.
-          const merged = await eventsOf(draft.runId);
-          if (!merged.ok) return merged;
-          const known = doc.runEvents.filter((event) => event.runId === draft.runId);
-          if (spentUnseen(spendingIds(merged.value, draft.stepId), spendingIds(known, draft.stepId))) {
-            draftsSuperseded += 1;
-            continue;
-          }
-          // The file's draft is judged against the merged events, not against this device's tabs.
-          fileDrafts.set(draftKey(draft.runId, draft.stepId), draft);
-          const put = await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
-          if (put.ok && put.value.written) newlySpent.delete(draftKey(draft.runId, draft.stepId));
-          const result = tally(put);
+          const result = tally(await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft));
           if (!result.ok) return result;
-        }
-        // A completion this file brings in also spends a draft already stored here.
-        for (const runId of new Set([...doc.runEvents.map((event) => event.runId), ...doc.drafts.map((draft) => draft.runId)])) {
-          const stored = await getAll(tx, "drafts", asDraft, { name: "runId", key: runId });
-          if (!stored.ok) return stored;
-          if (stored.value.length === 0) continue;
-          const completions = await completionsOf(runId);
-          if (!completions.ok) return completions;
-          for (const draft of stored.value) {
-            const key = draftKey(draft.runId, draft.stepId);
-            if (!supersededDraft(draft, completions.value) && !newlySpent.has(key)) continue;
-            await request(tx.objectStore("drafts").delete([draft.runId, draft.stepId]));
-            draftsSuperseded += 1;
-            // The file's own draft of the step, typed on its device after that event, takes its place.
-            const fromFile = fileDrafts.get(key);
-            if (fromFile !== undefined && fromFile !== draft && newlySpent.has(key) && !supersededDraft(fromFile, completions.value)) {
-              await request(tx.objectStore("drafts").put(wrap(fromFile)));
-            }
-          }
         }
         if (doc.settings !== undefined) {
           const result = tally(await putLatestIn(tx, "settings", SETTINGS_KEY, doc.settings, asSettings, true));

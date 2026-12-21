@@ -128,11 +128,15 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
     return { severity: "caution", headline: "Not compared", summary, flags: [], notes: [AGREEMENT_NOTE, NOT_SAVED_NOTE] };
   }
   const flags = result.stretches.map((stretch) => describeStretch(stretch, result.thresholds));
-  const headline = flags.length === 0
-    ? `No cell apart by more than ${formatBar(result.thresholds.bar)} bar for ${String(result.thresholds.seconds)} seconds or longer`
-    : `${String(flags.length)} possible ${flags.length === 1 ? "divergence" : "divergences"} flagged`;
+  // With no flag, the headline never speaks for the whole log when part of it went unchecked.
+  const incomplete = unchecked > 0 || partial.length > 0 || result.gaps > 0;
+  const headline = flags.length > 0
+    ? `${String(flags.length)} possible ${flags.length === 1 ? "divergence" : "divergences"} flagged`
+    : tooShort
+      ? `Nothing could be flagged: no part of the log without a gap lasts ${String(result.thresholds.seconds)} seconds`
+      : `No cell apart by more than ${formatBar(result.thresholds.bar)} bar for ${String(result.thresholds.seconds)} seconds or longer${incomplete ? " in the parts of the log that could be compared" : ""}`;
   return {
-    severity: flags.length > 0 ? "alert" : unchecked > 0 || partial.length > 0 || result.gaps > 0 || tooShort ? "caution" : "note",
+    severity: flags.length > 0 ? "alert" : incomplete || tooShort ? "caution" : "note",
     headline,
     summary,
     flags,

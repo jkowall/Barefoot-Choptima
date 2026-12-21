@@ -145,5 +145,13 @@ describe("in-water cell comparison", () => {
     const report = describeComparison(result, "ppo2", 3);
     expect(report.severity).toBe("caution");
     expect(report.summary.join(" ")).toContain("No part of the log without a gap lasts 30 seconds");
+    expect(report.headline).toBe("Nothing could be flagged: no part of the log without a gap lasts 30 seconds");
+  });
+
+  it("qualifies a result with no flag when gaps left part of the log unchecked", () => {
+    const samples = [0, 10, 20, 30, 40, 101, 111, 121, 131].map((seconds) => ({ seconds, values: [1.2, 1.2, 1.2] }));
+    const report = describeComparison(compareCells(samples), "ppo2", 3);
+    expect(report.severity).toBe("caution");
+    expect(report.headline).toBe("No cell apart by more than 0.20 bar for 30 seconds or longer in the parts of the log that could be compared");
   });
 });

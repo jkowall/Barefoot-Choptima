@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { compareCells } from "./divergence";
 import { detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog } from "./diveLog";
 
 const SHEARWATER_LIKE = [
@@ -20,7 +21,7 @@ describe("dive log CSV", () => {
   it("finds the header under a preamble and prefers PPO2 columns over millivolts", () => {
     const rows = parseCsv(SHEARWATER_LIKE);
     const mapping = detectColumns(rows);
-    expect(mapping).toEqual({ headerRow: 2, time: 0, timeUnit: "seconds", cells: [4, 5, 6], unit: "ppo2" });
+    expect(mapping).toEqual({ headerRow: 3, time: 0, timeUnit: "seconds", cells: [4, 5, 6], unit: "ppo2" });
   });
 
   it("falls back to millivolt columns, and refuses a file without a time and two cells", () => {
@@ -95,12 +96,21 @@ describe("dive log CSV", () => {
     expect(log.samples[1]?.seconds).toBeCloseTo(29.2, 6);
   });
 
-  it("keeps a row of empty cells, so the gap it marks is seen", () => {
+  it("keeps blank lines and rows of empty cells, so the gap they mark is seen", () => {
     const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1\n\n,,\n20,1,1");
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(5);
     const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2], unit: "ppo2" });
-    expect(log.skippedRows).toBe(1);
+    expect(log.skippedRows).toBe(2);
     expect(log.samples[1]?.afterGap).toBe(true);
+  });
+
+  it("breaks a stretch at a blank line between samples, and ignores blank lines before or after them", () => {
+    const mapping = { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2, 3], unit: "ppo2" } as const;
+    const log = readDiveLog(parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2,Sensor 3 PPO2\n\n0,1.2,1.2,0.8\n10,1.2,1.2,0.8\n\n20,1.2,1.2,0.8\n30,1.2,1.2,0.8\n\n"), mapping);
+    expect(log.skippedRows).toBe(1);
+    expect(log.samples.map((sample) => sample.afterGap === true)).toEqual([false, false, true, false]);
+    // Without the gap marker this would be one 30-second stretch and a flag.
+    expect(compareCells(log.samples).stretches).toEqual([]);
   });
 
   it("marks the sample after rows left out, and counts rows out of time order", () => {

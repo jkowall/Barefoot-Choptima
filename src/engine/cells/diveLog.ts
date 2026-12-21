@@ -100,8 +100,8 @@ function splitCsv(body: string, separator: string): string[][] {
     } else cell += char;
   }
   if (cell !== "" || row.length > 0) { row.push(cell.trim()); rows.push(row); }
-  // A blank line is dropped; a row of empty cells (",,,") is kept, so a reader sees the gap it marks.
-  return rows.filter((r) => r.length > 1 || r.some((value) => value !== ""));
+  // Blank lines and rows of empty cells (",,,") are kept, so a reader sees the gap they mark.
+  return rows;
 }
 
 const TIME_HEADER = /^(sample\s*)?(time|elapsed|run\s*time|runtime|dive\s*time|seconds?)\b/i;
@@ -194,9 +194,14 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
   let gap = false;
   let first: number | undefined;
   let previous: number | undefined;
+  // An empty row (a blank line or ",,,") counts only between samples: one before the first sample
+  // or after the last breaks nothing. Any other row without a readable time is always counted.
+  let emptyRows = 0;
   for (const row of rows.slice(mapping.headerRow + 1)) {
+    if (row.every((value) => value === "")) { if (samples.length > 0) emptyRows++; continue; }
     const time = timeSeconds(row[mapping.time], mapping.timeUnit);
     if (time === undefined) { skippedRows++; gap = true; continue; }
+    if (emptyRows > 0) { skippedRows += emptyRows; emptyRows = 0; gap = true; }
     if (previous !== undefined && time < previous) backwardRows++;
     previous = time;
     first ??= time;

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usableSurfacePressure } from "../../engine";
 import type { RunHeader } from "../../engine";
-import { DIVER_NAME_MAX_LENGTH, UNIT_SERIAL_MAX_LENGTH } from "../../storage";
-import { Callout, ChevronRightIcon, TextField } from "../../ui";
+import { SURFACE_PRESSURE_NOTE, SURFACE_PRESSURE_UNUSABLE } from "../../engine/cells/driftMessages";
+import { DIVER_NAME_MAX_LENGTH, SURFACE_PRESSURE_MAX_LENGTH, UNIT_SERIAL_MAX_LENGTH } from "../../storage";
+import { Callout, ChevronRightIcon, InlineFlag, NumberField, severityTone, TextField } from "../../ui";
 import { RUN_BUDDY_MAX_LENGTH, RUN_LOCATION_MAX_LENGTH } from "../limits";
 import { writeRunHeader, type LoadedRun } from "../store";
 import { ERRORS, RUN_DETAILS } from "../words";
@@ -12,8 +14,8 @@ const WRITE_AFTER_MS = 400;
 const EMPTY: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "" };
 
 /**
- * The run's header in the runner, reached from the list of steps: diver, unit serial, location, and
- * buddy, each optional, prefilled from the record written when the run started. While the run is
+ * The run's header in the runner, reached from the list of steps: diver, unit serial, location,
+ * buddy, and surface pressure, each optional, prefilled from the record written when the run started. While the run is
  * active each change is written to the run's record, exactly as typed. Once the run is completed or
  * abandoned the fields are read only: a finished run's record does not change.
  */
@@ -29,6 +31,7 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runId = run.runId;
   const header: RunHeader = { ...(run.header ?? EMPTY), ...edits };
+  const pressure = header.surfacePressure ?? "";
 
   const flush = useCallback(() => {
     if (timer.current !== undefined) clearTimeout(timer.current);
@@ -59,7 +62,9 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
   // A pending edit is written when the group goes away, so leaving the list of steps loses nothing.
   useEffect(() => () => flush(), [flush]);
 
-  const change = (key: keyof RunHeader) => (value: string) => {
+  const change = (key: keyof RunHeader) => (typed: string) => {
+    // The surface pressure is held to its stored length here, as the other fields are by their inputs.
+    const value = key === "surfacePressure" ? [...typed].slice(0, SURFACE_PRESSURE_MAX_LENGTH).join("") : typed;
     setEdits((current) => ({ ...current, [key]: value }));
     pending.current = { ...pending.current, [key]: value };
     if (timer.current !== undefined) clearTimeout(timer.current);
@@ -79,6 +84,17 @@ export function RunDetails({ run }: { readonly run: LoadedRun }) {
         <TextField label={RUN_DETAILS.unitSerial} maxLength={UNIT_SERIAL_MAX_LENGTH} name="run-unit-serial" value={header.unitSerial} {...edit("unitSerial")} />
         <TextField hint={RUN_DETAILS.optionalHint} label={RUN_DETAILS.location} maxLength={RUN_LOCATION_MAX_LENGTH} name="run-location" value={header.location} {...edit("location")} />
         <TextField hint={RUN_DETAILS.optionalHint} label={RUN_DETAILS.buddy} maxLength={RUN_BUDDY_MAX_LENGTH} name="run-buddy" value={header.buddy} {...edit("buddy")} />
+        <NumberField
+          flag={pressure !== "" && usableSurfacePressure(pressure) === undefined ? <InlineFlag tone={severityTone(SURFACE_PRESSURE_UNUSABLE.severity)}>{SURFACE_PRESSURE_UNUSABLE.text}</InlineFlag> : undefined}
+          flagTone="caution"
+          hint={SURFACE_PRESSURE_NOTE.text}
+          label={RUN_DETAILS.surfacePressure}
+          name="run-surface-pressure"
+          unit="mbar"
+          unitName="millibar"
+          value={pressure}
+          {...edit("surfacePressure")}
+        />
       </div>
     </details>
   );

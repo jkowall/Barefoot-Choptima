@@ -28,6 +28,8 @@ Delivered on `main`: all of the above, including the screens (first run, Today, 
 - Cell order reminders: a lead time you set before a cell is due, so there is time to order a replacement.
 - Themes, an accessibility pass, and visual regression baselines.
 
+Built on a branch, not yet merged: cell trends with surface pressure normalizing, maintenance reminders with the Maintenance due panel and the calendar file, cell order reminders, the theme setting with Sunlight and Match device, and the accessibility checks. Still to do: the content version registry, and the visual regression baselines once the owner signs off the screens.
+
 ## Phase 3: accounts and sync
 
 - Backend on Cloudflare Workers with a D1 database.

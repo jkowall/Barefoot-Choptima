@@ -6,7 +6,7 @@ Runs, cells, drafts, and settings are kept on the device in IndexedDB, through t
 
 ## Database
 
-- Name `barefoot-choptima`, schema version 1. `src/storage/schema.ts` holds the stores and the migration list: entry `n` upgrades version `n` to `n + 1` inside the version-change transaction, and existing entries never change.
+- Name `barefoot-choptima`, schema version 2. Version 2 adds the `reminders` store; a version 1 database is upgraded in place and keeps every record. `src/storage/schema.ts` holds the stores and the migration list: entry `n` upgrades version `n` to `n + 1` inside the version-change transaction, and existing entries never change.
 - A database created by a newer app version opens with the typed error `newer-database`; nothing is read or changed.
 - Another tab that upgrades the schema makes this connection close, so the upgrade is never blocked by a stale tab.
 
@@ -19,6 +19,7 @@ Runs, cells, drafts, and settings are kept on the device in IndexedDB, through t
 | `settings` | `"settings"` | | `Settings`: the diver's settings (see Settings below) |
 | `drafts` | `[runId, stepId]` | `runId` | `StepDraft`: what the diver typed for a step but has not completed |
 | `device` | `"device"` | | `DeviceMeta`: this installation's device id and the last clock stamp it issued or observed |
+| `reminders` | reminder id | | `ReminderRecord`: a maintenance reminder the diver set ([Maintenance reminders](reminders.md)); last write wins by stamp, a tombstone final, with its title and notes emptied |
 
 ## Records and versioning
 
@@ -99,6 +100,9 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 - A deleted run has no row.
 - `role` and `official_number` come from the content and are empty when this app does not hold the run's content version.
 
+- `reminders` (added in phase 2) holds every reminder, tombstones included. A document without the key imports as having none, and an older build ignores the key. On import, reminders merge last write wins like cell records.
+- A run record's header may hold `surfacePressure`, the surface pressure in millibar exactly as typed (at most 12 characters), added in phase 2 and optional, so an older record still reads.
+
 ## Import
 
 `importAll(document)` merges an export by the rules above.
@@ -127,6 +131,8 @@ One record, keyed `"settings"`, last write wins by `updated` as a whole record. 
 | `staleBuildThresholdSeconds` | optional whole number from 3,600 to 604,800 | `DEFAULT_STALE_BUILD_SECONDS` (86,400) |
 | `signals` | optional `{ sound, vibration }`, two booleans | `DEFAULT_SIGNALS` (both on) |
 | `acknowledgement` | optional `{ at, noticeVersion }`: an instant and a whole number of at least 1 | none: the app decides which notice version is current |
+| `theme` | optional, `dark`, `light-hc`, or `system`. Choosing dark removes the field. | dark |
+| `cellOrderLeadDays` | optional whole number from 1 to 365 (`CELL_ORDER_LEAD_MIN_DAYS`, `CELL_ORDER_LEAD_MAX_DAYS`) | none: no cell order reminder |
 
 - The codec checks every field when the record is written, read, and imported, and names the field in the problem. A record with a field out of bounds is refused like any other invalid record. Text that is not trimmed is refused, not trimmed: the writer trims it.
 - `diverName` and `unitSerial` go on the printed build sheet. They are personal data: they stay on this device and in the diver's own exports, and are sent nowhere.

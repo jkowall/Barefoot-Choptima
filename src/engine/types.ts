@@ -127,6 +127,12 @@ export interface RunHeader {
   readonly buddy: string;
   readonly location: string;
   readonly unitSerial: string;
+  /**
+   * The surface pressure in millibar, exactly as typed, when the diver recorded one. Optional and
+   * added after the first release, so an older record reads without it. Cell trends use it to
+   * normalize readings (documentation/cells.md section 12); nothing else does.
+   */
+  readonly surfacePressure?: string;
 }
 
 export type RunStatus = "active" | "completed" | "abandoned";

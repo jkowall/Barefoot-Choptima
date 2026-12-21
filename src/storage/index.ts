@@ -8,6 +8,7 @@ export {
   cellRecordProblems,
   deviceProblems,
   draftProblems,
+  reminderProblems,
   runEventProblems,
   runRecordProblems,
   settingsProblems,
@@ -24,5 +25,7 @@ export {
   IDLE_GAP_MIN_SECONDS,
   STALE_BUILD_MAX_SECONDS,
   STALE_BUILD_MIN_SECONDS,
+  SURFACE_PRESSURE_MAX_LENGTH,
+  THEME_SETTINGS,
   UNIT_SERIAL_MAX_LENGTH,
 } from "./types";

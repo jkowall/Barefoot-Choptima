@@ -109,4 +109,10 @@ A cell's page also shows the latest cell check that used it, a table of every re
 
 In that table, each flag on a reading shows its headline, what was measured with its threshold, its possible causes in the order to check them, and what to do, which ends with the replace-before-diving reminder. A reading with no flag on that cell reads "No flag for" that cell up to a figure in bar, and says when 100% oxygen was assumed. A position the check did not measure reads "Not checked". Every chart has a table view. Under 600 pixels each reading becomes a stacked block, so there is no sideways scroll.
 
+### Trend
+
+The Trend group estimates how the cell's oxygen reading has moved across your builds, in millivolts per 30 days, from a straight line through at least 3 readings spread over at least 14 days. When every build with those readings has a surface pressure in its run details, the readings are first scaled to 1013 mbar and to 100% oxygen, so weather and altitude do not look like a change in the cell. Otherwise the trend uses the readings as typed and says how many builds had a pressure. The chart shows both. A trend is an estimate from what you typed: it does not measure the cell's condition, does not say when it will fail, and cannot rule out a current-limited cell.
+
+To record a surface pressure, open **Run details** above a run's list of steps and type it in millibar, as your controller shows it. It is optional.
+
 See [Status](status.md) for the charts across all cells, and [Cell specification](../cells.md) for the math, thresholds, and sources.

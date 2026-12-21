@@ -82,3 +82,10 @@ export { scrubberFacts } from "./stats/scrubber";
 export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
 export { liveRuns } from "./stats/types";
 export type { StatsRun } from "./stats/types";
+
+// Cell trends.
+export { cellDrift, DRIFT_MIN_READINGS, DRIFT_MIN_SPAN_DAYS, DRIFT_PER_DAYS, STANDARD_PRESSURE_MBAR, SURFACE_PRESSURE_MAX_MBAR, SURFACE_PRESSURE_MIN_MBAR, usableSurfacePressure } from "./cells/drift";
+export type { DriftBasis, DriftEstimate, DriftPoint } from "./cells/drift";
+
+// Maintenance reminders and the calendar file.
+export * from "./reminders";

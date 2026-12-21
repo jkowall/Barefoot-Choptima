@@ -16,7 +16,7 @@ Database `barefoot-choptima` (see [storage.md](storage.md)):
 | `drafts` | What was typed in a step but not completed |
 | `device` | A random device id and the last clock stamp this installation issued |
 
-One more item sits in the browser's `localStorage`: the time of the last export on this device (`src/platform/lastExport.ts`).
+Two more items sit in the browser's `localStorage`: the time of the last export on this device (`src/platform/lastExport.ts`), and a copy of the theme choice so the first paint uses it (`src/platform/theme.ts`). Neither is exported or synced. The calendar file is made on the device and handed to the browser's download; nothing is sent.
 
 Names typed into a run, a buddy's included, are personal data. They stay on the device and are in exports like the rest.
 

@@ -41,6 +41,10 @@ import cellTypesSource from "./cells/types.ts?raw";
 import * as rangeMessages from "./rangeMessages";
 import * as statsMessages from "./stats/messages";
 import * as divergenceMessages from "./cells/divergenceMessages";
+import * as driftMessages from "./cells/driftMessages";
+import type { DriftEstimate, DriftPoint } from "./cells/drift";
+import * as reminderMessages from "./reminders/messages";
+import type { ReminderStatus } from "./reminders/types";
 import type { DivergenceResult, DivergenceStretch } from "./cells/divergence";
 import { EXTERNAL_BATTERY_VOLTS } from "../checklists/fields";
 import type { LinearityThresholds, NumberUnit } from "./types";
@@ -304,8 +308,56 @@ function buildCorpus() {
     describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells, input.skipped ?? 0) })),
   };
 
+  const driftPoint = (at: string, normalized?: number): DriftPoint => ({ runId: at, at, raw: "55", millivolts: 55, ...(normalized === undefined ? {} : { pressureMbar: 1000, normalized }) });
+  const threePoints = [driftPoint("2026-01-01T09:00:00Z", 55.7), driftPoint("2026-02-01T09:00:00Z"), driftPoint("2026-03-01T09:00:00Z")];
+  const estimate = (basis: "normalized" | "as-typed", changePerPeriod: number, withPressure: number): DriftEstimate => ({
+    kind: "estimate", basis, changePerPeriod, points: threePoints, from: "2026-01-01T09:00:00Z", to: "2026-03-01T09:00:00Z", spanDays: 59, withPressure,
+  });
+  const driftInputs: readonly DriftEstimate[] = [
+    { kind: "not-enough", points: [], spanDays: 0, withPressure: 0 },
+    { kind: "not-enough", points: threePoints.slice(0, 1), spanDays: 0, withPressure: 1 },
+    { kind: "not-enough", points: threePoints.slice(0, 2), spanDays: 1, withPressure: 0 },
+    { kind: "not-enough", points: threePoints.slice(0, 2), spanDays: 9.5, withPressure: 0 },
+    estimate("normalized", -0.84, 3),
+    estimate("normalized", 1.26, 3),
+    estimate("normalized", 0.04, 3),
+    estimate("as-typed", -2, 0),
+    estimate("as-typed", -0.05, 1),
+  ];
+  const trend = {
+    DRIFT_LIMITS: driftMessages.DRIFT_LIMITS,
+    SURFACE_PRESSURE_NOTE: driftMessages.SURFACE_PRESSURE_NOTE,
+    SURFACE_PRESSURE_UNUSABLE: driftMessages.SURFACE_PRESSURE_UNUSABLE,
+    formatMillivolts: [0, -0.84, 1.25, 12.06].map((input) => ({ input, output: driftMessages.formatMillivolts(input) })),
+    describeDrift: driftInputs.map((input) => ({ input, output: driftMessages.describeDrift(input) })),
+  };
+
+  const statuses: readonly ReminderStatus[] = [
+    { level: "no-date" },
+    { level: "scheduled", dueOn: "2027-03-10", daysLeft: 80 },
+    { level: "scheduled", dueOn: "2027-03-10" },
+    { level: "due-soon", dueOn: "2027-01-01", daysLeft: 1 },
+    { level: "due-soon", dueOn: "2027-01-10", daysLeft: 10 },
+    { level: "due", dueOn: "2026-12-21", daysLeft: 0 },
+    { level: "due", dueOn: "2026-12-21" },
+    { level: "due", dueOn: "2026-12-20", daysLeft: -1 },
+    { level: "due", dueOn: "2026-11-21", daysLeft: -30 },
+  ];
+  const intervals = [{ count: 1, unit: "days" }, { count: 1, unit: "months" }, { count: 30, unit: "days" }, { count: 6, unit: "months" }] as const;
+  const order = { cellId: "A", expiresOn: "2027-01-20", orderBy: "2026-12-21", daysLeft: 30 };
+  const reminders = {
+    REMINDER_SOURCE_NOTE: reminderMessages.REMINDER_SOURCE_NOTE,
+    CELL_ORDER_NOTE: reminderMessages.CELL_ORDER_NOTE,
+    describeInterval: intervals.map((input) => ({ input, output: reminderMessages.describeInterval(input) })),
+    describeReminder: statuses.map((input) => ({ input, output: reminderMessages.describeReminder(input) })),
+    describeCellOrder: [[order, 30], [{ ...order, daysLeft: 1 }, 1]].map(([o, lead]) => ({ input: { order: o, lead }, output: reminderMessages.describeCellOrder(o as typeof order, lead as number) })),
+    reminderEvent: intervals.map((input) => ({ input, output: reminderMessages.reminderEvent("Annual service", input) })),
+    cellExpiryEvent: [{ input: "AB123", output: reminderMessages.cellExpiryEvent("AB123") }],
+    cellOrderEvent: [{ input: "AB123", output: reminderMessages.cellOrderEvent("AB123", "2027-01-20") }],
+  };
+
   const addedMarks = { ADDED_STEP_MARK, ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE, USED_SORB_ALERT };
-  return { cells, range, stats, divergence, marks: addedMarks };
+  return { cells, range, stats, divergence, trend, reminders, marks: addedMarks };
 }
 
 // Reading the declarations, so a member added to a union fails a test as well as the type check.
@@ -379,6 +431,8 @@ describe("alert wording manifest", () => {
     expect(Object.keys(corpus.cells).sort()).toEqual(Object.keys(cellMessages).sort());
     expect(Object.keys(corpus.range).sort()).toEqual(Object.keys(rangeMessages).sort());
     expect(Object.keys(corpus.divergence).sort()).toEqual(Object.keys(divergenceMessages).sort());
+    expect(Object.keys(corpus.trend).sort()).toEqual(Object.keys(driftMessages).sort());
+    expect(Object.keys(corpus.reminders).sort()).toEqual(Object.keys(reminderMessages).sort());
   });
 
   test("the enumeration lists every member of every union it covers, as declared", () => {

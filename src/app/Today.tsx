@@ -14,6 +14,7 @@ import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type L
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
+import { MaintenanceDue } from "./maintenance/DuePanel";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
 const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -152,6 +153,8 @@ export function Today() {
           )}
         </section>
       </div>
+
+      <MaintenanceDue today={today} />
 
       <section aria-labelledby="today-lists" className="bf-panel">
         <h2 className="bf-panel__title" id="today-lists">{TODAY.listsTitle}</h2>

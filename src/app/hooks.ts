@@ -11,13 +11,13 @@ export function useNow(intervalMs = 1000): number {
 }
 
 /** The fixed routes. The address bar never holds an id, a name, or an entered value. */
-export type Route = "today" | "run" | "cells" | "status" | "history" | "settings" | "gallery" | "preflight";
+export type Route = "today" | "run" | "cells" | "status" | "history" | "settings" | "maintenance" | "gallery" | "preflight";
 
 /**
  * `preflight` is the route a printed Preflight tag opens. It is an intent, not a screen: the app
  * notes it, shows Today with a prompt, and puts `#/today` in its place. It starts nothing.
  */
-const ROUTES: ReadonlySet<string> = new Set(["today", "run", "cells", "status", "history", "settings", "gallery", "preflight"]);
+const ROUTES: ReadonlySet<string> = new Set(["today", "run", "cells", "status", "history", "settings", "maintenance", "gallery", "preflight"]);
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener("hashchange", onChange);

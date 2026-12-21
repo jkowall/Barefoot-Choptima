@@ -8,6 +8,16 @@ import { parseCalendarDate, parseYearMonth } from "../engine/cells/dates";
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { RunEvent, RunRecord } from "../engine";
 import { isDeviceId, isInstant, isUuidV7, parseHlc } from "../engine";
+import type { ReminderRecord } from "../engine/reminders/types";
+import {
+  CELL_ORDER_LEAD_MAX_DAYS,
+  CELL_ORDER_LEAD_MIN_DAYS,
+  REMINDER_INTERVAL_MAX,
+  REMINDER_INTERVAL_MIN,
+  REMINDER_NOTES_MAX_LENGTH,
+  REMINDER_NOTICE_MAX_DAYS,
+  REMINDER_TITLE_MAX_LENGTH,
+} from "../engine/reminders/types";
 import type { DeviceMeta, Settings, StepDraft } from "./types";
 import { isRig } from "../rig/config";
 import {
@@ -16,6 +26,8 @@ import {
   IDLE_GAP_MIN_SECONDS,
   STALE_BUILD_MAX_SECONDS,
   STALE_BUILD_MIN_SECONDS,
+  SURFACE_PRESSURE_MAX_LENGTH,
+  THEME_SETTINGS,
   UNIT_SERIAL_MAX_LENGTH,
 } from "./types";
 
@@ -257,7 +269,13 @@ export function runRecordProblems(value: unknown, path = "runRecord"): readonly 
   boolean(value, "deleted", path, problems);
   const header = value.header;
   if (!isObject(header)) problems.push(`${path}.header is not an object`);
-  else for (const key of ["diver", "buddy", "location", "unitSerial"]) string(header, key, `${path}.header`, problems);
+  else {
+    for (const key of ["diver", "buddy", "location", "unitSerial"]) string(header, key, `${path}.header`, problems);
+    const pressure = header.surfacePressure;
+    if (pressure !== undefined && (typeof pressure !== "string" || [...pressure].length > SURFACE_PRESSURE_MAX_LENGTH)) {
+      problems.push(`${path}.header.surfacePressure is not a string of at most ${SURFACE_PRESSURE_MAX_LENGTH.toString()} characters`);
+    }
+  }
   return problems;
 }
 
@@ -331,6 +349,10 @@ export function settingsProblems(value: unknown, path = "settings"): readonly st
       boolean(signals, "vibration", `${path}.signals`, problems);
     }
   }
+  oneOf(value, "theme", THEME_SETTINGS, path, problems, true);
+  if (value.cellOrderLeadDays !== undefined) {
+    wholeInRange(value, "cellOrderLeadDays", CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS, path, problems);
+  }
   const acknowledgement = value.acknowledgement;
   if (acknowledgement !== undefined) {
     if (!isObject(acknowledgement)) problems.push(`${path}.acknowledgement is not an object`);
@@ -339,6 +361,36 @@ export function settingsProblems(value: unknown, path = "settings"): readonly st
       wholeInRange(acknowledgement, "noticeVersion", 1, Number.MAX_SAFE_INTEGER, `${path}.acknowledgement`, problems);
     }
   }
+  return problems;
+}
+
+/**
+ * A reminder record (documentation/reminders.md). A live reminder has a trimmed title of 1 to 80
+ * characters; a tombstone has its title and notes emptied and keeps only what the merge needs.
+ */
+export function reminderProblems(value: unknown, path = "reminder"): readonly string[] {
+  const problems: Problems = [];
+  if (!isObject(value)) return [`${path} is not an object`];
+  uuid(value, "id", path, problems);
+  hlc(value, "updated", path, problems);
+  boolean(value, "deleted", path, problems);
+  string(value, "title", path, problems);
+  string(value, "notes", path, problems);
+  const deleted = value.deleted === true;
+  if (typeof value.title === "string" && !deleted) {
+    if (value.title.trim() === "") problems.push(`${path}.title is empty`);
+    trimmedText(value, "title", REMINDER_TITLE_MAX_LENGTH, path, problems);
+  }
+  if (typeof value.notes === "string" && [...value.notes].length > REMINDER_NOTES_MAX_LENGTH) problems.push(`${path}.notes is longer than ${REMINDER_NOTES_MAX_LENGTH.toString()} characters`);
+  const interval = value.interval;
+  if (!isObject(interval)) problems.push(`${path}.interval is not an object`);
+  else {
+    oneOf(interval, "unit", ["days", "months"], `${path}.interval`, problems);
+    wholeInRange(interval, "count", REMINDER_INTERVAL_MIN, REMINDER_INTERVAL_MAX, `${path}.interval`, problems);
+  }
+  wholeInRange(value, "noticeDays", 0, REMINDER_NOTICE_MAX_DAYS, path, problems);
+  const done = value.lastDoneOn;
+  if (done !== undefined && (typeof done !== "string" || parseCalendarDate(done) === undefined)) problems.push(`${path}.lastDoneOn is not a real YYYY-MM-DD date`);
   return problems;
 }
 
@@ -367,5 +419,6 @@ export const asRunRecord = (value: unknown): RunRecord | undefined => (runRecord
 export const asCellRecord = (value: unknown): CellRecord | undefined => (cellRecordProblems(value).length === 0 ? (value as CellRecord) : undefined);
 export const asCellEvent = (value: unknown): CellEvent | undefined => (cellEventProblems(value).length === 0 ? (value as CellEvent) : undefined);
 export const asSettings = (value: unknown): Settings | undefined => (settingsProblems(value).length === 0 ? (value as Settings) : undefined);
+export const asReminder = (value: unknown): ReminderRecord | undefined => (reminderProblems(value).length === 0 ? (value as ReminderRecord) : undefined);
 export const asDraft = (value: unknown): StepDraft | undefined => (draftProblems(value).length === 0 ? (value as StepDraft) : undefined);
 export const asDevice = (value: unknown): DeviceMeta | undefined => (deviceProblems(value).length === 0 ? (value as DeviceMeta) : undefined);

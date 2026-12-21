@@ -6,7 +6,9 @@ import { checklistText, definition, textPack } from "../engine/testing/fixtures"
 import type { Repository } from "./repository";
 import { openRepository } from "./repository";
 import { IMPORT_CLOCK_LIMIT_MS, IMPORT_CLOCK_TOLERANCE_MS } from "./exportFormat";
+import { DATABASE_VERSION, MIGRATIONS } from "./schema";
 import { BASE_MS, contentFor, issue, testEnvironment } from "./testing";
+import type { ReminderRecord } from "../engine/reminders/types";
 import type { ExportDocument, Settings, StepDraft } from "./types";
 
 const CELL_A = "0193e1a0-0000-7000-8000-00000000000a";
@@ -156,7 +158,29 @@ describe("validation on read", () => {
       };
     });
     const result = await openRepository({ indexedDB: env.factory, name: env.name, nowMs: () => BASE_MS, randomBytes: (n) => new Uint8Array(n), contentFor });
-    expect(result).toEqual({ ok: false, error: { code: "newer-database", version: 1 } });
+    expect(result).toEqual({ ok: false, error: { code: "newer-database", version: DATABASE_VERSION } });
+  });
+
+  it("a version 1 database is upgraded in place: its records stay and the reminders store is added", async () => {
+    const env = testEnvironment("upgrade");
+    await new Promise<void>((resolve, reject) => {
+      const req = env.factory.open(env.name, 1);
+      req.onupgradeneeded = () => {
+        const tx = req.transaction;
+        if (tx === null) throw new Error("no upgrade transaction");
+        MIGRATIONS[0]?.(req.result, tx);
+      };
+      req.onsuccess = () => {
+        req.result.close();
+        resolve();
+      };
+      req.onerror = () => reject(req.error);
+    });
+    const settings: Settings = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: formatStamp(BASE_MS) };
+    await putRaw(env.factory, env.name, "settings", { v: 1, value: settings }, "settings");
+    const repo = await env.open();
+    expect(value(await repo.readSettings())).toEqual(settings);
+    expect(value(await repo.listReminders())).toEqual([]);
   });
 });
 
@@ -349,6 +373,8 @@ describe("records, drafts, settings, cells", () => {
       staleBuildThresholdSeconds: 3_600,
       signals: { sound: false, vibration: true },
       acknowledgement: { at: new Date(BASE_MS).toISOString(), noticeVersion: 2 },
+      theme: "system",
+      cellOrderLeadDays: 45,
       updated: value(await repo.nextStamp()),
     };
     value(await repo.writeSettings(full));
@@ -360,6 +386,61 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await target.readSettings())).toEqual(full);
     const bad = { ...doc, settings: { ...full, staleBuildThresholdSeconds: 60 } };
     expect(await target.importAll(bad)).toEqual({ ok: false, error: { code: "invalid-import", problems: ["settings.staleBuildThresholdSeconds is not a whole number from 3600 to 604800"] } });
+  });
+
+  it("refuses a theme or an order lead time it does not know", async () => {
+    const repo = await testEnvironment("settings-bounds").open();
+    const plain: Settings = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: value(await repo.nextStamp()) };
+    expect(await repo.writeSettings({ ...plain, theme: "neon" as Settings["theme"] })).toMatchObject({ ok: false, error: { code: "invalid-input" } });
+    expect(await repo.writeSettings({ ...plain, cellOrderLeadDays: 0 })).toMatchObject({ ok: false, error: { code: "invalid-input" } });
+    expect(await repo.writeSettings({ ...plain, cellOrderLeadDays: 366 })).toMatchObject({ ok: false, error: { code: "invalid-input" } });
+    expect(await repo.writeSettings({ ...plain, cellOrderLeadDays: 1.5 })).toMatchObject({ ok: false, error: { code: "invalid-input" } });
+  });
+
+  it("a run header keeps a surface pressure exactly as typed, and refuses one longer than 12 characters", async () => {
+    const repo = await testEnvironment("pressure").open();
+    const record: RunRecord = { id: RUN_ID, header: { diver: "", buddy: "", location: "", unitSerial: "", surfacePressure: " 1013,5 " }, updated: value(await repo.nextStamp()), deleted: false };
+    value(await repo.writeRunRecord(record));
+    expect(value(await repo.readRunRecord(RUN_ID))).toEqual(record);
+    const long = { ...record, header: { ...record.header, surfacePressure: "1".repeat(13) }, updated: value(await repo.nextStamp()) };
+    expect(await repo.writeRunRecord(long)).toMatchObject({ ok: false, error: { code: "invalid-input" } });
+  });
+
+  it("reminders merge last write wins; a delete writes an emptied tombstone that a later edit cannot undo", async () => {
+    const repo = await testEnvironment("reminders").open();
+    const id = value(repo.newId());
+    const reminder: ReminderRecord = { id, title: "Annual service", interval: { count: 12, unit: "months" }, lastDoneOn: "2026-03-01", noticeDays: 30, notes: "Shop in town", updated: value(await repo.nextStamp()), deleted: false };
+    expect(value(await repo.writeReminder(reminder))).toEqual({ written: true, record: reminder });
+    const older = { ...reminder, title: "Older", updated: formatStamp(BASE_MS - 60_000) };
+    expect(value(await repo.writeReminder(older))).toEqual({ written: false, record: reminder });
+    for (const bad of [
+      { ...reminder, title: " padded " },
+      { ...reminder, title: "" },
+      { ...reminder, interval: { count: 0, unit: "days" as const } },
+      { ...reminder, interval: { count: 3, unit: "weeks" as unknown as "days" } },
+      { ...reminder, noticeDays: 400 },
+      { ...reminder, lastDoneOn: "2026-02-30" },
+    ]) expect(await repo.writeReminder(bad)).toMatchObject({ ok: false, error: { code: "invalid-input", store: "reminders" } });
+    const tombstone = value(await repo.deleteReminder(id));
+    expect(tombstone).toMatchObject({ id, title: "", notes: "", deleted: true });
+    expect(tombstone.lastDoneOn).toBeUndefined();
+    expect(value(await repo.writeReminder({ ...reminder, updated: value(await repo.nextStamp()) })).written).toBe(false);
+    expect(value(await repo.listReminders())).toEqual([tombstone]);
+  });
+
+  it("reminders travel in the export, merge on import, and a document without them still imports", async () => {
+    const repo = await testEnvironment("reminders-source").open();
+    const reminder: ReminderRecord = { id: value(repo.newId()), title: "O-rings", interval: { count: 90, unit: "days" }, noticeDays: 7, notes: "", updated: value(await repo.nextStamp()), deleted: false };
+    value(await repo.writeReminder(reminder));
+    const doc = value(await repo.exportAll());
+    expect(doc.reminders).toEqual([reminder]);
+    const target = await testEnvironment("reminders-target").open();
+    value(await target.importAll(JSON.parse(JSON.stringify(doc))));
+    expect(value(await target.listReminders())).toEqual([reminder]);
+    const without: Record<string, unknown> = { ...doc };
+    delete without.reminders;
+    expect((await target.importAll(JSON.parse(JSON.stringify(without)))).ok).toBe(true);
+    expect(await target.importAll({ ...doc, reminders: [{ ...reminder, noticeDays: -1 }] })).toMatchObject({ ok: false, error: { code: "invalid-import" } });
   });
 
   it("settings are absent until written, then last write wins", async () => {

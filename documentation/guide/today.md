@@ -55,6 +55,10 @@ Each line carries the cell's position, serial, and the expiry message from the a
 
 Starting a build with an expired cell in service opens a confirmation, "Start a build with an expired cell?". Confirming records the acknowledgement in the run with the time and the cell. It is recorded and shown on the build sheet, and it does not block the run.
 
+## Maintenance due
+
+The "Maintenance due" group lists the maintenance reminders you set that are due, coming up within the days of notice you chose, or missing a last-done date, and, when you set an order lead time, the cells that expire within it. They show in the caution color: they are your own schedule, not a failure. The Maintenance button opens the Maintenance screen. See [Maintenance](maintenance.md).
+
 ## Opened from your Preflight tag
 
 When you scan the [Preflight tag](settings.md#preflight-tag), Today opens with a note that nothing has started, and a button to start Preflight, or to continue it if one is in progress. "Not now" closes the note.

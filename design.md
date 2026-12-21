@@ -78,7 +78,7 @@ Ink on its fill: gold 9.19, green 8.76, violet 8.20, red 6.23. State text on its
 
 Surfaces: bg `#0c0b09`, surface 1 `#14120f`, surface 2 `#1c1a16`, surface 3 `#25221d`, line `#36322b`.
 
-### Sunlight theme (`light-hc`, token set proven, screens in phase 2)
+### Sunlight theme (`light-hc`, chosen in Settings since phase 2)
 
 | Token | Value | On bg | On surface 1 | On surface 3 |
 | --- | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ In the light theme the gold fill (`#e0a530`) is too light to be a boundary on cr
 
 ## Themes
 
-A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for the sunlight preview. Components use tokens only, so a theme changes nothing but `tokens.css`. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
+A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) follows the theme's background. Every screen was checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. Components use tokens only, so a theme changes nothing but `tokens.css`. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
 
 ## Type
 

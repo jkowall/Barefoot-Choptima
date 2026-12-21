@@ -11,6 +11,7 @@ import {
   IDLE_GAP_MIN_SECONDS,
   STALE_BUILD_MAX_SECONDS,
   STALE_BUILD_MIN_SECONDS,
+  THEME_SETTINGS,
   UNIT_SERIAL_MAX_LENGTH,
 } from "../../storage";
 import type { Settings } from "../../storage";
@@ -20,7 +21,8 @@ import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
-import { ERRORS, EXPORT, FIRST_RUN, IMPORT, SETTINGS, SIBLINGS, STORAGE, TAG } from "../words";
+import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, SETTINGS, SIBLINGS, STORAGE, TAG } from "../words";
+import { navigate } from "../hooks";
 import { SIBLING_APPS } from "../siblings";
 import { TagPanel } from "../tag/TagPanel";
 
@@ -49,7 +51,7 @@ const LEGAL_LINKS = [
 type Outcome = "saved" | "refused" | "not-saved" | undefined;
 
 /** A whole number from `min` to `max`, as typed: digits only. */
-function wholeIn(raw: string, min: number, max: number): number | undefined {
+export function wholeIn(raw: string, min: number, max: number): number | undefined {
   const text = raw.trim();
   if (!/^\d+$/.test(text)) return undefined;
   const value = Number(text);
@@ -91,7 +93,7 @@ function OutcomeLine({ outcome, refused }: { readonly outcome: Outcome; readonly
  * A number setting: the field, its bounds in the hint, and its own Save. A value outside the bounds
  * is refused at the field with the bounds in the message, in the caution treatment: nothing failed.
  */
-function NumberSetting({ label, unit, unitName, hint, initial, name, refused, parse, save }: {
+export function NumberSetting({ label, unit, unitName, hint, initial, name, refused, parse, save }: {
   readonly label: string;
   readonly unit: string;
   readonly unitName: string;
@@ -167,10 +169,17 @@ export function SettingsScreen() {
   return (
     <div className="bf-screen bf-settings">
       <UnitGroup settings={settings} />
+      <AppearanceGroup settings={settings} />
       <PeopleGroup settings={settings} />
       <TimesGroup settings={settings} />
       <ThresholdsGroup settings={settings} />
       <SignalsGroup settings={settings} />
+      <Group id="settings-maintenance" title={MAINTENANCE.title}>
+        <p className="bf-panel__note">{SETTINGS.maintenanceIntro}</p>
+        <div className="bf-setting__actions">
+          <Button onClick={() => navigate("maintenance")} variant="secondary">{SETTINGS.maintenanceOpen}</Button>
+        </div>
+      </Group>
       <StorageGroup headingRef={storageRef} />
       <Group id="settings-tag" title={TAG.title}>
         <TagPanel />
@@ -264,6 +273,24 @@ function UnitGroup({ settings }: { readonly settings: Settings }) {
         open={pending !== undefined}
         title={pending === undefined ? "" : SETTINGS.generationTitle(GENERATION_WORDS[pending])}
       />
+    </Group>
+  );
+}
+
+function AppearanceGroup({ settings }: { readonly settings: Settings }) {
+  const { failed, save } = useSave();
+  return (
+    <Group id="settings-appearance" title={APPEARANCE.title}>
+      <SegmentedChoice
+        hint={APPEARANCE.themeHint}
+        label={APPEARANCE.themeLabel}
+        name="settings-theme"
+        // Dark is the default: choosing it removes the setting, so no default is stored.
+        onChange={(theme) => void save({ theme: theme === "dark" ? undefined : theme })}
+        options={THEME_SETTINGS.map((value) => ({ value, label: APPEARANCE.themes[value] }))}
+        value={settings.theme ?? "dark"}
+      />
+      <NotSaved failed={failed} />
     </Group>
   );
 }

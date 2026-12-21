@@ -25,13 +25,14 @@ The documentation site, with a user guide and the feature list, is at https://jk
 - JSON export and import, and a CSV export of recorded values.
 - The app records what you entered. It never shows a verdict.
 - Timer sound and vibration run only while the app is open and active in this build, and a signal can still be missed, so watch the timer.
+- Your own maintenance reminders on Today, a cell order lead time, a calendar file of their dates, cell trends, and a Sunlight theme. Reminders do not notify you: they show when the app is open, and in your calendar if you add the file.
 
 ## Planned, not built
 
-- Cell trend estimates, maintenance reminders, and themes (phase 2).
+- The content version registry and visual regression baselines (phase 2).
 - Optional accounts with sync across devices (phase 3).
 - iOS and Android apps with native notifications and subscription (phases 4 and 5).
-- No reminder logic, backend, accounts, sync, or native shell exists yet.
+- No notifications, backend, accounts, sync, or native shell exists yet.
 
 **Privacy stance**
 

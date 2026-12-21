@@ -8,6 +8,8 @@
  * - the range flag words, src/engine/rangeMessages.ts;
  * - the Status dashboard notes and captions, src/engine/stats/messages.ts;
  * - the in-water cell comparison from a dive log, src/engine/cells/divergenceMessages.ts;
+ * - cell trends, src/engine/cells/driftMessages.ts;
+ * - maintenance reminders and cell order reminders, src/engine/reminders/messages.ts;
  * - the marks on added steps and fields in src/checklists/text/sharedText.ts (`ADDED_STEP_MARK`,
  *   `ADDED_FIELD_MARK`, `ADDED_FIELD_NOTE`, `ALL_FIELDS_ADDED_NOTE`);
  * - the alert for used granular absorbent in the same file (`USED_SORB_ALERT`), which sits beside
@@ -51,7 +53,10 @@
  * lower-oxygen note's gap below 100% is worked out exactly (`formatPercentBelowFull`); and
  * `describeCellCheck` gives each flag on a cell's position in full, as the run's report does.
  * Version 8 adds the in-water cell comparison's wording (src/engine/cells/divergenceMessages.ts),
- * unchanged words elsewhere; the owner proofread and approved it on 21 December 2026.
+ * unchanged words elsewhere; the owner proofread and approved it on 21 December 2026. Version 9
+ * adds phase 2's wording, unchanged words elsewhere: cell trends and the surface pressure field
+ * (src/engine/cells/driftMessages.ts) and maintenance reminders, cell order reminders, and the
+ * calendar file's event text (src/engine/reminders/messages.ts). Not yet proofread by the owner.
  */
 
 export interface AlertWordingEntry {
@@ -61,7 +66,7 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 8;
+export const ALERT_WORDING_VERSION = 9;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
@@ -72,4 +77,5 @@ export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 6, hash: "09a3ed4722f3a2914853e151ae18b8b46081133ac8e35e4085559ac52871aace" },
   { version: 7, hash: "9d0e5a6367ac0006fd83bf0531cd0fb735a7d9be052869e2cb8d76ee34ca4903" },
   { version: 8, hash: "bc645110d3f5299e717d75466ab8f8bb77cfebcec7dbcf43ab96f011af147e94" },
+  { version: 9, hash: "fa1d629c88ddb858b1d9b8a57f963d5de7ec3452f5efbf852ac47d1ac6b78112" },
 ];

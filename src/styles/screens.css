@@ -371,6 +371,15 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-settings__group > h2:focus-visible { outline-offset: 4px; }
 .bf-setting { display: grid; max-width: 36rem; gap: var(--bf-space-2); }
 .bf-setting__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bf-space-3); }
+
+/* Maintenance: the diver's reminders, each a block with its status and its actions. */
+.bf-reminders { display: grid; gap: var(--bf-space-5); margin: 0; padding: 0; list-style: none; }
+.bf-reminders__item { display: grid; gap: var(--bf-space-3); padding-top: var(--bf-space-4); border-top: 1px solid var(--bf-line); }
+.bf-reminders__item:first-child { padding-top: 0; border-top: 0; }
+.bf-reminders__title { margin: 0; font-family: var(--bf-font-display); font-size: var(--bf-text-md); font-weight: 600; overflow-wrap: anywhere; }
+.bf-reminders__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); }
+.bf-reminder-form { display: grid; max-width: 36rem; gap: var(--bf-space-5); padding: var(--bf-space-4); border: 1px solid var(--bf-line-strong); border-radius: var(--bf-radius-lg); }
+.bf-reminder-form__interval { display: grid; gap: var(--bf-space-3); }
 .bf-settings__saved { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
 .bf-settings__fact { font-weight: 500; }
 .bf-settings__statement { display: grid; max-width: var(--bf-measure); gap: var(--bf-space-2); color: var(--bf-text-muted); font-size: var(--bf-text-sm); }

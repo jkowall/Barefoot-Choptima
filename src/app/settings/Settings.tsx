@@ -21,7 +21,7 @@ import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
-import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, SETTINGS, SIBLINGS, STORAGE, TAG } from "../words";
+import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, TAG } from "../words";
 import { navigate } from "../hooks";
 import { SIBLING_APPS } from "../siblings";
 import { TagPanel } from "../tag/TagPanel";
@@ -29,6 +29,8 @@ import { TagPanel } from "../tag/TagPanel";
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
+import { SubscriptionPanel } from "../subscription/Paywall";
+import { subscriptionGates } from "../../platform/subscription";
 
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
 // The documentation site, built from documentation/ and published to GitHub Pages from main.
@@ -189,6 +191,11 @@ export function SettingsScreen() {
         <p className="bf-panel__note">{IMPORT.intro}</p>
         <ImportPanel />
       </Group>
+      {subscriptionGates() && (
+        <Group id="settings-subscription" title={SUBSCRIPTION.settingsTitle}>
+          <SubscriptionPanel />
+        </Group>
+      )}
       <Group id="settings-siblings" title={SIBLINGS.title}>
         <p className="bf-panel__note">{SIBLINGS.intro}</p>
         <ul className="bf-siblings">

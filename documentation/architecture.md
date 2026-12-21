@@ -49,7 +49,7 @@ The Worker side exists and is switched off ([backend.md](backend.md)). Still to 
 
 ### Subscription (phase 4)
 
-- Native builds use a store subscription through RevenueCat. The paywall gates only starting a new build; history, cells, reminders, and export stay open, and it never interrupts a run in progress.
+- Native builds use a store subscription through RevenueCat (`src/platform/subscription.ts`, entitlement `pro`). The paywall gates only starting a new build (Assembly or Survival); Preflight, the after-dive and end-of-day lists, history, cells, reminders, and export stay open, and it never interrupts a run in progress. The website never gates and never loads RevenueCat. See [Native shells](native.md#subscription).
 
 ### Reminders (phase 2 and 4)
 

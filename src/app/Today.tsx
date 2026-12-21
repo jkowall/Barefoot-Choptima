@@ -15,6 +15,9 @@ import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
+import { Paywall } from "./subscription/Paywall";
+import { mayStartBuild } from "./subscription/state";
+import { subscriptionGates } from "../platform/subscription";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
 const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -38,6 +41,8 @@ export function Today() {
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
+  // A build the diver asked for in the app without an active subscription, held while the paywall shows.
+  const [gated, setGated] = useState<ListChoice | undefined>(undefined);
   const storageFacts = useStorageFacts();
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
@@ -64,6 +69,19 @@ export function Today() {
   };
 
   const requestStart = (choice: ListChoice) => {
+    // In the apps, only a new build needs the subscription. Nothing else is gated, and a run
+    // already in progress is never stopped. The website never gates, so it never waits here.
+    if (BUILD_KINDS.has(choice.kind) && subscriptionGates()) {
+      void mayStartBuild().then((allowed) => {
+        if (allowed) continueStart(choice);
+        else setGated(choice);
+      });
+      return;
+    }
+    continueStart(choice);
+  };
+
+  const continueStart = (choice: ListChoice) => {
     const title = choiceTitle(choice, generation);
     if (BUILD_KINDS.has(choice.kind)) {
       const expired = expiredInService(cells, today);
@@ -204,6 +222,16 @@ export function Today() {
           </a>
         </section>
       )}
+
+      <Paywall
+        onActive={() => {
+          const choice = gated;
+          setGated(undefined);
+          if (choice !== undefined) continueStart(choice);
+        }}
+        onClose={() => setGated(undefined)}
+        open={gated !== undefined}
+      />
 
       <ConfirmDialog
         body={pending ? (

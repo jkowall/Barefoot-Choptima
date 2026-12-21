@@ -21,7 +21,7 @@ export { AddedFieldMark, NumberField, SegmentedChoice, TextField, Toggle, type C
 export * from "./icons";
 export { LineChart, type LineChartProps } from "./LineChart";
 export type { ChartBand, ChartPointInput, ChartReference, ChartSeriesInput, SeriesSlot } from "./lineChartModel";
-export { ConfirmDialog, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength, type ConfirmDialogProps, type ReasonDialogProps } from "./ReasonDialog";
+export { ConfirmDialog, DialogFrame, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength, type ConfirmDialogProps, type ReasonDialogProps } from "./ReasonDialog";
 export { Sparkline, StatTile, type StatTileProps } from "./StatTile";
 export {
   AddedBadge,

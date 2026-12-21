@@ -217,11 +217,36 @@ describe("records, drafts, settings, cells", () => {
     const context = value(await repo.commandContext(1800));
     const stale = reopenStep(definition, after, { stepId: "cells" }, context);
     if (!stale.ok) throw new Error("reopen refused");
-    expect(value(await repo.appendEvent(stale.value, before.lastHlc))).toBe("stale");
+    expect(value(await repo.appendEvent(stale.value, { lastHlc: before.lastHlc, eventCount: count - 1 }))).toBe("stale");
     expect(value(await repo.listEvents(RUN_ID))).toHaveLength(count);
-    // Built from the latest stamp, the same event is stored; without a stamp nothing is checked.
-    expect(value(await repo.appendEvent(stale.value, after.lastHlc))).toBe("added");
+    // The latest stamp alone is not enough: the count must match too.
+    expect(value(await repo.appendEvent(stale.value, { lastHlc: after.lastHlc, eventCount: count - 1 }))).toBe("stale");
+    // Built from the run as stored, the same event is stored.
+    expect(value(await repo.appendEvent(stale.value, { lastHlc: after.lastHlc, eventCount: count }))).toBe("added");
     expect(value(await repo.listEvents(RUN_ID))).toHaveLength(count + 1);
+  });
+
+  it("an import that adds an event stamped before the run's latest one makes a command checked before it stale", async () => {
+    const repo = await testEnvironment("based-on-import").open();
+    await startedRun(repo);
+    await doCells(repo);
+    const events = value(await repo.listEvents(RUN_ID));
+    const held = await state(repo);
+    // A note stamped between the run's events, as another device's export could carry.
+    const first = events[0];
+    if (first === undefined) throw new Error("no events");
+    // The run's stamps share one millisecond here: the first is counter 0000, the latest 0002.
+    const [ms, , device] = first.hlc.split("-");
+    const between = `${ms ?? ""}-0001-${device ?? ""}`;
+    expect(events.map((event) => event.hlc.split("-")[1]).sort()).toEqual(["0000", "0002"]);
+    const note: RunEvent = { id: value(repo.newId()), runId: RUN_ID, hlc: between, at: first.at, type: "note.added", text: "From the other device" };
+    const doc = value(await repo.exportAll());
+    value(await repo.importAll(JSON.parse(JSON.stringify({ ...doc, runEvents: [...doc.runEvents, note] }))));
+    expect((await state(repo)).lastHlc).toBe(held.lastHlc);
+    const context = value(await repo.commandContext(1800));
+    const command = reopenStep(definition, held, { stepId: "cells" }, context);
+    if (!command.ok) throw new Error("reopen refused");
+    expect(value(await repo.appendEvent(command.value, { lastHlc: held.lastHlc, eventCount: events.length }))).toBe("stale");
   });
 
   it("8.7 a draft typed before a reopening that names its step, and written after it, is not stored", async () => {

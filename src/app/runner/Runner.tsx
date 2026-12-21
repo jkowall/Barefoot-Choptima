@@ -201,7 +201,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     return (
       <div className="bf-runner">
         {header}
-        <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} run={run} />
+        <OutcomeCallout message={error} />
+        <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
     );
@@ -222,7 +223,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     return (
       <div className="bf-runner">
         {header}
-        <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} run={run} />
+        <OutcomeCallout message={error} />
+        <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
     );

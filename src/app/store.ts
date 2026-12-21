@@ -9,7 +9,7 @@ import { DEFAULT_LINEARITY_THRESHOLDS, foldCells, foldRun, spareCell } from "../
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges } from "../platform/changes";
 import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
-import type { ImportReport, Repository, Settings, StepDraft, StorageError } from "../storage";
+import type { ImportReport, Repository, RunRevision, Settings, StepDraft, StorageError } from "../storage";
 import { contentFor, type RunContent } from "./content";
 import { NOTICE_VERSION } from "./words";
 
@@ -446,7 +446,17 @@ export async function importDocument(document: unknown, allowFutureStamps: boole
  * When the engine refuses, nothing is written and the error is returned for the screen to show.
  * When another tab deleted the run first, storage skips the event and the outcome says so.
  */
-export async function issue(make: (context: CommandContext) => CommandResult): Promise<IssueOutcome> {
+/**
+ * `basedOn`: the revision of the run the command's input was taken from, when the caller captured
+ * it before waiting (a completion waits for queued draft writes). Left out, it is the run as this
+ * tab holds it when the command is built.
+ */
+/** The revision of a run as this tab holds it: its latest stamp and how many events it has. */
+export function revisionOf(run: LoadedRun): RunRevision {
+  return { lastHlc: run.state.lastHlc, eventCount: run.events.length };
+}
+
+export async function issue(make: (context: CommandContext) => CommandResult, basedOn?: RunRevision): Promise<IssueOutcome> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
@@ -458,9 +468,9 @@ export async function issue(make: (context: CommandContext) => CommandResult): P
     // The run as this tab knew it when the command was checked: callers build commands from the
     // run held here. Storage appends only if no other tab added to the run's log since.
     const runId = result.value.runId;
-    const known = useApp.getState().runs.find((run) => run.runId === runId)?.state.lastHlc;
-    const basedOn = result.value.type === "run.started" ? null : known;
-    const appended = await repo().appendEvent(result.value, basedOn);
+    const held = useApp.getState().runs.find((run) => run.runId === runId);
+    const known = basedOn ?? (held === undefined ? undefined : revisionOf(held));
+    const appended = await repo().appendEvent(result.value, result.value.type === "run.started" ? null : known);
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a run deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };

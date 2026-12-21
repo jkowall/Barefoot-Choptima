@@ -29,7 +29,7 @@ import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./expor
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import type { AppendOutcome, ContentLookup, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
+import type { AppendOutcome, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -361,13 +361,13 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     /** Stores one run event. An event of a deleted run is not stored (engine.md 1.3). */
     /**
-     * Appends a run event. With `basedOn`, the latest stamp of the run's log the event was built from
-     * (`RunState.lastHlc`, or null for a run with no events yet), the event is stored only if the
-     * stored log's latest stamp is still that one; otherwise nothing is stored and the outcome is
-     * `stale`. A command checked against a tab's copy of the run is so never appended after another
+     * Appends a run event. With `basedOn`, the revision of the run's log the event was built from
+     * (its latest stamp and event count, or null for a run with no events yet), the event is stored
+     * only if the stored log is still at that revision; otherwise nothing is stored and the outcome
+     * is `stale`. The count catches an import that added an event stamped before the latest one. A command checked against a tab's copy of the run is so never appended after another
      * tab changed the run, such as completing step 15 with readings from before a recalibration.
      */
-    appendEvent: (event: RunEvent, basedOn?: Hlc | null): Promise<R<AppendOutcome>> =>
+    appendEvent: (event: RunEvent, basedOn?: RunRevision | null): Promise<R<AppendOutcome>> =>
       appendEventTo(
         "runEvents",
         event,
@@ -379,8 +379,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           : async (tx) => {
               const stored = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: event.runId });
               if (!stored.ok) return stored;
-              const latest = stored.value.reduce<Hlc | null>((max, other) => (max === null || other.hlc > max ? other.hlc : max), null);
-              return ok(latest !== basedOn);
+              if (stored.value.length === 0) return ok(basedOn !== null);
+              const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), stored.value[0]?.hlc ?? "");
+              return ok(basedOn === null || latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount);
             },
       ),
 

@@ -171,3 +171,12 @@ export interface ImportOptions {
  * moved on since (another tab or window appended first), so nothing was stored.
  */
 export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale";
+
+/**
+ * Which version of a run's log a command was checked against: its latest stamp and how many events
+ * it held. An import can add an event stamped before the latest one, so the count is compared too.
+ */
+export interface RunRevision {
+  readonly lastHlc: Hlc;
+  readonly eventCount: number;
+}

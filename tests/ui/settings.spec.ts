@@ -285,6 +285,9 @@ test("what a tab typed for a step that another tab completes is dropped, so reop
   // What is typed after the reopen stays when another step's completion in the other tab reloads the run.
   await fillValues(first, { "oxygen-o2": "99.6" });
   await expectDraftsSaved(first, { "oxygen-o2": "99.6" });
+  // The second tab acts once it has read the reopening: an action checked against the run as it
+  // was before that would be refused, since the run changed in another tab.
+  await expect(second.locator(".bf-runner__count")).toContainText(/^2 of/);
   await second.getByRole("button", { name: "All steps" }).click();
   await overviewRow(second, 4).locator(".bf-step-row__hit").click();
   await completeActive(second);

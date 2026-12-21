@@ -611,7 +611,7 @@ export const CELLS = {
   trendAsTyped: "As typed",
   trendNormalized: "Normalized",
   trendNormalizedValue: (value: string) => `${value} mV`,
-  trendNoPressure: "no surface pressure recorded",
+  trendNoPressure: "no usable surface pressure",
   trendFlagLegend: "Flagged reading",
   readingsTitle: "Readings",
   readingsNote: "Each reading exactly as typed, newest first, with the list that recorded it.",

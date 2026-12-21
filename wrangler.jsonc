@@ -6,7 +6,8 @@
   // Sign-in and sync stay off until AUTH_ENABLED and SYNC_ENABLED are "true" (documentation/auth.md).
   "main": "worker/index.ts",
   // Each branch build gets its own preview address, so a change can be looked at before it merges.
-  // Production stays on the custom domain alone.
+  // Cloudflare serves preview addresses only on workers.dev, so the live app is also reachable there.
+  "workers_dev": true,
   "preview_urls": true,
   "assets": {
     "directory": "./dist",

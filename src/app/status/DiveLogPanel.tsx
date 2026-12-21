@@ -19,6 +19,8 @@ interface Loaded {
   readonly mapping?: DiveLogMapping;
   /** True when the columns were recognized from the header when the file was opened. */
   readonly recognized: boolean;
+  /** True once the unit is known: recognized from the header, or chosen by the diver. Nothing is compared before. */
+  readonly unitKnown: boolean;
 }
 
 /** The first row with three or more cells that are not numbers: where a header most likely sits. */
@@ -59,7 +61,7 @@ export function DiveLogPanel() {
     if (mine !== request.current) return;
     const rows = parseCsv(text);
     const mapping = detectColumns(rows);
-    setLoaded({ name: file.name, rows, recognized: mapping !== undefined, ...(mapping === undefined ? {} : { mapping }) });
+    setLoaded({ name: file.name, rows, recognized: mapping !== undefined, unitKnown: mapping !== undefined, ...(mapping === undefined ? {} : { mapping }) });
   };
 
   const bar = logNumber(barText);
@@ -86,13 +88,13 @@ export function DiveLogPanel() {
       {loaded !== undefined && (
         <>
           <p className="bf-dive__file-name"><span className="bf-sheet__label">{DIVE_LOG.fileLabel}</span> <span className="bf-reading">{loaded.name}</span></p>
-          <ColumnPicker loaded={loaded} onChange={(mapping) => setLoaded({ ...loaded, mapping })} />
+          <ColumnPicker loaded={loaded} onChange={(mapping, unitChosen) => setLoaded({ ...loaded, mapping, unitKnown: loaded.unitKnown || unitChosen })} />
           <div className="bf-dive__thresholds" role="group" aria-label={DIVE_LOG.thresholdsTitle}>
             <p className="bf-panel__note">{DIVE_LOG.thresholdsNote}</p>
             <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
-          {loaded.mapping !== undefined && mappingProblem(loaded.mapping) === undefined && (
+          {loaded.mapping !== undefined && loaded.unitKnown && mappingProblem(loaded.mapping) === undefined && (
             <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
           )}
         </>
@@ -102,11 +104,11 @@ export function DiveLogPanel() {
 }
 
 /** The columns the log is read with: recognized from the header, or picked by the diver. */
-function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly onChange: (mapping: DiveLogMapping) => void }) {
+function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly onChange: (mapping: DiveLogMapping, unitChosen: boolean) => void }) {
   const mapping: DiveLogMapping = loaded.mapping ?? { headerRow: likelyHeaderRow(loaded.rows), time: -1, timeUnit: "seconds", cells: [], unit: "ppo2" };
   const headers = loaded.rows[mapping.headerRow] ?? [];
   const options = headers.map((header, index) => ({ index, label: header === "" ? `#${String(index + 1)}` : header }));
-  const set = (change: Partial<DiveLogMapping>) => onChange({ ...mapping, ...change });
+  const set = (change: Partial<DiveLogMapping>) => onChange({ ...mapping, ...change }, change.unit !== undefined);
   const cell = (slot: number) => mapping.cells[slot] ?? -1;
   // A slot is the log's own cell number, so clearing cell 2 leaves cell 3 named cell 3.
   const setCell = (slot: number, column: number) => {
@@ -144,17 +146,19 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
           </label>
         ))}
         <label className="bf-dive__picker">{DIVE_LOG.unitLabel}
-          <select onChange={(event) => set({ unit: event.target.value as DiveLogMapping["unit"] })} value={mapping.unit}>
+          <select onChange={(event) => { if (event.target.value !== "") set({ unit: event.target.value as DiveLogMapping["unit"] }); }} value={loaded.unitKnown ? mapping.unit : ""}>
+            {!loaded.unitKnown && <option value="">{DIVE_LOG.unitChoose}</option>}
             {(Object.keys(DIVE_LOG.units) as DiveLogMapping["unit"][]).map((key) => <option key={key} value={key}>{DIVE_LOG.units[key]}</option>)}
           </select>
         </label>
       </div>
       {(problem === "time" || problem === "few") && <p className="bf-panel__note">{DIVE_LOG.needTwo}</p>}
       {problem === "repeated" && <Callout title={DIVE_LOG.repeated} tone="caution" />}
+      {problem === undefined && !loaded.unitKnown && <p className="bf-panel__note">{DIVE_LOG.needUnit}</p>}
     </>
   );
   // Columns the diver is picking stay in view; recognized ones fold away under a summary.
-  if (!loaded.recognized || problem !== undefined) {
+  if (!loaded.recognized || problem !== undefined || !loaded.unitKnown) {
     return (
       <div className="bf-dive__columns" role="group" aria-label={DIVE_LOG.columnsTitle}>
         <p className="bf-dive__columns-title">{DIVE_LOG.columnsTitle}</p>
@@ -172,8 +176,14 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
 
 function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thresholds: DivergenceThresholds }) {
   const usable = log.mapping.time >= 0 && log.samples.some((sample) => sample.values.some((value) => value !== undefined));
-  const result = useMemo(() => (log.mapping.unit === "ppo2" ? compareCells(log.samples, thresholds) : undefined), [log, thresholds]);
+  const result = useMemo(() => {
+    if (log.mapping.unit !== "ppo2" || log.backwardRows > 0) return undefined;
+    const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
+    return compareCells(log.samples, thresholds, slots);
+  }, [log, thresholds]);
   if (!usable) return <Callout title={DIVE_LOG.noSamples} tone="caution" />;
+  // A log out of time order is neither charted nor compared: its stretches would have no true length.
+  if (log.backwardRows > 0) return <Callout title={DIVE_LOG.backwards(log.backwardRows)} tone="caution" />;
   const report = describeComparison(result, log.mapping.unit, mappedCellCount(log.mapping));
   return (
     <>

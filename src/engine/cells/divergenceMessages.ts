@@ -103,10 +103,13 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
     };
   }
   const unchecked = result.totalSamples - result.comparedSamples;
+  // A cell missing from some samples was not checked there; with no flag, that keeps the result a caution.
+  const partial = result.coverage.filter((item) => item.readings < result.totalSamples);
   const summary = [
     `Cells in the log: ${String(cellCount)}. Samples compared: ${String(result.comparedSamples)} of ${String(result.totalSamples)}.`,
     ...(cellCount === 2 ? ["The log has two cells. They were compared with each other only, so a gap cannot show which one is off."] : []),
     ...(unchecked > 0 ? [`${String(unchecked)} ${unchecked === 1 ? "sample had" : "samples had"} fewer than two readings and could not be compared.`] : []),
+    ...partial.map((item) => `${capital(cellInLog(item.cell))} had a reading in ${String(item.readings)} of ${String(result.totalSamples)} samples, and was not checked in the others.`),
     capital(thresholdLine(result.thresholds)),
   ];
   if (result.comparedSamples === 0) {
@@ -117,7 +120,7 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
     ? `No cell apart by more than ${formatBar(result.thresholds.bar)} bar for ${String(result.thresholds.seconds)} seconds or longer`
     : `${String(flags.length)} possible ${flags.length === 1 ? "divergence" : "divergences"} flagged`;
   return {
-    severity: flags.length > 0 ? "alert" : unchecked > 0 ? "caution" : "note",
+    severity: flags.length > 0 ? "alert" : unchecked > 0 || partial.length > 0 ? "caution" : "note",
     headline,
     summary,
     flags,

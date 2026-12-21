@@ -74,4 +74,20 @@ describe("in-water cell comparison", () => {
     const report = describeComparison(compareCells(samples), "ppo2", 2);
     expect(report.flags[0]?.headline).toMatch(/cell 1 in the log and cell 3 in the log|cells? 1 .*3/i);
   });
+  it("ends a stretch across rows left out or a long interval between samples", () => {
+    const apart = (seconds: number, afterGap?: true) => ({ seconds, values: [1.2, 1.2, 0.8], ...(afterGap ? { afterGap } : {}) });
+    // 0 to 20 s, rows left out, then 30 to 50 s: neither half lasts 30 seconds.
+    expect(compareCells([apart(0), apart(10), apart(20), apart(30, true), apart(40), apart(50)]).stretches).toEqual([]);
+    // Readings at 0 and 600 seconds only: ten minutes not observed is not ten minutes apart.
+    expect(compareCells([apart(0), apart(600)]).stretches).toEqual([]);
+  });
+
+  it("says when a cell was missing from samples, and keeps the result a caution", () => {
+    const samples = Array.from({ length: 10 }, (_, i) => ({ seconds: i * 10, values: [1.2, 1.2, undefined] }));
+    const result = compareCells(samples, DEFAULT_DIVERGENCE_THRESHOLDS, [0, 1, 2]);
+    expect(result.coverage).toEqual([{ cell: 0, readings: 10 }, { cell: 1, readings: 10 }, { cell: 2, readings: 0 }]);
+    const report = describeComparison(result, "ppo2", 3);
+    expect(report.severity).toBe("caution");
+    expect(report.summary.join(" ")).toContain("Cell 3 in the log had a reading in 0 of 10 samples");
+  });
 });

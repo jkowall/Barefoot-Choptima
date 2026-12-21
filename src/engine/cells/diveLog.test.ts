@@ -83,6 +83,14 @@ describe("dive log CSV", () => {
     expect(log.samples[1]?.seconds).toBeCloseTo(29.2, 6);
   });
 
+  it("marks the sample after rows left out, and counts rows out of time order", () => {
+    const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1\nx,1,1\n20,1,1\n10,1,1");
+    const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2], unit: "ppo2" });
+    expect(log.samples[1]).toEqual({ seconds: 20, values: [1, 1], afterGap: true });
+    expect(log.samples[2]?.afterGap).toBeUndefined();
+    expect(log.backwardRows).toBe(1);
+  });
+
   it("reads a number with a point or a comma, and nothing else", () => {
     expect(logNumber("1.25")).toBe(1.25);
     expect(logNumber("1,25")).toBe(1.25);

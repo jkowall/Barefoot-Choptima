@@ -52,5 +52,5 @@ export const ALERT_WORDING_VERSION = 3;
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
   { version: 2, hash: "1d9daa17d67611899793d96d6ad272a10f85657cf065322edc809abecd0eac9a" },
-  { version: 3, hash: "5e14f5eb90ca4fb7f42f34c395081af80ab13a8568972f5a5e143526c3648652" },
+  { version: 3, hash: "c7c15a756480f1db7c225b00101a5ba66373187c1eb4ab00d3bc9968c8e38dd8" },
 ];

@@ -86,6 +86,9 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await panel.getByLabel("Cell 1 column").selectOption("a");
   await panel.getByLabel("Cell 2 column").selectOption("b");
   await panel.getByLabel("Cell 3 column").selectOption("c");
+  // Nothing is compared until the diver says what the readings are.
+  await expect(panel).toContainText("Nothing is compared until you do");
+  await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
   await panel.getByLabel("Cell readings are").selectOption("mv");
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   await expect(panel).toContainText("Not compared");

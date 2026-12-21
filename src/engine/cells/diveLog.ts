@@ -28,6 +28,8 @@ export interface DiveLogSample {
   readonly seconds: number;
   /** One value per cell number, as in the mapping; undefined where the row holds none or the cell is not mapped. */
   readonly values: readonly (number | undefined)[];
+  /** True when rows were left out just before this one, so it does not continue the sample before it. */
+  readonly afterGap?: true;
 }
 
 export interface DiveLog {
@@ -36,6 +38,8 @@ export interface DiveLog {
   readonly samples: readonly DiveLogSample[];
   /** Rows after the header that had no readable time, and so were left out. */
   readonly skippedRows: number;
+  /** Rows whose time is earlier than the row before: a log out of time order, which is not compared. */
+  readonly backwardRows: number;
 }
 
 /** The largest file the screen reads, in characters: a long dive at one sample a second is far smaller. */
@@ -182,12 +186,19 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
   const headers = rows[mapping.headerRow] ?? [];
   const samples: DiveLogSample[] = [];
   let skippedRows = 0;
+  let backwardRows = 0;
+  let gap = false;
   let first: number | undefined;
+  let previous: number | undefined;
   for (const row of rows.slice(mapping.headerRow + 1)) {
     const time = timeSeconds(row[mapping.time], mapping.timeUnit);
-    if (time === undefined) { skippedRows++; continue; }
+    if (time === undefined) { skippedRows++; gap = true; continue; }
+    if (previous !== undefined && time < previous) backwardRows++;
+    previous = time;
     first ??= time;
-    samples.push({ seconds: time - first, values: mapping.cells.map((column) => (column === undefined ? undefined : logNumber(row[column]))) });
+    const values = mapping.cells.map((column) => (column === undefined ? undefined : logNumber(row[column])));
+    samples.push(gap && samples.length > 0 ? { seconds: time - first, values, afterGap: true } : { seconds: time - first, values });
+    gap = false;
   }
-  return { headers, mapping, samples, skippedRows };
+  return { headers, mapping, samples, skippedRows, backwardRows };
 }

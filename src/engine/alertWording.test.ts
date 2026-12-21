@@ -238,8 +238,9 @@ function buildCorpus() {
   const DIVE_THRESHOLDS = [{ bar: 0.2, seconds: 30 }, { bar: 0.15, seconds: 60 }];
   const apart: DivergenceStretch = { kind: "apart", cells: [2], fromSeconds: 605, toSeconds: 671, largestBar: 0.284 };
   const disagree: DivergenceStretch = { kind: "disagree", cells: [0, 1], fromSeconds: 59, toSeconds: 3725, largestBar: 0.5 };
-  const comparison = (stretches: readonly DivergenceStretch[], compared: number, total: number): DivergenceResult =>
-    ({ thresholds: { bar: 0.2, seconds: 30 }, stretches, comparedSamples: compared, totalSamples: total });
+  const full = (total: number) => [0, 1, 2].map((cell) => ({ cell, readings: total }));
+  const comparison = (stretches: readonly DivergenceStretch[], compared: number, total: number, coverage = full(total)): DivergenceResult =>
+    ({ thresholds: { bar: 0.2, seconds: 30 }, stretches, comparedSamples: compared, totalSamples: total, coverage });
   const comparisonInputs: { result: DivergenceResult | undefined; unit: "mv" | "ppo2"; cells: number }[] = [
     { result: undefined, unit: "mv", cells: 3 },
     { result: comparison([], 0, 0), unit: "ppo2", cells: 3 },
@@ -247,6 +248,7 @@ function buildCorpus() {
     { result: comparison([], 500, 500), unit: "ppo2", cells: 3 },
     { result: comparison([], 499, 500), unit: "ppo2", cells: 3 },
     { result: comparison([], 480, 500), unit: "ppo2", cells: 2 },
+    { result: comparison([], 500, 500, [{ cell: 0, readings: 500 }, { cell: 1, readings: 500 }, { cell: 2, readings: 0 }]), unit: "ppo2", cells: 3 },
     { result: comparison([apart], 500, 500), unit: "ppo2", cells: 3 },
     { result: comparison([disagree, apart], 500, 500), unit: "ppo2", cells: 3 },
   ];

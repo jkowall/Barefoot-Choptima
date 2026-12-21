@@ -55,11 +55,12 @@ const IDLE_GAP_THRESHOLD_SECONDS = 7200;
 export function handOf(driven: DrivenRun, held: readonly RunEvent[], deviceId: string, seed: number, record: (event: RunEvent) => RunEvent): Hand {
   const { definition } = driven;
   const events: RunEvent[] = [...held];
+  const is010 = record === as010;
   const defaults = continueRun(driven, seed).defaults;
-  const state = () => {
+  const state = (): RunState => {
     const folded = foldRun(events);
     if (folded === null) throw new Error("no run");
-    return folded;
+    return is010 ? { ...folded, lastWorkHlc: folded.lastWorkHlc.replace(/[a-z0-9]+$/, deviceId) } : folded;
   };
   const last = parseHlc(state().lastHlc);
   if (!last.ok) throw new Error("stamp");
@@ -71,10 +72,28 @@ export function handOf(driven: DrivenRun, held: readonly RunEvent[], deviceId: s
     if (!hlc.ok || !id.ok) throw new Error("context");
     return { now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: IDLE_GAP_THRESHOLD_SECONDS };
   };
+  // Version 0.1.0 knew no gap of unknown length (engine.md 8.1). A device on this build that takes a
+  // run over does what the app asks of the diver first: the return, then each step it lists.
+  const takeOver = () => {
+    run((c) => resumeRun(definition, state(), {}, c));
+    const again: string[] = [];
+    for (const stepId of stepsToReverify(definition, state())) {
+      if (reverificationKind(definition, stepId) === "confirm") run((c) => reverifyStep(definition, state(), { stepId }, c));
+      else {
+        again.unshift(stepId);
+        run((c) => reopenStep(definition, state(), { stepId }, c));
+      }
+    }
+    for (const stepId of again) complete(stepId);
+  };
   const run: Hand["run"] = (command) => {
     ms += 5000;
     sequence += 1;
     const result = command(context());
+    if (!result.ok && result.error.code === "idle-gap" && result.error.gapSeconds === undefined) {
+      takeOver();
+      return run(command);
+    }
     if (!result.ok) throw new Error(JSON.stringify(result.error));
     const event = record(result.value);
     events.push(event);
@@ -83,20 +102,13 @@ export function handOf(driven: DrivenRun, held: readonly RunEvent[], deviceId: s
   const wait = (seconds: number) => {
     ms += seconds * 1000;
   };
-  return {
-    events: () => events,
-    state,
-    definition,
-    wait,
-    context,
-    run,
-    complete: (stepId, overrideReason) => {
-      const minimum = findStep(definition, stepId)?.step.timer?.minimumSeconds;
-      if (minimum !== undefined && state().steps[stepId]?.timerStartedAt === undefined) run((c) => startTimer(definition, state(), { stepId }, c));
-      if (minimum !== undefined && overrideReason === undefined) wait(minimum);
-      return run((c) => completeStep(definition, state(), { stepId, values: defaults(stepId), cellsByPosition: {}, ...(overrideReason === undefined ? {} : { overrideReason }) }, c));
-    },
+  const complete: Hand["complete"] = (stepId, overrideReason) => {
+    const minimum = findStep(definition, stepId)?.step.timer?.minimumSeconds;
+    if (minimum !== undefined && state().steps[stepId]?.timerStartedAt === undefined) run((c) => startTimer(definition, state(), { stepId }, c));
+    if (minimum !== undefined && overrideReason === undefined) wait(minimum);
+    return run((c) => completeStep(definition, state(), { stepId, values: defaults(stepId), cellsByPosition: {}, ...(overrideReason === undefined ? {} : { overrideReason }) }, c));
   };
+  return { events: () => events, state, definition, wait, context, run, complete };
 }
 
 /** The step ids of Assembly's official steps `from` to `to`, in order. */

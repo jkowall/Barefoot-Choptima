@@ -12,7 +12,7 @@ import { deviceOf, parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
 import { stepApplies } from "./values";
-import { idleGapSeconds, mustRunAgain, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
+import { gapUnknown, idleGapSeconds, mustRunAgain, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
 import type { CompletionValuesInput, ValueError } from "./views";
 
 /**
@@ -60,7 +60,8 @@ export type CommandError =
    * that sequence, applies and is pending. The earliest such step is named.
    */
   | { readonly code: "earlier-step-pending"; readonly stepId: string; readonly earlierStepId: string }
-  | { readonly code: "idle-gap"; readonly gapSeconds: number }
+  /** `gapSeconds` is absent when no clock can tell how long the run sat (rule 8.1). */
+  | { readonly code: "idle-gap"; readonly gapSeconds?: number }
   | { readonly code: "empty-note" }
   | { readonly code: "steps-outstanding"; readonly stepIds: readonly string[] }
   | { readonly code: "steps-stale"; readonly stepIds: readonly string[] }
@@ -94,7 +95,7 @@ function contextError(context: CommandContext): CommandError | undefined {
 interface GuardOptions {
   /** Rule 5.2: only `addNote` is accepted once the run has ended. */
   readonly allowEnded?: boolean;
-  /** Rule 8.2: `resumeRun` and `abandonRun` are accepted after an idle gap. */
+  /** Rule 8.2: `resumeRun`, `abandonRun`, and `addNote` are accepted after an idle gap. */
   readonly allowIdle?: boolean;
   /** Rule 5.18: `abandonRun` and `addNote` are accepted on part of a run. */
   readonly allowPart?: boolean;
@@ -105,7 +106,7 @@ interface GuardOptions {
 /**
  * Checks shared by every command on an existing run, in this order: a well-formed context and
  * content that matches the run's ContentRef (5.14), a stamp later than `lastHlc` (5.13), the run not
- * ended (5.2), no entry missing (5.18), no idle gap past the threshold (8.2), and no re-verification
+ * ended (5.2), no entry missing (5.18), no idle gap past the threshold or of unknown length (8.2), and no re-verification
  * outstanding (8.5).
  */
 function guard(
@@ -124,9 +125,12 @@ function guard(
   if (state.status !== "active") return options.allowEnded === true ? undefined : { code: "run-ended" };
   // Rule 5.18: an entry made on part of a run would name entries whose own past its device never held.
   if (options.allowPart !== true && state.missing.length > 0) return { code: "records-missing", eventIds: state.missing };
-  // An unreadable `lastEventAt` gives no gap; storage validates instants when events are read.
-  const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
-  if (options.allowIdle !== true && gapSeconds > context.idleGapThresholdSeconds) return { code: "idle-gap", gapSeconds };
+  if (options.allowIdle !== true) {
+    if (gapUnknown(state, context.now, deviceOf(context.hlc) ?? "")) return { code: "idle-gap" };
+    // An unreadable `lastWorkAt` gives no gap; storage validates instants when events are read.
+    const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
+    if (gapSeconds > context.idleGapThresholdSeconds) return { code: "idle-gap", gapSeconds };
+  }
   if (options.blockedByReverification === true) {
     const stepIds = stepsToReverify(definition, state);
     if (stepIds.length > 0) return { code: "reverification-outstanding", stepIds };
@@ -428,7 +432,10 @@ export function reverifyStep(
   return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId });
 }
 
-/** Rule 8.3: records the current idle gap. Accepted at any time on an active run, even past the threshold. */
+/**
+ * Rule 8.3: records the current idle gap, with its length when this device's clock measured it.
+ * Accepted at any time on an active run, even past the threshold.
+ */
 export function resumeRun(
   definition: ChecklistDefinition,
   state: RunState,
@@ -437,18 +444,18 @@ export function resumeRun(
 ): CommandResult {
   const bad = guard(definition, state, context, { allowIdle: true });
   if (bad !== undefined) return fail(bad);
-  const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
-  return ok({ ...base(state, context), type: "run.resumed", gapSeconds });
+  if (gapUnknown(state, context.now, deviceOf(context.hlc) ?? "")) return ok({ ...base(state, context), type: "run.resumed" });
+  return ok({ ...base(state, context), type: "run.resumed", gapSeconds: idleGapSeconds(state, context.now) ?? 0 });
 }
 
-/** Rule 5.2: the one command accepted after the run has ended. */
+/** Rule 5.2: the one command accepted after the run has ended. In a gap too: a note does not end one (rule 8.1). */
 export function addNote(
   definition: ChecklistDefinition,
   state: RunState,
   input: { readonly text: string; readonly stepId?: string },
   context: CommandContext,
 ): CommandResult {
-  const bad = guard(definition, state, context, { allowEnded: true, allowPart: true });
+  const bad = guard(definition, state, context, { allowEnded: true, allowIdle: true, allowPart: true });
   if (bad !== undefined) return fail(bad);
   if (input.text.trim() === "") return fail({ code: "empty-note" });
   if (input.stepId === undefined) return ok({ ...base(state, context), type: "note.added", text: input.text });

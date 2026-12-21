@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
-import { compareInstants, idleGapSeconds, nextStep } from "../engine";
+import { compareInstants, gapUnknown, idleGapSeconds, nextStep } from "../engine";
 import { AddedBadge, Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, PlusIcon, RunIcon, StatusBadge } from "../ui";
 import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
@@ -14,7 +14,7 @@ import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type L
 import { newerUnresolvedFinish } from "./omitted";
 import { countedStates, isUnresolved, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, CONFLICT, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
+import { ACKNOWLEDGE, CONFLICT, GENERATION_SHORT, RESUME, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 import { Paywall } from "./subscription/Paywall";
@@ -296,7 +296,9 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
   const nextText = next && content ? content.text.steps[next.stepId]?.action : undefined;
   const nextAdded = next && content ? addedMarkFor(content, next.stepId) : undefined;
   const unresolved = isUnresolved(run);
-  const idle = idleGapSeconds(run.state, new Date(now).toISOString()) ?? 0;
+  const deviceId = useApp((state) => state.deviceId);
+  const at = new Date(now).toISOString();
+  const idle = deviceId !== undefined && gapUnknown(run.state, at, deviceId) ? RESUME.gapUnknown : formatSpan(idleGapSeconds(run.state, at) ?? 0);
   const open = () => {
     selectRun(run.runId);
     navigate("run");
@@ -317,7 +319,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
           ) : TODAY.noPending}
         </p>
         <dl className="bf-run-card__facts">
-          <div><dt>{TODAY.idle}</dt><dd>{formatSpan(idle)}</dd></div>
+          <div><dt>{TODAY.idle}</dt><dd>{idle}</dd></div>
           <div><dt>{TODAY.started}</dt><dd>{formatDateTime(run.state.startedAt)}</dd></div>
         </dl>
       </div>

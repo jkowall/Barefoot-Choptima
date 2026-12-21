@@ -6,12 +6,12 @@
 import { describe, expect, it } from "vitest";
 import { getChecklistText, UNIT_GENERATIONS } from "../checklists";
 import type { UnitGeneration } from "../checklists/types";
-import { completeStep, reopenStep, resumeRun, reverifyStep, startTimer } from "./commands";
+import { addNote, completeStep, reopenStep, resumeRun, reverifyStep, startTimer } from "./commands";
 import { runConflicts, runStanding } from "./conflicts";
 import type { ConflictContent } from "./conflicts";
 import { foldRun } from "./fold";
-import type { RunEvent } from "./types";
-import { nextStep, reverificationKind, stepsToReverify, timerRanSeconds } from "./views";
+import type { RunEvent, RunState } from "./types";
+import { idleGapSeconds, nextStep, reverificationKind, stepsToReverify, timerRanSeconds } from "./views";
 import { driveRun } from "./testing/realRuns";
 import { as010, finish, handOf } from "./testing/release010";
 import type { Hand } from "./testing/release010";
@@ -47,6 +47,11 @@ function comeBack(hand: Hand): void {
     if (reverificationKind(hand.definition, stepId) === "confirm") hand.run((c) => reverifyStep(hand.definition, hand.state(), { stepId }, c));
     else hand.run((c) => reopenStep(hand.definition, hand.state(), { stepId }, c));
   }
+}
+
+/** Confirms the steps a reopening after a return brings back onto the list. */
+function confirmListed(hand: Hand): void {
+  for (const stepId of stepsToReverify(hand.definition, hand.state())) hand.run((c) => reverifyStep(hand.definition, hand.state(), { stepId }, c));
 }
 
 describe.each(UNIT_GENERATIONS)("assembly.%s", (generation) => {
@@ -122,6 +127,7 @@ describe.each(UNIT_GENERATIONS)("assembly.%s", (generation) => {
     it("one step reopened on both devices and done again once", () => {
       bothWays(130, undefined, (phone) => void reopen(phone, "cells-in-oxygen"), (tablet) => {
         reopen(tablet, "cells-in-oxygen");
+        confirmListed(tablet);
         tablet.complete("cells-in-oxygen");
         doEveryStep(tablet);
         finish(tablet);
@@ -135,20 +141,22 @@ describe.each(UNIT_GENERATIONS)("assembly.%s", (generation) => {
       });
     });
 
-    it("a second device that held the whole build may finish it, too, when the records say that it held it", () => {
+    it("both devices finishing the build apart is a clash, even when both held all of it", () => {
       const { phone, tablet } = shared(generation, 42, record);
       finish(tablet);
+      // The tablet took the whole run over, and says so. Version 0.1.0 recorded nothing that does.
       const kinds = { "this build": "clear", "version 0.1.0": "conflict" } as const;
-      expect(runStanding(union(phone.events(), tablet.events()), contentOf(phone)).kind).toBe(kinds[build]);
+      expect(runStanding(tablet.events(), contentOf(phone)).kind).toBe(kinds[build]);
       finish(phone);
       expect(runStanding(phone.events(), contentOf(phone))).toEqual({ kind: "clear" });
-      expect(runStanding(union(phone.events(), tablet.events()), contentOf(phone)).kind).toBe(kinds[build]);
+      expect(runStanding(union(phone.events(), tablet.events()), contentOf(phone)).kind).toBe("conflict");
     });
 
     it("a timer both devices started at the same instant is no measurement when the other device's start counts", () => {
       const { phone, tablet } = shared(generation, 45, record, "prebreathe");
-      const own = phone.run((c) => startTimer(phone.definition, phone.state(), { stepId: "prebreathe" }, c));
       const other = tablet.run((c) => startTimer(tablet.definition, tablet.state(), { stepId: "prebreathe" }, c));
+      phone.wait((Date.parse(other.at) - Date.parse(phone.context().now)) / 1000 - 5);
+      const own = phone.run((c) => startTimer(phone.definition, phone.state(), { stepId: "prebreathe" }, c));
       expect(own.at).toBe(other.at);
       const driven = driveRun({ kind: "assembly", generation, seed: 45, startSeconds: 0, stopBefore: "prebreathe" });
       const merged = handOf(driven, union(phone.events(), tablet.events()), "device1", 48, record);
@@ -189,6 +197,59 @@ describe.each(UNIT_GENERATIONS)("assembly.%s", (generation) => {
         expect(runConflicts(log, content)[0]).toMatchObject({ kind: "start-differs" });
       }
     });
+  });
+
+  it("a run taken over by another device needs a return and its recheck, whatever that device's clock says", () => {
+    // Astra's fourth review, finding 46: after 31 minutes, a tablet 30 minutes behind read a gap of a minute.
+    const { phone, tablet } = shared(generation, 50, same, "oxygen-on");
+    const values = { "oxygen-pressure": { kind: "number", raw: "196", unit: "bar" } } as const;
+    const refused = completeStep(tablet.definition, tablet.state(), { stepId: "oxygen-on", values, cellsByPosition: {} }, { ...tablet.context(), idleGapThresholdSeconds: 1800 });
+    expect(refused).toEqual({ ok: false, error: { code: "idle-gap" } });
+    const back = tablet.run((c) => resumeRun(tablet.definition, tablet.state(), {}, c));
+    expect(back).not.toHaveProperty("gapSeconds");
+    expect(stepsToReverify(tablet.definition, tablet.state())).toEqual(expect.arrayContaining(["positive-test", "negative-test"]));
+    // The same finish without the return, as a build that knew no such rule would record it, is no build.
+    const state = foldRun(phone.events());
+    if (state === null) throw new Error("no run");
+    const blind = { ...state, lastWorkHlc: tablet.context().hlc };
+    const step = completeStep(tablet.definition, blind, { stepId: "oxygen-on", values, cellsByPosition: {} }, tablet.context());
+    if (!step.ok) throw new Error(step.error.code);
+    const content = contentOf(phone);
+    expect(runConflicts([...phone.events(), step.value], content)).toEqual([{ eventId: step.value.id, kind: "refused", code: "idle-gap" }]);
+    expect(runStanding([...phone.events(), step.value], content).kind).toBe("incomplete");
+  });
+
+  it("a note, this device's or one that arrives from another, does not shorten a gap", () => {
+    // Finding 47: a note between the pressure tests and step 26 made a gap of 31 minutes read as 16.
+    const { phone, tablet } = shared(generation, 51, same, "oxygen-on");
+    phone.wait(900);
+    tablet.wait(900);
+    const notes = [phone, tablet].map((hand) => {
+      const note = addNote(hand.definition, foldRun(hand.events()) as RunState, { text: "windy" }, hand.context());
+      if (!note.ok) throw new Error(note.error.code);
+      return note.value;
+    });
+    phone.wait(960);
+    const now = phone.context().now;
+    for (const log of [phone.events(), ...notes.map((note) => [...phone.events(), note])]) {
+      const state = foldRun(log) as RunState;
+      expect(idleGapSeconds(state, now)).toBe(1860);
+      const c = { ...phone.context(), hlc: phone.context().hlc.replace(/-[0-9a-f]{4}-/, "-0fff-"), idleGapThresholdSeconds: 1800 };
+      expect(completeStep(phone.definition, state, { stepId: "oxygen-on", values: {}, cellsByPosition: {} }, c)).toEqual({ ok: false, error: { code: "idle-gap", gapSeconds: 1860 } });
+    }
+  });
+
+  it("a recalibration cut out of a build and its finish stripped of what would show it is incomplete", () => {
+    // Finding 49.
+    const { phone } = shared(generation, 52, same);
+    const held = phone.events().length;
+    phone.run((c) => reopenStep(phone.definition, phone.state(), { stepId: "calibrate" }, c));
+    doEveryStep(phone);
+    const end = finish(phone);
+    const cut = [...phone.events().slice(0, held), as010(end)];
+    expect(foldRun(cut)?.status).toBe("completed");
+    expect(runStanding(cut, contentOf(phone))).toEqual({ kind: "incomplete", conflicts: [{ eventId: end.id, kind: "unstated" }] });
+    expect(runStanding(cut).kind).toBe("incomplete");
   });
 
   it("a copy that lacks a timer's start measures nothing", () => {

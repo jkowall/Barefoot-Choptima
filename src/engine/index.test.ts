@@ -75,6 +75,7 @@ const EXPECTED_EXPORTS = [
   "deviceOf",
   "detectSeparator",
   "gapBefore",
+  "gapUnknown",
   "logNumber",
   "MalformedCsvError",
   "mappedCellCount",

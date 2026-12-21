@@ -23,6 +23,7 @@ describe("record validation", () => {
       { ...base, type: "timer.cancelled", stepId: "s" },
       { ...base, type: "acknowledgement.recorded", kind: "expired-cell", detail: { cellId: ID, days: 3 } },
       { ...base, type: "run.resumed", gapSeconds: 900 },
+      { ...base, type: "run.resumed" },
       { ...base, type: "note.added", text: "n" },
       { ...base, type: "run.completed" },
       { ...base, type: "run.completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } },

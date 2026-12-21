@@ -282,7 +282,7 @@ describe("foldRun: rules", () => {
     ]);
     expect(state?.acknowledgements).toEqual([{ at: instantAt(2), kind: "expired-cell", detail: { cellId: "c", days: 3 } }]);
     const resumed = foldRun([...events, ev(5, { type: "run.resumed", gapSeconds: 900 })]);
-    expect(resumed).toEqual({ ...state, heads: [...(state?.heads ?? []), testId(5)], lastEventAt: instantAt(5), lastHlc: testHlc(1_005_000), resumedHlc: testHlc(1_005_000) });
+    expect(resumed).toEqual({ ...state, heads: [...(state?.heads ?? []), testId(5)], lastEventAt: instantAt(5), lastWorkAt: instantAt(5), lastWorkHlc: testHlc(1_005_000), lastHlc: testHlc(1_005_000), resumedHlc: testHlc(1_005_000) });
   });
 
   it("4.10 lastEventAt is the at of the last applied event; lastHlc is the highest stamp, applied or not", () => {
@@ -290,6 +290,10 @@ describe("foldRun: rules", () => {
     expect(state?.lastEventAt).toBe(instantAt(2));
     expect(state?.lastHlc).toBe(testHlc(1_003_000));
     expect(foldRun([ev(1, started)])?.lastHlc).toBe(testHlc(1_001_000));
+    // The last work is the last applied event that is no note and no acknowledgement.
+    expect(state).toMatchObject({ lastWorkAt: instantAt(1), lastWorkHlc: testHlc(1_001_000) });
+    const worked = foldRun([ev(1, started), ev(2, { type: "step.skipped", stepId: "s", reason: "later" }), ev(3, { type: "note.added", text: "n" }), ev(4, { type: "acknowledgement.recorded", kind: "expired-cell", detail: {} })]);
+    expect(worked).toMatchObject({ lastEventAt: instantAt(4), lastWorkAt: instantAt(2), lastWorkHlc: testHlc(1_002_000) });
   });
 
   it("4.11 the fold accepts events for step ids it does not know", () => {

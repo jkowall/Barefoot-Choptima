@@ -286,6 +286,10 @@ export const RUNNER = {
 
 export const RESUME = {
   title: "This run sat idle",
+  /** In place of the title and the time when no clock can tell how long the run sat (engine.md 8.1). */
+  titleUnknown: "How long this run sat is not known",
+  gapUnknown: "Not known",
+  unknownBody: "Its last entry was made on another device, or this device's clock has been set back since. The time between the two cannot be told, so this counts as a gap.",
   gapLabel: "Sat idle",
   awaitingLabel: "Steps to recheck",
   body: "Record your return before continuing the run, or abandon the run. Before the run continues, each listed step that allows confirmation is confirmed again or reopened, and any step that must be redone (including listed timed steps and Survival's oxygen flush and calibration) is reopened and run again.",
@@ -321,6 +325,8 @@ export const SUMMARY = {
   noValues: "No values were recorded in this list.",
   flagsTitle: "Flags",
   noFlags: "No value outside its expected range was recorded.",
+  /** For an unresolved run (rule 5.17), above any flags and in place of the line that there are none. */
+  flagsUnresolved: "This run's records clash, are incomplete, or could not be checked, so this list may not hold every value outside its expected range.",
   skippedTitle: "Skipped steps",
   overridesTitle: "Timers finished early",
   reason: "Reason",
@@ -460,6 +466,8 @@ export const HISTORY = {
   columnFlags: "Flags",
   status: { active: "In progress", completed: "Completed", abandoned: "Abandoned" },
   openSteps: "Finished with open steps",
+  /** In place of the counts, for a run whose records clash, are incomplete, or could not be checked. */
+  countsUnresolved: "No counts given",
   /** Rule 5.17: a run whose merged records clash. */
   clash: "Records clash",
   /** Rule 5.17: a run merged from more than one device whose list version this build does not hold. */
@@ -518,6 +526,7 @@ export const CONFLICT = {
   unseen: (count: number) => `This entry was made on a device that had not received ${count === 1 ? "an earlier entry" : `${String(count)} earlier entries`} of this run.`,
   missing: (count: number) => `This entry's device held ${count === 1 ? "an entry" : `${String(count)} entries`} of this run that ${count === 1 ? "is" : "are"} not here.`,
   startDiffers: "The run's start does not match its list: it names another kind of list or another generation, or only part of a list that is done whole.",
+  unstated: "This entry does not say which entries came before it, though earlier ones from the same device do. Part of it is lost.",
   doesNotFollow: "This entry does not follow from the ones before it.",
   resetIncomplete: "This reopening of the calibration steps did not take along the steps below, which must be done again after it.",
   /** The steps such a reopening left out. */
@@ -544,6 +553,8 @@ export function conflictText(conflict: RunConflict): string {
       return CONFLICT.unseen(conflict.unseenIds.length);
     case "missing":
       return CONFLICT.missing(conflict.missingIds.length);
+    case "unstated":
+      return CONFLICT.unstated;
     case "start-differs":
       return CONFLICT.startDiffers;
     case "reset-incomplete":
@@ -1028,7 +1039,7 @@ export function commandErrorText(error: CommandError | { readonly code: string }
     case "reason-too-short":
       return "Write a reason of at least 3 characters.";
     case "idle-gap":
-      return "The run sat idle past your setting. Record your return first.";
+      return "gapSeconds" in error && error.gapSeconds !== undefined ? "The run sat idle past your setting. Record your return first." : "How long the run sat is not known. Record your return first.";
     case "reverification-outstanding":
       return "Steps await a recheck after the idle gap.";
     case "steps-outstanding":

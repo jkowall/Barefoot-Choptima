@@ -67,6 +67,8 @@ When a section has no pending step left and the next step is in another section,
 
 If a run sits idle longer than your idle-gap setting, the runner holds it. The default is 30 minutes. You can change it in [Settings](settings.md) from 10 minutes to 24 hours.
 
+A run whose last entry was made on another device is held the same way, however quickly you took it over: two devices' clocks can differ, so the app cannot tell how long the run sat, and says "Not known". The same holds when this device's clock was set back. Adding a note does not end a gap.
+
 The screen "This run sat idle" shows how long it sat and how many steps need a recheck. Nothing can be recorded until you press "Record the return", but the run can still be abandoned during the hold. A timer that has reached its minimum does not by itself let a step through the hold, and a timer that is still running is left as it is. After you record the return, the steps listed under "Recheck before you continue" are handled one at a time:
 
 - A step without a timer is either confirmed again (for example "Confirm step 22 again" in Assembly) or reopened to redo it. Confirming records a confirmation only, with the time. It never replaces a recorded value. It cannot show whether you actually did the check again, and the step text asks you to look or check again now before you confirm.

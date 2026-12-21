@@ -527,22 +527,28 @@ export async function importDocument(document: unknown, allowFutureStamps: boole
   return { ok: true, report: imported.value };
 }
 
-/**
- * Asks the engine for one event with a fresh context from the repository's clock, and appends it.
- * When the engine refuses, nothing is written and the error is returned for the screen to show.
- * When another tab deleted the run first, storage skips the event and the outcome says so.
- */
-/**
- * `basedOn`: the revision of the run the command's input was taken from, when the caller captured
- * it before waiting (a completion waits for queued draft writes). Left out, it is the run as this
- * tab holds it when the command is built.
- */
 /** The revision of a run as this tab holds it: its latest stamp and how many events it has. */
 export function revisionOf(run: LoadedRun): RunRevision {
   return { lastHlc: run.state.lastHlc, eventCount: run.events.length };
 }
 
-export async function issue(make: (context: CommandContext) => CommandResult, basedOn?: RunRevision): Promise<IssueOutcome> {
+/**
+ * Issues a command on a run as the caller holds it. A screen passes the run it shows, so what the
+ * diver pressed is checked against what the screen said, and storage appends the event only while
+ * the log is still that one: an import, or another tab's entry, that lands in between is never
+ * acted on unseen, and the outcome says that the run changed.
+ */
+export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult): Promise<IssueOutcome> {
+  return issue((context) => make(context, run.state), revisionOf(run));
+}
+
+/**
+ * Asks the engine for one event with a fresh context from the repository's clock, and appends it.
+ * When the engine refuses, nothing is written and the error is returned for the screen to show.
+ * When another tab deleted the run first, storage skips the event and the outcome says so.
+ * `basedOn` is the revision of the run the command is checked against, or null for a run's start.
+ */
+export async function issue(make: (context: CommandContext) => CommandResult, basedOn: RunRevision | null): Promise<IssueOutcome> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
@@ -551,12 +557,8 @@ export async function issue(make: (context: CommandContext) => CommandResult, ba
     if (!context.ok) return { ok: false, storage: context.error };
     const result = make(context.value);
     if (!result.ok) return { ok: false, error: result.error };
-    // The run as this tab knew it when the command was checked: callers build commands from the
-    // run held here. Storage appends only if no other tab added to the run's log since.
     const runId = result.value.runId;
-    const held = useApp.getState().runs.find((run) => run.runId === runId);
-    const known = basedOn ?? (held === undefined ? undefined : revisionOf(held));
-    const appended = await repo().appendEvent(result.value, result.value.type === "run.started" ? null : known);
+    const appended = await repo().appendEvent(result.value, basedOn);
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a run deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };

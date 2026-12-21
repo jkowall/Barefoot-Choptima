@@ -263,7 +263,8 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       break;
     }
     case "run.resumed":
-      count(value, "gapSeconds", path, problems);
+      // Absent when no clock measured the gap (engine.md 8.1).
+      if (value.gapSeconds !== undefined) count(value, "gapSeconds", path, problems);
       break;
     case "note.added":
       string(value, "text", path, problems);

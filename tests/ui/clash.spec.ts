@@ -74,6 +74,9 @@ test("a build finished without the other device's recalibration never leads on t
   await page.goto("/#/history");
   const row = page.getByRole("button", { name: /Assembly/ }).first();
   await expect(page.getByText("Records clash").first()).toBeVisible();
+  // Its counts would be those of the entries that happen to stand.
+  await expect(row).toContainText("No counts given");
+  await expect(row).not.toContainText("Skipped");
   await row.click();
   const notice = page.locator(".bf-callout", { hasText: "Records from more than one device clash in this run" });
   await expect(notice).toContainText(/This entry was made on a device that had not received \d+ earlier entries of this run\./);
@@ -93,7 +96,8 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await progress.getByRole("button", { name: "Open" }).click();
 
   await expect(page.getByText("This run cannot be finished. Abandon it and start the list again.")).toBeVisible();
-  const clash = page.locator(".bf-clash > li");
+  // The other device took the run over, so its return and rechecks are listed too; its completion once.
+  const clash = page.locator(".bf-clash > li", { hasText: "Step completed" });
   await expect(clash).toHaveCount(1);
   await expect(clash).toContainText("This entry was made on a device that had not received an earlier entry of this run.");
   await expect(clash.locator(".bf-clash__entry", { hasText: action })).toHaveCount(2);
@@ -105,8 +109,30 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Assembly: records clash" })).toBeVisible();
   await expect(page.locator("section", { has: page.locator("#summary-cells") })).toContainText("No result is given, because this run's records clash");
+  await expect(page.getByText("this list may not hold every value outside its expected range")).toBeVisible();
+  await expect(page.getByText("No value outside its expected range was recorded.")).toHaveCount(0);
+  await expect(page.locator(".bf-counts")).toHaveCount(0);
   await page.goto("/#/today");
   await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
+});
+
+test("a run taken over from another device asks for a return and a recheck first, and says the gap is not known", async ({ page }) => {
+  const driven = driveRun({ kind: "assembly", generation: "gen2", seed: 90, startSeconds: 0, stopBefore: "oxygen-on" });
+  await openWith(page, driven.events);
+  await page.goto("/#/today");
+  const progress = page.getByRole("region", { name: "In progress" });
+  await expect(progress).toContainText("Not known");
+  await progress.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.getByRole("heading", { name: "How long this run sat is not known" })).toBeVisible();
+  await expect(page.getByText("Its last entry was made on another device")).toBeVisible();
+  await expect(activeCard(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen step 25 to run it again" })).toBeVisible();
+  // The return is this device's own entry: a reload goes back to the recheck, not to the hold.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  await expect(page.getByText("Records clash")).toHaveCount(0);
 });
 
 test("a finished build with one step's record missing reads as incomplete, and the whole file puts it right", async ({ page }) => {

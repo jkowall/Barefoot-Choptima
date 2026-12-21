@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { abandonRun, compareInstants, completeRun, heldBy, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
+import { abandonRun, compareInstants, completeRun, gapUnknown, heldBy, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, revisionOf, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, idleThreshold, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
@@ -82,7 +82,7 @@ interface ActiveRunProps {
 }
 
 function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
-  const { settings, busy, cells } = useApp();
+  const { settings, busy, cells, deviceId } = useApp();
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
@@ -216,7 +216,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
 
   const abandon = async () => {
     setAbandoning(false);
-    const outcome = await issue((context) => abandonRun(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { linearityThresholds: thresholds(useApp.getState().settings) }, context));
+    const outcome = await issueOn(run, (context, current) => abandonRun(definition, current, { linearityThresholds: thresholds(useApp.getState().settings) }, context));
     setError(outcomeMessage(outcome));
   };
 
@@ -268,13 +268,16 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   }
 
-  const gap = idleGapSeconds(state, new Date(now).toISOString()) ?? 0;
-  if (gap > idleThreshold(settings)) {
+  // Rule 8.1: when no clock can tell how long the run sat, that is a gap like one past the threshold.
+  const at = new Date(now).toISOString();
+  const unknown = deviceId !== undefined && gapUnknown(state, at, deviceId);
+  const gap = idleGapSeconds(state, at) ?? 0;
+  if (unknown || gap > idleThreshold(settings)) {
     return (
       <div className="bf-runner">
         {header}
         <OutcomeCallout message={error} />
-        <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
+        <ReturnGate content={content} gapSeconds={unknown ? undefined : gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
     );
@@ -334,7 +337,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     // Finish was offered for the run on screen, whose records fit together (rule 5.17). The command
     // is checked against that run, and storage appends it only while the log is still that one: an
     // import, or another tab's entry, that lands while this waits is never finished unseen.
-    const outcome = await issue((context) => completeRun(definition, state, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context), revisionOf(run));
+    const outcome = await issueOn(run, (context, current) => completeRun(definition, current, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context));
     setError(outcomeMessage(outcome));
   };
 

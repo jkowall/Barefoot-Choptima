@@ -88,11 +88,11 @@ describe("the clash caution shows what each entry recorded", () => {
 
   it("keeps a line for each reason when one event is listed twice", () => {
     const { union, madeBy } = simulateDevices([0, 0], [...preludeOps(2), op(0, 6), op(1, 2, 1)]);
-    const reset = union.find((event) => madeBy.get(event.id) === 1);
+    const reset = union.find((event) => madeBy.get(event.id) === 1 && event.type === "step.reopened");
     if (reset === undefined) throw new Error("no reset");
     const run = loaded([...union, { ...reset, at: "2026-12-19T23:00:00.000Z" }]);
     const standing = standingOf(run);
-    expect(standing.kind === "conflict" ? standing.conflicts.map((conflict) => [conflict.eventId, conflict.kind === "anomaly" ? conflict.reason : ""]) : []).toEqual([[reset.id, "conflicting-id"], [reset.id, "after-run-ended"]]);
+    expect(standing.kind === "conflict" ? standing.conflicts.filter((conflict) => conflict.eventId === reset.id).map((conflict) => [conflict.eventId, conflict.kind === "anomaly" ? conflict.reason : ""]) : []).toEqual([[reset.id, "conflicting-id"], [reset.id, "after-run-ended"]]);
     const shown = html(run);
     expect(shown).toContain(SUMMARY.anomalyWords["conflicting-id"]);
     expect(shown).toContain(SUMMARY.anomalyWords["after-run-ended"]);

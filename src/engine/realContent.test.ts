@@ -3,7 +3,7 @@ import { CHECKLISTS, UNIT_GENERATIONS, getChecklist, getChecklistText } from "..
 import type { UnitGeneration } from "../checklists/types";
 import { checkDefinition } from "./content";
 import { runLinearity } from "./cells/readings";
-import { completeRun, completeStep, reopenStep, reverifyStep, startTimer } from "./commands";
+import { completeRun, completeStep, reopenStep, resumeRun, reverifyStep, startTimer } from "./commands";
 import type { CommandResult } from "./commands";
 import { runStanding } from "./conflicts";
 import { foldRun } from "./fold";
@@ -310,6 +310,7 @@ interface Copy extends RunContinuation {
 }
 
 function copyOf(driven: DrivenRun, deviceId: string, seed: number, clockMs: number): Copy {
+  const definition = driven.definition;
   const events: RunEvent[] = [...driven.events];
   const defaults = continueRun(driven, seed).defaults;
   let ms = clockMs;
@@ -326,14 +327,20 @@ function copyOf(driven: DrivenRun, deviceId: string, seed: number, clockMs: numb
     return { now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: 7200 };
   };
   return {
-    definition: driven.definition,
+    definition,
     events: () => events,
     state,
     context,
-    run: (command) => {
+    run: function run(command): CommandResult {
       ms += 5000;
       sequence += 1;
       const result = command(context());
+      // A device that takes the run over records the return and confirms what it lists, as the app asks (rule 8.1).
+      if (!result.ok && result.error.code === "idle-gap" && result.error.gapSeconds === undefined) {
+        must(run((c) => resumeRun(definition, state(), {}, c)));
+        for (const stepId of stepsToReverify(definition, state())) must(run((c) => reverifyStep(definition, state(), { stepId }, c)));
+        return run(command);
+      }
       if (result.ok) events.push(result.value);
       return result;
     },

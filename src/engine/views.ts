@@ -415,13 +415,29 @@ export function timerRanSeconds(stepState: StepState | undefined): number | unde
 }
 
 /**
- * Rule 8.1: whole seconds from the last applied event to `now`, for an active run, never negative.
- * Undefined for an ended run or an unreadable instant.
+ * Rule 8.1: whole seconds from the last work on the run to `now`, for an active run, never negative.
+ * Undefined for an ended run or an unreadable instant. A measure only while `gapUnknown` is false.
  */
 export function idleGapSeconds(state: RunState, now: Instant): number | undefined {
   if (state.status !== "active") return undefined;
-  const last = instantMs(state.lastEventAt);
+  const last = instantMs(state.lastWorkAt);
   const end = instantMs(now);
   if (last === undefined || end === undefined) return undefined;
   return Math.max(0, Math.floor((end - last) / 1000));
+}
+
+/** Rule 8.1: how far a device's clock may step back, as when it is set by the network, before the gap counts as unknown. */
+export const CLOCK_SLACK_SECONDS = 60;
+
+/**
+ * Rule 8.1: true for an active run when no clock can tell how long it sat: the last work on it was
+ * done on another device, whose clock may differ from this one by any amount, or this device's clock
+ * now reads earlier than it did then. Such a gap is taken as one past any threshold (rule 8.2).
+ */
+export function gapUnknown(state: RunState, now: Instant, deviceId: string): boolean {
+  if (state.status !== "active") return false;
+  if (deviceOf(state.lastWorkHlc) !== deviceId) return true;
+  const last = instantMs(state.lastWorkAt);
+  const end = instantMs(now);
+  return last !== undefined && end !== undefined && end < last - CLOCK_SLACK_SECONDS * 1000;
 }

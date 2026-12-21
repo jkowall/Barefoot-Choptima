@@ -1,11 +1,18 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { completeStep } from "../engine";
+import { completeStep, skipStep } from "../engine";
 import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
 import { startList } from "./start";
-import { deleteSpentDrafts, firstRunComplete, issue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
+import { deleteSpentDrafts, firstRunComplete, issueOn, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
+
+/** The run as this tab holds it now, as a screen would pass it. */
+function heldRun(runId: string): LoadedRun {
+  const run = useApp.getState().runs.find((candidate) => candidate.runId === runId);
+  if (run === undefined) throw new Error("No run");
+  return run;
+}
 
 describe("app state after a command", () => {
   it("reads again only the run the command touched", async () => {
@@ -24,11 +31,7 @@ describe("app state after a command", () => {
     const listEvents = vi.spyOn(repo, "listEvents");
     const { definition } = currentContent("survival", "gen2");
     const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
-    const outcome = await issue((context) => {
-      const state = useApp.getState().runs.find((run) => run.runId === first.runId)?.state;
-      if (state === undefined) throw new Error("No run");
-      return completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context);
-    });
+    const outcome = await issueOn(heldRun(first.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
 
     expect(outcome.ok).toBe(true);
     expect(listRuns).not.toHaveBeenCalled();
@@ -71,11 +74,7 @@ describe("reads that overlap", () => {
     const hold = holdReloadAfterItsReads();
     const reloading = reload();
     await hold.read;
-    const outcome = await issue((context) => {
-      const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-      if (state === undefined) throw new Error("No run");
-      return completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context);
-    });
+    const outcome = await issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
     expect(outcome.ok).toBe(true);
     hold.release();
     await reloading;
@@ -151,11 +150,7 @@ describe("spent drafts", () => {
     const { definition } = currentContent("survival", "gen2");
     const stepId = definition.sections[0]?.steps[0]?.id ?? "";
     expect(await writeDraft({ runId: run.runId, stepId, values: {} })).toBeUndefined();
-    const completed = await issue((context) => {
-      const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-      if (state === undefined) throw new Error("No run");
-      return completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context);
-    });
+    const completed = await issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context));
     expect(completed.ok).toBe(true);
     expect(await deleteSpentDrafts(run.runId, [stepId])).toEqual([]);
     expect(await repo.readDraft(run.runId, stepId)).toEqual({ ok: true, value: undefined });
@@ -169,6 +164,29 @@ describe("spent drafts", () => {
   });
 });
 
+describe("a command on the run a screen shows", () => {
+  it("is refused, and stores nothing, when the run changed since, even though this tab holds the change by then", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const started = await startList({ kind: "survival" }, "gen2", []);
+    if (!started.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const [first, second] = definition.sections[0]?.steps.map((step) => step.id) ?? [];
+    const shown = heldRun(started.runId);
+    // The run moves on, as an import or another tab's entry would move it, and this tab reads it.
+    expect((await issueOn(shown, (context, state) => skipStep(definition, state, { stepId: first ?? "", reason: "done ashore" }, context))).ok).toBe(true);
+    const now = heldRun(started.runId);
+    expect(now.events).toHaveLength(shown.events.length + 1);
+    // What the diver presses on the older screen is not carried over to the run as it is now.
+    const late = await issueOn(shown, (context, state) => {
+      expect(state).toBe(shown.state);
+      return skipStep(definition, state, { stepId: second ?? "", reason: "done ashore" }, context);
+    });
+    expect(late).toEqual({ ok: false, changed: true });
+    expect(heldRun(started.runId).events).toEqual(now.events);
+  });
+});
+
 describe("a run or a cell another tab deleted first", () => {
   it("reports a command on the run as not recorded, and stores nothing", async () => {
     await openApp(new IDBFactory());
@@ -177,13 +195,12 @@ describe("a run or a cell another tab deleted first", () => {
     if (!run.ok) throw new Error("A run did not start");
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
-    const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-    if (state === undefined) throw new Error("No run");
+    const held = heldRun(run.runId);
     // Another tab deletes the run, and this tab has not read it again yet.
     expect((await repo.deleteRun(run.runId)).ok).toBe(true);
     const { definition } = currentContent("survival", "gen2");
     const stepId = definition.sections[0]?.steps[0]?.id ?? "";
-    const outcome = await issue((context) => completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context));
+    const outcome = await issueOn(held, (context, state) => completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context));
     expect(outcome).toEqual({ ok: false, deleted: true });
     expect(await repo.listEvents(run.runId)).toEqual({ ok: true, value: [] });
   });

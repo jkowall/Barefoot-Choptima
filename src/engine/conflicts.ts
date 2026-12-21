@@ -19,22 +19,24 @@ import { DEFAULT_LINEARITY_THRESHOLDS } from "./cells/linearity";
 import { alsoReopenedBy, cancelTimer, completeRun, completeStep, reopenStep, reverifyStep, scopeIsValid, skipStep, startTimer } from "./commands";
 import type { CommandContext, CommandError, CommandResult } from "./commands";
 import { findStep } from "./content";
-import { canonicalJson, canonicalOrder, foldRun, foldRunVisiting } from "./fold";
+import { canonicalJson, canonicalOrder, changesRun, foldRun, foldRunVisiting } from "./fold";
 import { sameDevice } from "./hlc";
-import type { FoldAnomaly, LinearityThresholds, RecordedValue, RunEvent, RunState, TimerRecord } from "./types";
+import type { FoldAnomaly, RecordedValue, RunEvent, RunState, TimerRecord } from "./types";
 import type { FieldInput } from "./values";
 import { runOutcome } from "./views";
 
 export type RunConflict =
   /**
-   * An entry the fold did not apply (section 4), other than a second end that agrees with the
-   * first; or an id two different entries share, of which the fold kept one (`conflicting-id`).
+   * An entry the fold did not apply (section 4), or an id two different entries share, of which the
+   * fold kept one (`conflicting-id`).
    */
   | { readonly eventId: string; readonly kind: "anomaly"; readonly reason: FoldAnomaly["reason"] }
   /** An entry made on a device that did not hold these earlier entries of the run. */
   | { readonly eventId: string; readonly kind: "unseen"; readonly unseenIds: readonly string[] }
   /** An entry whose device held these entries, which this log does not hold before it. */
   | { readonly eventId: string; readonly kind: "missing"; readonly missingIds: readonly string[] }
+  /** An entry that names nothing before it, though an earlier one from the same device does. That part of it was lost. */
+  | { readonly eventId: string; readonly kind: "unstated" }
   /** The run's start does not say what its list says: another kind or generation, or part of a list that is done whole. */
   | { readonly eventId: string; readonly kind: "start-differs" }
   /** An applied entry that its command refuses against the log just before it. */
@@ -100,37 +102,13 @@ function timerKey(timer: TimerRecord | undefined): string {
   return canonicalJson([timer.startedAt, timer.endedAt, timer.minimumSeconds, timer.override?.reason ?? null]);
 }
 
-/** An end that recorded no thresholds is read with the current setting, so it agrees only with another such end. */
-function thresholdsKey(thresholds: LinearityThresholds | undefined): string {
-  return thresholds === undefined ? "none" : canonicalJson([thresholds.betweenCells, thresholds.absolute]);
-}
-
-/** Rule 5.17: notes and acknowledgements add words and change nothing of the run, so no entry needs to have seen them. */
-function changesRun(event: RunEvent): boolean {
-  return event.type !== "note.added" && event.type !== "acknowledgement.recorded";
-}
-
-type RunEnd = Extract<RunEvent, { readonly type: "run.completed" | "run.abandoned" }>;
-
-function isEnd(event: RunEvent | undefined): event is RunEnd {
-  return event?.type === "run.completed" || event?.type === "run.abandoned";
-}
-
-/**
- * Two ends that say the same: both finished the run, or both abandoned it, with the same cell check
- * thresholds. With other thresholds they differ, because a run's flags are worked out with the pair
- * its end recorded (rule 6.8), and the end that stands would settle them without a word. Thresholds
- * decide nothing in a list with no cell readings, so there they are not compared.
- */
-function sameEnd(a: RunEnd, b: RunEnd, readsCells: boolean): boolean {
-  return a.type === b.type && (!readsCells || thresholdsKey(a.linearityThresholds) === thresholdsKey(b.linearityThresholds));
-}
-
 interface Lineage {
   /** For each entry with any, by id: the earlier entries its device did not hold, notes and acknowledgements left out. */
   readonly unseen: ReadonlyMap<string, readonly RunEvent[]>;
   /** For each entry with any, by id: the entries it names that the log does not hold before it. */
   readonly missing: ReadonlyMap<string, readonly string[]>;
+  /** The ids of the entries that name nothing, though an earlier one from the same device does. */
+  readonly unstated: ReadonlySet<string>;
 }
 
 /**
@@ -138,11 +116,14 @@ interface Lineage {
  * some held those and all that they in turn say were held. One of version 0.1.0 names none; its
  * stamp says one thing, that its device made every earlier entry stamped under the same device id,
  * and a device holds every entry it made. That is said of its own device only: an entry that names
- * it had to name each older one of 0.1.0 as well.
+ * it had to name each older one of 0.1.0 as well. A device that has once named what it held always
+ * does, so a later entry of its own that names nothing has lost that part, and is not read as one
+ * of 0.1.0.
  */
 function lineageOf(ordered: readonly RunEvent[]): Lineage {
   const unseen = new Map<string, readonly RunEvent[]>();
   const missing = new Map<string, readonly string[]>();
+  const unstated = new Set<string>();
   const indexOf = new Map<string, number>();
   // What each entry's device held: every earlier entry, as in any log recorded in order, or these.
   const held: ("every" | ReadonlySet<number>)[] = [];
@@ -150,6 +131,7 @@ function lineageOf(ordered: readonly RunEvent[]): Lineage {
   const loose = new Set<string>();
   ordered.forEach((event, index) => {
     if (event.after === undefined) {
+      if (ordered.slice(0, index).some((earlier) => earlier.after !== undefined && sameDevice(earlier.hlc, event.hlc))) unstated.add(event.id);
       const own = ordered.slice(0, index).flatMap((earlier, at) => (sameDevice(earlier.hlc, event.hlc) ? [at] : []));
       held.push(own.length === index ? "every" : new Set(own));
     } else {
@@ -179,14 +161,15 @@ function lineageOf(ordered: readonly RunEvent[]): Lineage {
     indexOf.set(event.id, index);
     loose.add(event.id);
   });
-  return { unseen, missing };
+  return { unseen, missing, unstated };
 }
 
 /**
- * The command context an event was issued with, as far as the event records it. The idle gap is
- * not judged again: its threshold was the diver's setting on that device, which the event does not
- * record. A return after a gap is recorded (`run.resumed`), and the recheck it calls for is judged
- * from the events.
+ * The command context an event was issued with, as far as the event records it. How long a measured
+ * gap was is not judged again: its threshold was the diver's setting on that device, which the event
+ * does not record. A return after a gap is recorded (`run.resumed`), and the recheck it calls for is
+ * judged from the events. A gap of unknown length needs no threshold, so an entry made on another
+ * device than the last work, or before that work by its own clock, needs a return before it.
  */
 function contextOf(event: RunEvent): CommandContext {
   return { now: event.at, hlc: event.hlc, newId: event.id, idleGapThresholdSeconds: Number.MAX_SAFE_INTEGER };
@@ -197,7 +180,9 @@ function contextOf(event: RunEvent): CommandContext {
  * the same event, or the clash. An abandonment, a return after a gap, an acknowledgement, and a
  * note are accepted at any point of an active run, so there is nothing to ask of them.
  */
-function replay(content: ConflictContent, before: RunState, event: RunEvent): RunConflict | undefined {
+function replay(content: ConflictContent, held: RunState, event: RunEvent): RunConflict | undefined {
+  // Version 0.1.0 knew no gap of unknown length (rule 8.1), so its entries are not asked about one.
+  const before = event.after === undefined ? { ...held, lastWorkAt: event.at, lastWorkHlc: event.hlc } : held;
   const { definition, text } = content;
   const context = contextOf(event);
   let result: CommandResult;
@@ -275,8 +260,7 @@ interface Judgement {
  * names an entry the log lacks, its device did not hold an earlier one, or its command refuses it
  * or records it differently. Empty for a log recorded in order. Without `content`, or with content
  * that is not the version the run started with, the commands cannot be asked, and the rest is
- * listed all the same. A second end of the run whose device held everything but the first, and that
- * agrees with it (`sameEnd`), is no clash: both devices ended the same run the same way.
+ * listed all the same.
  */
 export function runConflicts(events: readonly RunEvent[], content?: ConflictContent): readonly RunConflict[] {
   return judge(events, content).conflicts;
@@ -294,31 +278,21 @@ function judge(events: readonly RunEvent[], content: ConflictContent | undefined
     if (clash !== undefined) replayed.set(event.id, clash);
   })?.anomalies ?? [];
 
-  const { unseen, missing } = lineageOf(ordered);
-  const byId = new Map(ordered.map((event) => [event.id, event]));
-  const readsCells = usable === undefined || usable.definition.sections.some((section) => section.steps.some((step) => step.fields.some((field) => field.role === "cell-mv")));
-  const setAside = new Set(anomalous.map((anomaly) => anomaly.eventId));
-  // The end that stands is the first the fold applied: only notes apply after it.
-  const standingEnd = ordered.find((event): event is RunEnd => isEnd(event) && !setAside.has(event.id));
-  const agrees = (event: RunEvent | undefined) => isEnd(event) && standingEnd !== undefined && sameEnd(event, standingEnd, readsCells);
-
-  const anomalies = anomalous
-    .filter((anomaly) => anomaly.reason !== "after-run-ended" || !agrees(byId.get(anomaly.eventId)))
-    .map((anomaly): RunConflict => ({ eventId: anomaly.eventId, kind: "anomaly", reason: anomaly.reason }));
-  /** The earlier entries this one's device did not hold, but for an end that agrees with this one. */
-  const unseenBy = (event: RunEvent) => (unseen.get(event.id) ?? []).filter((earlier) => !(agrees(event) && agrees(earlier))).map((earlier) => earlier.id);
+  const { unseen, missing, unstated } = lineageOf(ordered);
+  const anomalies = anomalous.map((anomaly): RunConflict => ({ eventId: anomaly.eventId, kind: "anomaly", reason: anomaly.reason }));
   const listed = new Set(anomalies.map((conflict) => conflict.eventId));
   const others = ordered.flatMap((event): readonly RunConflict[] => {
     if (listed.has(event.id)) return [];
     const missingIds = missing.get(event.id);
     if (missingIds !== undefined) return [{ eventId: event.id, kind: "missing", missingIds }];
-    const unseenIds = unseenBy(event);
-    if (unseenIds.length > 0) return [{ eventId: event.id, kind: "unseen", unseenIds }];
+    if (unstated.has(event.id)) return [{ eventId: event.id, kind: "unstated" }];
+    const unseenIds = unseen.get(event.id)?.map((earlier) => earlier.id);
+    if (unseenIds !== undefined) return [{ eventId: event.id, kind: "unseen", unseenIds }];
     if (event.id === start.id && usable !== undefined && !startFits(start, usable.definition)) return [{ eventId: event.id, kind: "start-differs" }];
     const clash = replayed.get(event.id);
     return clash === undefined ? [] : [clash];
   });
-  return { conflicts: [...anomalies, ...others], clash: missing.size === 0 && ordered.some((event) => unseenBy(event).length > 0), usable };
+  return { conflicts: [...anomalies, ...others], clash: missing.size === 0 && unstated.size === 0 && unseen.size > 0, usable };
 }
 
 /**

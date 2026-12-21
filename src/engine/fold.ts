@@ -74,6 +74,14 @@ function missingOf(ordered: readonly RunEvent[]): readonly string[] {
   return [...new Set(ordered.flatMap((event) => event.after ?? []))].filter((id) => !held.has(id)).sort(compareStrings);
 }
 
+/**
+ * Whether an entry is work on the run. Notes and acknowledgements add words and change nothing of
+ * it, so no entry needs to have seen them (rule 5.17), and they do not end an idle gap (rule 8.1).
+ */
+export function changesRun(event: RunEvent): boolean {
+  return event.type !== "note.added" && event.type !== "acknowledgement.recorded";
+}
+
 const EMPTY_STEP: StepState = { status: "pending", values: {}, completions: 0 };
 
 /**
@@ -171,6 +179,8 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
     acknowledgements: [],
     notes: [],
     lastEventAt: start.at,
+    lastWorkAt: start.at,
+    lastWorkHlc: start.hlc,
     // Rule 4.10: the highest stamp of all, applied or not. `ordered` is sorted by stamp.
     lastHlc: ordered[ordered.length - 1]?.hlc ?? start.hlc,
     heads: headsOf(ordered),
@@ -196,7 +206,7 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
     // An entry of version 0.1.0 names none, so its timer is trusted only while no other device has
     // recorded anything before it.
     const trusted = missing.length === 0 && (event.type !== "step.completed" || event.after !== undefined || ordered.slice(0, index).every((earlier) => sameDevice(earlier.hlc, event.hlc)));
-    state = { ...applyEvent(state, event, trusted), lastEventAt: event.at };
+    state = { ...applyEvent(state, event, trusted), lastEventAt: event.at, ...(changesRun(event) ? { lastWorkAt: event.at, lastWorkHlc: event.hlc } : {}) };
   }
   return { ...state, anomalies };
 }

@@ -111,7 +111,8 @@ export type RunEvent = EventBase &
         /** What was acknowledged, for the record: ids, dates, ages, thresholds. */
         readonly detail: Readonly<Record<string, string | number>>;
       }
-    | { readonly type: "run.resumed"; readonly gapSeconds: number }
+    /** `gapSeconds` is absent when no clock measured the gap (rule 8.1). Version 0.1.0 always wrote it. */
+    | { readonly type: "run.resumed"; readonly gapSeconds?: number }
     | { readonly type: "note.added"; readonly text: string; readonly stepId?: string }
     | { readonly type: "run.completed"; readonly linearityThresholds?: LinearityThresholds }
     | { readonly type: "run.abandoned"; readonly reason?: string; readonly linearityThresholds?: LinearityThresholds }
@@ -215,8 +216,12 @@ export interface RunState {
   readonly steps: Readonly<Record<string, StepState>>;
   readonly acknowledgements: readonly RunAcknowledgement[];
   readonly notes: readonly RunNote[];
-  /** The latest applied event's instant. Used for the idle-gap check. */
+  /** The latest applied event's instant. */
   readonly lastEventAt: Instant;
+  /** The instant of the latest applied event that is no note and no acknowledgement. The idle gap runs from it (rule 8.1). */
+  readonly lastWorkAt: Instant;
+  /** That event's stamp. The device id inside it names the clock `lastWorkAt` was read from. */
+  readonly lastWorkHlc: Hlc;
   /** The highest stamp among the run's events, applied or not. Commands must stamp later (engine.md 5.13). */
   readonly lastHlc: Hlc;
   /** Rule 4.13: the ids of the entries no other entry names, in canonical order, which the next entry names in `after`. */

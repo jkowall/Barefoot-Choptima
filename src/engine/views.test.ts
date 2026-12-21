@@ -29,6 +29,8 @@ function stateWith(steps: RunState["steps"], extra: Partial<RunState> = {}): Run
     notes: [],
     lastEventAt: instantAt(10),
     lastHlc: "0000000000001-0000-test",
+    lastWorkAt: instantAt(10),
+    lastWorkHlc: "0000000000001-0000-test",
     heads: [],
     missing: [],
     anomalies: [],

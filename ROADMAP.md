@@ -35,7 +35,7 @@ Built on a branch, not yet merged: cell trends with surface pressure normalizing
 - Backend on Cloudflare Workers with a D1 database.
 - Sign in with Google and Sign in with Apple, linkable to one account.
 - Multi-device sync, per-device session management, and in-app account deletion.
-- Merge rules that keep a recalibration in force across devices and never resolve a clash silently: a step completed on a device that had not seen the recalibration does not stay completed after it (engine.md rule 4.13), a run whose merged records do not fit together is shown as unresolved, counts as no finished list, and is started again (rule 5.17), and a timer started on another device needs a restart or a logged override (rule 7.5). These are built in the engine and the app and hold for imports today. The rest of the sync merge rules are specified in documentation/sync.md; the sync client that applies them, and the storage and Worker changes it needs, are still to come.
+- Merge rules that never resolve a clash silently: when two devices each go on with one run without the other's entries, whatever they did, the run is shown as unresolved, counts as no finished list, and is started again (engine.md rule 5.17); a device that takes a run over records a return and rechecks first (rule 8.1); and a timer started on another device needs a restart or a logged override (rule 7.5). These are built in the engine and the app and hold for imports today. The rest of the sync merge rules are specified in documentation/sync.md; the sync client that applies them, and the storage and Worker changes it needs, are still to come.
 
 ## Phase 4: native apps
 

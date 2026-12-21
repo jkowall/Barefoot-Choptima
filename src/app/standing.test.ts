@@ -34,7 +34,7 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
     expect(standingOf(loaded(alone.union))).toEqual({ kind: "clear" });
     const run = loaded(clashing.union);
     expect(run.state.status).toBe("completed");
-    expect(standingOf(run)).toMatchObject({ kind: "conflict", conflicts: [{ kind: "anomaly", reason: "after-run-ended" }] });
+    expect(standingOf(run)).toMatchObject({ kind: "conflict", conflicts: expect.arrayContaining([expect.objectContaining({ kind: "anomaly", reason: "after-run-ended" })]) as unknown });
     expect(isUnresolved(run)).toBe(true);
     // Worked out once for each events array.
     expect(standingOf(run)).toBe(standingOf(run));

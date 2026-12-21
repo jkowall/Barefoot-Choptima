@@ -96,7 +96,9 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
                 <span className="bf-history__meta">
                   <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                   <span className="bf-badge bf-history__generation">{GENERATION_SHORT[run.state.generation]}</span>
-                  {counts === undefined ? (
+                  {isUnresolved(run) ? (
+                    <span className="bf-history__unknown">{HISTORY.countsUnresolved}</span>
+                  ) : counts === undefined ? (
                     <span className="bf-history__unknown">{HISTORY.unknownVersion}</span>
                   ) : (
                     <span className="bf-history__counts">

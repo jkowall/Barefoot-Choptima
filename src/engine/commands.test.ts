@@ -646,7 +646,7 @@ describe("5.8 to 5.12 completing the run", () => {
 });
 
 describe("section 8: resuming after a gap", () => {
-  it("8.2 past the threshold every command on an active run is rejected with idle-gap, except resumeRun and abandonRun", () => {
+  it("8.2 past the threshold every command on an active run is rejected with idle-gap, except resumeRun, abandonRun, and addNote", () => {
     const d = start();
     doCells(d);
     d.setThreshold(600);
@@ -661,12 +661,43 @@ describe("section 8: resuming after a gap", () => {
     expect(cancelTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(idle);
     expect(reverifyStep(definition, s, { stepId: "cells" }, c)).toEqual(idle);
     expect(acknowledge(definition, s, { kind: "stale-build", detail: {} }, c)).toEqual(idle);
-    expect(addNote(definition, s, { text: "note" }, c)).toEqual(idle);
     expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual(idle);
     expect(abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, c).ok).toBe(true);
     expect(resumeRun(definition, s, {}, c)).toMatchObject({ ok: true, value: { type: "run.resumed", gapSeconds: 900 } });
+    // A note is accepted, and does not end the gap (rule 8.1).
+    const noted = foldRun([...d.events(), must(addNote(definition, s, { text: "note" }, c))]);
+    if (noted === null) throw new Error("fold");
+    expect(noted.lastEventAt).toBe(c.now);
+    expect(completeStep(definition, noted, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, { ...c, hlc: testHlc(Date.UTC(2026, 11, 19, 14, 0, 0)), newId: testId(8000) })).toEqual(idle);
     // At exactly the threshold the gap does not exceed it.
     expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, { ...c, now: instantAt(d.now() - 300) }).ok).toBe(true);
+  });
+
+  it("8.1 a gap no clock can tell needs a return: work last done on another device, or a clock set back since", () => {
+    const d = start();
+    doCells(d);
+    const s = d.state();
+    const c = d.context();
+    const unknown = { ok: false, error: { code: "idle-gap" } };
+    const pressure = (state: RunState, context: CommandContext) => completeStep(definition, state, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, context);
+    // Seconds after the last entry by both clocks, and hours after it: the other device cannot tell which.
+    for (const now of [c.now, instantAt(7200)]) {
+      const elsewhere = { ...c, now, hlc: testHlc(Date.UTC(2026, 11, 19, 15, 0, 0), 0, "otherdevice"), idleGapThresholdSeconds: 1e9 };
+      expect(pressure(s, elsewhere)).toEqual(unknown);
+      expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, elsewhere)).toEqual(unknown);
+      const returned = must(resumeRun(definition, s, {}, elsewhere));
+      expect(returned).not.toHaveProperty("gapSeconds");
+      // The return is that device's own entry, so it goes on by its own clock, and the recheck stands.
+      const back = foldRun([...d.events(), returned]);
+      if (back === null) throw new Error("fold");
+      const next = { ...elsewhere, hlc: testHlc(Date.UTC(2026, 11, 19, 15, 0, 5), 0, "otherdevice"), newId: testId(8001) };
+      expect(pressure(back, next)).toMatchObject({ ok: false, error: { code: "reverification-outstanding" } });
+      expect(reverifyStep(definition, back, { stepId: "cells" }, next).ok).toBe(true);
+    }
+    // The same device, its clock set back: by more than a network correction, and by less.
+    const last = Date.parse(s.lastWorkAt);
+    expect(pressure(s, { ...c, now: new Date(last - 61_000).toISOString() })).toEqual(unknown);
+    expect(pressure(s, { ...c, now: new Date(last - 60_000).toISOString() }).ok).toBe(true);
   });
 
   it("8.3 resumeRun may be issued at any time on an active run and records the gap", () => {
@@ -1281,13 +1312,20 @@ describe("rule 7.5: a timer started on another device", () => {
     doPressure(d);
     doScrubber(d, "axial");
     // The timer is started on another device, whose clock is a few minutes ahead of this one.
-    const elsewhere = must(startTimer(definition, d.state(), { stepId: "prebreathe" }, { ...d.context(), hlc: testHlc(Date.UTC(2026, 11, 19, 12, 5, 0), 0, "otherdevice") }));
+    const theirs = testHlc(Date.UTC(2026, 11, 19, 12, 5, 0), 0, "otherdevice");
+    const elsewhere = must(startTimer(definition, { ...d.state(), lastWorkHlc: theirs }, { stepId: "prebreathe" }, { ...d.context(), hlc: theirs }));
     const log = [...d.events(), elsewhere];
     const state = foldRun(log);
     if (state === null) throw new Error("fold");
     expect(state.steps["prebreathe"]?.timerStartedHlc).toBe(elsewhere.hlc);
     // Far past the minimum by either clock, this device still cannot show that it passed.
     const later = { ...d.context(), now: instantAt(3600), hlc: testHlc(Date.UTC(2026, 11, 19, 13, 0, 0)), newId: testId(8000) };
+    // This device takes the run over: it records the return first (rule 8.1), and confirms what that lists.
+    const taken: RunEvent[] = [...log];
+    const at = (n: number) => ({ ...later, hlc: testHlc(Date.UTC(2026, 11, 19, 12, 30, n)), newId: testId(7900 + n) });
+    const held = () => foldRun(taken) as RunState;
+    taken.push(must(resumeRun(definition, held(), {}, at(0))));
+    stepsToReverify(definition, held()).forEach((stepId, index) => taken.push(must(reverifyStep(definition, held(), { stepId }, at(index + 1)))));
     const step = definition.sections[1]?.steps.find((candidate) => candidate.id === "prebreathe");
     if (step === undefined) throw new Error("step");
     expect(timerStatus(step, state.steps["prebreathe"], later.now, "testdevice1")).toMatchObject({ kind: "running", minimumMet: false, startedElsewhere: true, remainingSeconds: 180 });
@@ -1295,13 +1333,13 @@ describe("rule 7.5: a timer started on another device", () => {
     expect(timerStatus(step, state.steps["prebreathe"], later.now)).not.toHaveProperty("startedElsewhere");
     // A device that could not read its own id can show no start to be its own, whoever made it.
     expect(timerStatus(step, state.steps["prebreathe"], later.now, null)).toMatchObject({ kind: "running", minimumMet: false, startedElsewhere: true, deviceUnknown: true, remainingSeconds: 180 });
-    expect(completeStep(definition, state, { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, later)).toEqual({ ok: false, error: { code: "timer-started-elsewhere", stepId: "prebreathe" } });
+    expect(completeStep(definition, held(), { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, later)).toEqual({ ok: false, error: { code: "timer-started-elsewhere", stepId: "prebreathe" } });
     // With a reason, the completion records the override, as finishing early does.
-    const overridden = must(completeStep(definition, state, { stepId: "prebreathe", values: {}, cellsByPosition: CELLS, overrideReason: "timed on the tablet" }, later));
+    const overridden = must(completeStep(definition, held(), { stepId: "prebreathe", values: {}, cellsByPosition: CELLS, overrideReason: "timed on the tablet" }, later));
     expect(overridden).toMatchObject({ timer: { startedAt: elsewhere.at, endedAt: later.now, minimumSeconds: 180, override: { reason: "timed on the tablet" } } });
     // A restart here takes this device's clock, and the minimum is measured from it again.
-    const restarted = must(startTimer(definition, state, { stepId: "prebreathe" }, later));
-    const afterRestart = foldRun([...log, restarted]);
+    const restarted = must(startTimer(definition, held(), { stepId: "prebreathe" }, later));
+    const afterRestart = foldRun([...taken, restarted]);
     if (afterRestart === null) throw new Error("fold");
     const end = { ...later, now: instantAt(3600 + 181), hlc: testHlc(Date.UTC(2026, 11, 19, 13, 3, 1)), newId: testId(8001) };
     expect(must(completeStep(definition, afterRestart, { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, end))).not.toHaveProperty("timer.override");

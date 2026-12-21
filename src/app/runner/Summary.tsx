@@ -7,7 +7,7 @@ import { headerLines } from "../runHeader";
 import { addedMark, addedMarkFor, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, usedSorbAlert, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
-import { issue, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
+import { issueOn, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
 import { CellCheckReport } from "../cellCheck";
 import { NOTE_MAX_LENGTH } from "../limits";
 import { suggestNext } from "../suggest";
@@ -112,16 +112,17 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
       </header>
 
-      <dl className="bf-counts">
+      {standing.kind === "clear" && <dl className="bf-counts">
         <div><dt>{SUMMARY.completed}</dt><dd>{completed}</dd></div>
         <div><dt>{SUMMARY.skipped}</dt><dd>{skipped.length}</dd></div>
         <div><dt>{SUMMARY.overridden}</dt><dd>{overridden.length}</dd></div>
         <div><dt>{SUMMARY.flagged}</dt><dd>{flags.length}</dd></div>
-      </dl>
+      </dl>}
 
       <section aria-labelledby="summary-flags" className="bf-panel">
         <h3 className="bf-panel__title" id="summary-flags">{SUMMARY.flagsTitle}</h3>
-        {flags.length === 0 && slow.length === 0 && sorb.length === 0 ? <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
+        {standing.kind !== "clear" && <p>{SUMMARY.flagsUnresolved}</p>}
+        {flags.length === 0 && slow.length === 0 && sorb.length === 0 ? standing.kind === "clear" && <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
           <ul className="bf-summary__list">
             {sorb.map(({ step, alert }) => (
               <li key={`${step.id}-sorb`}>
@@ -324,7 +325,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         onCancel={() => setNoting(false)}
         onConfirm={(value) => {
           setNoting(false);
-          void issue((context) => addNote(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { text: value }, context)).then((result) => {
+          // A note says nothing of the run's steps, so it goes on the run as it is now.
+          void issueOn(useApp.getState().runs.find((candidate) => candidate.runId === run.runId) ?? run, (context, current) => addNote(definition, current, { text: value }, context)).then((result) => {
             setError(outcomeMessage(result));
           });
         }}

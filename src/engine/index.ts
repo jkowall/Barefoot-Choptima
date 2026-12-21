@@ -42,6 +42,7 @@ export {
 export type { CommandContext, CommandError, CommandResult, CompleteStepInput, StartRunInput } from "./commands";
 
 export {
+  gapUnknown,
   idleGapSeconds,
   nextStep,
   noLongerApplying,

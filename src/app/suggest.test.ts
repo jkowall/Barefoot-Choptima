@@ -24,6 +24,8 @@ function run(kind: ChecklistKind, endedAt: string | undefined, options: { status
     notes: [],
     lastEventAt: endedAt ?? "2026-12-19T08:00:00.000Z",
     lastHlc: "",
+    lastWorkAt: endedAt ?? "2026-12-19T08:00:00.000Z",
+    lastWorkHlc: "",
     heads: [],
     missing: [],
     anomalies: [],

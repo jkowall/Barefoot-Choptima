@@ -7,8 +7,7 @@ import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, Red
 import type { StepVisualState } from "../../ui";
 import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, usedSorbAlert, type RunContent } from "../content";
 import { formatTime } from "../format";
-import { deleteSpentDrafts, draftsSettled, issue, revisionOf, useApp, type LoadedRun } from "../store";
-import type { RunRevision } from "../../storage";
+import { deleteSpentDrafts, draftsSettled, issueOn, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { commandErrorText, RUNNER } from "../words";
@@ -93,9 +92,11 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const check = status === "pending" ? valuesForCompletion(definition, state, { stepId, values: given, cellsByPosition: {} }) : undefined;
   const visual: StepVisualState = status === "pending" ? "active" : status === "skipped" ? "skipped" : stale ? "stale" : "completed";
 
-  const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult, basedOn?: RunRevision): Promise<boolean> => {
+  // Every action is on the run this screen shows: if it changes before the action is stored, here or
+  // in another tab, or by an import, storage refuses it and the diver sees the run as it is now.
+  const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult): Promise<boolean> => {
     setError(undefined);
-    const outcome = await issue((context) => make(context, latestState(run.runId, state)), basedOn);
+    const outcome = await issueOn(run, make);
     // A refusal that points to another step names it as this run's screens do.
     const message = outcomeMessage(outcome, (id) => stepLabelFor(definition, latestState(run.runId, state), id));
     if (!outcome.ok && "changed" in outcome && message !== undefined && onRunChanged !== undefined) {
@@ -109,13 +110,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   };
 
   const complete = async (overrideReason?: string) => {
-    // The values on screen were typed against the run as this tab held it now. If the run changes
-    // while queued draft writes settle, here or in another tab, storage refuses the completion.
-    const seen = revisionOf(run);
     await draftsSettled();
     const done = await run1((context, current) =>
-      completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context),
-    seen);
+      completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context));
     if (done) {
       // What comes next is decided before the stored draft is deleted: the run already shows the
       // completion, and waiting on the delete would show the next step before a pause point. Only a
@@ -292,7 +289,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       />
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
-        description={dialog === "reopen" ? reopenDescription(definition, latestState(run.runId, state), stepId) : RUNNER.reopenDescription}
+        description={dialog === "reopen" ? reopenDescription(definition, state, stepId) : RUNNER.reopenDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => {

@@ -11,6 +11,7 @@ import { cancelTimer, completeRun, completeStep, reopenStep, resumeRun, reverify
 import { foldRun } from "../fold";
 import { nextHlc } from "../hlc";
 import type { FieldInput } from "../values";
+import { reverificationKind, stepsToReverify } from "../views";
 import { THRESHOLDS, checklistText, definition, testId, textPack } from "./fixtures";
 
 /**
@@ -81,23 +82,38 @@ export interface Simulation {
  * and its own wall clock, which runs `offsets[device]` milliseconds from true time, so a device
  * whose clock is behind still stamps after everything it holds (rule 5.13). A device whose copy
  * holds no start yet issues nothing. A refused command records nothing. `record` changes what a
- * device writes for an event it issues, for a device running an older build (`as010`).
+ * device writes for an event it issues, for a device running an older build (`as010`), and
+ * `is010` says which devices those are: they know no gap of unknown length (rule 8.1). Any other
+ * device that takes a run over does what the app asks of the diver first: it records the return,
+ * and confirms each listed step that can be confirmed.
  */
-export function simulateDevices(offsets: readonly number[], ops: readonly DeviceOp[], record: (event: RunEvent, device: number) => RunEvent = (event) => event): Simulation {
+export function simulateDevices(offsets: readonly number[], ops: readonly DeviceOp[], record: (event: RunEvent, device: number) => RunEvent = (event) => event, is010: (device: number) => boolean = () => false): Simulation {
   const count = offsets.length;
   const logs: RunEvent[][] = Array.from({ length: count }, () => []);
   const known = new Map<string, ReadonlySet<string>>();
   const madeBy = new Map<string, number>();
   let tick = 0;
   let trueMs = BASE;
-  const issue = (device: number, command: (state: RunState | null, context: CommandContext) => CommandResult) => {
+  type Command = (state: RunState | null, context: CommandContext) => CommandResult;
+  const takeOver = (device: number) => {
+    issue(device, (state, c) => resumeRun(middleDefinition, state as RunState, {}, c));
+    const listed = stepsToReverify(middleDefinition, foldRun(logs[device] ?? []) as RunState);
+    for (const stepId of listed) if (reverificationKind(middleDefinition, stepId) === "confirm") issue(device, (state, c) => reverifyStep(middleDefinition, state as RunState, { stepId }, c));
+  };
+  const issue = (device: number, command: Command): void => {
     tick += 1;
     const log = logs[device] ?? [];
     const state = foldRun(log);
     const ms = trueMs + (offsets[device] ?? 0);
     const hlc = nextHlc(state?.lastHlc, ms, DEVICE_IDS[device] ?? "devicex");
     if (!hlc.ok) throw new Error("hlc");
-    const result = command(state, { now: new Date(ms).toISOString(), hlc: hlc.value, newId: testId(tick), idleGapThresholdSeconds: 1e9 });
+    const now = new Date(ms).toISOString();
+    const result = command(state !== null && is010(device) ? { ...state, lastWorkAt: now, lastWorkHlc: hlc.value } : state, { now, hlc: hlc.value, newId: testId(tick), idleGapThresholdSeconds: 1e9 });
+    if (!result.ok && result.error.code === "idle-gap") {
+      takeOver(device);
+      issue(device, command);
+      return;
+    }
     if (!result.ok) return;
     known.set(result.value.id, new Set(log.map((event) => event.id)));
     madeBy.set(result.value.id, device);

@@ -158,6 +158,17 @@ test("a timer another device started, finished here with a reason, never reads a
   await expect(tablet.getByRole("region", { name: "Import" })).toContainText("Imported");
   await tablet.goto("/#/today");
   await tablet.getByRole("region", { name: "In progress" }).getByRole("button").first().click();
+  // The second device takes the run over, so it records a return and confirms what that lists.
+  await expect(tablet.getByRole("heading", { name: "How long this run sat is not known" })).toBeVisible();
+  await tablet.getByRole("button", { name: "Record the return" }).click();
+  const recheck = tablet.getByRole("heading", { name: "Recheck before you continue" });
+  await expect(recheck).toBeVisible();
+  const toConfirm = Number(await tablet.locator(".bf-resume__figures dd").last().textContent());
+  for (let left = toConfirm; left > 0; left -= 1) {
+    await expect(tablet.locator(".bf-resume__figures dd").last()).toHaveText(String(left));
+    await tablet.getByRole("button", { name: /^Confirm .* again$/ }).click();
+  }
+  await expect(recheck).toHaveCount(0);
   await expect(activeCard(tablet)).toHaveAttribute("aria-label", /^Step 24:/);
   await expect(activeCard(tablet)).toContainText("This timer was started on another device");
   await activeCard(tablet).getByRole("button", { name: "Finish early" }).click();

@@ -76,7 +76,7 @@ const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION
  * | none, or no build and no row below applies         | Assembly  | Survival                      |
  * | Preflight (whatever the build's age, or none)      | after-dive| Assembly, Survival            |
  * | Post Dive with the end-of-day items                | Assembly  | Survival                      |
- * | Post Dive, after-dive items only, build not stale  | Survival  | Preflight, end-of-day         |
+ * | Post Dive, after-dive items only, build not stale  | Survival  | Assembly, end-of-day          |
  * | Post Dive, after-dive items only, build stale      | Assembly  | Survival, end-of-day          |
  * | a build, not stale                                 | Preflight |                               |
  * | a build, stale                                     | Assembly  | Survival                      |
@@ -92,8 +92,10 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
     if (covers(latest, END_OF_DAY_SECTION)) return { reason: "after-day", primary: ASSEMBLY, alternatives: [SURVIVAL] };
     // The after-dive items only. Survival holds the critical checks before each further dive of
     // the day, whichever list did the build (its purpose line). A stale build needs a new build first.
+    // Preflight is not offered here: the manuals put Survival, or Assembly, before the next
+    // Preflight (owner's decision, 20 December 2026).
     if (facts.stale) return { reason: "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
-    return { reason: "after-dive", primary: SURVIVAL, alternatives: [PREFLIGHT, END_OF_DAY] };
+    return { reason: "after-dive", primary: SURVIVAL, alternatives: [ASSEMBLY, END_OF_DAY] };
   }
   if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   if (facts.stale) return { reason: "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };

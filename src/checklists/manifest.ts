@@ -50,6 +50,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
       { version: 3, hash: "cefc68ce65652e57074b3b825b7453ae6e8843db8e370823b79334cc8b71a419" },
       { version: 4, hash: "d7238d7c7b36e27bc6e89ab40c26810daedb5af3215f9423a931212bbf946733" },
       { version: 5, hash: "f82b149e4f698f8da44a9d69bff77f3b2fb4b8d97acb5430daf76cfca6fa96d3" },
+      { version: 6, hash: "fa9ef03ec3b0b1a8ca06dca750e9af0a8ae76e95386efcd574a94971c8a919dd" },
     ],
     text: {
       original: [
@@ -68,6 +69,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
       { version: 3, hash: "ff6caa9c85ac43f14f557cf1c6b1d2559221c572482a0991388bbd3615a8d89b" },
       { version: 4, hash: "c7390a5361a4a1fccbed8739e4132a8f8108fe2fe9d854714def8be4bce4822a" },
       { version: 5, hash: "2627dca93f7c77fc9546a358861696ba7185e7e34c216c11beb4bcd428c99fa3" },
+      { version: 6, hash: "7c4dd2d7fce884f14c9eb71199dc629b15e3679588ddc7bbee2a9de4a94016da" },
     ],
     text: {
       original: [

@@ -62,6 +62,8 @@ export type DefinitionViolation =
   | { readonly code: "redo-sequence-unknown-step"; readonly stepId: string }
   /** A `redoSequence` entry that is not later in the checklist than the entry before it (a repeat included). */
   | { readonly code: "redo-sequence-out-of-order"; readonly stepId: string }
+  /** `redoReopensLaterSteps` on a checklist that declares no `redoSequence`. */
+  | { readonly code: "redo-later-without-sequence" }
   | { readonly code: "text-missing-step"; readonly stepId: string }
   | { readonly code: "text-missing-action"; readonly stepId: string }
   | { readonly code: "text-missing-field-label"; readonly stepId: string; readonly fieldId: string }
@@ -125,7 +127,8 @@ function checkCondition(
  * every field and choice option a label, every marked step a `reverify` text, and every timed step a
  * `timerLabel`. A step this project added carries no official number, and its text has an
  * `originNote`. `reverifyRequiresRedo` sits on a marked step. A `redoSequence` names at least two
- * steps of the checklist, each later than the one before (rule 8.7). Duplicate ids are listed, and
+ * steps of the checklist, each later than the one before, and `redoReopensLaterSteps` comes only with
+ * one (rule 8.7). Duplicate ids are listed, and
  * so is text for a step the definition does not have. An empty list means valid.
  */
 export function checkDefinition(definition: ChecklistDefinition, text: ChecklistText): readonly DefinitionViolation[] {
@@ -161,6 +164,7 @@ export function checkDefinition(definition: ChecklistDefinition, text: Checklist
       add(checkCondition(steps, owner, { kind: "visibleWhen", stepId: step.id, fieldId: field.id }, field.visibleWhen));
     }
   }
+  if (definition.redoReopensLaterSteps === true && definition.redoSequence === undefined) add({ code: "redo-later-without-sequence" });
   if (definition.redoSequence !== undefined) {
     if (definition.redoSequence.length < 2) add({ code: "redo-sequence-too-short" });
     let previous = -1;

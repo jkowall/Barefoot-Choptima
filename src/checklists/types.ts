@@ -215,6 +215,17 @@ export interface ChecklistDefinition {
    * the last step reopens only that step. Assembly: oxygen flush, calibration, cells in oxygen.
    */
   readonly redoSequence?: readonly string[];
+  /**
+   * True when redoing the `redoSequence` undoes what the list did after it, so a reopening of any
+   * step of the sequence but the last also returns every later step, after the sequence's last
+   * step in checklist order, that applies and is completed or skipped to pending, in the same one
+   * `step.reopened` event (documentation/engine.md, rule 8.7). A later step that does not apply,
+   * or is still pending, is left as it is. Reopening the last step of the sequence, or a step
+   * outside it, is unaffected. Only valid with a `redoSequence`. Assembly: calibration needs the
+   * canister set up with the calibration caps (step 13), which step 17 has fastened to the
+   * counterlungs, so calibrating again takes the assembled unit apart.
+   */
+  readonly redoReopensLaterSteps?: boolean;
 }
 
 /** "original": this project's wording. "official": the manufacturer's text, only once authorized. */

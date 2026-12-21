@@ -7,7 +7,7 @@
 import type { AcknowledgementKind, Hlc, Instant, LinearityThresholds, RunEvent, RunState, TimerRecord } from "./types";
 import type { ChecklistDefinition, ChecklistText, TextPack } from "../checklists/types";
 import type { Result } from "./result";
-import { findStep } from "./content";
+import { allSteps, findStep } from "./content";
 import { parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
@@ -140,20 +140,33 @@ function earlierPendingInSequence(definition: ChecklistDefinition, state: RunSta
 }
 
 /**
- * Rule 8.7: the other steps a reopening of `stepId` returns to pending. Reopening any step of the
- * content's `redoSequence` but the last takes every other completed or skipped step of it along, in
- * sequence order; reopening the last, or a step outside it, takes none.
+ * Rule 8.7: the other steps a reopening of `stepId` returns to pending, in checklist order.
+ * Reopening any step of the content's `redoSequence` but the last takes every other completed or
+ * skipped step of it along. When the content sets `redoReopensLaterSteps`, it also takes every step
+ * after the sequence's last step that applies and is completed or skipped: redoing the sequence
+ * undoes what was done after it. Reopening the last step of the sequence, or a step outside it,
+ * takes none.
  */
 function alsoReopenedBy(definition: ChecklistDefinition, state: RunState, stepId: string): readonly string[] {
   const sequence = definition.redoSequence ?? [];
   const index = sequence.indexOf(stepId);
   if (index === -1 || index === sequence.length - 1) return [];
-  const others = sequence.filter((otherId) => {
-    if (otherId === stepId || findStep(definition, otherId) === undefined) return false;
+  const done = (otherId: string) => {
     const status = state.steps[otherId]?.status ?? "pending";
     return status === "completed" || status === "skipped";
-  });
-  return [...new Set(others)];
+  };
+  const others = sequence.filter((otherId) => otherId !== stepId && findStep(definition, otherId) !== undefined && done(otherId));
+  let later: readonly string[] = [];
+  if (definition.redoReopensLaterSteps === true) {
+    const steps = allSteps(definition);
+    const lastIndex = steps.find((located) => located.step.id === sequence.at(-1))?.index;
+    if (lastIndex !== undefined) {
+      later = steps
+        .filter((located) => located.index > lastIndex && stepApplies(definition, located.step, state) && done(located.step.id))
+        .map((located) => located.step.id);
+    }
+  }
+  return [...new Set([...others, ...later])].filter((otherId) => otherId !== stepId);
 }
 
 function base(state: RunState, context: CommandContext) {
@@ -280,8 +293,10 @@ export function skipStep(
 /**
  * Rules 5.6 and 8.7: only a completed or skipped step can be reopened. Reopening a step of the
  * content's `redoSequence` other than its last also reopens the sequence's other completed or
- * skipped steps, named in `alsoReopened` on the same one event. The field is left out when it would
- * be empty, so any other reopening is the same event as before the field existed.
+ * skipped steps and, when the content sets `redoReopensLaterSteps`, every later step that applies
+ * and is completed or skipped, named in checklist order in `alsoReopened` on the same one event.
+ * The field is left out when it would be empty, so any other reopening is the same event as before
+ * the field existed.
  */
 export function reopenStep(
   definition: ChecklistDefinition,

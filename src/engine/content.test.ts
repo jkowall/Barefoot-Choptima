@@ -138,7 +138,7 @@ describe("checkDefinition", () => {
     ]);
   });
 
-  it("6.7 and 8.7 reverifyRequiresRedo sits on a marked step; a redoSequence names two or more steps, each later than the one before", () => {
+  it("6.7 and 8.7 reverifyRequiresRedo sits on a marked step; a redoSequence names two or more steps, each later than the one before; redoReopensLaterSteps needs one", () => {
     const steps: StepDefinition[] = [
       { id: "a", officialNumber: 1, reverifyOnResume: true, reverifyRequiresRedo: true, fields: [] },
       { id: "b", officialNumber: 2, reverifyOnResume: false, reverifyRequiresRedo: true, fields: [] },
@@ -155,6 +155,11 @@ describe("checkDefinition", () => {
     ]);
     const short = { ...withSteps(steps), redoSequence: ["a"] };
     expect(checkDefinition(short, fullText(short))).toEqual([{ code: "reverify-redo-unmarked", stepId: "b" }, { code: "redo-sequence-too-short" }]);
+    // `redoReopensLaterSteps` comes only with a sequence.
+    const later = { ...withSteps(steps), redoSequence: ["a", "b"], redoReopensLaterSteps: true };
+    expect(checkDefinition(later, fullText(later))).toEqual([{ code: "reverify-redo-unmarked", stepId: "b" }]);
+    const alone = { ...withSteps(steps), redoReopensLaterSteps: true };
+    expect(checkDefinition(alone, fullText(alone))).toEqual([{ code: "reverify-redo-unmarked", stepId: "b" }, { code: "redo-later-without-sequence" }]);
   });
 
   it("6.7 the text gives every step an action, every field and option a label, a reverify text, and a timer label", () => {

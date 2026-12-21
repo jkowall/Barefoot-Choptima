@@ -22,7 +22,8 @@ export function previewContext(state: RunState): CommandContext | undefined {
 /**
  * The other steps the engine would return to pending if this step were reopened now, in the
  * content's order: for Assembly's oxygen flush or calibration, the other steps of that sequence
- * that are completed or skipped (documentation/engine.md, rule 8.7). Empty for any other step.
+ * that are completed or skipped, then every later step that is (documentation/engine.md, rule
+ * 8.7). Empty for any other step.
  */
 export function reopenedWith(definition: ChecklistDefinition, state: RunState, stepId: string): readonly string[] {
   const context = previewContext(state);
@@ -45,9 +46,19 @@ export function joinLabels(labels: readonly string[]): string {
   return `${labels.slice(0, -1).join(", ")}, and ${labels.at(-1) ?? ""}`;
 }
 
-/** The reopen dialog's description: the standing words, then the other steps the reopening takes with it. */
+/**
+ * The reopen dialog's description: the standing words, then the other steps the reopening takes
+ * with it. The other steps of the content's `redoSequence` are named one by one; steps after it
+ * are counted, from the first of them on, since a late recalibration can bring back most of the list.
+ */
 export function reopenDescription(definition: ChecklistDefinition, state: RunState, stepId: string): string {
   const others = reopenedWith(definition, state, stepId);
   if (others.length === 0) return RUNNER.reopenDescription;
-  return `${RUNNER.reopenDescription} ${RUNNER.reopenAlso(joinLabels(others.map((id) => stepLabelFor(definition, state, id))))}`;
+  const sequence = new Set(definition.redoSequence ?? []);
+  const named = others.filter((id) => sequence.has(id));
+  const later = others.filter((id) => !sequence.has(id));
+  const labels = joinLabels(named.map((id) => stepLabelFor(definition, state, id)));
+  const first = later[0];
+  const from = first === undefined ? "" : stepLabelFor(definition, state, first);
+  return `${RUNNER.reopenDescription} ${RUNNER.reopenAlso(labels, later.length, from)}`;
 }

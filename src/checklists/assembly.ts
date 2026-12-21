@@ -169,7 +169,10 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
 /**
  * Steps 13, 14, and 15 are one sequence: calibration needs a fresh oxygen flush before it and fresh
  * oxygen readings after it. Reopening the flush or the calibration reopens all three, and none can
- * be completed before the one ahead of it (documentation/engine.md, rule 8.7).
+ * be completed before the one ahead of it (documentation/engine.md, rule 8.7). Step 13 sets the
+ * canister up with the calibration caps, and step 17 fastens it to the counterlungs, so reopening
+ * the flush or the calibration also returns every later step that is done to pending
+ * (`redoReopensLaterSteps`; owner's decision, 20 December 2026).
  */
 const ASSEMBLY_REDO_SEQUENCE: readonly string[] = ["oxygen-flush", "calibrate", "cells-in-oxygen"];
 
@@ -178,18 +181,20 @@ export const ASSEMBLY_GEN1: ChecklistDefinition = {
   id: "assembly.gen1",
   kind: "assembly",
   generation: "gen1",
-  structureVersion: 5,
+  structureVersion: 6,
   source: ASSEMBLY_CHECKLIST_2024,
   sections: ASSEMBLY_SECTIONS,
   redoSequence: ASSEMBLY_REDO_SEQUENCE,
+  redoReopensLaterSteps: true,
 };
 
 export const ASSEMBLY_GEN2: ChecklistDefinition = {
   id: "assembly.gen2",
   kind: "assembly",
   generation: "gen2",
-  structureVersion: 5,
+  structureVersion: 6,
   source: GEN2_MANUAL,
   sections: ASSEMBLY_SECTIONS,
   redoSequence: ASSEMBLY_REDO_SEQUENCE,
+  redoReopensLaterSteps: true,
 };

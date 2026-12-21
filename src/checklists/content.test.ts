@@ -867,6 +867,19 @@ describe("calibration redo rules", () => {
     expect(declared).toEqual(["assembly.gen1", "assembly.gen2"]);
   });
 
+  test.each(UNIT_GENERATIONS)("assembly %s: reopening calibration also reopens the later steps that are done (owner's decision, 20 December 2026)", (generation) => {
+    // Step 13 sets the canister up with the calibration caps and step 17 fastens it to the
+    // counterlungs, so calibrating again after step 17 takes the assembled unit apart.
+    const assembly = getChecklist("assembly", generation);
+    expect(assembly.redoReopensLaterSteps).toBe(true);
+    expect(findStep(assembly, "mount-canister").officialNumber).toBe(17);
+  });
+
+  test("no other checklist reopens later steps with a redo", () => {
+    const declared = CHECKLISTS.filter((checklist) => checklist.redoReopensLaterSteps !== undefined).map((checklist) => checklist.id);
+    expect(declared).toEqual(["assembly.gen1", "assembly.gen2"]);
+  });
+
   test.each(UNIT_GENERATIONS)("survival %s: the flush and calibration step is redone after a gap, never confirmed", (generation) => {
     expect(findStep(getChecklist("survival", generation), "oxygen-flush-and-calibration")).toMatchObject({
       reverifyOnResume: true,

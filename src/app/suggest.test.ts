@@ -76,7 +76,7 @@ describe("the suggestion on Today", () => {
     });
   });
 
-  it("follows a build with Preflight, a Preflight with the after-dive items, and those with Survival, Preflight, or the end of the day", () => {
+  it("follows a build with Preflight, a Preflight with the after-dive items, and those with Survival, Assembly, or the end of the day, never Preflight", () => {
     const build = run("assembly", "2026-12-19T09:00:00.000Z");
     expect(suggestNext([build], NOW, DAY)).toMatchObject({ reason: "after-build", primary: { kind: "preflight" } });
     const preflight = run("preflight", "2026-12-19T09:30:00.000Z");
@@ -85,7 +85,7 @@ describe("the suggestion on Today", () => {
     expect(suggestNext([build, preflight, afterDive], NOW, DAY)).toEqual({
       reason: "after-dive",
       primary: { kind: "survival" },
-      alternatives: [{ kind: "preflight" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }],
+      alternatives: [{ kind: "assembly" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }],
     });
   });
 
@@ -95,7 +95,7 @@ describe("the suggestion on Today", () => {
       expect(suggestNext(states, NOW, DAY)).toEqual({
         reason: "after-dive",
         primary: { kind: "survival" },
-        alternatives: [{ kind: "preflight" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }],
+        alternatives: [{ kind: "assembly" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }],
       });
     }
   });

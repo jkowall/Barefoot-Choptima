@@ -827,6 +827,25 @@ test("reopening step 14 says it takes steps 13 and 15 along, and all three are b
   await expect(page.getByRole("dialog", { name: "Reopen step 12" })).not.toContainText("also returns");
 });
 
+test("reopening step 14 after step 17 says how many later steps come back, and returns them to pending with 13 to 15", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "18");
+  await page.getByRole("button", { name: "All steps" }).click();
+  for (const number of [13, 14, 15, 16, 17]) await expect(overviewRow(page, number)).toContainText("Done");
+  await overviewRow(page, 14).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  const dialog = page.getByRole("dialog", { name: "Reopen step 14" });
+  await expect(dialog).toContainText("Reopening this step also returns step 13 and step 15 to pending, along with 2 later steps from step 16 on.");
+  await dialog.getByRole("button", { name: "Reopen the step" }).click();
+  // The run goes on from step 13, in list order.
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 13:/);
+  await page.getByRole("button", { name: "All steps" }).click();
+  for (const number of [13, 14, 15, 16, 17]) await expect(overviewRow(page, number)).not.toContainText("Done");
+  await expect(overviewRow(page, 12)).toContainText("Done");
+});
+
 test("after a gap Survival's calibration is offered only a redo, with its recheck text, never a confirmation", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

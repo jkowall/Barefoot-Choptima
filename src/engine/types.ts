@@ -86,8 +86,9 @@ export type RunEvent = EventBase &
         readonly stepId: string;
         readonly reason?: string;
         /**
-         * Other steps this reopening returns to pending, as the content's `redoSequence` requires
-         * (engine.md 8.7). The fold applies the same rule to each, so it stays content-free. Absent
+         * Other steps this reopening returns to pending, in checklist order, as the content's
+         * `redoSequence` and `redoReopensLaterSteps` require (engine.md 8.7). The fold applies the
+         * same rule to each, so it stays content-free. Absent
          * when the reopening touches only `stepId`, as in every event from before this field.
          */
         readonly alsoReopened?: readonly string[];

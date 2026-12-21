@@ -153,8 +153,17 @@ export const RUNNER = {
   reopenTitle: (label: string) => `Reopen ${label}`,
   reopenDescription: "The step returns to pending. Its earlier completion stays in the run log. A reason is optional.",
   reopenConfirm: "Reopen the step",
-  /** Added to the reopen dialog when the engine reopens other steps with this one. `labels` is "step 13 and step 15". */
-  reopenAlso: (labels: string) => `Reopening this step also returns ${labels} to pending.`,
+  /**
+   * Added to the reopen dialog when the engine reopens other steps with this one. `labels` names the
+   * other steps of the sequence, "step 13 and step 15", or is empty. `laterCount` is how many steps
+   * after the sequence come back too, and `laterFrom` the label of the first of them, "step 16".
+   */
+  reopenAlso: (labels: string, laterCount = 0, laterFrom = "") => {
+    if (laterCount === 0) return `Reopening this step also returns ${labels} to pending.`;
+    const steps = laterCount === 1 ? `1 later step, ${laterFrom}` : `${String(laterCount)} later steps from ${laterFrom} on`;
+    if (labels !== "") return `Reopening this step also returns ${labels} to pending, along with ${steps}.`;
+    return `Reopening this step also returns ${steps}${laterCount === 1 ? "," : ""} to pending.`;
+  },
   overrideTitle: "Finish the timer early",
   overrideDescription: (ran: string, minimum: string) => `The minimum is ${minimum} and ${ran} has run. Finishing now writes an override, with your reason, to the run log.`,
   overrideConfirm: "Record the override and complete",

@@ -209,6 +209,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   // any pause point goes. A reopening from the recheck after a gap does the same, so a step chosen
   // before the gap, such as the prebreathe, does not stay in focus while steps before it are pending.
   const onReopenedWith = (stepIds: readonly string[]) => {
+    setError(undefined);
     const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state;
     setFocus(orderedSteps(definition, latest).find((candidate) => stepIds.includes(candidate.stepId))?.stepId);
     setPause(undefined);
@@ -233,6 +234,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   // the list stays open, with the next step or the pause point behind it.
   const onCompleted = (stepId: string, how: "completed" | "skipped") => {
     flushSync(() => {
+      // A message about an earlier action that was not recorded no longer applies.
+      setError(undefined);
       if (how === "completed") {
         // The values are recorded in the run and the stored draft is deleted, so what was typed goes
         // too: reopening the step asks for fresh values, as it does after a reload.
@@ -336,6 +339,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
         onCompleted={onCompleted}
         onInput={onInput}
         onReopenedWith={onReopenedWith}
+        onRunChanged={setError}
         position={{ index: index + 1, total: views.length }}
         run={run}
         stale={stale.includes(focusedId)}

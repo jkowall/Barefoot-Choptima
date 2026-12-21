@@ -206,6 +206,24 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.readDraft(RUN_ID, "cells"))).toEqual(fresh);
   });
 
+  it("an event built from the run's latest stamp is stored; one built from an older view of the run is not", async () => {
+    const repo = await testEnvironment("based-on").open();
+    await startedRun(repo);
+    const before = await state(repo);
+    await doCells(repo);
+    const after = await state(repo);
+    const count = value(await repo.listEvents(RUN_ID)).length;
+    // A command checked against the run as it was before step "cells" was completed.
+    const context = value(await repo.commandContext(1800));
+    const stale = reopenStep(definition, after, { stepId: "cells" }, context);
+    if (!stale.ok) throw new Error("reopen refused");
+    expect(value(await repo.appendEvent(stale.value, before.lastHlc))).toBe("stale");
+    expect(value(await repo.listEvents(RUN_ID))).toHaveLength(count);
+    // Built from the latest stamp, the same event is stored; without a stamp nothing is checked.
+    expect(value(await repo.appendEvent(stale.value, after.lastHlc))).toBe("added");
+    expect(value(await repo.listEvents(RUN_ID))).toHaveLength(count + 1);
+  });
+
   it("8.7 a reopening that names a pending step spends the draft typed for it before, and keeps one typed after", async () => {
     // The fixture with a redo sequence, as Assembly declares one: reopening `cells` names `pressure`.
     const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };

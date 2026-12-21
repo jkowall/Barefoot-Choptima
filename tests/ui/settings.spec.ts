@@ -430,3 +430,32 @@ test("a reopening of step 14 in another tab moves this tab's focus to step 13, a
   await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
 });
+
+test("a tab that has not yet heard of a recalibration in another tab cannot complete step 15 with the readings it held", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "15");
+  await fillValues(first, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
+  await expectDraftsSaved(first, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 15:/);
+  // The first tab hears nothing of what the second writes, as a tab in the background can.
+  await holdChanges(first);
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 14).locator(".bf-step-row__hit").click();
+  await second.getByRole("button", { name: "Reopen to correct" }).click();
+  await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
+  // The first tab still shows step 15 with its readings. Completing it is refused, and nothing is stored.
+  await activeCard(first).getByRole("button", { name: "Complete step 15" }).click();
+  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
+  await deliverChanges(first);
+  await second.reload();
+  await second.getByRole("button", { name: "All steps" }).click();
+  for (const number of [13, 14, 15]) await expect(overviewRow(second, number)).not.toContainText("Done");
+});

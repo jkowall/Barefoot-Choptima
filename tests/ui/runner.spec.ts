@@ -792,7 +792,7 @@ test("completing step 15 while step 13 is pending is refused in the caution trea
   await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
   const refusal = page.locator(".bf-callout", { hasText: "Not recorded" });
   await expect(refusal).toHaveAttribute("data-tone", "caution");
-  await expect(refusal).toContainText("Step 13 comes before this step and is still pending, so this step cannot be completed yet.");
+  await expect(refusal).toContainText("Step 13 comes before this step and is still pending, so this step cannot be done yet.");
   await expect(page.locator('.bf-callout[data-tone="alert"]', { hasText: "Not recorded" })).toHaveCount(0);
   // Nothing was recorded: step 15 is still pending with what was typed on screen.
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);

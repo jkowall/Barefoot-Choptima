@@ -28,6 +28,11 @@ export interface StepFocusProps {
   readonly onCompleted: (stepId: string, how: "completed" | "skipped") => void;
   /** After a reopening that returned other steps to pending with this one: every step it reopened. */
   readonly onReopenedWith?: (stepIds: readonly string[]) => void;
+  /**
+   * When another tab changed the run first and nothing was recorded. The run is read again, which can
+   * move the focus to another step, so the runner shows the message, not this step.
+   */
+  readonly onRunChanged?: (message: ScreenMessage) => void;
 }
 
 type Dialog = "skip" | "reopen" | "override" | "note" | "stop" | "restart" | undefined;
@@ -59,7 +64,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
   return values;
 }
 
-export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted, onReopenedWith }: StepFocusProps) {
+export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
   const { definition, text } = content;
   const { settings, busy } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
@@ -88,7 +93,11 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     setError(undefined);
     const outcome = await issue((context) => make(context, latestState(run.runId, state)));
     // A refusal that points to another step names it as this run's screens do.
-    setError(outcomeMessage(outcome, (id) => stepLabelFor(definition, latestState(run.runId, state), id)));
+    const message = outcomeMessage(outcome, (id) => stepLabelFor(definition, latestState(run.runId, state), id));
+    if (!outcome.ok && "changed" in outcome && message !== undefined && onRunChanged !== undefined) {
+      setError(undefined);
+      onRunChanged(message);
+    } else setError(message);
     if (outcome.ok && outcome.event.type === "step.reopened" && outcome.event.alsoReopened !== undefined && outcome.event.alsoReopened.length > 0) {
       onReopenedWith?.([outcome.event.stepId, ...outcome.event.alsoReopened]);
     }

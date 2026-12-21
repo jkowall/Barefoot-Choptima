@@ -17,7 +17,7 @@ Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-moun
 - Skip with a reason, reopen to correct, and notes on the run.
 - Pause points between sections.
 - A hold after an idle gap, with a recheck of the steps that need it. A timed step, and Survival's oxygen flush and calibration, are reopened and done again, never confirmed. In Assembly the pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched.
-- Assembly's oxygen flush, calibration, and cell readings in oxygen (steps 13 to 15) cannot be completed out of order. Reopening the flush or the calibration returns steps 13 to 15 and every completed or skipped step after step 15 to pending, because calibrating again takes the assembled unit apart. It also stops a timer running on a later step and clears readings typed for those steps but not yet recorded. During an idle hold the run can still be abandoned.
+- Assembly's oxygen flush, calibration, and cell readings in oxygen (steps 13 to 15) cannot be completed out of order. Reopening the flush or the calibration returns steps 13 to 15 and every completed or skipped step after step 15 to pending, because calibrating again takes the assembled unit apart. It also stops a timer running on a later step and clears readings typed for those steps but not yet recorded, and no later step can be completed until steps 13 to 15 are done again. During an idle hold the run can still be abandoned.
 - "Why" notes on steps: this app's explanation of why a step matters, with sources, and never how to do it.
 - Steps and fields the manufacturer's list does not have are marked "Added by this app".
 

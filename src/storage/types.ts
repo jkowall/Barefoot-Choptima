@@ -166,4 +166,8 @@ export interface ImportOptions {
 }
 
 /** What an append did: stored the event, found it already stored, or skipped it because its run or cell is deleted. */
-export type AppendOutcome = "added" | "present" | "skipped-deleted";
+/**
+ * `stale`: the caller named the run's latest stamp it built the event from, and the stored log has
+ * moved on since (another tab or window appended first), so nothing was stored.
+ */
+export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale";

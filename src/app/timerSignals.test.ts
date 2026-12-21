@@ -1,6 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
-import { startTimer } from "../engine";
+import { skipStep, startTimer } from "../engine";
 import { currentContent } from "./content";
 import { startList } from "./start";
 import { issue, openApp, updateSettings, useApp } from "./store";
@@ -61,6 +61,15 @@ describe("when a timer's minimum is signaled", () => {
     if (!run.ok) throw new Error("A run did not start");
     expect(runningTimers(useApp.getState().runs)).toEqual([]);
     const { definition } = currentContent("assembly", "gen2");
+    // A timed step after the calibration sequence waits for it (rule 8.7): the sequence is skipped here.
+    for (const stepId of ["oxygen-flush", "calibrate", "cells-in-oxygen"]) {
+      const skipped = await issue((context) => {
+        const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
+        if (state === undefined) throw new Error("No run");
+        return skipStep(definition, state, { stepId, reason: "not part of this test" }, context);
+      });
+      expect(skipped.ok).toBe(true);
+    }
     const outcome = await issue((context) => {
       const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
       if (state === undefined) throw new Error("No run");

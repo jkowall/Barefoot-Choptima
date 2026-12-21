@@ -281,6 +281,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     problems: readonly string[],
     decode: Decoder<T>,
     deleted: (tx: IDBTransaction) => Promise<R<boolean>>,
+    moved?: (tx: IDBTransaction) => Promise<R<boolean>>,
   ): Promise<R<AppendOutcome>> {
     const bad = invalidInput<AppendOutcome>(store, problems);
     if (bad !== undefined) return bad;
@@ -289,6 +290,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       const gone = await deleted(tx);
       if (!gone.ok) return gone;
       if (gone.value) return ok("skipped-deleted" as const);
+      // Checked in the same transaction as the write, so no other tab can append in between.
+      if (moved !== undefined) {
+        const changed = await moved(tx);
+        if (!changed.ok) return changed;
+        if (changed.value) return ok("stale" as const);
+      }
       const put = await putEventIn(tx, store, event, decode);
       if (!put.ok) return put;
       const observed = await observeIn(tx, event.hlc);
@@ -353,8 +360,29 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     },
 
     /** Stores one run event. An event of a deleted run is not stored (engine.md 1.3). */
-    appendEvent: (event: RunEvent): Promise<R<AppendOutcome>> =>
-      appendEventTo("runEvents", event, runEventProblems(event), asRunEvent, (tx) => runDeletedIn(tx, event.runId)),
+    /**
+     * Appends a run event. With `basedOn`, the latest stamp of the run's log the event was built from
+     * (`RunState.lastHlc`, or null for a run with no events yet), the event is stored only if the
+     * stored log's latest stamp is still that one; otherwise nothing is stored and the outcome is
+     * `stale`. A command checked against a tab's copy of the run is so never appended after another
+     * tab changed the run, such as completing step 15 with readings from before a recalibration.
+     */
+    appendEvent: (event: RunEvent, basedOn?: Hlc | null): Promise<R<AppendOutcome>> =>
+      appendEventTo(
+        "runEvents",
+        event,
+        runEventProblems(event),
+        asRunEvent,
+        (tx) => runDeletedIn(tx, event.runId),
+        basedOn === undefined
+          ? undefined
+          : async (tx) => {
+              const stored = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: event.runId });
+              if (!stored.ok) return stored;
+              const latest = stored.value.reduce<Hlc | null>((max, other) => (max === null || other.hlc > max ? other.hlc : max), null);
+              return ok(latest !== basedOn);
+            },
+      ),
 
     listEvents: (runId: string): Promise<R<RunEvent[]>> => read(["runEvents"], (tx) => getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId })),
 

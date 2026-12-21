@@ -44,7 +44,9 @@ export type IssueOutcome =
   /** The run was deleted, in another tab or window, before the event was written: nothing was stored. */
   | { readonly ok: false; readonly deleted: true }
   /** Another command is still being written; this one was not sent. */
-  | { readonly ok: false; readonly busy: true };
+  | { readonly ok: false; readonly busy: true }
+  /** Another tab or window changed the run after this tab checked the command: nothing was stored. */
+  | { readonly ok: false; readonly changed: true };
 
 /** Every way a command can end without an event. */
 export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
@@ -453,10 +455,19 @@ export async function issue(make: (context: CommandContext) => CommandResult): P
     if (!context.ok) return { ok: false, storage: context.error };
     const result = make(context.value);
     if (!result.ok) return { ok: false, error: result.error };
-    const appended = await repo().appendEvent(result.value);
+    // The run as this tab knew it when the command was checked: callers build commands from the
+    // run held here. Storage appends only if no other tab added to the run's log since.
+    const runId = result.value.runId;
+    const known = useApp.getState().runs.find((run) => run.runId === runId)?.state.lastHlc;
+    const basedOn = result.value.type === "run.started" ? null : known;
+    const appended = await repo().appendEvent(result.value, basedOn);
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a run deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
+    if (appended.value === "stale") {
+      await reloadRun(runId);
+      return { ok: false, changed: true };
+    }
     await reloadRun(result.value.runId);
     announceChange();
     return { ok: true, event: result.value };

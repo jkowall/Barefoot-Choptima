@@ -6,6 +6,7 @@
  * - an engine refusal: "Not recorded", with the reason in the app's words, in the alert treatment,
  *   except a step held for an earlier one, which is a caution;
  * - a run or cell deleted in another tab first: "Not recorded", saying so; storage kept nothing;
+ * - a run changed in another tab after this one checked the command: "Not recorded", saying so;
  * - a failed write: "Not saved". The diver is never left believing an action was recorded.
  *
  * An idle-gap refusal shows nothing either: the runner replaces the step with the return panel.
@@ -36,6 +37,7 @@ export function outcomeMessage(outcome: { readonly ok: true } | IssueFailure, st
     return CAUTION_REFUSALS.has(outcome.error.code) ? { title: ERRORS.commandTitle, body, tone: "caution" } : { title: ERRORS.commandTitle, body };
   }
   if ("deleted" in outcome) return { title: ERRORS.commandTitle, body: ERRORS.runDeletedBody };
+  if ("changed" in outcome) return { title: ERRORS.commandTitle, body: ERRORS.runChangedBody };
   return { title: ERRORS.notSavedTitle, body: ERRORS.notSavedBody };
 }
 

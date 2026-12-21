@@ -1121,10 +1121,30 @@ describe("section 8: a redo sequence that also reopens the later steps (rule 8.7
   it("8.7 the later steps come back even when no other step of the sequence is done", () => {
     const d = start();
     must(completeIn(laterDefinition, d, "cells", cellValues));
+    // A skipped step of the sequence does not hold the later steps back.
     must(d.run((c) => skipStep(laterDefinition, d.state(), { stepId: "pressure", reason: "gauge away" }, c)));
-    must(d.run((c) => reopenStep(laterDefinition, d.state(), { stepId: "pressure" }, c)));
     must(completeIn(laterDefinition, d, "scrubber", { kind: choice("axial"), sorb: choice("granular") }));
     expect(reopenIn(laterDefinition, d, "cells")).toMatchObject({ stepId: "cells", alsoReopened: ["pressure", "scrubber", "packing", "prebreathe", "battery", "loop"] });
+  });
+
+  it("8.7 a later step cannot complete, nor its timer start, while a step of the sequence applies and is pending", () => {
+    const d = start();
+    const scrubber = { kind: choice("axial"), sorb: choice("granular") };
+    expect(completeIn(laterDefinition, d, "scrubber", scrubber)).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "scrubber", earlierStepId: "cells" } });
+    expect(d.run((c) => startTimer(laterDefinition, d.state(), { stepId: "prebreathe" }, c))).toEqual({
+      ok: false,
+      error: { code: "earlier-step-pending", stepId: "prebreathe", earlierStepId: "cells" },
+    });
+    must(completeIn(laterDefinition, d, "cells", cellValues));
+    expect(completeIn(laterDefinition, d, "scrubber", scrubber)).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "scrubber", earlierStepId: "pressure" } });
+    must(completeIn(laterDefinition, d, "pressure", pressureValues));
+    must(completeIn(laterDefinition, d, "scrubber", scrubber));
+    // After a recalibration the later steps wait again, until the sequence is done once more.
+    reopenIn(laterDefinition, d, "cells");
+    expect(completeIn(laterDefinition, d, "scrubber", scrubber)).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "scrubber", earlierStepId: "cells" } });
+    // Without the flag, the later steps keep their free order.
+    const free = start();
+    must(completeIn({ ...definition, redoSequence: ["cells", "pressure"] }, free, "scrubber", scrubber));
   });
 
   it("8.7 a timer running on a later pending step stops with the reopening, so it cannot count a test from before it", () => {

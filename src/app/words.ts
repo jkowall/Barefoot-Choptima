@@ -636,6 +636,8 @@ export const ERRORS = {
   /** Another tab or window deleted the run or the cell first, so storage kept nothing (title: commandTitle). */
   runDeletedBody: "This run was deleted in another tab or window of the app, so nothing was recorded.",
   cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
+  /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
+  runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",
   /** A draft of typed values could not be written; the values stay on screen. */
   draftNotSavedBody: "What you typed is still on screen but was not saved on this device, so closing or reloading the page would lose it.",
   /** A run whose content version this build does not hold. */
@@ -688,8 +690,8 @@ export function commandErrorText(error: CommandError | { readonly code: string }
       return "After an idle gap this step is not confirmed again. Reopen it and run it again.";
     case "earlier-step-pending": {
       const label = "earlierStepId" in error && typeof error.earlierStepId === "string" ? stepLabel?.(error.earlierStepId) : undefined;
-      if (label === undefined) return "A step that comes before this one is still pending, so this step cannot be completed yet.";
-      return `${label.charAt(0).toUpperCase()}${label.slice(1)} comes before this step and is still pending, so this step cannot be completed yet.`;
+      if (label === undefined) return "A step that comes before this one is still pending, so this step cannot be done yet.";
+      return `${label.charAt(0).toUpperCase()}${label.slice(1)} comes before this step and is still pending, so this step cannot be done yet.`;
     }
     case "stamp-not-later":
       return "The device clock could not stamp this action after the last one. Try again.";

@@ -225,6 +225,18 @@ describe("real content: reopening calibration late reopens the later steps too (
       expect(run.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0 });
     });
 
+    it(`assembly.${generation}: after a reopening of step 14, step 16 and the prebreathe wait for steps 13 to 15`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 38, startSeconds: 0, stopBefore: "prebreathe" }), 38);
+      reopenIn(run, "calibrate");
+      expect(completeIn(run, "water-trap-tubes")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "water-trap-tubes", earlierStepId: "oxygen-flush" } });
+      expect(run.run((c) => startTimer(run.definition, run.state(), { stepId: "prebreathe" }, c))).toEqual({
+        ok: false,
+        error: { code: "earlier-step-pending", stepId: "prebreathe", earlierStepId: "oxygen-flush" },
+      });
+      for (const stepId of SEQUENCE) expect(completeIn(run, stepId).ok).toBe(true);
+      expect(completeIn(run, "water-trap-tubes").ok).toBe(true);
+    });
+
     it(`assembly.${generation}: step 15 reopens alone, whatever is done after it`, () => {
       const run = continueRun(driveRun({ kind: "assembly", generation, seed: 34, startSeconds: 0, end: "none" }), 34);
       const event = reopenIn(run, "cells-in-oxygen");

@@ -123,16 +123,27 @@ function guard(
 }
 
 /**
- * Rule 8.7: the earliest step before `stepId` in the content's `redoSequence` that applies and is
- * pending, or undefined. A skipped earlier step does not hold a later one back: the skip is the
- * diver's recorded decision. An earlier step that does not apply never can be completed, so it does
- * not hold one back either.
+ * Rule 8.7: the earliest step that holds `stepId` back, or undefined. In the content's
+ * `redoSequence`, that is the earliest step before it in the sequence that applies and is pending.
+ * When the content also sets `redoReopensLaterSteps`, a step after the sequence's last step is held
+ * the same way by every step of the sequence: the later steps describe the unit as assembled after
+ * calibration, so none of them can be done, nor its timer started, while the flush, calibration,
+ * or oxygen readings are pending (owner's decision, 20 December 2026). A skipped step does not hold
+ * a later one back: the skip is the diver's recorded decision. A step that does not apply never can
+ * be completed, so it does not hold one back either.
  */
 function earlierPendingInSequence(definition: ChecklistDefinition, state: RunState, stepId: string): string | undefined {
   const sequence = definition.redoSequence ?? [];
+  let holding: readonly string[] = [];
   const index = sequence.indexOf(stepId);
-  if (index <= 0) return undefined;
-  return sequence.slice(0, index).find((earlierId) => {
+  if (index > 0) holding = sequence.slice(0, index);
+  else if (index === -1 && definition.redoReopensLaterSteps === true && sequence.length > 0) {
+    const steps = allSteps(definition);
+    const lastIndex = steps.find((located) => located.step.id === sequence.at(-1))?.index;
+    const own = steps.find((located) => located.step.id === stepId)?.index;
+    if (lastIndex !== undefined && own !== undefined && own > lastIndex) holding = sequence;
+  }
+  return holding.find((earlierId) => {
     const located = findStep(definition, earlierId);
     if (located === undefined || !stepApplies(definition, located.step, state)) return false;
     return (state.steps[earlierId]?.status ?? "pending") === "pending";
@@ -330,6 +341,9 @@ export function startTimer(
   if (!stepApplies(definition, located.step, state)) return fail({ code: "step-not-applicable", stepId: input.stepId });
   if (located.step.timer === undefined) return fail({ code: "no-timer", stepId: input.stepId });
   if ((state.steps[input.stepId]?.status ?? "pending") !== "pending") return fail({ code: "not-pending", stepId: input.stepId });
+  // Rule 8.7: a timed step after Assembly's calibration sequence waits for it, as its completion does.
+  const earlierStepId = earlierPendingInSequence(definition, state, input.stepId);
+  if (earlierStepId !== undefined) return fail({ code: "earlier-step-pending", stepId: input.stepId, earlierStepId });
   return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId });
 }
 

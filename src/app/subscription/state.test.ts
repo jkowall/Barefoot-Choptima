@@ -9,7 +9,7 @@ const platform = vi.hoisted(() => ({
 }));
 vi.mock("../../platform/subscription", () => platform);
 
-import { loadOffer, mayStartBuild, restore, subscribe, useSubscription } from "./state";
+import { loadOffer, mayStartBuild, refreshSubscription, restore, subscribe, useSubscription } from "./state";
 
 beforeEach(() => {
   for (const fn of Object.values(platform)) fn.mockReset();
@@ -53,6 +53,17 @@ describe("store actions", () => {
     await subscribe();
     expect(useSubscription.getState().status).toEqual({ active: false, platform: "ios" });
     expect(useSubscription.getState().working).toBe(false);
+  });
+
+  it("keeps a restore's answer when an older status check finishes after it", async () => {
+    let answerCheck: (status: unknown) => void = () => undefined;
+    platform.checkSubscription.mockReturnValue(new Promise((resolve) => { answerCheck = resolve; }));
+    platform.restorePurchases.mockResolvedValue({ active: true, platform: "ios" });
+    const check = refreshSubscription();
+    await restore();
+    answerCheck({ active: false, platform: "ios", problem: "unavailable" });
+    expect(await check).toEqual({ active: true, platform: "ios" });
+    expect(useSubscription.getState().status).toEqual({ active: true, platform: "ios" });
   });
 
   it("says when a restore found nothing", async () => {

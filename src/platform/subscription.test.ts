@@ -62,6 +62,30 @@ describe("the subscription in the apps", () => {
     expect(purchases.configure).toHaveBeenCalledWith({ apiKey: "appl_test", automaticDeviceIdentifierCollectionEnabled: false });
   });
 
+  it("configures the SDK once when the status and the price are asked for together", async () => {
+    purchases.getCustomerInfo.mockResolvedValue(info(false));
+    purchases.getOfferings.mockResolvedValue({ current: { annual, availablePackages: [annual] } });
+    let finish: () => void = () => undefined;
+    purchases.configure.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    const subscription = await load();
+    const both = Promise.all([subscription.checkSubscription(), subscription.annualOffer()]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finish();
+    const [status, offer] = await both;
+    expect(purchases.configure).toHaveBeenCalledTimes(1);
+    expect(status.active).toBe(false);
+    expect(offer?.price).toBe("$4.99");
+  });
+
+  it("tries the configuration again after it failed", async () => {
+    purchases.configure.mockRejectedValueOnce(new Error("offline"));
+    purchases.getCustomerInfo.mockResolvedValue(info(true));
+    const subscription = await load();
+    expect((await subscription.checkSubscription()).problem).toBe("unavailable");
+    expect((await subscription.checkSubscription()).active).toBe(true);
+    expect(purchases.configure).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the Android key on Android", async () => {
     capacitor.getPlatform.mockReturnValue("android");
     purchases.getCustomerInfo.mockResolvedValue(info(false));

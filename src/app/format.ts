@@ -60,6 +60,11 @@ export function localCalendarDate(ms: number): string {
   return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Today's local calendar date at the moment of the call, for an action rather than a render. */
+export function localCalendarDateNow(): string {
+  return localCalendarDate(Date.now());
+}
+
 const calendarFormat = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 
 /** "Dec 1, 2026" for a stored calendar date "YYYY-MM-DD"; the string as stored when it is not one. */

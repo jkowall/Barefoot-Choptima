@@ -50,6 +50,8 @@ const DEBUG_BYPASS = import.meta.env.VITE_DEBUG_SUBSCRIPTION_BYPASS === "true";
 type RevenueCat = typeof import("@revenuecat/purchases-capacitor");
 
 let configured: StorePlatform | undefined;
+/** The configuration in progress, shared so concurrent first calls configure the SDK once. */
+let configuring: Promise<RevenueCat> | undefined;
 let revenueCat: Promise<RevenueCat> | undefined;
 
 /** The plugin's module, loaded on first use in the apps only, so the website bundle never runs it. */
@@ -89,15 +91,20 @@ function userCancelled(error: unknown): boolean {
   return record.userCancelled === true || record.code === "1" || record.code === 1;
 }
 
-async function configure(platform: StorePlatform): Promise<RevenueCat> {
-  const module = await loadRevenueCat();
-  if (configured === platform) return module;
-  const apiKey = API_KEYS[platform];
-  if (apiKey === undefined || apiKey === "") throw new ProblemError("not-configured", `No RevenueCat key for ${platform} in this build.`);
-  // No device identifiers: RevenueCat keeps only its own anonymous app user ID.
-  await module.Purchases.configure({ apiKey, automaticDeviceIdentifierCollectionEnabled: false });
-  configured = platform;
-  return module;
+function configure(platform: StorePlatform): Promise<RevenueCat> {
+  if (configured === platform) return loadRevenueCat();
+  configuring ??= (async () => {
+    const apiKey = API_KEYS[platform];
+    if (apiKey === undefined || apiKey === "") throw new ProblemError("not-configured", `No RevenueCat key for ${platform} in this build.`);
+    const module = await loadRevenueCat();
+    // No device identifiers: RevenueCat keeps only its own anonymous app user ID.
+    await module.Purchases.configure({ apiKey, automaticDeviceIdentifierCollectionEnabled: false });
+    configured = platform;
+    return module;
+  })().finally(() => {
+    configuring = undefined;
+  });
+  return configuring;
 }
 
 function fromCustomerInfo(info: CustomerInfo, platform: StorePlatform): SubscriptionStatus {
@@ -179,6 +186,7 @@ export function manageSubscriptionUrl(): string {
 /** For tests: forget the configured platform and the management address. */
 export function resetSubscriptionForTests(): void {
   configured = undefined;
+  configuring = undefined;
   revenueCat = undefined;
   managementUrl = undefined;
 }

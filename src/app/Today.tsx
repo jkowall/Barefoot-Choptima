@@ -6,7 +6,7 @@ import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, runTitle } from "./content";
 import { dueCells, expiredInService } from "./due";
-import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
+import { formatDateTime, formatSpan, localCalendarDate, localCalendarDateNow, secondsBetween } from "./format";
 import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
@@ -92,7 +92,10 @@ export function Today() {
   const continueStart = (choice: ListChoice) => {
     const title = choiceTitle(choice, generation);
     if (BUILD_KINDS.has(choice.kind)) {
-      const expired = expiredInService(cells, today);
+      // Read the cells and the date now, not from the render that asked: in the apps a store check
+      // or a purchase can run in between, possibly across midnight on a cell's expiry date.
+      const day = localCalendarDateNow();
+      const expired = expiredInService(useApp.getState().cells, day);
       if (expired.length > 0) {
         setPending({
           choice,
@@ -100,7 +103,7 @@ export function Today() {
           body: [ACKNOWLEDGE.expiredBody],
           acknowledgements: expired.map(({ entry, expiresOn }) => ({
             kind: "expired-cell",
-            detail: { cellId: entry.record.id, serial: entry.record.serial, position: entry.state.position ?? "", expiresOn, today },
+            detail: { cellId: entry.record.id, serial: entry.record.serial, position: entry.state.position ?? "", expiresOn, today: day },
           })),
         });
         return;

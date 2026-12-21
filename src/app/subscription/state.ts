@@ -33,12 +33,21 @@ export const useSubscription = create<SubscriptionState>(() => ({
 }));
 
 let inFlight: Promise<SubscriptionStatus> | undefined;
+/** Counts store actions (purchase, restore) that finished, so an older check cannot overwrite one. */
+let actionsDone = 0;
 
-/** Asks the store for the current status. Concurrent callers share one request. */
+/**
+ * Asks the store for the current status. Concurrent callers share one request. If a purchase or
+ * restore finished while the check ran, the check's answer is older than it and is dropped: the
+ * status the action wrote stands, and callers get that.
+ */
 export function refreshSubscription(): Promise<SubscriptionStatus> {
+  const startedAfter = actionsDone;
   inFlight ??= checkSubscription().then((status) => {
-    useSubscription.setState({ status });
     inFlight = undefined;
+    const current = useSubscription.getState().status;
+    if (actionsDone !== startedAfter && current !== undefined) return current;
+    useSubscription.setState({ status });
     return status;
   });
   return inFlight;
@@ -57,6 +66,7 @@ async function run(action: () => Promise<SubscriptionStatus>, restoring: boolean
   const status = await action();
   // A closed purchase sheet changes nothing: keep the status the app already had.
   const kept = status.cancelled === true ? useSubscription.getState().status : status;
+  if (status.cancelled !== true) actionsDone += 1;
   useSubscription.setState({
     status: kept,
     working: false,

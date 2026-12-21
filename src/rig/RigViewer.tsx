@@ -38,7 +38,7 @@ export function RigShortcut({ generation }: { generation: UnitGeneration }) {
   const rig = useApp(state => state.settings?.rig) ?? initialRig;
   const noteId = useId();
   return (
-    <button type="button" className="rig-shortcut" onClick={() => navigate("status")} aria-label="Explore equipment in Status" aria-describedby={noteId}>
+    <button type="button" className="rig-shortcut" onClick={() => navigate("status")} aria-describedby={noteId}>
       <Viewport view={{ ...unitView, rig }} compact generation={generation} />
       <span className="rig-shortcut-copy">
         <span className="bf-eyebrow">{GENERATION_SHORT[generation]} · Equipment</span>

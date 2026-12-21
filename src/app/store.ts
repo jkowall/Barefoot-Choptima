@@ -10,6 +10,7 @@ import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, Co
 import { announceChange, listenForChanges } from "../platform/changes";
 import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
 import type { ImportReport, Repository, RunRevision, Settings, StepDraft, StorageError } from "../storage";
+import type { ReminderRecord } from "../engine/reminders/types";
 import { contentFor, type RunContent } from "./content";
 import { NOTICE_VERSION } from "./words";
 
@@ -61,6 +62,8 @@ interface AppState {
   readonly cells: readonly CellEntry[];
   /** Every stored cell event, as the cells were folded from. The delete confirmation reads them. */
   readonly cellEvents: readonly CellEvent[];
+  /** The maintenance reminders that are not deleted. */
+  readonly reminders: readonly ReminderRecord[];
   /** The run the runner shows, chosen on Today. Never in the address bar. */
   readonly currentRunId?: string;
   /** The cell the Cells screen shows in detail. Never in the address bar. */
@@ -76,7 +79,7 @@ interface AppState {
   readonly busy: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], busy: false }));
+export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], reminders: [], busy: false }));
 
 function repo(): Repository {
   const value = useApp.getState().repo;
@@ -133,7 +136,7 @@ async function loadRunFrom(repository: Repository, runId: string, known?: RunRec
   return { runId, state, events: events.value, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }) };
 }
 
-async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents">> {
+async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents" | "reminders">> {
   const settings = await repository.readSettings();
   if (!settings.ok) throw settings.error;
   const summaries = await repository.listRuns();
@@ -145,7 +148,14 @@ async function loadEverything(repository: Repository): Promise<Pick<AppState, "s
     if (run !== undefined) runs.push(run);
   }
   const { cells, cellEvents } = await loadCells(repository);
-  return { ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells, cellEvents };
+  const reminders = await loadReminders(repository);
+  return { ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells, cellEvents, reminders };
+}
+
+async function loadReminders(repository: Repository): Promise<readonly ReminderRecord[]> {
+  const records = await repository.listReminders();
+  if (!records.ok) throw records.error;
+  return records.value.filter((record) => !record.deleted);
 }
 
 /** Every cell that is not deleted, with its state folded from every cell event (an install moves others). */
@@ -224,13 +234,14 @@ type Snapshot = Awaited<ReturnType<typeof loadEverything>>;
 function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<AppState> {
   const settings = claim("settings", ticket) ? { settings: loaded.settings } : {};
   const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents } : {};
+  const reminders = claim("reminders", ticket) ? { reminders: loaded.reminders } : {};
   const ids = [...new Set([...loaded.runs, ...current.runs].map((run) => run.runId))];
   const runs = ids.flatMap((runId) => {
     const source = claim(`run:${runId}`, ticket) ? loaded.runs : current.runs;
     const run = source.find((candidate) => candidate.runId === runId);
     return run === undefined ? [] : [run];
   });
-  return { ...settings, ...cells, runs };
+  return { ...settings, ...cells, ...reminders, runs };
 }
 
 /**
@@ -429,6 +440,61 @@ export async function deleteCell(cellId: string): Promise<StorageError | undefin
   if (!deleted.ok) return deleted.error;
   useApp.setState({ currentCellId: undefined });
   await reload();
+  announceChange();
+  return undefined;
+}
+
+// Maintenance reminders. The due logic is the engine's (src/engine/reminders); these functions take
+// the clock from the repository, store what they are given, and read the reminders again.
+
+export type ReminderFields = Omit<ReminderRecord, "id" | "updated" | "deleted">;
+
+async function reloadReminders(): Promise<void> {
+  const ticket = takeTicket();
+  try {
+    const reminders = await loadReminders(repo());
+    if (claim("reminders", ticket)) useApp.setState({ reminders });
+  } catch (cause) {
+    useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
+  }
+}
+
+/**
+ * Writes a reminder: a new one gets a fresh UUIDv7; an edit writes the given fields over the stored
+ * record. `deleted` in the outcome: the reminder was deleted, in another tab, before this write.
+ * `conflict`: another tab stored a different version since `basedOn` (the stamp of the version the
+ * edit started from), or a newer one between this write's stamp and its write, so this one was not
+ * kept; the stored version is read back into the list.
+ */
+export async function saveReminder(
+  fields: ReminderFields,
+  reminderId?: string,
+  basedOn?: string,
+): Promise<{ readonly ok: true; readonly id: string } | { readonly ok: false; readonly storage: StorageError } | { readonly ok: false; readonly deleted: true } | { readonly ok: false; readonly conflict: true }> {
+  let id = reminderId;
+  if (id === undefined) {
+    const fresh = repo().newId();
+    if (!fresh.ok) return { ok: false, storage: fresh.error };
+    id = fresh.value;
+  }
+  const stamp = await repo().nextStamp();
+  if (!stamp.ok) return { ok: false, storage: stamp.error };
+  const written = await repo().writeReminder({ ...fields, id, updated: stamp.value, deleted: false }, reminderId === undefined ? undefined : basedOn);
+  if (!written.ok) return { ok: false, storage: written.error };
+  if (!written.value.written) {
+    await reloadReminders();
+    return written.value.record.deleted ? { ok: false, deleted: true } : { ok: false, conflict: true };
+  }
+  await reloadReminders();
+  announceChange();
+  return { ok: true, id };
+}
+
+/** Deletes a reminder from this device: storage writes its tombstone. */
+export async function deleteReminder(reminderId: string): Promise<StorageError | undefined> {
+  const deleted = await repo().deleteReminder(reminderId);
+  if (!deleted.ok) return deleted.error;
+  await reloadReminders();
   announceChange();
   return undefined;
 }

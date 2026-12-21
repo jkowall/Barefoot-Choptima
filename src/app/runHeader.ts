@@ -10,13 +10,16 @@ export interface HeaderLine {
   readonly key: keyof RunHeader;
   readonly label: string;
   readonly value: string;
-  /** True for the unit serial: an identifier, set in the reading font. Names and places are set as text. */
+  /** True for the unit serial and the surface pressure: set in the reading font. Names and places are set as text. */
   readonly identifier: boolean;
 }
 
-const ORDER: readonly (keyof RunHeader)[] = ["diver", "unitSerial", "location", "buddy"];
+const ORDER: readonly (keyof RunHeader)[] = ["diver", "unitSerial", "location", "buddy", "surfacePressure"];
 
 export function headerLines(header: RunHeader | undefined): readonly HeaderLine[] {
   if (header === undefined) return [];
-  return ORDER.flatMap((key) => (header[key] === "" ? [] : [{ key, label: RUN_DETAILS[key], value: header[key], identifier: key === "unitSerial" }]));
+  return ORDER.flatMap((key) => {
+    const value = header[key];
+    return value === undefined || value === "" ? [] : [{ key, label: RUN_DETAILS[key], value, identifier: key === "unitSerial" || key === "surfacePressure" }];
+  });
 }

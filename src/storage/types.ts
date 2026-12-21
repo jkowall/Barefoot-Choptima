@@ -4,10 +4,11 @@
  */
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, ContentRef, UnitGeneration } from "../checklists/types";
 import type { CellEvent, CellRecord, LinearityThresholds } from "../engine/cells/types";
+import type { ReminderRecord } from "../engine/reminders/types";
 import type { FieldInput, Hlc, Instant, PressureUnit, Progress, RunEvent, RunRecord, RunStatus } from "../engine";
 
 /** The store a record lives in. */
-export type StoreName = "runRecords" | "runEvents" | "cellRecords" | "cellEvents" | "settings" | "drafts" | "device";
+export type StoreName = "runRecords" | "runEvents" | "cellRecords" | "cellEvents" | "settings" | "drafts" | "device" | "reminders";
 
 /**
  * A typed storage failure. Nothing is dropped, repaired, or overwritten when one occurs: the app
@@ -79,9 +80,21 @@ export interface Settings {
   readonly generation?: UnitGeneration;
   /** Linearity thresholds the diver adjusted, if any (documentation/cells.md). */
   readonly linearityThresholds?: LinearityThresholds;
+  /** The screen theme. Absent means dark. `system` follows the device's light or dark setting. */
+  readonly theme?: ThemeSetting;
+  /**
+   * Days before a cell's expiry date to list it on Today for ordering a replacement, a whole number
+   * from CELL_ORDER_LEAD_MIN_DAYS to CELL_ORDER_LEAD_MAX_DAYS. Absent means no order reminder.
+   */
+  readonly cellOrderLeadDays?: number;
   /** Last write wins by this stamp. */
   readonly updated: Hlc;
 }
+
+export type ThemeSetting = "dark" | "light-hc" | "system";
+export const THEME_SETTINGS: readonly ThemeSetting[] = ["dark", "light-hc", "system"];
+/** Longest surface pressure as typed, in characters. */
+export const SURFACE_PRESSURE_MAX_LENGTH = 12;
 
 /** What the diver has typed for a step but not completed. Never part of the run log. */
 export interface StepDraft {
@@ -140,6 +153,11 @@ export interface ExportDocument {
   readonly cellEvents: readonly CellEvent[];
   readonly settings?: Settings;
   readonly drafts: readonly StepDraft[];
+  /**
+   * Maintenance reminders, tombstones included. Added after the first release: a document without
+   * the key imports as having none, and an older build ignores it.
+   */
+  readonly reminders?: readonly ReminderRecord[];
 }
 
 export interface ImportReport {

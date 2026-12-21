@@ -8,7 +8,7 @@ const group = (page: Page, name: string) => equipment(page).getByRole("group", {
 async function explore(page: Page) {
   await page.goto("/");
   await acceptAndSetUp(page, "Second generation");
-  const shortcut = page.getByRole("button", { name: "Explore equipment in Status" });
+  const shortcut = page.getByRole("button", { name: /Explore in 3D/ });
   await expect(shortcut).toContainText("Illustration only. The model cannot verify installation.");
   await expect(shortcut).toHaveAccessibleDescription("Illustration only. The model cannot verify installation.");
   await shortcut.click();

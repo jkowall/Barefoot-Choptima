@@ -4,7 +4,7 @@
 import type { RunEvent, RecordedValue } from "../engine";
 import { canonicalJson, foldRun, parseDecimal, parseHlc } from "../engine";
 import type { Result } from "../engine";
-import { cellEventProblems, cellRecordProblems, draftProblems, isObject, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
+import { cellEventProblems, cellRecordProblems, draftProblems, isObject, reminderProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
 import type { ContentLookup, ExportDocument, StorageError } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
@@ -37,6 +37,8 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
     ...listProblems(value, "cellEvents", cellEventProblems),
     ...listProblems(value, "drafts", draftProblems),
     ...(value.settings === undefined ? [] : settingsProblems(value.settings, "settings")),
+    // Added after the first release: a document without the key has no reminders.
+    ...(value.reminders === undefined ? [] : listProblems(value, "reminders", reminderProblems)),
   ];
   if (problems.length > 0) return { ok: false, error: { code: "invalid-import", problems } };
   const doc = value as unknown as ExportDocument;
@@ -84,6 +86,7 @@ function documentStamps(doc: ExportDocument): readonly string[] {
     ...doc.cellRecords.map((record) => record.updated),
     ...doc.drafts.map((draft) => draft.updated),
     ...(doc.settings === undefined ? [] : [doc.settings.updated]),
+    ...(doc.reminders ?? []).map((record) => record.updated),
   ];
 }
 

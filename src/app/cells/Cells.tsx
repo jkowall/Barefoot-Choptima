@@ -16,6 +16,7 @@ import { CELLS } from "../words";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
 import { CellForm } from "./CellForm";
+import { CellTrend } from "./Trend";
 import { cellHistoryLine } from "./historyLine";
 
 type Editing = { readonly kind: "add" } | { readonly kind: "edit"; readonly cellId: string } | undefined;
@@ -228,6 +229,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         <h2 className="bf-panel__title" id="cell-charts">{CELLS.chartsTitle}</h2>
         <CellCharts current={thresholds(settings)} emptyText={CELLS.noReadings} lines={[{ id: record.id, label: record.serial, slot: 0, points, byPosition: false }]} runs={statsRuns(runs)} />
       </section>
+      <CellTrend points={points} runs={runs} />
       <Readings points={points} runs={runs} />
       <History cells={cells} state={state} />
 

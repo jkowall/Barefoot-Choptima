@@ -29,11 +29,13 @@ Phase 1 is on `main` and unreleased: no version is tagged, and the app is not de
 
 Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Dive apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
 
+Phase 2 adds maintenance reminders and the cell order lead time with their due logic (`src/engine/reminders/`), the Maintenance screen and calendar file (`src/app/maintenance/`), cell trends with optional surface pressure normalizing (`src/engine/cells/drift.ts`), the theme setting (`src/platform/theme.ts`), and the axe checks (`tests/ui/accessibility.spec.ts`). Reminders show on Today and in a calendar file; nothing notifies.
+
 Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503. See `documentation/backend.md`.
 
 Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their only native plugins are Filesystem and Share, which save exports. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There is no reminder logic, no sign-in screen, no sync client, no sync merge rules, no subscription, and no other native feature (notifications, native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+There are no notifications, no sign-in screen, no sync client, no sync merge rules, no subscription, and no other native feature (native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -89,7 +91,7 @@ documentation/      # The documentation site (.vitepress/), user guide (guide/),
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `shared/`.
+Planned directories, created in later phases: `src/sync/`, `src/auth/`, `shared/`.
 
 ## Development commands
 
@@ -173,7 +175,7 @@ Color is a safety signal on this checklist. Take every color from `src/styles/to
 - Violet means caution: a close expiry, an override, a skipped or stale step, a step awaiting re-verification, a check that could not run.
 - Neutral means pending, and information.
 - Color never carries meaning alone. Every state also has its own shape and word.
-- The severity of a cell message comes from `src/engine/cells/messages.ts`, and the severity of a range flag from `src/engine/rangeMessages.ts`. A screen never chooses it.
+- The severity of a cell message comes from `src/engine/cells/messages.ts`, and the severity of a range flag from `src/engine/rangeMessages.ts`. A trend's comes from `src/engine/cells/driftMessages.ts` (always a note) and a reminder's from `src/engine/reminders/messages.ts` (a due reminder is a caution, never red). A screen never chooses it.
 
 ### The 3D rig explorer
 

@@ -8,6 +8,8 @@ import { History } from "./history/History";
 import { Status } from "./status/Status";
 import { SettingsScreen } from "./settings/Settings";
 import { Runner } from "./runner/Runner";
+import { Maintenance } from "./maintenance/Maintenance";
+import { useTheme } from "./theme";
 import { firstRunComplete, noteOpenedFromTag, openApp, useApp } from "./store";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
@@ -31,6 +33,7 @@ export function AppRoot() {
   const { phase, settings, storageError } = useApp();
   const route = useRoute();
   useTimerSignals();
+  useTheme(settings?.theme, phase === "ready");
 
   useEffect(() => {
     opening ??= openApp();
@@ -62,9 +65,11 @@ export function AppRoot() {
   if (!firstRunComplete(settings)) return <main><FirstRun /></main>;
 
   const active = route === "gallery" || route === "preflight" ? "today" : route;
+  // Maintenance is reached from Today, so Today stays marked in the navigation while it shows.
+  const marked = active === "maintenance" ? "today" : active;
   return (
     <AppShell
-      active={active}
+      active={marked}
       footer={<UnofficialNotice variant="compact" />}
       navigation={NAVIGATION}
       onNavigate={(key, event) => {
@@ -79,6 +84,7 @@ export function AppRoot() {
       {active === "status" && <Status />}
       {active === "history" && <History />}
       {active === "settings" && <SettingsScreen />}
+      {active === "maintenance" && <Maintenance />}
     </AppShell>
   );
 }

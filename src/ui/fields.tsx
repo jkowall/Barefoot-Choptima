@@ -58,13 +58,15 @@ export interface NumberFieldProps {
   readonly name?: string;
   /** Marks a field this app added. */
   readonly mark?: FieldMarkView;
+  /** The stored length limit, enforced by the input as TextField does: typing stops at it, visibly. */
+  readonly maxLength?: number;
 }
 
 /**
  * A reading. A text input with a decimal keypad on phones, so what is typed is what is stored:
  * no number spinner, no locale reformatting, no rounding.
  */
-export function NumberField({ label, value, onChange, unit, unitName, hint, flag, flagTone = "alert", required, disabled, name, mark }: NumberFieldProps) {
+export function NumberField({ label, value, onChange, unit, unitName, hint, flag, flagTone = "alert", required, disabled, name, mark, maxLength }: NumberFieldProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const flagId = `${id}-flag`;
@@ -93,6 +95,7 @@ export function NumberField({ label, value, onChange, unit, unitName, hint, flag
           enterKeyHint="done"
           id={id}
           inputMode="decimal"
+          maxLength={maxLength}
           name={name}
           onChange={(event: ChangeEvent<HTMLInputElement>) => onChange?.(event.target.value)}
           readOnly={!onChange}

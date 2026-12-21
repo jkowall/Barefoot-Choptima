@@ -1,16 +1,16 @@
 /**
- * Database schema, version 1. Every record is stored in an envelope `{ v, value }`: `v` is the
+ * Database schema, version 2 (version 2 adds the reminders store). Every record is stored in an envelope `{ v, value }`: `v` is the
  * record format version, so a record written by a newer app is recognized and reported rather than
  * misread. See documentation/storage.md.
  */
 import type { StoreName } from "./types";
 
 export const DATABASE_NAME = "barefoot-choptima";
-export const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 2;
 /** The record format this build reads and writes. */
 export const RECORD_VERSION = 1;
 
-export const STORES: readonly StoreName[] = ["runRecords", "runEvents", "cellRecords", "cellEvents", "settings", "drafts", "device"];
+export const STORES: readonly StoreName[] = ["runRecords", "runEvents", "cellRecords", "cellEvents", "settings", "drafts", "device", "reminders"];
 
 /** Fixed keys for the single-record stores. */
 export const SETTINGS_KEY = "settings";
@@ -35,6 +35,9 @@ export const MIGRATIONS: readonly ((db: IDBDatabase, tx: IDBTransaction) => void
     db.createObjectStore("settings");
     db.createObjectStore("drafts", { keyPath: ["value.runId", "value.stepId"] }).createIndex("runId", "value.runId");
     db.createObjectStore("device");
+  },
+  (db) => {
+    db.createObjectStore("reminders", { keyPath: "value.id" });
   },
 ];
 

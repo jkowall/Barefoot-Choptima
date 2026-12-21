@@ -23,6 +23,7 @@ export const NAV = {
   status: "Status",
   history: "History",
   settings: "Settings",
+  maintenance: "Maintenance",
 } as const;
 
 /**
@@ -64,6 +65,73 @@ export const FIRST_RUN = {
 } as const;
 
 export const GENERATION_SHORT = { gen1: "Gen 1", gen2: "Gen 2" } as const;
+
+export const MAINTENANCE = {
+  title: "Maintenance",
+  back: "Today",
+  remindersTitle: "Reminders",
+  remindersEmpty: "No reminders yet. Add one for each job you want to track, with the interval you follow.",
+  add: "Add a reminder",
+  edit: "Edit",
+  delete: "Delete",
+  doneToday: "Done today",
+  doneTodayFailed: "Not saved",
+  lastDone: "Last done",
+  never: "Not recorded",
+  interval: "Interval",
+  notice: "Shown on Today",
+  noticeValue: (days: number) => (days === 0 ? "On the due date" : days === 1 ? "1 day before" : `${days.toString()} days before`),
+  notes: "Notes",
+  formAddTitle: "New reminder",
+  formEditTitle: "Edit reminder",
+  titleLabel: "Job",
+  titleHint: "What you do, in your own words, for example the service your unit gets.",
+  titleRequired: "Enter a name for the job.",
+  countLabel: "Every",
+  countHint: (min: number, max: number) => `A whole number from ${min.toString()} to ${max.toString()}.`,
+  countRefused: (min: number, max: number) => `Enter a whole number from ${min.toString()} to ${max.toString()}.`,
+  unitLabel: "Interval unit",
+  units: { days: "Days", months: "Months" },
+  lastDoneLabel: "Last done",
+  lastDoneHint: "Optional. YYYY-MM-DD. Without it, no due date can be worked out.",
+  lastDoneInvalid: "Enter a real date as YYYY-MM-DD, or leave it empty.",
+  lastDoneAhead: "Enter a date no later than today.",
+  noticeLabel: "Show on Today, days before",
+  noticeHint: (max: number) => `A whole number from 0 to ${max.toString()}. 0 shows it from the due date.`,
+  noticeRefused: (max: number) => `Enter a whole number from 0 to ${max.toString()}.`,
+  notesLabel: "Notes",
+  save: "Save reminder",
+  cancel: "Cancel",
+  changedElsewhere: "This reminder was changed in another tab, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
+  deletedElsewhere: "This reminder was deleted in another tab, so these changes cannot be saved. Select Cancel to close the form. To keep the job, select Add a reminder and enter it again.",
+  deleteTitle: "Delete this reminder?",
+  deleteBody: (title: string) => `"${title}" is removed from this device. This cannot be undone.`,
+  deleteConfirm: "Delete reminder",
+  orderTitle: "Cell order reminders",
+  orderLabel: "Order lead time",
+  orderHint: (min: number, max: number) => `Days before a cell's expiry date, a whole number from ${min.toString()} to ${max.toString()}.`,
+  orderRefused: (min: number, max: number) => `Enter a whole number from ${min.toString()} to ${max.toString()}.`,
+  orderOff: "Off: no cell is listed for ordering.",
+  orderCurrent: (days: number) => `Now ${days === 1 ? "1 day" : `${days.toString()} days`}.`,
+  orderTurnOff: "Turn off",
+  calendarTitle: "Add to calendar",
+  calendarIntro: "A calendar file with each reminder's next due date, each cell's expiry date, and, when a lead time is set, each cell's order-by date. It is made on this device and opened by your calendar app.",
+  calendarSnapshot: "The calendar file holds the dates as of the day you download it. After you change a reminder or a cell, select Download calendar file again. Your calendar keeps events from an earlier download, such as one for a reminder you deleted, so delete those in your calendar app.",
+  calendarButton: "Download calendar file",
+  calendarEmpty: "Nothing has a date yet: no reminder has a last-done date and no cell has an expiry date.",
+  calendarName: "Barefoot Choptima",
+  dueTitle: "Maintenance due",
+  dueNone: "No reminder is due or coming up, and no cell is inside your order lead time.",
+  dueOpen: "Maintenance",
+  cellLine: (serial: string) => `Cell ${serial}`,
+} as const;
+
+export const APPEARANCE = {
+  title: "Appearance",
+  themeLabel: "Theme",
+  themeHint: "Sunlight is a high-contrast light theme for bright daylight. Match device follows your device's light or dark setting, using Sunlight for light. Colors keep the same meaning in every theme.",
+  themes: { dark: "Dark", "light-hc": "Sunlight", system: "Match device" },
+} as const;
 
 export const TODAY = {
   title: "Today",
@@ -470,6 +538,7 @@ export const RUN_DETAILS = {
   unitSerial: SHEET.unitSerial,
   location: "Location",
   buddy: "Buddy",
+  surfacePressure: "Surface pressure (mbar)",
   optionalHint: "Optional. Kept on this device and in your exports; this app sends them nowhere.",
 } as const;
 
@@ -538,6 +607,13 @@ export const CELLS = {
   /** Under the reason field of the two cell dialogs. */
   savedInHistory: "Saved in the cell's history exactly as written.",
   chartsTitle: "Over time",
+  trendTitle: "Trend",
+  trendChart: "Oxygen readings for the trend",
+  trendAsTyped: "As typed",
+  trendNormalized: "Normalized",
+  trendNormalizedValue: (value: string) => `${value} mV`,
+  trendNoPressure: "no usable surface pressure",
+  trendFlagLegend: "Flagged reading",
   readingsTitle: "Readings",
   readingsNote: "Each reading exactly as typed, newest first, with the list that recorded it.",
   noReadings: "No reading of this cell is recorded yet. Assembly and Survival record cell readings while the cell is in service.",
@@ -578,6 +654,8 @@ export const CELL_FORM = {
 } as const;
 
 export const SETTINGS = {
+  maintenanceIntro: "Your own maintenance reminders, the cell order lead time, and a calendar file of their dates.",
+  maintenanceOpen: "Open Maintenance",
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",

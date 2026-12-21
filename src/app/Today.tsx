@@ -14,6 +14,7 @@ import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type L
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
+import { MaintenanceDue } from "./maintenance/DuePanel";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
 const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -33,7 +34,7 @@ interface PendingStart {
 }
 
 export function Today() {
-  const { runs, cells, settings, busy, openedFromTag } = useApp();
+  const { runs, cells, reminders, settings, busy, openedFromTag } = useApp();
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
@@ -51,7 +52,7 @@ export function Today() {
     .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
 
   if (generation === undefined) return null;
-  const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0);
+  const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0 || reminders.length > 0);
 
   const begin = async (choice: ListChoice, acknowledgements: readonly PendingAcknowledgement[]) => {
     setPending(undefined);
@@ -152,6 +153,8 @@ export function Today() {
           )}
         </section>
       </div>
+
+      <MaintenanceDue today={today} />
 
       <section aria-labelledby="today-lists" className="bf-panel">
         <h2 className="bf-panel__title" id="today-lists">{TODAY.listsTitle}</h2>

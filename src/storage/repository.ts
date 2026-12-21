@@ -1,11 +1,12 @@
 /**
- * The repository the app calls: run events and records, cell events and records, drafts, settings,
+ * The repository the app calls: run events and records, cell events and records, reminders, drafts, settings,
  * the device id, the device clock, export, and import. Every read is validated; a malformed or
  * newer-version record is reported as a typed error and left untouched. See documentation/storage.md.
  *
  * Time and randomness are injected, so tests are deterministic and the engine stays pure.
  */
 import type { CellEvent, CellRecord } from "../engine/cells/types";
+import type { ReminderRecord } from "../engine/reminders/types";
 import type { CommandContext, Hlc, Result, RunEvent, RunRecord, RunState } from "../engine";
 import { canonicalJson, compareInstants, foldRun, newDeviceId, nextHlc, observeHlc, progress, runOutcome, uuidv7 } from "../engine";
 import { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES } from "../engine";
@@ -14,6 +15,7 @@ import {
   asCellRecord,
   asDevice,
   asDraft,
+  asReminder,
   asRunEvent,
   asRunRecord,
   asSettings,
@@ -21,6 +23,7 @@ import {
   cellRecordProblems,
   draftProblems,
   isObject,
+  reminderProblems,
   runEventProblems,
   runRecordProblems,
   settingsProblems,
@@ -557,6 +560,41 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         return ok(kept);
       }),
 
+    /** Every stored reminder, tombstones included. */
+    listReminders: (): Promise<R<ReminderRecord[]>> => read(["reminders"], (tx) => getAll(tx, "reminders", asReminder)),
+
+    /**
+     * Writes a reminder by the merge rules: last write wins by its stamp, a tombstone final. An edit
+     * passes `basedOn`, the stamp of the version it was made from: when the stored version is a
+     * different one (another tab wrote in between), nothing is written and the stored one comes
+     * back, checked in the same transaction as the write, so a stale form cannot overwrite it.
+     */
+    writeReminder: async (record: ReminderRecord, basedOn?: Hlc): Promise<R<{ readonly written: boolean; readonly record: ReminderRecord }>> =>
+      invalidInput<{ readonly written: boolean; readonly record: ReminderRecord }>("reminders", reminderProblems(record)) ??
+      await write(["reminders", "device"], async (tx) => {
+        if (basedOn !== undefined) {
+          const existing = await getOne(tx, "reminders", record.id, asReminder);
+          if (!existing.ok) return existing;
+          if (existing.value !== undefined && existing.value.updated !== basedOn) return ok({ written: false, record: existing.value });
+        }
+        return putLatestIn(tx, "reminders", record.id, record, asReminder);
+      }),
+
+    /** Deletes a reminder: its tombstone, with the title and notes emptied, so the deletion can sync. */
+    deleteReminder: (id: string): Promise<R<ReminderRecord>> =>
+      write(["reminders", "device"], async (tx) => {
+        const existing = await getOne(tx, "reminders", id, asReminder);
+        if (!existing.ok) return existing;
+        if (existing.value?.deleted === true) return ok(existing.value);
+        const updated = await stampIn(tx, nowMs());
+        if (!updated.ok) return updated;
+        const tombstone: ReminderRecord = { id, title: "", interval: existing.value?.interval ?? { count: 1, unit: "days" }, noticeDays: 0, notes: "", updated: updated.value, deleted: true };
+        const bad = reminderProblems(tombstone);
+        if (bad.length > 0) return fail({ code: "invalid-input", store: "reminders", problems: bad });
+        const put = await putLatestIn(tx, "reminders", id, tombstone, asReminder);
+        return put.ok ? ok(put.value.record) : put;
+      }),
+
     readSettings: (): Promise<R<Settings | undefined>> => read(["settings"], (tx) => getOne(tx, "settings", SETTINGS_KEY, asSettings)),
 
     writeSettings: async (settings: Settings): Promise<R<{ readonly written: boolean; readonly record: Settings }>> =>
@@ -580,6 +618,8 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (!drafts.ok) return drafts;
         const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
         if (!settings.ok) return settings;
+        const reminders = await getAll(tx, "reminders", asReminder);
+        if (!reminders.ok) return reminders;
         // Rule 1.3: tombstones travel; nothing else of a deleted run or cell does.
         const deletedRuns = new Set(runRecords.value.filter((record) => record.deleted).map((record) => record.id));
         const deletedCells = new Set(cellRecords.value.filter((record) => record.deleted).map((record) => record.id));
@@ -594,6 +634,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           cellEvents: cellEvents.value.filter((event) => !deletedCells.has(event.cellId)),
           ...(settings.value === undefined ? {} : { settings: settings.value }),
           drafts: drafts.value.filter((draft) => !deletedRuns.has(draft.runId)),
+          reminders: reminders.value,
         });
       }),
 
@@ -645,6 +686,10 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         }
         for (const record of doc.cellRecords) {
           const result = tally(await putCellRecordIn(tx, record));
+          if (!result.ok) return result;
+        }
+        for (const record of doc.reminders ?? []) {
+          const result = tally(await putLatestIn(tx, "reminders", record.id, record, asReminder));
           if (!result.ok) return result;
         }
 

@@ -77,6 +77,19 @@ See [History and build sheets](guide/history.md).
 
 See [Settings and your records](guide/settings.md).
 
+### Maintenance
+
+- Your own maintenance reminders: name the job, set the interval in days or months, and record when it was last done. The app supplies no schedule of its own.
+- Today's Maintenance due panel lists reminders that are due, coming up, or missing a date, in the caution color, never red.
+- A cell order lead time lists a cell on Today before it expires, so there is time to order a replacement.
+- A calendar file with each reminder's next due date and each cell's expiry and order-by dates, made on the device.
+
+### Cell trends and themes
+
+- A trend on each cell's page: how its oxygen reading has moved across builds, as an estimate with its limits, never a verdict or a forecast.
+- An optional surface pressure in each run's details normalizes the trend, so weather and altitude do not show as drift.
+- Dark, Sunlight (high-contrast light), or Match device themes, with every screen checked for WCAG 2.2 AA.
+
 ### The platform
 
 - A web app that works offline after the first load, and can be added to the Home Screen.
@@ -85,13 +98,13 @@ See [Settings and your records](guide/settings.md).
 
 ## What it does not do
 
-The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no reminders, accounts, sync, or native apps in the first release. See [Safety and limits](guide/safety-and-limits.md).
+The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no accounts, sync, notifications, or native apps yet: reminders show on Today and in a calendar file. See [Safety and limits](guide/safety-and-limits.md).
 
 ## Planned
 
 Planned means not built. Nothing here exists in the app today. The phases are ordered, not dated. The [roadmap](../ROADMAP.md) is the source.
 
-- **Phase 2:** cell trend estimates, readings normalized for barometric pressure, maintenance reminders with a Due panel and calendar export, cell order reminders, themes, and an accessibility pass.
+- **Phase 2, still to do:** keeping every released content version beside the new one, and visual regression baselines once the owner signs off the screens.
 - **Phase 3:** a backend, Sign in with Google and Sign in with Apple, multi-device sync, and in-app account deletion.
 - **Phase 4:** iOS and Android apps, local notifications for timers and reminders, and a native subscription.
 - **Phase 5:** store release.

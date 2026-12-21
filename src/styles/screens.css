@@ -536,7 +536,6 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-dive__actions input:focus-visible + .bf-dive__file { outline: 2px solid var(--bf-accent-edge); outline-offset: 2px; }
 .bf-dive__file-name { overflow-wrap: anywhere; font-size: var(--bf-text-sm); }
 .bf-dive__columns { display: grid; gap: var(--bf-space-3); }
-.bf-dive__columns-title { font-weight: 600; }
 .bf-dive__columns > summary { min-height: var(--bf-target-min); cursor: pointer; font-weight: 600; line-height: var(--bf-target-min); }
 .bf-dive__pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--bf-space-3); }
 .bf-dive__picker { display: grid; gap: var(--bf-space-1); color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 500; }

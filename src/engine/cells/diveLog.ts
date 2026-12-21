@@ -13,7 +13,7 @@ export interface DiveLogMapping {
   readonly headerRow: number;
   readonly time: number;
   /** How the time column counts. */
-  readonly timeUnit: "seconds" | "minutes" | "clock";
+  readonly timeUnit: "seconds" | "milliseconds" | "minutes" | "clock";
   /**
    * The column of each cell, by the log's own cell number: index 0 is cell 1, and a cell the log
    * does not hold is undefined. A cell keeps its number whichever others are mapped, so a log with
@@ -114,6 +114,7 @@ function unitOf(header: string): DiveLogUnit | undefined {
 }
 
 function timeUnitOf(header: string): DiveLogMapping["timeUnit"] {
+  if (/\bms\b|millisec/i.test(header)) return "milliseconds";
   return /\bmin/i.test(header) ? "minutes" : "seconds";
 }
 
@@ -178,7 +179,7 @@ function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]):
   if (clock !== null) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number((clock[3] ?? "0").replace(",", "."));
   const value = logNumber(raw);
   if (value === undefined) return undefined;
-  return unit === "minutes" ? value * 60 : value;
+  return unit === "minutes" ? value * 60 : unit === "milliseconds" ? value / 1000 : value;
 }
 
 /** Read the samples under a mapping. Times are moved to start at zero and kept in file order. */

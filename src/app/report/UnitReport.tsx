@@ -37,7 +37,8 @@ export function UnitReport() {
   const serial = settings?.unitSerial;
   // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.
   const checked = builds.map((build) => ({ ...build, check: buildCheck(build.run, current) }));
-  const latestChecked = checked.find((build) => build.check.kind === "checked");
+  // The newest build that took or may have taken cell readings: one whose list this build does not hold counts, so an older check is never shown as the latest.
+  const latestChecked = checked.find((build) => build.check.kind !== "none");
   const ordered = [...cells].sort((a, b) => STATUS_ORDER[a.state.status] - STATUS_ORDER[b.state.status] || (a.state.position ?? "").localeCompare(b.state.position ?? "") || a.record.serial.localeCompare(b.record.serial));
 
   return (
@@ -78,7 +79,8 @@ export function UnitReport() {
 
       <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
         <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
-        {latestChecked === undefined || latestChecked.check.kind !== "checked" ? <p className="bf-panel__empty">{REPORT.noLatestCheck}</p> : (
+        {latestChecked === undefined ? <p className="bf-panel__empty">{REPORT.noLatestCheck}</p>
+          : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
           <>
             <p className="bf-panel__note">{REPORT.latestCheckFrom(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))}</p>
             <CellCheckReport report={latestChecked.check.report} />
@@ -146,6 +148,13 @@ function buildTitle(run: Build): string {
   return run.content === undefined ? run.state.content.checklistId : runTitle(run.content.text, run.state.sectionIds);
 }
 
+/** Which run a cell's latest check came from, and whether that run has finished. */
+function CheckFrom({ run }: { readonly run: Build | undefined }) {
+  if (run === undefined) return null;
+  const text = run.state.endedAt === undefined ? REPORT.cellCheckOpen(formatDateTime(run.state.startedAt)) : REPORT.cellCheckFrom(formatDateTime(run.state.endedAt));
+  return <span className="bf-report__check-from">{text}</span>;
+}
+
 function statusText(entry: CellEntry): string {
   const { state } = entry;
   if (state.status === "in-service") return CELLS.statusInService(state.position ?? "");
@@ -200,7 +209,7 @@ function ReportCell({ entry, cells, today }: { readonly entry: CellEntry; readon
             {formatDateTime(latest.at)}, {CELLS.position(latest.position)}.{" "}
             <span className="bf-reading">{REPORT.latestValues(latest.air === undefined ? CELLS.noReading : `${latest.air.raw}\u00a0mV`, latest.oxygen === undefined ? CELLS.noReading : `${latest.oxygen.raw}\u00a0mV`)}</span>{" "}
             {latestCheck}{" "}
-            {latest.ratio !== undefined && <span className="bf-report__check-from">{REPORT.cellCheckFrom(formatDateTime(runs.find((run) => run.runId === latest.runId)?.state.endedAt ?? latest.at))}</span>}
+            {latest.ratio !== undefined && <CheckFrom run={runs.find((run) => run.runId === latest.runId)} />}
           </Fact>
         )}
       </dl>

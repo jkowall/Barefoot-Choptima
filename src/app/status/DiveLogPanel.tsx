@@ -117,6 +117,7 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
     set({ cells });
   };
   const problem = mappingProblem(mapping);
+  const [opened, setOpened] = useState(false);
   const pickers = (
     <>
       {loaded.recognized ? <p className="bf-panel__note">{DIVE_LOG.columnsNote}</p> : <Callout title={DIVE_LOG.notFound} tone="caution" />}
@@ -157,17 +158,11 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
       {problem === undefined && !loaded.unitKnown && <p className="bf-panel__note">{DIVE_LOG.needUnit}</p>}
     </>
   );
-  // Columns the diver is picking stay in view; recognized ones fold away under a summary.
-  if (!loaded.recognized || problem !== undefined || !loaded.unitKnown) {
-    return (
-      <div className="bf-dive__columns" role="group" aria-label={DIVE_LOG.columnsTitle}>
-        <p className="bf-dive__columns-title">{DIVE_LOG.columnsTitle}</p>
-        {pickers}
-      </div>
-    );
-  }
+  // One container throughout, so the selects keep focus. It is held open while something is
+  // missing, and once open (by the diver or because input was needed) it stays open.
+  const needsInput = !loaded.recognized || problem !== undefined || !loaded.unitKnown;
   return (
-    <details className="bf-dive__columns">
+    <details className="bf-dive__columns" onToggle={(event) => setOpened(event.currentTarget.open)} open={needsInput || opened}>
       <summary>{DIVE_LOG.columnsTitle}</summary>
       {pickers}
     </details>

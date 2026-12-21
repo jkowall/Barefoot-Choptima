@@ -77,6 +77,14 @@ describe("dive log CSV", () => {
     expect(mappingProblem({ ...base, cells: [0, 1] })).toBe("repeated");
   });
 
+  it("reads a millisecond time column as milliseconds", () => {
+    const rows = parseCsv("Time (ms),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1\n30000,1,1");
+    const mapping = detectColumns(rows);
+    expect(mapping?.timeUnit).toBe("milliseconds");
+    if (mapping === undefined) throw new Error("no mapping");
+    expect(readDiveLog(rows, mapping).samples.map((sample) => sample.seconds)).toEqual([0, 30]);
+  });
+
   it("keeps fractions of a second in a clock time", () => {
     const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00.90,1,1\n0:30.10,1,1\n0:31,5,1,1");
     const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });

@@ -432,7 +432,9 @@ export const REPORT = {
   latestCheckTitle: "Latest cell check",
   latestCheckFrom: (list: string, when: string) => `From ${list}, finished ${when}. Each run's own build sheet in History has its full cell check.`,
   noLatestCheck: "No completed build with cell readings is recorded on this device.",
+  latestUnknown: (list: string, when: string) => `The newest build, ${list} finished ${when}, was made with a list version this build does not hold, so its cell check cannot be shown here. An older check would not be the latest.`,
   cellCheckFrom: (when: string) => `Checked in the run finished ${when}.`,
+  cellCheckOpen: (when: string) => `Checked in a run not yet finished, started ${when}.`,
 } as const;
 
 /**
@@ -628,7 +630,7 @@ export const DIVE_LOG = {
   headerRow: "Header row",
   timeColumn: "Time column",
   timeUnit: "Time counts in",
-  timeUnits: { seconds: "Seconds", minutes: "Minutes", clock: "Minutes and seconds (m:ss)" },
+  timeUnits: { seconds: "Seconds", milliseconds: "Milliseconds", minutes: "Minutes", clock: "Minutes and seconds (m:ss)" },
   cellColumn: (n: number) => `Cell ${String(n)} column`,
   noColumn: "None",
   unitLabel: "Cell readings are",

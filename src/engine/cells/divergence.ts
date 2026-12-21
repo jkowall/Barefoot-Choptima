@@ -37,8 +37,10 @@ export function gapBefore(samples: readonly DiveLogSample[], index: number): boo
   const sample = samples[index];
   const previous = samples[index - 1];
   if (sample === undefined || previous === undefined) return false;
-  return sample.afterGap === true || sample.seconds - previous.seconds > DIVERGENCE_MAX_SAMPLE_GAP_SECONDS;
+  // The same rounding allowance as the thresholds: 65.9 - 5.9 is exactly 60 seconds, not a gap.
+  return sample.afterGap === true || sample.seconds - previous.seconds - DIVERGENCE_MAX_SAMPLE_GAP_SECONDS > GAP_TOLERANCE;
 }
+const GAP_TOLERANCE = 1e-9;
 
 /** Decimal places a bar threshold may carry, so the threshold a report states is the one compared. */
 export const DIVERGENCE_BAR_DECIMALS = 2;

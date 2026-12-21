@@ -111,7 +111,7 @@ const CELL_HEADER = /\b(?:sensor|cell|o2\s*sensor)\s*#?\s*([1-3])\b|\b(?:pp?o2|m
 function unitOf(header: string): DiveLogUnit | undefined {
   if (/\bm\s*v\b|millivolt/i.test(header)) return "mv";
   // A partial pressure in another unit is not read as bar: the diver maps it, or it is not compared.
-  if (/\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw)\b/i.test(header)) return undefined;
+  if (/\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw|m\s*pa)\b/i.test(header)) return undefined;
   if (/pp?o2|po₂|\bbar\b/i.test(header)) return "ppo2";
   return undefined;
 }
@@ -180,9 +180,22 @@ function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]):
   if (raw === undefined) return undefined;
   const clock = /^(?:(\d+):)?(\d{1,3}):(\d{2}(?:[.,]\d+)?)$/.exec(raw.trim());
   if (clock !== null) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number((clock[3] ?? "0").replace(",", "."));
+  // In a clock column a plain number is ambiguous, so its row is left out like any unreadable time.
+  if (unit === "clock") return undefined;
   const value = logNumber(raw);
   if (value === undefined) return undefined;
   return unit === "minutes" ? value * 60 : unit === "milliseconds" ? value / 1000 : value;
+}
+
+/**
+ * True when every mapped cell header names its unit: bar for PPO2, or mV for millivolts. A bare
+ * "PPO2" could be in another unit, so the diver confirms it before anything is compared.
+ */
+export function cellUnitStated(rows: readonly (readonly string[])[], mapping: DiveLogMapping): boolean {
+  const headers = rows[mapping.headerRow] ?? [];
+  const stated = mapping.unit === "ppo2" ? /\bbar\b/i : /\bm\s*v\b|millivolt/i;
+  const columns = mapping.cells.filter((column): column is number => column !== undefined);
+  return columns.length > 0 && columns.every((column) => stated.test(headers[column] ?? ""));
 }
 
 /**

@@ -115,6 +115,11 @@ describe("in-water cell comparison", () => {
     expect(result.stretches[5]).toEqual({ kind: "apart", cells: [2], fromSeconds: 500, toSeconds: 530, largestBar: expect.closeTo(0.4, 6) as number });
   });
 
+  it("does not take an interval of exactly 60 seconds as a gap, despite rounding", () => {
+    const samples = [{ seconds: 0, values: [1.2, 1.2, 1.2] }, { seconds: 5.9, values: [1.2, 1.2, 0.8] }, { seconds: 65.9, values: [1.2, 1.2, 0.8] }];
+    expect(compareCells(samples, { bar: 0.2, seconds: 60 }).stretches).toHaveLength(1);
+  });
+
   it("keeps a disagreement the other two still show while the third reading is missing for a moment", () => {
     const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.2, 0.8, i === 3 ? undefined : 1.2] }));
     expect(compareCells(samples, T30).stretches).toEqual([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 60, largestBar: expect.closeTo(0.4, 6) as number }]);

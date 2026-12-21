@@ -38,6 +38,7 @@ const EXPECTED_EXPORTS = [
   "DIVERGENCE_SECONDS_MIN",
   "DIVE_LOG_MAX_CHARACTERS",
   "compareCells",
+  "cellUnitStated",
   "detectColumns",
   "detectSeparator",
   "gapBefore",

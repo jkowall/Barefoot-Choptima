@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareCells } from "./divergence";
-import { detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
+import { cellUnitStated, detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
 
 const SHEARWATER_LIKE = [
   "Dive Number,Start Date,Product",
@@ -126,6 +126,22 @@ describe("dive log CSV", () => {
     expect(mapping).toBeDefined();
     if (mapping === undefined) return;
     expect(readDiveLog(rows, mapping).samples.map((sample) => sample.values)).toEqual([[1.2, 1.2, undefined], [1.2, 1.2, undefined]]);
+  });
+
+  it("asks for the cell unit unless every cell header names bar or mV, and refuses MPa", () => {
+    const stated = (text: string) => { const rows = parseCsv(text); const mapping = detectColumns(rows); return mapping !== undefined && cellUnitStated(rows, mapping); };
+    expect(stated("Time (s),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(false);
+    expect(stated("Time (s),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar)\n0,1,1")).toBe(true);
+    expect(stated("Time (s),Sensor 1 PPO2 (bar),Sensor 2 PPO2\n0,1,1")).toBe(false);
+    expect(stated("Time (s),Cell 1 mV,Cell 2 mV\n0,10,10")).toBe(true);
+    expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (MPa),Sensor 2 PPO2 (MPa)\n0,0.12,0.11"))).toBeUndefined();
+  });
+
+  it("leaves out a plain number in a clock time column, so it breaks the stretch", () => {
+    const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n0:10,1,1\n20,1,1\n0:30,1,1");
+    const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });
+    expect(log.skippedRows).toBe(1);
+    expect(log.samples.map((sample) => sample.afterGap === true)).toEqual([false, false, true]);
   });
 
   it("keeps blank lines and rows of empty cells, so the gap they mark is seen", () => {

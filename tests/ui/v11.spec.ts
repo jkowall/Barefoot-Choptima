@@ -46,7 +46,7 @@ test("Settings shows the tag's address and its QR code, and links to the other B
 
 /** A Shearwater-style export: a preamble, then a header and one sample every 10 seconds for 10 minutes. */
 function diveCsv(third: (seconds: number) => string): string {
-  const rows = ["Dive Number,Product", "7,Petrel 3", "Time (sec),Depth,Sensor 1 PPO2,Sensor 2 PPO2,Sensor 3 PPO2"];
+  const rows = ["Dive Number,Product", "7,Petrel 3", "Time (sec),Depth,Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (bar)"];
   for (let t = 0; t <= 600; t += 10) rows.push(`${String(t)},12.0,1.20,1.21,${third(t)}`);
   return rows.join("\n");
 }
@@ -80,9 +80,16 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   // Changing a cell column asks for the unit again: the new column may hold something else.
   await panel.getByText("Columns", { exact: true }).click();
   await panel.getByLabel("Cell 3 column").selectOption({ index: 0 });
-  await panel.getByLabel("Cell 3 column").selectOption("Sensor 3 PPO2");
+  await panel.getByLabel("Cell 3 column").selectOption("Sensor 3 PPO2 (bar)");
   await expect(panel).toContainText("Nothing is compared until you do");
   await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
+  // Another file starts from the default thresholds, and a header that names no unit asks for one.
+  await panel.locator('input[type="file"]').setInputFiles({ name: "dive-8.csv", mimeType: "text/csv", buffer: Buffer.from(diveCsv(() => "1.19").replaceAll(" (bar)", "")) });
+  await expect(panel).toContainText("dive-8.csv");
+  await expect(panel.getByLabel(/For at least/)).toHaveValue("600");
+  await expect(panel).toContainText("Nothing is compared until you do");
+  await panel.getByLabel("Cell readings are").selectOption("ppo2");
+  await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   // Nothing on the device holds the file: a reload shows the panel empty.
   await page.reload();
   await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).not.toContainText("dive-7.csv");
@@ -137,7 +144,7 @@ test("a reading that stands alone between gaps is drawn as a marker, and the gap
   await acceptAndSetUp(page, "Second generation");
   await page.goto("/#/status");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
-  const csv = ["Time (sec),Sensor 1 PPO2,Sensor 2 PPO2,Sensor 3 PPO2", "0,1.20,1.20,0.80", "600,1.20,1.20,0.80"].join("\n");
+  const csv = ["Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (bar)", "0,1.20,1.20,0.80", "600,1.20,1.20,0.80"].join("\n");
   await panel.locator('input[type="file"]').setInputFiles({ name: "sparse.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(panel.locator(".bf-dive__svg .bf-mark")).toHaveCount(6);
   await expect(panel).toContainText("The log has 1 gap");

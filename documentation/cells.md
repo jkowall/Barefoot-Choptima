@@ -606,7 +606,7 @@ Not verified: the column names in real exports from the Petrel 3, the NERD 2, or
 
 ## 12. Cell trends
 
-**Status:** added in phase 2 by the lead. The owner proofread and approved alert wording version 9 on 21 December 2026; version 10, after code review, adds the assumed-oxygen sentence and stops rounding a short span up to the minimum, and is not yet proofread. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 10 (`src/engine/alertWording.ts`).
+**Status:** added in phase 2 by the lead. The owner proofread and approved alert wording version 9 on 21 December 2026; version 10, after code review, adds the assumed-oxygen sentence and stops rounding a short span up to the minimum, and is not yet proofread. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 11 (`src/engine/alertWording.ts`).
 
 ### 12.1 What is fitted
 

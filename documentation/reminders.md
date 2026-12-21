@@ -2,7 +2,7 @@
 
 Phase 2. The diver's own maintenance reminders, cell order reminders, Today's Maintenance due panel, and the calendar file. The logic is pure (`src/engine/reminders/`), shared by every place that shows a date, so Today, the Maintenance screen, and the calendar file cannot disagree. Reminders are computed on the device; there is no server component (AGENTS.md, architecture rules).
 
-**Status:** the owner proofread and approved alert wording version 9 on 21 December 2026. Version 10, after code review, rewrites the calendar's cell expiry description to name the clocks that set the date, and is not yet proofread. The wording is pinned as alert wording version 10 (`src/engine/alertWording.ts`).
+**Status:** the owner proofread and approved alert wording version 9 on 21 December 2026. Version 10, after code review, rewrites the calendar's cell expiry description to name the clocks that set the date, and is not yet proofread. The wording is pinned as alert wording version 11 (`src/engine/alertWording.ts`).
 
 ## Whose schedule it is
 

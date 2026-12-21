@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from "three";
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, type LatheGeometry } from "three";
 
 // Let the texture filter average fine relief when zooming out to a whole rig.
 function tile(bytes: Uint8Array<ArrayBuffer>, n: number) {
@@ -18,6 +18,46 @@ function noiseSource() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed >>> 24;
   };
+}
+
+// A lathe's default UVs give a 2 mm rolled edge the same space as an
+// entire cylinder wall. Measure the profile so the machining stays fine.
+export function turnedUV(g: LatheGeometry, pitch: number) {
+  const { points } = g.parameters;
+  const arc = [0], uv = g.attributes.uv;
+  const loops = Math.max(1, Math.round(2 * Math.PI * Math.max(...points.map(p => p.x)) / pitch));
+  for (let i = 1; i < points.length; i++) arc.push(arc[i - 1] + points[i].distanceTo(points[i - 1]) / pitch);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * loops, arc[i % points.length]);
+}
+
+// A 48 mm tile. The knit changes direction on alternate rows, while the
+// webbing has longitudinal ribs. Broad variation survives the mip levels
+// where individual threads disappear in a full-body view.
+export function textile(webbing: boolean) {
+  const n = 128;
+  const color = new Uint8Array(n * n * 4), normal = new Uint8Array(n * n * 4);
+  const noise = noiseSource();
+  const height = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const u = x * Math.PI / 4, v = y * Math.PI / 4;
+      const rib = webbing ? Math.cos(u) + .35 * Math.cos(2 * v + Math.sin(u))
+        : Math.cos(2 * u + Math.cos(v)) * .6 + Math.sin(v) * Math.cos(u);
+      const strand = noise() / 255;
+      const shade = (webbing ? 192 : 206) + 22 * rib + 21 * strand + 7 * Math.cos(u * .25 + v * .125);
+      color.set([shade, shade, shade, 255], 4 * i);
+      height[i] = rib + .6 * strand;
+    }
+  }
+  const at = (x: number, y: number) => height[((y + n) % n) * n + (x + n) % n];
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      normal.set([128 + 31 * (at(x - 1, y) - at(x + 1, y)),
+        128 + 31 * (at(x, y - 1) - at(x, y + 1)), 240, 255], 4 * (y * n + x));
+    }
+  }
+  return { map: tile(color, n), normalMap: tile(normal, n) };
 }
 
 // Two-over, two-under twill. Offset each row by one bundle so the carbon

@@ -66,7 +66,11 @@ function shroud({ bag, mounts }: Unit, options: UnitOptions) {
   const split = .605;
   frontAccessories(mounts, -65, false, options);
   bag.box("webbing", [75, 34, 81], [119, 31, 4], 1);
-  bag.box("polymer", [75, 34, 84], [112, 26, 2], 1);
+  bag.box("fabric", [75, 34, 84], [112, 26, 2], 1);
+  for (const s of sides) {
+    bag.stitches([[22, 34 + 10 * s, 85], [128, 34 + 10 * s, 85]]);
+    bag.stitches([[75 + 53 * s, 24, 85], [75 + 53 * s, 44, 85]]);
+  }
   bag.panel(80, 34, (u, v) => cover(u, v * split));
   bag.panel(80, 23, (u, v) => cover(u, split + v * (1 - split)));
   // The bound upper lip tucks beneath the front pocket.
@@ -98,6 +102,8 @@ function shroud({ bag, mounts }: Unit, options: UnitOptions) {
     bag.hose("rubber", rim, 4.3);
     const eye: Point = [s * 132, -17, 79];
     const normal: Point = [0, .34, .94];
+    bag.cylinder("webbing", eye, normal, 16, 5);
+    bag.ring("rubber", [eye[0], eye[1] + 1, 81], normal, 14.5, 1.2);
     bag.cylinder("rubber", eye, normal, 10, 5);
     bag.ring("brushed", [eye[0], eye[1] + 1, 82], normal, 7.25, 2.2);
     bag.cylinder("gasket", [eye[0], eye[1] + 1, 82], normal, 5.6, 2);

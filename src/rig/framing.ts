@@ -1,10 +1,20 @@
-import { Box3, InstancedMesh, Matrix4, Mesh, Quaternion, Spherical, Vector3, type Object3D } from "three";
+import { Box3, Euler, InstancedMesh, Matrix4, Mesh, Quaternion, Spherical, Vector3, type Object3D } from "three";
 import type { PartId, Selection } from "./parts";
 
 export interface Pose {
   direction: Vector3;
   target: Vector3;
   zoom: number;
+}
+
+export function diverAngle() {
+  return new Vector3(.4, -.12, 1);
+}
+
+// In swim trim turn the slung side toward the viewer, keeping the stage
+// label and valve clear of the forearm in the home view.
+export function rigRotation(swimming: boolean, slung: boolean) {
+  return swimming ? new Euler(0, slung ? -.1 : .79, -1.42, "ZYX") : new Euler();
 }
 
 const angles: Partial<Record<PartId, [number, number, number]>> = {

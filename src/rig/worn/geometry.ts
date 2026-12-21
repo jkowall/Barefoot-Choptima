@@ -1,30 +1,29 @@
 import {
-  BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute,
+  BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, Float32BufferAttribute, LatheGeometry,
   Group, Matrix4, Mesh, MeshStandardMaterial,
   Quaternion, SphereGeometry, TubeGeometry, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { carbonTwill, grain } from "../finishes";
-import { weave } from "../unit/geometry";
+import { carbonTwill, grain, hoseGrain, textile, turnedUV } from "../finishes";
 
 // Physical shades from tokens.css. The model can be built without a DOM or WebGL context.
 const skin = new Color(0xc2b8a6).offsetHSL(-0.052, 0.22, -0.15);
 const finishes = {
-  seal: [0x14120f, 0.49, 0.05],
-  suit: [0x25221d, 0.62, 0.05],
-  trim: [0x36322b, 0.59, 0.03],
+  seal: [0x14120f, 0.68, 0.03],
+  suit: [0x25221d, 0.78, 0.02],
+  trim: [0x36322b, 0.74, 0.03],
   webbing: [0x1c1a16, 0.89, 0],
   stitching: [0x7d7566, 0.77, 0],
-  chrome: [0xe9e2d2, 0.25, 0.78],
+  chrome: [new Color(0xe9e2d2).offsetHSL(0, -.34, -.09), 0.23, 0.88],
   steel: [new Color(0xa39985).offsetHSL(0, -.10, -.04), 0.51, 0.64],
-  brushed: [new Color(0xe9e2d2).offsetHSL(0, -.22, -.08), 0.42, 0.75],
-  alloy: [0x6b6253, 0.39, 0.55],
+  brushed: [new Color(0xe9e2d2).offsetHSL(0, -.34, -.17), 0.48, 0.82],
+  alloy: [new Color(0xa39985).offsetHSL(0, -.13, -.16), 0.38, 0.72],
   carbon: [0x265799, 0.29, 0.18], // --bf-rig-blue
   skin: [skin, 0.65, 0],
   nail: [skin.clone().lerp(new Color(0xe9e2d2), 0.3), 0.5, 0],
   label: [0xe9e2d2, 0.7, 0],
-  lens: [new Color(0x14120f).lerp(new Color(0x5aa2ec), 0.035), 0.11, 0.48],
+  lens: [new Color(0x14120f).lerp(new Color(0x5aa2ec), 0.035), 0.22, 0.38],
 } as const;
 
 export type Finish = keyof typeof finishes;
@@ -43,13 +42,21 @@ export class Layer {
   private readonly batches = new Map<Finish, BufferGeometry[]>();
   private transform?: Matrix4;
 
+  /** Bake a complete fitting in its local coordinate frame, including its hose port. */
+  transformBy<T>(matrix: Matrix4, draw: () => T): T {
+    const previous = this.transform;
+    this.transform = previous ? previous.clone().multiply(matrix) : matrix;
+    try {
+      return draw();
+    } finally {
+      this.transform = previous;
+    }
+  }
+
   /** Rotate a group of features together without moving the attachment point. */
   pitch(y: number, z: number, angle: number, draw: () => void) {
-    const previous = this.transform;
-    this.transform = new Matrix4().makeTranslation(0, y, z)
-      .multiply(new Matrix4().makeRotationX(angle)).multiply(new Matrix4().makeTranslation(0, -y, -z));
-    draw();
-    this.transform = previous;
+    this.transformBy(new Matrix4().makeTranslation(0, y, z)
+      .multiply(new Matrix4().makeRotationX(angle)).multiply(new Matrix4().makeTranslation(0, -y, -z)), draw);
   }
 
   add(finish: Finish, geometry: BufferGeometry) {
@@ -58,7 +65,24 @@ export class Layer {
       const count = geometry.getAttribute("position").count;
       geometry.setIndex(Array.from({ length: count }, (_, i) => i));
     }
-    if (!["suit", "webbing", "steel", "brushed", "carbon"].includes(finish)) geometry.deleteAttribute("uv");
+    if (finish === "seal" || finish === "trim" || finish === "webbing" || finish === "suit") {
+      const pitch = finish === "webbing" || finish === "suit" ? 48 : 24;
+      const uv = geometry.attributes.uv;
+      const repeat = (u: number, v: number) => {
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v);
+      };
+      if (geometry instanceof TubeGeometry) {
+        const { path, radius } = geometry.parameters;
+        repeat(path.getLength() / pitch, Math.max(1, Math.round(2 * Math.PI * radius / pitch)));
+      } else if (geometry instanceof LatheGeometry) turnedUV(geometry, pitch);
+      else if (geometry instanceof CylinderGeometry) {
+        const { radiusTop, height } = geometry.parameters;
+        repeat(Math.max(1, Math.round(2 * Math.PI * radiusTop / pitch)), height / pitch);
+      } else if (geometry instanceof RoundedBoxGeometry) {
+        const { width, height } = geometry.parameters;
+        repeat(width / pitch, height / pitch);
+      } else if (geometry.type === "ExtrudeGeometry") repeat(1 / pitch, 1 / pitch);
+    } else if (!["steel", "brushed", "carbon", "alloy"].includes(finish)) geometry.deleteAttribute("uv");
     const batch = this.batches.get(finish);
     if (batch) batch.push(geometry);
     else this.batches.set(finish, [geometry]);
@@ -81,9 +105,9 @@ export class Layer {
     this.add(finish, cylinder.translate(...vec(a).lerp(vec(b), 0.5).toArray()));
   }
 
-  tube(finish: Finish, radius: number, path: Point[], closed = false) {
+  tube(finish: Finish, radius: number, path: Point[], closed = false, segments = Math.max(8, path.length * 3)) {
     const curve = new CatmullRomCurve3(path.map(vec), closed);
-    this.add(finish, new TubeGeometry(curve, Math.max(8, path.length * 3), radius, 7, closed));
+    this.add(finish, new TubeGeometry(curve, segments, radius, 7, closed));
   }
 
   // A swept ellipse with a consistently oriented width axis. The returned surface
@@ -93,6 +117,7 @@ export class Layer {
     const centers: Vector3[] = [], widths: Vector3[] = [], depths: Vector3[] = [];
     const positions: number[] = [], indices: number[] = [], uvs: number[] = [];
     const last = (rings.length - 1) * 2;
+    const pitch = finish === "suit" || finish === "webbing" ? 48 : 24;
     // Duplicate the seam for texture wrapping. Use length along the curve
     // rather than the row index to keep the cloth density stable at joints.
     const stride = steps + 1, cap = (last + 1) * stride;
@@ -112,7 +137,7 @@ export class Layer {
       if (i) distance += centers[i].distanceTo(centers[i - 1]);
       for (let j = 0; j <= steps; j++) {
         positions.push(...sample(i, Math.PI * 2 * j / steps));
-        uvs.push(j / steps * circumference / 180, distance / 180);
+        uvs.push(j / steps * Math.max(1, Math.round(circumference / pitch)), distance / pitch);
         if (j === steps) continue;
         const k = i * stride + j;
         if (i < last) indices.push(k, k + 1, k + stride, k + 1, k + 1 + stride, k + stride);
@@ -150,20 +175,31 @@ export class Layer {
   finish(name: string): Group {
     const group = new Group();
     group.name = name;
-    let fabric: ReturnType<typeof weave> | undefined;
+    let rubber: ReturnType<typeof hoseGrain> | undefined;
+    let satin: ReturnType<typeof grain> | undefined;
     for (const [key, batch] of this.batches) {
       const [color, roughness, metalness] = finishes[key];
       const geometry = mergeGeometries(batch).scale(0.001, 0.001, 0.001);
       const material = new MeshStandardMaterial({ color, roughness, metalness });
       if (key === "suit" || key === "webbing") {
-        material.normalMap = fabric ??= weave();
-        material.normalScale.setScalar(key === "suit" ? 0.36 : 0.68);
+        Object.assign(material, textile(key === "webbing"));
+        material.roughnessMap = material.map;
+        material.normalScale.setScalar(key === "suit" ? .65 : .88);
+      } else if (key === "seal" || key === "trim") {
+        material.bumpMap = material.roughnessMap = rubber ??= hoseGrain();
+        material.bumpScale = key === "seal" ? .08 : .045;
+      } else if (key === "alloy" || key === "steel") {
+        material.roughnessMap = satin ??= grain(false);
+        if (key === "steel") {
+          material.bumpMap = satin;
+          material.bumpScale = .022;
+        }
       } else if (key === "carbon") {
         material.map = material.bumpMap = carbonTwill();
         material.bumpScale = .006;
-      } else if (key === "steel" || key === "brushed") {
-        material.roughnessMap = material.bumpMap = grain(key === "brushed");
-        material.bumpScale = key === "steel" ? .022 : .01;
+      } else if (key === "brushed") {
+        material.roughnessMap = material.bumpMap = grain(true);
+        material.bumpScale = .01;
       }
       const mesh = new Mesh(geometry, material);
       mesh.name = name + " · " + key;

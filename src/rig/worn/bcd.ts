@@ -1,6 +1,7 @@
 import type { Rig } from "../config";
 import { Layer, sides, type Section } from "./geometry";
 import { halcyon } from "./halcyon";
+import { hipRing, shoulderRing } from "./placement";
 
 function shoulder(d: Layer, s: number, style: Rig["bcd"]) {
   const padded = style === "jacket" || style === "backInflate";
@@ -26,7 +27,7 @@ function shoulder(d: Layer, s: number, style: Rig["bcd"]) {
   const x = s * 168, z = padded ? -110 : -119;
   d.box("alloy", [x, 119, z], [62, 21, 12], 3);
   d.box("seal", [x, 119, z + 6], [47, 11, 2], 1);
-  d.tube("chrome", 3.3, [
+  d.tube("chrome", 3.3, s > 0 ? shoulderRing(padded) : [
     [x - 24, 112, z], [x - 22, 92, z + 10], [x, 81, z + 14],
     [x + 22, 92, z + 10], [x + 24, 112, z], [x, 112, z],
   ], true);
@@ -86,14 +87,14 @@ function bladder(d: Layer, rig: Rig) {
 function inflatorAndDump(d: Layer, span: number, top: number, dumpZ: number) {
   d.tube("seal", 14, [
     [137, top - 50, -369], [105, 203, -293], [104, 244, -218],
-    [139, 221, -132], [198, 163, -103], [220, 73, -87],
+    [139, 221, -132], [203, 163, -103], [226, 73, -102],
   ]);
   for (let i = 0; i < 10; i++) {
-    const y = 75 + i * 9, x = 220 - i * 2.2, z = -87 - i * 1.65;
+    const y = 75 + i * 9, x = 226 - i * 2.2, z = -102 - i * .12;
     d.rod("trim", [x, y, z], [x - 1, y + 4, z - 0.7], 15.4);
   }
-  d.box("seal", [220, 56, -87], [38, 64, 38], 11);
-  d.rod("alloy", [230, 40, -87], [248, 40, -87], 11);
+  d.box("seal", [226, 56, -102], [38, 64, 38], 11);
+  d.rod("alloy", [236, 40, -102], [254, 40, -102], 11);
   d.rod("trim", [-span, -183, dumpZ + 34], [-span, -183, dumpZ], 24);
   d.tube("seal", 2, [[-span, -183, dumpZ], [-span - 8, -245, dumpZ - 5], [-span - 14, -302, dumpZ + 16]]);
   d.oval("seal", [-span - 14, -302, dumpZ + 16], [11, 19, 11]);
@@ -116,7 +117,7 @@ export function bcd(rig: Rig) {
   for (const s of sides) {
     shoulder(d, s, rig.bcd);
     const x = s * 151;
-    d.tube("chrome", 4, [
+    d.tube("chrome", 4, s > 0 ? hipRing : [
       [x - s * 15, -247, -146], [x, -273, -143], [x + s * 26, -262, -157],
       [x + s * 18, -235, -160], [x, -236, -151],
     ], true);

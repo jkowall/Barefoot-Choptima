@@ -9,7 +9,8 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 - A printable QR tag that opens the app with a prompt to start or continue Preflight. Scanning starts nothing on its own.
 - A unit history report in History: the unit, every cell with its dates, latest reading, and history, and the last ten completed builds, printable or saved as a PDF.
 - Compare cells from a dive log on Status: a CSV file from the controller's software, read on the device and not saved, with each cell charted against the others and a stretch where one sits apart flagged as possible.
-- Regulators on the tanks in the rig explorer, and up to three slung bailout or stage cylinders with their own regulators and the diver's own label text.
+- The rig explorer shows diver-facing back cylinder outlets, a second stage on a necklace and another clipped off with a coiled seven-foot hose. Up to three stage cylinders clip to the shoulder and hip D-rings below the left arm, each with hose bands, a regulator and the diver's own label. Only the onboard oxygen cylinder shows a pressure gauge.
+- More detailed regulator fittings, vented purge covers, suit seams and mask lenses, with distinct textures for fabric, rubber and brushed metal.
 - Links to Barefoot Blender and Barefoot Dive in Settings and on Status. Nothing is passed between the apps.
 - Your own maintenance reminders on a new Maintenance screen: name the job, set its interval in days or months, and record when it was last done. Due and upcoming reminders show on Today. The app supplies no maintenance schedule.
 - A cell order lead time that lists a cell on Today before it expires, and a calendar file with each reminder's next due date and each cell's expiry and order-by dates.
@@ -22,6 +23,10 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 - Every entry of a run now notes which entries its device had. When an import joins two devices' work on one run, and either went on without the other's entries, the run reads "Records clash" in History, on its summary, and on its build sheet, with a caution that lists each entry and what it recorded. A run that lacks an entry another one names, as when a file held only part of it, reads "Records incomplete", and a run from 0.1.0 whose list version this build no longer holds reads "Records not checked". Such a run counts as no finished list anywhere in the app, shows no counts and no cell check result, and cannot be finished, and every entry is kept: abandon it and start the list again. A device that takes over a run handed over whole records a return first and rechecks the listed steps, because two clocks cannot tell how long the run sat. A note no longer shortens an idle gap, and a return once asked for stays due if the device's clock is changed. A list does not start when the build, the cells, or the settings it was judged by changed since Today was drawn, or while its confirmation was open, and the last build is now only ever one of the unit in Settings, so a build of the other generation or of another unit serial no longer counts for a Preflight. A run's details take no change once the run ended, even one typed before and saved late. Readings typed for a later step are cleared when step 13 or 14 is reopened, even if another tab saved them at the same moment. An action pressed on a screen that an import or another tab has overtaken is refused instead of being applied to the newer run. A timed step completed against a timer started on another device needs a restart or a logged override.
 - Exports use format version 2, and the CSV has a new last column, `run_records`, that says whether a run's records count. This version still imports files from 0.1.0. Version 0.1.0 refuses the new files, because it could show a run whose records clash as finished.
+
+### Fixed
+
+- Navigation labels stay readable when switching between Dark and Sunlight in Settings or through Match device. Text, borders and backgrounds now change color together.
 
 ## [0.1.0] - 2026-12-21
 

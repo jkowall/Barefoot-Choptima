@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { cellExpiry, cellSeries, expiryLevel, runCellReadings, runLinearity } from "../../engine";
 import { describeCellCheck, describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
 import { Button, Callout, ChevronLeftIcon, DocumentIcon, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
+import { canPrint } from "../../platform/print";
 import { CellCheckReport } from "../cellCheck";
 import { cellHistoryLine } from "../cells/historyLine";
 import { runTitle } from "../content";
@@ -51,10 +52,12 @@ export function UnitReport() {
     <div className="bf-screen bf-sheet bf-report">
       <div className="bf-sheet__top">
         <Button icon={<ChevronLeftIcon />} onClick={() => showUnitReport(false)} variant="quiet">{REPORT.back}</Button>
-        <div className="bf-report__print">
-          <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{REPORT.print}</Button>
-          <p className="bf-field__hint">{REPORT.printHint}</p>
-        </div>
+        {canPrint() && (
+          <div className="bf-report__print">
+            <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{REPORT.print}</Button>
+            <p className="bf-field__hint">{REPORT.printHint}</p>
+          </div>
+        )}
       </div>
       <header className="bf-sheet__header">
         <p className="bf-sheet__kicker">{REPORT.kicker}</p>

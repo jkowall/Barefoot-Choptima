@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { canPrint } from "../../platform/print";
 import { Button, DocumentIcon } from "../../ui";
 import { TAG } from "../words";
 import { qrMatrix, qrPath, tagAddress } from "./qr";
@@ -50,10 +51,12 @@ export function TagPanel() {
           <dd className="bf-field__hint">{TAG.addressHint}</dd>
         </div>
       </dl>
-      <div className="bf-export__item">
-        <Button icon={<DocumentIcon />} onClick={printTag} variant="secondary">{TAG.print}</Button>
-        <p className="bf-field__hint">{TAG.printHint}</p>
-      </div>
+      {canPrint() && (
+        <div className="bf-export__item">
+          <Button icon={<DocumentIcon />} onClick={printTag} variant="secondary">{TAG.print}</Button>
+          <p className="bf-field__hint">{TAG.printHint}</p>
+        </div>
+      )}
     </div>
   );
 }

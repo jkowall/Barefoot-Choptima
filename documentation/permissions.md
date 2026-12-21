@@ -50,5 +50,6 @@ Browser storage can be cleared by the diver or by the browser and is not a backu
 
 - **With an account (phase 3):** the server holds the provider's sign-in identifier (no name or email address), your sessions, and the records you sync, scoped to your account. One account cannot read another's records. You can delete the account and its data in the app. The Worker code for this is in `worker/` and is switched off; see [backend.md](backend.md).
 - **Sessions (phase 3):** opaque tokens stored hashed on the server, revocable per device.
+- **Native apps today:** the iOS and Android shells ask for no permissions. Android declares only `INTERNET` (from the Capacitor template) and turns system backup off, so records are not copied to a Google account. See [Native shells](native.md).
 - **Native permissions (phase 4):** notification permission is requested when you create your first reminder or timer, not at launch. Android may ask for exact-alarm access for timer alerts. No location, camera, or contacts access is planned for v1.
 - **Purchases (phase 4):** processed by the app stores and RevenueCat on native builds.

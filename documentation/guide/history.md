@@ -39,6 +39,10 @@ A build sheet shows the list version and wording the run used. Known gap: the ap
 
 "Print" opens the browser's print dialog. A print stylesheet shows the sheet alone on light paper, with no navigation, no buttons, and no dark surfaces. The unofficial notice prints with it.
 
+## Unit report
+
+"Unit report" at the top of History gathers one printable record of your unit: its serial, how many runs this device holds and when the first was recorded, every registered cell (retired cells included) with its expiry, latest reading, and history, and the last ten completed Assembly or Survival runs with each one's recorded unit serial and cell check headline. The newest cell check, by when its readings were taken rather than when its build was finished, is shown in full; a cell whose latest reading came from another run shows that run's full cell check under it, and a reading recorded for another unit serial says so. When Settings holds a unit serial, builds recorded for a different serial are left out, and the report says how many. "Print or save as PDF" opens the print dialog; choose Save as PDF there to keep a file. The report holds only what this device recorded and says nothing about whether the unit is fit to dive.
+
 ## Deleting a run
 
 "Delete the run" opens a confirmation with a neutral confirm button and focus on Cancel. Deleting removes the run's record, events, and readings from this device permanently, and this cannot be undone. Importing a file applies a deletion record from either side, so a run deleted on one side is deleted on the other. Status, History, Today, and each cell's page stop showing it. A deletion leaves a marker, so importing an older export does not bring the run back. Export first if you want a copy.

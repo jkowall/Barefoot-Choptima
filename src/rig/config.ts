@@ -40,6 +40,34 @@ export interface Rig {
   readonly left: Cylinder;
   readonly right: Cylinder;
   readonly bcd: keyof typeof bcdNames;
+  /** Regulators on the back-gas or sidemount cylinders. Absent means shown; false hides them. */
+  readonly regulators?: boolean;
+  /** Slung bailout or stage cylinders on the diver's left, at most `MAX_STAGES`. Absent means none. */
+  readonly stages?: readonly Stage[];
+}
+
+/** A slung bailout or stage cylinder: an aluminum size and the gas label the diver types. */
+export interface Stage {
+  readonly size: 40 | 80;
+  /** The diver's own text for the label band, at most `STAGE_LABEL_MAX` characters. Never parsed. */
+  readonly label: string;
+}
+export const MAX_STAGES = 3;
+export const STAGE_LABEL_MAX = 12;
+
+// Aluminum stage bodies, diameter and length in inches. Sources in documentation/rig.md.
+const stageBodies = { 40: ["AL40", 5.25, 24.9], 80: ["AL80", 7.25, 25.90] } as const;
+
+export function stageProfile(size: Stage["size"]) {
+  const [name, diameter, length] = stageBodies[size];
+  return { name, diameter: diameter * 0.0254, length: length * 0.0254 };
+}
+
+function isStage(value: unknown): value is Stage {
+  if (typeof value !== "object" || value === null) return false;
+  const stage = value as Partial<Stage>;
+  return (stage.size === 40 || stage.size === 80) && typeof stage.label === "string" &&
+    stage.label.length <= STAGE_LABEL_MAX && stage.label === stage.label.trim();
 }
 
 export const bcdNames = {
@@ -82,6 +110,8 @@ export function isRig(value: unknown): value is Rig {
     (v.unit === undefined || isUnit(v.unit)) &&
     (v.media === undefined || v.media === "cartridge" || v.media === "granular") &&
     typeof v.bcd === "string" && Object.hasOwn(bcdNames, v.bcd) &&
+    (v.regulators === undefined || typeof v.regulators === "boolean") &&
+    (v.stages === undefined || (Array.isArray(v.stages) && v.stages.length <= MAX_STAGES && v.stages.every(isStage))) &&
     typeof v.manifold === "boolean" && (!v.manifold || v.mount === "doubles") &&
     typeof v.matched === "boolean" && isCylinder(v.left) && isCylinder(v.right) &&
     (v.matched ? v.left.material === v.right.material && v.left.size === v.right.size : v.mount !== "single" && !v.manifold);

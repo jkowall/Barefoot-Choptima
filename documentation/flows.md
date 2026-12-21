@@ -20,7 +20,9 @@ After any write that changes a run, a cell, or the settings, and after an import
 
 ## Routes
 
-The address bar holds a fixed route name only: `#/today`, `#/run`, `#/cells`, `#/status`, `#/history`, `#/settings`. It never holds a run id, a name, or a typed value. The run in focus is kept in app state, so a reload on `#/run` opens the most recently active run.
+The address bar holds a fixed route name only: `#/today`, `#/run`, `#/cells`, `#/status`, `#/history`, `#/settings`. It never holds a run id, a name, or a typed value.
+
+`#/preflight` is the address a printed Preflight tag holds. It is an intent, not a screen: once first run is done, the app notes it, replaces the address with `#/today` (no new history entry, so Back does not reopen it), and Today shows a prompt, "Opened from your Preflight tag". The prompt starts nothing. It offers **Continue Preflight** when a Preflight is in progress, else **Start Preflight**, which goes through Today's own start path, so a stale or missing build still asks for its acknowledgement; and **Not now**. A scan on a device that has not finished first run shows first run, then the prompt. The run in focus is kept in app state, so a reload on `#/run` opens the most recently active run.
 
 ## First run
 
@@ -141,6 +143,9 @@ What the records show over time, from `src/engine/stats/`. It reports and never 
 - **Scrubber.** From `scrubberFacts` over every run: the latest completed Assembly, the scrubber, sorb, condition, and minutes it recorded, and the dive time recorded in Post Dive since, with the stats module's note and its caution. No limit and no time remaining.
 - **Activity.** From `activity` over the range: each list's completed runs, dives and dive time logged, time since the last build (over every run), and for the latest five completed builds the counts of skipped steps, timers finished early, and values outside their range, with the note that the counts are not a score.
 
+- **Gas, sibling links.** Under the gas charts, one line links to Barefoot Blender and one to Barefoot Dive (new tab, `src/app/siblings.ts`). Nothing is sent to them.
+- **Compare cells from a dive log.** A file picker reads a CSV export from the controller's software on the device (`src/app/status/DiveLogPanel.tsx`). The engine finds the header and the time and cell columns (`detectColumns` in `src/engine/cells/diveLog.ts`); when it cannot, the diver picks the header row, the time column and how it counts, up to three cell columns, and whether they hold PPO2 or millivolts. The cells are drawn against each other in minutes into the dive, thinned to at most 720 points a line for drawing only. For PPO2, `compareCells` (`src/engine/cells/divergence.ts`) finds stretches apart and `describeComparison` (`src/engine/cells/divergenceMessages.ts`) gives the words and severities, shown as the surface check's report is; each stretch is shaded in the alert treatment on the chart. The two thresholds are inputs for this view, refused in the caution treatment outside their bounds. Millivolt logs are charted and not compared. The file lives in the panel's state only: closing it, leaving Status, or reloading forgets it, and nothing is written. See cells.md, section 11.
+
 Every chart has a table view, and every empty chart says what will appear there and which list records it. A run whose content version this build does not hold is left out.
 
 - Reads: runs, cells, settings (generation, pressure unit, thresholds).
@@ -160,6 +165,8 @@ A run opens as a build sheet (the run is chosen in app state, never in the addre
 
 A run made with a list version this build does not hold shows the header it can and the words that it cannot be shown here and that its records are kept and are in the export. It can still be deleted.
 
+**Unit report.** A button above the run list (and on the empty screen once a cell is registered) opens the unit history report, kept in app state like the build sheet (`src/app/report/`). Header: "Unit history report", the unit serial from Settings, the record line (what the diver entered on this device, nothing about fitness to dive, and only what this device recorded), the unofficial notice, the diver, generation, when it was printed, how many runs the device holds, and the first. Cells: every cell, in service first by position, then spares and retired, with status, expiry headline and suspect mark in their severities, type, the dates as entered, the number of readings, the latest reading as typed with its check (Not checked, Flagged in its run's severity, or No flag), and its history. Recent builds: the last ten completed Assembly or Survival runs, newest first, with finish time, list, duration, the counts History shows, and the run's cell check headline in its severity. It prints with the build sheet's print styles, and the print button's hint says to choose Save as PDF for a file. It reads only and writes nothing.
+
 - Reads: runs, settings (diver name, unit serial, thresholds).
 - Writes: `deleteRun`.
 
@@ -173,8 +180,10 @@ Groups, in order. Every write goes through `updateSettings()`, which reads the s
 4. **Cell check thresholds.** Between cells and against the expected ratio, as percentages from 1 to 10, each with its default and source from `THRESHOLD_NOTES`, and "Use the defaults" when either is set.
 5. **Timer signals.** Sound and vibration at a timer's minimum.
 6. **Storage.** Whether the app is running installed and whether the browser has granted persistent storage, the statement that a browser can remove a site's data and that the app keeps no copy outside the browser until an export file is saved, and a button that asks the browser to keep the data and shows its answer.
-7. **Export** and **Import** (below).
-8. **About.** The version, the unofficial notice, the license, the project links (new tab), and the legal pages.
+7. **Preflight tag.** The tag's address (this app's own origin and path with `#/preflight`), the QR code drawn as one SVG path from `qrcode-generator` on the device, and **Print the tag**, which marks the document root so the print styles show the code and its caption alone.
+8. **Export** and **Import** (below).
+9. **Other Barefoot apps.** Links to Barefoot Blender and Barefoot Dive (new tab), each with a line on what it is for.
+10. **About.** The version, the unofficial notice, the license, the project links (new tab), and the legal pages.
 
 A number outside its bounds is refused at its field, with the bounds in the message, in the caution treatment (violet, dashed): nothing failed, and nothing is written. A failed write reads "Not saved".
 

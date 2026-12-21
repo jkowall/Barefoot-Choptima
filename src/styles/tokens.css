@@ -22,6 +22,9 @@
   --bf-rig-olive: #626442;
   --bf-rig-pink: #cf5f8f;
   --bf-rig-white: #deddda;
+  /* The Preflight tag's QR code: dark on light in every theme, so a camera reads it. Never a state. */
+  --bf-tag-paper: #ffffff;
+  --bf-tag-ink: #000000;
 }
 
 :root,

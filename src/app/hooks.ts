@@ -11,9 +11,13 @@ export function useNow(intervalMs = 1000): number {
 }
 
 /** The fixed routes. The address bar never holds an id, a name, or an entered value. */
-export type Route = "today" | "run" | "cells" | "status" | "history" | "settings" | "gallery";
+export type Route = "today" | "run" | "cells" | "status" | "history" | "settings" | "gallery" | "preflight";
 
-const ROUTES: ReadonlySet<string> = new Set(["today", "run", "cells", "status", "history", "settings", "gallery"]);
+/**
+ * `preflight` is the route a printed Preflight tag opens. It is an intent, not a screen: the app
+ * notes it, shows Today with a prompt, and puts `#/today` in its place. It starts nothing.
+ */
+const ROUTES: ReadonlySet<string> = new Set(["today", "run", "cells", "status", "history", "settings", "gallery", "preflight"]);
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener("hashchange", onChange);
@@ -29,7 +33,13 @@ export function useRoute(): Route {
   return routeOf(useSyncExternalStore(subscribe, () => window.location.hash, () => ""));
 }
 
-export function navigate(route: Exclude<Route, "gallery">): void {
+/** Swap the address for another route without a new history entry, so Back does not reopen the intent. */
+export function replaceRoute(route: Exclude<Route, "gallery" | "preflight">): void {
+  window.history.replaceState(window.history.state, "", `#/${route}`);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+export function navigate(route: Exclude<Route, "gallery" | "preflight">): void {
   if (window.location.hash !== `#/${route}`) window.location.hash = `#/${route}`;
   window.scrollTo(0, 0);
 }

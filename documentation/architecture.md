@@ -8,10 +8,10 @@ Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with
 | --- | --- | --- |
 | Content | `src/checklists/` | Structure and the original text pack for both generations, step notes with sources (`notes/`), the content manifest pinning each version by hash |
 | Engine | `src/engine/` | Pure and deterministic: commands, the fold over the append-only run log, values, range flags, the clock, and the alert wording pin. Imports none of React, storage, or app state |
-| Cells | `src/engine/cells/` | Date codes, expiry, readings, linearity, cell wording |
+| Cells | `src/engine/cells/` | Date codes, expiry, readings, linearity, cell wording, dive log reading and in-water cell comparison |
 | Statistics | `src/engine/stats/` | Series, scrubber facts, activity, and their captions |
 | Storage | `src/storage/` | IndexedDB repository with a versioned schema, codec validation, export, and import |
-| Screens | `src/app/` | First run, Today, the runner, Cells, Status, History with a printable build sheet, Settings with export and import |
+| Screens | `src/app/` | First run, Today, the runner, Cells, Status, History with a printable build sheet and unit report, Settings with export and import and the Preflight tag, the dive log comparison on Status |
 | [Rig explorer](rig.md) | `src/rig/` | Original Three.js geometry loaded on demand, temporary inspection state and a validated equipment preference. Checklist progress is read-only here. |
 | Design system | `src/styles/`, `src/ui/`, `src/gallery/` | Tokens, components, and a gallery kept out of production |
 | Platform boundary | `src/platform/` | Service worker registration (skipped on native), wake lock, signals, storage facts, tab messages, last export time |

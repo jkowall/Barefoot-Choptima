@@ -5,6 +5,9 @@
   // The API (worker/). It runs only for /api/*; every other path is a static asset.
   // Sign-in and sync stay off until AUTH_ENABLED and SYNC_ENABLED are "true" (documentation/auth.md).
   "main": "worker/index.ts",
+  // Each branch build gets its own preview address, so a change can be looked at before it merges.
+  // Production stays on the custom domain alone.
+  "preview_urls": true,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

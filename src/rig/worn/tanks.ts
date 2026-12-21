@@ -1,10 +1,12 @@
 import { LatheGeometry, Vector2 } from "three";
 import { profile, type Rig } from "../config";
 import { Layer, type Point } from "./geometry";
+import { regulator } from "./regulators";
+import { stages } from "./stages";
 
 const halfSpacing = 0.2159 * 500; // Half the example doubles center spacing, in mm.
 
-function valve(d: Layer, x: number, y: number, z: number, sign: number) {
+export function valve(d: Layer, x: number, y: number, z: number, sign: number) {
   const at = (u: number, v: number, w = 0): Point => [x + sign * u, y + v, z + w];
   d.rod("chrome", at(0, -2), at(0, 30), 16);
   d.rod("alloy", at(0, 4), at(0, 10), 19, 19, 6);
@@ -36,7 +38,7 @@ function bridge(d: Layer, y: number, z: number) {
 
 // Revolve a domed shoulder and two distinct base profiles. Use the selected
 // body's diameter and length, leaving valve and band hardware outside that size.
-function tankBody(d: Layer, x: number, y: number, z: number, r: number, h: number, steel: boolean) {
+export function tankBody(d: Layer, x: number, y: number, z: number, r: number, h: number, steel: boolean) {
   const base = steel
     ? [[0, 0], [r * 0.45, r * 0.04], [r * 0.77, r * 0.16], [r * 0.94, r * 0.34], [r, r * 0.56]]
     : [[0, 4], [r * 0.68, 4], [r * 0.83, 0], [r - 6, 0], [r - 2, 3], [r, 9]];
@@ -47,6 +49,34 @@ function tankBody(d: Layer, x: number, y: number, z: number, r: number, h: numbe
   ];
   const body = new LatheGeometry(shape.map(([radius, height]) => new Vector2(radius, height)), 40);
   d.add(steel ? "steel" : "brushed", body.translate(x, y - h, z));
+}
+
+/**
+ * The regulator on one back-gas or sidemount cylinder. Its first stage sits on the valve outlet,
+ * which faces away from the diver. The second-stage hose runs over the shoulder on the same side
+ * to the chest; the gauge hose runs down the cylinder's outer side to the hip.
+ */
+function backGasRegulator(d: Layer, t: { x: number; y: number; z: number; r: number; h: number; s: number; sidemount: boolean }) {
+  const { x, y, z, r, h, s, sidemount } = t;
+  const outlet: Point = [x, y + 33, z - 39];
+  const side = x + s * (r + 30);
+  if (sidemount) {
+    regulator(d, {
+      outlet, direction: [0, 0, -1],
+      secondVia: [[x + s * 20, y + 120, z - 60], [s * 260, 260, -150], [s * 230, 240, -20]],
+      second: [s * 205, 170, 40],
+      gaugeVia: [[side, y - 120, z - 60], [side, y - h * 0.55, z - 20]],
+      gauge: [side, y - h * 0.55 - 60, z + 20],
+    });
+    return;
+  }
+  regulator(d, {
+    outlet, direction: [0, 0, -1],
+    secondVia: [[x + s * 30, y + 95, z - 80], [s * 230, y + 105, -260], [s * 250, 255, -110]],
+    second: [s * 215, 175, 10],
+    gaugeVia: [[side, y - 60, z - 70], [side, y - h * 0.6, z - 40]],
+    gauge: [side, y - h * 0.6 - 60, z - 10],
+  });
 }
 
 export function tanks(rig: Rig) {
@@ -63,6 +93,7 @@ export function tanks(rig: Rig) {
     const x = s * spacing, r = diameter * 500, h = length * 1000;
     tankBody(d, x, y, z, r, h, cylinder.material === "steel");
     valve(d, x, y, z, s);
+    if (rig.regulators !== false) backGasRegulator(d, { x, y, z, r, h, s, sidemount });
     if (sidemount) {
       const level = y - h * 0.66;
       d.rod("webbing", [x, level - 12, z], [x, level + 12, z], r + 3, r + 3, 36);
@@ -90,5 +121,9 @@ export function tanks(rig: Rig) {
       d.rod("chrome", [0, level, z - 18], [0, level, z - 7], 12, 12, 6);
     }
   }
-  return d.finish("Tanks");
+  // Stages clip outside a left sidemount cylinder; on a back-mounted rig, just outside the wing.
+  const stageLabels = stages(d, rig.stages ?? [], rig.regulators !== false, sidemount ? spacing + left.diameter * 500 + 40 : undefined);
+  const group = d.finish("Tanks");
+  for (const label of stageLabels) group.add(label);
+  return group;
 }

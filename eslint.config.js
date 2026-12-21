@@ -23,6 +23,15 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, ...globals.es2023 } }
   },
   {
+    // The Cloudflare Worker (worker/); its tests and test helpers run in Node.
+    files: ["worker/**/*.ts"],
+    languageOptions: { globals: { ...globals.serviceworker, ...globals.es2023 } }
+  },
+  {
+    files: ["worker/**/*.test.ts", "worker/testing/**/*.ts"],
+    languageOptions: { globals: { ...globals.node } }
+  },
+  {
     // Node scripts. Browser globals too: derive-icons.mjs runs canvas code inside a headless page.
     files: ["scripts/**/*.mjs"],
     languageOptions: { globals: { ...globals.node, ...globals.browser, ...globals.es2023 } }

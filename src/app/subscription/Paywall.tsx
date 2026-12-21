@@ -1,4 +1,4 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Button, Callout, CloseIcon, DialogFrame, IconButton } from "../../ui";
 import { manageSubscriptionUrl, storePlatform, type SubscriptionStatus } from "../../platform/subscription";
 import { formatDateTime } from "../format";
@@ -27,19 +27,31 @@ function StoreMessage({ status, restoredNone }: { readonly status: SubscriptionS
 export function SubscriptionActions({ onActive }: { readonly onActive?: () => void }) {
   const { status, offer, offerMissing, working, restoredNone } = useSubscription();
   const store = storeName();
+  // Closing the paywall unmounts this; a store answer that arrives after that still updates the
+  // status, but starts nothing the diver has since dismissed.
+  const mounted = useRef(true);
 
   useEffect(() => {
+    mounted.current = true;
     void loadOffer();
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   const act = async (action: () => Promise<SubscriptionStatus>) => {
     const result = await action();
-    if (result.active) onActive?.();
+    if (result.active && mounted.current) onActive?.();
   };
 
   return (
     <div className="bf-subscription">
       <p className="bf-subscription__price">{offer !== undefined ? SUBSCRIPTION.price(offer.price) : offerMissing ? SUBSCRIPTION.priceUnknown : SUBSCRIPTION.priceLoading}</p>
+      {offerMissing && (
+        <div className="bf-subscription__actions">
+          <Button disabled={working} onClick={() => void loadOffer()} variant="secondary">{SUBSCRIPTION.retryPrice}</Button>
+        </div>
+      )}
       <p className="bf-panel__note">{SUBSCRIPTION.renews(store)}</p>
       <p className="bf-panel__note">{SUBSCRIPTION.network}</p>
       <StoreMessage restoredNone={restoredNone} status={status} />

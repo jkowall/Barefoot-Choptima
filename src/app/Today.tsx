@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
 import { compareInstants, idleGapSeconds, nextStep } from "../engine";
 import { AddedBadge, Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, PlusIcon, RunIcon, StatusBadge } from "../ui";
@@ -43,6 +43,12 @@ export function Today() {
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   // A build the diver asked for in the app without an active subscription, held while the paywall shows.
   const [gated, setGated] = useState<ListChoice | undefined>(undefined);
+  // Counts start requests. A store answer for an older request, or one that arrives after Today
+  // has closed, starts nothing.
+  const startRequest = useRef(0);
+  useEffect(() => () => {
+    startRequest.current += 1;
+  }, []);
   const storageFacts = useStorageFacts();
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
@@ -71,8 +77,10 @@ export function Today() {
   const requestStart = (choice: ListChoice) => {
     // In the apps, only a new build needs the subscription. Nothing else is gated, and a run
     // already in progress is never stopped. The website never gates, so it never waits here.
+    const request = ++startRequest.current;
     if (BUILD_KINDS.has(choice.kind) && subscriptionGates()) {
       void mayStartBuild().then((allowed) => {
+        if (request !== startRequest.current) return;
         if (allowed) continueStart(choice);
         else setGated(choice);
       });

@@ -9,7 +9,7 @@ const platform = vi.hoisted(() => ({
 }));
 vi.mock("../../platform/subscription", () => platform);
 
-import { mayStartBuild, restore, subscribe, useSubscription } from "./state";
+import { loadOffer, mayStartBuild, restore, subscribe, useSubscription } from "./state";
 
 beforeEach(() => {
   for (const fn of Object.values(platform)) fn.mockReset();
@@ -23,15 +23,26 @@ describe("starting a build", () => {
     expect(platform.checkSubscription).not.toHaveBeenCalled();
   });
 
-  it("asks the store in the apps when no status is known", async () => {
+  it("asks the store in the apps before every build, so a lapsed entitlement is seen", async () => {
     platform.subscriptionGates.mockReturnValue(true);
     platform.checkSubscription.mockResolvedValue({ active: false, platform: "ios" });
     expect(await mayStartBuild()).toBe(false);
     platform.checkSubscription.mockResolvedValue({ active: true, platform: "ios" });
     expect(await mayStartBuild()).toBe(true);
-    // Once active, the known status answers without another request.
-    expect(await mayStartBuild()).toBe(true);
-    expect(platform.checkSubscription).toHaveBeenCalledTimes(2);
+    platform.checkSubscription.mockResolvedValue({ active: false, platform: "ios" });
+    expect(await mayStartBuild()).toBe(false);
+    expect(platform.checkSubscription).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the price", () => {
+  it("can be asked for again after the store gave none", async () => {
+    platform.annualOffer.mockResolvedValueOnce(undefined);
+    await loadOffer();
+    expect(useSubscription.getState().offerMissing).toBe(true);
+    platform.annualOffer.mockResolvedValueOnce({ price: "$4.99", title: "Pro" });
+    await loadOffer();
+    expect(useSubscription.getState()).toMatchObject({ offerMissing: false, offer: { price: "$4.99" } });
   });
 });
 

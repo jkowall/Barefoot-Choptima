@@ -44,9 +44,10 @@ export function refreshSubscription(): Promise<SubscriptionStatus> {
   return inFlight;
 }
 
-/** Reads the annual price, for the paywall. */
+/** Reads the annual price, for the paywall. Called again to retry after the store gave none. */
 export async function loadOffer(): Promise<void> {
   if (useSubscription.getState().offer !== undefined) return;
+  useSubscription.setState({ offerMissing: false });
   const offer = await annualOffer();
   useSubscription.setState(offer === undefined ? { offerMissing: true } : { offer, offerMissing: false });
 }
@@ -74,11 +75,10 @@ export function restore(): Promise<SubscriptionStatus> {
 
 /**
  * Whether a new build may start now. On the website, and in a local debug build, always. In the
- * apps, when the store says the entitlement is active; a fresh check runs when none is known.
+ * apps, the store is asked again before every build, so an entitlement that lapsed while the app
+ * stayed open is seen; RevenueCat answers from its cache when the device is offline.
  */
 export async function mayStartBuild(): Promise<boolean> {
   if (!subscriptionGates()) return true;
-  const known = useSubscription.getState().status;
-  if (known?.active === true) return true;
   return (await refreshSubscription()).active;
 }

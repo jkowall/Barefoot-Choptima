@@ -1,9 +1,10 @@
 import { Capacitor } from "@capacitor/core";
-import { PACKAGE_TYPE, Purchases, type CustomerInfo, type PurchasesPackage } from "@revenuecat/purchases-capacitor";
+import type { CustomerInfo, PurchasesPackage } from "@revenuecat/purchases-capacitor";
 
 /**
  * The native subscription, through RevenueCat. Only the iOS and Android apps have one: the website
- * never loads RevenueCat and is never gated. The SDK talks to the stores from native code, so the
+ * never loads RevenueCat (the plugin's module is imported only once a store platform is known) and is
+ * never gated. The SDK talks to the stores from native code, so the
  * web view's Content-Security-Policy needs no allowance for it.
  */
 
@@ -46,7 +47,16 @@ const API_KEYS: Readonly<Record<StorePlatform, string | undefined>> = {
 /** A local debug build may skip the store. Never set for a build that is uploaded. */
 const DEBUG_BYPASS = import.meta.env.VITE_DEBUG_SUBSCRIPTION_BYPASS === "true";
 
+type RevenueCat = typeof import("@revenuecat/purchases-capacitor");
+
 let configured: StorePlatform | undefined;
+let revenueCat: Promise<RevenueCat> | undefined;
+
+/** The plugin's module, loaded on first use in the apps only, so the website bundle never runs it. */
+function loadRevenueCat(): Promise<RevenueCat> {
+  revenueCat ??= import("@revenuecat/purchases-capacitor");
+  return revenueCat;
+}
 let managementUrl: string | undefined;
 
 /** The store platform the app runs on, or undefined on the website. */
@@ -79,13 +89,15 @@ function userCancelled(error: unknown): boolean {
   return record.userCancelled === true || record.code === "1" || record.code === 1;
 }
 
-async function configure(platform: StorePlatform): Promise<void> {
-  if (configured === platform) return;
+async function configure(platform: StorePlatform): Promise<RevenueCat> {
+  const module = await loadRevenueCat();
+  if (configured === platform) return module;
   const apiKey = API_KEYS[platform];
   if (apiKey === undefined || apiKey === "") throw new ProblemError("not-configured", `No RevenueCat key for ${platform} in this build.`);
   // No device identifiers: RevenueCat keeps only its own anonymous app user ID.
-  await Purchases.configure({ apiKey, automaticDeviceIdentifierCollectionEnabled: false });
+  await module.Purchases.configure({ apiKey, automaticDeviceIdentifierCollectionEnabled: false });
   configured = platform;
+  return module;
 }
 
 function fromCustomerInfo(info: CustomerInfo, platform: StorePlatform): SubscriptionStatus {
@@ -102,7 +114,7 @@ function failed(platform: StorePlatform, error: unknown): SubscriptionStatus {
   return { active: false, platform, problem, ...(detail === undefined ? {} : { detail }) };
 }
 
-async function annualPackage(): Promise<PurchasesPackage> {
+async function annualPackage({ Purchases, PACKAGE_TYPE }: RevenueCat): Promise<PurchasesPackage> {
   const offerings = await Purchases.getOfferings();
   const current = offerings.current;
   const found =
@@ -117,13 +129,12 @@ async function annualPackage(): Promise<PurchasesPackage> {
  * Runs one store action. On the website, and in a local debug build, nothing is gated, so the
  * answer is active without asking anyone.
  */
-async function withStore(action: (platform: StorePlatform) => Promise<SubscriptionStatus>): Promise<SubscriptionStatus> {
+async function withStore(action: (module: RevenueCat, platform: StorePlatform) => Promise<SubscriptionStatus>): Promise<SubscriptionStatus> {
   const platform = storePlatform();
   if (platform === undefined) return { active: true, platform: "web" };
   if (DEBUG_BYPASS) return { active: true, platform };
   try {
-    await configure(platform);
-    return await action(platform);
+    return await action(await configure(platform), platform);
   } catch (error) {
     return failed(platform, error);
   }
@@ -131,20 +142,20 @@ async function withStore(action: (platform: StorePlatform) => Promise<Subscripti
 
 /** The current status. The SDK answers from its cache when the device is offline. */
 export function checkSubscription(): Promise<SubscriptionStatus> {
-  return withStore(async (platform) => fromCustomerInfo((await Purchases.getCustomerInfo()).customerInfo, platform));
+  return withStore(async ({ Purchases }, platform) => fromCustomerInfo((await Purchases.getCustomerInfo()).customerInfo, platform));
 }
 
 /** Opens the store's purchase sheet for the annual subscription. */
 export function purchaseAnnual(): Promise<SubscriptionStatus> {
-  return withStore(async (platform) => {
-    const aPackage = await annualPackage();
-    return fromCustomerInfo((await Purchases.purchasePackage({ aPackage })).customerInfo, platform);
+  return withStore(async (module, platform) => {
+    const aPackage = await annualPackage(module);
+    return fromCustomerInfo((await module.Purchases.purchasePackage({ aPackage })).customerInfo, platform);
   });
 }
 
 /** Asks the store for purchases made with this store account, on this or another device. */
 export function restorePurchases(): Promise<SubscriptionStatus> {
-  return withStore(async (platform) => fromCustomerInfo((await Purchases.restorePurchases()).customerInfo, platform));
+  return withStore(async ({ Purchases }, platform) => fromCustomerInfo((await Purchases.restorePurchases()).customerInfo, platform));
 }
 
 /** The annual offer's price as the store shows it, or undefined when it cannot be read. */
@@ -152,8 +163,7 @@ export async function annualOffer(): Promise<SubscriptionOffer | undefined> {
   const platform = storePlatform();
   if (platform === undefined || DEBUG_BYPASS) return undefined;
   try {
-    await configure(platform);
-    const { product } = await annualPackage();
+    const { product } = await annualPackage(await configure(platform));
     return { price: product.priceString, title: product.title };
   } catch {
     return undefined;
@@ -169,5 +179,6 @@ export function manageSubscriptionUrl(): string {
 /** For tests: forget the configured platform and the management address. */
 export function resetSubscriptionForTests(): void {
   configured = undefined;
+  revenueCat = undefined;
   managementUrl = undefined;
 }

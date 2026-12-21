@@ -943,6 +943,7 @@ export const SUBSCRIPTION = {
   price: (price: string) => `${price} a year`,
   priceLoading: "Reading the price from the store.",
   priceUnknown: "The store did not return a price. Check the connection and try again.",
+  retryPrice: "Try again",
   renews: (store: string) => `Renews automatically every year until you cancel it. Cancel at least 24 hours before the renewal date in your ${store} account settings; refunds are handled by ${store}.`,
   network: "Subscribing, restoring, and the first check of your subscription need an internet connection.",
   store: { ios: "App Store", android: "Google Play" } as const,

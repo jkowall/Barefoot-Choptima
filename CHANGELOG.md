@@ -4,16 +4,8 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ## [Unreleased]
 
-The first public web release, 0.1.0. Nothing is released yet.
-
 ### Added
 
-- The Assembly, Survival, Preflight, and Post Dive lists for Gen 1 and Gen 2 units, in this project's own wording keyed to the official step numbers, with typed readings, timers, range flags, and notes on why steps matter.
-- A hold on a run that sat idle, with a recheck of the steps that need it. A pressure test still due before step 26 turns the oxygen on, and Survival's flush and calibration, are done again, never confirmed. Assembly keeps its oxygen flush, calibration, and cell readings in oxygen in order, and reopening the flush or the calibration also returns every finished later step to pending, since calibrating again takes the assembled unit apart. It stops a timer running on a later step and clears readings typed but not yet recorded for those steps, and the later steps take no values until steps 13 to 15 are done again, nor step 15 its readings until 13 and 14 are. An action checked in one tab is not recorded if another tab changed the run first, and readings a tab types before it hears of such a change are not saved, with a message saying so.
-- Cells by serial number, with expiry and "possible" flags, each shown with its threshold, possible causes, and the replace-before-diving reminder, on the run's summary and on the cell's own page, where an older run's coarse readings also carry its rounding caution; Status charts and tables of what was recorded; a History of runs with a printable build sheet; and export and import of records as a file. Records stay in the browser and nothing is sent anywhere. An export creates a file, which is a copy once you save it somewhere else.
-- An illustrative 3D rig explorer for both generations on Status, with a shortcut on Today and an optional "Show 3D" view of the step in focus in the runner. It has 20 component groups, a diver, a choice of tanks, BCDs, and unit options, and short motion illustrations for ten Assembly steps. Only the latest equipment setup is saved. The model cannot verify fit or installation, and exploring it records nothing.
-- Works offline after the first load and can be added to the Home Screen. The unofficial notice appears on first run and in Settings.
-- Privacy, terms, and support pages, and a documentation site with a user guide, a feature list, and the technical documents, linked from Settings and the support page.
 - A printable QR tag that opens the app with a prompt to start or continue Preflight. Scanning starts nothing on its own.
 - A unit history report in History: the unit, every cell with its dates, latest reading, and history, and the last ten completed builds, printable or saved as a PDF.
 - Compare cells from a dive log on Status: a CSV file from the controller's software, read on the device and not saved, with each cell charted against the others and a stretch where one sits apart flagged as possible.
@@ -24,4 +16,18 @@ The first public web release, 0.1.0. Nothing is released yet.
 - A trend on each cell's page: how its oxygen reading has moved across builds, normalized to 1013 mbar when each build recorded the optional surface pressure now in a run's details. It is an estimate, never a verdict or a forecast.
 - A theme setting: Dark, Sunlight (high-contrast light), or Match device. Every main screen is checked against WCAG 2.2 AA in both themes.
 
-[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/commits/main
+## [0.1.0] - 2026-12-21
+
+The first public web release.
+
+### Added
+
+- The Assembly, Survival, Preflight, and Post Dive lists for Gen 1 and Gen 2 units, in this project's own wording keyed to the official step numbers, with typed readings, timers, range flags, and notes on why steps matter.
+- A hold on a run that sat idle, with a recheck of the steps that need it. A pressure test still due before step 26 turns the oxygen on, and Survival's flush and calibration, are done again, never confirmed. Assembly keeps its oxygen flush, calibration, and cell readings in oxygen in order, and reopening the flush or the calibration also returns every finished later step to pending, since calibrating again takes the assembled unit apart. It stops a timer running on a later step and clears readings typed but not yet recorded for those steps, and the later steps take no values until steps 13 to 15 are done again, nor step 15 its readings until 13 and 14 are. An action checked in one tab is not recorded if another tab changed the run first, and readings a tab types before it hears of such a change are not saved, with a message saying so.
+- Cells by serial number, with expiry and "possible" flags, each shown with its threshold, possible causes, and the replace-before-diving reminder, on the run's summary and on the cell's own page, where an older run's coarse readings also carry its rounding caution; Status charts and tables of what was recorded; a History of runs with a printable build sheet; and export and import of records as a file. Records stay in the browser and nothing is sent anywhere. An export creates a file, which is a copy once you save it somewhere else.
+- An illustrative 3D rig explorer for both generations on Status, with a shortcut on Today and an optional "Show 3D" view of the step in focus in the runner. It has 20 component groups, a diver, a choice of tanks, BCDs, and unit options, and short motion illustrations for ten Assembly steps. Only the latest equipment setup is saved. The model cannot verify fit or installation, and exploring it records nothing.
+- Works offline after the first load and can be added to the Home Screen. The unofficial notice appears on first run and in Settings.
+- Privacy, terms, and support pages, and a documentation site with a user guide, a feature list, and the technical documents, linked from Settings and the support page.
+
+[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jkowall/Barefoot-Choptima/releases/tag/v0.1.0

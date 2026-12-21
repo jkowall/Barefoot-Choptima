@@ -6,7 +6,7 @@ import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, revisionOf, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
@@ -240,7 +240,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   // Rule 5.17: records merged from more than one device that clash. The run is never finished: the
   // diver abandons it and starts the list again, so it never stands as a finished list.
   const standing = standingOf(run);
-  const clash = <ClashNotice body={CONFLICT.runnerBody} standing={standing} />;
+  const clash = <ClashNotice body={CONFLICT.runnerBody} run={run} />;
 
   const gap = idleGapSeconds(state, new Date(now).toISOString()) ?? 0;
   if (gap > idleThreshold(settings)) {
@@ -307,7 +307,10 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   };
 
   const finish = async () => {
-    const outcome = await issue((context) => completeRun(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context));
+    // Finish was offered for the run on screen, whose records fit together (rule 5.17). The command
+    // is checked against that run, and storage appends it only while the log is still that one: an
+    // import, or another tab's entry, that lands while this waits is never finished unseen.
+    const outcome = await issue((context) => completeRun(definition, state, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context), revisionOf(run));
     setError(outcomeMessage(outcome));
   };
 

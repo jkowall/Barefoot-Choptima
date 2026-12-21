@@ -63,6 +63,14 @@
 .bf-callout__title { font-weight: 600; line-height: 1.4; }
 .bf-callout__text { max-width: var(--bf-measure); color: var(--bf-text-muted); line-height: 1.5; }
 .bf-callout__text p + p { margin-top: var(--bf-space-2); }
+/* The entries of a run whose merged records clash (engine.md 5.17), one block each. */
+.bf-clash { display: grid; gap: var(--bf-space-4); margin: var(--bf-space-2) 0 0; padding: 0; list-style: none; }
+.bf-clash > li { display: grid; gap: var(--bf-space-2); min-width: 0; }
+.bf-clash .bf-reading { overflow-wrap: anywhere; }
+.bf-clash__entry { display: grid; gap: var(--bf-space-2) var(--bf-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin: 0; padding-left: var(--bf-space-3); border-left: 3px dashed var(--bf-caution); }
+.bf-clash__entry > div { display: grid; gap: var(--bf-space-1); align-content: start; min-width: 0; }
+.bf-clash__entry dt { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+.bf-clash__entry dd { display: grid; gap: var(--bf-space-1); margin: 0; overflow-wrap: anywhere; }
 .bf-callout__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); margin-top: var(--bf-space-2); }
 .bf-callout[data-tone="caution"] { border: 2px dashed var(--bf-caution); background: var(--bf-caution-bg); }
 .bf-callout[data-tone="caution"] .bf-callout__icon { color: var(--bf-caution); }

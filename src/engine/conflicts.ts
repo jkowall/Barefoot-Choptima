@@ -18,11 +18,14 @@ import type { CommandContext, CommandError, CommandResult } from "./commands";
 import { findStep } from "./content";
 import { canonicalJson, canonicalOrder, foldRunVisiting } from "./fold";
 import { sameDevice } from "./hlc";
-import type { FoldAnomaly, RecordedValue, RunEvent, RunState, TimerRecord } from "./types";
+import type { FoldAnomaly, LinearityThresholds, RecordedValue, RunEvent, RunState, TimerRecord } from "./types";
 import type { FieldInput } from "./values";
 
 export type RunConflict =
-  /** An event the fold did not apply (section 4), other than a second end that agrees with the first. */
+  /**
+   * An event the fold did not apply (section 4), other than a second end that agrees with the
+   * first; or an id two different events share, of which the fold kept one (`conflicting-id`).
+   */
   | { readonly eventId: string; readonly kind: "anomaly"; readonly reason: FoldAnomaly["reason"] }
   /** An applied event that its command refuses against the merged log just before it. */
   | { readonly eventId: string; readonly kind: "refused"; readonly code: CommandError["code"] }
@@ -73,6 +76,11 @@ function valuesKey(values: Readonly<Record<string, RecordedValue>>): string {
 function timerKey(timer: TimerRecord | undefined): string {
   if (timer === undefined) return "none";
   return canonicalJson([timer.startedAt, timer.endedAt, timer.minimumSeconds, timer.override?.reason ?? null]);
+}
+
+/** An end that recorded no thresholds is read with the current setting, so it agrees only with another such end. */
+function thresholdsKey(thresholds: LinearityThresholds | undefined): string {
+  return thresholds === undefined ? "none" : canonicalJson([thresholds.betweenCells, thresholds.absolute]);
 }
 
 /**
@@ -152,8 +160,11 @@ function replay(content: ConflictContent, before: RunState, event: RunEvent): Ru
  * then the applied events that clash, in canonical order. Empty for a log one device recorded.
  * Without `content`, or with content that is not the version the run started with, only the
  * anomalies are listed, because the commands cannot be asked. A second end of the run that agrees
- * with the first (a completion after a completion, an abandonment after an abandonment) is no
- * clash: both devices ended the run the same way.
+ * with the first (a completion after a completion, an abandonment after an abandonment, with the
+ * same cell check thresholds) is no clash: both devices ended the run the same way. With other
+ * thresholds it is one, because a run's flags are worked out with the pair its end recorded (rule
+ * 6.8), and the kept end would settle them without a word. Thresholds decide nothing in a list with
+ * no cell readings, so there they are not compared.
  */
 export function runConflicts(events: readonly RunEvent[], content?: ConflictContent): readonly RunConflict[] {
   const { ordered } = canonicalOrder(events);
@@ -174,11 +185,14 @@ export function runConflicts(events: readonly RunEvent[], content?: ConflictCont
   });
   if (state === null) return [];
   const byId = new Map(ordered.map((event) => [event.id, event]));
+  const readsCells = !usable || content.definition.sections.some((section) => section.steps.some((step) => step.fields.some((field) => field.role === "cell-mv")));
   const anomalies = state.anomalies
     .filter((anomaly) => {
       if (anomaly.reason !== "after-run-ended") return true;
-      const type = byId.get(anomaly.eventId)?.type;
-      return !((type === "run.completed" && state.status === "completed") || (type === "run.abandoned" && state.status === "abandoned"));
+      const event = byId.get(anomaly.eventId);
+      if (event?.type !== "run.completed" && event?.type !== "run.abandoned") return true;
+      const sameEnd = event.type === (state.status === "completed" ? "run.completed" : "run.abandoned");
+      return !(sameEnd && (!readsCells || thresholdsKey(event.linearityThresholds) === thresholdsKey(state.linearityThresholds)));
     })
     .map((anomaly): RunConflict => ({ eventId: anomaly.eventId, kind: "anomaly", reason: anomaly.reason }));
   return [...anomalies, ...replayed];

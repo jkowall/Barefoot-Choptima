@@ -6,6 +6,7 @@ import type { ChecklistKind } from "../../checklists/types";
 import { activity, compareInstants, runCellReadings } from "../../engine";
 import type { LinearityThresholds, StatsRun } from "../../engine";
 import { cellFlagCount } from "../stats";
+import { lastReadingEventAt } from "../omitted";
 import { isUnresolved } from "../standing";
 import type { LoadedRun } from "../store";
 
@@ -27,12 +28,24 @@ export function otherUnit(run: LoadedRun, serial: string | undefined): boolean {
   return recorded !== "" && current !== "" && recorded !== current;
 }
 
+function finishedBuild(run: LoadedRun): boolean {
+  return run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind);
+}
+
 /**
  * A completed build (Assembly or Survival) with an end time: the runs the report lists. A run whose
  * merged records clash (engine.md 5.17) is no completed build.
  */
 function isBuild(run: LoadedRun): boolean {
-  return run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind) && !isUnresolved(run);
+  return finishedBuild(run) && !isUnresolved(run);
+}
+
+/**
+ * This unit's finished builds whose merged records clash or could not be checked. The report never
+ * lists them, but says how many it left out, and never shows an older check as the latest past one.
+ */
+export function unresolvedBuilds(runs: readonly LoadedRun[], serial?: string): readonly LoadedRun[] {
+  return runs.filter((run) => finishedBuild(run) && !otherUnit(run, serial) && isUnresolved(run));
 }
 
 /** How many builds were left out of the report because they were recorded for another unit serial. */
@@ -84,11 +97,14 @@ export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: strin
 /**
  * When a run's cell readings were taken: the latest of its cell readings. For a run whose content
  * version is not held, the latest completion of a step holding a value recorded with a cell in its
- * position. A run with none falls back to when it ended or started.
+ * position. For a run whose merged records clash, its last completion holding a cell reading,
+ * applied or not. A run with none falls back to when it ended or started.
  */
 export function cellReadingAt(run: LoadedRun): string {
   let latest: string | undefined;
   const later = (at: string) => { if (latest === undefined || compareInstants(at, latest) > 0) latest = at; };
+  // An unresolved run: its folded state may lack a reading the diver took, so its events are read.
+  if (isUnresolved(run)) return lastReadingEventAt(run) ?? run.state.endedAt ?? run.state.startedAt;
   // A run this app can read: every cell reading its list records, registered cell or not.
   if (run.content !== undefined) {
     for (const reading of runCellReadings(run.content.definition, run.state)) later(reading.at);

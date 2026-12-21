@@ -70,7 +70,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const recorded = state.linearityThresholds;
   const ended = state.endedAt;
   const duration = ended === undefined ? undefined : secondsBetween(state.startedAt, Date.parse(ended));
-  // Rule 5.17: a run whose merged records clash, this one included, counts as no finished list.
+  // Rule 5.17: a run whose merged records clash or could not be checked, this one included, counts as no finished list.
   const standing = standingOf(run);
   const suggestion = suggestNext(countedStates(runs), now, staleThreshold(settings));
   const generation = settings?.generation ?? state.generation;
@@ -78,7 +78,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
 
   const heading =
-    standing.kind !== "clear" ? SUMMARY.clashTitle(title)
+    standing.kind === "conflict" ? SUMMARY.clashTitle(title)
+    : standing.kind === "unchecked" ? SUMMARY.uncheckedTitle(title)
     : state.status === "abandoned" ? SUMMARY.abandonedTitle(title)
     : outcome.kind === "completed-with-open-steps" ? SUMMARY.openStepsTitle(title)
     : SUMMARY.finishedTitle(title);
@@ -103,7 +104,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
           {headerLines(run.header).map((line) => <div key={line.key}><dt>{line.label}</dt><dd><span className={line.identifier ? "bf-facts__value" : "bf-facts__value bf-facts__value--text"}>{line.value}</span></dd></div>)}
         </dl>
         {officialLink}
-        <ClashNotice standing={standing} />
+        <ClashNotice run={run} />
         {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
       </header>
 

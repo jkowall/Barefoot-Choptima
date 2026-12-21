@@ -154,6 +154,25 @@ describe("rule 5.17: the clashes a merge can make", () => {
     expect(runConflicts(union, middleContent)).toEqual([]);
   });
 
+  it("two completions that recorded other cell check thresholds are a clash, because the kept one settles the flags", () => {
+    const { union, madeBy } = simulateDevices([0, 0], [...preludeOps(2), op(0, 6), op(1, 6)]);
+    const second = made(union, madeBy, 1, "run.completed");
+    const wider = union.map((event) => (event.id === second.id && event.type === "run.completed" ? { ...event, linearityThresholds: { ...THRESHOLDS, absolute: 0.1 } } : event));
+    expect(runConflicts(wider, middleContent)).toEqual([{ eventId: second.id, kind: "anomaly", reason: "after-run-ended" }]);
+    expect(runConflicts(wider)).toEqual([{ eventId: second.id, kind: "anomaly", reason: "after-run-ended" }]);
+    // One that recorded none is read with the current setting, so it does not agree with one that did.
+    const none = union.map((event) => {
+      if (event.id !== second.id || event.type !== "run.completed") return event;
+      const rest = { ...event };
+      delete (rest as { linearityThresholds?: unknown }).linearityThresholds;
+      return rest;
+    });
+    expect(runConflicts(none, middleContent)).toHaveLength(1);
+    // A list with no cell readings has no flag for them to settle.
+    const noCells = { ...middleContent, definition: { ...middleDefinition, sections: middleDefinition.sections.map((section) => ({ ...section, steps: section.steps.map((step) => ({ ...step, fields: step.fields.map((field) => (field.role === "cell-mv" ? { ...field, role: "cell-slow-response" as const } : field)) })) })) } } as unknown as typeof middleContent;
+    expect(runConflicts(wider, noCells).filter((conflict) => conflict.eventId === second.id)).toEqual([]);
+  });
+
   it("a run completed on one device and abandoned on the other is a clash", () => {
     const { logs, union } = simulateDevices([0, 0], [...preludeOps(2), op(0, 6)]);
     const other = foldRun(logs[1] ?? []);

@@ -11,7 +11,8 @@ import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
-import { countedStates, isUnresolved } from "./standing";
+import { newerUnresolvedFinish } from "./omitted";
+import { countedStates, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, CONFLICT, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
@@ -57,11 +58,13 @@ export function Today() {
   // Rule 5.17: a run whose merged records clash counts as no finished list, for the suggestion,
   // the last build, the stale-build acknowledgement, and the start from a Preflight tag alike.
   const states = countedStates(runs);
-  const latestEnded = runs
-    .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined)
-    .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? ""))[0];
-  const clashing = latestEnded !== undefined && isUnresolved(latestEnded) ? latestEnded : undefined;
   const facts = buildFacts(states, now, staleSeconds);
+  // An unresolved run finished after every run that counts, whichever list it was.
+  const latestCounted = states
+    .flatMap((state) => (state.status === "completed" && state.endedAt !== undefined ? [state.endedAt] : []))
+    .sort((a, b) => compareInstants(b, a))[0];
+  const unresolved = newerUnresolvedFinish(runs, KINDS, latestCounted);
+  const unresolvedUnchecked = unresolved !== undefined && standingOf(unresolved).kind === "unchecked";
   const suggestion = suggestNext(states, now, staleSeconds);
   const today = localCalendarDate(now);
   const due = dueCells(cells, today);
@@ -156,9 +159,9 @@ export function Today() {
         <div className="bf-suggestion">
           <p className="bf-suggestion__list">{choiceTitle(suggestion.primary, generation)}</p>
           <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
-          {clashing !== undefined && (
-            <Callout title={CONFLICT.todayTitle} tone="caution">
-              {CONFLICT.todayBody(clashing.content ? runTitle(clashing.content.text, clashing.state.sectionIds) : clashing.state.content.checklistId, formatDateTime(clashing.state.endedAt ?? ""))}
+          {unresolved !== undefined && (
+            <Callout title={unresolvedUnchecked ? CONFLICT.todayUncheckedTitle : CONFLICT.todayTitle} tone="caution">
+              {(unresolvedUnchecked ? CONFLICT.todayUncheckedBody : CONFLICT.todayBody)(unresolved.content ? runTitle(unresolved.content.text, unresolved.state.sectionIds) : unresolved.state.content.checklistId, formatDateTime(unresolved.state.endedAt ?? ""))}
             </Callout>
           )}
           <div className="bf-suggestion__actions">

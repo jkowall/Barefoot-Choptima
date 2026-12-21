@@ -20,7 +20,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Changed
 
-- When an import brings records from more than one device into one run and they do not fit together, for example a step completed on both devices, or entries made on one device after a recalibration on the other, the run now reads "Records clash" in History, on its summary, and on its build sheet, with a caution that lists each clash. Such a run counts as no finished list anywhere in the app, an active one cannot be finished, and every entry is kept: abandon it and start the list again. A timed step completed against a timer started on another device needs a restart or a logged override.
+- When an import brings records from more than one device into one run and they do not fit together, for example a step completed on both devices, or entries made on one device after a recalibration on the other, the run now reads "Records clash" in History, on its summary, and on its build sheet, with a caution that lists each clash and what the entry recorded. A run this build cannot check, because it does not hold its list version, reads "Records not checked". Such a run counts as no finished list anywhere in the app, an active one cannot be finished, and every entry is kept: abandon it and start the list again. A timed step completed against a timer started on another device needs a restart or a logged override.
 
 ## [0.1.0] - 2026-12-21
 

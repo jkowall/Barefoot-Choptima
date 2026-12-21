@@ -1,23 +1,152 @@
+import type { ReactNode } from "react";
+import type { RunConflict, RunEvent } from "../engine";
+import { formatPercent } from "../engine/cells/messages";
 import { Callout } from "../ui";
-import type { Standing } from "./standing";
+import { acknowledgementText } from "./acknowledgements";
+import { findStep } from "./content";
+import { formatDateTime } from "./format";
+import { recordedEntries } from "./runner/values";
+import { standingOf } from "./standing";
+import type { LoadedRun } from "./store";
 import { CONFLICT, conflictText } from "./words";
 
-/**
- * Rule 5.17: the caution for a run whose merged records clash, or could not be checked. Violet,
- * never red or green: it says the records do not fit together and what to do, then names each
- * clash with the event it concerns. Nothing for a run whose records fit.
- */
-export function ClashNotice({ standing, body = CONFLICT.body }: { readonly standing: Standing; readonly body?: string }) {
-  if (standing.kind === "clear") return null;
+type ClashRun = Pick<LoadedRun, "events" | "content">;
+
+function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
-    <Callout title={CONFLICT.title} tone="caution">
-      <p>{standing.kind === "unchecked" ? CONFLICT.unchecked : body}</p>
-      {standing.conflicts.length > 0 && <p>{CONFLICT.listTitle}:</p>}
-      {standing.conflicts.map((conflict) => (
-        <p key={`${conflict.eventId}-${conflict.kind}`}>
-          {conflictText(conflict)} <span className="bf-reading">{conflict.eventId}</span>
-        </p>
-      ))}
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** The step in the list's words, or its id when this build does not hold the list. */
+function stepName(run: ClashRun, stepId: string): string {
+  const step = run.content === undefined ? undefined : findStep(run.content.definition, stepId)?.step;
+  const action = run.content?.text.steps[stepId]?.action ?? stepId;
+  return step === undefined || step.officialNumber === null ? action : `${String(step.officialNumber)}. ${action}`;
+}
+
+/** Each recorded value as typed, with its range flag. Without the list, the field's id stands for its label. */
+function valueRows(run: ClashRun, event: Extract<RunEvent, { readonly type: "step.completed" }>): ReactNode {
+  const step = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step;
+  if (run.content !== undefined && step !== undefined) {
+    return recordedEntries(step, event.values, run.content.text).map((entry, index) => (
+      <Row key={`${String(index)}-${entry.label}`} label={entry.label}><span className="bf-reading">{entry.value}</span>{entry.flag}</Row>
+    ));
+  }
+  return Object.entries(event.values).map(([fieldId, value]) => (
+    <Row key={fieldId} label={fieldId}>
+      <span className="bf-reading">{value.kind === "number" ? `${value.raw}\u00a0${value.unit}` : value.kind === "choice" ? value.option : value.kind === "text" ? value.text : String(value.on)}</span>
+    </Row>
+  ));
+}
+
+function detailRows(run: ClashRun, event: RunEvent): ReactNode {
+  switch (event.type) {
+    case "step.completed":
+      return (
+        <>
+          {valueRows(run, event)}
+          {event.timer !== undefined && <Row label={CONFLICT.timer}>{CONFLICT.timerSpan(formatDateTime(event.timer.startedAt), formatDateTime(event.timer.endedAt))}</Row>}
+          {event.timer?.override !== undefined && <Row label={CONFLICT.overrideReason}>{event.timer.override.reason}</Row>}
+        </>
+      );
+    case "step.skipped":
+      return <Row label={CONFLICT.reason}>{event.reason}</Row>;
+    case "note.added":
+      return <Row label={CONFLICT.note}>{event.text}</Row>;
+    case "acknowledgement.recorded":
+      return <Row label={CONFLICT.entries[event.type]}>{acknowledgementText(event)}</Row>;
+    case "run.completed":
+    case "run.abandoned":
+      return (
+        <>
+          {event.type === "run.abandoned" && event.reason !== undefined && <Row label={CONFLICT.reason}>{event.reason}</Row>}
+          {event.linearityThresholds !== undefined && (
+            <Row label={CONFLICT.thresholds}>{CONFLICT.thresholdPair(formatPercent(event.linearityThresholds.betweenCells), formatPercent(event.linearityThresholds.absolute))}</Row>
+          )}
+        </>
+      );
+    default:
+      return null;
+  }
+}
+
+/** One entry as its device recorded it: what it was, whether the run holds it, its step, its time, and its values. */
+function Entry({ run, event, mark }: { readonly run: ClashRun; readonly event: RunEvent; readonly mark: string }) {
+  const stepId = "stepId" in event ? event.stepId : undefined;
+  return (
+    <dl className="bf-clash__entry">
+      <Row label={CONFLICT.entry}>{CONFLICT.entries[event.type]}. <strong>{mark}</strong></Row>
+      {stepId !== undefined && <Row label={CONFLICT.step}>{stepName(run, stepId)}</Row>}
+      <Row label={CONFLICT.recordedAt}>{formatDateTime(event.at)}</Row>
+      {detailRows(run, event)}
+    </dl>
+  );
+}
+
+/** The ids of the entries the fold did not apply. Each has its own line in the list. */
+function setAside(run: ClashRun): ReadonlySet<string> {
+  const standing = standingOf(run);
+  return new Set(standing.kind === "clear" ? [] : standing.conflicts.filter((conflict) => conflict.kind === "anomaly" && conflict.reason !== "conflicting-id").map((conflict) => conflict.eventId));
+}
+
+/**
+ * The entries a clash concerns: the event it names, then the one it is set against when that says
+ * what the clash is. For a step completed twice that is the completion the named one replaced,
+ * whose values nothing else on the screen shows; for a second end of the run, the end that stands,
+ * whose thresholds or kind the second one does not share.
+ */
+function entriesOf(run: ClashRun, conflict: RunConflict): readonly { readonly event: RunEvent; readonly mark: string }[] {
+  const event = run.events.find((candidate) => candidate.id === conflict.eventId);
+  if (event === undefined) return [];
+  if (conflict.kind === "anomaly" && conflict.reason === "conflicting-id") return [{ event, mark: CONFLICT.kept }];
+  const aside = setAside(run);
+  const before = run.events.filter((candidate) => candidate.hlc < event.hlc && !aside.has(candidate.id)).sort((a, b) => (a.hlc < b.hlc ? 1 : -1));
+  if (conflict.kind === "anomaly") {
+    const standing = isEnd(event) ? before.find(isEnd) : undefined;
+    return [{ event, mark: CONFLICT.notApplied }, ...(standing === undefined ? [] : [{ event: standing, mark: CONFLICT.applied }])];
+  }
+  const replaced = conflict.kind === "refused" && conflict.code === "already-completed" && event.type === "step.completed"
+    ? before.find((candidate) => candidate.type === "step.completed" && candidate.stepId === event.stepId)
+    : undefined;
+  return [{ event, mark: CONFLICT.applied }, ...(replaced === undefined ? [] : [{ event: replaced, mark: CONFLICT.replaced }])];
+}
+
+function isEnd(event: RunEvent): boolean {
+  return event.type === "run.completed" || event.type === "run.abandoned";
+}
+
+/**
+ * Rule 5.17: the caution for a run whose merged records clash, or could not be checked, each in its
+ * own words. Violet, never red or green: it says the records do not fit together, or that this build
+ * cannot tell, and what to do, then names each clash with the entry it concerns: its step, its time,
+ * and its values, marked as applied or not, because an entry the run does not hold is shown nowhere
+ * else. Nothing for a run whose records fit.
+ */
+export function ClashNotice({ run, body = CONFLICT.body }: { readonly run: ClashRun; readonly body?: string }) {
+  const standing = standingOf(run);
+  if (standing.kind === "clear") return null;
+  const unchecked = standing.kind === "unchecked";
+  return (
+    <Callout title={unchecked ? CONFLICT.uncheckedTitle : CONFLICT.title} tone="caution">
+      <p>{unchecked ? CONFLICT.unchecked : body}</p>
+      {standing.conflicts.length > 0 && (
+        <>
+          <p>{CONFLICT.listTitle}:</p>
+          <ul className="bf-clash">
+            {standing.conflicts.map((conflict) => (
+              // One event can be listed for two reasons: an id two events share, and one of them set aside.
+              <li key={`${conflict.eventId}-${conflict.kind}-${conflict.kind === "anomaly" ? conflict.reason : ""}`}>
+                <p>{conflictText(conflict)} <span className="bf-reading">{conflict.eventId}</span></p>
+                {entriesOf(run, conflict).map((entry) => <Entry event={entry.event} key={`${entry.event.id}-${entry.mark}`} mark={entry.mark} run={run} />)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Callout>
   );
 }

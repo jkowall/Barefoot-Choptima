@@ -11,11 +11,13 @@ import {
   SCRUBBER_NOTE,
   SCRUBBER_TIME_NOTE,
 } from "../../engine/stats/messages";
-import { ChevronRightIcon, LineChart, SegmentedChoice, severityTone, StatusBadge, type ChartSeriesInput, type SeriesSlot } from "../../ui";
+import { Callout, ChevronRightIcon, LineChart, SegmentedChoice, severityTone, StatusBadge, type ChartSeriesInput, type SeriesSlot } from "../../ui";
 import { currentContent, runTitle } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
+import { newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
+import { isUnresolved } from "../standing";
 import { selectCell, thresholds, useApp, type CellEntry } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { CELLS, STATUS, SIBLINGS } from "../words";
@@ -37,6 +39,8 @@ export function Status() {
   const [range, setRange] = useState<StatusRange>("90d");
   const all = statsRuns(runs);
   const inRange = runsInRange(all, range, now);
+  // Rule 5.17: runs whose merged records clash or could not be checked are in none of the figures.
+  const leftOut = runsInRange(runs.filter((run) => isUnresolved(run)), range, now).length;
   const current = thresholds(settings);
   // Status shows only after first run, which records the generation; there is no fallback.
   const generation = settings?.generation;
@@ -58,6 +62,7 @@ export function Status() {
           />
         </div>
       </div>
+      {leftOut > 0 && <Callout title={STATUS.unresolvedLeftOut(leftOut)} tone="caution">{STATUS.unresolvedLeftOutBody}</Callout>}
       <CellsSection all={all} cells={cells} current={current} inRange={inRange} now={now} />
       <DiveLogPanel />
       <ElectronicsSection generation={generation} inRange={inRange} />
@@ -173,9 +178,14 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
   readonly today: string;
   readonly now: number;
 }) {
+  const runs = useApp((state) => state.runs);
   const points = entry === undefined ? positionPoints : cellSeries(all, entry.record.id, current);
   const air = latestWith(points, "air")?.air;
   const oxygen = latestWith(points, "oxygen")?.oxygen;
+  // A newer reading of either gas may be in a run left out: judged from the older of the two shown,
+  // and from the start while either has none.
+  const shownSince = air === undefined || oxygen === undefined ? undefined : compareInstants(air.at, oxygen.at) < 0 ? air.at : oxygen.at;
+  const newer = newerUnresolvedReading(runs, entry === undefined ? { position } : { cellId: entry.record.id }, shownSince);
   const since = entry === undefined ? undefined : installedAt(entry);
   const span = since === undefined ? undefined : secondsBetween(since, now);
   const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status, entry.record.doNotUseAfter);
@@ -208,6 +218,7 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
           <dd>{oxygen === undefined ? <span className="bf-cell-page__missing">{STATUS.noReading}</span> : <span className="bf-reading">{oxygen.raw}{"\u00a0"}mV</span>}</dd>
         </div>
       </dl>
+      {newer && <Callout title={STATUS.newerUnresolved} tone="caution" />}
     </li>
   );
 }
@@ -314,6 +325,7 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
   const runs = useApp((state) => state.runs);
   const facts = scrubberFacts(all);
   const build = facts.build;
+  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.endedAt);
   const run = build === undefined ? undefined : all.find((candidate) => candidate.state.runId === build.runId);
   const text = build === undefined ? undefined : runs.find((candidate) => candidate.runId === build.runId)?.content?.text;
   const fact = (label: string, role: FieldRole, value: RecordedValue | undefined) => {
@@ -328,6 +340,7 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
   return (
     <section aria-labelledby="status-scrubber" className="bf-panel bf-status__section">
       <h2 className="bf-panel__title" id="status-scrubber">{STATUS.scrubberTitle}</h2>
+      {newer !== undefined && <Callout title={STATUS.newerUnresolvedBuild} tone="caution" />}
       {build === undefined ? <p className="bf-panel__empty">{STATUS.scrubberNone}</p> : (
         <>
           <dl className="bf-facts bf-facts--inline">

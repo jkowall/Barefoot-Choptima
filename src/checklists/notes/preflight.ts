@@ -13,8 +13,8 @@ import {
   ELECTRONIC_MANUAL,
   ELECTRONICS_HEAD,
   ON_THE_LOOP,
-  OXYGEN_REGULATOR,
   OXYGEN_SENSORS,
+  OXYGEN_SUPPLY,
   SAFETY,
   controllerManual,
   forumFour,
@@ -27,8 +27,8 @@ const PRE_ENTRY = '"Pre-entry checklists", page 143';
 export function preflightNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
   return {
     "gas-on": {
-      why: "Closing the oxygen cylinder or inline shutoff cuts off continuous oxygen supply to both the solenoid and oxygen manual add valve, and closing the diluent supply cuts off the ADV and diluent manual add. Rebreather Forum 4 listed both cylinders being on among critical pre-entry checks.",
-      sources: [manual(generation, ADV, ELECTRONICS_HEAD, OXYGEN_REGULATOR, ELECTRONIC_MANUAL), forumFour(PRE_ENTRY)],
+      why: "A closed oxygen cylinder stops oxygen to the solenoid and oxygen MAV; the oxygen inline shutoff isolates the solenoid. Off-board diluent is diver-configured, so closing it stops what it feeds; the ADV shutoff disables the ADV and diluent MAV. Rebreather Forum 4 listed both cylinders on as critical pre-entry checks.",
+      sources: [manual(generation, ADV, ELECTRONICS_HEAD, OXYGEN_SUPPLY, ELECTRONIC_MANUAL), forumFour(PRE_ENTRY)],
     },
     "adv-and-mavs": {
       why: "When supplied with diluent, a functioning ADV opens on negative pressure if the counterlungs collapse (such as during descent as loop volume shrinks), allowing a full inhalation. The oxygen manual add valve provides the manual oxygen injection path for monitored manual PPO2 control.",

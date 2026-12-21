@@ -86,7 +86,7 @@ const END_OF_DAY: Readonly<Record<string, StepText>> = {
   },
   "disassemble-loop": {
     action: "Break down the breathing loop into its removable parts.",
-    detail: "Separate the DSV, loop hoses, counterlungs, scrubber end cap, and scrubber canister from the unit.",
+    detail: "Take the scrubber canister and its end cap off the unit, along with the counterlungs, the loop hoses, and the DSV.",
   },
   "wipe-head": {
     action: "Dry the inside of the electronics head.",
@@ -103,7 +103,7 @@ const END_OF_DAY: Readonly<Record<string, StepText>> = {
   },
   "sanitize-counterlungs": {
     action: "Sanitize the interior of each counterlung with Steramine.",
-    detail: "Add Steramine solution to each counterlung, agitate to coat the inside, and empty it out.",
+    detail: "Add Steramine solution to each counterlung, shake it, and drain it.",
   },
   "rinse-loop-parts": {
     action: "Rinse every loop part thoroughly with fresh water.",
@@ -124,9 +124,9 @@ const END_OF_DAY: Readonly<Record<string, StepText>> = {
 function postDiveText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `postDive.${generation}`,
-    textVersion: 2,
+    textVersion: 3,
     title: "Post Dive",
-    purpose: "After every dive, once you are out of the water. Then once more at the end of the diving day.",
+    purpose: "After each dive, once clear of the water. Then once more when the diving day finishes.",
     sections: {
       "after-dive": { title: "Right after the dive" },
       "end-of-day": { title: "End of the day" },

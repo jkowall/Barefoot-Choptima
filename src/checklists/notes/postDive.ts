@@ -33,7 +33,7 @@ import {
   turningOnArticle,
 } from "./sources";
 
-const SETPOINT_019 = 'Section 10.2.10, "Setpoint -> .19", page 59';
+const SETPOINT_019 = 'Section 3.2, "The Center Row", page 15; section 10.2.10, "Setpoint -> .19", page 59';
 
 export function postDiveNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
   return {
@@ -42,7 +42,7 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, DSV, DSV_OPERATION)],
     },
     "setpoint-low": {
-      why: "At a dive setpoint, the controller fires the solenoid whenever measured PPO2 sits below setpoint, wasting oxygen while the unit is not in use. The controller's manual restricts the 0.19 setpoint to bench setup and transport, and rules it out for breathing on the loop.",
+      why: "In normal automatic control at a dive setpoint, the controller fires the solenoid to hold PPO2, wasting oxygen when idle; failed voting stops injection. The controller's manual restricts the 0.19 setpoint to setup and transport, never for breathing on the loop, and the controller switches it up if a dive begins.",
       sources: [manual(generation, ELECTRONIC_MANUAL, POST_DIVE), controllerManual(SETPOINT_019)],
     },
     "battery-voltages": {
@@ -54,9 +54,9 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [prebreatheStudy('"Introduction", page 16'), manual(generation, POST_DIVE)],
     },
     "close-valves": {
-      why: "The manual gives no reason for its rule on when cylinder valves are shut. Separately, a rebreather hypoxia study produced hypoxic loop gas by isolating oxygen addition as subjects consumed loop oxygen until stopping criteria were met, and notes an unopened pre-dive oxygen valve among causes of fatal loop hypoxia.",
+      why: "The manual gives no reason for its rule on when cylinder valves are shut. Separately, a hypoxia study produced hypoxic loop gas by isolating oxygen addition as subjects consumed loop oxygen until stopping criteria were met, and lists an unopened pre-dive oxygen valve among causes of a potentially fatal hypoxic loop.",
       sources: [
-        hypoxiaStudy('"Methods", "Experimental protocol", second paragraph; "Discussion", second paragraph'),
+        hypoxiaStudy('"Methods", "Experimental protocol", second and third paragraphs; "Discussion", second paragraph'),
         manual(generation, POST_DIVE),
       ],
     },
@@ -84,12 +84,12 @@ export function postDiveNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "flush-loop-parts": {
-      why: "The manual excludes the electronics head (cells, wiring, solenoid) from flushing without stating a reason. Elsewhere, for an underwater hose disconnection, it warns water in the solenoid can damage or disable it. The sensor maker notes full wetness on a cell face lowers output, while partial wetness does not.",
+      why: "The manual keeps the electronics head (cells, wiring, solenoid) out of flushing without stating why. Elsewhere, for underwater hose disconnection, it warns water in the solenoid can damage or disable it. In the sensor maker's example, full face moisture lowered output and the partial-coverage case showed no change.",
       sources: [manual(generation, ELECTRONICS_HEAD, OXYGEN_SHUTOFF, LOOP_CLEANING), sensorMaker(generation, "Liquid/Moisture")],
     },
     "soak-loop-parts": {
-      why: "Submerging the breathing-circuit parts disinfects surfaces the diver breathes across. The manual cautions that prolonged chemical exposure can degrade the seals and mushroom valves.",
-      sources: [manual(generation, DISINFECTING)],
+      why: "The manual has the DSV, loop hoses, scrubber canister, and the end cap and water trap assembly disinfected so mold and bacteria do not grow in the breathing loop. It cautions that prolonged chemical exposure can damage seals and mushroom valves.",
+      sources: [manual(generation, LOOP_CLEANING)],
     },
     "sanitize-counterlungs": {
       why: "The counterlungs are part of the breathing loop, and the exhale counterlung holds a water trap. The manual has the loop disinfected to keep mold and bacteria from growing in it, and says nothing protects against them better than complete drying.",

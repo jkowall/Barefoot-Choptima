@@ -87,7 +87,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "cells-in-air": {
-      why: "The millivolt figure is a cell's raw output before calibration turns it into a PPO2. Output falls when a cell is depleted or condensation fully covers its face, whereas partial moisture shows no change; damage can lower or raise output. A cell in range in air can still limit at higher oxygen pressures.",
+      why: "Millivolts are raw cell output before calibration maps them to PPO2. Depletion lowers output and damage can lower or raise it; in the sensor maker's moisture example, full face coverage lowered output while the partial-coverage case showed no change. A cell in range in air can still limit at higher PPO2.",
       sources: [
         controllerManual('Section 4, "Info Screens": "Millivolts", page 19; section 10.2.2, "Calibration", page 53'),
         sensorMaker(generation, "Normal Operation", "Shock", "Higher than Expected Oxygen Readings", "Liquid/Moisture"),
@@ -118,7 +118,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, CARTRIDGE_INSTALL, PACKING_END), prebreatheStudy('"Abstract", page 16')],
     },
     "bore-plug": {
-      why: "The plug is reversible and does a different job with each kind of media. With a cartridge its tapered end seals the cartridge's center bore, and the manual says the plug is what prevents CO2 channeling. With loose absorbent it keeps the pressure on the plate over the packed bed even.",
+      why: "The bore plug nut is reversible, one way for each kind of scrubber media. With an ExtendAir cartridge, its tapered end seals the center bore, which the manual says prevents CO2 channeling. With loose absorbent, the nut and wave spring together hold even pressure on the top plate; movement can cause channeling.",
       sources: [manual(generation, SCRUBBER_CANISTER, CARTRIDGE_OVERVIEW, CARTRIDGE_BORE_PLUG, PACKING_END)],
     },
     "install-head": {
@@ -126,7 +126,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, ELECTRONICS_HEAD, CARTRIDGE_INSTALL, HEAD_INSTALL)],
     },
     "install-lid": {
-      why: "The lid holds a cone-shaped water trap to keep water from entering the canister in any diver orientation, and it helps mix exhaled gas with added oxygen. The manual states that the end-cap and counterlung water traps, combined with an ExtendAir cartridge, reduce caustic-cocktail risk.",
+      why: "The lid holds a cone-shaped water trap to limit excess water reaching the canister across diver positions and help blend exhaled gas and added oxygen. The manual states that the end-cap and counterlung water traps, combined with an ExtendAir cartridge, reduce caustic-cocktail risk.",
       sources: [manual(generation, DESIGN, END_CAP)],
     },
     "oxygen-flush": {
@@ -137,14 +137,14 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     calibrate: {
-      why: "An accepted calibration links a cell's millivolt baseline to a known PPO2 under an ideal linear model, so dives using it carry input errors. Sensor output drops with age, shifting readings from an earlier baseline in proportion. The manual asks to confirm calibration before each dive without stating why.",
+      why: "An accepted calibration sets a baseline on an ideal linear model; input errors or later sensitivity changes shift readings proportionally. Output is broadly stable over most of expected life, while ageing can cause nonlinearity at higher PPO2. The manual has calibration confirmed before each dive without stating why.",
       sources: [
         controllerManual('Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),
         sensorValidationPaper('"O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41'),
         calibrationGasArticle("The list of reasons for calibrating in oxygen, first item"),
         sensorMaker(generation, "Principles of the Galvanic Oxygen Sensor", "Normal Operation"),
-        manual(generation, CALIBRATION),
+        manual(generation, CALIBRATION, SENSOR_CARE),
       ],
     },
     "cells-in-oxygen": {
@@ -177,9 +177,9 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, HOSE_FITTINGS)],
     },
     "route-cables": {
-      why: "The cables link the electronics in the two canisters to the controller and the HUD. The controller's manual names an unplugged or damaged cable or connector as a cause of every cell failing calibration.",
+      why: "The cables link the two electronics canisters to the controller and the HUD, which reads cell 3H independently. The controller's manual names an unplugged or damaged cable or connector as a cause of all of the controller's cells failing calibration.",
       sources: [
-        manual(generation, CANISTER_CONNECTORS, CABLE_ROUTING),
+        manual(generation, OXYGEN_SENSORS, CANISTER_CONNECTORS, CABLE_ROUTING),
         controllerManual('Section 10.2.3, "Calibration Problems", page 54'),
       ],
     },

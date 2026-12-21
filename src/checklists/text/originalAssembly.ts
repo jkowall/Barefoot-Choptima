@@ -29,7 +29,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
   return {
     "disinfect-loop": {
       action: "Sanitize and rinse the breathing loop components if skipped before storage.",
-      detail: "Treat the canister, lid, loop hoses, DSV, and counterlungs with Steramine, rinse each part, and wait for them to dry.",
+      detail: "Use Steramine on the canister and its lid, along with the DSV, loop hoses, and counterlungs, then rinse each piece and wait for it to dry.",
     },
     "fill-cylinders": {
       action: "Fill any cylinder that needs it.",
@@ -38,7 +38,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     "analyze-gas": {
       action: "Analyze the oxygen, diluent, and bailout gases, and record the results.",
       detail:
-        "Measure oxygen and helium content for oxygen, diluent, and any bailout gas carried. A carbon monoxide check is also recommended.",
+        "Analyze the oxygen, diluent, and any bailout gases carried. The record holds O2 for the oxygen cylinder, and O2 and He for diluent and a second bailout gas. A carbon monoxide check is also recommended.",
       fields: {
         "oxygen-o2": { label: "Oxygen cylinder: O2 %" },
         "diluent-o2": { label: "Bailout 1 (diluent): O2 %" },
@@ -131,7 +131,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     },
     "inspect-loop-parts": {
       action: "Examine the breathing loop components before assembling the loop.",
-      detail: "Check each component in turn: DSV, mushroom valves, mouthpiece, loop hoses, fittings, and O-rings.",
+      detail: "Check the loop hoses along with their fittings and O-rings, as well as the DSV, its mouthpiece, and the mushroom valves.",
     },
     "dsv-stereo-check": {
       action: "Join the DSV and the loop hoses, then do a stereo check.",
@@ -199,7 +199,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 4,
+    textVersion: 5,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

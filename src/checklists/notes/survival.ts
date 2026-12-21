@@ -30,7 +30,7 @@ import {
 export function survivalNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
   return {
     "scrubber-installed": {
-      why: "Scrubber media removes CO2 from loop gas; the premix tube O-ring seals the oxygen injection path to the canister. The reversible bore plug seals an ExtendAir cartridge bore against channeling, or holds even plate pressure on granular media. In a trial, most divers missed a partly failed scrubber at the surface.",
+      why: "Scrubber media removes CO2; the premix tube O-ring seals the oxygen path to the canister. The reversible plug seals an ExtendAir bore against channeling, or with the wave spring holds even plate pressure on loose media where movement can cause channeling. In a trial, most divers missed a partly failed scrubber.",
       sources: [
         prebreatheStudy('"Abstract" and "Introduction", page 16'),
         manual(generation, CARTRIDGE_OVERVIEW, CARTRIDGE_BORE_PLUG, PACKING_END, HEAD_INSTALL),
@@ -45,7 +45,7 @@ export function survivalNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, DSV_VALVES, DSV_OPERATION), sensorValidationPaper('"Rebreather safety", page 39; "Software", page 42')],
     },
     "voltages-and-cells-air": {
-      why: "The external battery powers oxygen injection and the solenoid, and the controller samples it only when firing. Millivolts are raw cell output: depletion or condensation covering the face lowers it, while partial moisture shows no change. A cell in range in air can still limit at higher oxygen pressures.",
+      why: "The external battery powers oxygen injection and the solenoid, sampled only when firing. Millivolts are raw cell output: depletion lowers it; in the sensor maker's example, full face moisture lowered output while the partial-coverage case showed no change. A cell in range in air can still limit at higher PPO2.",
       sources: [
         manual(generation, BATTERY_CANISTERS, SENSOR_CARE, BATTERY_REPLACEMENT),
         controllerManual('Section 4, "Info Screens": "Millivolts", page 19, and "External Battery (EXT V)", page 23'),
@@ -53,7 +53,7 @@ export function survivalNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "oxygen-flush-and-calibration": {
-      why: "An accepted calibration pairs cell output with a known PPO2 under an ideal linear model. Sensor output drops with age, shifting readings from an earlier baseline in proportion; the manual asks to confirm calibration without stating why. Surface readings cannot rule out current limiting.",
+      why: "An accepted calibration uses an ideal linear model; later sensitivity changes shift readings in proportion. Output is broadly stable over most of expected life, yet ageing can cause nonlinearity at higher PPO2. The manual has calibration confirmed without stating why; surface readings cannot rule out current limiting.",
       sources: [
         controllerManual('Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),

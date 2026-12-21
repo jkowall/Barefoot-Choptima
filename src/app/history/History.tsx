@@ -10,9 +10,10 @@ import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
-import { deleteRun, selectSheet, thresholds, useApp, type LoadedRun } from "../store";
-import { ERRORS, GENERATION_SHORT, HISTORY, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
+import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type LoadedRun } from "../store";
+import { ERRORS, GENERATION_SHORT, HISTORY, REPORT, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
 import { runStatus } from "./status";
+import { UnitReport } from "../report/UnitReport";
 
 /**
  * History: every run on this device, newest first, and a run's build sheet. Which run is open is
@@ -22,8 +23,10 @@ import { runStatus } from "./status";
 export function History() {
   const runs = useApp((state) => state.runs);
   const currentSheetRunId = useApp((state) => state.currentSheetRunId);
+  const showingUnitReport = useApp((state) => state.showingUnitReport);
   const open = currentSheetRunId === undefined ? undefined : runs.find((run) => run.runId === currentSheetRunId);
   if (open !== undefined) return <BuildSheet run={open} />;
+  if (showingUnitReport === true) return <UnitReport />;
   return <RunList runs={runs} />;
 }
 
@@ -50,15 +53,24 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const current = thresholds(settings);
   const newestFirst = [...runs].sort((a, b) => compareInstants(b.state.startedAt, a.state.startedAt) || (a.runId < b.runId ? 1 : -1));
+  const cellCount = useApp((state) => state.cells.length);
+  const reportEntry = (
+    <div className="bf-history__report">
+      <Button icon={<DocumentIcon />} onClick={() => showUnitReport(true)} variant="secondary">{REPORT.open}</Button>
+      <p className="bf-field__hint">{REPORT.openHint}</p>
+    </div>
+  );
   if (newestFirst.length === 0) {
     return (
       <div className="bf-screen">
         <EmptyState icon={<DocumentIcon />} title={HISTORY.emptyTitle}>{HISTORY.empty}</EmptyState>
+        {cellCount > 0 && reportEntry}
       </div>
     );
   }
   return (
     <div className="bf-screen bf-history">
+      {reportEntry}
       <p className="bf-panel__note">{HISTORY.intro}</p>
       <ol aria-label={HISTORY.intro} className="bf-history__list">
         {newestFirst.map((run) => {

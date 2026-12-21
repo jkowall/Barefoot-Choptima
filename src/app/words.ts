@@ -390,6 +390,47 @@ export const SHEET = {
   deleteConfirm: "Delete the run",
 } as const;
 
+/** The unit history report: one printable record of the unit, its cells, and its recent builds. */
+export const REPORT = {
+  open: "Unit report",
+  openHint: "One printable record of your unit, its cells, and its recent builds, for a service or a sale.",
+  back: "All runs",
+  print: "Print or save as PDF",
+  printHint: "In the print dialog, choose Save as PDF to keep a file.",
+  kicker: "Unit history report",
+  title: (serial: string | undefined) => (serial === undefined ? "Your unit" : `Unit ${serial}`),
+  recordLine: "This report records what the diver entered in Barefoot Choptima, an unofficial app, on this device. It states nothing about whether the unit is fit to dive, and it holds only what this device recorded.",
+  printed: "Printed",
+  runsRecorded: "Runs on this device",
+  firstRecord: "First run recorded",
+  noRuns: "None",
+  cellsTitle: "Cells",
+  cellsNote: "Every cell registered on this device, retired cells included. Readings are shown as typed.",
+  noCells: "No cells are registered on this device.",
+  type: "Type",
+  status: "Status",
+  expiry: "Expiry",
+  manufactured: "Manufactured",
+  unpackaged: "Unpackaged",
+  doNotUseAfter: "Do not use after",
+  notEntered: "Not entered",
+  readings: "Readings recorded",
+  latestReading: "Latest reading",
+  latestValues: (air: string, oxygen: string) => `Air ${air}, oxygen ${oxygen}`,
+  history: "History",
+  buildsTitle: "Recent builds",
+  buildsNote: (count: number) => `The last ${String(count)} completed Assembly or Survival runs, newest first. Each run's own build sheet in History has every step.`,
+  noBuilds: "No completed build is recorded on this device.",
+  columnWhen: "Finished",
+  columnList: "List",
+  columnDuration: "Duration",
+  columnSkipped: "Skipped",
+  columnEarly: "Timers finished early",
+  columnFlags: "Out of range",
+  columnCells: "Cell check",
+  noCellCheck: "No cell readings",
+} as const;
+
 /**
  * A run's header: who dived it, on which unit, where, and with whom. Recorded with the run, so the
  * build sheet shows what was entered then, never what Settings holds now.

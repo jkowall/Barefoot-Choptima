@@ -355,3 +355,32 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   expect(await font(/^Diver$/)).toContain("Plex Sans");
   expect(await font(/^Unit serial$/)).toContain("Plex Mono");
 });
+
+test("the unit report lists each cell with its dates, latest reading as typed, and history, and the recent builds", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "R-1");
+  await install(page, "R-1", "1");
+  await survival(page);
+  await page.goto("/#/history");
+  await page.getByRole("button", { name: "Unit report" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Your unit" })).toBeVisible();
+  await expect(page.locator(".bf-sheet__record-line")).toContainText("states nothing about whether the unit is fit to dive");
+  const cells = page.getByRole("region", { name: "Cells" });
+  const cell = cells.locator(".bf-report__cell").filter({ hasText: "R-1" });
+  await expect(cell).toContainText("In service at position 1");
+  await expect(cell).toContainText("Test sensor");
+  await expect(cell).toContainText("Jun 2028");
+  await expect(cell).toContainText(`${SURVIVAL_VALUES["#4"]?.["cell-1-mv"] ?? ""}\u00a0mV`);
+  await expect(cell).toContainText("Installed at position 1");
+  const builds = page.getByRole("region", { name: "Recent builds" });
+  await expect(builds.locator("tbody tr")).toHaveCount(1);
+  await expect(builds).toContainText("Survival");
+  await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
+  // Nothing on the report is green: no cell result or summary is.
+  await expect(page.locator(".bf-report [data-tone='confirmed']")).toHaveCount(0);
+  await page.getByRole("button", { name: "All runs" }).click();
+  await expect(page.getByRole("button", { name: "Unit report" })).toBeVisible();
+  expectFixedRoute(page);
+});

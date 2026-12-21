@@ -1,0 +1,39 @@
+/**
+ * The recent builds the unit report lists: completed Assembly and Survival runs, newest first,
+ * with the counts History shows for each. Pure: it reads loaded runs and computes nothing new.
+ */
+import type { ChecklistKind } from "../../checklists/types";
+import { activity, compareInstants } from "../../engine";
+import type { LinearityThresholds, StatsRun } from "../../engine";
+import { cellFlagCount } from "../stats";
+import type { LoadedRun } from "../store";
+
+/** How many builds the report lists. */
+export const REPORT_BUILD_COUNT = 10;
+
+const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
+
+export interface ReportBuild {
+  readonly run: LoadedRun;
+  /** Undefined when this app does not hold the run's content version. */
+  readonly counts?: { readonly skipped: number; readonly early: number; readonly flags: number };
+}
+
+export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT): readonly ReportBuild[] {
+  return runs
+    .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind))
+    .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? "") || (a.runId < b.runId ? 1 : -1))
+    .slice(0, count)
+    .map((run) => {
+      if (run.content === undefined) return { run };
+      const stats: StatsRun = { definition: run.content.definition, state: run.state };
+      const counts = activity([stats]).runs[0];
+      if (counts === undefined) return { run };
+      return { run, counts: { skipped: counts.skippedSteps, early: counts.timersFinishedEarly, flags: counts.valuesOutOfRange + cellFlagCount(stats, current) } };
+    });
+}
+
+/** The start of the oldest run on this device, or undefined when there is none. */
+export function firstRunAt(runs: readonly LoadedRun[]): string | undefined {
+  return [...runs].map((run) => run.state.startedAt).sort(compareInstants)[0];
+}

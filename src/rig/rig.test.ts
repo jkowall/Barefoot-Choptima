@@ -3,7 +3,7 @@ import { headerFromSettings, settingsWith } from "../app/store";
 import { settingsProblems, type Settings } from "../storage";
 import { testEnvironment } from "../storage/testing";
 import {
-  changeLayout, defaultUnit, initialRig, isRig, layout, matchTo, profile, rigLabel, setCylinder,
+  changeLayout, defaultUnit, initialRig, isRig, layout, matchTo, MAX_STAGES, profile, rigLabel, setCylinder, STAGE_LABEL_MAX, stageProfile,
   type Cylinder, type Layout, type Rig,
 } from "./config";
 import { assemblyOf, canDetach, isRemoved, partIds, togglePart, type Selection } from "./parts";
@@ -180,5 +180,39 @@ describe("offline rig preference", () => {
     const doc = value(await repo.exportAll());
     expect(await repo.importAll({ ...doc, settings: bad })).toEqual({ ok: false, error: { code: "invalid-import", problems } });
     expect(value(await repo.readSettings())).toStrictEqual(saved);
+  });
+});
+
+describe("regulators and stage cylinders in the saved rig", () => {
+  it("accepts a rig without the new fields, with regulators off, and with up to three labeled stages", () => {
+    expect(isRig(initialRig)).toBe(true);
+    expect(isRig({ ...initialRig, regulators: false })).toBe(true);
+    expect(isRig({ ...initialRig, stages: [{ size: 40, label: "EAN50" }, { size: 80, label: "21/35" }, { size: 40, label: "" }] })).toBe(true);
+  });
+
+  it("refuses a fourth stage, an unknown size, a label too long or with surrounding space, and a non-boolean regulators", () => {
+    const stage = { size: 40, label: "O2" };
+    expect(isRig({ ...initialRig, stages: [stage, stage, stage, stage] })).toBe(false);
+    expect(isRig({ ...initialRig, stages: [{ size: 50, label: "O2" }] })).toBe(false);
+    expect(isRig({ ...initialRig, stages: [{ size: 40, label: "x".repeat(STAGE_LABEL_MAX + 1) }] })).toBe(false);
+    expect(isRig({ ...initialRig, stages: [{ size: 40, label: " O2" }] })).toBe(false);
+    expect(isRig({ ...initialRig, regulators: "yes" })).toBe(false);
+    expect(MAX_STAGES).toBe(3);
+  });
+
+  it("keeps regulators and stages through a change of layout", () => {
+    const rig: Rig = { ...initialRig, regulators: false, stages: [{ size: 80, label: "EAN50" }] };
+    for (const target of layouts) {
+      const next = changeLayout(rig, target);
+      expect(next.regulators).toBe(false);
+      expect(next.stages).toEqual(rig.stages);
+      expect(isRig(next)).toBe(true);
+    }
+  });
+
+  it("uses the AL40 and AL80 bodies for stages", () => {
+    expect(stageProfile(40).name).toBe("AL40");
+    expect(stageProfile(40).diameter).toBeCloseTo(5.25 * 0.0254, 6);
+    expect(stageProfile(80).length).toBeCloseTo(25.9 * 0.0254, 6);
   });
 });

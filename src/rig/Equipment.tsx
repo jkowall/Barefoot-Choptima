@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { updateSettings } from "../app/store";
-import { bcdNames, changeLayout, defaultUnit, layout, matchTo, profile, setCylinder, unitChoices,
-  type Layout, type Rig, type Side, type UnitOptions } from "./config";
+import { bcdNames, changeLayout, defaultUnit, layout, matchTo, MAX_STAGES, profile, setCylinder, STAGE_LABEL_MAX, stageProfile, unitChoices,
+  type Layout, type Rig, type Side, type Stage, type UnitOptions } from "./config";
 
 /** A small segmented group that still works with keyboard or touch. */
 export function Choices<T extends string>({ label, options, value, choose }: {
@@ -59,7 +59,7 @@ export function Equipment({ rig, unitSetup, onUnitChange, bcdOnly, toggleBcdView
     if (rig.mount === "doubles") doubles.current = layout(rig);
     drafts.current[layout(rig)] = rig;
     setEditing("left");
-    void save({ ...(drafts.current[target] ?? changeLayout(rig, target)), media: rig.media, unit: rig.unit });
+    void save({ ...(drafts.current[target] ?? changeLayout(rig, target)), media: rig.media, unit: rig.unit, regulators: rig.regulators, stages: rig.stages });
   };
   const match = (from: Side) => { void save(matchTo(rig, from)); };
   const short = (s: Side) => profile(rig[s]).name;
@@ -128,6 +128,11 @@ export function Equipment({ rig, unitSetup, onUnitChange, bcdOnly, toggleBcdView
             </select>
           </label>
           {rig.bcd === "halcyon" && <p className="rig-note">Blue carbon-fiber backplate with a black Halcyon wing.</p>}
+          <div className="rig-accessories">
+            <label><input type="checkbox" checked={rig.regulators !== false}
+              onChange={() => void save({ ...rig, regulators: rig.regulators === false })} />Regulators</label>
+          </div>
+          <StageList stages={rig.stages ?? []} save={next => void save({ ...rig, stages: next.length === 0 ? undefined : next })} />
           <button type="button" className="rig-action" onClick={toggleBcdView}>
             {bcdOnly ? "Show full rig" : "View BCD only"}
           </button>
@@ -136,5 +141,42 @@ export function Equipment({ rig, unitSetup, onUnitChange, bcdOnly, toggleBcdView
       </>}
       <p className="rig-note" role="status">{error ? "Could not save this change. Try again." : "Only the last setup is kept on this device."}</p>
     </fieldset>
+  );
+}
+
+/**
+ * Slung bailout and stage cylinders on the diver's left. The label is the diver's own text for the
+ * band, saved when the field is left; the app never reads a gas from it.
+ */
+function StageList({ stages, save }: { stages: readonly Stage[]; save: (next: readonly Stage[]) => void }) {
+  const change = (index: number, stage: Stage) => save(stages.map((item, i) => (i === index ? stage : item)));
+  return (
+    <div className="rig-stages">
+      <p className="bf-eyebrow">Bailout and stage cylinders · diver’s left</p>
+      {stages.length === 0 && <p className="rig-note">None. Add up to {MAX_STAGES}.</p>}
+      <ol className="rig-stage-list">
+        {stages.map((stage, index) => (
+          <li className="rig-stage" key={index}>
+            <Choices label={`Stage ${String(index + 1)} size`} value={String(stage.size) as "40" | "80"}
+              options={{ "40": stageProfile(40).name, "80": stageProfile(80).name }}
+              choose={size => change(index, { ...stage, size: Number(size) as Stage["size"] })} />
+            <label className="rig-field">Stage {index + 1} label
+              <input type="text" defaultValue={stage.label} maxLength={STAGE_LABEL_MAX} placeholder="EAN50"
+                key={stage.label}
+                onBlur={event => {
+                  const label = event.target.value.trim().slice(0, STAGE_LABEL_MAX);
+                  if (label !== stage.label) change(index, { ...stage, label });
+                }}
+                onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+            </label>
+            <button type="button" className="rig-action" onClick={() => save(stages.filter((_, i) => i !== index))}>Remove stage {index + 1}</button>
+          </li>
+        ))}
+      </ol>
+      {stages.length < MAX_STAGES && (
+        <button type="button" className="rig-action" onClick={() => save([...stages, { size: 40, label: "" }])}>Add a stage</button>
+      )}
+      <p className="rig-note">The label is your own text, shown on the cylinder’s band. The app reads nothing from it.</p>
+    </div>
   );
 }

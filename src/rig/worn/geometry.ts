@@ -23,6 +23,7 @@ const finishes = {
   carbon: [0x265799, 0.29, 0.18], // --bf-rig-blue
   skin: [skin, 0.65, 0],
   nail: [skin.clone().lerp(new Color(0xe9e2d2), 0.3), 0.5, 0],
+  label: [0xe9e2d2, 0.7, 0],
   lens: [new Color(0x14120f).lerp(new Color(0x5aa2ec), 0.035), 0.11, 0.48],
 } as const;
 

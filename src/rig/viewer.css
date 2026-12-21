@@ -138,7 +138,7 @@
 .rig-editor { margin: 0; padding: 0; border: 0; gap: var(--bf-space-3); }
 .rig-editor .bf-eyebrow { margin: 0 0 6px; }
 .rig-field { display: grid; min-width: 0; gap: 6px; font-weight: 500; color: var(--bf-text-muted); }
-.rig-field select {
+.rig-field select, .rig-field input[type="text"] {
   padding: 0 var(--bf-space-3);
   min-height: 46px;
   width: 100%;
@@ -224,7 +224,7 @@
   .rig-layers button { flex-direction: column; gap: 3px; font-size: var(--bf-text-xs); padding-inline: 3px; }
   .rig-panel .rig-pills button { font-size: var(--bf-text-xs); padding-inline: 4px; }
   .rig-caption { inset-inline: 10px; }
-  .rig-field select { font-size: 16px; }
+  .rig-field select, .rig-field input[type="text"] { font-size: 16px; }
 }
 @media (max-width: 820px) {
   /* Safari 15.4 predates container queries. */
@@ -254,3 +254,8 @@
 .rig-actions .rig-cover { grid-column: 1 / -1; }
 .rig-actions .rig-note { grid-column: 1 / -1; }
 .rig-buttons .bf-button { min-width: 6.5rem; }
+
+/* Bailout and stage cylinders in the equipment setup. */
+.rig-stages { display: grid; gap: var(--bf-space-2); }
+.rig-stage-list { display: grid; gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
+.rig-stage { display: grid; gap: var(--bf-space-2); padding-bottom: var(--bf-space-3); border-bottom: 1px solid var(--bf-line); }

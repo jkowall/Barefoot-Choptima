@@ -56,7 +56,8 @@ describe("worn equipment geometry", () => {
       const split = layout === "independent" || layout === "sidemount";
       for (const left of profiles) {
         for (const right of split ? profiles : [left]) {
-          const layer = tanks({ ...changeLayout(initialRig, layout), left, right, matched: !split });
+          // Bodies and valves alone: the regulators have their own test below.
+          const layer = tanks({ ...changeLayout(initialRig, layout), left, right, matched: !split, regulators: false });
           const box = checkGeometry(layer);
           const shoulder = layout === "sidemount" ? .04 : .204;
           expect(box.min.y).toBeCloseTo(shoulder - Math.max(profile(left).length, profile(right).length), 4);
@@ -69,5 +70,21 @@ describe("worn equipment geometry", () => {
         }
       }
     }
+  });
+
+  it("draws regulators on every back-gas layout unless turned off, and each stage on the diver's left", () => {
+    for (const layout of ["single", "manifold", "independent", "sidemount"] as const) {
+      const rig = changeLayout(initialRig, layout);
+      const withRegulators = new Box3().setFromObject(tanks(rig));
+      const without = new Box3().setFromObject(tanks({ ...rig, regulators: false }));
+      // The regulators reach past the bare cylinders and valves.
+      expect(withRegulators.containsBox(without)).toBe(true);
+      expect(withRegulators.equals(without)).toBe(false);
+    }
+    const bare = new Box3().setFromObject(tanks(initialRig));
+    const staged = checkGeometry(tanks({ ...initialRig, stages: [{ size: 40, label: "EAN50" }, { size: 80, label: "21/35" }] }));
+    // Stages hang on the diver's left, which is +x in the model.
+    expect(staged.max.x).toBeGreaterThan(bare.max.x + 0.1);
+    expect(staged.min.x).toBeCloseTo(bare.min.x, 3);
   });
 });

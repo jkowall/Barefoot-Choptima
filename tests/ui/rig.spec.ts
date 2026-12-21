@@ -299,6 +299,8 @@ test("the optional Halcyon BCD survives reload independently of the bag and tank
 });
 
 test("only the last setup persists, with independent cylinders and explicit relinking", async ({ page }) => {
+  // Each setup change rebuilds the worn layers, regulators included; software WebGL is slow at it.
+  test.setTimeout(90_000);
   await explore(page);
   const rig = equipment(page);
   const press = (name: string) => button(page, name).click();
@@ -432,4 +434,33 @@ test("the ADV step in Preflight lights both manual add valves", async ({ page })
   await button(page, "Checklist").click();
   await expect(equipment(page)).toContainText("Diluent ADV / MAV, Oxygen MAV");
   expect(errors).toEqual([]);
+});
+
+test("regulators can be hidden, and stage cylinders are added, labeled, and kept across a reload", async ({ page }) => {
+  test.setTimeout(90_000);
+  await explore(page);
+  const rig = equipment(page);
+  await button(page, "Equipment").click();
+  const regulators = rig.getByRole("checkbox", { name: "Regulators" });
+  await expect(regulators).toBeChecked();
+  await regulators.click();
+  await expect(regulators).not.toBeChecked();
+  await button(page, "Add a stage").click();
+  await rig.getByLabel("Stage 1 label").fill("  EAN50 ");
+  await rig.getByLabel("Stage 1 label").press("Enter");
+  await expect(rig.getByLabel("Stage 1 label")).toHaveValue("EAN50");
+  await button(page, "Add a stage").click();
+  await group(page, "Stage 2 size").getByRole("button", { name: "AL80" }).click();
+  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByRole("group", { name: "Equipment setup" })).toBeEnabled();
+  await page.reload();
+  await button(page, "Equipment").click();
+  await expect(rig.getByRole("checkbox", { name: "Regulators" })).not.toBeChecked();
+  // The label is stored trimmed, as typed otherwise.
+  await expect(rig.getByLabel("Stage 1 label")).toHaveValue("EAN50");
+  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Add a stage").click();
+  await expect(button(page, "Add a stage")).toHaveCount(0);
+  await button(page, "Remove stage 1").click();
+  await expect(rig.getByLabel("Stage 1 label")).toHaveValue("");
 });

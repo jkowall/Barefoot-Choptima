@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env";
 import { clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
@@ -148,12 +148,30 @@ describe("routing and switches", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("answers 503 for every account and sync endpoint while sign-in is off", async () => {
+  it("answers 503 for every account and sync request the app makes while sign-in is off", async () => {
     const browser = new Browser(makeEnv({ AUTH_ENABLED: "false" }));
-    for (const path of ["/api/auth/google/start", "/api/auth/session", "/api/account/sessions"]) {
+    for (const path of ["/api/auth/session", "/api/account/sessions", "/api/auth/google/other"]) {
       expect((await browser.request(path)).status).toBe(503);
     }
     expect((await browser.request("/api/sync", { method: "POST", body: "{}" })).status).toBe(503);
+  });
+
+  it.each([
+    ["with its address", ORIGIN],
+    ["with no address set", undefined],
+  ])("sends a start or a callback back to the app while sign-in is off, %s", async (_name, origin) => {
+    const browser = new Browser(makeEnv({ AUTH_ENABLED: "false", APP_ORIGIN: origin as string }));
+    const form = new URLSearchParams({ state: "s", id_token: "t" });
+    for (const response of [
+      await browser.request("/api/auth/google/start"),
+      await browser.request("/api/auth/apple/start?link=1&session=s"),
+      await browser.request("/api/auth/google/callback?state=s&code=c"),
+      await browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" }),
+    ]) {
+      expect(response.status).toBe(303);
+      expect(response.headers.get("location")).toBe("/?account=unavailable");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
   });
 
   it("keeps sync off while SYNC_ENABLED is not true, even with sign-in on", async () => {
@@ -566,6 +584,53 @@ describe("a response that arrives after another tab replaced the cookie", () => 
       ...(type === undefined ? {} : { headers: { "content-type": type } }),
     });
   }
+
+  describe.each(["google", "apple"] as const)("a database that fails during a %s sign-in", (provider) => {
+    /** The database, failing on the statements that match. */
+    function failingDb(match: RegExp): Env["DB"] {
+      return {
+        prepare: (sql: string) => {
+          if (match.test(sql)) throw new Error("D1 is not answering");
+          return db.prepare(sql);
+        },
+        batch: (statements: Parameters<Env["DB"]["batch"]>[0]) => db.batch(statements),
+      } as Env["DB"];
+    }
+
+    let logged: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { logged = vi.spyOn(console, "error").mockImplementation(() => undefined); });
+    afterEach(() => { logged.mockRestore(); });
+
+    it("ends as failed when the start cannot be stored", async () => {
+      const response = await new Browser(makeEnv({ DB: failingDb(/INSERT INTO oauth_transactions/) })).request(`/api/auth/${provider}/start`);
+      expect(response.status).toBe(303);
+      expect(outcome(response)).toBe("failed");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    });
+
+    it("ends as failed when the callback fails before the account is touched, and can still complete", async () => {
+      const browser = new Browser();
+      const current = await begin(browser, provider, "sub");
+      browser.setEnv(makeEnv({ DB: failingDb(/SELECT provider, state FROM oauth_transactions/) }));
+      expect(outcome(await current.finish())).toBe("failed");
+      browser.setEnv(makeEnv());
+      expect(outcome(await current.finish())).toBe("signed-in");
+    });
+
+    it("ends as uncertain, not as nothing changed, when it fails once the account is being stored", async () => {
+      const browser = new Browser();
+      const current = await begin(browser, provider, "sub");
+      browser.setEnv(makeEnv({ DB: failingDb(/INSERT INTO sessions/) }));
+      const response = await current.finish();
+      expect(response.status).toBe(303);
+      expect(outcome(response)).toBe("uncertain");
+      // The account was stored, so "nothing changed" would have been wrong; the browser is not signed in.
+      expect(await db.prepare("SELECT COUNT(*) AS n FROM identities").first<{ n: number }>()).toEqual({ n: 1 });
+      expect(response.headers.getSetCookie()).toEqual([]);
+      // Only the error's own message is logged.
+      expect(logged.mock.calls).toEqual([["sign-in error", "D1 is not answering"]]);
+    });
+  });
 
   describe.each(["google", "apple"] as const)("a refused callback, with a newer %s sign-in under way", (newer) => {
     it.each<[string, (browser: Browser, older: Record<"google" | "apple", Awaited<ReturnType<typeof begin>>>) => Promise<Response>, string]>([

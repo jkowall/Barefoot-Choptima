@@ -538,11 +538,11 @@ export const CONFLICT = {
     "run-ended": "An entry was made on a device that had not received the end of the run.",
   } as Readonly<Record<string, string>>,
   refusedOther: "An entry does not fit the records another device made.",
-  /** On Today, when the latest finished run is unresolved. */
   /** On Today's card and in the runner, for a run in progress that is unresolved. */
   activeNote: "Its records clash, are incomplete, or could not be checked, so it cannot be finished.",
   activeOpen: "Open",
   toHistory: "Open its record in History",
+  /** On Today, when the latest finished run is unresolved. */
   todayIncompleteTitle: "The latest finished run has incomplete records",
   todayIncompleteBody: (title: string, when: string) => `${title}, finished ${when}: some of its records are missing or damaged on this device, so it does not count as a finished list. Import a file that holds all of it, or start the list again.`,
   todayTitle: "The latest finished run has clashing records",

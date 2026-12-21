@@ -1,0 +1,131 @@
+/**
+ * Runs whose records do not fit together (engine rule 5.17), brought in as a diver would bring them:
+ * by importing a file. The files hold real lists driven by the engine on two devices that had not
+ * received each other's records, or on one device with a record missing.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { getChecklistText } from "../../src/checklists";
+import type { ChecklistKind } from "../../src/checklists/types";
+import { nextStep, reopenStep, type RunEvent } from "../../src/engine";
+import { driveRun } from "../../src/engine/testing/realRuns";
+import { finish, handOf, type Hand } from "../../src/engine/testing/release010";
+import { acceptAndSetUp, activeCard, openFresh } from "./app";
+
+/** Later than everything the driven runs record. */
+const NOW = new Date("2026-01-01T06:30:00-05:00");
+const same = (event: RunEvent): RunEvent => event;
+
+function twoDevices(kind: ChecklistKind, seed: number, stopBefore?: string): { readonly held: readonly RunEvent[]; readonly phone: Hand; readonly tablet: Hand } {
+  const driven = driveRun({ kind, generation: "gen2", seed, startSeconds: 0, ...(stopBefore === undefined ? { end: "none" as const } : { stopBefore }) });
+  return { held: driven.events, phone: handOf(driven, driven.events, "device1", seed + 1, same), tablet: handOf(driven, driven.events, "device2", seed + 2, same) };
+}
+
+function doNextStep(hand: Hand): string {
+  const next = nextStep(hand.definition, hand.state());
+  if (next === undefined) throw new Error("no step left");
+  hand.complete(next.stepId);
+  return next.stepId;
+}
+
+function merged(...logs: readonly (readonly RunEvent[])[]): readonly RunEvent[] {
+  return [...new Map(logs.flat().map((event) => [event.id, event])).values()];
+}
+
+/** The build one device finished without the calibration the other had done again. */
+function clashingBuild(seed: number): readonly RunEvent[] {
+  const { phone, tablet } = twoDevices("assembly", seed);
+  phone.run((c) => reopenStep(phone.definition, phone.state(), { stepId: "calibrate", reason: "cells moved" }, c));
+  while (nextStep(phone.definition, phone.state()) !== undefined) doNextStep(phone);
+  tablet.wait(3600);
+  finish(tablet);
+  return merged(phone.events(), tablet.events());
+}
+
+/** A run in progress in which both devices recorded the same next step. */
+function clashingRun(kind: ChecklistKind, seed: number, stopBefore: string): { readonly events: readonly RunEvent[]; readonly action: string } {
+  const { phone, tablet } = twoDevices(kind, seed, stopBefore);
+  const stepId = doNextStep(phone);
+  tablet.wait(60);
+  doNextStep(tablet);
+  const action = getChecklistText(phone.definition.id, "original")?.steps[stepId]?.action;
+  if (action === undefined) throw new Error("no action");
+  return { events: merged(phone.events(), tablet.events()), action };
+}
+
+async function importEvents(page: Page, runEvents: readonly RunEvent[]): Promise<void> {
+  const file = { format: "barefoot-choptima-export", version: 2, exportedAt: NOW.toISOString(), sourceDeviceId: "device2", runRecords: [], runEvents, cellRecords: [], cellEvents: [], drafts: [], reminders: [] };
+  await page.goto("/#/settings");
+  const region = page.getByRole("region", { name: "Import" });
+  await region.locator('input[type="file"]').setInputFiles({ name: "records.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(region).toContainText("Imported");
+}
+
+async function openWith(page: Page, events: readonly RunEvent[]): Promise<void> {
+  await openFresh(page, NOW);
+  await acceptAndSetUp(page, "Second generation");
+  await importEvents(page, events);
+}
+
+test("a build finished without the other device's recalibration never leads on to Preflight, and says what clashes", async ({ page }) => {
+  await openWith(page, clashingBuild(50));
+  await page.goto("/#/today");
+  await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+  await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
+  await page.goto("/#/history");
+  const row = page.getByRole("button", { name: /Assembly/ }).first();
+  await expect(page.getByText("Records clash").first()).toBeVisible();
+  await row.click();
+  const notice = page.locator(".bf-callout", { hasText: "Records from more than one device clash in this run" });
+  await expect(notice).toContainText("The run was finished on other records of the steps below than the ones held here");
+  await expect(notice).toContainText("14. ");
+  await expect(notice).toContainText("Run finished. Applied to this run");
+});
+
+test("a run in progress whose records clash offers its record and Abandon, and nothing else", async ({ page }) => {
+  const { events, action } = clashingRun("assembly", 60, "cells-in-oxygen");
+  await openWith(page, events);
+  await page.goto("/#/today");
+  const progress = page.getByRole("region", { name: "In progress" });
+  await expect(progress).toContainText("so it cannot be finished");
+  await expect(progress.getByRole("button", { name: /Continue/ })).toHaveCount(0);
+  await progress.getByRole("button", { name: "Open" }).click();
+
+  await expect(page.getByText("This run cannot be finished. Abandon it and start the list again.")).toBeVisible();
+  const clash = page.locator(".bf-clash > li");
+  await expect(clash).toHaveCount(1);
+  await expect(clash).toContainText("A step was completed on two devices that had not received each other's records.");
+  await expect(clash.locator(".bf-clash__entry", { hasText: action })).toHaveCount(2);
+  await expect(clash).toContainText("Replaced by the entry above");
+  await expect(activeCard(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Complete|Skip|Start the timer|Finish)/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Assembly: records clash" })).toBeVisible();
+  await page.goto("/#/today");
+  await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
+});
+
+test("a finished build with one step's record missing reads as incomplete, and the whole file puts it right", async ({ page }) => {
+  const whole = driveRun({ kind: "assembly", generation: "gen2", seed: 70, startSeconds: 0 }).events;
+  await openWith(page, whole.filter((event) => event.type !== "step.completed" || event.stepId !== "cells-in-oxygen"));
+  await page.goto("/#/today");
+  await expect(page.getByText("The latest finished run has incomplete records")).toBeVisible();
+  await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
+  await importEvents(page, whole);
+  await page.goto("/#/today");
+  await expect(page.getByText("The latest finished run has incomplete records")).toHaveCount(0);
+  await expect(page.locator(".bf-suggestion__list")).toHaveText(/Preflight/);
+});
+
+test("the Preflight tag offers a new Preflight when the one in progress cannot be finished", async ({ page }) => {
+  const driven = driveRun({ kind: "preflight", generation: "gen2", seed: 80, startSeconds: 0 });
+  const second = driven.definition.sections.flatMap((section) => section.steps)[1];
+  if (second === undefined) throw new Error("no second step");
+  await openWith(page, clashingRun("preflight", 80, second.id).events);
+  await page.goto("/#/preflight");
+  const prompt = page.getByRole("region", { name: "Opened from your Preflight tag" });
+  await expect(prompt).toContainText("A Preflight in progress has records that clash");
+  await expect(prompt.getByRole("button", { name: "Continue Preflight" })).toHaveCount(0);
+  await expect(prompt.getByRole("button", { name: "Start Preflight" })).toBeVisible();
+});

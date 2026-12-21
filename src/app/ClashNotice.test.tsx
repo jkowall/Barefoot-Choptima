@@ -69,6 +69,16 @@ describe("the clash caution shows what each entry recorded", () => {
     expect(runStatus(loaded(union))).toEqual({ label: "Records clash", tone: "caution" });
   });
 
+  it("says one device's records are incomplete, lists what does not follow, and blames no other device", () => {
+    const { union } = simulateDevices([0], [...preludeOps(1), op(0, 6)]);
+    const shown = html(loaded(union.filter((event) => event.type !== "step.completed" || event.stepId !== "scrubber")));
+    expect(shown).toContain(CONFLICT.incompleteTitle.replaceAll("'", "&#x27;"));
+    expect(shown).toContain(CONFLICT.incompleteEntry);
+    expect(shown).toContain(CONFLICT.entries["run.completed"]);
+    expect(shown).not.toContain("more than one device");
+    expect(shown).not.toContain("another device");
+  });
+
   it("keeps a line for each reason when one event is listed twice", () => {
     const { union, madeBy } = simulateDevices([0, 0], [...preludeOps(2), op(0, 6), op(1, 2, 1)]);
     const reset = union.find((event) => madeBy.get(event.id) === 1);

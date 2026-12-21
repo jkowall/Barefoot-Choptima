@@ -1340,6 +1340,8 @@ describe("rule 7.5: a timer started on another device", () => {
     expect(timerStatus(step, state.steps["prebreathe"], later.now, "testdevice1")).toMatchObject({ kind: "running", minimumMet: false, startedElsewhere: true, remainingSeconds: 180 });
     expect(timerStatus(step, state.steps["prebreathe"], later.now, "otherdevice")).toMatchObject({ kind: "running", minimumMet: true });
     expect(timerStatus(step, state.steps["prebreathe"], later.now)).not.toHaveProperty("startedElsewhere");
+    // A device that could not read its own id can show no start to be its own, whoever made it.
+    expect(timerStatus(step, state.steps["prebreathe"], later.now, null)).toMatchObject({ kind: "running", minimumMet: false, startedElsewhere: true, deviceUnknown: true, remainingSeconds: 180 });
     expect(completeStep(definition, state, { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, later)).toEqual({ ok: false, error: { code: "timer-started-elsewhere", stepId: "prebreathe" } });
     // With a reason, the completion records the override, as finishing early does.
     const overridden = must(completeStep(definition, state, { stepId: "prebreathe", values: {}, cellsByPosition: CELLS, overrideReason: "timed on the tablet" }, later));

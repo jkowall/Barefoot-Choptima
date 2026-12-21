@@ -267,6 +267,34 @@ test("each result mounts its own alert, and the old controls stay out of reach u
   await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
 });
 
+test("going back to a page the browser kept shows no old controls until the account is read again", async ({ page }) => {
+  const fake = signedInAccount();
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await account.getByRole("button", { name: "Delete the account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete the account?" });
+  await expect(dialog).toBeVisible();
+  switchToAccountB(fake);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  fake.once.set("GET /api/health", async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ ok: true, accounts: true, sync: false }) });
+  });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(account.getByRole("status")).toHaveText("Reading the account from the server again.");
+  await expect(account.getByRole("button")).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  release();
+  // Account B, with its controls free and no confirmation left open from account A.
+  await expect(account.getByRole("listitem").filter({ hasText: "Google" })).toContainText("Not linked");
+  await expect(account.getByRole("button", { name: "Link Google" })).toBeEnabled();
+  await expect(account.getByRole("button", { name: "Delete the account" })).toBeEnabled();
+  await expect(dialog).toHaveCount(0);
+});
+
 test("a session that ends between the two reads shows the group signed out", async ({ page }) => {
   const fake = signedInAccount();
   fake.once.set("GET /api/account/sessions", (route) => route.fulfill({ status: 401, contentType: "application/json; charset=utf-8", body: JSON.stringify({ error: "signed-out" }) }));

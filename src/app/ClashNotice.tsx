@@ -122,9 +122,9 @@ function isEnd(event: RunEvent): boolean {
 /**
  * Rule 5.17: the caution for a run whose merged records clash, whose merged records could not be
  * checked, or whose records are incomplete, each in its own words. Violet, never red or green: it
- * says the records do not fit together, or that this build cannot tell, and what to do, then names each clash with the entry it concerns: its step, its time,
- * and its values, marked as applied or not, because an entry the run does not hold is shown nowhere
- * else. Nothing for a run whose records fit.
+ * says the records do not fit together, or that this build cannot tell, and what to do, then names
+ * each clash with the entry it concerns: its step, its time, and its values, marked as applied or
+ * not, because an entry the run does not hold is shown nowhere else. Nothing for a run whose records fit.
  */
 export function ClashNotice({ run, inRunner = false }: { readonly run: ClashRun; readonly inRunner?: boolean }) {
   const standing = standingOf(run);

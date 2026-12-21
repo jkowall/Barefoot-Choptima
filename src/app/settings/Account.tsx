@@ -136,12 +136,14 @@ export function AccountGroup() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   // Back from a provider's page can restore this page from the browser's cache as it was left, with
-  // the sign-in buttons held: free them, and read the account again.
+  // the sign-in buttons held. What it shows may be long out of date, so its controls and any open
+  // confirmation give way to a fresh read of the account.
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
-      setBusy(false);
-      void refresh();
+      setConfirmingFor(undefined);
+      setView({ kind: "checking", again: true });
+      void refresh().then(() => { if (mounted.current) setBusy(false); });
     };
     window.addEventListener("pageshow", restored);
     return () => window.removeEventListener("pageshow", restored);

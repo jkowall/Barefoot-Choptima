@@ -64,6 +64,7 @@ export const ACCOUNT_OUTCOMES = [
   "cancelled",
   "expired",
   "failed",
+  "uncertain",
   "identity-in-use",
   "provider-already-linked",
   "signed-out",

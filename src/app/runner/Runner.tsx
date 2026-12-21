@@ -248,7 +248,8 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
 
   // Rule 5.17: records that clash, are incomplete, or could not be checked. The run is never finished: the
   // diver abandons it and starts the list again, so it never stands as a finished list.
-  // Nothing more is done in it either: the steps offer nothing, and what was recorded stays in reach.
+  // Nothing more is done in it either: abandoning comes first, the steps offer nothing, and what was
+  // recorded stays in reach below.
   if (standingOf(run).kind !== "clear") {
     return (
       <div className="bf-runner">
@@ -256,11 +257,11 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         <ClashNotice inRunner run={run} />
         <OutcomeCallout message={error} />
         <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
-          <RunDetails key={run.runId} run={run} />
-          <Overview content={content} recheck={stepsToReverify(definition, state)} stale={stale} state={state} />
           <div className="bf-runner__footer">
             <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
           </div>
+          <RunDetails key={run.runId} run={run} />
+          <Overview content={content} recheck={stepsToReverify(definition, state)} stale={stale} state={state} />
         </div>
         {abandonDialog}
       </div>

@@ -20,8 +20,10 @@
  * header. The session ID is not the session token: it signs nobody in (sessions.ts), so an address
  * may hold it.
  *
- * The start endpoint is a full-page navigation, so it never answers with JSON: a start that cannot
- * go to the provider sends the browser back to the app with an outcome, as a callback does.
+ * The start and the callbacks are full-page navigations, so they never answer with JSON. One that
+ * cannot go on sends the browser back to the app with an outcome, also while sign-in is off and when
+ * something fails unexpectedly: `failed` when nothing was changed, and `uncertain` when the failure
+ * came after the provider had answered, while the sign-in or link was being stored.
  *
  * No response here clears a cookie. The browser's tabs share both cookies, and a response can arrive
  * after another tab has replaced the one its request carried: clearing would then drop the newer
@@ -86,6 +88,32 @@ function backToApp(env: Env, outcome: string, cookies: string[]): Response {
  */
 function startRefused(env: Env, outcome: "unavailable" | "rate-limited" | "signed-out" | "session-changed"): Response {
   return redirect(`${env.APP_ORIGIN}/?account=${outcome}`);
+}
+
+/**
+ * The answer to a navigation while sign-in is off. The path alone keeps it on the address the
+ * browser is on, because APP_ORIGIN may not be set.
+ */
+function navigationWhileOff(): Response {
+  return redirect("/?account=unavailable");
+}
+
+/** Only the error's own message is logged: no request, code, state, or token. */
+function logFailure(cause: unknown): void {
+  console.error("sign-in error", cause instanceof Error ? cause.message : "unknown");
+}
+
+/**
+ * Answers a navigation, whatever happens. Everything that can throw here comes before the account is
+ * touched (`finishSafely` holds the rest), so nothing was changed.
+ */
+async function navigation(env: Env, answer: () => Promise<Response>): Promise<Response> {
+  try {
+    return await answer();
+  } catch (cause) {
+    logFailure(cause);
+    return backToApp(env, "failed", []);
+  }
 }
 
 /** True when `shown`, the session ID the app showed, is the session the cookie carries. */
@@ -214,6 +242,19 @@ async function finish(env: Env, provider: ProviderName, subject: string, linkSes
   return backToApp(env, "signed-in", [cookie]);
 }
 
+/**
+ * `finish`, for when the database fails part way: a write may have been stored although its answer
+ * was lost, so the app must not be told that nothing changed.
+ */
+async function finishSafely(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Response> {
+  try {
+    return await finish(env, provider, subject, linkSessionId, now);
+  } catch (cause) {
+    logFailure(cause);
+    return backToApp(env, "uncertain", []);
+  }
+}
+
 async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
   if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return backToApp(env, "rate-limited", []);
   const now = deps.now();
@@ -225,7 +266,7 @@ async function googleCallback(request: Request, env: Env, deps: Deps): Promise<R
   if (code === null) return backToApp(env, query.get("error") === "access_denied" ? "cancelled" : "failed", []);
   const result = await googleIdentity(env, code, transaction.code_verifier, transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
-  return finish(env, "google", result.subject, transaction.link_session_id, now);
+  return finishSafely(env, "google", result.subject, transaction.link_session_id, now);
 }
 
 async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -243,7 +284,7 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
   if (field("error") !== "") return backToApp(env, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed", []);
   const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
-  return finish(env, "apple", result.subject, transaction.link_session_id, now);
+  return finishSafely(env, "apple", result.subject, transaction.link_session_id, now);
 }
 
 /** True when the write names the session its cookie carries. */
@@ -276,15 +317,18 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
 export async function routeAuth(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
   const [area, first, second] = path;
   if (area !== "auth" && area !== "account") return null;
-  if (!authEnabled(env)) return error(503, "accounts-disabled");
   const method = request.method;
 
   if (area === "auth" && first !== undefined && isProviderName(first)) {
-    if (second === "start" && method === "GET") return start(request, env, first, deps);
-    if (second === "callback" && first === "google" && method === "GET") return googleCallback(request, env, deps);
-    if (second === "callback" && first === "apple" && method === "POST") return appleCallback(request, env, deps);
-    return error(404, "not-found");
+    const answer =
+      second === "start" && method === "GET" ? () => start(request, env, first, deps)
+      : second === "callback" && first === "google" && method === "GET" ? () => googleCallback(request, env, deps)
+      : second === "callback" && first === "apple" && method === "POST" ? () => appleCallback(request, env, deps)
+      : null;
+    if (answer !== null) return authEnabled(env) ? navigation(env, answer) : navigationWhileOff();
+    return authEnabled(env) ? error(404, "not-found") : error(503, "accounts-disabled");
   }
+  if (!authEnabled(env)) return error(503, "accounts-disabled");
 
   // Every write below is cookie-authenticated, so it must come from the app's own origin.
   if (method !== "GET" && !isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");

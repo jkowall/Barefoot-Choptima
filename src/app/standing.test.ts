@@ -47,6 +47,22 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
     expect(standingOf(loaded(alone.union, false))).toEqual({ kind: "clear" });
   });
 
+  it("calls one device's build with a record missing incomplete, never clashing, and counts it as unresolved", () => {
+    const part = alone.union.filter((event) => event.type !== "step.completed" || event.stepId !== "scrubber");
+    const run = loaded(part);
+    expect(run.state.status).toBe("completed");
+    expect(standingOf(run).kind).toBe("incomplete");
+    expect(countedStates([run])).toEqual([]);
+    expect(unitBuilds([run])).toEqual([]);
+    expect(statsRuns([run])).toEqual([]);
+    // The step it lacks is open, which says more than incomplete does.
+    expect(runStatus(run)).toEqual({ label: "Finished with open steps", tone: "caution" });
+    // With a completion that names a reset the file left out, no step need be open.
+    const active = loaded(part.filter((event) => event.type !== "run.completed"));
+    expect(standingOf(active).kind).toBe("incomplete");
+    expect(runStatus(active)).toEqual({ label: "Records incomplete", tone: "caution" });
+  });
+
   it("is never the last build, the day's latest list, a report build, or a statistic", () => {
     const run = loaded(clashing.union);
     const ended = Date.parse(run.state.endedAt ?? "");

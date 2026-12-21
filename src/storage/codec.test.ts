@@ -67,6 +67,27 @@ describe("record validation", () => {
     expect(runEventProblems({ ...base, type: "step.skipped", stepId: "s", reason: "why", alsoReopened: [] })).toEqual([]);
   });
 
+  it("checks the fields that say what an event was recorded against (engine.md 5.17 and 7.6)", () => {
+    const stamp = HLC;
+    const timer = { startedAt: AT, endedAt: AT, minimumSeconds: 30 };
+    const completed = { ...base, type: "step.completed", stepId: "s", values: {} };
+    expect(runEventProblems({ ...completed, timer, timerStartedHlc: stamp })).toEqual([]);
+    expect(runEventProblems({ ...completed, timer })).toEqual([]);
+    expect(runEventProblems({ ...completed, timerStartedHlc: stamp })).toEqual(["event.timerStartedHlc has no timer"]);
+    expect(runEventProblems({ ...completed, timer, timerStartedHlc: "yesterday" })).toHaveLength(1);
+    const resumed = { ...base, type: "run.resumed", gapSeconds: 9000 };
+    expect(runEventProblems(resumed)).toEqual([]);
+    expect(runEventProblems({ ...resumed, awaitingRecheck: [] })).toEqual([]);
+    expect(runEventProblems({ ...resumed, awaitingRecheck: ["s"] })).toEqual([]);
+    expect(runEventProblems({ ...resumed, awaitingRecheck: "s" })).toHaveLength(1);
+    expect(runEventProblems({ ...resumed, awaitingRecheck: ["s", 4] })).toHaveLength(1);
+    const ended = { ...base, type: "run.completed" };
+    expect(runEventProblems(ended)).toEqual([]);
+    expect(runEventProblems({ ...ended, closedSteps: { s: stamp } })).toEqual([]);
+    expect(runEventProblems({ ...ended, closedSteps: ["s"] })).toEqual(["event.closedSteps is not an object"]);
+    expect(runEventProblems({ ...ended, closedSteps: { s: "yesterday" } })).toHaveLength(1);
+  });
+
   it("4.13 and 5.16 a completion, skip, timer start, or confirmation may name the resets its device had seen; without it the event is checked as before", () => {
     const events = [
       { ...base, type: "step.completed", stepId: "s", values: {} },

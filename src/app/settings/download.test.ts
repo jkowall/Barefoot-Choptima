@@ -55,6 +55,14 @@ describe("saving an export", () => {
     await expect(saveText("{}", "a.json", "application/json")).resolves.toBe("cancelled");
   });
 
+  it("reports any other share error as failed, not as a cancellation", async () => {
+    mocks.isNativePlatform.mockReturnValue(true);
+    mocks.writeFile.mockResolvedValue({ uri: "file:///cache/a.json" });
+    mocks.share.mockRejectedValue(new Error("Share API not available in this browser"));
+
+    await expect(saveText("{}", "a.json", "application/json")).resolves.toBe("failed");
+  });
+
   it("reports a failed write without opening the share sheet", async () => {
     mocks.isNativePlatform.mockReturnValue(true);
     mocks.writeFile.mockRejectedValue(new Error("disk full"));

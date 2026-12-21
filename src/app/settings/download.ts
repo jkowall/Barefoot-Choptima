@@ -28,10 +28,15 @@ export async function saveText(text: string, fileName: string, type: string): Pr
     const { Share } = await import("@capacitor/share");
     await Share.share({ title: fileName, files: [uri] });
     return "handed-off";
-  } catch {
-    // On both platforms the plugin rejects when the diver closes the sheet without choosing.
-    return "cancelled";
+  } catch (error) {
+    // On both platforms the plugin rejects with "Share canceled" when the diver closes the sheet
+    // without choosing. Any other error (the plugin missing, no share service) is a failure.
+    return isCancellation(error) ? "cancelled" : "failed";
   }
+}
+
+function isCancellation(error: unknown): boolean {
+  return error instanceof Error && /cancel/i.test(error.message);
 }
 
 function downloadInBrowser(text: string, fileName: string, type: string): void {

@@ -1,6 +1,6 @@
 # Native shells
 
-The iOS and Android apps are Capacitor 9 shells around the same web build that the website serves. They add no native features yet: no notifications, sign-in, subscription, or Bluetooth. Nothing native has been signed, uploaded, or submitted to a store.
+The iOS and Android apps are Capacitor 9 shells around the same web build that the website serves. Their only native plugins are Filesystem and Share, used to save exports. They add no other native features yet: no notifications, sign-in, subscription, or Bluetooth. Nothing native has been signed, uploaded, or submitted to a store.
 
 ## What is in the repository
 
@@ -48,8 +48,10 @@ Run `npm run native:sync` again after every change to the web app or to `capacit
 - The web view loads from `capacitor://localhost` on iOS and `https://localhost` on Android. The Content-Security-Policy in `index.html` applies unchanged. The Cloudflare Web Analytics beacon is injected only by the website's edge, so the native apps never load it.
 - Records live in the web view's IndexedDB on the device, separate from any browser's copy. Moving between the website and an app takes an export and an import until sync exists (phase 3).
 - Android backup is off (`android:allowBackup="false"`), so records are not copied to the diver's Google account. Uninstalling the app removes them. An exported file is the only copy kept elsewhere. See [Data and permissions](permissions.md).
+- Exports (JSON and CSV) cannot use a browser download, which the web views do not support. The file is written to the app's cache and offered in the system share sheet, where the diver chooses where it goes (Files, Drive, mail). The last export time is recorded only when the sheet hands the file on; closing the sheet records nothing (`src/app/settings/download.ts`).
+- The build sheet's Print button is not shown, because the web views ignore printing (`src/platform/print.ts`). Printing works on the website.
 - The status and navigation bars use light text and icons, for the dark default theme (`SystemBars` in `capacitor.config.ts`, and `UIStatusBarStyle` in `ios/App/App/Info.plist`). The light theme planned for phase 2 must switch them at run time.
-- The app asks for no permissions. Android declares only `INTERNET`, which the Capacitor template includes; the app makes no network requests of its own.
+- The app asks for no permissions; the share sheet and the app's own cache need none. Android declares only `INTERNET`, which the Capacitor template includes; the app makes no network requests of its own.
 
 ## Icons and launch screens
 

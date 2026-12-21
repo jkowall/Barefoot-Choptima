@@ -1,8 +1,40 @@
+import { Capacitor } from "@capacitor/core";
+
+/** What became of a file handed off for saving. */
+export type SaveOutcome = "handed-off" | "cancelled" | "failed";
+
 /**
- * Hands a file to the browser's download, from text made on this device. Nothing is sent anywhere:
- * the file is built in memory and saved by the browser.
+ * Hands a file, made from text on this device, to the platform for saving. Nothing is sent anywhere
+ * by this app.
+ *
+ * In a browser, the file goes to the browser's download. In the native apps, whose web view cannot
+ * save a download, the file is written to the app's cache and offered in the system share sheet,
+ * where the diver chooses where it goes (Files, Drive, mail). Closing the sheet without choosing
+ * reports "cancelled", so the caller does not record an export that did not happen.
  */
-export function downloadText(text: string, fileName: string, type: string): void {
+export async function saveText(text: string, fileName: string, type: string): Promise<SaveOutcome> {
+  if (!Capacitor.isNativePlatform()) {
+    downloadInBrowser(text, fileName, type);
+    return "handed-off";
+  }
+  let uri: string;
+  try {
+    const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
+    ({ uri } = await Filesystem.writeFile({ path: fileName, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 }));
+  } catch {
+    return "failed";
+  }
+  try {
+    const { Share } = await import("@capacitor/share");
+    await Share.share({ title: fileName, files: [uri] });
+    return "handed-off";
+  } catch {
+    // On both platforms the plugin rejects when the diver closes the sheet without choosing.
+    return "cancelled";
+  }
+}
+
+function downloadInBrowser(text: string, fileName: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;

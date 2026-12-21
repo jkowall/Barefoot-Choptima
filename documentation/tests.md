@@ -19,6 +19,7 @@ Counts are left out on purpose; run the commands for the current numbers.
 | Area | Where | What it checks |
 | --- | --- | --- |
 | Foundation and PWA boundary | `src/foundation.test.ts`, `src/platform/pwa.test.ts`, `src/platform/wakeLock.test.ts` | Registration is safe in a test environment; the service worker is skipped on native; every screen wake lock granted is released when the run leaves the screen, also when two requests overlap |
+| Native export and print | `src/app/settings/download.test.ts`, `src/platform/print.test.ts` | A browser export downloads and touches no plugin; in the native apps the text is written unchanged to the cache and offered in the share sheet, a closed sheet is reported as cancelled and a failed write as failed; Print is offered only in a browser |
 | CSP and legal pages | `src/contentSecurityPolicy.test.ts` | `public/_headers` is strict; `index.html` mirrors it; legal pages use `/legal.css` with no `<style>` or `style=` |
 | Content integrity | `src/checklists/manifest.test.ts`, `canonical.test.ts`, `content.test.ts`, `text.test.ts`, `docs.test.ts`, `notes/notes.test.ts` | The newest manifest entry for each list matches the shipped structure and text hash for hash; the notes manifest matches the notes; step counts, ids, and official numbers; the documents agree with the code. Changing wording without a version bump fails |
 | Alert wording pin | `src/engine/alertWording.test.ts` | Every cell message, range flag, statistics caption, and added-step and added-field mark, with its severity, matches the pinned hash |

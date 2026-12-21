@@ -25,7 +25,7 @@
 //                                   channel (App Store Connect refuses an icon that has one)
 //   ios/.../Splash.imageset/*.png   the launch image: the cutout, small, on the app background
 //   android/.../mipmap-*/ic_launcher_foreground.png  the adaptive icon's foreground: the cutout
-//                                   inside the 66 dp safe zone of the 108 dp layer
+//                                   inside the 66 dp safe circle of the 108 dp layer
 //   android/.../mipmap-*/ic_launcher.png, ic_launcher_round.png  the cutout on the app background,
 //                                   square and round, for launchers that ignore adaptive icons
 //
@@ -48,9 +48,13 @@ const BACKGROUND_TOLERANCE = 14;
 // Edge pixels up to this distance are blended, which removes the light fringe around the cutout.
 const FRINGE_DISTANCE = 72;
 // Share of the canvas the artwork fills. Maskable icons keep the art inside the central 80% circle.
-// Android's adaptive foreground keeps the art inside the 66 dp safe zone of its 108 dp layer, and the
-// launch image shows the badge small in the middle of a square that the screen crops to fit.
-const FILL = { tile: 0.9, maskable: 0.7, cutout: 0.96, round: 0.8, foreground: 0.6, splash: 0.22 };
+// The launch image shows the badge small in the middle of a square that the screen crops to fit.
+const FILL = { tile: 0.9, maskable: 0.7, cutout: 0.96, splash: 0.22 };
+// Outputs that a launcher masks with a circle are sized by the artwork's farthest opaque pixel from
+// its center, not by its bounding box, so nothing of the badge (the ribbon ends) leaves the circle.
+// The values are the circle's diameter as a share of the canvas: Android's adaptive foreground keeps
+// the art inside the 66 dp safe circle of its 108 dp layer, and the legacy round icon keeps a margin.
+const CIRCLE = { foreground: 66 / 108, round: 0.92 };
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const masterPath = path.resolve(process.argv[2] ?? path.join(repositoryRoot, "assets/logo.png"));
@@ -139,7 +143,7 @@ try {
   const source = `data:image/png;base64,${(await readFile(masterPath)).toString("base64")}`;
 
   const rendered = await page.evaluate(
-    async ({ source, outputs, appBackground, tolerance, fringe, fill }) => {
+    async ({ source, outputs, appBackground, tolerance, fringe, fill, circle }) => {
       const image = new Image();
       image.src = source;
       await image.decode();
@@ -226,6 +230,18 @@ try {
       const artworkLayer = toCanvas(artwork);
       const box = { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
       const side = Math.max(box.w, box.h);
+      // Farthest substantially opaque pixel from the center of the artwork's box.
+      const centerX = box.x + box.w / 2;
+      const centerY = box.y + box.h / 2;
+      let reach = 0;
+      for (let index = 0; index < width * height; index += 1) {
+        if (data[index * 4 + 3] < 128) continue;
+        const x = index % width;
+        const y = (index - x) / width;
+        reach = Math.max(reach, Math.hypot(x + 0.5 - centerX, y + 0.5 - centerY));
+      }
+      // The share of the canvas that puts the farthest pixel on a circle of the given diameter share.
+      const inCircle = (diameter) => (diameter / 2) * side / reach;
 
       // Halve repeatedly before the final draw. One large downscale step aliases fine engraving.
       const draw = (layer, size, share, backdrop, type, { round = false, opaque = false } = {}) => {
@@ -284,14 +300,14 @@ try {
           base64:
             kind === "artwork" ? draw(artworkLayer, size, fill.tile, masterBackground, type)
             : kind === "cutout" ? draw(cutoutLayer, size, fill.cutout, null, type)
-            : kind === "foreground" ? draw(cutoutLayer, size, fill.foreground, null, type)
+            : kind === "foreground" ? draw(cutoutLayer, size, inCircle(circle.foreground), null, type)
             : kind === "splash" ? draw(cutoutLayer, size, fill.splash, appBackground, type)
-            : kind === "round" ? draw(cutoutLayer, size, fill.round, appBackground, type, { round: true })
+            : kind === "round" ? draw(cutoutLayer, size, inCircle(circle.round), appBackground, type, { round: true })
             : draw(cutoutLayer, size, kind === "maskable" ? fill.maskable : fill.tile, appBackground, type, { opaque }),
         })),
       };
     },
-    { source, outputs, appBackground: APP_BACKGROUND, tolerance: BACKGROUND_TOLERANCE, fringe: FRINGE_DISTANCE, fill: FILL },
+    { source, outputs, appBackground: APP_BACKGROUND, tolerance: BACKGROUND_TOLERANCE, fringe: FRINGE_DISTANCE, fill: FILL, circle: CIRCLE },
   );
 
   for (const { file, size, opaque, base64 } of rendered.files) {

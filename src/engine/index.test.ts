@@ -119,6 +119,7 @@ const EXPECTED_EXPORTS = [
   "resumeRun",
   "reverificationKind",
   "reverifyStep",
+  "runConflicts",
   "runOutcome",
   "sectionInScope",
   "skipStep",

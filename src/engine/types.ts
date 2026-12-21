@@ -82,14 +82,15 @@ export type RunEvent = EventBase &
         readonly timer?: TimerRecord;
         /**
          * Rules 4.13 and 5.16: on a step a reset can reach (the content's `redoSequence`, and the
-         * steps after it when `redoReopensLaterSteps` is set), how many resets of this step the
-         * state held when the command was checked against it (`StepState.resets`, 0 for none). The
-         * fold applies the event only while that count matches the resets of the step it has
-         * applied, so an entry made on a device that had not seen a reset is not applied after it.
-         * Absent on any other step, and on every event from before the field, which folds exactly
-         * as before.
+         * steps after it when `redoReopensLaterSteps` is set), the ids of the resets of this step
+         * that the state held when the command was checked against it (`StepState.resetIds`),
+         * sorted, and empty for none. The fold applies the event only while this set is exactly
+         * the set of resets of the step it has applied before the event, so an entry made on a
+         * device that had not seen a reset is not applied after it, and one whose device held a
+         * reset this copy does not hold yet waits for it. Absent on any other step. An event
+         * without it on a step that a reset has named is not applied either.
          */
-        readonly resetsSeen?: number;
+        readonly knownResets?: readonly string[];
       }
     | {
         readonly type: "step.reopened";
@@ -104,12 +105,23 @@ export type RunEvent = EventBase &
          */
         readonly alsoReopened?: readonly string[];
       }
-    /** `resetsSeen`: rule 4.13, as on `step.completed`. */
-    | { readonly type: "step.skipped"; readonly stepId: string; readonly reason: string; readonly resetsSeen?: number }
-    /** `resetsSeen`: rule 4.13, as on `step.completed`. */
-    | { readonly type: "step.reverified"; readonly stepId: string; readonly resetsSeen?: number }
-    /** `resetsSeen`: rule 4.13, as on `step.completed`. */
-    | { readonly type: "timer.started"; readonly stepId: string; readonly resetsSeen?: number }
+    /** `knownResets`: rule 4.13, as on `step.completed`. */
+    | { readonly type: "step.skipped"; readonly stepId: string; readonly reason: string; readonly knownResets?: readonly string[] }
+    | {
+        readonly type: "step.reverified";
+        readonly stepId: string;
+        /** `knownResets`: rule 4.13, as on `step.completed`. */
+        readonly knownResets?: readonly string[];
+        /**
+         * Rule 5.17: the stamp of the completion this confirms, the step's `completedHlc` in the
+         * state the command checked. A confirmation is of the values its device showed; on a merged
+         * copy whose latest completion of the step is another one, it confirmed something else.
+         * Absent on events from before the field.
+         */
+        readonly confirmedHlc?: Hlc;
+      }
+    /** `knownResets`: rule 4.13, as on `step.completed`. */
+    | { readonly type: "timer.started"; readonly stepId: string; readonly knownResets?: readonly string[] }
     | { readonly type: "timer.cancelled"; readonly stepId: string }
     | {
         readonly type: "acknowledgement.recorded";
@@ -163,6 +175,11 @@ export interface StepState {
   readonly timer?: TimerRecord;
   /** Set while a timer is running and the step is not completed. */
   readonly timerStartedAt?: Instant;
+  /**
+   * The stamp of the `timer.started` that set `timerStartedAt`, set and cleared with it. The device
+   * id inside it names the device whose clock the start was read from (rule 7.5).
+   */
+  readonly timerStartedHlc?: Hlc;
   readonly skippedReason?: string;
   /** Set when the standing completion was confirmed again after a resume. Cleared when the step changes. */
   readonly reverifiedAt?: Instant;
@@ -170,17 +187,23 @@ export interface StepState {
   /** How many times the step has been completed. More than one means it was reopened and corrected. */
   readonly completions: number;
   /**
-   * Rule 4.13: how many resets have named this step, as their own step or in `alsoReopened`. A
-   * reset is a `step.reopened` that carries `alsoReopened` (rule 8.7). Only applied events count,
-   * and the count never goes down. Absent while it is 0.
+   * Rule 4.13: the ids of the resets that have named this step, as their own step or in
+   * `alsoReopened`, sorted. A reset is a `step.reopened` that carries `alsoReopened` (rule 8.7).
+   * Only applied events count, and the list never shrinks. Absent while it is empty.
    */
-  readonly resets?: number;
+  readonly resetIds?: readonly string[];
 }
 
-/** An event the fold did not apply, and why. Shown to the diver; never silently dropped. */
+/**
+ * An event the fold did not apply, and why. Shown to the diver; never silently dropped. Rule 4.13
+ * gives three reasons: `reset-not-seen`, its device had not seen a reset of its step that this copy
+ * applied before it; `reset-missing`, its device held a reset of its step that this copy has not
+ * applied before it (not received yet, or held back); `reset-unknown`, it does not say which resets
+ * its device held, and a reset has named its step.
+ */
 export interface FoldAnomaly {
   readonly eventId: string;
-  readonly reason: "duplicate-start" | "after-run-ended" | "before-run-started" | "conflicting-id" | "reset-not-seen";
+  readonly reason: "duplicate-start" | "after-run-ended" | "before-run-started" | "conflicting-id" | "reset-not-seen" | "reset-missing" | "reset-unknown";
 }
 
 export interface RunNote {

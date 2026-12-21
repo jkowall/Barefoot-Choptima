@@ -280,16 +280,16 @@ describe("records, drafts, settings, cells", () => {
     await doCells(repo);
     // Another tab typed for `pressure` while the run ended here; its write is still queued. It had
     // seen no event spending what was typed for `pressure`.
-    const seen = 0;
+    const seen: readonly string[] = [];
     const s = await state(repo);
-    await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
+    const reset = await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
     // The queued write runs now, so its own stamp is later than the reopening.
     const late: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
     expect(value(await repo.writeDraft(late, seen))).toEqual({ written: false, record: late });
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
     // Typed once the tab knew of the reopening, it is stored.
     const fresh: StepDraft = { ...late, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(fresh, 1))).toMatchObject({ written: true });
+    expect(value(await repo.writeDraft(fresh, [reset.id]))).toMatchObject({ written: true });
   });
 
   it("8.7 an imported reopening stamped before a draft typed here still spends it, and a draft typed before hearing of it is not stored", async () => {
@@ -304,7 +304,7 @@ describe("records, drafts, settings, cells", () => {
     if (!command.ok) throw new Error("reopen refused");
     expect(command.value.type === "step.reopened" && command.value.alsoReopened).toEqual(["pressure"]);
     const typed: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(typed, 0))).toMatchObject({ written: true });
+    expect(value(await repo.writeDraft(typed, []))).toMatchObject({ written: true });
     expect(command.value.hlc < typed.updated).toBe(true);
     const doc = value(await repo.exportAll());
     value(await repo.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [], runEvents: [...doc.runEvents, command.value] }))));
@@ -313,12 +313,44 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
     // A tab that had not heard of it yet writes again: its draft is not stored, whatever the stamps.
     const again: StepDraft = { ...typed, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(again, 0))).toEqual({ written: false, record: again });
+    expect(value(await repo.writeDraft(again, []))).toEqual({ written: false, record: again });
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
     // The old export, from before the reopening, brings the draft back in: it was typed before an
     // event the file does not hold, so it is not stored, though its stamp is later.
     value(await repo.importAll(JSON.parse(JSON.stringify(doc))));
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+  });
+
+  it("8.7 a file that holds one spending event twice does not pass for one that also held a reset stored here", async () => {
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const repo = await testEnvironment("spend-ids").open();
+    await startedRun(repo);
+    await doCells(repo);
+    // A reset recorded here, which the file will hold.
+    const before = await state(repo);
+    const held = await issue(repo, (c) => reopenStep(sequenced, before, { stepId: "cells" }, c));
+    // Done again here, with the content that names its resets (rule 5.16).
+    const reset = await state(repo);
+    await issue(repo, (c) => completeStep(sequenced, reset, { stepId: "cells", values: { c1: num("10.50"), c2: num("11") }, cellsByPosition: { "1": CELL_A } }, c));
+    // Another device's reset, stamped before the draft below and not in the file.
+    const context = value(await repo.commandContext(1800));
+    const other = reopenStep(sequenced, await state(repo), { stepId: "cells" }, context);
+    if (!other.ok) throw new Error("reopen refused");
+    const typed: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft(typed, [held.id]))).toMatchObject({ written: true });
+    expect(other.value.hlc < typed.updated).toBe(true);
+    const doc = value(await repo.exportAll());
+    value(await repo.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [], runEvents: [...doc.runEvents, other.value] }))));
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    // The file holds as many spending events of `pressure` as this device does, by holding its own
+    // one twice. Its draft was typed before the other reset reached anyone, so it is not stored.
+    const doubled = { ...doc, runEvents: [...doc.runEvents, held] };
+    expect(value(await repo.importAll(JSON.parse(JSON.stringify(doubled))))).toMatchObject({ draftsSuperseded: 1 });
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    // A tab that saw as many spending events, but not that one, does not store its draft either.
+    const again: StepDraft = { ...typed, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft(again, [held.id, held.id]))).toEqual({ written: false, record: again });
+    expect(value(await repo.writeDraft(again, [held.id, other.value.id]))).toMatchObject({ written: true });
   });
 
   it("8.7 a reopening that names a pending step spends the draft typed for it before, and keeps one typed after", async () => {

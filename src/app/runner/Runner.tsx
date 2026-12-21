@@ -8,8 +8,10 @@ import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { spendCount, spendCounts, spentSince } from "./completions";
-import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
+import { spendIds, spendKeys, spentSince } from "./completions";
+import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
+import { standingOf } from "../standing";
+import { ClashNotice } from "../ClashNotice";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
 import { localCalendarDate } from "../format";
@@ -121,7 +123,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   // saw it completed again, while storage was deciding. A reopening of Assembly's step 13 or 14
   // spends the same way what was typed for every step it names (rule 8.7): calibrating again takes
   // the unit apart, so readings typed for step 15 or later before it no longer describe the unit.
-  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, number> } | undefined>(undefined);
+  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, string> } | undefined>(undefined);
   const draftTurns = useRef(new Map<string, number>());
   const nextTurn = (stepId: string): number => {
     const turn = (draftTurns.current.get(stepId) ?? 0) + 1;
@@ -129,8 +131,8 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     return turn;
   };
   useEffect(() => {
-    // Counted, not stamped: an imported reset may carry an earlier stamp than the latest seen.
-    const stamps = spendCounts(run.events);
+    // By ids, not stamps: an imported reset may carry an earlier stamp than the latest seen.
+    const stamps = spendKeys(run.events);
     const seen = completionsSeen.current;
     completionsSeen.current = { runId: run.runId, stamps };
     if (seen?.runId !== run.runId) return;
@@ -172,7 +174,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     // The run as this tab knows it now: a draft typed before a completion or reopening it has not
     // heard of yet is then dropped by storage, not stamped as if typed after it.
     const known = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.events ?? run.events;
-    void writeDraft({ runId: run.runId, stepId, values }, spendCount(known, stepId)).then((result) => {
+    void writeDraft({ runId: run.runId, stepId, values }, spendIds(known, stepId)).then((result) => {
       if (draftTurns.current.get(stepId) !== turn) return;
       if (result !== undefined && "dropped" in result) {
         // Storage kept nothing of this write, though nothing failed: the step was spent, or
@@ -235,11 +237,17 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     </header>
   );
 
+  // Rule 5.17: records merged from more than one device that clash. The run is never finished: the
+  // diver abandons it and starts the list again, so it never stands as a finished list.
+  const standing = standingOf(run);
+  const clash = <ClashNotice body={CONFLICT.runnerBody} standing={standing} />;
+
   const gap = idleGapSeconds(state, new Date(now).toISOString()) ?? 0;
   if (gap > idleThreshold(settings)) {
     return (
       <div className="bf-runner">
         {header}
+        {clash}
         <OutcomeCallout message={error} />
         <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
@@ -262,6 +270,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     return (
       <div className="bf-runner">
         {header}
+        {clash}
         <OutcomeCallout message={error} />
         <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
         {abandonDialog}
@@ -362,10 +371,10 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     body = (
       <section aria-labelledby="finish-title" className="bf-pause">
         <h2 id="finish-title">{RUNNER.finishTitle}</h2>
-        <p>{RUNNER.finishBody}</p>
+        <p>{standing.kind === "clear" ? RUNNER.finishBody : CONFLICT.runnerBody}</p>
         <div className="bf-pause__actions">
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
-          <Button disabled={busy} onClick={() => void finish()} size="large" variant="primary">{RUNNER.finish(title)}</Button>
+          {standing.kind === "clear" && <Button disabled={busy} onClick={() => void finish()} size="large" variant="primary">{RUNNER.finish(title)}</Button>}
         </div>
       </section>
     );
@@ -396,6 +405,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     <div className="bf-runner">
       {header}
       {toolbar}
+      {clash}
       <OutcomeCallout message={error} />
       {unsaved.size > 0 && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.draftNotSavedBody}</Callout>}
       <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>{body}</div>

@@ -46,6 +46,29 @@ describe("the app's own words", () => {
     expect(words.CELLS.suspectDescription).toContain("Clearing the mark changes only this record");
   });
 
+  it("4.13 name every reason the fold sets an event aside", () => {
+    expect(Object.keys(words.SUMMARY.anomalyWords).sort()).toEqual(
+      ["after-run-ended", "before-run-started", "conflicting-id", "duplicate-start", "reset-missing", "reset-not-seen", "reset-unknown"],
+    );
+    expect(words.SUMMARY.anomalyWords["reset-missing"]).toContain("applies once that reopening arrives");
+    expect(words.SUMMARY.anomalyWords["reset-unknown"]).toContain("was not applied");
+  });
+
+  it("5.17 and 7.5 name a clash and a timer from another device as what they are, with what to do", () => {
+    // Every refusal a merged log can bring has its own line; any other falls back to a general one.
+    for (const code of ["already-completed", "not-pending", "reverification-outstanding", "not-awaiting-reverification", "earlier-step-pending", "step-not-applicable", "timer-started-elsewhere", "timer-minimum-not-met", "timer-not-started", "steps-outstanding", "steps-stale", "run-ended"]) {
+      expect(words.conflictText({ eventId: "e", kind: "refused", code } as Parameters<typeof words.conflictText>[0])).toBe(words.CONFLICT.refused[code]);
+    }
+    expect(words.conflictText({ eventId: "e", kind: "refused", code: "invalid-input" })).toBe(words.CONFLICT.refusedOther);
+    expect(words.conflictText({ eventId: "e", kind: "anomaly", reason: "reset-not-seen" })).toBe(words.SUMMARY.anomalyWords["reset-not-seen"]);
+    expect(words.conflictText({ eventId: "e", kind: "differs" })).toBe(words.CONFLICT.differs);
+    expect(words.CONFLICT.body).toContain("does not count as a finished list");
+    expect(words.CONFLICT.runnerBody).toContain("Abandon it and start the list again");
+    expect(words.RUNNER.timerElsewhereBody).toContain("none of its time counts toward the minimum here");
+    expect(words.RUNNER.overrideElsewhere("3:00")).toContain("writes an override, with your reason, to the run log");
+    expect(words.commandErrorText({ code: "timer-started-elsewhere" })).toContain("started on another device");
+  });
+
   it("4.13 name what an entry refused for a reset it had not seen was, and that it was not applied", () => {
     const line = words.SUMMARY.anomalyWords["reset-not-seen"];
     expect(line).toContain("had not yet received a reopening of the calibration steps");

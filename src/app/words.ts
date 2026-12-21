@@ -8,7 +8,7 @@
  * Rules every string follows (AGENTS.md): no verdict ("safe", "ready", "pass", "good", "all
  * clear"), no em or en dashes, and nothing that describes a planned feature as present.
  */
-import type { CommandError } from "../engine";
+import type { CommandError, RunConflict } from "../engine";
 import type { BrowserAnswer } from "../platform/storageFacts";
 
 export const APP_NAME = "Barefoot Choptima";
@@ -210,6 +210,11 @@ export const RUNNER = {
   restartTimerTitle: "Restart the timer?",
   restartTimerBody: (ran: string) => `The timer has run ${ran}. Restarting starts it again from zero, and the time that has run will not count toward the minimum.`,
   restartTimerConfirm: "Restart the timer",
+  /** Rule 7.5: a timer whose start this device read from another device's clock. */
+  timerElsewhereTitle: "This timer was started on another device",
+  timerElsewhereBody: "This device cannot tell how long it has run, so none of its time counts toward the minimum here. Restart it on this device to time the minimum, or finish early with a reason, which the run log records.",
+  timerElsewhereBlocked: "Restart the timer on this device, or finish early with a reason.",
+  overrideElsewhere: (minimum: string) => `The minimum is ${minimum}. The timer was started on another device, so this device cannot tell how long it has run. Finishing now writes an override, with your reason, to the run log.`,
   timerWaiting: "Available when the minimum is reached. To finish before it, use Finish early.",
   timerNotStarted: "Start the timer to begin this step.",
   missingValues: (labels: string) => `Type a value for ${labels} to complete this step.`,
@@ -318,7 +323,11 @@ export const SUMMARY = {
     "before-run-started": "An event before the start of the run was not applied.",
     "conflicting-id": "Two different events shared one id; one was kept by a fixed rule.",
     "reset-not-seen": "An entry made on a device that had not yet received a reopening of the calibration steps was not applied.",
+    "reset-missing": "An entry made after a reopening of the calibration steps that this device has not received was not applied. It applies once that reopening arrives.",
+    "reset-unknown": "An entry that does not say which reopenings of the calibration steps its device had received was not applied.",
   },
+  /** Rule 5.17: the heading of a finished or abandoned run whose merged records clash. */
+  clashTitle: (title: string) => `${title}: records clash`,
   cellCheckTitle: "Cell check",
   thresholdsTitle: "Thresholds this run recorded",
   thresholdBetween: "Between cells",
@@ -432,8 +441,53 @@ export const HISTORY = {
   columnFlags: "Flags",
   status: { active: "In progress", completed: "Completed", abandoned: "Abandoned" },
   openSteps: "Finished with open steps",
+  /** Rule 5.17: a run whose merged records clash, or could not be checked. */
+  clash: "Records clash",
   unknownVersion: "Content version not held",
 } as const;
+
+/**
+ * Rule 5.17: a run whose records, merged from more than one device, do not fit together. It is a
+ * caution, never a verdict, and it never counts as a finished list. Drafts for the owner's proofread.
+ */
+export const CONFLICT = {
+  title: "Records from more than one device clash in this run",
+  body: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run does not count as a finished list anywhere in the app. Start the list again to record one.",
+  runnerBody: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run cannot be finished. Abandon it and start the list again.",
+  unchecked: "This build does not hold the list version this run used, so records from more than one device could not be checked against each other. This run does not count as a finished list anywhere in the app.",
+  listTitle: "What does not fit",
+  differs: "An entry records something other than what the merged records hold: a confirmation of values that another device had since replaced, or a timed step completed against another timer.",
+  refused: {
+    "already-completed": "A step was completed on two devices that had not received each other's records.",
+    "not-pending": "A step was skipped or timed on a device that had not received another device's record of it.",
+    "reverification-outstanding": "An entry was made on a device that had not received another device's return after an idle gap, before the recheck that return calls for.",
+    "not-awaiting-reverification": "A step was confirmed on a device that had not received another device's change to it.",
+    "earlier-step-pending": "An entry was made on a device that had not received a reopening of an earlier step it depends on.",
+    "step-not-applicable": "An entry was made for a step that does not apply once every device's records are merged.",
+    "timer-started-elsewhere": "A timed step was completed against a timer started on another device, with no override recorded.",
+    "timer-minimum-not-met": "A timed step was completed before its minimum, as the merged records time it, with no override recorded.",
+    "timer-not-started": "A timed step was completed on a device whose timer another device had stopped or cleared.",
+    "steps-outstanding": "The run was finished on a device that had not received records that leave steps open.",
+    "steps-stale": "The run was finished on a device that had not received a changed answer that later steps depend on.",
+    "run-ended": "An entry was made on a device that had not received the end of the run.",
+  } as Readonly<Record<string, string>>,
+  refusedOther: "An entry does not fit the records another device made.",
+  /** On Today, when the latest finished run is unresolved. */
+  todayTitle: "The latest finished run has clashing records",
+  todayBody: (title: string, when: string) => `${title}, finished ${when}: records from more than one device do not fit together, so it does not count as a finished list. Start the list again to record one.`,
+} as const;
+
+/** One line for each clash rule 5.17 lists. */
+export function conflictText(conflict: RunConflict): string {
+  switch (conflict.kind) {
+    case "anomaly":
+      return SUMMARY.anomalyWords[conflict.reason];
+    case "differs":
+      return CONFLICT.differs;
+    case "refused":
+      return CONFLICT.refused[conflict.code] ?? CONFLICT.refusedOther;
+  }
+}
 
 export const SHEET = {
   back: "All runs",
@@ -898,6 +952,8 @@ export function commandErrorText(error: CommandError | { readonly code: string }
       return "Start the timer first.";
     case "timer-minimum-not-met":
       return "The timer's minimum has not been reached.";
+    case "timer-started-elsewhere":
+      return "The timer was started on another device, so its time does not count here. Restart it on this device, or finish early with a reason.";
     case "reason-too-short":
       return "Write a reason of at least 3 characters.";
     case "idle-gap":

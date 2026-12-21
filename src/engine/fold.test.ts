@@ -162,8 +162,8 @@ describe("foldRun: rules", () => {
       ev(6, { type: "step.reverified", stepId: "b" }),
       ev(7, { type: "step.reopened", stepId: "b", reason: "recalibrate", alsoReopened: ["a", "c", "unknown"] }),
     ]);
-    // Rule 4.13: the reopening carries alsoReopened, so it is a reset and counts on every step it names.
-    const reopened = { status: "pending", values: {}, changedHlc: testHlc(1_007_000), resets: 1 };
+    // Rule 4.13: the reopening carries alsoReopened, so it is a reset and joins the resets of every step it names.
+    const reopened = { status: "pending", values: {}, changedHlc: testHlc(1_007_000), resetIds: [testId(7)] };
     expect(state?.steps["a"]).toEqual({ ...reopened, completions: 1 });
     expect(state?.steps["b"]).toEqual({ ...reopened, completions: 1 });
     expect(state?.steps["c"]).toEqual({ ...reopened, completions: 0 });
@@ -204,6 +204,8 @@ describe("foldRun: rules", () => {
       ev(3, { type: "timer.started", stepId: "t" }),
     ]);
     expect(restarted?.steps["t"]?.timerStartedAt).toBe(instantAt(3));
+    // Rule 7.5: the start's stamp is kept with it, so a view can tell whose clock it was read from.
+    expect(restarted?.steps["t"]?.timerStartedHlc).toBe(testHlc(1_003_000));
     const cancelled = foldRun([ev(1, started), ev(2, { type: "timer.started", stepId: "t" }), ev(3, { type: "timer.cancelled", stepId: "t" })]);
     expect(cancelled?.steps["t"]).toEqual({ status: "pending", values: {}, completions: 0 });
     const reopenedThenTimed = foldRun([
@@ -326,39 +328,39 @@ describe("foldRun: entries that had not seen a reset of their step (rule 4.13)",
   const reset = (n: number, stepId: string, alsoReopened: readonly string[], overrides: Partial<Pick<RunEvent, "id" | "hlc" | "at">> = {}) =>
     ev(n, { type: "step.reopened", stepId, alsoReopened }, overrides);
 
-  it("4.13 a reopening with alsoReopened counts once on every step it names, its own included; a plain reopening counts nothing", () => {
+  it("4.13 a reopening with alsoReopened joins the resets of every step it names, its own included; a plain reopening joins nothing", () => {
     const state = foldRun([
       ev(1, started),
       ev(2, { type: "step.completed", stepId: "a", values: {} }),
       ev(3, { type: "step.reopened", stepId: "a" }),
       ev(4, { type: "step.completed", stepId: "a", values: {} }),
-      // A step named twice counts once, as it is reopened once.
+      // A step named twice is named once, as it is reopened once.
       reset(5, "a", ["b", "b"]),
-      ev(6, { type: "step.completed", stepId: "a", values: {}, resetsSeen: 1 }),
-      ev(7, { type: "step.skipped", stepId: "b", reason: "why", resetsSeen: 1 }),
+      ev(6, { type: "step.completed", stepId: "a", values: {}, knownResets: [testId(5)] }),
+      ev(7, { type: "step.skipped", stepId: "b", reason: "why", knownResets: [testId(5)] }),
       ev(8, { type: "timer.started", stepId: "c" }),
       ev(9, { type: "timer.cancelled", stepId: "c" }),
       ev(10, { type: "step.completed", stepId: "d", values: {} }),
       reset(11, "b", ["a", "c"]),
     ]);
-    // The count survives a completion, a skip, and a cancelled timer, and never goes down.
-    expect(state?.steps["a"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_011_000), completions: 3, resets: 2 });
-    expect(state?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_011_000), completions: 0, resets: 2 });
-    expect(state?.steps["c"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_011_000), completions: 0, resets: 1 });
-    // A step no reset named carries no count.
-    expect(state?.steps["d"]).not.toHaveProperty("resets");
+    // The list survives a completion, a skip, and a cancelled timer, is sorted, and never shrinks.
+    expect(state?.steps["a"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_011_000), completions: 3, resetIds: [testId(5), testId(11)] });
+    expect(state?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_011_000), completions: 0, resetIds: [testId(5), testId(11)] });
+    expect(state?.steps["c"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_011_000), completions: 0, resetIds: [testId(11)] });
+    // A step no reset named carries no list.
+    expect(state?.steps["d"]).not.toHaveProperty("resetIds");
     expect(state?.anomalies).toEqual([]);
   });
 
-  it("4.13 a completion, skip, or timer start whose count is not the resets of its step is not applied, and is reported reset-not-seen", () => {
+  it("4.13 a completion, skip, or timer start that does not name a reset applied before it is not applied, and is reported reset-not-seen", () => {
     const log = [ev(1, started), ev(2, { type: "step.completed", stepId: "a", values: {} }), reset(3, "a", ["b"])];
     const before = foldRun(log);
     const unaware: readonly Body[] = [
-      { type: "step.completed", stepId: "b", values: { x: mv("5") }, resetsSeen: 0 },
-      { type: "step.skipped", stepId: "b", reason: "why", resetsSeen: 0 },
-      { type: "timer.started", stepId: "b", resetsSeen: 0 },
-      // A count above what the fold has applied is refused too: it cannot come from a device that saw this log.
-      { type: "step.completed", stepId: "b", values: {}, resetsSeen: 2 },
+      { type: "step.completed", stepId: "b", values: { x: mv("5") }, knownResets: [] },
+      { type: "step.skipped", stepId: "b", reason: "why", knownResets: [] },
+      { type: "timer.started", stepId: "b", knownResets: [] },
+      // A reset the step never had does not stand in for the one it had.
+      { type: "step.completed", stepId: "b", values: {}, knownResets: [testId(9)] },
     ];
     for (const body of unaware) {
       const entry = ev(4, body);
@@ -371,67 +373,122 @@ describe("foldRun: entries that had not seen a reset of their step (rule 4.13)",
     }
   });
 
+  it("4.13 an entry that names a reset this copy does not hold waits for it, reported reset-missing, and applies once it arrives", () => {
+    const resetA = reset(2, "a", ["b"]);
+    const entry = ev(3, { type: "step.completed", stepId: "b", values: { x: mv("5") }, knownResets: [resetA.id] });
+    // Delivered without the reset it was made after.
+    const partial = foldRun([ev(1, started), entry]);
+    expect(partial?.steps["b"]).toBeUndefined();
+    expect(partial?.anomalies).toEqual([{ eventId: entry.id, reason: "reset-missing" }]);
+    const whole = foldRun([ev(1, started), entry, resetA]);
+    expect(whole?.steps["b"]).toMatchObject({ status: "completed", values: { x: mv("5") }, resetIds: [resetA.id] });
+    expect(whole?.anomalies).toEqual([]);
+    // A reset it names that is not applied (here after the end of the run) never lets it apply.
+    const ended = foldRun([ev(1, started), ev(2, { type: "run.completed" }), reset(3, "a", ["b"]), ev(4, { type: "step.completed", stepId: "b", values: {}, knownResets: [testId(3)] })]);
+    expect(ended?.anomalies).toEqual([
+      { eventId: testId(3), reason: "after-run-ended" },
+      { eventId: testId(4), reason: "after-run-ended" },
+    ]);
+  });
+
+  it("4.13 a missed reset is reported before a missing one, since the entry never applies after it", () => {
+    const fromA = reset(2, "a", ["b"], { hlc: testHlc(1_002_000, 0, "devicea") });
+    const fromB = reset(3, "a", ["b"], { hlc: testHlc(1_002_500, 0, "deviceb") });
+    const sawB = ev(4, { type: "step.completed", stepId: "b", values: {}, knownResets: [fromB.id] });
+    // A copy holding A's reset and the entry made after B's alone.
+    expect(foldRun([ev(1, started), fromA, sawB])?.anomalies).toEqual([{ eventId: sawB.id, reason: "reset-not-seen" }]);
+  });
+
+  it("4.13 an entry without the field applies while no reset has named its step, and is reported reset-unknown once one has", () => {
+    const fresh = foldRun([ev(1, started), ev(2, { type: "timer.started", stepId: "t" }), ev(3, { type: "step.completed", stepId: "u", values: {} })]);
+    expect(fresh?.steps["t"]?.timerStartedAt).toBe(instantAt(2));
+    expect(fresh?.steps["u"]?.status).toBe("completed");
+    expect(fresh?.anomalies).toEqual([]);
+    for (const body of [
+      { type: "step.completed", stepId: "b", values: { x: mv("5") } },
+      { type: "step.skipped", stepId: "b", reason: "why" },
+      { type: "timer.started", stepId: "b" },
+      { type: "step.reverified", stepId: "b" },
+    ] as const) {
+      const state = foldRun([ev(1, started), reset(2, "a", ["b"]), ev(3, body)]);
+      expect(state?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_002_000), completions: 0, resetIds: [testId(2)] });
+      expect(state?.anomalies).toEqual([{ eventId: testId(3), reason: "reset-unknown" }]);
+    }
+    // A step the reset did not name is not reached by it.
+    const other = foldRun([ev(1, started), reset(2, "a", ["b"]), ev(3, { type: "step.completed", stepId: "z", values: {} })]);
+    expect(other?.steps["z"]?.status).toBe("completed");
+  });
+
   it("4.13 a confirmation that had not seen the reset does not confirm the completion made after it", () => {
     const log = [
       ev(1, started),
       ev(2, { type: "step.completed", stepId: "a", values: {} }),
       reset(3, "b", ["a"]),
-      ev(4, { type: "step.completed", stepId: "a", values: {}, resetsSeen: 1 }),
+      ev(4, { type: "step.completed", stepId: "a", values: {}, knownResets: [testId(3)] }),
       ev(5, { type: "run.resumed", gapSeconds: 4000 }),
     ];
-    const stale = foldRun([...log, ev(6, { type: "step.reverified", stepId: "a", resetsSeen: 0 })]);
+    const stale = foldRun([...log, ev(6, { type: "step.reverified", stepId: "a", knownResets: [] })]);
     expect(stale?.steps["a"]?.reverifiedHlc).toBeUndefined();
     expect(stale?.anomalies).toEqual([{ eventId: testId(6), reason: "reset-not-seen" }]);
-    const aware = foldRun([...log, ev(6, { type: "step.reverified", stepId: "a", resetsSeen: 1 })]);
+    const aware = foldRun([...log, ev(6, { type: "step.reverified", stepId: "a", knownResets: [testId(3)] })]);
     expect(aware?.steps["a"]?.reverifiedHlc).toBe(testHlc(1_006_000));
     expect(aware?.anomalies).toEqual([]);
   });
 
-  it("4.13 a matching count applies as before, and an event without the field applies whatever the resets", () => {
-    const log = [ev(1, started), reset(2, "a", ["b"])];
-    for (const body of [
-      { type: "step.completed", stepId: "b", values: { x: mv("5") }, resetsSeen: 1 },
-      { type: "step.completed", stepId: "b", values: { x: mv("5") } },
-    ] as const) {
-      const state = foldRun([...log, ev(3, body)]);
-      expect(state?.steps["b"]).toMatchObject({ status: "completed", values: { x: mv("5") }, completions: 1, resets: 1 });
+  it("4.13 an entry naming exactly the resets applied before it applies, in any order of the list", () => {
+    const log = [ev(1, started), reset(2, "a", ["b"]), reset(3, "b", ["a"])];
+    for (const known of [[testId(2), testId(3)], [testId(3), testId(2)]]) {
+      const state = foldRun([...log, ev(4, { type: "step.completed", stepId: "b", values: { x: mv("5") }, knownResets: known })]);
+      expect(state?.steps["b"]).toMatchObject({ status: "completed", values: { x: mv("5") }, completions: 1, resetIds: [testId(2), testId(3)] });
       expect(state?.anomalies).toEqual([]);
     }
-    // A step no reset has named takes a count of 0.
-    const fresh = foldRun([ev(1, started), ev(2, { type: "timer.started", stepId: "t", resetsSeen: 0 })]);
+    // A step no reset has named takes an empty list.
+    const fresh = foldRun([ev(1, started), ev(2, { type: "timer.started", stepId: "t", knownResets: [] })]);
     expect(fresh?.steps["t"]?.timerStartedAt).toBe(instantAt(2));
   });
 
   it("4.13 an entry stamped before a reset applies, and the reset then returns its step to pending", () => {
-    const state = foldRun([ev(1, started), ev(2, { type: "step.completed", stepId: "b", values: {}, resetsSeen: 0 }), reset(3, "a", ["b"])]);
-    expect(state?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_003_000), completions: 1, resets: 1 });
+    const state = foldRun([ev(1, started), ev(2, { type: "step.completed", stepId: "b", values: {}, knownResets: [] }), reset(3, "a", ["b"])]);
+    expect(state?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_003_000), completions: 1, resetIds: [testId(3)] });
     expect(state?.anomalies).toEqual([]);
   });
 
   it("4.13 two resets made apart both count: an entry that saw one is refused whichever sorts later, and one that saw both applies", () => {
     const fromA = reset(2, "a", ["b"], { hlc: testHlc(1_002_000, 0, "devicea") });
     const fromB = reset(3, "a", ["b"], { hlc: testHlc(1_002_500, 0, "deviceb") });
-    const sawOne = ev(4, { type: "step.completed", stepId: "b", values: {}, resetsSeen: 1 });
-    const sawBoth = ev(5, { type: "step.completed", stepId: "b", values: {}, resetsSeen: 2 });
+    const sawOne = ev(4, { type: "step.completed", stepId: "b", values: {}, knownResets: [fromB.id] });
+    const sawBoth = ev(5, { type: "step.completed", stepId: "b", values: {}, knownResets: [fromA.id, fromB.id] });
     for (const order of [[fromA, fromB], [fromB, fromA]]) {
       const refused = foldRun([ev(1, started), ...order, sawOne]);
-      expect(refused?.steps["b"]).toMatchObject({ status: "pending", resets: 2, completions: 0 });
+      expect(refused?.steps["b"]).toMatchObject({ status: "pending", resetIds: [fromA.id, fromB.id], completions: 0 });
       expect(refused?.anomalies).toEqual([{ eventId: sawOne.id, reason: "reset-not-seen" }]);
-      expect(foldRun([ev(1, started), ...order, sawBoth])?.steps["b"]).toMatchObject({ status: "completed", resets: 2 });
+      expect(foldRun([ev(1, started), ...order, sawBoth])?.steps["b"]).toMatchObject({ status: "completed", resetIds: [fromA.id, fromB.id] });
     }
   });
 
-  it("4.13 a reset the fold does not apply counts nothing", () => {
+  it("4.13 a count would let an entry through on a copy that holds the other device's reset; the set does not", () => {
+    // Device A reset; device B reset without hearing of it and then completed step b. A third copy
+    // holds A's reset and B's entry, but not yet B's reset: one reset applied, and one reset seen
+    // by the entry, so a count would match. The ids do not.
+    const fromA = reset(2, "a", ["b"], { hlc: testHlc(1_002_000, 0, "devicea") });
+    const fromB = reset(3, "a", ["b"], { hlc: testHlc(1_002_500, 0, "deviceb") });
+    const entry = ev(4, { type: "step.completed", stepId: "b", values: {}, knownResets: [fromB.id] }, { hlc: testHlc(1_004_000, 0, "deviceb") });
+    const third = foldRun([ev(1, started), fromA, entry]);
+    expect(third?.steps["b"]?.status).toBe("pending");
+    expect(third?.anomalies).toEqual([{ eventId: entry.id, reason: "reset-not-seen" }]);
+  });
+
+  it("4.13 a reset the fold does not apply joins nothing", () => {
     const ended = foldRun([ev(1, started), ev(2, { type: "run.completed" }), reset(3, "a", ["b"])]);
     expect(ended?.steps).toEqual({});
     expect(ended?.anomalies).toEqual([{ eventId: testId(3), reason: "after-run-ended" }]);
-    const early = foldRun([reset(1, "a", ["b"]), ev(2, started), ev(3, { type: "step.completed", stepId: "b", values: {}, resetsSeen: 0 })]);
+    const early = foldRun([reset(1, "a", ["b"]), ev(2, started), ev(3, { type: "step.completed", stepId: "b", values: {}, knownResets: [] })]);
     expect(early?.steps["b"]).toMatchObject({ status: "completed" });
-    expect(early?.steps["b"]).not.toHaveProperty("resets");
+    expect(early?.steps["b"]).not.toHaveProperty("resetIds");
   });
 
   it("4.13 an entry that fails both rule 4.3 and rule 4.13 is reported once, as after the end of the run", () => {
-    const state = foldRun([ev(1, started), reset(2, "a", ["b"]), ev(3, { type: "run.completed" }), ev(4, { type: "step.completed", stepId: "b", values: {}, resetsSeen: 0 })]);
+    const state = foldRun([ev(1, started), reset(2, "a", ["b"]), ev(3, { type: "run.completed" }), ev(4, { type: "step.completed", stepId: "b", values: {}, knownResets: [] })]);
     expect(state?.anomalies).toEqual([{ eventId: testId(4), reason: "after-run-ended" }]);
   });
 });
@@ -439,21 +496,24 @@ describe("foldRun: entries that had not seen a reset of their step (rule 4.13)",
 /** A small event vocabulary over a few steps, with stamps that often collide. */
 function eventArbitrary(): fc.Arbitrary<RunEvent[]> {
   const makeBody = (kind: number, stepId: string, variant: number, seen: number): Body => {
-    // Rule 4.13: the count of resets seen, or no field at all, as on every event from before it.
-    const resetsSeen = seen === 3 ? {} : { resetsSeen: seen };
+    // Rule 4.13: the resets seen, as ids of events of the log that may or may not be resets, in
+    // either order, or no field at all.
+    const lists: readonly (readonly string[] | undefined)[] = [undefined, [], [testId(seen % 7)], [testId(seen % 5), testId(1 + (seen % 3))], [testId(2), testId(5)]];
+    const known = lists[seen % lists.length];
+    const seenField = known === undefined ? {} : { knownResets: known };
     switch (kind) {
       case 0:
         return started;
       case 1:
-        return { type: "step.completed", stepId, values: { x: mv(variant === 0 ? "1" : "2.50") }, ...resetsSeen };
+        return { type: "step.completed", stepId, values: { x: mv(variant === 0 ? "1" : "2.50") }, ...seenField };
       case 2:
         return { type: "step.reopened", stepId };
       case 3:
-        return { type: "step.skipped", stepId, reason: "why", ...resetsSeen };
+        return { type: "step.skipped", stepId, reason: "why", ...seenField };
       case 4:
-        return { type: "step.reverified", stepId, ...resetsSeen };
+        return { type: "step.reverified", stepId, ...seenField };
       case 5:
-        return { type: "timer.started", stepId, ...resetsSeen };
+        return { type: "timer.started", stepId, ...seenField };
       case 6:
         return { type: "timer.cancelled", stepId };
       case 7:
@@ -472,7 +532,7 @@ function eventArbitrary(): fc.Arbitrary<RunEvent[]> {
     }
   };
   const body = fc
-    .tuple(fc.nat(13), fc.constantFrom("a", "b", "c"), fc.nat(1), fc.nat(3))
+    .tuple(fc.nat(13), fc.constantFrom("a", "b", "c"), fc.nat(1), fc.nat(20))
     .map(([kind, stepId, variant, seen]) => makeBody(kind, stepId, variant, seen));
   return fc
     .array(fc.tuple(body, fc.nat(6), fc.nat(3)), { maxLength: 25 })

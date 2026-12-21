@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { instantMs } from "../engine/instant";
+import { parseHlc } from "../engine";
 import { signalMinimumReached } from "../platform/signal";
 import { signalSettings, useApp, type LoadedRun } from "./store";
 
@@ -11,8 +12,12 @@ export interface RunningTimer {
   readonly minimumAtMs: number;
 }
 
-/** Every started timer of a pending step in an active run, with when it reaches its minimum. */
-export function runningTimers(runs: readonly LoadedRun[]): readonly RunningTimer[] {
+/**
+ * Every started timer of a pending step in an active run, with when it reaches its minimum. With
+ * `deviceId`, a timer started on another device is left out (rule 7.5): this device cannot tell
+ * how long it has run, so it never signals that the minimum was reached.
+ */
+export function runningTimers(runs: readonly LoadedRun[], deviceId?: string): readonly RunningTimer[] {
   const timers: RunningTimer[] = [];
   for (const run of runs) {
     if (run.state.status !== "active" || run.content === undefined) continue;
@@ -22,6 +27,8 @@ export function runningTimers(runs: readonly LoadedRun[]): readonly RunningTimer
         if (step.timer === undefined || stepState?.status !== "pending" || stepState.timerStartedAt === undefined) continue;
         const start = instantMs(stepState.timerStartedAt);
         if (start === undefined) continue;
+        const stamp = stepState.timerStartedHlc === undefined ? undefined : parseHlc(stepState.timerStartedHlc);
+        if (deviceId !== undefined && stamp?.ok === true && stamp.value.deviceId !== deviceId) continue;
         timers.push({ key: `${run.runId} ${step.id} ${stepState.timerStartedAt}`, minimumAtMs: start + step.timer.minimumSeconds * 1000 });
       }
     }
@@ -87,14 +94,15 @@ export function wakeDelayMs(nextMs: number, nowMs: number): number {
  */
 export function useTimerSignals(): void {
   const runs = useApp((state) => state.runs);
+  const deviceId = useApp((state) => state.deviceId);
   const memory = useRef<SignalMemory>(EMPTY_SIGNAL_MEMORY);
   const [wake, setWake] = useState(0);
   useEffect(() => {
-    const result = evaluateTimers(runningTimers(runs), Date.now(), memory.current);
+    const result = evaluateTimers(runningTimers(runs, deviceId), Date.now(), memory.current);
     memory.current = result.memory;
     if (result.signal) signalMinimumReached(signalSettings(useApp.getState().settings));
     if (result.nextMs === undefined) return undefined;
     const id = setTimeout(() => setWake((count) => count + 1), wakeDelayMs(result.nextMs, Date.now()));
     return () => clearTimeout(id);
-  }, [runs, wake]);
+  }, [runs, deviceId, wake]);
 }

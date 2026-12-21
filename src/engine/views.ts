@@ -18,6 +18,7 @@ import type {
 import type { Instant, NumberUnit, RecordedValue, RunState, StepState, StepStatus, TimerRecord } from "./types";
 import type { Result } from "./result";
 import { allSteps, findStep, stepDependencies } from "./content";
+import { parseHlc } from "./hlc";
 import { instantMs } from "./instant";
 import { conditionHolds, fieldVisible, parseDecimal, stepApplies } from "./values";
 import type { CurrentInput, FieldInput } from "./values";
@@ -337,17 +338,28 @@ export type TimerStatus =
       readonly kind: "running";
       readonly startedAt: Instant;
       readonly minimumSeconds: number;
+      /** From the start to `now`. Across two devices' clocks (`startedElsewhere`) it is not a measurement. */
       readonly elapsedMs: number;
-      /** Whole seconds until the minimum, rounded up; 0 once it has elapsed. */
+      /** Whole seconds until the minimum, rounded up; 0 once it has elapsed. The whole minimum when started elsewhere. */
       readonly remainingSeconds: number;
+      /** Never true for a timer started elsewhere: two clocks cannot show that the minimum passed. */
       readonly minimumMet: boolean;
+      /**
+       * Rule 7.5: the start was read from another device's clock than the one asking. Present only
+       * when true, and only when the caller names its device.
+       */
+      readonly startedElsewhere?: true;
     }
   /** The start or `now` is not a valid instant, so elapsed time is unknown. */
   | { readonly kind: "unreadable"; readonly startedAt: Instant; readonly minimumSeconds: number }
   | { readonly kind: "recorded"; readonly record: TimerRecord };
 
-/** Rules 7.1 to 7.4: a timer's status at `now`, computed from its start; nothing ticks. */
-export function timerStatus(step: StepDefinition, stepState: StepState | undefined, now: Instant): TimerStatus {
+/**
+ * Rules 7.1 to 7.5: a timer's status at `now`, computed from its start; nothing ticks. With
+ * `deviceId`, the device asking, a timer whose start was recorded on another device is reported
+ * as `startedElsewhere`, and its minimum is never met: `now` and the start come from two clocks.
+ */
+export function timerStatus(step: StepDefinition, stepState: StepState | undefined, now: Instant, deviceId?: string): TimerStatus {
   if (step.timer === undefined) return { kind: "none" };
   const minimumSeconds = step.timer.minimumSeconds;
   if (stepState?.status === "completed" && stepState.timer !== undefined) return { kind: "recorded", record: stepState.timer };
@@ -358,6 +370,9 @@ export function timerStatus(step: StepDefinition, stepState: StepState | undefin
   if (start === undefined || end === undefined) return { kind: "unreadable", startedAt, minimumSeconds };
   // Rule 7.4: an elapsed time below zero counts as zero.
   const elapsedMs = Math.max(0, end - start);
+  if (deviceId !== undefined && startedOn(stepState) !== undefined && startedOn(stepState) !== deviceId) {
+    return { kind: "running", startedAt, minimumSeconds, elapsedMs, remainingSeconds: minimumSeconds, minimumMet: false, startedElsewhere: true };
+  }
   const remainingMs = minimumSeconds * 1000 - elapsedMs;
   return {
     kind: "running",
@@ -367,6 +382,14 @@ export function timerStatus(step: StepDefinition, stepState: StepState | undefin
     remainingSeconds: Math.max(0, Math.ceil(remainingMs / 1000)),
     minimumMet: remainingMs <= 0,
   };
+}
+
+/** Rule 7.5: the device whose clock a running timer's start was read from, when the state says. */
+function startedOn(stepState: StepState | undefined): string | undefined {
+  const stamp = stepState?.timerStartedHlc;
+  if (stamp === undefined) return undefined;
+  const parsed = parseHlc(stamp);
+  return parsed.ok ? parsed.value.deviceId : undefined;
 }
 
 /**

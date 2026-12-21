@@ -11,6 +11,8 @@ import { issue, staleThreshold, thresholds, useApp, type LoadedRun } from "../st
 import { CellCheckReport } from "../cellCheck";
 import { NOTE_MAX_LENGTH } from "../limits";
 import { suggestNext } from "../suggest";
+import { countedStates, standingOf } from "../standing";
+import { ClashNotice } from "../ClashNotice";
 import { acknowledgementText } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { RUNNER, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
@@ -68,12 +70,18 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const recorded = state.linearityThresholds;
   const ended = state.endedAt;
   const duration = ended === undefined ? undefined : secondsBetween(state.startedAt, Date.parse(ended));
-  const suggestion = suggestNext(runs.map((candidate) => candidate.state), now, staleThreshold(settings));
+  // Rule 5.17: a run whose merged records clash, this one included, counts as no finished list.
+  const standing = standingOf(run);
+  const suggestion = suggestNext(countedStates(runs), now, staleThreshold(settings));
   const generation = settings?.generation ?? state.generation;
   const suggestedText = currentContent(suggestion.primary.kind, generation).text;
   const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
 
-  const heading = state.status === "abandoned" ? SUMMARY.abandonedTitle(title) : outcome.kind === "completed-with-open-steps" ? SUMMARY.openStepsTitle(title) : SUMMARY.finishedTitle(title);
+  const heading =
+    standing.kind !== "clear" ? SUMMARY.clashTitle(title)
+    : state.status === "abandoned" ? SUMMARY.abandonedTitle(title)
+    : outcome.kind === "completed-with-open-steps" ? SUMMARY.openStepsTitle(title)
+    : SUMMARY.finishedTitle(title);
 
   const officialLink = (
     <a className="bf-lists__source" href={definition.source.url} rel="noopener noreferrer" target="_blank">
@@ -95,6 +103,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
           {headerLines(run.header).map((line) => <div key={line.key}><dt>{line.label}</dt><dd><span className={line.identifier ? "bf-facts__value" : "bf-facts__value bf-facts__value--text"}>{line.value}</span></dd></div>)}
         </dl>
         {officialLink}
+        <ClashNotice standing={standing} />
         {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
       </header>
 

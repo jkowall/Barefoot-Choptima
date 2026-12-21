@@ -67,26 +67,44 @@ describe("record validation", () => {
     expect(runEventProblems({ ...base, type: "step.skipped", stepId: "s", reason: "why", alsoReopened: [] })).toEqual([]);
   });
 
-  it("4.13 and 5.16 a completion, skip, timer start, or confirmation may count the resets its device had seen; without it the event is checked as before", () => {
+  it("4.13 and 5.16 a completion, skip, timer start, or confirmation may name the resets its device had seen; without it the event is checked as before", () => {
     const events = [
       { ...base, type: "step.completed", stepId: "s", values: {} },
       { ...base, type: "step.skipped", stepId: "s", reason: "why" },
       { ...base, type: "timer.started", stepId: "s" },
       { ...base, type: "step.reverified", stepId: "s" },
     ];
-    const notACount = "event.resetsSeen is not a whole number of 0 or more";
+    const resetA = "01890a5d-ac96-7a3b-8f5c-123456789abc";
+    const resetB = "01890a5d-ac97-7a3b-8f5c-123456789abc";
+    const notAList = "event.knownResets is not a list of event ids";
     for (const event of events) {
       expect(runEventProblems(event)).toEqual([]);
-      expect(runEventProblems({ ...event, resetsSeen: 0 })).toEqual([]);
-      expect(runEventProblems({ ...event, resetsSeen: 3 })).toEqual([]);
-      for (const bad of [-1, 1.5, "1", null, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
-        expect(runEventProblems({ ...event, resetsSeen: bad })).toEqual([notACount]);
+      expect(runEventProblems({ ...event, knownResets: [] })).toEqual([]);
+      expect(runEventProblems({ ...event, knownResets: [resetA, resetB] })).toEqual([]);
+      // The engine writes them sorted, and the fold reads them as a set, so the order is not checked.
+      expect(runEventProblems({ ...event, knownResets: [resetB, resetA] })).toEqual([]);
+      for (const bad of [0, 1, "x", null, [1], ["not-a-uuid"], [resetA, 2], {}]) {
+        expect(runEventProblems({ ...event, knownResets: bad })).toEqual([notAList]);
       }
+      expect(runEventProblems({ ...event, knownResets: [resetA, resetA] })).toEqual(["event.knownResets names an event twice"]);
+      // The count that unreleased builds wrote before the list is an unknown key, kept as it is.
+      expect(runEventProblems({ ...event, resetsSeen: 2 })).toEqual([]);
+      expect(runEventProblems({ ...event, resetsSeen: "x" })).toEqual([]);
     }
     // The field belongs to those four types; on another one it is an unknown key, kept as unknown
     // keys are (documentation/storage.md), and the fold does not read it there.
-    expect(runEventProblems({ ...base, type: "timer.cancelled", stepId: "s", resetsSeen: "x" })).toEqual([]);
-    expect(runEventProblems({ ...base, type: "step.reopened", stepId: "s", resetsSeen: -1 })).toEqual([]);
+    expect(runEventProblems({ ...base, type: "timer.cancelled", stepId: "s", knownResets: "x" })).toEqual([]);
+    expect(runEventProblems({ ...base, type: "step.reopened", stepId: "s", knownResets: [1] })).toEqual([]);
+  });
+
+  it("5.17 a confirmation may name the completion it confirms by its stamp", () => {
+    const confirmation = { ...base, type: "step.reverified", stepId: "s" };
+    expect(runEventProblems({ ...confirmation, confirmedHlc: base.hlc })).toEqual([]);
+    for (const bad of [0, "x", null, {}, "1797000000000-0000"]) {
+      expect(runEventProblems({ ...confirmation, confirmedHlc: bad })).toEqual(["event.confirmedHlc is not a clock stamp"]);
+    }
+    // On another type it is an unknown key.
+    expect(runEventProblems({ ...base, type: "step.completed", stepId: "s", values: {}, confirmedHlc: "x" })).toEqual([]);
   });
 
   it("5.15 a stored ending event with malformed thresholds is a problem like any other", () => {

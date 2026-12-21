@@ -67,7 +67,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
 
 export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
   const { definition, text } = content;
-  const { settings, busy } = useApp();
+  const { settings, busy, deviceId } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const located = findStep(definition, stepId);
@@ -75,7 +75,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const stepState = state.steps[stepId];
   const status = stepState?.status ?? "pending";
   const nowIso = new Date(now).toISOString();
-  const timer = located ? timerStatus(located.step, stepState, nowIso) : ({ kind: "none" } as const);
+  // Rule 7.5: a timer started on another device never reaches its minimum here.
+  const timer = located ? timerStatus(located.step, stepState, nowIso, deviceId) : ({ kind: "none" } as const);
+  const elsewhere = timer.kind === "running" && timer.startedElsewhere === true;
   // Reaching the minimum is a visible change in the Timer. The tone and vibration come from
   // useTimerSignals at the app's root, so they sound on any screen, not only this one.
 
@@ -142,6 +144,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     } else {
       blocked = commandErrorText(check.error);
     }
+  } else if (status === "pending" && elsewhere) {
+    blocked = RUNNER.timerElsewhereBlocked;
   } else if (status === "pending" && timer.kind === "running" && !timer.minimumMet) {
     blocked = RUNNER.timerWaiting;
   }
@@ -154,13 +158,31 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   // The content's alert for used granular absorbent: live while the diver chooses, then on what was recorded.
   const sorbAlert = status === "pending" ? usedSorbAlert(step, given) : status === "completed" && stepState ? usedSorbAlert(step, stepState.values) : undefined;
 
-  const elapsedSeconds = timer.kind === "running" ? Math.floor(timer.elapsedMs / 1000) : 0;
+  // A timer started elsewhere has run for no time this device can tell.
+  const elapsedSeconds = timer.kind === "running" && !elsewhere ? Math.floor(timer.elapsedMs / 1000) : 0;
   const askFirst = elapsedSeconds >= CONFIRM_TIMER_AFTER_SECONDS;
   const restart = () => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); };
   const stop = () => { void run1((context, current) => cancelTimer(definition, current, { stepId }, context)); };
 
   let timerElement = null;
-  if (step.timer !== undefined && stepText?.timerLabel !== undefined) {
+  if (step.timer !== undefined && stepText?.timerLabel !== undefined && status === "pending" && elsewhere) {
+    // No time is shown: none of it counts here. Restart times the minimum on this device.
+    timerElement = (
+      <Callout
+        actions={(
+          <>
+            <Button disabled={busy} icon={<TimerIcon />} onClick={() => setDialog("override")} variant="secondary">{RUNNER.finishEarly}</Button>
+            <Button disabled={busy} onClick={restart} variant="quiet">{RUNNER.restartTimer}</Button>
+            <Button disabled={busy} onClick={stop} variant="quiet">{RUNNER.stopTimer}</Button>
+          </>
+        )}
+        title={RUNNER.timerElsewhereTitle}
+        tone="caution"
+      >
+        <p>{stepText.timerLabel}. {RUNNER.timerElsewhereBody}</p>
+      </Callout>
+    );
+  } else if (step.timer !== undefined && stepText?.timerLabel !== undefined) {
     const record = timer.kind === "recorded" ? timer.record : undefined;
     const startedAt = timer.kind === "running" || timer.kind === "unreadable" ? Date.parse(timer.startedAt) : record ? Date.parse(record.startedAt) : undefined;
     const endedAt = record ? Date.parse(record.endedAt) : undefined;
@@ -205,7 +227,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const sectionTitle = text.sections[sectionId]?.title;
   const note = stepNote(definition.id, stepId);
   const added = addedMark(step, text);
-  const ran = timer.kind === "running" ? formatDuration(Math.floor(timer.elapsedMs / 1000)) : "0:00";
+  const ran = formatDuration(elapsedSeconds);
+  const minimumText = formatDuration(step.timer?.minimumSeconds ?? 0);
 
   return (
     <>
@@ -274,7 +297,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       />
       <ReasonDialog
         confirmLabel={RUNNER.overrideConfirm}
-        description={RUNNER.overrideDescription(ran, formatDuration(step.timer?.minimumSeconds ?? 0))}
+        description={elsewhere ? RUNNER.overrideElsewhere(minimumText) : RUNNER.overrideDescription(ran, minimumText)}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => { setDialog(undefined); void complete(reason); }}

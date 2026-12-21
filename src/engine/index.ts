@@ -19,6 +19,8 @@ export { conditionHolds, fieldVisible, parseDecimal, sectionInScope, stepApplies
 export type { CurrentInput, FieldInput } from "./values";
 
 export { canonicalJson, foldRun } from "./fold";
+export { runConflicts } from "./conflicts";
+export type { ConflictContent, RunConflict } from "./conflicts";
 export { compareInstants, isInstant } from "./instant";
 
 export {

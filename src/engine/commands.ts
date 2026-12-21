@@ -41,6 +41,11 @@ export type CommandError =
   | { readonly code: "already-completed"; readonly stepId: string }
   | { readonly code: "timer-not-started"; readonly stepId: string }
   | { readonly code: "timer-minimum-not-met"; readonly stepId: string; readonly secondsRemaining: number }
+  /**
+   * Rule 7.5: the running timer was started on another device, so this device's clock cannot show
+   * that its minimum passed. It is restarted here, or finished early with an override reason.
+   */
+  | { readonly code: "timer-started-elsewhere"; readonly stepId: string }
   | { readonly code: "reason-too-short" }
   | { readonly code: "timer-not-running"; readonly stepId: string }
   | { readonly code: "not-reopenable"; readonly stepId: string }
@@ -171,13 +176,20 @@ function afterSequence(definition: ChecklistDefinition, stepId: string): boolean
 /**
  * Rules 5.16 and 4.13: what an event for `stepId` records of the resets its state had seen. For
  * a step a reset can name (a step of the content's `redoSequence`, or one after it under
- * `redoReopensLaterSteps`), the count of resets of the step in `state`, 0 included, so the fold
- * can refuse the event after a reset this state did not hold. Nothing for any other step, whose
- * events stay exactly as before.
+ * `redoReopensLaterSteps`), the ids of the resets of the step in `state`, sorted, an empty list
+ * included, so the fold can refuse the event after a reset this state did not hold, and hold it
+ * back on a copy that lacks one this state held. Nothing for any other step, whose events stay
+ * exactly as before.
  */
-function resetsSeen(definition: ChecklistDefinition, state: RunState, stepId: string): { readonly resetsSeen?: number } {
+function knownResets(definition: ChecklistDefinition, state: RunState, stepId: string): { readonly knownResets?: readonly string[] } {
   const reachable = (definition.redoSequence ?? []).includes(stepId) || afterSequence(definition, stepId);
-  return reachable ? { resetsSeen: state.steps[stepId]?.resets ?? 0 } : {};
+  return reachable ? { knownResets: [...(state.steps[stepId]?.resetIds ?? [])] } : {};
+}
+
+/** The device id inside a stamp that `contextError` has already accepted. */
+function deviceOf(hlc: Hlc): string | undefined {
+  const parsed = parseHlc(hlc);
+  return parsed.ok ? parsed.value.deviceId : undefined;
 }
 
 /**
@@ -268,9 +280,10 @@ export interface CompleteStepInput extends CompletionValuesInput {
 }
 
 /**
- * Rules 5.4, 5.5, 8.7, and 5.16. Completes exactly one step. A skipped step must be reopened first,
- * and a step of the content's `redoSequence` waits for the steps before it. A step a reset can
- * reach records how many resets of it the state held (`resetsSeen`).
+ * Rules 5.4, 5.5, 7.5, 8.7, and 5.16. Completes exactly one step. A skipped step must be reopened
+ * first, and a step of the content's `redoSequence` waits for the steps before it. A timer started
+ * on another device counts as short of its minimum. A step a reset can reach records the resets of
+ * it the state held (`knownResets`).
  */
 export function completeStep(
   definition: ChecklistDefinition,
@@ -296,7 +309,8 @@ export function completeStep(
 
   let timer: { readonly timer?: TimerRecord } = {};
   if (step.timer !== undefined) {
-    const status = timerStatus(step, stepState, context.now);
+    // Rule 7.5: a start read from another device's clock never shows the minimum as met here.
+    const status = timerStatus(step, stepState, context.now, deviceOf(context.hlc));
     if (status.kind === "not-started" || status.kind === "none" || status.kind === "recorded") {
       return fail({ code: "timer-not-started", stepId: step.id });
     }
@@ -307,18 +321,19 @@ export function completeStep(
     } else {
       const reason = input.overrideReason;
       if (reason === undefined || !reasonIsSufficient(reason)) {
+        if (status.kind === "running" && status.startedElsewhere === true) return fail({ code: "timer-started-elsewhere", stepId: step.id });
         const secondsRemaining = status.kind === "running" ? status.remainingSeconds : status.minimumSeconds;
         return fail({ code: "timer-minimum-not-met", stepId: step.id, secondsRemaining });
       }
       timer = { timer: { ...record, override: { reason } } };
     }
   }
-  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer, ...resetsSeen(definition, state, step.id) });
+  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer, ...knownResets(definition, state, step.id) });
 }
 
 /**
  * Rule 5.6: a pending step that applies (rule 6.6), with a reason of at least 3 non-space
- * characters. A step a reset can reach records `resetsSeen` (rule 5.16).
+ * characters. A step a reset can reach records `knownResets` (rule 5.16).
  */
 export function skipStep(
   definition: ChecklistDefinition,
@@ -333,7 +348,7 @@ export function skipStep(
   if (!stepApplies(definition, located.step, state)) return fail({ code: "step-not-applicable", stepId: input.stepId });
   if ((state.steps[input.stepId]?.status ?? "pending") !== "pending") return fail({ code: "not-pending", stepId: input.stepId });
   if (!reasonIsSufficient(input.reason)) return fail({ code: "reason-too-short" });
-  return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason, ...resetsSeen(definition, state, input.stepId) });
+  return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason, ...knownResets(definition, state, input.stepId) });
 }
 
 /**
@@ -362,8 +377,8 @@ export function reopenStep(
 }
 
 /**
- * Rule 5.7: a pending step that applies and has a timer. Starting again restarts the timer. A step
- * a reset can reach records `resetsSeen` (rule 5.16).
+ * Rule 5.7: a pending step that applies and has a timer. Starting again restarts the timer, on
+ * this device's clock (rule 7.5). A step a reset can reach records `knownResets` (rule 5.16).
  */
 export function startTimer(
   definition: ChecklistDefinition,
@@ -381,7 +396,7 @@ export function startTimer(
   // Rule 8.7: a timed step after Assembly's calibration sequence waits for it, as its completion does.
   const earlierStepId = earlierPendingInSequence(definition, state, input.stepId);
   if (earlierStepId !== undefined) return fail({ code: "earlier-step-pending", stepId: input.stepId, earlierStepId });
-  return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId, ...resetsSeen(definition, state, input.stepId) });
+  return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId, ...knownResets(definition, state, input.stepId) });
 }
 
 /** Rule 5.7: stops a running timer without completing the step. */
@@ -402,7 +417,8 @@ export function cancelTimer(
  * Rule 8.5: confirms one step on the `stepsToReverify` list. Values are not replaced (rule 8.6). A
  * listed step whose kind is `"run-again"` (a timer, or `reverifyRequiresRedo` in the content) is
  * refused with `must-run-again`: it is reopened and done again. A step a reset can reach records
- * `resetsSeen` (rule 5.16), so a confirmation made before a reset never confirms what came after it.
+ * `knownResets` (rule 5.16), so a confirmation made before a reset never confirms what came after it.
+ * It records the stamp of the completion it confirms (`confirmedHlc`, rule 5.17).
  */
 export function reverifyStep(
   definition: ChecklistDefinition,
@@ -418,7 +434,15 @@ export function reverifyStep(
     return fail({ code: "not-awaiting-reverification", stepId: input.stepId });
   }
   if (mustRunAgain(located.step)) return fail({ code: "must-run-again", stepId: input.stepId });
-  return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId, ...resetsSeen(definition, state, input.stepId) });
+  // Rule 5.17: which completion this confirms, so a merged copy can tell it confirmed another one.
+  const confirmed = state.steps[input.stepId]?.completedHlc;
+  return ok({
+    ...base(state, context),
+    type: "step.reverified",
+    stepId: input.stepId,
+    ...knownResets(definition, state, input.stepId),
+    ...(confirmed === undefined ? {} : { confirmedHlc: confirmed }),
+  });
 }
 
 /** Rule 8.3: records the current idle gap. Accepted at any time on an active run, even past the threshold. */

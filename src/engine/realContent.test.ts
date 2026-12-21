@@ -125,10 +125,10 @@ describe("real content: Assembly's calibration sequence, steps 13 to 15 (rule 8.
       expect(event).toMatchObject({ type: "step.reopened", stepId: "calibrate", alsoReopened: ["oxygen-flush", "cells-in-oxygen", ...after] });
       const state = run.state();
       for (const stepId of SEQUENCE) {
-        expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 1, resets: 1 });
+        expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 1, resetIds: [event.id] });
       }
       // The later steps were pending: they are named too, and stay pending with nothing recorded.
-      for (const stepId of after) expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resets: 1 });
+      for (const stepId of after) expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resetIds: [event.id] });
       expect(stepsToReverify(run.definition, state)).toEqual([]);
     });
 
@@ -200,11 +200,11 @@ describe("real content: reopening calibration late reopens the later steps too (
       expect(event).toMatchObject({ type: "step.reopened", stepId: "calibrate", alsoReopened: ["oxygen-flush", "cells-in-oxygen", ...stepIdsAfterSequence(generation)] });
       const state = run.state();
       for (const stepId of [...SEQUENCE, ...later]) {
-        expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 1, resets: 1 });
+        expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 1, resetIds: [event.id] });
       }
       // Steps 29 and 30 were never done: named, and still pending with nothing recorded. Steps 1 to
       // 12 come before the sequence: untouched.
-      for (const stepId of stepIdsBetween(generation, 29, 30)) expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resets: 1 });
+      for (const stepId of stepIdsBetween(generation, 29, 30)) expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resetIds: [event.id] });
       for (const stepId of stepIdsBetween(generation, 1, 12)) expect(state.steps[stepId]?.status).toBe("completed");
       // The run then goes on from step 13, in order.
       expect(completeIn(run, "calibrate")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "calibrate", earlierStepId: "oxygen-flush" } });
@@ -218,7 +218,7 @@ describe("real content: reopening calibration late reopens the later steps too (
       expect(run.state().steps["leak-down"]?.status).toBe("skipped");
       const event = reopenIn(run, "oxygen-flush");
       expect(event).toMatchObject({ stepId: "oxygen-flush", alsoReopened: ["calibrate", "cells-in-oxygen", ...stepIdsBetween(generation, 16, 30)] });
-      expect(run.state().steps["leak-down"]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resets: 1 });
+      expect(run.state().steps["leak-down"]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resetIds: [event.id] });
     });
 
     it(`assembly.${generation}: a pending later step is named too, done steps and pending ones in one list order`, () => {
@@ -236,7 +236,7 @@ describe("real content: reopening calibration late reopens the later steps too (
       expect(run.state().steps["prebreathe"]?.timerStartedAt).toBeDefined();
       const event = reopenIn(run, "calibrate");
       expect(event.type === "step.reopened" ? event.alsoReopened : undefined).toContain("prebreathe");
-      expect(run.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resets: 1 });
+      expect(run.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0, resetIds: [event.id] });
     });
 
     it(`assembly.${generation}: after a reopening of step 14, step 16 and the prebreathe wait for steps 13 to 15`, () => {
@@ -286,8 +286,8 @@ describe("real content: reopening calibration late reopens the later steps too (
       // The same event as an older build wrote it: the sequence only.
       const older: RunEvent = { ...fresh, alsoReopened: ["oxygen-flush", "cells-in-oxygen"] };
       const state = foldRun([...driven.events, older]);
-      // Rule 4.13: the event carries alsoReopened, so it counts as a reset on the steps it names.
-      for (const stepId of SEQUENCE) expect(state?.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: fresh.hlc, completions: 1, resets: 1 });
+      // Rule 4.13: the event carries alsoReopened, so it is a reset of the steps it names.
+      for (const stepId of SEQUENCE) expect(state?.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: fresh.hlc, completions: 1, resetIds: [fresh.id] });
       for (const stepId of stepIdsBetween(generation, 16, 28)) {
         expect(state?.steps[stepId]).toEqual(driven.state.steps[stepId]);
         expect(state?.steps[stepId]?.status).toBe("completed");
@@ -365,19 +365,19 @@ const anomaliesOf = (state: { readonly anomalies: readonly { readonly eventId: s
 
 describe("real content: a reopening of step 13 or 14 holds across devices (rule 4.13)", () => {
   for (const generation of UNIT_GENERATIONS) {
-    it(`assembly.${generation}: entries for steps 13 to 30 count the resets they had seen; steps 1 to 12 carry nothing`, () => {
+    it(`assembly.${generation}: entries for steps 13 to 30 name the resets they had seen; steps 1 to 12 carry nothing`, () => {
       const run = driveRun({ kind: "assembly", generation, seed: 40, startSeconds: 0 });
       const before = new Set(stepIdsBetween(generation, 1, 12));
       for (const event of run.events) {
         if (event.type !== "step.completed" && event.type !== "timer.started") continue;
-        if (before.has(event.stepId)) expect(event).not.toHaveProperty("resetsSeen");
-        else expect(event.resetsSeen).toBe(0);
+        if (before.has(event.stepId)) expect(event).not.toHaveProperty("knownResets");
+        else expect(event.knownResets).toEqual([]);
       }
       expect(run.state.anomalies).toEqual([]);
       // No other list declares a redo sequence, so none of its events changes.
       for (const kind of ["survival", "preflight", "postDive"] as const) {
         const other = driveRun({ kind, generation, seed: 41, startSeconds: 0 });
-        expect(other.events.filter((event) => "resetsSeen" in event)).toEqual([]);
+        expect(other.events.filter((event) => "knownResets" in event)).toEqual([]);
       }
     });
 
@@ -413,7 +413,7 @@ describe("real content: a reopening of step 13 or 14 holds across devices (rule 
       expect(early.hlc < reset.hlc).toBe(true);
       const state = merged(a, b);
       expect(state.anomalies).toEqual([]);
-      expect(state.steps["computer-gases"]).toEqual({ status: "pending", values: {}, changedHlc: reset.hlc, completions: 1, resets: 1 });
+      expect(state.steps["computer-gases"]).toEqual({ status: "pending", values: {}, changedHlc: reset.hlc, completions: 1, resetIds: [reset.id] });
     });
 
     it(`assembly.${generation}: a prebreathe timer started, then completed, on the unaware device does not stand`, () => {
@@ -430,7 +430,7 @@ describe("real content: a reopening of step 13 or 14 holds across devices (rule 
         [timer.id, "reset-not-seen"],
         [done.id, "reset-not-seen"],
       ]);
-      expect(state.steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: state.steps["oxygen-flush"]?.changedHlc, completions: 0, resets: 1 });
+      expect(state.steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: state.steps["oxygen-flush"]?.changedHlc, completions: 0, resetIds: state.steps["oxygen-flush"]?.resetIds });
     });
 
     it(`assembly.${generation}: a skip and a confirmation after a gap on the unaware device do not stand either`, () => {
@@ -450,11 +450,12 @@ describe("real content: a reopening of step 13 or 14 holds across devices (rule 
       // skips step 29.
       const confirmed = ["oxygen-supply", "calibrate"].map((stepId) => must(b.run((c) => reverifyStep(b.definition, b.state(), { stepId }, c))));
       const skipped = must(b.run((c) => skipStep(b.definition, b.state(), { stepId: "computer-gases", reason: "set on the boat" }, c)));
-      for (const event of confirmed) expect(event).toMatchObject({ type: "step.reverified", resetsSeen: 0 });
+      for (const event of confirmed) expect(event).toMatchObject({ type: "step.reverified", knownResets: [] });
       const state = merged(a, b);
       expect(anomaliesOf(state)).toEqual([...confirmed, skipped].map((event) => [event.id, "reset-not-seen"]));
       // Step 22 stands with device A's completion from after the calibration, unconfirmed by B.
-      expect(state.steps["oxygen-supply"]).toMatchObject({ status: "completed", completions: 2, resets: 1 });
+      expect(state.steps["oxygen-supply"]).toMatchObject({ status: "completed", completions: 2 });
+      expect(state.steps["oxygen-supply"]?.resetIds).toHaveLength(1);
       expect(state.steps["oxygen-supply"]).not.toHaveProperty("reverifiedHlc");
       expect(state.steps["computer-gases"]?.status).toBe("pending");
     });
@@ -472,17 +473,18 @@ describe("real content: a reopening of step 13 or 14 holds across devices (rule 
         // Device A redoes step 13 well after both, having seen only its own reopening.
         a.setClock(lastMs(driven) + 600_000);
         const redo = must(completeIn(a, "oxygen-flush"));
-        expect(redo).toMatchObject({ resetsSeen: 1 });
+        expect(redo).toMatchObject({ knownResets: [fromA.id] });
         expect(redo.hlc > fromA.hlc && redo.hlc > fromB.hlc).toBe(true);
         const state = merged(a, b);
         expect(anomaliesOf(state)).toEqual([[redo.id, "reset-not-seen"]]);
-        expect(state.steps["oxygen-flush"]).toMatchObject({ status: "pending", resets: 2 });
+        const both = [fromA.id, fromB.id].sort();
+        expect(state.steps["oxygen-flush"]).toMatchObject({ status: "pending", resetIds: both });
         // Once device A holds device B's reopening, its redo counts both and stands.
         a.receive(b.events());
         const aware = must(completeIn(a, "oxygen-flush"));
-        expect(aware).toMatchObject({ resetsSeen: 2 });
+        expect(aware).toMatchObject({ knownResets: both });
         const after = merged(a, b);
-        expect(after.steps["oxygen-flush"]).toMatchObject({ status: "completed", completions: 2, resets: 2 });
+        expect(after.steps["oxygen-flush"]).toMatchObject({ status: "completed", completions: 2, resetIds: both });
         expect(anomaliesOf(after)).toEqual([[redo.id, "reset-not-seen"]]);
       }
     });

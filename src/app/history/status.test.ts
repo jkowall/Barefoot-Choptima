@@ -18,6 +18,6 @@ describe("the status History shows for a run", () => {
     expect(runStatus(merged)).toEqual({ label: "Finished with open steps", tone: "caution" });
     expect(runStatus({ ...run, state: { ...run.state, status: "abandoned" as const } })).toEqual({ label: "Abandoned", tone: "neutral" });
     // Without the content its steps cannot be checked, so the stored status is shown as it is.
-    expect(runStatus({ state: merged.state })).toEqual({ label: "Completed", tone: "neutral" });
+    expect(runStatus({ state: merged.state, events: merged.events })).toEqual({ label: "Completed", tone: "neutral" });
   });
 });

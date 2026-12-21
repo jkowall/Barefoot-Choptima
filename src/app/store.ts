@@ -76,6 +76,11 @@ interface AppState {
   readonly openedFromTag?: boolean;
   /** True while History shows the unit report. Never in the address bar. */
   readonly showingUnitReport?: boolean;
+  /**
+   * This device's id, as its clock stamps carry it. Rule 7.5: a timer started on another device,
+   * whose start came here in an import, never shows its minimum as met. Undefined until read.
+   */
+  readonly deviceId?: string;
   readonly busy: boolean;
 }
 
@@ -194,7 +199,8 @@ export async function openApp(indexedDB: IDBFactory | undefined = globalThis.ind
   }
   try {
     const loaded = await loadEverything(opened.value);
-    useApp.setState({ phase: "ready", repo: opened.value, ...loaded, settings: loaded.settings });
+    const device = await opened.value.deviceId();
+    useApp.setState({ phase: "ready", repo: opened.value, ...loaded, settings: loaded.settings, ...(device.ok ? { deviceId: device.value } : {}) });
     // Another tab of the app wrote something: read everything again, so this tab is never stale.
     stopListening?.();
     stopListening = listenForChanges(() => { void reload(); });
@@ -627,11 +633,12 @@ export interface DraftDropped {
 
 /**
  * Writes what was typed for a step. An error says the draft is not stored, so a reload would lose
- * it. `seenSpends` is how many events spending the step's typed values the run's log held in this
- * tab when the values were typed (`spendCount`): storage drops the draft if the log holds more by
- * the time the queued write runs, here or from another tab or an import, and says so.
+ * it. `seenSpends` is the ids of the events spending the step's typed values that the run's log
+ * held in this tab when the values were typed (`spendIds`): storage drops the draft if the log
+ * holds one more by the time the queued write runs, here or from another tab or an import, and
+ * says so.
  */
-export function writeDraft(draft: Omit<StepDraft, "updated">, seenSpends?: number): Promise<StorageError | DraftDropped | undefined> {
+export function writeDraft(draft: Omit<StepDraft, "updated">, seenSpends?: readonly string[]): Promise<StorageError | DraftDropped | undefined> {
   return enqueue(async () => {
     const stamp = await repo().nextStamp();
     if (!stamp.ok) return stamp.error;

@@ -14,6 +14,8 @@ import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type Loaded
 import { canPrint } from "../../platform/print";
 import { ERRORS, GENERATION_SHORT, HISTORY, REPORT, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
 import { runStatus } from "./status";
+import { standingOf } from "../standing";
+import { ClashNotice } from "../ClashNotice";
 import { UnitReport } from "../report/UnitReport";
 
 /**
@@ -162,6 +164,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
             <span className="bf-sr-only"> ({TODAY.opensNewTab})</span>
           </a>
         )}
+        <ClashNotice standing={standingOf(run)} />
       </header>
 
       {run.content === undefined ? (

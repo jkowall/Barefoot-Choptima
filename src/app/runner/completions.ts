@@ -29,31 +29,36 @@ export function spentSince<T extends string | number>(seen: ReadonlyMap<string, 
 }
 
 /**
- * For each step, how many events in a run's log spend what was typed for it (`spendCount`). The
- * log only grows, so a step whose count rose has been spent since, even by an event stamped before
- * the latest one seen, as an import from another device can bring in.
+ * For each step, the ids of the events in a run's log that spend what was typed for it, sorted and
+ * joined into one key. A step whose key changed has been spent since, even by an event stamped
+ * before the latest one seen, as an import from another device can bring in. Ids, not a count: a
+ * log that held some other event in its place, or one event twice, must not pass for it.
  */
-export function spendCounts(events: readonly RunEvent[]): ReadonlyMap<string, number> {
-  const counts = new Map<string, number>();
-  const note = (stepId: string) => counts.set(stepId, (counts.get(stepId) ?? 0) + 1);
+export function spendKeys(events: readonly RunEvent[]): ReadonlyMap<string, string> {
+  const ids = new Map<string, Set<string>>();
+  const note = (stepId: string, id: string) => {
+    const held = ids.get(stepId) ?? new Set<string>();
+    held.add(id);
+    ids.set(stepId, held);
+  };
   for (const event of events) {
-    if (event.type === "step.completed") note(event.stepId);
-    else if (event.type === "step.reopened") for (const stepId of event.alsoReopened ?? []) note(stepId);
+    if (event.type === "step.completed") note(event.stepId, event.id);
+    else if (event.type === "step.reopened") for (const stepId of event.alsoReopened ?? []) note(stepId, event.id);
   }
-  return counts;
+  return new Map([...ids].map(([stepId, held]) => [stepId, [...held].sort().join(",")]));
 }
 
 /**
- * How many events in a run's log spend what was typed for this step (as `latestSpends` counts
- * them). The log only grows, so a store that holds more such events than a tab has seen holds one
- * that tab has not heard of, whatever its stamp: an event imported from another device may carry
- * an earlier one.
+ * The ids of the events in a run's log that spend what was typed for this step (as `latestSpends`
+ * finds them), sorted, each once. Storage holds a draft back when its log holds one that is not on
+ * this list: the tab had not heard of it, whatever its stamp, since an event imported from another
+ * device may carry an earlier one.
  */
-export function spendCount(events: readonly RunEvent[], stepId: string): number {
-  let count = 0;
+export function spendIds(events: readonly RunEvent[], stepId: string): readonly string[] {
+  const ids = new Set<string>();
   for (const event of events) {
-    if (event.type === "step.completed" && event.stepId === stepId) count += 1;
-    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) count += 1;
+    if (event.type === "step.completed" && event.stepId === stepId) ids.add(event.id);
+    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) ids.add(event.id);
   }
-  return count;
+  return [...ids].sort();
 }

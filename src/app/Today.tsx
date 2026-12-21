@@ -11,8 +11,9 @@ import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
+import { countedStates, isUnresolved } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
+import { ACKNOWLEDGE, CONFLICT, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 
@@ -42,7 +43,13 @@ export function Today() {
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
   const staleSeconds = staleThreshold(settings);
-  const states = runs.map((run) => run.state);
+  // Rule 5.17: a run whose merged records clash counts as no finished list, for the suggestion,
+  // the last build, the stale-build acknowledgement, and the start from a Preflight tag alike.
+  const states = countedStates(runs);
+  const latestEnded = runs
+    .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined)
+    .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? ""))[0];
+  const clashing = latestEnded !== undefined && isUnresolved(latestEnded) ? latestEnded : undefined;
   const facts = buildFacts(states, now, staleSeconds);
   const suggestion = suggestNext(states, now, staleSeconds);
   const today = localCalendarDate(now);
@@ -120,6 +127,11 @@ export function Today() {
         <div className="bf-suggestion">
           <p className="bf-suggestion__list">{choiceTitle(suggestion.primary, generation)}</p>
           <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
+          {clashing !== undefined && (
+            <Callout title={CONFLICT.todayTitle} tone="caution">
+              {CONFLICT.todayBody(clashing.content ? runTitle(clashing.content.text, clashing.state.sectionIds) : clashing.state.content.checklistId, formatDateTime(clashing.state.endedAt ?? ""))}
+            </Callout>
+          )}
           <div className="bf-suggestion__actions">
             <Button disabled={busy} icon={<PlusIcon />} onClick={() => requestStart(suggestion.primary)} size="large" variant={active.length === 0 && openedFromTag !== true ? "primary" : "secondary"}>
               {TODAY.start(choiceTitle(suggestion.primary, generation))}

@@ -6,6 +6,7 @@ import type { ChecklistKind } from "../../checklists/types";
 import { activity, compareInstants, runCellReadings } from "../../engine";
 import type { LinearityThresholds, StatsRun } from "../../engine";
 import { cellFlagCount } from "../stats";
+import { isUnresolved } from "../standing";
 import type { LoadedRun } from "../store";
 
 /** How many builds the report lists. */
@@ -26,9 +27,12 @@ export function otherUnit(run: LoadedRun, serial: string | undefined): boolean {
   return recorded !== "" && current !== "" && recorded !== current;
 }
 
-/** A completed build (Assembly or Survival) with an end time: the runs the report lists. */
+/**
+ * A completed build (Assembly or Survival) with an end time: the runs the report lists. A run whose
+ * merged records clash (engine.md 5.17) is no completed build.
+ */
 function isBuild(run: LoadedRun): boolean {
-  return run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind);
+  return run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind) && !isUnresolved(run);
 }
 
 /** How many builds were left out of the report because they were recorded for another unit serial. */

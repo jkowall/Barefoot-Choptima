@@ -122,17 +122,24 @@ async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
 }
 
 /**
- * How many events of a run spend what was typed for a step: its completions, and the reopenings
- * that name it in `alsoReopened` (rule 8.7). The log only grows, so this count tells whether a
- * writer has seen every such event, whatever their stamps.
+ * The ids of the events of a run that spend what was typed for a step: its completions, and the
+ * reopenings that name it in `alsoReopened` (rule 8.7). Ids, not a count: a writer has seen every
+ * such event only when it has seen each of these, whatever their stamps, and a list that holds an
+ * event twice, as an export may, or another event in its place, must not pass for it.
  */
-function spendCount(events: readonly RunEvent[], stepId: string): number {
-  let count = 0;
+function spendingIds(events: readonly RunEvent[], stepId: string): ReadonlySet<string> {
+  const ids = new Set<string>();
   for (const event of events) {
-    if (event.type === "step.completed" && event.stepId === stepId) count += 1;
-    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) count += 1;
+    if (event.type === "step.completed" && event.stepId === stepId) ids.add(event.id);
+    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) ids.add(event.id);
   }
-  return count;
+  return ids;
+}
+
+/** True when `held` holds an id that `seen` lacks. */
+function spentUnseen(held: ReadonlySet<string>, seen: Iterable<string>): boolean {
+  const known = new Set(seen);
+  return [...held].some((id) => !known.has(id));
 }
 
 /**
@@ -509,14 +516,14 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }),
 
     /**
-     * Writes a draft, last write wins by its stamp. With `seenSpends`, the number of events that
-     * spend the step's typed values (`spendCount`) in the run's log as the tab held it when the
+     * Writes a draft, last write wins by its stamp. With `seenSpends`, the ids of the events that
+     * spend the step's typed values (`spendingIds`) in the run's log as the tab held it when the
      * values were typed, a draft whose step has been spent since (a completion of it, or a
      * reopening that names it, that the tab had not seen, from this device or imported) is not
      * stored: it was typed before that event, even if its own stamp, taken when the write ran, is
      * later, and whatever that event's stamp.
      */
-    writeDraft: async (draft: StepDraft, seenSpends?: number): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
+    writeDraft: async (draft: StepDraft, seenSpends?: readonly string[]): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
       invalidInput<{ readonly written: boolean; readonly record: StepDraft }>("drafts", draftProblems(draft)) ??
       await write(["drafts", "runRecords", "runEvents", "device"], async (tx) => {
         // A draft of a deleted run is not stored.
@@ -526,7 +533,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (seenSpends !== undefined) {
           const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: draft.runId });
           if (!events.ok) return events;
-          if (spendCount(events.value, draft.stepId) > seenSpends) return ok({ written: false, record: draft });
+          if (spentUnseen(spendingIds(events.value, draft.stepId), seenSpends)) return ok({ written: false, record: draft });
         }
         return putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
       }),
@@ -778,7 +785,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           const merged = await eventsOf(draft.runId);
           if (!merged.ok) return merged;
           const known = doc.runEvents.filter((event) => event.runId === draft.runId);
-          if (spendCount(merged.value, draft.stepId) > spendCount(known, draft.stepId)) {
+          if (spentUnseen(spendingIds(merged.value, draft.stepId), spendingIds(known, draft.stepId))) {
             draftsSuperseded += 1;
             continue;
           }

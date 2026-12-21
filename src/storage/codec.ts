@@ -141,14 +141,20 @@ function alsoReopened(o: Fields, path: string, problems: Problems): void {
 }
 
 /**
- * The optional `resetsSeen` of a `step.completed`, `step.skipped`, `timer.started`, or
- * `step.reverified` event (engine.md 4.13): when present, a whole number of 0 or more, the count of
- * resets of the step its device had seen. An event without it is checked as before.
+ * The optional `knownResets` of a `step.completed`, `step.skipped`, `timer.started`, or
+ * `step.reverified` event (engine.md 4.13): when present, a list of event ids (UUIDv7), none
+ * repeated, possibly empty: the resets of the step its device had seen. The engine writes it
+ * sorted; the fold reads it as a set. An event without it is checked as before. The count
+ * `resetsSeen` that unreleased builds wrote before it is an unknown key, kept as it is.
  */
-function resetsSeen(o: Fields, path: string, problems: Problems): void {
-  const value = o.resetsSeen;
+function knownResets(o: Fields, path: string, problems: Problems): void {
+  const value = o.knownResets;
   if (value === undefined) return;
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) problems.push(`${path}.resetsSeen is not a whole number of 0 or more`);
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string" && isUuidV7(item))) {
+    problems.push(`${path}.knownResets is not a list of event ids`);
+    return;
+  }
+  if (new Set(value).size !== value.length) problems.push(`${path}.knownResets names an event twice`);
 }
 
 function recordedValue(value: unknown, path: string, problems: Problems): void {
@@ -230,7 +236,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       string(value, "stepId", path, problems);
       valueMap(value, "values", path, problems);
       if (value.timer !== undefined) timerRecord(value.timer, `${path}.timer`, problems);
-      resetsSeen(value, path, problems);
+      knownResets(value, path, problems);
       break;
     case "step.reopened":
       string(value, "stepId", path, problems);
@@ -240,12 +246,16 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
     case "step.skipped":
       string(value, "stepId", path, problems);
       string(value, "reason", path, problems);
-      resetsSeen(value, path, problems);
+      knownResets(value, path, problems);
       break;
     case "step.reverified":
+      string(value, "stepId", path, problems);
+      knownResets(value, path, problems);
+      hlc(value, "confirmedHlc", path, problems, true);
+      break;
     case "timer.started":
       string(value, "stepId", path, problems);
-      resetsSeen(value, path, problems);
+      knownResets(value, path, problems);
       break;
     case "timer.cancelled":
       string(value, "stepId", path, problems);

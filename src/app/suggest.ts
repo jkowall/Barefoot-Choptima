@@ -4,7 +4,9 @@
  * Survival as the short form; Preflight comes before every entry; the after-dive items follow every
  * dive; the end-of-day items run once. It is a suggestion only: every list can always be started.
  *
- * Pure. Only completed runs count; an abandoned or active run records no finished list.
+ * Pure. Only completed runs count; an abandoned or active run records no finished list. Callers
+ * pass the states that count (`countedStates` in standing.ts), so a run whose merged records clash
+ * (engine.md 5.17) is never a finished build here, nor the latest list of the day.
  */
 import type { ChecklistKind } from "../checklists/types";
 import type { RunState } from "../engine";

@@ -2,7 +2,7 @@
 
 The Worker in `worker/` answers `/api/*`. It holds the phase 3 groundwork: Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. **All of it is off.** `wrangler.jsonc` sets `AUTH_ENABLED` and `SYNC_ENABLED` to `"false"`, so every account and sync endpoint answers 503. The app's Account group in Settings (`src/auth/`, `src/app/settings/Account.tsx`) asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press. There is no sync client yet. Nothing here is a backup of the records in a browser.
 
-The sign-in screens are the Account group in Settings: sign in with Google or Apple, linking and unlinking, sessions, sign-out, and account deletion against the endpoints below (see [Screens and flows](flows.md#account)). They make no request beyond these endpoints and need no CSP change. What is still to come in phase 3: the sync client in `src/sync/` and the sync merge rules. The merge rules wait until the phase 2 record types are fixed (reminders add new ones), and they need the security and safety review set out in `AGENTS.md`.
+The sign-in screens are the Account group in Settings: sign in with Google or Apple, linking and unlinking, sessions, sign-out, and account deletion against the endpoints below (see [Screens and flows](flows.md#account)). They make no request beyond these endpoints and need no CSP change. What is still to come in phase 3: the sync client in `src/sync/`. The merge rules it follows are specified in [Sync](sync.md); of them, only the engine's part is built (rules 4.13, 5.17, and 7.5 in [Engine](engine.md)), and they need the security and safety review set out in `AGENTS.md` before sync is turned on.
 
 ## Layout
 
@@ -57,13 +57,13 @@ Every write that ends or changes a session or the account (sign-out, ending a se
 
 ## Sync transport
 
-`POST /api/sync` takes `{ deviceId, cursor, changes }`, where each change is `{ kind, id, hlc, deleted, body }`, and returns `{ accepted, cursor, more, changes }`.
+`POST /api/sync` takes `{ deviceId, cursor, changes }`, where each change is `{ kind, id, hlc, deleted, body }`, and returns `{ accepted, cursor, more, changes }`: `accepted` is the number of changes pushed, and each returned change is `{ seq, kind, id, hlc, deviceId, deleted, body }`, with the device that pushed it and its place in the account's sequence. `deviceId` is the id the device's clock stamps carry; versions pushed under it are not returned to it.
 
 - The server stores every version it is sent and resolves nothing. Which version wins is the merge rules' decision, not the transport's.
 - `body` is a string the device serialized. The server stores and returns it byte for byte and never parses it, so no reading inside can be rounded or reformatted. A tombstone (`deleted: true`) carries no body.
-- `kind` is one of `runRecord`, `runEvent`, `cellRecord`, `cellEvent`, `settings`. Drafts and the device record stay on the device. Phase 2 adds its kinds.
+- `kind` is one of `runRecord`, `runEvent`, `cellRecord`, `cellEvent`, `settings`. Drafts and the device record stay on the device. Phase 2's `reminder` is not accepted yet; the merge rules add it to `SYNC_KINDS` before sync is turned on (Sync, section 10).
 - A push is idempotent: a version is unique by account, kind, record ID, clock stamp, and device, so a retried push stores nothing twice. A version that reuses a stored key with other content is a device bug: the whole push is refused with 409 and the conflicting keys, and nothing from it is stored, also when the same key arrives twice in one push or a racing request stores it first (the insert batch is one transaction that rolls back on such a key).
-- A pull returns other devices' versions after the cursor, 100 at a time, with `more` when another page waits. The cursor never skips a version another device commits during the call.
+- Every response is a page, a push's included: the Worker stores the push first, then returns other devices' versions after the cursor, 100 at a time, with `more` when another page waits, and the cursor to continue from. A push response's page is not an acknowledgement to set aside: its cursor has moved past the versions it returns, so the client applies it as it applies any page (Sync, section 9.2). The cursor never skips a version another device commits during the call: the page is bounded by the newest version at the moment it is read, so a version stored later comes in a later call.
 - Limits: 1 MiB per request, 200 changes per push, 64 KiB per body.
 
 ## Configuration

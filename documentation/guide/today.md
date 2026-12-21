@@ -55,6 +55,10 @@ Each line carries the cell's position, serial, and the expiry message from the a
 
 Starting a build with an expired cell in service opens a confirmation, "Start a build with an expired cell?". Confirming records the acknowledgement in the run with the time and the cell. It is recorded and shown on the build sheet, and it does not block the run.
 
+## Opened from your Preflight tag
+
+When you scan the [Preflight tag](settings.md#preflight-tag), Today opens with a note that nothing has started, and a button to start Preflight, or to continue it if one is in progress. "Not now" closes the note.
+
 ## Today and the other screens
 
 The navigation reads Today, Run, Cells, Status, History, and Settings. "Run" opens the run in focus: the one you chose on Today, otherwise the most recently active run. With no run open it says "No run is open" and offers "Go to Today".

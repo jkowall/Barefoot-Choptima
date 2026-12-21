@@ -69,6 +69,10 @@ interface AppState {
   readonly currentSheetRunId?: string;
   /** A Settings group to bring into view when Settings opens, for example from Today's storage line. */
   readonly settingsSection?: "storage";
+  /** True after the app was opened from a Preflight tag, until the diver acts on Today's prompt or closes it. */
+  readonly openedFromTag?: boolean;
+  /** True while History shows the unit report. Never in the address bar. */
+  readonly showingUnitReport?: boolean;
   readonly busy: boolean;
 }
 
@@ -352,6 +356,16 @@ export function selectCell(cellId: string | undefined): void {
 /** Asks Settings to bring a group into view when it opens. Cleared once Settings has done so. */
 export function requestSettingsSection(section: "storage" | undefined): void {
   useApp.setState(section === undefined ? { settingsSection: undefined } : { settingsSection: section });
+}
+
+/** Today's prompt after a Preflight tag opened the app. Setting it starts nothing. */
+export function noteOpenedFromTag(opened: boolean): void {
+  useApp.setState({ openedFromTag: opened });
+}
+
+/** History's unit report, open or closed. */
+export function showUnitReport(open: boolean): void {
+  useApp.setState({ showingUnitReport: open });
 }
 
 // Cells. There is no engine command layer for cells: src/app/cellActions.ts builds each event, and

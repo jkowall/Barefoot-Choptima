@@ -513,10 +513,70 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
   .bf-sheet__step-body { padding-left: calc(2rem + var(--bf-space-3)); }
 }
 
+/* Settings: the Preflight tag. Dark modules on a light square in both themes, so a camera reads it on screen too. */
+.bf-tag { display: grid; gap: var(--bf-space-4); }
+.bf-tag__figure { display: grid; justify-items: start; gap: var(--bf-space-2); margin: 0; }
+.bf-tag__code { width: min(100%, 12rem); height: auto; border-radius: var(--bf-radius); }
+.bf-tag__paper { fill: var(--bf-tag-paper); }
+.bf-tag__ink { fill: var(--bf-tag-ink); }
+.bf-tag__caption { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+.bf-tag__address { overflow-wrap: anywhere; }
+/* Today: the prompt after a tag opened the app. */
+.bf-tag-prompt { border-color: var(--bf-line-strong); }
+/* Settings: the other Barefoot apps. */
+.bf-siblings { display: grid; gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
+.bf-siblings__item { display: grid; gap: var(--bf-space-1); }
+.bf-siblings__item a { display: inline-flex; min-height: var(--bf-target-min); align-items: center; font-weight: 600; }
+.bf-sibling-pointer { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+
+/* History: the unit report. Laid out like the build sheet, and printed with it. */
+.bf-history__report { display: grid; justify-items: start; gap: var(--bf-space-1); }
+.bf-report__print { display: grid; justify-items: end; gap: var(--bf-space-1); }
+.bf-report__cells { display: grid; margin: 0; padding: 0; list-style: none; }
+.bf-report__cell { display: grid; gap: var(--bf-space-2); padding: var(--bf-space-3) 0; border-bottom: 1px solid var(--bf-line); break-inside: avoid; }
+.bf-report__cell-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bf-space-2) var(--bf-space-3); }
+.bf-report__serial { font-size: var(--bf-text-lg); font-weight: 600; }
+.bf-report__badges { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); }
+.bf-report__facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.bf-report__facts > div, .bf-report__facts dd { min-width: 0; overflow-wrap: anywhere; }
+.bf-report__facts .bf-facts__value { min-width: 0; font-size: var(--bf-text-sm); white-space: normal; }
+.bf-report__cell-check { display: grid; gap: var(--bf-space-2); }
+.bf-report__builds .bf-badge { margin-left: var(--bf-space-1); }
+.bf-report__check-from { color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
+
+/* Status: comparing cells from a dive log. Flagged stretches wear the alert treatment: a cell flag. */
+.bf-dive { display: grid; gap: var(--bf-space-4); }
+.bf-dive__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); }
+.bf-dive__file { cursor: pointer; }
+.bf-dive__actions input:focus-visible + .bf-dive__file { outline: 2px solid var(--bf-accent-edge); outline-offset: 2px; }
+.bf-dive__file-name { overflow-wrap: anywhere; font-size: var(--bf-text-sm); }
+.bf-dive__columns { display: grid; gap: var(--bf-space-3); }
+.bf-dive__columns > summary { min-height: var(--bf-target-min); cursor: pointer; font-weight: 600; line-height: var(--bf-target-min); }
+.bf-dive__table { display: grid; gap: var(--bf-space-3); margin-top: var(--bf-space-3); }
+.bf-dive__table > summary { min-height: var(--bf-target-min); cursor: pointer; font-weight: 600; line-height: var(--bf-target-min); }
+.bf-dive__table-scroll { max-height: 24rem; overflow-y: auto; }
+.bf-dive__pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--bf-space-3); }
+.bf-dive__picker { display: grid; gap: var(--bf-space-1); color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 500; }
+.bf-dive__picker select { min-height: var(--bf-target-min); padding: 0 var(--bf-space-3); border: 1px solid var(--bf-line-strong); border-radius: var(--bf-radius); background: var(--bf-bg); color: var(--bf-text); font-size: var(--bf-text-base); }
+.bf-dive__thresholds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--bf-space-3); }
+.bf-dive__thresholds > .bf-panel__note { grid-column: 1 / -1; }
+.bf-dive__svg { width: 100%; height: auto; overflow: visible; }
+.bf-dive__flags rect { fill: var(--bf-danger-bg); stroke: var(--bf-danger); stroke-width: 1; }
+.bf-dive__flag-key { display: inline-block; width: 18px; height: 12px; border: 1px solid var(--bf-danger); background: var(--bf-danger-bg); }
+.bf-dive__axis { fill: var(--bf-text-muted); font-family: var(--bf-font-sans); font-size: 12px; }
+.bf-dive__svg .bf-chart__grid text { fill: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: 12px; }
+
 /* Print: the build sheet alone, on light paper. No navigation, no buttons, no dark surfaces; the
    light token set comes from tokens.css. */
 @media print {
   .bf-nav, .bf-rail, .bf-topbar, .bf-skip-link, .bf-shell__footer, .bf-sheet__top, .bf-sheet__delete, button, .bf-button { display: none !important; }
+  /* The builds table fits the page: nothing clips it, and long words and badges wrap. */
+  .bf-report .bf-table-wrap, .bf-report .bf-table-scroll { overflow: visible; }
+  .bf-report__builds { table-layout: fixed; }
+  .bf-report__builds th, .bf-report__builds td { padding: 3pt 4pt; white-space: normal; overflow-wrap: anywhere; }
+  .bf-report__builds .bf-badge { white-space: normal; }
+  .bf-report__builds th:first-child { position: static; }
+  .bf-report__facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2pt 12pt; }
   /* Doubled classes outrank the shell's own layout rules, which load after this file. */
   .bf-shell.bf-shell, .bf-shell__workspace.bf-shell__workspace, .bf-shell__main.bf-shell__main { display: block; width: auto; max-width: none; min-height: 0; padding: 0; margin: 0; background: var(--bf-bg); }
   .bf-sheet__facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4pt 12pt; }
@@ -531,4 +591,14 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
   .bf-panel__title { font-size: 11pt; }
   .bf-lists__source .bf-icon { display: none; }
   a { color: var(--bf-text); text-decoration: none; }
+}
+
+/* Print: the Preflight tag alone, when its own button asks (TagPanel marks the document root). */
+@media print {
+  :root[data-print="tag"] .bf-settings > *:not(:has(.bf-tag)) { display: none !important; }
+  :root[data-print="tag"] .bf-tag > :not(.bf-tag__figure) { display: none !important; }
+  :root[data-print="tag"] .bf-settings__group:has(.bf-tag) { border: 0; padding: 0; }
+  :root[data-print="tag"] .bf-settings__group:has(.bf-tag) > .bf-panel__title { display: none; }
+  :root[data-print="tag"] .bf-tag__code { width: 30mm; border-radius: 0; }
+  :root[data-print="tag"] .bf-tag__caption { color: var(--bf-tag-ink); font-size: 7pt; }
 }

@@ -66,6 +66,10 @@ In order of intent:
 
 Each v1.x item starts from a brief in `documentation/briefs/`.
 
+### Web v1.1
+
+Pulled forward because it needs no server, no native code, and no record type sync would carry: the QR half of item 6 (a printed tag that opens Preflight), the links half of item 7 (links to Blender and Dive, with no data passed), the dive-time import half of item 8 with item 9 (a CSV log read on the device and not saved), items 10 and 11, and item 12. NFC tags, gas data shared with the sibling apps, saving imported dives, and photo evidence wait for phases 3 and 4.
+
 ## An app for another unit
 
 Not planned. If one starts, its first step is moving the engine, storage, sync, and design system into a shared package, so the new app is mostly content.

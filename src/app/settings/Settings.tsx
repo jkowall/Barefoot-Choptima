@@ -20,10 +20,12 @@ import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
-import { ERRORS, EXPORT, FIRST_RUN, IMPORT, SETTINGS, STORAGE } from "../words";
+import { ERRORS, EXPORT, FIRST_RUN, IMPORT, SETTINGS, SIBLINGS, STORAGE, TAG } from "../words";
+import { SIBLING_APPS } from "../siblings";
+import { TagPanel } from "../tag/TagPanel";
 
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
-import { downloadText } from "./download";
+import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
 
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
@@ -170,10 +172,24 @@ export function SettingsScreen() {
       <ThresholdsGroup settings={settings} />
       <SignalsGroup settings={settings} />
       <StorageGroup headingRef={storageRef} />
+      <Group id="settings-tag" title={TAG.title}>
+        <TagPanel />
+      </Group>
       <ExportGroup />
       <Group id="settings-import" title={IMPORT.title}>
         <p className="bf-panel__note">{IMPORT.intro}</p>
         <ImportPanel />
+      </Group>
+      <Group id="settings-siblings" title={SIBLINGS.title}>
+        <p className="bf-panel__note">{SIBLINGS.intro}</p>
+        <ul className="bf-siblings">
+          {SIBLING_APPS.map((app) => (
+            <li className="bf-siblings__item" key={app.href}>
+              <a aria-label={`${app.name} (${SIBLINGS.newTab})`} href={app.href} rel="noopener noreferrer" target="_blank">{app.name}</a>
+              <p className="bf-field__hint">{app.purpose}</p>
+            </li>
+          ))}
+        </ul>
       </Group>
       <Group id="settings-about" title={SETTINGS.aboutTitle}>
         <p className="bf-reading">{SETTINGS.version(__APP_VERSION__)}</p>
@@ -405,19 +421,24 @@ function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadi
 
 function ExportGroup() {
   const [last, setLast] = useState<string | undefined>(lastExportAt);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"read" | "save" | undefined>(undefined);
   const exportJson = async () => {
     const result = await exportEverything();
-    setFailed(!result.ok);
+    setFailed(result.ok ? undefined : "read");
     if (!result.ok) return;
-    downloadText(result.json, datedFileName("barefoot-choptima", "json", Date.now()), "application/json");
+    const outcome = await saveText(result.json, datedFileName("barefoot-choptima", "json", Date.now()), "application/json");
+    if (outcome === "failed") setFailed("save");
+    // Only a file handed to the browser or the share sheet counts as an export.
+    if (outcome !== "handed-off") return;
     noteExport(result.at);
     setLast(result.at);
   };
   const exportCsv = async () => {
     const result = await exportRunsCsv();
-    setFailed(!result.ok);
-    if (result.ok) downloadText(result.csv, datedFileName("barefoot-choptima-runs", "csv", Date.now()), "text/csv");
+    setFailed(result.ok ? undefined : "read");
+    if (!result.ok) return;
+    const outcome = await saveText(result.csv, datedFileName("barefoot-choptima-runs", "csv", Date.now()), "text/csv");
+    if (outcome === "failed") setFailed("save");
   };
   return (
     <Group id="settings-export" title={EXPORT.title}>
@@ -439,7 +460,7 @@ function ExportGroup() {
           <p className="bf-field__hint">{EXPORT.csvHint}</p>
         </div>
       </div>
-      {failed && <Callout announce title={EXPORT.failedTitle} tone="alert">{EXPORT.failedBody}</Callout>}
+      {failed !== undefined && <Callout announce title={EXPORT.failedTitle} tone="alert">{failed === "read" ? EXPORT.failedBody : EXPORT.saveFailedBody}</Callout>}
     </Group>
   );
 }

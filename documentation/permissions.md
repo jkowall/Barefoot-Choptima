@@ -33,7 +33,8 @@ Names typed into a run, a buddy's included, are personal data. They stay on the 
 | BroadcastChannel | Tells other open tabs of the app that something changed; carries no record contents | `src/platform/changes.ts` |
 | File download | Saves an export (JSON or CSV) built in memory | `src/app/settings/download.ts` |
 | File picker | Chooses a JSON export to import | `src/app/settings/ImportPanel.tsx` |
-| Print | Prints a run's build sheet | `src/app/history/History.tsx` |
+| File picker | Chooses a dive log CSV to chart and compare; read in memory and not saved | `src/app/status/DiveLogPanel.tsx` |
+| Print | Prints a run's build sheet, the unit report, or the Preflight tag | `src/app/history/History.tsx`, `src/app/report/UnitReport.tsx`, `src/app/tag/TagPanel.tsx` |
 
 The tone and the vibration work only while the app is showing; a web page cannot signal from a locked phone.
 
@@ -47,7 +48,8 @@ Browser storage can be cleared by the diver or by the browser and is not a backu
 
 ## Planned
 
-- **With an account (phase 3):** the server holds the sign-in identifier, email, and the records you sync, scoped to your user. One user cannot read another's records. You can delete the account and its data in the app.
+- **With an account (phase 3):** the server holds the provider's sign-in identifier (no name or email address), your sessions, and the records you sync, scoped to your account. One account cannot read another's records. You can delete the account and its data in the app. The Worker code for this is in `worker/` and is switched off; see [backend.md](backend.md).
 - **Sessions (phase 3):** opaque tokens stored hashed on the server, revocable per device.
+- **Native apps today:** the iOS and Android shells ask for no permissions. Android declares only `INTERNET` (from the Capacitor template) and turns system backup off, so records are not copied to a Google account. See [Native shells](native.md).
 - **Native permissions (phase 4):** notification permission is requested when you create your first reminder or timer, not at launch. Android may ask for exact-alarm access for timer alerts. No location, camera, or contacts access is planned for v1.
 - **Purchases (phase 4):** processed by the app stores and RevenueCat on native builds.

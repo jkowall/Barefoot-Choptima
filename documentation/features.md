@@ -27,6 +27,7 @@ See [Running a list](guide/running-a-list.md).
 
 - The day's flow: runs in progress, a suggested next list with its reason, the last build and its age, cells due, and all lists. Right after the after-dive items, Today suggests Survival and offers Assembly and the end-of-day items beside it. The manuals put Survival or Assembly before the next Preflight, and any list can still be started from the list of all lists.
 - A stale-build check against a limit you set, with acknowledgements recorded in the run.
+- A printable QR tag for the unit, from Settings. Scanning it opens the app with a prompt to start or continue Preflight; scanning starts nothing on its own.
 
 See [Today](guide/today.md).
 
@@ -44,6 +45,8 @@ See [Cells](guide/cells.md) and [Cell specification](cells.md).
 
 - Charts and tables of what you recorded on this device: each cell's millivolt readings and oxygen-to-air ratio, battery voltages, oxygen cylinder pressure, leak-down, analyzed mixes and bailout, scrubber facts, and activity counts. 30 days, 90 days, 1 year, or all.
 - Every chart has a table, and every value is shown as typed. A chart converts only to plot values of mixed units on one axis. The short range line on a chart does not say where its range comes from; the full flag on the step and the build sheet does.
+- Compare cells from a dive log: open a CSV file your controller's software exported, see each cell charted against the others through the dive, and see a stretch where one cell sat apart from the others flagged as possible, with its threshold. The file is read on the device and nothing is saved. Millivolt logs are charted but not compared.
+- Links to Barefoot Blender and Barefoot Dive beside the analyzed mixes. No record goes from one app to another.
 
 See [Status](guide/status.md).
 
@@ -51,6 +54,7 @@ See [Status](guide/status.md).
 
 - An illustrative 3D model of both generations on Status, with a shortcut on Today and an optional **Show 3D** view of the step in focus in the runner.
 - 20 component groups to inspect, space out, and set aside, a diver, and a choice of tanks, BCD, bag color, oxygen source, and instruments. Only the latest setup is saved.
+- Regulators on the back-gas or sidemount cylinders, which you can hide, and up to three slung AL40 or AL80 bailout or stage cylinders on the diver's left, each with its own regulator and a label band showing your own text.
 - Short motion illustrations for ten Assembly steps, with play, pause, and a position slider. They are approximate, and the model cannot verify fit or installation.
 
 See [3D rig explorer](rig.md).
@@ -60,6 +64,7 @@ See [3D rig explorer](rig.md).
 - Every run this device holds, with its counts.
 - A summary of each finished or abandoned run, and a printable build sheet of every step, value, timer, flag, and acknowledgement.
 - Delete a run.
+- A unit history report: the unit, every cell with its dates, latest reading, and history, and the last ten completed builds, printable or saved as a PDF for a service or a sale.
 
 See [History and build sheets](guide/history.md).
 
@@ -68,6 +73,7 @@ See [History and build sheets](guide/history.md).
 - Unit generation, pressure unit, diver name and unit serial, idle gap, stale-build age, cell check thresholds, and timer signals.
 - Storage facts, and a request to the browser to keep the data.
 - Export everything (JSON) and import it, and export runs (CSV). Import keeps every event from both sides, picks between two copies of a record by its clock, refuses a file whose event ids conflict, and applies deletion records from either side.
+- The Preflight tag, and links to the other Barefoot apps.
 
 See [Settings and your records](guide/settings.md).
 
@@ -89,4 +95,4 @@ Planned means not built. Nothing here exists in the app today. The phases are or
 - **Phase 3:** a backend, Sign in with Google and Sign in with Apple, multi-device sync, and in-app account deletion.
 - **Phase 4:** iOS and Android apps, local notifications for timers and reminders, and a native subscription.
 - **Phase 5:** store release.
-- **Phase 6 and later:** personal add-on steps, buddy cross-check, hands-free mode, a unit history report, and more. See the [roadmap](../ROADMAP.md) for the full list.
+- **Phase 6 and later:** personal add-on steps, buddy cross-check, hands-free mode, NFC tags, gas data shared with the other Barefoot apps, and more. See the [roadmap](../ROADMAP.md) for the full list.

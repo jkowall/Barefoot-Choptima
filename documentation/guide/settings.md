@@ -30,6 +30,14 @@ A run's cell check uses the thresholds in force when the run is finished or aban
 
 "Sound" and "Vibration" at a timer's minimum. Both are on by default. Vibration works where the device can vibrate. In this build they run only while the app is open and active, and the app sends no background or lock-screen notification. The timer counts from the clock, but a signal can still be missed, so watch the timer.
 
+## Preflight tag
+
+Shows a QR code that holds this app's own address and nothing else: no name, serial, or record. "Print the tag" prints the code alone. Stick it on your unit, covered with clear tape or laminated. Scanning it with a phone camera opens the app on Today with a prompt to start or continue Preflight. Scanning starts nothing on its own.
+
+## Other Barefoot apps
+
+Links to Barefoot Blender and Barefoot Dive, separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.
+
 ## Storage
 
 Shows whether the app is running as an installed app or in a browser tab, and whether the browser granted persistent storage. The statement beside it: a browser can remove what a site saves, for example when the site has not been opened for a while or the device is short of space; installing the app and requesting persistent storage can make that less likely, depending on the browser; and the app keeps no copy outside this browser until you export a file. The button "Ask the browser to keep this data" asks the browser and shows its answer ("The browser granted persistent storage", "The browser did not grant persistent storage", or that the browser offers no way to ask). Each browser decides by its own rules.

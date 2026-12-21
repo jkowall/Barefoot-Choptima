@@ -2,6 +2,7 @@ import { Box3, Mesh, Vector3, type Group, type BufferGeometry, type MeshStandard
 import { describe, expect, it } from "vitest";
 import { bcdNames, changeLayout, initialRig, profile, type Cylinder, type Rig } from "../config";
 import { bcd, diver, tanks } from "./index";
+import { stagePlace } from "./stages";
 
 function checkGeometry(group: Group) {
   const box = new Box3().setFromObject(group);
@@ -56,7 +57,8 @@ describe("worn equipment geometry", () => {
       const split = layout === "independent" || layout === "sidemount";
       for (const left of profiles) {
         for (const right of split ? profiles : [left]) {
-          const layer = tanks({ ...changeLayout(initialRig, layout), left, right, matched: !split });
+          // Bodies and valves alone: the regulators have their own test below.
+          const layer = tanks({ ...changeLayout(initialRig, layout), left, right, matched: !split, regulators: false });
           const box = checkGeometry(layer);
           const shoulder = layout === "sidemount" ? .04 : .204;
           expect(box.min.y).toBeCloseTo(shoulder - Math.max(profile(left).length, profile(right).length), 4);
@@ -67,6 +69,33 @@ describe("worn equipment geometry", () => {
             expect(aluminum.max.x < 0).toBe(right.material === "aluminum");
           }
         }
+      }
+    }
+  });
+
+  it("draws regulators on every back-gas layout unless turned off, and each stage on the diver's left", () => {
+    for (const layout of ["single", "manifold", "independent", "sidemount"] as const) {
+      const rig = changeLayout(initialRig, layout);
+      const withRegulators = new Box3().setFromObject(tanks(rig));
+      const without = new Box3().setFromObject(tanks({ ...rig, regulators: false }));
+      // The regulators reach past the bare cylinders and valves.
+      expect(withRegulators.containsBox(without)).toBe(true);
+      expect(withRegulators.equals(without)).toBe(false);
+    }
+    const bare = new Box3().setFromObject(tanks(initialRig));
+    const staged = checkGeometry(tanks({ ...initialRig, stages: [{ size: 40, label: "EAN50" }, { size: 80, label: "21/35" }] }));
+    // Stages hang on the diver's left, which is +x in the model.
+    expect(staged.max.x).toBeGreaterThan(bare.max.x + 0.1);
+    expect(staged.min.x).toBeCloseTo(bare.min.x, 3);
+  });
+
+  it("keeps every pair of neighboring stages apart, whatever the mix of sizes", () => {
+    const sizes = [40, 80] as const;
+    for (const a of sizes) for (const b of sizes) for (const c of sizes) {
+      const list = [a, b, c].map((size) => ({ size, label: "" }));
+      for (let index = 1; index < list.length; index += 1) {
+        const inside = stagePlace(index - 1, list), outside = stagePlace(index, list);
+        expect(Math.hypot(outside.x - inside.x, outside.z - inside.z)).toBeGreaterThan(inside.r + outside.r);
       }
     }
   });

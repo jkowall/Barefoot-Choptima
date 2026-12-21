@@ -27,7 +27,13 @@ Phase 0 laid the repository scaffolding: lint, unit tests, a Playwright smoke te
 
 Phase 1 is on `main` and unreleased: no version is tagged, and the app is not deployed. Landed so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
 
-There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Dive apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
+
+Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503. See `documentation/backend.md`.
+
+Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their only native plugins are Filesystem and Share, which save exports. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
+
+There is no reminder logic, no sign-in screen, no sync client, no sync merge rules, no subscription, and no other native feature (notifications, native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -41,16 +47,17 @@ Today:
 - Zustand for app state and IndexedDB (through `src/storage/`) for records
 - Vite 8 with `vite-plugin-pwa`
 - Three.js for the 3D rig explorer, loaded only when a 3D view opens
+- qrcode-generator for the Preflight tag, rendered locally as SVG
 - Vitest for unit tests, Playwright for browser smoke tests
 - Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
-- Capacitor 9, core and CLI only; no native shells yet
-- Wrangler for Cloudflare Workers Static Assets
+- Capacitor 9 with iOS (Swift Package Manager) and Android shells; Filesystem and Share are the only plugins
+- Wrangler for Cloudflare Workers Static Assets, and the Worker script in `worker/` for `/api/*` with D1
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
+Planned, by phase: sign-in screens, the sync client and merge rules, RevenueCat for native subscriptions, and local notifications.
 
-There are currently no accounts, analytics SDKs, subscriptions, provider credentials, or network dependencies. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
+There are currently no accounts, analytics SDKs, subscriptions, or network dependencies in the app. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
 ## Repository structure
 
@@ -68,17 +75,21 @@ src/
 ├── App.tsx         # Gallery switch and app root
 ├── main.tsx        # Entry point and PWA registration
 └── index.css       # Style entry; imports src/styles/
+worker/             # Cloudflare Worker for /api/*: sign-in, sessions, sync transport (switched off)
+migrations/         # D1 schema migrations
 tests/ui/           # Playwright browser tests
 public/             # _headers, derived logo files, legal.css, privacy/, terms/, support/
 assets/             # logo.png (master) and logo-transparent.png
-scripts/            # derive-icons.mjs: every logo size; release-notes.mjs: the release check
+scripts/            # derive-icons.mjs: every logo size, native icons included; release-notes.mjs: the release check
+ios/                # Capacitor iOS shell (Xcode project, Swift Package Manager); copied web build is git-ignored
+android/            # Capacitor Android shell (Gradle project); copied web build is git-ignored
 documentation/      # The documentation site (.vitepress/), user guide (guide/), technical documents, briefs/
 .github/            # CI, CodeQL, Docs, and Release workflows, Dependabot, issue and PR templates, CODEOWNERS
 .claude/agents/     # Subagent definitions that mirror the model and effort policy
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
+Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `shared/`.
 
 ## Development commands
 
@@ -93,6 +104,7 @@ npm run build          # TypeScript no-emit check plus production and PWA build
 npm run preview        # Serve the production build
 npm run check          # lint, Vitest, and build
 npm run check:deploy   # Wrangler dry run of the deployment package
+npm run native:sync    # Production build, then copy it into the iOS and Android shells
 npm run docs:dev       # Documentation site development server
 npm run docs:build     # Build the documentation site; a dead link fails the build
 npm run docs:preview   # Serve the built documentation site
@@ -182,7 +194,8 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 - Do not import React, storage, or app-state types into the engine or cell math.
 - Service-worker registration is skipped on native platforms (`src/platform/pwa.ts`). Preserve that rule.
 - Reminders are computed and scheduled on the device. The server adds no reminder component in v1.
-- Until phase 3 there is no backend. `localStorage` or IndexedDB is not a backup and must never be described as one.
+- Until sync is turned on, nothing leaves the browser. `localStorage` or IndexedDB is not a backup and must never be described as one.
+- Sign-in and sync stay switched off (`AUTH_ENABLED`, `SYNC_ENABLED`) until the owner turns them on. The sync server stores record versions and resolves none; merge rules live with the client.
 - The 3D rig explorer reads checklist progress and never writes run events. Its only saved state is the optional `rig` settings field.
 
 ## Verification matrix
@@ -215,9 +228,20 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 
 - `npm run test` (`scripts/release-notes.test.mjs` checks the release script and the changelog's format)
 
+### Worker, auth, or sync
+
+- `npm run check` (the Worker's tests run with Vitest, and `npm run build` type-checks `worker/`)
+- `npm run check:deploy`
+- An independent review by a different model family before sign-in or sync is turned on
+
 ### PWA or native wiring
 
-Native gates arrive with the native shells in phase 4. Until then, use `npm run check` and `npm run test:ui`.
+- `npm run check`
+- `npm run test:ui`
+- `npm run native:sync`
+- An unsigned Android debug build (`cd android && ./gradlew assembleDebug`), which needs the Android SDK
+- An unsigned iOS simulator build (see `documentation/native.md`), which needs Xcode on macOS
+- Report any native build that could not run where you are.
 
 ## Common pitfalls
 
@@ -315,9 +339,11 @@ Rules:
 - `documentation/flows.md`, `storage.md`, `engine.md`, `cells.md`, `checklist-content.md`, `step-notes.md`: screens, storage, engine, cells, content, and notes
 - `documentation/deployment.md`: Cloudflare Workers Builds, the documentation site deploy, and verification
 - `documentation/releasing.md`: versions, the changelog, tags, and what deploys when
+- `documentation/native.md`: the iOS and Android shells and how to build them
 - `documentation/rig.md`: the 3D rig explorer
 - `documentation/tests.md`: commands, current coverage, planned coverage
 - `documentation/variables.md`: configuration and secrets inventory
+- `documentation/backend.md`: the Worker, sign-in, sessions, and the sync transport
 - `documentation/permissions.md`: data and permission boundary
 - `documentation/briefs/`: work briefs for pending work
 - `.claude/agents/`: subagent definitions that mirror the policy table

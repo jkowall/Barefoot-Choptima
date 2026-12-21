@@ -4,7 +4,17 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ## [Unreleased]
 
-The first public web release, 0.1.0. Nothing is released yet.
+### Added
+
+- A printable QR tag that opens the app with a prompt to start or continue Preflight. Scanning starts nothing on its own.
+- A unit history report in History: the unit, every cell with its dates, latest reading, and history, and the last ten completed builds, printable or saved as a PDF.
+- Compare cells from a dive log on Status: a CSV file from the controller's software, read on the device and not saved, with each cell charted against the others and a stretch where one sits apart flagged as possible.
+- Regulators on the tanks in the rig explorer, and up to three slung bailout or stage cylinders with their own regulators and the diver's own label text.
+- Links to Barefoot Blender and Barefoot Dive in Settings and on Status. Nothing is passed between the apps.
+
+## [0.1.0] - 2026-12-21
+
+The first public web release.
 
 ### Added
 
@@ -15,4 +25,5 @@ The first public web release, 0.1.0. Nothing is released yet.
 - Works offline after the first load and can be added to the Home Screen. The unofficial notice appears on first run and in Settings.
 - Privacy, terms, and support pages, and a documentation site with a user guide, a feature list, and the technical documents, linked from Settings and the support page.
 
-[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/commits/main
+[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jkowall/Barefoot-Choptima/releases/tag/v0.1.0

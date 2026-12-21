@@ -48,7 +48,9 @@ The **BCD** menu keeps four generic choices (backplate and wing, jacket, back in
 
 **Equipment > Unit setup** changes the bag color (black SuperFabric, red, blue, olive drab, pink or white), oxygen source (AL13, AL20, steel LP13, LP15, LP27, HP32 or offboard), diluent fitting (standard LP or QC-6), right controller, left display, skid plate and scooter ring. The defaults are black, AL13, standard LP, Petrel 3 and LED HUD without accessories. Changing tank layouts retains the unit choices. Fabric pigments belong to the physical model only. They have no checklist meaning.
 
-The optional [settings](storage.md) field `rig` holds one mount, manifold and matching flags, two cylinder profiles, a BCD, optional media and optional unit choices. Only the active setup is saved to IndexedDB and included in JSON exports. A single cylinder uses the left profile and mirrors it into the right field. Layout drafts during a visit, selected parts, tray, moving controls, stage, layers and camera stay in memory. Older records without `rig` use the defaults. No equipment field goes into run headers, readings, CSV or history.
+**Regulators** (on by default) draws a first stage on each back or side cylinder valve, a hose to a second stage and a hose to a pressure gauge. **Stage cylinders** adds up to three slung cylinders, AL40 or AL80, on the diver's left. Each can carry a label of up to 12 characters, such as a gas, printed on a band around the body. A stage gets its own regulator when regulators are on. Labels are free text the diver types. The app does not read them, check them against any gas, or use them anywhere else.
+
+The optional [settings](storage.md) field `rig` holds one mount, manifold and matching flags, two cylinder profiles, a BCD, optional media, optional unit choices, an optional regulators flag and up to three stage cylinders with labels. Only the active setup is saved to IndexedDB and included in JSON exports. A single cylinder uses the left profile and mirrors it into the right field. Layout drafts during a visit, selected parts, tray, moving controls, stage, layers and camera stay in memory. Older records without `rig` use the defaults. No equipment field goes into run headers, readings, CSV or history.
 
 ## Checklist previews
 
@@ -88,6 +90,7 @@ The following examples set diameter and body length in inches before conversion 
 | --- | --- | --- |
 | 50 | LP50, 5.51 × 25.20 | [Catalina S50](https://www.catalinacylinders.com/product/s50/), 6.89 × 19.40 |
 | 80 | FX80, 7.24 × 20.87 | [Catalina S80](https://www.catalinacylinders.com/product/s80/), 7.25 × 25.90 |
+| 40 (stage) | Not offered | [Catalina 40](https://njscuba.net/?p=1185), 5.25 × 24.90 |
 | 100 | FX100, 7.24 × 25.39 | [Luxfer P3413V](https://www.luxfercylinders.com/product/l6x-aluminium-cylinder/), 7.99 × 26.93 |
 
 ### Gen 2 photo references

@@ -2,15 +2,50 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "barefoot-choptima",
   "compatibility_date": "2026-12-01",
+  // The API (worker/). It runs only for /api/*; every other path is a static asset.
+  // Sign-in and sync stay off until AUTH_ENABLED and SYNC_ENABLED are "true" (documentation/auth.md).
+  "main": "worker/index.ts",
+  // Each branch build gets its own preview address, so a change can be looked at before it merges.
+  // Previews are served on the account's workers.dev subdomain, but the live app is not: a second
+  // address would be a second origin, with its own records, and tags printed there would hold it.
+  "workers_dev": false,
+  "preview_urls": true,
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // App routes are client-side, so unknown paths get the app shell.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
   "routes": [
     {
       "pattern": "choptima.barefootdive.app",
       "custom_domain": true
     }
-  ]
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "barefoot-choptima",
+      "database_id": "85a9bc35-2c17-4f69-8441-604c10aab9e2",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ratelimits": [
+    // Per client IP, on sign-in starts and callbacks.
+    { "name": "AUTH_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
+    // Per account, on sync calls.
+    { "name": "SYNC_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
+  // Public configuration only. The Google client secret is set with `wrangler secret put`.
+  "vars": {
+    "APP_ORIGIN": "https://choptima.barefootdive.app",
+    "AUTH_ENABLED": "false",
+    "SYNC_ENABLED": "false",
+    "GOOGLE_CLIENT_ID": "358454280641-qm9tmkh81m3su7tg303vedh695iivucs.apps.googleusercontent.com",
+    "APPLE_SERVICES_ID": "com.trimixblender.barefootchoptima.web"
+  },
+  // Invocation logs are off: they would record request URLs, and a Google callback URL carries
+  // the sign-in code and state. Only the Worker's own log lines (error messages only) are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

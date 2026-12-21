@@ -16,6 +16,7 @@ import { CELLS } from "../words";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
 import { CellForm } from "./CellForm";
+import { cellHistoryLine } from "./historyLine";
 
 type Editing = { readonly kind: "add" } | { readonly kind: "edit"; readonly cellId: string } | undefined;
 
@@ -455,23 +456,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
 
 function History({ state, cells }: { readonly state: CellState; readonly cells: readonly CellEntry[] }) {
   const entries = [...state.history].reverse();
-  const describe = (entry: CellState["history"][number]): string => {
-    switch (entry.type) {
-      case "cell.installed":
-        return CELLS.historyInstalled(entry.position ?? "");
-      case "cell.removed": {
-        if (entry.displacedBy === undefined) return CELLS.historyRemoved;
-        const by = cells.find((cell) => cell.record.id === entry.displacedBy);
-        return by === undefined ? CELLS.historyDisplacedUnknown(entry.position ?? "") : CELLS.historyDisplaced(entry.position ?? "", by.record.serial);
-      }
-      case "cell.marked-suspect":
-        return CELLS.historySuspect;
-      case "cell.cleared-suspect":
-        return CELLS.historyCleared;
-      case "cell.retired":
-        return CELLS.historyRetired;
-    }
-  };
+  const describe = (entry: CellState["history"][number]): string => cellHistoryLine(entry, cells);
   return (
     <section aria-labelledby="cell-history" className="bf-panel">
       <h2 className="bf-panel__title" id="cell-history">{CELLS.historyTitle}</h2>

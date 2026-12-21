@@ -25,6 +25,7 @@ npm run build          # TypeScript no-emit check plus production and PWA build
 npm run preview        # Serve the production build
 npm run check          # lint, Vitest, and build
 npm run check:deploy   # Wrangler dry run of the deployment package
+npm run native:sync    # Production build, then copy it into the iOS and Android shells
 npm run docs:dev       # Documentation site development server
 npm run docs:build     # Build the documentation site; a dead link fails the build
 npm run docs:preview   # Serve the built documentation site
@@ -34,7 +35,7 @@ No other scripts exist. Which gates apply to which change is in the verification
 
 ## Technology
 
-React 19, strict TypeScript 6, Zustand, IndexedDB, Vite 8 with `vite-plugin-pwa`, Three.js for the 3D rig explorer (loaded only when a 3D view opens), Vitest, Playwright, vanilla CSS with IBM Plex and Jost bundled locally, Capacitor 9 (core and CLI only, no native shells yet), and Cloudflare Workers Static Assets. This site is built with VitePress from `documentation/`.
+React 19, strict TypeScript 6, Zustand, IndexedDB, Vite 8 with `vite-plugin-pwa`, Three.js for the 3D rig explorer (loaded only when a 3D view opens), Vitest, Playwright, vanilla CSS with IBM Plex and Jost bundled locally, Capacitor 9 for the iOS and Android shells, and Cloudflare Workers Static Assets. This site is built with VitePress from `documentation/`.
 
 ## Technical documents
 
@@ -48,6 +49,7 @@ React 19, strict TypeScript 6, Zustand, IndexedDB, Vite 8 with `vite-plugin-pwa`
 | [Step notes](step-notes.md) | The owner's proofread sheet of every "Why" note and its sources |
 | [Local storage](storage.md) | The database, records, merging, export, and import |
 | [Rig explorer](rig.md) | The 3D model, what it saves, its checklist previews, and its sources |
+| [Native shells](native.md) | The iOS and Android projects and how to build them |
 | [Permissions and data boundary](permissions.md) | What is stored and which browser interfaces the app uses |
 | [Tests](tests.md) | Commands and coverage |
 | [Deployment](deployment.md) | Cloudflare Workers Builds and verification |
@@ -71,6 +73,7 @@ tests/ui/         Playwright browser tests
 public/           Headers, logo files, legal pages
 documentation/    These documents and the site's configuration (.vitepress/)
 scripts/          Icon derivation and the release-notes check
+ios/, android/    Capacitor native shells
 ```
 
 The engine is pure: it imports no React, storage, or app state. A run is an append-only event log, and run state is a fold over events. Every color comes from `src/styles/tokens.css`, and the app's own words are in `src/app/words.ts`. The Content-Security-Policy in `index.html` and `public/_headers` must stay in step.

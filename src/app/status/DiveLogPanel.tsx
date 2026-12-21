@@ -6,7 +6,7 @@ import {
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison } from "../../engine/cells/divergenceMessages";
 import { niceTicks, scaleLinear } from "../../ui/lineChartModel";
-import { AlertIcon, Button, Callout, DocumentIcon, NumberField, SeriesKey, type SeriesSlot } from "../../ui";
+import { AlertIcon, Button, Callout, DocumentIcon, MarkerShape, NumberField, SeriesKey, type SeriesSlot } from "../../ui";
 import { CellCheckReport } from "../cellCheck";
 import { DIVE_LOG } from "../words";
 
@@ -209,23 +209,31 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
   const y = scaleLinear([yTicks[0] ?? 0, yTicks.at(-1) ?? 1], [HEIGHT - MARGIN.bottom, MARGIN.top]);
   // Each mapped cell by its own number, so its color and name stay with it.
   const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
-  const path = (cell: number) => {
+  // Each cell's line, and the readings that stand alone between breaks: a lone moveto paints
+  // nothing, so those get the cell's marker instead.
+  const trace = (cell: number) => {
     let d = "";
     let pen = false;
+    let run: { x: number; y: number }[] = [];
+    const isolated: { x: number; y: number }[] = [];
+    const endRun = () => { if (run.length === 1 && run[0] !== undefined) isolated.push(run[0]); run = []; };
     let from = 0;
     for (const index of drawnIndexes) {
       // The line breaks wherever the log does: a gap, or a missing reading among the samples this point stands for.
       for (let between = from + 1; between <= index && pen; between++) {
-        if (gapBefore(log.samples, between) || log.samples[between]?.values[cell] === undefined) pen = false;
+        if (gapBefore(log.samples, between) || log.samples[between]?.values[cell] === undefined) { pen = false; endRun(); }
       }
       from = index;
       const sample = log.samples[index];
       const value = sample?.values[cell];
-      if (sample === undefined || value === undefined) { pen = false; continue; }
-      d += `${pen ? "L" : "M"}${x(sample.seconds / 60).toFixed(1)} ${y(value).toFixed(1)}`;
+      if (sample === undefined || value === undefined) { pen = false; endRun(); continue; }
+      const point = { x: x(sample.seconds / 60), y: y(value) };
+      d += `${pen ? "L" : "M"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+      run.push(point);
       pen = true;
     }
-    return d;
+    endRun();
+    return { d, isolated };
   };
   const axis = log.mapping.unit === "ppo2" ? DIVE_LOG.chartAxisBar : DIVE_LOG.chartAxisMv;
   return (
@@ -260,7 +268,15 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
         </g>
         <line className="bf-chart__baseline" x1={MARGIN.left} x2={WIDTH - MARGIN.right} y1={HEIGHT - MARGIN.bottom} y2={HEIGHT - MARGIN.bottom} />
         <g className="bf-chart__series">
-          {slots.map((cell) => <path className={`bf-chart__line bf-chart__line--slot-${String(cell + 1)}`} d={path(cell)} key={cell} />)}
+          {slots.map((cell) => {
+            const { d, isolated } = trace(cell);
+            return (
+              <g key={cell}>
+                <path className={`bf-chart__line bf-chart__line--slot-${String(cell + 1)}`} d={d} />
+                {isolated.map((point) => <MarkerShape key={`${String(point.x)}-${String(point.y)}`} size={0.7} slot={cell as SeriesSlot} x={point.x} y={point.y} />)}
+              </g>
+            );
+          })}
         </g>
         <text className="bf-dive__axis" textAnchor="middle" x={(MARGIN.left + WIDTH - MARGIN.right) / 2} y={HEIGHT - 4}>{DIVE_LOG.chartTime}</text>
         <text className="bf-dive__axis" textAnchor="middle" transform={`translate(14 ${String((MARGIN.top + HEIGHT - MARGIN.bottom) / 2)}) rotate(-90)`}>{axis}</text>

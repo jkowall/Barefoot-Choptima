@@ -110,6 +110,8 @@ const CELL_HEADER = /\b(?:sensor|cell|o2\s*sensor)\s*#?\s*([1-3])\b|\b(?:pp?o2|m
 /** Which unit a cell header names, if any. */
 function unitOf(header: string): DiveLogUnit | undefined {
   if (/\bm\s*v\b|millivolt/i.test(header)) return "mv";
+  // A partial pressure in another unit is not read as bar: the diver maps it, or it is not compared.
+  if (/\b(k\s*pa|m\s*bar|psi|atm|ata|hpa)\b/i.test(header)) return undefined;
   if (/pp?o2|po₂|\bbar\b/i.test(header)) return "ppo2";
   return undefined;
 }

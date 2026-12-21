@@ -100,3 +100,15 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await expect(panel).toContainText("Not compared");
   await expect(panel).toContainText("millivolts scale differently");
 });
+
+test("a reading that stands alone between gaps is drawn as a marker, and the gaps are named", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/status");
+  const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  const csv = ["Time (sec),Sensor 1 PPO2,Sensor 2 PPO2,Sensor 3 PPO2", "0,1.20,1.20,0.80", "600,1.20,1.20,0.80"].join("\n");
+  await panel.locator('input[type="file"]').setInputFiles({ name: "sparse.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(panel.locator(".bf-dive__svg .bf-mark")).toHaveCount(6);
+  await expect(panel).toContainText("The log has 1 gap");
+  await expect(panel).toContainText("No part of the log without a gap lasts 30 seconds");
+});

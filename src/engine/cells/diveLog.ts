@@ -134,7 +134,12 @@ function splitCsvParts(body: string, separator: string): { rows: string[][]; unc
 }
 
 const TIME_HEADER = /^(sample\s*)?(time|elapsed|run\s*time|runtime|dive\s*time|seconds?)\b/i;
-const CELL_HEADER = /\b(?:sensor|cell|o2\s*sensor)\s*#?\s*([1-3])\b|\b(?:pp?o2|mv)\s*#?\s*([1-3])\b/i;
+/** The most cells a log can name: a unit holds four (positions 1, 2, 3C and 3H). */
+export const DIVE_LOG_MAX_CELLS = 4;
+/** The slots a mapping can fill, one per cell the log can name (0 is cell 1). */
+export const DIVE_LOG_CELL_SLOTS: readonly number[] = Array.from({ length: DIVE_LOG_MAX_CELLS }, (_, slot) => slot);
+
+const CELL_HEADER = /\b(?:sensor|cell|o2\s*sensor)\s*#?\s*([1-4])\b|\b(?:pp?o2|mv)\s*#?\s*([1-4])\b/i;
 
 /** Which unit a cell header names, if any. */
 /** A header with underscores read as spaces, so "PPO2_kPa" names its unit like "PPO2 (kPa)" does. */
@@ -183,7 +188,7 @@ export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapp
       byUnit[unit][number] ??= column;
     });
     for (const unit of ["ppo2", "mv"] as const) {
-      const cells = [0, 1, 2].map((number) => byUnit[unit][number]);
+      const cells = DIVE_LOG_CELL_SLOTS.map((number) => byUnit[unit][number]);
       while (cells.length > 0 && cells.at(-1) === undefined) cells.pop();
       // A unit that leaves out a cell the header names (cell 3 in kPa beside cells 1 and 2 in bar)
       // is not taken: the comparison would leave that cell out without a word. The diver maps it.

@@ -19,6 +19,16 @@ describe("in-water cell comparison", () => {
     expect(compareCells(dive(1800, (t) => (t >= 300 && t <= 900 ? 0.9 : 1.2))).stretches).toHaveLength(1);
   });
 
+  it("compares all four cells of a four-cell unit against the median of the four", () => {
+    // The median of four readings is the mean of the middle two. With cell 4 at 0.9 they are 1.19 and
+    // 1.2, so the median is 1.195 and cell 4 is 0.295 apart.
+    const samples = Array.from({ length: 61 }, (_, i) => ({ seconds: i * 10, values: [1.2, 1.21, 1.19, i >= 30 && i <= 36 ? 0.9 : 1.2] }));
+    const result = compareCells(samples, T30);
+    expect(result.coverage.map((item) => item.cell)).toEqual([0, 1, 2, 3]);
+    expect(result.stretches).toMatchObject([{ kind: "apart", cells: [3], fromSeconds: 300, toSeconds: 360, largestBar: expect.closeTo(0.295, 6) as number }]);
+    expect(describeComparison(result, "ppo2", 4).flags[0]?.headline).toBe("Possible divergence: cell 4 in the log");
+  });
+
   it("raises nothing when the cells stay within the threshold", () => {
     const result = compareCells(dive(600, () => 1.35), T30);
     expect(result.stretches).toMatchObject([]);

@@ -1,8 +1,8 @@
 # Backend: sign-in and sync transport
 
-The Worker in `worker/` answers `/api/*`. It holds the phase 3 groundwork: Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. **All of it is off.** `wrangler.jsonc` sets `AUTH_ENABLED` and `SYNC_ENABLED` to `"false"`, so every account and sync endpoint answers 503, and the app has no sign-in screen and no sync client yet. Nothing here is a backup of the records in a browser.
+The Worker in `worker/` answers `/api/*`. It holds the phase 3 groundwork: Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. **All of it is off.** `wrangler.jsonc` sets `AUTH_ENABLED` and `SYNC_ENABLED` to `"false"`, so every account and sync endpoint answers 503. The app's Account group in Settings (`src/auth/`, `src/app/settings/Account.tsx`) asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press. There is no sync client yet. Nothing here is a backup of the records in a browser.
 
-What is still to come in phase 3: the sign-in screens in Settings, the sync client in `src/sync/`, and the sync merge rules. The merge rules wait until the phase 2 record types are fixed (reminders add new ones), and they need the security and safety review set out in `AGENTS.md`.
+The sign-in screens are the Account group in Settings: sign in with Google or Apple, linking and unlinking, sessions, sign-out, and account deletion against the endpoints below (see [Screens and flows](flows.md#account)). They make no request beyond these endpoints and need no CSP change. What is still to come in phase 3: the sync client in `src/sync/` and the sync merge rules. The merge rules wait until the phase 2 record types are fixed (reminders add new ones), and they need the security and safety review set out in `AGENTS.md`.
 
 ## Layout
 

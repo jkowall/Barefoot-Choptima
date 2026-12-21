@@ -31,11 +31,11 @@ Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefo
 
 Phase 2 adds maintenance reminders and the cell order lead time with their due logic (`src/engine/reminders/`), the Maintenance screen and calendar file (`src/app/maintenance/`), cell trends with optional surface pressure normalizing (`src/engine/cells/drift.ts`), the theme setting (`src/platform/theme.ts`), and the axe checks (`tests/ui/accessibility.spec.ts`). Reminders show on Today and in a calendar file; nothing notifies.
 
-Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503. See `documentation/backend.md`.
+Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503. See `documentation/backend.md`. Settings has an Account group (`src/auth/`, `src/app/settings/Account.tsx`) for sign-in, linking, sessions, sign-out, and account deletion; it asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press.
 
 Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their only native plugins are Filesystem and Share, which save exports. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There are no notifications, no sign-in screen, no sync client, no sync merge rules, no subscription, and no other native feature (native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+There are no notifications, no sync client, no sync merge rules, no subscription, and no other native feature (native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -57,7 +57,7 @@ Today:
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: sign-in screens, the sync client and merge rules, RevenueCat for native subscriptions, and local notifications.
+Planned, by phase: the sync client and merge rules, RevenueCat for native subscriptions, and local notifications.
 
 There are currently no accounts, analytics SDKs, subscriptions, or network dependencies in the app. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
@@ -69,6 +69,7 @@ src/
 ├── checklists/     # Content for both generations, notes/, the content manifest
 ├── engine/         # Pure run engine, cells/, stats/, alert wording pin
 ├── storage/        # IndexedDB repository, codec, export and import
+├── auth/           # Account client for the Worker's sign-in endpoints, and its words
 ├── platform/       # PWA boundary, wake lock, signals, storage facts, tab messages
 ├── rig/            # 3D rig explorer (Three.js, loaded on demand)
 ├── ui/             # Design system components
@@ -91,7 +92,7 @@ documentation/      # The documentation site (.vitepress/), user guide (guide/),
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/sync/`, `src/auth/`, `shared/`.
+Planned directories, created in later phases: `src/sync/`, `shared/`.
 
 ## Development commands
 

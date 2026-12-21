@@ -29,6 +29,7 @@ import { TagPanel } from "../tag/TagPanel";
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
+import { AccountGroup } from "./Account";
 
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
 // The documentation site, built from documentation/ and published to GitHub Pages from main.
@@ -189,6 +190,7 @@ export function SettingsScreen() {
         <p className="bf-panel__note">{IMPORT.intro}</p>
         <ImportPanel />
       </Group>
+      <AccountGroup />
       <Group id="settings-siblings" title={SIBLINGS.title}>
         <p className="bf-panel__note">{SIBLINGS.intro}</p>
         <ul className="bf-siblings">

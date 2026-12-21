@@ -1,0 +1,15 @@
+/* Settings: Account. Loaded with the app (src/app/AppRoot.tsx) beside screens.css. Tokens only.
+   Nothing here is gold, green, or red: signing in is not the primary action of any screen, and no
+   account state is a check. */
+.bf-account__providers { display: flex; flex-wrap: wrap; gap: var(--bf-space-3); }
+.bf-account__state { font-weight: 500; }
+.bf-account__subhead { margin-top: var(--bf-space-3); font-size: var(--bf-text-md); }
+.bf-account__list { display: grid; max-width: 36rem; gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
+.bf-account__item { display: grid; justify-items: start; gap: var(--bf-space-2); padding: var(--bf-space-3) 0; border-top: 1px solid var(--bf-line); }
+.bf-account__item:first-child { border-top: 0; padding-top: 0; }
+.bf-account__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bf-space-2) var(--bf-space-3); }
+.bf-account__name { font-weight: 500; overflow-wrap: anywhere; }
+.bf-account__times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--bf-space-2) var(--bf-space-4); width: 100%; margin: 0; }
+.bf-account__times > div { display: grid; gap: var(--bf-space-1); }
+.bf-account__times dt { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+.bf-account__times dd { margin: 0; font-size: var(--bf-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }

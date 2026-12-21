@@ -1,8 +1,8 @@
 # Screens and flows
 
-What each screen of the app shows, what it reads and writes, and how a diving day moves through them. This page covers first run, Today, the runner, Cells, Status, History, Settings, and export and import.
+What each screen of the app shows, what it reads and writes, and how a diving day moves through them. This page covers first run, Today, the runner, Cells, Status, History, Settings with its Account group, and export and import.
 
-Everything here runs on the device. The app makes no network request beyond loading itself. Local storage is not a backup.
+Everything here runs on the device. The app makes no network request beyond loading itself, except the Account group in Settings, which asks the app's own server whether accounts are available and, once they are on and the diver uses them, sends the account requests (see [Account](#account)). No record is sent. Local storage is not a backup.
 
 ## Structure
 
@@ -197,13 +197,31 @@ Groups, in order. Every write goes through `updateSettings()`, which reads the s
 8. **Storage.** Whether the app is running installed and whether the browser has granted persistent storage, the statement that a browser can remove a site's data and that the app keeps no copy outside the browser until an export file is saved, and a button that asks the browser to keep the data and shows its answer.
 9. **Preflight tag.** The tag's address (this app's own origin and path with `#/preflight`), the QR code drawn as one SVG path from `qrcode-generator` on the device, and **Print the tag**, which marks the document root so the print styles show the code and its caption alone.
 10. **Export** and **Import** (below).
-11. **Other Barefoot apps.** Links to Barefoot Blender and Barefoot Dive (new tab), each with a line on what it is for.
-12. **About.** The version, the unofficial notice, the license, the project links (new tab), and the legal pages.
+11. **Account** (below).
+12. **Other Barefoot apps.** Links to Barefoot Blender and Barefoot Dive (new tab), each with a line on what it is for.
+13. **About.** The version, the unofficial notice, the license, the project links (new tab), and the legal pages.
 
 A number outside its bounds is refused at its field, with the bounds in the message, in the caution treatment (violet, dashed): nothing failed, and nothing is written. A failed write reads "Not saved".
 
-- Reads: settings, the browser's storage facts, the last export time on this device.
-- Writes: the settings record; a persistent-storage request to the browser; nothing else.
+- Reads: settings, the browser's storage facts, the last export time on this device; the Account group's requests (below).
+- Writes: the settings record; a persistent-storage request to the browser; nothing else on this device.
+
+### Account
+
+The Account group (`src/app/settings/Account.tsx`, its client, words, and the return reader in `src/auth/`) talks only to the Worker's account endpoints on the app's own origin ([Backend](backend.md)). Every request is same-origin, carries the browser's own cookies, is never cached, and has a 10 second limit; the browser adds the `Origin` header the Worker checks on writes. No provider SDK or third-party script loads, and the CSP is unchanged. Nothing in the group writes to this device's records, and nothing syncs: the group says that signing in does not copy, back up, or sync a record.
+
+1. **Checking.** On opening Settings the group asks `GET /api/health`. It shows "Accounts are not available yet" and offers nothing to press when the answer is not the Worker's (the preview server, a static host), says `accounts: false` (every build today), fails, or takes too long (offline). In the native apps it asks nothing and shows the same line; native sign-in is phase 4.
+2. **Signed out.** What an account holds (a random identifier, each linked provider's ID, sessions; no name or email address), the line that signing in copies, backs up, and syncs nothing, and **Sign in with Google** and **Sign in with Apple**, each a neutral button. A button is a full-page navigation to `/api/auth/<provider>/start`.
+3. **Signed in.** "Signed in on this browser", the same records line, then:
+   - **Sign-in methods.** Google and Apple, each "Linked" or "Not linked". A method not linked offers **Link** (the same navigation with `?link=1`). A linked one offers **Unlink** only while another stays linked; otherwise a line says the last one cannot be unlinked and deleting the account is the way to remove it.
+   - **Sessions.** Each session from `GET /api/account/sessions`: the client, when it signed in, when it was last used, and when it ends (90 days from sign-in), with "This browser" on the current one. Every other session offers **End this session**.
+   - **Sign out**, a neutral button.
+   - **Delete the account**, the neutral delete button. It opens the irreversible confirmation (neutral confirm with the delete icon, no gold button, focus on Cancel), which says that the account, its sign-in methods, its sessions, and any copies of records synced to it are deleted from the server, that this cannot be undone, and that records on this device stay as they are.
+4. **After an action.** One message at the top of the group, announced once: what was done, or why it was not, saying that nothing changed where that holds. The group then asks the server again. A request answered "signed out" shows the signed-out view. If the server stops answering while accounts are on, a caution says so with **Try again**.
+5. **Coming back from a provider.** The Worker sends the browser to `/?account=<outcome>`. As the app loads, before its first render, `captureAccountReturn` reads the outcome, replaces the address without a history entry (the query removed, and `#/settings` when there was no route), and holds the outcome. The Account group shows its one message, brings itself into view, and forgets it, so neither a reload nor opening Settings again shows it twice. `signed-in`, `linked`, and `cancelled` are information; `expired`, `failed`, `identity-in-use`, `provider-already-linked`, and `signed-out` are a caution. An outcome the build does not know is taken out of the address and shows nothing. No account message is green, gold, or red.
+
+- Reads: `GET /api/health`, `GET /api/auth/session`, `GET /api/account/sessions`.
+- Writes: on the server only, through `POST /api/auth/signout`, `DELETE /api/account/sessions/:id`, `DELETE /api/account/identities/:provider`, and `DELETE /api/account`. Nothing on this device.
 
 ## Export and import
 

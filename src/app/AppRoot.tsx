@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import "../styles/screens.css";
+import "../styles/account.css";
 import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui";
 import { FirstRun } from "./FirstRun";
 import { navigate, replaceRoute, useRoute } from "./hooks";

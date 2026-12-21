@@ -2,7 +2,7 @@
 
 ## Today
 
-Barefoot Choptima is a web app that keeps its records in one browser. It has no account and no server that receives records. It makes no network request beyond loading its own files. It asks for no location, camera, microphone, contacts, or notification permission, and `public/_headers` disables camera, geolocation, microphone, and several sensor APIs by policy.
+Barefoot Choptima is a web app that keeps its records in one browser. It has no account and no server that receives records. It makes no network request beyond loading its own files, and one same-origin request from Settings, `GET /api/health`, which carries no record and asks only whether accounts are switched on. It asks for no location, camera, microphone, contacts, or notification permission, and `public/_headers` disables camera, geolocation, microphone, and several sensor APIs by policy.
 
 ### What is stored, in IndexedDB
 

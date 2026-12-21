@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { captureAccountReturn, clearAccountOutcome, peekAccountOutcome, readAccountReturn } from "./accountReturn";
 import { ACCOUNT_OUTCOMES } from "./types";
 
@@ -16,6 +16,11 @@ describe("readAccountReturn", () => {
   it("cleans the address of an outcome this build does not know, and shows nothing for it", () => {
     expect(readAccountReturn({ pathname: "/", search: "?account=%3Cb%3E", hash: "" })).toEqual({ outcome: undefined, replaceWith: "/#/settings" });
     expect(readAccountReturn({ pathname: "/", search: "?account=", hash: "#/" })).toEqual({ outcome: undefined, replaceWith: "/#/settings" });
+  });
+
+  it("keeps the replacement on this origin when the path starts with more than one slash", () => {
+    expect(readAccountReturn({ pathname: "//example.org", search: "?account=signed-in", hash: "" })).toEqual({ outcome: "signed-in", replaceWith: "/example.org#/settings" });
+    expect(readAccountReturn({ pathname: "///a//b", search: "?account=linked", hash: "#/today" })).toEqual({ outcome: "linked", replaceWith: "/a//b#/today" });
   });
 
   it("changes nothing for an ordinary address", () => {
@@ -38,5 +43,18 @@ describe("captureAccountReturn", () => {
     expect(peekAccountOutcome()).toBe("signed-in");
     clearAccountOutcome();
     expect(peekAccountOutcome()).toBeUndefined();
+  });
+});
+
+describe("captureAccountReturn when the browser refuses the address", () => {
+  it("does not throw, and still holds the outcome", async () => {
+    vi.resetModules();
+    const fresh = await import("./accountReturn");
+    const win = {
+      location: { pathname: "/", search: "?account=linked", hash: "" },
+      history: { state: null, replaceState: () => { throw new DOMException("refused", "SecurityError"); } },
+    } as unknown as Pick<Window, "location" | "history">;
+    expect(() => fresh.captureAccountReturn(win)).not.toThrow();
+    expect(fresh.peekAccountOutcome()).toBe("linked");
   });
 });

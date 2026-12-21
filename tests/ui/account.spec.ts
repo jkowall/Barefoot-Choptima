@@ -11,6 +11,10 @@ import { acceptAndSetUp, openFresh, START } from "./app";
 interface FakeAccount {
   accounts: boolean;
   signedIn: boolean;
+  /** The session the browser's cookie carries. Another tab signing in changes it. */
+  sessionId: string;
+  /** When set, the next request to this "METHOD /path" is answered by it instead (once). */
+  readonly once: Map<string, (route: Route) => Promise<void>>;
   providers: string[];
   sessions: { id: string; client: string; createdAt: number; lastSeenAt: number; expiresAt: number; current: boolean }[];
   /** Every request the fake answered, as "METHOD /path", with the Origin it carried. */
@@ -24,6 +28,8 @@ function signedInAccount(): FakeAccount {
   return {
     accounts: true,
     signedIn: true,
+    sessionId: "s-this",
+    once: new Map(),
     providers: ["google"],
     sessions: [
       { id: "s-this", client: "web", createdAt: now - 2 * DAY, lastSeenAt: now - 3_600_000, expiresAt: now + 88 * DAY, current: true },
@@ -40,6 +46,14 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
     account.calls.push({ call: `${method} ${url.pathname}${url.search}`, origin: await request.headerValue("origin") });
     const reply = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body) });
     const path = url.pathname;
+    const override = account.once.get(`${method} ${path}`);
+    if (override !== undefined) {
+      account.once.delete(`${method} ${path}`);
+      return override(route);
+    }
+    // Every account write names the session the screen showed; the Worker refuses another.
+    const shown = await request.headerValue("x-choptima-session");
+    const write = method !== "GET" && !/\/start$/.test(path);
     if (path === "/api/health") return reply({ ok: true, accounts: account.accounts, sync: false });
     if (!account.accounts) return reply({ error: "accounts-disabled" }, 503);
     const start = /^\/api\/auth\/(google|apple)\/start$/.exec(path);
@@ -55,7 +69,8 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
       account.sessions = signedInAccount().sessions.slice(0, 1);
       return route.fulfill({ status: 303, headers: { location: "/?account=signed-in" } });
     }
-    if (path === "/api/auth/session") return reply(account.signedIn ? { signedIn: true, sessionId: "s-this", providers: account.providers } : { signedIn: false });
+    if (path === "/api/auth/session") return reply(account.signedIn ? { signedIn: true, sessionId: account.sessionId, providers: account.providers } : { signedIn: false });
+    if (write && account.signedIn && shown !== account.sessionId) return reply({ error: "session-changed" }, 409);
     if (path === "/api/auth/signout" && method === "POST") {
       account.signedIn = false;
       return reply({ signedIn: false });
@@ -151,6 +166,32 @@ test("an outcome in the address is shown once, then taken out of the address", a
   await expect(page.getByRole("region", { name: "Account" }).getByRole("alert")).toHaveCount(0);
 });
 
+test("a start the Worker could not send to the provider comes back with an outcome the group shows", async ({ page }) => {
+  await fakeApi(page, { ...signedInAccount(), signedIn: false, providers: [], sessions: [] });
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/?account=rate-limited");
+  const account = page.getByRole("region", { name: "Account" });
+  await expect(account.getByRole("alert")).toHaveText(/Too many sign-in attempts from this connection\. Nothing changed\./);
+  await page.goto("/?account=unavailable");
+  await expect(page.getByRole("region", { name: "Account" }).getByRole("alert")).toHaveText(/Sign-in with that provider is not available right now\. Nothing changed\./);
+});
+
+test("an address that starts with two slashes still opens the app and shows the outcome", async ({ page }) => {
+  await fakeApi(page, { ...signedInAccount(), signedIn: false, providers: [], sessions: [] });
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const origin = new URL(page.url()).origin;
+  await page.goto(`${origin}//example.org?account=signed-in`);
+  await expect(page.getByRole("region", { name: "Account" }).getByRole("alert")).toHaveText(/Signed in\./);
+  expect(new URL(page.url()).origin).toBe(origin);
+  expect(new URL(page.url()).pathname).toBe("/example.org");
+  expect(new URL(page.url()).search).toBe("");
+  expect(errors).toEqual([]);
+});
+
 test("signed in: linked methods, sessions with the current one marked, ending another session, and signing out", async ({ page }) => {
   const fake = signedInAccount();
   await fakeApi(page, fake);
@@ -171,16 +212,108 @@ test("signed in: linked methods, sessions with the current one marked, ending an
   await sessions.filter({ hasNotText: "This browser" }).getByRole("button", { name: "End this session" }).click();
   await expect(account.getByRole("alert")).toHaveText(/The session is ended\./);
   await expect(account.getByRole("listitem").filter({ hasText: "Last used" })).toHaveCount(1);
+  // The pressed control is gone: the focus is on the group's heading.
+  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
 
   await account.getByRole("button", { name: "Sign out" }).click();
   await expect(account.getByRole("alert")).toHaveText(/Signed out\. Records on this device stay\./);
   await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
 
   // Every write carried the app's own origin, which the Worker checks.
   const origin = new URL(page.url()).origin;
   const writes = fake.calls.filter((entry) => !entry.call.startsWith("GET "));
   expect(writes.map((entry) => entry.call)).toEqual(["DELETE /api/account/sessions/s-other", "POST /api/auth/signout"]);
   expect(writes.every((entry) => entry.origin === origin)).toBe(true);
+});
+
+test("each result mounts its own alert, and the old controls stay out of reach until the account is read again", async ({ page }) => {
+  const fake = signedInAccount();
+  fake.sessions.push({ id: "s-third", client: "web", createdAt: now - 20 * DAY, lastSeenAt: now - 9 * DAY, expiresAt: now + 70 * DAY, current: false });
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  const others = account.getByRole("listitem").filter({ hasText: "Last used" }).filter({ hasNotText: "This browser" });
+  await expect(others).toHaveCount(2);
+  await others.first().getByRole("button", { name: "End this session" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/The session is ended\./);
+  const first = await account.getByRole("alert").elementHandle();
+
+  // The next read of the account is held: meanwhile the group says it is reading, offers nothing.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  fake.once.set("GET /api/health", async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ ok: true, accounts: true, sync: false }) });
+  });
+  await others.first().getByRole("button", { name: "End this session" }).click();
+  await expect(account.getByRole("status")).toHaveText("Reading the account from the server again.");
+  await expect(account.getByRole("button")).toHaveCount(0);
+  await expect(account.getByRole("alert")).toHaveText(/The session is ended\./);
+  // The same words, in a new alert.
+  expect(await first?.evaluate((node) => node.isConnected)).toBe(false);
+  release();
+  await expect(account.getByRole("listitem").filter({ hasText: "Last used" })).toHaveCount(1);
+  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
+});
+
+test("a session that ends between the two reads shows the group signed out", async ({ page }) => {
+  const fake = signedInAccount();
+  fake.once.set("GET /api/account/sessions", (route) => route.fulfill({ status: 401, contentType: "application/json; charset=utf-8", body: JSON.stringify({ error: "signed-out" }) }));
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await expect(account).not.toContainText("Signed in on this browser.");
+});
+
+test("a write whose answer is lost says the outcome is unconfirmed, and the group can be read again", async ({ page }) => {
+  const fake = signedInAccount();
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await expect(account).toContainText("Signed in on this browser.");
+  // The server ends the session, but the answer never arrives, and nor does the next health check.
+  fake.once.set("DELETE /api/account/sessions/s-other", async (route) => {
+    fake.sessions = fake.sessions.filter((entry) => entry.id !== "s-other");
+    await route.abort("connectionreset");
+  });
+  fake.once.set("GET /api/health", (route) => route.abort("connectionreset"));
+  await account.getByRole("button", { name: "End this session" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/did not answer, so whether this was done is unconfirmed\./);
+  await expect(account).toContainText("No answer from the account server");
+  await expect(account).not.toContainText("Accounts are not available yet.");
+  await account.getByRole("button", { name: "Try again" }).click();
+  await expect(account).toContainText("Signed in on this browser.");
+  await expect(account.getByRole("listitem").filter({ hasText: "Last used" })).toHaveCount(1);
+});
+
+test("a delete confirmed after another tab signed in to another account deletes nothing, and asks again", async ({ page }) => {
+  const fake = signedInAccount();
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await account.getByRole("button", { name: "Delete the account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete the account?" });
+  await expect(dialog).toBeVisible();
+  // Another tab signs this browser in to account B, replacing the shared cookie.
+  fake.sessionId = "s-b";
+  fake.providers = ["apple"];
+  await dialog.getByRole("button", { name: "Delete the account" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing was done\./);
+  expect(fake.signedIn).toBe(true);
+  // The group shows account B now; deleting it takes a new confirmation.
+  await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
+  await expect(dialog).toBeHidden();
+  await account.getByRole("button", { name: "Delete the account" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete the account" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/The account is deleted\./);
+  expect(fake.calls.filter((entry) => entry.call === "DELETE /api/account")).toHaveLength(2);
 });
 
 test("deleting the account asks first, with no gold button and the focus on Cancel, and leaves this device's records", async ({ page }) => {

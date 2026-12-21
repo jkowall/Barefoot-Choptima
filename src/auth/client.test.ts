@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAccountClient, startUrl, type FetchLike } from "./client";
+import { SESSION_HEADER, createAccountClient, startUrl, type FetchLike } from "./client";
 
 interface Call {
   readonly url: string;
@@ -23,23 +23,24 @@ function json(body: unknown, status = 200): Response {
 }
 
 describe("health", () => {
-  it("is true only when the Worker says accounts are on", async () => {
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: true, sync: false }) }).client.health()).toBe(true);
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: false, sync: false }) }).client.health()).toBe(false);
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: "true" }) }).client.health()).toBe(false);
-    expect(await stand({ "GET /api/health": () => json({ error: "server-error" }, 500) }).client.health()).toBe(false);
+  it("is on or off only when the Worker says so", async () => {
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: true, sync: false }) }).client.health()).toBe("on");
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: false, sync: false }) }).client.health()).toBe("off");
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: "true" }) }).client.health()).toBe("no-answer");
+    expect(await stand({ "GET /api/health": () => json({ accounts: true }) }).client.health()).toBe("no-answer");
+    expect(await stand({ "GET /api/health": () => json({ error: "server-error" }, 500) }).client.health()).toBe("no-answer");
   });
 
-  it("is false with no network, with a timeout, and when a static server answers with the app's page", async () => {
-    expect(await stand({}).client.health()).toBe(false);
+  it("is no answer with no network, with a timeout, and when a static server answers with the app's page", async () => {
+    expect(await stand({}).client.health()).toBe("no-answer");
     // A request that never answers: the client's own timeout ends the wait.
     const slow = createAccountClient({
       fetch: (url, init) => new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
       timeoutMs: 10,
     });
-    expect(await slow.health()).toBe(false);
+    expect(await slow.health()).toBe("no-answer");
     const html = new Response("<!doctype html><title>app</title>", { status: 200, headers: { "content-type": "text/html" } });
-    expect(await stand({ "GET /api/health": () => html }).client.health()).toBe(false);
+    expect(await stand({ "GET /api/health": () => html }).client.health()).toBe("no-answer");
   });
 });
 
@@ -51,17 +52,17 @@ describe("requests", () => {
     expect(calls[0]?.init).toMatchObject({ method: "GET", credentials: "same-origin", cache: "no-store", redirect: "error" });
   });
 
-  it("send each write with its own method and path, and no body", async () => {
+  it("send each write with its own method and path, the session the screen showed, and no body", async () => {
     const { calls, client } = stand({
       "POST /api/auth/signout": () => json({ signedIn: false }),
       "DELETE /api/account/sessions/a%2Fb": () => json({ revoked: true }),
       "DELETE /api/account/identities/apple": () => json({ providers: ["google"] }),
       "DELETE /api/account": () => json({ deleted: true }),
     });
-    expect(await client.signOut()).toEqual({ ok: true, value: null });
-    expect(await client.endSession("a/b")).toEqual({ ok: true, value: null });
-    expect(await client.unlink("apple")).toEqual({ ok: true, value: ["google"] });
-    expect(await client.deleteAccount()).toEqual({ ok: true, value: null });
+    expect(await client.signOut("shown-1")).toEqual({ ok: true, value: null });
+    expect(await client.endSession("a/b", "shown-1")).toEqual({ ok: true, value: null });
+    expect(await client.unlink("apple", "shown-1")).toEqual({ ok: true, value: ["google"] });
+    expect(await client.deleteAccount("shown-1")).toEqual({ ok: true, value: null });
     expect(calls.map((call) => `${call.init.method ?? ""} ${call.url}`)).toEqual([
       "POST /api/auth/signout",
       "DELETE /api/account/sessions/a%2Fb",
@@ -69,6 +70,13 @@ describe("requests", () => {
       "DELETE /api/account",
     ]);
     expect(calls.every((call) => call.init.body === undefined)).toBe(true);
+    expect(calls.every((call) => new Headers(call.init.headers).get(SESSION_HEADER) === "shown-1")).toBe(true);
+  });
+
+  it("send no session header on a read", async () => {
+    const { calls, client } = stand({ "GET /api/account/sessions": () => json({ sessions: [] }) });
+    await client.sessions();
+    expect(new Headers(calls[0]?.init.headers).has(SESSION_HEADER)).toBe(false);
   });
 });
 
@@ -96,7 +104,7 @@ describe("answers", () => {
     const sessions = stand({ "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", client: "web", createdAt: "1", lastSeenAt: 2, expiresAt: 3, current: true }] }) });
     expect(await sessions.client.sessions()).toEqual({ ok: false, failure: "server" });
     const deleted = stand({ "DELETE /api/account": () => json({ deleted: false }) });
-    expect(await deleted.client.deleteAccount()).toEqual({ ok: false, failure: "server" });
+    expect(await deleted.client.deleteAccount("s1")).toEqual({ ok: false, failure: "server" });
   });
 
   it("name each failure from its status", async () => {
@@ -104,6 +112,7 @@ describe("answers", () => {
       [json({ error: "accounts-disabled" }, 503), "unavailable"],
       [json({ error: "signed-out" }, 401), "signed-out"],
       [json({ error: "last-identity" }, 409), "last-identity"],
+      [json({ error: "session-changed" }, 409), "session-changed"],
       [json({ error: "conflict" }, 409), "server"],
       [json({ error: "not-found" }, 404), "not-found"],
       [json({ error: "cross-origin" }, 403), "refused"],
@@ -112,9 +121,9 @@ describe("answers", () => {
       [new Response("<html></html>", { status: 404, headers: { "content-type": "text/html" } }), "not-found"],
     ];
     for (const [response, failure] of cases) {
-      expect(await stand({ "DELETE /api/account/identities/google": () => response }).client.unlink("google")).toEqual({ ok: false, failure });
+      expect(await stand({ "DELETE /api/account/identities/google": () => response }).client.unlink("google", "s1")).toEqual({ ok: false, failure });
     }
-    expect(await stand({}).client.signOut()).toEqual({ ok: false, failure: "offline" });
+    expect(await stand({}).client.signOut("s1")).toEqual({ ok: false, failure: "offline" });
   });
 });
 

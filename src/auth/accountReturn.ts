@@ -23,7 +23,9 @@ export interface ReturnRead {
 
 /**
  * Reads an address. Pure: the caller replaces the address. Other query parameters are kept; an
- * address with no route opens Settings, and one with a route keeps it.
+ * address with no route opens Settings, and one with a route keeps it. A path that starts with more
+ * than one slash keeps one: `//example.org` as the start of a replacement would name another origin,
+ * which the browser refuses.
  */
 export function readAccountReturn(address: AddressParts): ReturnRead {
   const query = new URLSearchParams(address.search);
@@ -34,7 +36,7 @@ export function readAccountReturn(address: AddressParts): ReturnRead {
   const hash = address.hash === "" || address.hash === "#" || address.hash === "#/" ? "#/settings" : address.hash;
   return {
     outcome: isAccountOutcome(value) ? value : undefined,
-    replaceWith: `${address.pathname}${rest === "" ? "" : `?${rest}`}${hash}`,
+    replaceWith: `${address.pathname.replace(/^\/+/, "/")}${rest === "" ? "" : `?${rest}`}${hash}`,
   };
 }
 
@@ -49,8 +51,14 @@ export function captureAccountReturn(win: Pick<Window, "location" | "history"> |
   if (taken || win === undefined) return;
   taken = true;
   const { outcome, replaceWith } = readAccountReturn(win.location);
-  if (replaceWith !== undefined) win.history.replaceState(win.history.state, "", replaceWith);
   held = outcome;
+  if (replaceWith === undefined) return;
+  // This runs as the app loads: an address the browser will not take must not stop the app.
+  try {
+    win.history.replaceState(win.history.state, "", replaceWith);
+  } catch {
+    // The outcome is still shown; the address keeps its query until the next navigation.
+  }
 }
 
 /** The outcome this page load came back with, if any, without taking it. */

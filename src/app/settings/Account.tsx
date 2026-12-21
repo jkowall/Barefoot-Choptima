@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ACCOUNT,
   ACTION_MESSAGES,
@@ -14,6 +14,7 @@ import {
   startUrl,
   type AccountClient,
   type AccountFailure,
+  type AccountResult,
   type AccountSession,
   type Provider,
 } from "../../auth";
@@ -27,12 +28,14 @@ captureAccountReturn();
 const client: AccountClient = createAccountClient();
 
 type View =
-  | { readonly kind: "checking" }
+  | { readonly kind: "checking"; readonly again: boolean }
   | { readonly kind: "unavailable" }
   | { readonly kind: "unreachable" }
   | { readonly kind: "signed-out" }
   | {
     readonly kind: "signed-in";
+    /** The session this view shows. Every write names it, so it cannot act on another account. */
+    readonly sessionId: string;
     readonly providers: readonly Provider[];
     readonly sessions: readonly AccountSession[] | "failed";
   };
@@ -43,17 +46,35 @@ interface Notice {
 }
 
 /**
- * What the account server says now. Accounts off, no answer, or an answer the app cannot read all
- * read as not available, as does the native app (native sign-in is a later phase).
+ * What the account server says now. Accounts off reads as not available, as does the native app
+ * (native sign-in is a later phase). No answer to the health check reads as not available too,
+ * unless this page has heard that accounts are on: then it is a server that did not answer, which
+ * can be asked again. `seenOn` remembers that.
  */
-async function readView(): Promise<View> {
+async function readView(seenOn: { current: boolean }): Promise<View> {
   if (Capacitor.isNativePlatform()) return { kind: "unavailable" };
-  if (!(await client.health())) return { kind: "unavailable" };
+  const health = await client.health();
+  if (health === "off") return { kind: "unavailable" };
+  if (health === "no-answer") return seenOn.current ? { kind: "unreachable" } : { kind: "unavailable" };
+  seenOn.current = true;
   const session = await client.session();
   if (!session.ok) return session.failure === "unavailable" ? { kind: "unavailable" } : { kind: "unreachable" };
   if (!session.value.signedIn) return { kind: "signed-out" };
   const sessions = await client.sessions();
-  return { kind: "signed-in", providers: session.value.providers, sessions: sessions.ok ? sessions.value : "failed" };
+  // The session can end between the two requests: then this browser is signed out, not signed in
+  // with a list that failed.
+  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out" };
+  if (!sessions.ok && sessions.failure === "unavailable") return { kind: "unavailable" };
+  return { kind: "signed-in", sessionId: session.value.sessionId, providers: session.value.providers, sessions: sessions.ok ? sessions.value : "failed" };
+}
+
+/**
+ * Brings the heading, and the notice under it, into view with the focus on the heading, which stays
+ * whatever the view below it shows. Its scroll margin (account.css) keeps it clear of the top bar.
+ */
+function showHeading(heading: HTMLHeadingElement | null): void {
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start" });
 }
 
 function failureNotice(failure: AccountFailure): Notice {
@@ -62,27 +83,50 @@ function failureNotice(failure: AccountFailure): Notice {
 
 /**
  * Settings: Account. Sign-in is a full-page navigation to the Worker; everything else is a request
- * that changes the account on the server and nothing on this device. While accounts are off, or
- * the server does not answer, the group says so and offers nothing to press.
+ * that changes the account on the server and nothing on this device. While accounts are off the
+ * group says so and offers nothing to press; when the server does not answer, it offers to ask again.
  */
 export function AccountGroup() {
-  const [view, setView] = useState<View>({ kind: "checking" });
-  const [reload, setReload] = useState(0);
+  const [view, setView] = useState<View>({ kind: "checking", again: false });
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [notice, setNotice] = useState<Notice | undefined>(() => {
+  /** The session the delete confirmation was opened for. It closes if the view shows another. */
+  const [confirmingFor, setConfirmingFor] = useState<string | undefined>(undefined);
+  // Each notice has its own key, so a result that reads the same as the last still mounts a new
+  // alert and is announced.
+  const noticeCount = useRef(0);
+  const [notice, setNotice] = useState<(Notice & { readonly key: number }) | undefined>(() => {
     const outcome = peekAccountOutcome();
-    return outcome === undefined ? undefined : OUTCOME_MESSAGES[outcome];
+    return outcome === undefined ? undefined : { ...OUTCOME_MESSAGES[outcome], key: 0 };
   });
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const seenOn = useRef(false);
+  /** The latest read: an older one that answers late is dropped. */
+  const readCount = useRef(0);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  /** Reads the account and shows it, unless a newer read started meanwhile. */
+  const refresh = useCallback(async () => {
+    const ticket = ++readCount.current;
+    const next = await readView(seenOn);
+    if (!mounted.current || ticket !== readCount.current) return;
+    setView(next);
+    // A delete confirmation stays open only while the view still shows the session it was opened for.
+    setConfirmingFor((shown) => (next.kind === "signed-in" && next.sessionId === shown ? shown : undefined));
+  }, []);
 
   // Coming back from a provider: the message is on screen, so forget it, and bring the group into view.
   useEffect(() => {
     if (peekAccountOutcome() === undefined) return;
     clearAccountOutcome();
-    headingRef.current?.scrollIntoView({ block: "start" });
-    headingRef.current?.focus({ preventScroll: true });
+    showHeading(headingRef.current);
   }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
 
   // Back from a provider's page can restore this page from the browser's cache as it was left, with
   // the sign-in buttons held: free them, and read the account again.
@@ -90,25 +134,34 @@ export function AccountGroup() {
     const restored = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       setBusy(false);
-      setReload((count) => count + 1);
+      void refresh();
     };
     window.addEventListener("pageshow", restored);
     return () => window.removeEventListener("pageshow", restored);
-  }, []);
+  }, [refresh]);
 
-  useEffect(() => {
-    let live = true;
-    void readView().then((next) => { if (live) setView(next); });
-    return () => { live = false; };
-  }, [reload]);
+  const tryAgain = () => {
+    showHeading(headingRef.current);
+    setView({ kind: "checking", again: true });
+    void refresh();
+  };
 
-  /** Runs one request; on success shows `done`, on failure says why, and reads the account again either way. */
-  const act = async <T,>(run: () => Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: AccountFailure }>, done: (value: T) => Notice) => {
+  /**
+   * Runs one request; on success shows `done`, on failure says why. Either way the old view, whose
+   * controls may no longer apply, gives way to a fresh read of the account, with the focus on the
+   * heading and the result under it in view.
+   */
+  const act = async <T,>(run: () => Promise<AccountResult<T>>, done: (value: T) => Notice) => {
     setBusy(true);
+    setNotice(undefined);
     const result = await run();
-    setBusy(false);
-    setNotice(result.ok ? done(result.value) : failureNotice(result.failure));
-    setReload((count) => count + 1);
+    if (!mounted.current) return;
+    showHeading(headingRef.current);
+    noticeCount.current += 1;
+    setNotice({ ...(result.ok ? done(result.value) : failureNotice(result.failure)), key: noticeCount.current });
+    setView({ kind: "checking", again: true });
+    await refresh();
+    if (mounted.current) setBusy(false);
   };
 
   const signIn = (provider: Provider, link: boolean) => {
@@ -120,13 +173,13 @@ export function AccountGroup() {
     <section aria-labelledby="settings-account" className="bf-panel bf-settings__group bf-account">
       <h2 className="bf-panel__title" id="settings-account" ref={headingRef} tabIndex={-1}>{ACCOUNT.title}</h2>
       {notice !== undefined && (
-        <Callout announce title={notice.text} tone={notice.tone} />
+        <Callout announce key={notice.key} title={notice.text} tone={notice.tone} />
       )}
-      {view.kind === "checking" && <p className="bf-panel__note" role="status">{ACCOUNT.checking}</p>}
+      {view.kind === "checking" && <p className="bf-panel__note" role="status">{view.again ? ACCOUNT.rereading : ACCOUNT.checking}</p>}
       {view.kind === "unavailable" && <p className="bf-panel__note">{ACCOUNT.unavailable}</p>}
       {view.kind === "unreachable" && (
         <Callout
-          actions={<Button disabled={busy} onClick={() => setReload((count) => count + 1)} variant="secondary">{ACCOUNT.tryAgain}</Button>}
+          actions={<Button disabled={busy} onClick={tryAgain} variant="secondary">{ACCOUNT.tryAgain}</Button>}
           title={ACCOUNT.unreachableTitle}
           tone="caution"
         >
@@ -169,7 +222,7 @@ export function AccountGroup() {
                   {linked && view.providers.length > 1 && (
                     <Button
                       disabled={busy}
-                      onClick={() => void act(() => client.unlink(provider), () => ({ tone: "info", text: ACTION_MESSAGES.unlinked(name) }))}
+                      onClick={() => void act(() => client.unlink(provider, view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.unlinked(name) }))}
                       variant="quiet"
                     >
                       {ACCOUNT.unlink(name)}
@@ -201,7 +254,7 @@ export function AccountGroup() {
                   {!session.current && (
                     <Button
                       disabled={busy}
-                      onClick={() => void act(() => client.endSession(session.id), () => ({ tone: "info", text: ACTION_MESSAGES.sessionEnded }))}
+                      onClick={() => void act(() => client.endSession(session.id, view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.sessionEnded }))}
                       variant="secondary"
                     >
                       {ACCOUNT.endSession}
@@ -213,25 +266,26 @@ export function AccountGroup() {
           )}
 
           <div className="bf-setting__actions">
-            <Button disabled={busy} onClick={() => void act(() => client.signOut(), () => ({ tone: "info", text: ACTION_MESSAGES.signedOut }))} variant="secondary">{ACCOUNT.signOut}</Button>
+            <Button disabled={busy} onClick={() => void act(() => client.signOut(view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.signedOut }))} variant="secondary">{ACCOUNT.signOut}</Button>
           </div>
 
           <h3 className="bf-account__subhead">{ACCOUNT.deleteTitle}</h3>
           <p className="bf-panel__note">{ACCOUNT.deleteIntro}</p>
           <div className="bf-setting__actions">
-            <Button disabled={busy} icon={<DeleteIcon />} onClick={() => setConfirming(true)} variant="destructive">{ACCOUNT.deleteButton}</Button>
+            <Button disabled={busy} icon={<DeleteIcon />} onClick={() => setConfirmingFor(view.sessionId)} variant="destructive">{ACCOUNT.deleteButton}</Button>
           </div>
           <ConfirmDialog
             body={<>{ACCOUNT.confirmBody.map((line) => <p key={line}>{line}</p>)}</>}
             confirmIcon={<DeleteIcon />}
             confirmLabel={ACCOUNT.confirmLabel}
             confirmTone="irreversible"
-            onCancel={() => setConfirming(false)}
+            onCancel={() => setConfirmingFor(undefined)}
             onConfirm={() => {
-              setConfirming(false);
-              void act(() => client.deleteAccount(), () => ({ tone: "info", text: ACTION_MESSAGES.deleted }));
+              const shown = view.sessionId;
+              setConfirmingFor(undefined);
+              void act(() => client.deleteAccount(shown), () => ({ tone: "info", text: ACTION_MESSAGES.deleted }));
             }}
-            open={confirming}
+            open={confirmingFor === view.sessionId}
             title={ACCOUNT.confirmTitle}
           />
         </>

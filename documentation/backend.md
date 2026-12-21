@@ -36,7 +36,11 @@ The sign-in screens are the Account group in Settings: sign in with Google or Ap
 | `DELETE /api/account` | Deletes the account, its identities, its sessions, and every synced record version |
 | `POST /api/sync` | Pushes a device's changes and pulls other devices' changes after a cursor |
 
-A callback ends with a 303 back to the app at `/?account=<outcome>`, where the outcome is one of `signed-in`, `linked`, `cancelled`, `expired`, `failed`, `identity-in-use`, `provider-already-linked`, or `signed-out`.
+A callback ends with a 303 back to the app at `/?account=<outcome>`, where the outcome is one of `signed-in`, `linked`, `cancelled`, `expired`, `failed`, `identity-in-use`, `provider-already-linked`, `signed-out`, or `rate-limited`.
+
+A start is a full-page navigation, so it never answers with JSON either. A start that cannot go to the provider sends the browser back the same way: `unavailable` when the provider is not configured, `rate-limited` past the limit, and `signed-out` for a link with no session. It leaves the transaction cookie alone, because that may belong to a sign-in another tab has under way. While `AUTH_ENABLED` is off, a start answers 503 like every other account endpoint.
+
+Every write that ends or changes a session or the account (sign-out, ending a session, unlinking, deleting the account) carries the `X-Choptima-Session` header: the session ID the app showed when the person chose the action. When the cookie now carries another session, as after another tab signed in to another account, the Worker refuses the write with 409 `session-changed` and changes nothing; the app reads the account again and asks for the action, and for a deletion its confirmation, again. A sign-out with no session needs no header. With no session, the other writes answer 401 before the header is read.
 
 ## Trust boundary
 
@@ -45,6 +49,7 @@ A callback ends with a 303 back to the app at `/?account=<outcome>`, where the o
 - **ID tokens.** Verified in `worker/idToken.ts`: RS256 only (refuses `none` and any other algorithm), a key from the provider's key set by `kid`, issuer, audience equal to the configured client ID, expiry and issue time with 60 seconds of skew, and the nonce this Worker issued. The Google token is verified even though it arrives from Google's token endpoint. Key sets are cached by their `Cache-Control` max-age and fetched again early for an unknown key ID at most once a minute.
 - **Sessions.** 32 random bytes in `__Host-choptima_session` (Secure, HttpOnly, SameSite=Lax), 90 days from sign-in; D1 stores only the SHA-256 hash.
 - **Cross-site writes.** Every cookie-authenticated write (sign-out, session and identity changes, account deletion, sync) needs the `Origin` header to equal `APP_ORIGIN`.
+- **The account a write is for.** The browser shares one session cookie across its tabs, so an account write also names the session it was meant for (`X-Choptima-Session`, above). A deletion confirmed for one account never deletes another that a second tab signed in to.
 - **Rate limits.** `AUTH_LIMITER` (20 a minute per client IP) on sign-in starts and callbacks; `SYNC_LIMITER` (60 a minute per account) on sync.
 - **Request bodies.** Read as a stream and cut off at the limit: 16 KiB for Apple's form post, which must be URL-encoded, and 1 MiB for sync.
 - **Races.** Inserts of identities ignore a conflict and read the outcome back, so two first sign-ins with one new identity end in one account, and unlinking checks the remaining count in the same statement, so the last sign-in method cannot be removed.

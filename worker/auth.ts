@@ -10,6 +10,14 @@
  * DELETE /api/account/sessions/:id          end one session
  * DELETE /api/account/identities/:provider  unlink a provider, if another stays linked
  * DELETE /api/account                       delete the account and everything synced to it
+ *
+ * Every write that ends or changes a session or the account names the session it was meant for in
+ * the SESSION_HEADER header: the session the app showed when the person chose the action. If the
+ * cookie now carries another session (another tab signed in to another account), the write is
+ * refused with 409 `session-changed` and nothing changes.
+ *
+ * The start endpoint is a full-page navigation, so it never answers with JSON: a start that cannot
+ * go to the provider sends the browser back to the app with an outcome, as a callback does.
  */
 import type { Env, RateLimit } from "./env";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
@@ -23,6 +31,8 @@ export interface Deps {
 }
 
 export const OAUTH_COOKIE = "__Host-choptima_oauth";
+/** The session an account write was meant for (see the comment at the top). */
+export const SESSION_HEADER = "x-choptima-session";
 /** A sign-in must come back from the provider within this long. */
 const TRANSACTION_TTL_MS = 600_000;
 /** Apple's form post: an ID token, a code, the state, and on first sign-in a small user object. */
@@ -56,16 +66,24 @@ function backToApp(env: Env, outcome: string, cookies: string[]): Response {
   return redirect(`${env.APP_ORIGIN}/?account=${encodeURIComponent(outcome)}`, [...cookies, clearCookie(OAUTH_COOKIE, "None")]);
 }
 
+/**
+ * A start that cannot go to the provider. Back to the app like a callback, but the transaction
+ * cookie is left alone: it may belong to a sign-in another tab has under way.
+ */
+function startRefused(env: Env, outcome: "unavailable" | "rate-limited" | "signed-out"): Response {
+  return redirect(`${env.APP_ORIGIN}/?account=${outcome}`);
+}
+
 async function start(request: Request, env: Env, provider: ProviderName, deps: Deps): Promise<Response> {
   const client = clientId(env, provider);
-  if (client === null) return error(503, "provider-not-configured");
-  if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return error(429, "rate-limited");
+  if (client === null) return startRefused(env, "unavailable");
+  if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return startRefused(env, "rate-limited");
 
   const now = deps.now();
   let linkSessionId: string | null = null;
   if (new URL(request.url).searchParams.get("link") === "1") {
     const session = await currentSession(env, request, now);
-    if (session === null) return error(401, "signed-out");
+    if (session === null) return startRefused(env, "signed-out");
     linkSessionId = session.id;
   }
 
@@ -158,7 +176,7 @@ async function finish(env: Env, provider: ProviderName, subject: string, linkSes
 }
 
 async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
-  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return error(429, "rate-limited");
+  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return backToApp(env, "rate-limited", []);
   const now = deps.now();
   const transaction = await takeTransaction(env, request, "google", now);
   const query = new URL(request.url).searchParams;
@@ -172,7 +190,7 @@ async function googleCallback(request: Request, env: Env, deps: Deps): Promise<R
 }
 
 async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
-  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return error(429, "rate-limited");
+  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return backToApp(env, "rate-limited", []);
   const now = deps.now();
   const transaction = await takeTransaction(env, request, "apple", now);
   if (transaction === null) return backToApp(env, "expired", []);
@@ -187,6 +205,11 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
   const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
   return finish(env, "apple", result.subject, transaction.link_session_id, now);
+}
+
+/** True when the write names the session its cookie carries. */
+function meantFor(request: Request, session: Session): boolean {
+  return timingSafeEqual(request.headers.get(SESSION_HEADER) ?? "", session.id);
 }
 
 async function providersOf(env: Env, userId: string): Promise<ProviderName[]> {
@@ -234,12 +257,15 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
     return json({ signedIn: true, sessionId: session.id, providers: await providersOf(env, session.userId) });
   }
   if (area === "auth" && first === "signout" && method === "POST") {
+    // With no session there is nothing to end, so the header is not needed.
+    if (session !== null && !meantFor(request, session)) return error(409, "session-changed");
     if (session !== null) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(session.id).run();
     return json({ signedIn: false }, 200, { "set-cookie": clearSessionCookie() });
   }
   if (area === "auth") return error(404, "not-found");
 
   if (session === null) return error(401, "signed-out");
+  if (method !== "GET" && !meantFor(request, session)) return error(409, "session-changed");
 
   if (first === undefined && method === "DELETE") return deleteAccount(env, session);
   if (first === "sessions" && second === undefined && method === "GET") {

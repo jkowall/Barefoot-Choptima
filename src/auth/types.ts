@@ -30,24 +30,46 @@ export interface AccountSession {
 /**
  * Why a request did not do what it asked.
  *
- * offline       the request never reached a server (no network, or it took too long)
+ * offline       no answer: no network, or it took too long. A write may or may not have been done
  * unavailable   accounts are switched off (503)
  * signed-out    no session, or it ended (401)
  * last-identity the only sign-in method cannot be unlinked (409)
+ * session-changed the write named a session the browser no longer carries, so the Worker
+ *               refused it (409): another tab signed in or out since the account was shown
  * not-found     the session or sign-in method is not there (404)
  * refused       the Worker refused the request's origin (403)
  * rate-limited  too many requests (429)
- * server        any other answer, or one the app could not read
+ * server        any other answer, or one the app could not read. A write may or may not have been done
  */
-export type AccountFailure = "offline" | "unavailable" | "signed-out" | "last-identity" | "not-found" | "refused" | "rate-limited" | "server";
+export type AccountFailure = "offline" | "unavailable" | "signed-out" | "last-identity" | "session-changed" | "not-found" | "refused" | "rate-limited" | "server";
+
+/**
+ * `GET /api/health`, as the account group reads it.
+ *
+ * on        the Worker says accounts are on
+ * off       the Worker says accounts are off
+ * no-answer no answer, or not the Worker's (a static server with no Worker answers with the app's page)
+ */
+export type Health = "on" | "off" | "no-answer";
 
 export type AccountResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: AccountFailure };
 
 /**
  * The outcome the Worker puts in `/?account=<outcome>` when a sign-in or a link comes back from
- * the provider (worker/auth.ts, backToApp).
+ * the provider, or could not start (worker/auth.ts, backToApp and startRefused).
  */
-export const ACCOUNT_OUTCOMES = ["signed-in", "linked", "cancelled", "expired", "failed", "identity-in-use", "provider-already-linked", "signed-out"] as const;
+export const ACCOUNT_OUTCOMES = [
+  "signed-in",
+  "linked",
+  "cancelled",
+  "expired",
+  "failed",
+  "identity-in-use",
+  "provider-already-linked",
+  "signed-out",
+  "rate-limited",
+  "unavailable",
+] as const;
 
 export type AccountOutcome = (typeof ACCOUNT_OUTCOMES)[number];
 

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Barefoot Choptima</string>
-    <string name="title_activity_main">Barefoot Choptima</string>
+    <string name="app_name">BF Choptima</string>
+    <string name="title_activity_main">BF Choptima</string>
     <string name="package_name">com.trimixblender.barefootchoptima</string>
     <string name="custom_url_scheme">com.trimixblender.barefootchoptima</string>
 </resources>

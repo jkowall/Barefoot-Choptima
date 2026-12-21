@@ -1,6 +1,6 @@
 # AGENTS.md: Barefoot Choptima development guide
 
-This document defines the repository-specific rules for AI/LLM assistants working on Barefoot Choptima. Barefoot Choptima shares application-shell patterns with its sibling apps, Barefoot Dive and Barefoot Blender, but its checklist content, engine, cell math, and data contracts are independent.
+This document defines the repository-specific rules for AI/LLM assistants working on Barefoot Choptima. Barefoot Choptima shares application-shell patterns with its sibling apps, Barefoot Planner and Barefoot Blender, but its checklist content, engine, cell math, and data contracts are independent.
 
 ## Mandatory first step
 
@@ -27,7 +27,7 @@ Phase 0 laid the repository scaffolding: lint, unit tests, a Playwright smoke te
 
 Phase 1 is on `main` and unreleased: no version is tagged, and the app is not deployed. Landed so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
 
-Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Dive apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
+Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Planner apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
 
 Phase 2 adds maintenance reminders and the cell order lead time with their due logic (`src/engine/reminders/`), the Maintenance screen and calendar file (`src/app/maintenance/`), cell trends with optional surface pressure normalizing (`src/engine/cells/drift.ts`), the theme setting (`src/platform/theme.ts`), and the axe checks (`tests/ui/accessibility.spec.ts`). Reminders show on Today and in a calendar file; nothing notifies.
 

@@ -42,7 +42,7 @@ Two charts: external battery voltage and internal battery voltage over time, fro
 
 The table beside each chart shows each value as typed, in the unit it was typed in. A chart converts values only to plot mixed units on one axis, and nothing is converted in storage.
 
-Under the gas charts, links open [Barefoot Blender](https://trimix-blender.com/) for the next fill and [Barefoot Dive](https://barefootdive.app/) for planning with your bailout. They are separate apps. Each opens in a new tab, and no record goes from one app to another.
+Under the gas charts, links open [Barefoot Blender](https://trimix-blender.com/) for the next fill and [Barefoot Planner](https://planner.barefootdive.app/) for planning with your bailout. They are separate apps. Each opens in a new tab, and no record goes from one app to another.
 
 ## Scrubber
 

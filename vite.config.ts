@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import packageJson from "./package.json" with { type: "json" };
 
-// The oldest runtimes the build targets, carried over from Barefoot Dive: Safari and iOS 15.4, with
+// The oldest runtimes the build targets, carried over from Barefoot Planner: Safari and iOS 15.4, with
 // Chrome, Edge, and Firefox at Vite 8's baseline. Vite's default (iOS 16.4) lets Lightning CSS write
 // breakpoints in range syntax, which WebKit ignores before 16.4. When the native shells are added,
 // this list, the Xcode deployment target, and Android's minSdkVersion must stay in step.

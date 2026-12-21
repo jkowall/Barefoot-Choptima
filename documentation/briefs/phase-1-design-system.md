@@ -8,7 +8,7 @@ A finished visual system for a checklist that is read at arm's length, in gloves
 
 ## Read first
 
-`AGENTS.md` (the color-meaning rules are safety rules), `design.md`, `src/styles/tokens.css`, `src/checklists/types.ts`, `src/engine/types.ts`, `src/engine/cells/types.ts`, `documentation/engine.md`. For the family resemblance, the sibling Barefoot Dive repository's `src/styles/` and `src/ui/`.
+`AGENTS.md` (the color-meaning rules are safety rules), `design.md`, `src/styles/tokens.css`, `src/checklists/types.ts`, `src/engine/types.ts`, `src/engine/cells/types.ts`, `documentation/engine.md`. For the family resemblance, the sibling Barefoot Planner repository's `src/styles/` and `src/ui/`.
 
 ## Owned paths
 
@@ -52,7 +52,7 @@ In `src/ui/`, each a typed React component styled only by classes from `src/styl
 - Timer: time remaining to the minimum, then time past it, with a clear "minimum reached" change that is not color alone.
 - Callout and inline flag (information, caution, alert), status badge, empty state.
 - Stat tile: a label, one value shown exactly as recorded, a line of context (when, from which list), and an optional sparkline or status badge.
-- Line chart and sparkline for the Status dashboard, hand-built in SVG, with the model (scales, ticks, paths) in a separate pure module that has unit tests. Follow the sibling Barefoot Dive repository's `src/ui/ProfileChart.tsx` and `src/ui/profileChartModel.ts`. The chart shows up to four series over time, told apart by marker shape and line pattern as well as color, with direct labels or a legend; an optional reference line and shaded band; a readout for the selected point that works by tap and by keyboard, not only on hover; and a table of the same data as an alternative view. It must read correctly with a single point, with gaps, and with series of different lengths. Series colors must not read as the red, gold, or green states; a point outside its expected range uses the alert treatment.
+- Line chart and sparkline for the Status dashboard, hand-built in SVG, with the model (scales, ticks, paths) in a separate pure module that has unit tests. Follow the sibling Barefoot Planner repository's `src/ui/ProfileChart.tsx` and `src/ui/profileChartModel.ts`. The chart shows up to four series over time, told apart by marker shape and line pattern as well as color, with direct labels or a legend; an optional reference line and shaded band; a readout for the selected point that works by tap and by keyboard, not only on hover; and a table of the same data as an alternative view. It must read correctly with a single point, with gaps, and with series of different lengths. Series colors must not read as the red, gold, or green states; a point outside its expected range uses the alert treatment.
 - Dialog or sheet for a reason entry (override, skip, reopen).
 - The unofficial notice.
 - An icon set drawn as inline SVG components. No icon font, no external assets.

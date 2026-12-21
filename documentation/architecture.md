@@ -44,6 +44,7 @@ The Worker side exists and is switched off ([backend.md](backend.md)). Still to 
 
 - Records carry a time-ordered ID, a hybrid logical clock stamp, and a tombstone flag. Immutable records merge as a set union; mutable records are last-write-wins by clock with the device ID as tiebreak.
 - One sync endpoint pushes the outbox and pulls changes after a cursor, idempotent under retry. The transport exists, switched off: it stores every version and resolves none ([backend.md](backend.md)). The merge rules and the client (`src/sync/`) wait for the phase 2 record types.
+- A merge keeps a recalibration in force. Rule 8.7 binds the commands on one device, not the fold, so stamp order alone can restore a completion of Assembly's step 15 or a later step that a device made before it saw a reopening of step 13 or 14 (engine.md 5.12). Sync must not let that happen. One way is for such a completion to record the reopening it observed, so a merge can tell it from one made after.
 - The app stays fully usable with no account.
 
 ### Subscription (phase 4)

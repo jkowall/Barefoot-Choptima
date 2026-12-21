@@ -37,6 +37,11 @@ function ordered(reminders: readonly ReminderRecord[], today: string) {
       || a.reminder.title.localeCompare(b.reminder.title));
 }
 
+/** The diver's local date when an action runs, read from the clock then. */
+function todayAtAction(): string {
+  return localCalendarDate(Date.now());
+}
+
 /**
  * Maintenance: the diver's own reminders, the cell order lead time, and the calendar file. The app
  * supplies no interval: every reminder, its interval, and its last-done date are typed by the diver.
@@ -51,7 +56,8 @@ export function Maintenance() {
   const lead = settings?.cellOrderLeadDays;
 
   const done = async (reminder: ReminderRecord) => {
-    const fields: ReminderFields = { title: reminder.title, interval: reminder.interval, noticeDays: reminder.noticeDays, notes: reminder.notes, lastDoneOn: today };
+    // The date at the moment of the click, not the display clock, which ticks once a minute.
+    const fields: ReminderFields = { title: reminder.title, interval: reminder.interval, noticeDays: reminder.noticeDays, notes: reminder.notes, lastDoneOn: todayAtAction() };
     // Based on the version shown: a completion or edit from another tab in between is not overwritten.
     const outcome = await saveReminder(fields, reminder.id, reminder.updated);
     setFailed(!outcome.ok);
@@ -79,7 +85,8 @@ export function Maintenance() {
         )}
         {editing !== undefined && (
           <ReminderForm
-            key={editing.kind === "edit" ? editing.reminder.id : "add"}
+            // The version is in the key, so opening Edit on a newer version resets the fields with it.
+            key={editing.kind === "edit" ? `${editing.reminder.id}@${editing.reminder.updated}` : "add"}
             onDone={() => setEditing(undefined)}
             reminder={editing.kind === "edit" ? editing.reminder : undefined}
           />

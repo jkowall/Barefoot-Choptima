@@ -22,7 +22,7 @@ The app supplies no maintenance interval. The diver names each job, sets its int
 | `notes` | Up to 2,000 characters |
 | `updated`, `deleted` | Last write wins by stamp; a tombstone is final, with title and notes emptied and no last-done date; an import refuses a tombstone that still holds any of them |
 
-"Done today" writes the record with `lastDoneOn` set to the diver's local date. It is unavailable for the reminder whose edit form is open, since that form's Save would write its older date back. The form saves once at a time. Each save, Done today included, names the version it was made from (`writeReminder(record, basedOn)`); when the stored version is a different one, because another tab wrote in between, storage refuses the write in the same transaction, the list shows the stored version, and the form says so and stays open. The record keeps only the latest date; earlier dates are not kept.
+"Done today" writes the record with `lastDoneOn` set to the diver's local date, read from the clock at the click, not from the screen's once-a-minute clock. It is unavailable for the reminder whose edit form is open, since that form's Save would write its older date back. The form saves once at a time. Each save, Done today included, names the version it was made from (`writeReminder(record, basedOn)`); when the stored version is a different one, because another tab wrote in between, storage refuses the write in the same transaction, the list shows the stored version, and the form says so and stays open. Opening Edit again loads the stored version, its fields and its stamp together. The record keeps only the latest date; earlier dates are not kept.
 
 ## What is due
 

@@ -64,6 +64,52 @@ test("a reminder the diver sets shows on Today when due, Done today moves it on,
   await expect(second).toHaveCount(0);
 });
 
+test("an edit form opened before another tab's Done today cannot undo it, and Edit again shows the newer date", async ({ page, context }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/maintenance");
+  await addReminder(page, { title: "Service the first stages", count: "6", unit: "Months", lastDone: "2026-06-18" });
+  const item = (p: Page) => p.getByRole("region", { name: "Reminders", exact: true }).locator(".bf-reminders__item").filter({ hasText: "Service the first stages" });
+  await item(page).getByRole("button", { name: "Edit" }).click();
+  const form = page.getByRole("form", { name: /reminder/ });
+  await expect(form.getByRole("textbox", { name: "Last done" })).toHaveValue("2026-06-18");
+
+  const other = await context.newPage();
+  await other.clock.install({ time: await page.evaluate(() => Date.now()) });
+  await other.goto("/#/maintenance");
+  await item(other).getByRole("button", { name: "Done today" }).click();
+  await expect(item(other)).toContainText("Next due Jun 19, 2027");
+  await expect(item(page)).toContainText("Next due Jun 19, 2027");
+
+  // The stale form's save is refused and says so; the completion stays.
+  await form.getByRole("textbox", { name: "Notes" }).fill("New O-rings");
+  await form.getByRole("button", { name: "Save reminder" }).click();
+  await expect(form).toContainText("This reminder was changed in another tab");
+  await expect(item(page)).toContainText("Next due Jun 19, 2027");
+
+  // Edit again opens the newer version, and its save keeps the completion.
+  await item(page).getByRole("button", { name: "Edit" }).click();
+  await expect(form.getByRole("textbox", { name: "Last done" })).toHaveValue("2026-12-19");
+  await form.getByRole("textbox", { name: "Notes" }).fill("New O-rings");
+  await form.getByRole("button", { name: "Save reminder" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(item(page)).toContainText("Next due Jun 19, 2027");
+  await expect(item(page)).toContainText("New O-rings");
+  await other.close();
+});
+
+test("Done today just after midnight records the new day, before the display clock ticks", async ({ page }) => {
+  // 23:59:40 in the browser time zone the config sets (America/New_York).
+  await openFresh(page, new Date("2026-12-20T04:59:40Z"));
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/maintenance");
+  await addReminder(page, { title: "Replace mushroom valves", count: "90", unit: "Days", lastDone: "2026-12-01" });
+  await page.clock.fastForward(30_000);
+  const item = page.getByRole("region", { name: "Reminders", exact: true }).locator(".bf-reminders__item").filter({ hasText: "Replace mushroom valves" });
+  await item.getByRole("button", { name: "Done today" }).click();
+  await expect(item).toContainText("Dec 20, 2026");
+});
+
 test("the order lead time lists a cell before it expires, and the calendar file carries every date", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

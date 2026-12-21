@@ -56,7 +56,7 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 
 **Recheck.** After an idle gap, a step is confirmed again or reopened. A step with a timer, and Survival's oxygen flush and calibration (which means checking the calibration again, and redoing it if needed), are reopened and done again, never confirmed. In Assembly the two pressure tests are marked only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched. A recheck is this app's addition.
 
-**Reopen.** Return a completed or skipped step to pending. Its earlier completion stays in the log. In Assembly, reopening step 13 or 14 also returns step 15 and every later completed or skipped step that applies to pending.
+**Reopen.** Return a completed or skipped step to pending. Its earlier completion stays in the log. In Assembly, reopening step 13 or 14 also returns step 15 and every later completed or skipped step that applies to pending, stops any timer running on a later step, and clears readings typed but not yet recorded for those steps.
 
 **Rig explorer.** The illustrative 3D model on Status, with a shortcut on Today and the runner's **Show 3D** view. It records nothing and cannot verify fit or installation. See [3D rig explorer](../rig.md).
 

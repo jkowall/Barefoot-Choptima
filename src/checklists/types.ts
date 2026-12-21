@@ -210,18 +210,20 @@ export interface ChecklistDefinition {
   /**
    * Step ids, in checklist order, of steps that are done as one sequence: each depends on a fresh
    * result of the one before (documentation/engine.md, rule 8.7). Reopening any step of it but the
-   * last returns every completed or skipped step of it to pending, in one `step.reopened` event,
-   * and a step of it cannot be completed while an earlier one applies and is pending. Reopening
-   * the last step reopens only that step. Assembly: oxygen flush, calibration, cells in oxygen.
+   * last names every other step of it in one `step.reopened` event: a completed or skipped one
+   * returns to pending, and a pending one loses a running timer and what was typed for it. A step
+   * of it cannot be completed while an earlier one applies and is pending. Reopening the last step
+   * reopens only that step. Assembly: oxygen flush, calibration, cells in oxygen.
    */
   readonly redoSequence?: readonly string[];
   /**
    * True when redoing the `redoSequence` undoes what the list did after it, so a reopening of any
-   * step of the sequence but the last also returns every later step, after the sequence's last
-   * step in checklist order, that applies and is completed or skipped to pending, in the same one
-   * `step.reopened` event (documentation/engine.md, rule 8.7). A later step that does not apply,
-   * or is still pending, is left as it is. Reopening the last step of the sequence, or a step
-   * outside it, is unaffected. Only valid with a `redoSequence`. Assembly: calibration needs the
+   * step of the sequence but the last also names, in the same one `step.reopened` event
+   * (documentation/engine.md, rule 8.7), the steps after the sequence's last step in checklist
+   * order: every one that applies and is completed or skipped, which returns to pending, and every
+   * one that is pending, which loses a running timer and what was typed for it. A completed or
+   * skipped later step that does not apply is left as it is. Reopening the last step of the
+   * sequence, or a step outside it, is unaffected. Only valid with a `redoSequence`. Assembly: calibration needs the
    * canister set up with the calibration caps (step 13), which step 17 has fastened to the
    * counterlungs, so calibrating again takes the assembled unit apart.
    */

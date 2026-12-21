@@ -594,6 +594,8 @@ export const EXPORT = {
   lastExportMeaning: "The time this app made the file. It cannot tell whether the file was saved or is still there.",
   failedTitle: "No file was made",
   failedBody: "The records could not be read for the export. Nothing was changed. Try again.",
+  /** The native apps: the file could not be written, or the share sheet could not open. */
+  saveFailedBody: "The file could not be written or offered for sharing on this device. Nothing was changed. Try again.",
 } as const;
 
 export const IMPORT = {

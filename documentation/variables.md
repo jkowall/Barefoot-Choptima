@@ -11,7 +11,7 @@ The client bundle contains no keys or endpoints. The Worker in `worker/` reads t
 | `DB` (D1 `barefoot-choptima`), `AUTH_LIMITER`, `SYNC_LIMITER` | Worker | Bindings in `wrangler.jsonc` | The D1 database ID is an identifier, not a credential |
 | `GOOGLE_CLIENT_SECRET` | Worker, Google code exchange | Worker secret | Set by the owner with `wrangler secret put`; never in the repository |
 | `.dev.vars` | `wrangler dev` | Local only | Git-ignored; local values for the Worker variables and the secret |
-| `capacitor.config.ts` | App ID and name for the future native shells | Build | App ID is fixed so store and sign-in records can be created against it |
+| `capacitor.config.ts` | App ID, name, app background, and system bar style for the native shells | Build | App ID is fixed so store and sign-in records can be created against it |
 | `.node-version` | Node version for local use and CI | Build | Node 24 |
 | Cloudflare Workers Builds generated API token | Cloudflare build and deployment | Cloudflare account only | Created when the owner connects the repository; never commit or bundle it |
 

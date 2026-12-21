@@ -462,3 +462,35 @@ test("a tab that has not yet heard of a recalibration in another tab cannot comp
   await second.getByRole("button", { name: "All steps" }).click();
   for (const number of [13, 14, 15]) await expect(overviewRow(second, number)).not.toContainText("Done");
 });
+
+test("readings a tab types for step 15 before it hears of a recalibration in another tab are not saved, and it says so", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "15");
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 15:/);
+  await holdChanges(first);
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 14).locator(".bf-step-row__hit").click();
+  await second.getByRole("button", { name: "Reopen to correct" }).click();
+  await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
+  // The first tab still shows step 15. What it types now was typed before it heard of the reset.
+  await fillValues(first, { "cell-1-mv": "56.4" });
+  await expect(first.getByText("This step changed in another tab or window of the app, so what you typed was not saved.")).toBeVisible();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
+  await deliverChanges(first);
+  await second.reload();
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 15).locator(".bf-step-row__hit").click();
+  await expect(activeCard(second)).toContainText("Step 13 comes before this step and is still pending.");
+  await first.reload();
+  await first.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(first, 13).locator(".bf-step-row__hit").click();
+  await runUntil(first, "15");
+  await expect(activeCard(first).locator('input[name="cell-1-mv"]')).toHaveValue("");
+});

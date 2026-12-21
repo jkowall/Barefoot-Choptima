@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { addNote, cancelTimer, cellsByPosition, completeStep, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
+import { addNote, cancelTimer, cellsByPosition, completeStep, heldBy, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
 import type { CellState, CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
 import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { primeSignal } from "../../platform/signal";
@@ -122,9 +122,17 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     }
   };
 
-  // Why the primary action is unavailable, when it is: the engine's own value check, and the timer.
+  // Rule 8.7: a step held back by a pending earlier step of the redo takes no values, nor a timer,
+  // until that step is done. Readings typed before the unit is calibrated would not describe it.
+  const heldById = status === "pending" ? heldBy(definition, state, stepId) : undefined;
+  const held = heldById === undefined ? undefined : RUNNER.heldEntry(stepLabelFor(definition, state, heldById));
+
+  // Why the primary action is unavailable, when it is: a pending earlier step, the engine's own
+  // value check, and the timer.
   let blocked: string | undefined;
-  if (status === "pending" && check !== undefined && !check.ok) {
+  if (held !== undefined) {
+    blocked = held;
+  } else if (status === "pending" && check !== undefined && !check.ok) {
     if (check.error.code === "missing-value") {
       const labels = check.error.fieldIds.map((id) => {
         const field = step.fields.find((candidate) => candidate.id === id);
@@ -180,7 +188,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   let primary = null;
   if (status === "pending") {
     primary = step.timer !== undefined && timer.kind === "not-started"
-      ? <Button disabled={busy} icon={<TimerIcon />} onClick={() => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); }} size="large" variant="primary">{RUNNER.startTimer}</Button>
+      ? <Button disabled={busy || held !== undefined} icon={<TimerIcon />} onClick={() => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); }} size="large" variant="primary">{RUNNER.startTimer}</Button>
       : <Button disabled={busy || blocked !== undefined} onClick={() => void complete()} size="large" variant="primary">{(stepState?.completions ?? 0) > 0 ? RUNNER.completeAgain(step.officialNumber) : RUNNER.complete(step.officialNumber)}</Button>;
   } else if (status === "completed" && stale) {
     primary = <Button disabled={busy} icon={<RedoIcon />} onClick={() => setDialog("reopen")} size="large" variant="primary">{RUNNER.redo}</Button>;
@@ -228,7 +236,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         state={visual}
         timer={timerElement}
       >
-        {status === "pending" && step.fields.length > 0 && (
+        {status === "pending" && held === undefined && step.fields.length > 0 && (
           <StepFields
             inputs={inputs}
             onChange={(fieldId, value) => onInput(stepId, fieldId, value)}

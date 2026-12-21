@@ -133,6 +133,15 @@ function guard(
  * be completed, so it does not hold one back either.
  */
 function earlierPendingInSequence(definition: ChecklistDefinition, state: RunState, stepId: string): string | undefined {
+  return heldBy(definition, state, stepId);
+}
+
+/**
+ * Rule 8.7: the earlier step of the content's `redoSequence` that still holds `stepId` back, if any,
+ * as `completeStep` and `startTimer` judge it. Screens use it to hold back entry of values too, so
+ * nothing is typed for a step before the steps it depends on are done.
+ */
+export function heldBy(definition: ChecklistDefinition, state: RunState, stepId: string): string | undefined {
   const sequence = definition.redoSequence ?? [];
   let holding: readonly string[] = [];
   const index = sequence.indexOf(stepId);

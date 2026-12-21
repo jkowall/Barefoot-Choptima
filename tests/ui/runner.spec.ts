@@ -780,7 +780,7 @@ test("recording used sorb at step 8 shows the content's alert on the card, in th
   await expect(page.locator(".bf-sheet .bf-callout", { hasText: "Used granular absorbent is selected for this step." })).toHaveCount(1);
 });
 
-test("completing step 15 while step 13 is pending is refused in the caution treatment, naming step 13, and nothing is recorded", async ({ page }) => {
+test("step 15 takes no readings while step 13 is pending: it names step 13, and nothing can be completed or recorded", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await startList(page, "Start Assembly");
@@ -788,18 +788,17 @@ test("completing step 15 while step 13 is pending is refused in the caution trea
   await page.getByRole("button", { name: "All steps" }).click();
   await overviewRow(page, 15).locator(".bf-step-row__hit").click();
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
-  await fillValues(page, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
-  await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
-  const refusal = page.locator(".bf-callout", { hasText: "Not recorded" });
-  await expect(refusal).toHaveAttribute("data-tone", "caution");
-  await expect(refusal).toContainText("Step 13 comes before this step and is still pending, so this step cannot be done yet.");
-  await expect(page.locator('.bf-callout[data-tone="alert"]', { hasText: "Not recorded" })).toHaveCount(0);
-  // Nothing was recorded: step 15 is still pending with what was typed on screen.
-  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
-  await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveValue("56.4");
+  // Readings typed before the unit is calibrated would not describe it, so none can be entered.
+  await expect(activeCard(page)).toContainText("Step 13 comes before this step and is still pending. Do it first, then enter what this step asks for.");
+  await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveCount(0);
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 15" })).toBeDisabled();
   await page.getByRole("button", { name: "All steps" }).click();
   await expect(overviewRow(page, 15)).not.toContainText("Done");
   await expect(overviewRow(page, 13)).not.toContainText("Done");
+  // Once steps 13 and 14 are done, step 15 takes its readings.
+  await overviewRow(page, 13).locator(".bf-step-row__hit").click();
+  await runUntil(page, "15");
+  await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveCount(1);
 });
 
 test("reopening step 14 says it takes steps 13 and 15 along, and all three are back at pending together", async ({ page }) => {

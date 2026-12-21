@@ -126,6 +126,8 @@ export const RUNNER = {
   progress: (done: number, total: number) => `${done} of ${total} done or skipped`,
   complete: (number: number | null) => (number === null ? "Complete this step" : `Complete step ${number}`),
   completeAgain: (number: number | null) => (number === null ? "Complete this step again" : `Complete step ${number} again`),
+  /** Rule 8.7: a step held back by a pending earlier step of the redo takes no values until that step is done. */
+  heldEntry: (label: string) => `${label.charAt(0).toUpperCase()}${label.slice(1)} comes before this step and is still pending. Do it first, then enter what this step asks for.`,
   skip: "Skip",
   reopen: "Reopen to correct",
   reopenToRedo: "Reopen to redo",
@@ -638,6 +640,10 @@ export const ERRORS = {
   cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
   runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",
+  /** Storage dropped typed values: the step was completed or reset elsewhere since they were typed. */
+  draftDroppedBody: "This step changed in another tab or window of the app, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
+  /** Storage kept a draft typed later in another tab or window over this one. */
+  draftReplacedBody: "Values typed for this step later in another tab or window of the app were saved instead of yours. The screen now shows those values.",
   /** A draft of typed values could not be written; the values stay on screen. */
   draftNotSavedBody: "What you typed is still on screen but was not saved on this device, so closing or reloading the page would lose it.",
   /** A run whose content version this build does not hold. */

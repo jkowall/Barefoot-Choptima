@@ -45,6 +45,7 @@ const EXPECTED_EXPORTS = [
   "fieldVisible",
   "foldRun",
   "formatHlc",
+  "heldBy",
   "idleGapSeconds",
   "isDeviceId",
   "isInstant",

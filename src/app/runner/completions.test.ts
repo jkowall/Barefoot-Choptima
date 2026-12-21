@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../../engine";
-import { latestSpends, spentSince } from "./completions";
+import { latestSpends, spendCount, spentSince } from "./completions";
 
 const AT = "2026-12-20T12:00:00.000Z";
 
@@ -58,5 +58,19 @@ describe("steps spent since", () => {
       reopened("cal", "1797000001000-0000-device2", ["cells"]),
     ]);
     expect(latest.get("cells")).toBe("1797000003000-0000-device1");
+  });
+});
+
+describe("spending events counted", () => {
+  it("counts a step's completions and the reopenings that name it, whatever their stamps", () => {
+    const events = [
+      completed("a", "1797000002000-0000-device1"),
+      reopened("a", "1797000003000-0000-device1"),
+      reopened("x", "1797000000500-0000-device2", ["a", "b"]),
+      completed("b", "1797000001000-0000-device1"),
+    ];
+    expect(spendCount(events, "a")).toBe(2);
+    expect(spendCount(events, "b")).toBe(2);
+    expect(spendCount(events, "x")).toBe(0);
   });
 });

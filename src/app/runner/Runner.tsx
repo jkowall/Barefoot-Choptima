@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { abandonRun, compareInstants, completeRun, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
+import { abandonRun, compareInstants, completeRun, heldBy, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { deleteSpentDrafts, idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { latestSpends, spentSince } from "./completions";
+import { latestSpends, spendCount, spentSince } from "./completions";
 import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
@@ -142,14 +142,32 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   }, [run.events, run.runId]);
 
   const onInput = (stepId: string, fieldId: string, value: FieldInput) => {
+    // A step held back by a pending earlier step of the redo takes no values (rule 8.7).
+    if (heldBy(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, stepId) !== undefined) return;
     const turn = nextTurn(stepId);
     const values = { ...(drafts[stepId] ?? {}), [fieldId]: value };
     setDrafts((current) => ({ ...current, [stepId]: values }));
     // A later keystroke or a completion since makes this result stale: the later one's stands.
     // The run as this tab knows it now: a draft typed before a completion or reopening it has not
     // heard of yet is then dropped by storage, not stamped as if typed after it.
-    void writeDraft({ runId: run.runId, stepId, values }, state.lastHlc).then((failure) => {
-      if (draftTurns.current.get(stepId) === turn) markUnsaved([stepId], failure !== undefined);
+    const known = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.events ?? run.events;
+    void writeDraft({ runId: run.runId, stepId, values }, spendCount(known, stepId)).then((result) => {
+      if (draftTurns.current.get(stepId) !== turn) return;
+      if (result !== undefined && "dropped" in result) {
+        // Storage kept nothing of this write, though nothing failed: the step was spent, or
+        // another tab's later values stand. The screen shows what storage holds, and the run
+        // as it stands is read again, so this tab hears of whatever changed it.
+        markUnsaved([stepId], false);
+        const stored = result.stored;
+        setDrafts((current) => {
+          const rest = Object.fromEntries(Object.entries(current).filter(([id]) => id !== stepId));
+          return stored === undefined ? rest : { ...rest, [stepId]: { ...stored.values } };
+        });
+        setError({ title: ERRORS.notSavedTitle, body: stored === undefined ? ERRORS.draftDroppedBody : ERRORS.draftReplacedBody, tone: "caution" });
+        void reloadRun(run.runId);
+        return;
+      }
+      markUnsaved([stepId], result !== undefined);
     });
   };
 

@@ -119,6 +119,20 @@ async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
 }
 
 /**
+ * How many events of a run spend what was typed for a step: its completions, and the reopenings
+ * that name it in `alsoReopened` (rule 8.7). The log only grows, so this count tells whether a
+ * writer has seen every such event, whatever their stamps.
+ */
+function spendCount(events: readonly RunEvent[], stepId: string): number {
+  let count = 0;
+  for (const event of events) {
+    if (event.type === "step.completed" && event.stepId === stepId) count += 1;
+    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) count += 1;
+  }
+  return count;
+}
+
+/**
  * The stamp of the latest event that spends what was typed for each step of a run: the step's own
  * completion, or a reopening that names the step in `alsoReopened` (rule 8.7).
  */
@@ -492,23 +506,24 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }),
 
     /**
-     * Writes a draft, last write wins by its stamp. With `basedOn`, the latest stamp of the run's log
-     * the tab held when the values were typed, a draft whose step has been spent since (a completion
-     * of it, or a reopening that names it, stamped after `basedOn`) is not stored: it was typed
-     * before that event, even if its own stamp, taken when the write ran, is later.
+     * Writes a draft, last write wins by its stamp. With `seenSpends`, the number of events that
+     * spend the step's typed values (`spendCount`) in the run's log as the tab held it when the
+     * values were typed, a draft whose step has been spent since (a completion of it, or a
+     * reopening that names it, that the tab had not seen, from this device or imported) is not
+     * stored: it was typed before that event, even if its own stamp, taken when the write ran, is
+     * later, and whatever that event's stamp.
      */
-    writeDraft: async (draft: StepDraft, basedOn?: Hlc): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
+    writeDraft: async (draft: StepDraft, seenSpends?: number): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
       invalidInput<{ readonly written: boolean; readonly record: StepDraft }>("drafts", draftProblems(draft)) ??
       await write(["drafts", "runRecords", "runEvents", "device"], async (tx) => {
         // A draft of a deleted run is not stored.
         const gone = await runDeletedIn(tx, draft.runId);
         if (!gone.ok) return gone;
         if (gone.value) return ok({ written: false, record: draft });
-        if (basedOn !== undefined) {
+        if (seenSpends !== undefined) {
           const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: draft.runId });
           if (!events.ok) return events;
-          const spent = latestSpends(events.value).get(draft.stepId);
-          if (spent !== undefined && spent > basedOn) return ok({ written: false, record: draft });
+          if (spendCount(events.value, draft.stepId) > seenSpends) return ok({ written: false, record: draft });
         }
         return putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
       }),
@@ -633,6 +648,13 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!result.ok) return result;
         }
 
+        // Steps that an event new to this device spends (a completion, or a reopening that names
+        // them). No tab here had heard of that event, so a draft stored here before the import was
+        // typed before it, whatever the two stamps say: an event from another device may carry an
+        // earlier stamp than a draft typed here later.
+        const newlySpent = new Set<string>();
+        const draftKey = (runId: string, stepId: string) => JSON.stringify([runId, stepId]);
+        const fileDrafts = new Map<string, StepDraft>();
         const conflicts: string[] = [];
         const count = (put: R<"added" | "present">, id: string): R<void> => {
           if (put.ok) {
@@ -651,7 +673,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             eventsSkippedDeleted += 1;
             continue;
           }
-          const result = count(await putEventIn(tx, "runEvents", event, asRunEvent), event.id);
+          const put = await putEventIn(tx, "runEvents", event, asRunEvent);
+          if (put.ok && put.value === "added") {
+            const named = event.type === "step.completed" ? [event.stepId] : event.type === "step.reopened" ? [...(event.alsoReopened ?? [])] : [];
+            for (const stepId of named) newlySpent.add(draftKey(event.runId, stepId));
+          }
+          const result = count(put, event.id);
           if (!result.ok) return result;
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "runEvents", ids: conflicts.sort() });
@@ -691,7 +718,11 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             draftsSuperseded += 1;
             continue;
           }
-          const result = tally(await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft));
+          // The file's draft is judged against the merged events, not against this device's tabs.
+          fileDrafts.set(draftKey(draft.runId, draft.stepId), draft);
+          const put = await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
+          if (put.ok && put.value.written) newlySpent.delete(draftKey(draft.runId, draft.stepId));
+          const result = tally(put);
           if (!result.ok) return result;
         }
         // A completion this file brings in also spends a draft already stored here.
@@ -702,9 +733,15 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           const completions = await completionsOf(runId);
           if (!completions.ok) return completions;
           for (const draft of stored.value) {
-            if (!supersededDraft(draft, completions.value)) continue;
+            const key = draftKey(draft.runId, draft.stepId);
+            if (!supersededDraft(draft, completions.value) && !newlySpent.has(key)) continue;
             await request(tx.objectStore("drafts").delete([draft.runId, draft.stepId]));
             draftsSuperseded += 1;
+            // The file's own draft of the step, typed on its device after that event, takes its place.
+            const fromFile = fileDrafts.get(key);
+            if (fromFile !== undefined && fromFile !== draft && newlySpent.has(key) && !supersededDraft(fromFile, completions.value)) {
+              await request(tx.objectStore("drafts").put(wrap(fromFile)));
+            }
           }
         }
         if (doc.settings !== undefined) {

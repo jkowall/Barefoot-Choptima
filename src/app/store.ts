@@ -534,18 +534,32 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** A draft write storage did not store, though nothing failed. */
+export interface DraftDropped {
+  readonly dropped: true;
+  /**
+   * The draft storage holds instead, when one typed later in another tab stands: last write wins.
+   * Absent when the step was spent (completed, or reopened along with an earlier step) since the
+   * values were typed, or the run was deleted: then storage holds nothing for it from this write.
+   */
+  readonly stored?: StepDraft;
+}
+
 /**
- * Writes what was typed for a step. The error says the draft is not stored, so a reload would lose
- * it. `basedOn` is the run's latest stamp as this tab held it when the values were typed: storage
- * drops the draft if the step was completed or reopened along with an earlier step after that, here
- * or in another tab, since the draft's own stamp is taken only when the queued write runs.
+ * Writes what was typed for a step. An error says the draft is not stored, so a reload would lose
+ * it. `seenSpends` is how many events spending the step's typed values the run's log held in this
+ * tab when the values were typed (`spendCount`): storage drops the draft if the log holds more by
+ * the time the queued write runs, here or from another tab or an import, and says so.
  */
-export function writeDraft(draft: Omit<StepDraft, "updated">, basedOn?: string): Promise<StorageError | undefined> {
+export function writeDraft(draft: Omit<StepDraft, "updated">, seenSpends?: number): Promise<StorageError | DraftDropped | undefined> {
   return enqueue(async () => {
     const stamp = await repo().nextStamp();
     if (!stamp.ok) return stamp.error;
-    const written = await repo().writeDraft({ ...draft, updated: stamp.value }, basedOn);
-    return written.ok ? undefined : written.error;
+    const written = await repo().writeDraft({ ...draft, updated: stamp.value }, seenSpends);
+    if (!written.ok) return written.error;
+    if (written.value.written) return undefined;
+    const stored = written.value.record;
+    return stored.updated === stamp.value ? { dropped: true } : { dropped: true, stored };
   });
 }
 

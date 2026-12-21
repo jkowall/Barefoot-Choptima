@@ -28,6 +28,7 @@ export {
   cancelTimer,
   completeRun,
   completeStep,
+  heldBy,
   reasonIsSufficient,
   reopenStep,
   resumeRun,

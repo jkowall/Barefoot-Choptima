@@ -27,3 +27,18 @@ export function latestSpends(events: readonly RunEvent[]): ReadonlyMap<string, s
 export function spentSince(seen: ReadonlyMap<string, string>, latest: ReadonlyMap<string, string>): readonly string[] {
   return [...latest].filter(([stepId, stamp]) => seen.get(stepId) !== stamp).map(([stepId]) => stepId);
 }
+
+/**
+ * How many events in a run's log spend what was typed for this step (as `latestSpends` counts
+ * them). The log only grows, so a store that holds more such events than a tab has seen holds one
+ * that tab has not heard of, whatever its stamp: an event imported from another device may carry
+ * an earlier one.
+ */
+export function spendCount(events: readonly RunEvent[], stepId: string): number {
+  let count = 0;
+  for (const event of events) {
+    if (event.type === "step.completed" && event.stepId === stepId) count += 1;
+    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) count += 1;
+  }
+  return count;
+}

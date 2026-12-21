@@ -10,6 +10,7 @@ import {
   cancelTimer,
   completeRun,
   completeStep,
+  heldBy,
   reopenStep,
   resumeRun,
   reverifyStep,
@@ -956,6 +957,18 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     const free = start();
     must(completeIn(definition, free, "battery", batteryValues));
     must(completeIn(sequenceDefinition, free, "loop"));
+  });
+
+  it("8.7 heldBy names the step completeStep would name, so screens hold back entry of values with it", () => {
+    const d = start();
+    expect(heldBy(sequenceDefinition, d.state(), "cells")).toBeUndefined();
+    expect(heldBy(sequenceDefinition, d.state(), "battery")).toBe("cells");
+    expect(heldBy(sequenceDefinition, d.state(), "loop")).toBeUndefined();
+    must(completeIn(sequenceDefinition, d, "cells", cellValues));
+    expect(heldBy(sequenceDefinition, d.state(), "battery")).toBe("pressure");
+    must(completeIn(sequenceDefinition, d, "pressure", pressureValues));
+    expect(heldBy(sequenceDefinition, d.state(), "battery")).toBeUndefined();
+    expect(heldBy(definition, start().state(), "battery")).toBeUndefined();
   });
 
   it("8.7 the order check comes after the step's own state, and before its values", () => {

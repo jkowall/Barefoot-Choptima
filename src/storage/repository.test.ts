@@ -254,8 +254,9 @@ describe("records, drafts, settings, cells", () => {
     const repo = await testEnvironment("draft-based-on").open();
     await startedRun(repo);
     await doCells(repo);
-    // Another tab typed for `pressure` while the run ended here; its write is still queued.
-    const seen = (await state(repo)).lastHlc;
+    // Another tab typed for `pressure` while the run ended here; its write is still queued. It had
+    // seen no event spending what was typed for `pressure`.
+    const seen = 0;
     const s = await state(repo);
     await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
     // The queued write runs now, so its own stamp is later than the reopening.
@@ -264,7 +265,32 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
     // Typed once the tab knew of the reopening, it is stored.
     const fresh: StepDraft = { ...late, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(fresh, (await state(repo)).lastHlc))).toMatchObject({ written: true });
+    expect(value(await repo.writeDraft(fresh, 1))).toMatchObject({ written: true });
+  });
+
+  it("8.7 an imported reopening stamped before a draft typed here still spends it, and a draft typed before hearing of it is not stored", async () => {
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const repo = await testEnvironment("import-spends-earlier").open();
+    await startedRun(repo);
+    await doCells(repo);
+    // Another device reopened `cells`, naming `pressure`, at a stamp earlier than what is typed here.
+    const s = await state(repo);
+    const context = value(await repo.commandContext(1800));
+    const command = reopenStep(sequenced, s, { stepId: "cells" }, context);
+    if (!command.ok) throw new Error("reopen refused");
+    expect(command.value.type === "step.reopened" && command.value.alsoReopened).toEqual(["pressure"]);
+    const typed: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft(typed, 0))).toMatchObject({ written: true });
+    expect(command.value.hlc < typed.updated).toBe(true);
+    const doc = value(await repo.exportAll());
+    value(await repo.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [], runEvents: [...doc.runEvents, command.value] }))));
+    // The draft was typed here before this device heard of the reopening, so it is spent.
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
+    // A tab that had not heard of it yet writes again: its draft is not stored, whatever the stamps.
+    const again: StepDraft = { ...typed, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft(again, 0))).toEqual({ written: false, record: again });
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
   });
 
   it("8.7 a reopening that names a pending step spends the draft typed for it before, and keeps one typed after", async () => {

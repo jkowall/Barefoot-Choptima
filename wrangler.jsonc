@@ -6,7 +6,9 @@
   // Sign-in and sync stay off until AUTH_ENABLED and SYNC_ENABLED are "true" (documentation/auth.md).
   "main": "worker/index.ts",
   // Each branch build gets its own preview address, so a change can be looked at before it merges.
-  // Production stays on the custom domain alone.
+  // Previews are served on the account's workers.dev subdomain, but the live app is not: a second
+  // address would be a second origin, with its own records, and tags printed there would hold it.
+  "workers_dev": false,
   "preview_urls": true,
   "assets": {
     "directory": "./dist",

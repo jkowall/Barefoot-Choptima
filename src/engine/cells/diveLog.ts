@@ -100,7 +100,8 @@ function splitCsv(body: string, separator: string): string[][] {
     } else cell += char;
   }
   if (cell !== "" || row.length > 0) { row.push(cell.trim()); rows.push(row); }
-  return rows.filter((r) => r.some((value) => value !== ""));
+  // A blank line is dropped; a row of empty cells (",,,") is kept, so a reader sees the gap it marks.
+  return rows.filter((r) => r.length > 1 || r.some((value) => value !== ""));
 }
 
 const TIME_HEADER = /^(sample\s*)?(time|elapsed|run\s*time|runtime|dive\s*time|seconds?)\b/i;

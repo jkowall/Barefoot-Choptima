@@ -41,7 +41,7 @@ A build sheet shows the list version and wording the run used. Known gap: the ap
 
 ## Unit report
 
-"Unit report" at the top of History gathers one printable record of your unit: its serial, how many runs this device holds and when the first was recorded, every registered cell (retired cells included) with its expiry, latest reading, and history, and the last ten completed Assembly or Survival runs with each one's cell check headline. "Print or save as PDF" opens the print dialog; choose Save as PDF there to keep a file. The report holds only what this device recorded and says nothing about whether the unit is fit to dive.
+"Unit report" at the top of History gathers one printable record of your unit: its serial, how many runs this device holds and when the first was recorded, every registered cell (retired cells included) with its expiry, latest reading, and history, and the last ten completed Assembly or Survival runs with each one's recorded unit serial and cell check headline. When Settings holds a unit serial, runs recorded for a different serial are left out, and the report says how many. "Print or save as PDF" opens the print dialog; choose Save as PDF there to keep a file. The report holds only what this device recorded and says nothing about whether the unit is fit to dive.
 
 ## Deleting a run
 

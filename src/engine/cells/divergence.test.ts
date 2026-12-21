@@ -93,4 +93,18 @@ describe("in-water cell comparison", () => {
     expect(report.severity).toBe("caution");
     expect(report.summary.join(" ")).toContain("Cell 3 in the log had a reading in 0 of 10 samples");
   });
+  it("keeps a cell apart while the third reading is missing for a moment", () => {
+    const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.2, 0.8, i === 3 ? undefined : 1.2] }));
+    expect(compareCells(samples).stretches).toEqual([{ kind: "apart", cells: [1], fromSeconds: 0, toSeconds: 60, largestBar: expect.closeTo(0.4, 6) as number }]);
+  });
+
+  it("says when no part of the log lasts the minimum time", () => {
+    const samples = [0, 61, 122, 183].map((seconds) => ({ seconds, values: [1.2, 1.2, 0.8] }));
+    const result = compareCells(samples);
+    expect(result.stretches).toEqual([]);
+    expect(result.longestSpanSeconds).toBe(0);
+    const report = describeComparison(result, "ppo2", 3);
+    expect(report.severity).toBe("caution");
+    expect(report.summary.join(" ")).toContain("No part of the log without a gap lasts 30 seconds");
+  });
 });

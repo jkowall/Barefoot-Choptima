@@ -66,6 +66,8 @@ export interface DivergenceResult {
   readonly totalSamples: number;
   /** Gaps in the log: places where rows were left out or more than the longest interval passed. No stretch runs across one. */
   readonly gaps: number;
+  /** The longest stretch of the log without a gap, in seconds. Shorter than the minimum time means nothing could be flagged. */
+  readonly longestSpanSeconds: number;
   /** For each cell compared, by its number in the log (0 is cell 1), how many samples held its reading. */
   readonly coverage: readonly { readonly cell: number; readonly readings: number }[];
 }
@@ -87,6 +89,8 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   let open = new Map<string, Open>();
   let compared = 0;
   let gaps = 0;
+  let longestSpan = 0;
+  let spanStart = samples[0]?.seconds ?? 0;
   const mapped = cells ?? (samples[0]?.values.map((_, cell) => cell) ?? []);
   const coverage = mapped.map((cell) => ({ cell, readings: samples.filter((sample) => sample.values[cell] !== undefined).length }));
   const close = (item: Open) => {
@@ -98,6 +102,7 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
     // A gap in the log ends every stretch: an unobserved interval is never counted as time apart.
     if (gapBefore(samples, index)) {
       gaps++;
+      spanStart = sample.seconds;
       for (const item of open.values()) close(item);
       open = new Map();
     }
@@ -115,9 +120,16 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
       const [a, b] = present;
       if (a !== undefined && b !== undefined) {
         const gap = Math.abs(a.value - b.value);
-        if (gap - thresholds.bar > TOLERANCE) apart.set(`disagree-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
+        if (gap - thresholds.bar > TOLERANCE) {
+          // A cell already apart from the others stays apart while the one other reading present
+          // still differs from it: the third reading missing for a moment does not end the stretch.
+          const running = [a, b].find((item) => open.has(`apart-${String(item.cell)}`));
+          if (running !== undefined) apart.set(`apart-${String(running.cell)}`, { kind: "apart", cells: [running.cell], gap });
+          else apart.set(`disagree-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
+        }
       }
     }
+    longestSpan = Math.max(longestSpan, sample.seconds - spanStart);
     const next = new Map<string, Open>();
     for (const [key, item] of apart) {
       const running = open.get(key);
@@ -133,5 +145,5 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   }
   for (const item of open.values()) close(item);
   stretches.sort((a, b) => a.fromSeconds - b.fromSeconds || (a.cells[0] ?? 0) - (b.cells[0] ?? 0));
-  return { thresholds, stretches, comparedSamples: compared, totalSamples: samples.length, gaps, coverage };
+  return { thresholds, stretches, comparedSamples: compared, totalSamples: samples.length, gaps, longestSpanSeconds: longestSpan, coverage };
 }

@@ -91,6 +91,14 @@ describe("dive log CSV", () => {
     expect(log.samples[1]?.seconds).toBeCloseTo(29.2, 6);
   });
 
+  it("keeps a row of empty cells, so the gap it marks is seen", () => {
+    const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1\n\n,,\n20,1,1");
+    expect(rows).toHaveLength(4);
+    const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2], unit: "ppo2" });
+    expect(log.skippedRows).toBe(1);
+    expect(log.samples[1]?.afterGap).toBe(true);
+  });
+
   it("marks the sample after rows left out, and counts rows out of time order", () => {
     const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1\nx,1,1\n20,1,1\n10,1,1");
     const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2], unit: "ppo2" });

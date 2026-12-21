@@ -10,7 +10,7 @@ import { useNow } from "../hooks";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { firstRunAt, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
+import { firstRunAt, otherUnit, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -32,7 +32,9 @@ export function UnitReport() {
   const { runs, cells, settings } = useApp();
   const now = useNow(60_000);
   const current = thresholds(settings);
-  const builds = recentBuilds(runs, current);
+  const serialSetting = settings?.unitSerial;
+  const builds = recentBuilds(runs, current, REPORT_BUILD_COUNT, serialSetting);
+  const otherUnitBuilds = runs.filter((run) => run.state.status === "completed" && otherUnit(run, serialSetting)).length;
   const first = firstRunAt(runs);
   const serial = settings?.unitSerial;
   // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.
@@ -93,6 +95,7 @@ export function UnitReport() {
         {builds.length === 0 ? <p className="bf-panel__empty">{REPORT.noBuilds}</p> : (
           <>
             <p className="bf-panel__note">{REPORT.buildsNote(Math.min(builds.length, REPORT_BUILD_COUNT))}</p>
+            {otherUnitBuilds > 0 && <p className="bf-panel__note">{REPORT.otherUnits(otherUnitBuilds)}</p>}
             <div className="bf-table-wrap">
               <div className="bf-table-scroll">
                 <table className="bf-table bf-table--stack bf-report__builds">
@@ -100,6 +103,7 @@ export function UnitReport() {
                     <tr>
                       <th scope="col">{REPORT.columnWhen}</th>
                       <th scope="col">{REPORT.columnList}</th>
+                      <th scope="col">{REPORT.columnUnit}</th>
                       <th scope="col">{REPORT.columnDuration}</th>
                       <th className="bf-table__number" scope="col">{REPORT.columnSkipped}</th>
                       <th className="bf-table__number" scope="col">{REPORT.columnEarly}</th>
@@ -115,6 +119,7 @@ export function UnitReport() {
                         <tr key={run.runId}>
                           <td className="bf-table__lead">{formatDateTime(ended)}</td>
                           <td className="bf-table__lead">{buildTitle(run)} <span className="bf-badge">{GENERATION_SHORT[run.state.generation]}</span></td>
+                          <td className="bf-reading" data-label={REPORT.columnUnit}>{run.header?.unitSerial.trim() || REPORT.unitNotRecorded}</td>
                           <td data-label={REPORT.columnDuration}>{duration === undefined ? "" : formatSpan(duration)}</td>
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnSkipped}>{counts?.skipped ?? ""}</td>
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnEarly}>{counts?.early ?? ""}</td>

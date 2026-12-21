@@ -19,9 +19,20 @@ export interface ReportBuild {
   readonly counts?: { readonly skipped: number; readonly early: number; readonly flags: number };
 }
 
-export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT): readonly ReportBuild[] {
+/** True when a run was recorded for a different unit than `serial`: both serials known and not the same. */
+export function otherUnit(run: LoadedRun, serial: string | undefined): boolean {
+  const recorded = run.header?.unitSerial.trim() ?? "";
+  const current = serial?.trim() ?? "";
+  return recorded !== "" && current !== "" && recorded !== current;
+}
+
+/**
+ * Completed builds, newest first. With a unit serial, builds recorded for another serial are left
+ * out, so one unit's report never shows another's builds; a build with no recorded serial stays.
+ */
+export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT, serial?: string): readonly ReportBuild[] {
   return runs
-    .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind))
+    .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind) && !otherUnit(run, serial))
     .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? "") || (a.runId < b.runId ? 1 : -1))
     .slice(0, count)
     .map((run) => {

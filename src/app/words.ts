@@ -645,6 +645,7 @@ export const DIVE_LOG = {
   fileLabel: "File",
   tooLarge: "This file is too large to read here.",
   unreadable: "This file could not be read as text.",
+  malformed: "This file has a quoted value that is never closed, so its rows cannot be told apart. Nothing was compared. Export the log again and open the new file.",
   notFound: "No time column and cell columns were recognized. Pick them below.",
   columnsTitle: "Columns",
   columnsNote: "Recognized from the file's header. Change them if a column is wrong.",

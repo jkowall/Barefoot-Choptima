@@ -44,6 +44,7 @@ const EXPECTED_EXPORTS = [
   "detectSeparator",
   "gapBefore",
   "logNumber",
+  "MalformedCsvError",
   "mappedCellCount",
   "mappingProblem",
   "parseCsv",

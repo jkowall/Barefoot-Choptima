@@ -76,12 +76,31 @@ export function detectSeparator(text: string): CsvSeparator {
   return tried.reduce((best, item) => (better(score(item.rows), score(best.rows)) ? item : best)).separator;
 }
 
-/** Split CSV text into rows of cells. Quotes, doubled quotes, CRLF, a byte-order mark, and comma, semicolon, or tab separators, detected unless given. */
+/** A file whose quotes never close: the rest of it would read as one cell, so its samples would silently drop out. */
+export class MalformedCsvError extends Error {
+  constructor() {
+    super("A quoted value in the file is never closed.");
+    this.name = "MalformedCsvError";
+  }
+}
+
+/**
+ * Split CSV text into rows of cells. Quotes, doubled quotes, CRLF, a byte-order mark, and comma,
+ * semicolon, or tab separators, detected unless given. Throws `MalformedCsvError` when a quoted
+ * value is never closed.
+ */
 export function parseCsv(text: string, separator: CsvSeparator = detectSeparator(text)): string[][] {
-  return splitCsv(text.startsWith("\uFEFF") ? text.slice(1) : text, separator);
+  const { rows, unclosed } = splitCsvParts(text.startsWith("\uFEFF") ? text.slice(1) : text, separator);
+  if (unclosed) throw new MalformedCsvError();
+  return rows;
 }
 
 function splitCsv(body: string, separator: string): string[][] {
+  return splitCsvParts(body, separator).rows;
+}
+
+/** The rows, and whether the text ended inside a quoted value. */
+function splitCsvParts(body: string, separator: string): { rows: string[][]; unclosed: boolean } {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -92,7 +111,8 @@ function splitCsv(body: string, separator: string): string[][] {
       if (char === '"') {
         if (body[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
       } else cell += char;
-    } else if (char === '"') quoted = true;
+    // A quote opens a quoted value only at the start of a cell; inside one (12"3) it is just a character.
+    } else if (char === '"' && cell.trim() === "") quoted = true;
     else if (char === separator) { row.push(cell.trim()); cell = ""; }
     else if (char === "\n" || char === "\r") {
       if (char === "\r" && body[i + 1] === "\n") i++;
@@ -104,7 +124,7 @@ function splitCsv(body: string, separator: string): string[][] {
   }
   if (cell !== "" || row.length > 0) { row.push(cell.trim()); rows.push(row); }
   // Blank lines and rows of empty cells (",,,") are kept, so a reader sees the gap they mark.
-  return rows;
+  return { rows, unclosed: quoted };
 }
 
 const TIME_HEADER = /^(sample\s*)?(time|elapsed|run\s*time|runtime|dive\s*time|seconds?)\b/i;
@@ -142,16 +162,23 @@ export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapp
     const time = headers.findIndex((header) => TIME_HEADER.test(words(header)));
     if (time < 0) continue;
     const byUnit: Record<DiveLogUnit, (number | undefined)[]> = { mv: [], ppo2: [] };
+    // Every cell number a header names, in any unit, read or not.
+    const named = new Set<number>();
     headers.forEach((header, column) => {
       const match = CELL_HEADER.exec(words(header));
-      const unit = unitOf(header);
-      if (match === null || unit === undefined) return;
+      if (match === null) return;
       const number = Number(match[1] ?? match[2]) - 1;
+      named.add(number);
+      const unit = unitOf(header);
+      if (unit === undefined) return;
       byUnit[unit][number] ??= column;
     });
     for (const unit of ["ppo2", "mv"] as const) {
       const cells = [0, 1, 2].map((number) => byUnit[unit][number]);
       while (cells.length > 0 && cells.at(-1) === undefined) cells.pop();
+      // A unit that leaves out a cell the header names (cell 3 in kPa beside cells 1 and 2 in bar)
+      // is not taken: the comparison would leave that cell out without a word. The diver maps it.
+      if ([...named].some((number) => byUnit[unit][number] === undefined)) continue;
       if (cells.filter((column) => column !== undefined).length >= 2) return { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
     }
   }

@@ -106,6 +106,10 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await acceptAndSetUp(page, "Second generation");
   await page.goto("/#/status");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  // A quoted value that never closes would swallow the rows after it: the file is refused.
+  await panel.locator('input[type="file"]').setInputFiles({ name: "broken.csv", mimeType: "text/csv", buffer: Buffer.from('Time (sec),Sensor 1 PPO2,Sensor 2 PPO2,Note\n0,1.2,1.2,"open\n10,1.2,1.2,') });
+  await expect(panel).toContainText("a quoted value that is never closed");
+  await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
   const rows = ["t,a,b,c"];
   for (let t = 0; t <= 120; t += 10) rows.push(`${String(t)},10.1,9.8,11.2`);
   await panel.locator('input[type="file"]').setInputFiles({ name: "odd.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });

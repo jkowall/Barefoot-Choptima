@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareCells } from "./divergence";
-import { cellUnitStated, detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
+import { cellUnitStated, detectColumns, detectSeparator, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
 
 const SHEARWATER_LIKE = [
   "Dive Number,Start Date,Product",
@@ -47,6 +47,17 @@ describe("dive log CSV", () => {
       { seconds: 30, values: [1.21, 1.19, undefined] },
     ]);
     expect(log.skippedRows).toBe(1);
+  });
+
+  it("refuses a file whose quoted value never closes, and reads a quote inside a cell as a character", () => {
+    expect(() => parseCsv('Time,Sensor 1 PPO2,Sensor 2 PPO2,Note\n0,1,1,"open\n10,1,1,\n20,1,1,')).toThrow(MalformedCsvError);
+    expect(parseCsv('Time,Note\n0,12"3\n10,ok')).toEqual([["Time", "Note"], ["0", '12"3'], ["10", "ok"]]);
+  });
+
+  it("asks for the columns when a cell the header names has no column in a readable unit", () => {
+    expect(detectColumns(parseCsv("Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (kPa)\n0,1,1,100"))).toBeUndefined();
+    // Millivolts beside complete partial pressures do not stop the partial pressures being used.
+    expect(detectColumns(parseCsv("Time (sec),Sensor 1 PPO2,Sensor 2 PPO2,Sensor 3 PPO2,Sensor 1 (mV),Sensor 2 (mV)\n0,1,1,1,10,10"))?.unit).toBe("ppo2");
   });
 
   it("reads clock times and minutes", () => {

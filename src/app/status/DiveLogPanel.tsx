@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
-  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
+  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison, formatDiveTime } from "../../engine/cells/divergenceMessages";
@@ -68,7 +68,15 @@ export function DiveLogPanel() {
     // The thresholds are for one comparison: a new file starts from the defaults again.
     setBarText(String(DEFAULT_DIVERGENCE_THRESHOLDS.bar));
     setSecondsText(String(DEFAULT_DIVERGENCE_THRESHOLDS.seconds));
-    const rows = parseCsv(text);
+    let rows: string[][];
+    try {
+      rows = parseCsv(text);
+    } catch (problem) {
+      if (!(problem instanceof MalformedCsvError)) throw problem;
+      setLoaded(undefined);
+      setError(DIVE_LOG.malformed);
+      return;
+    }
     const mapping = detectColumns(rows);
     setLoaded({ name: file.name, rows, recognized: mapping !== undefined, unitKnown: mapping !== undefined && cellUnitStated(rows, mapping), timeKnown: mapping !== undefined && timeUnitStated(rows, mapping), ...(mapping === undefined ? {} : { mapping }) });
   };

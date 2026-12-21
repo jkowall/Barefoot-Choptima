@@ -64,8 +64,10 @@ export async function loadOffer(): Promise<void> {
 async function run(action: () => Promise<SubscriptionStatus>, restoring: boolean): Promise<SubscriptionStatus> {
   useSubscription.setState({ working: true, restoredNone: false });
   const status = await action();
-  // A closed purchase sheet changes nothing: keep the status the app already had.
-  const kept = status.cancelled === true ? useSubscription.getState().status : status;
+  // A closed purchase sheet changes nothing, and a failed action never takes away an entitlement the
+  // store already confirmed: keep the status the app already had.
+  const current = useSubscription.getState().status;
+  const kept = status.cancelled === true || (status.problem !== undefined && current?.active === true) ? current : status;
   // Only an answer from the store supersedes a check in flight; a failed action knows nothing newer.
   if (status.cancelled !== true && status.problem === undefined) actionsDone += 1;
   useSubscription.setState({

@@ -77,6 +77,13 @@ describe("store actions", () => {
     expect(useSubscription.getState().status).toEqual({ active: true, platform: "ios" });
   });
 
+  it("keeps a confirmed entitlement when a later restore fails", async () => {
+    useSubscription.setState({ status: { active: true, platform: "ios", expiresAt: "2027-12-21T00:00:00Z" } });
+    platform.restorePurchases.mockResolvedValue({ active: false, platform: "ios", problem: "unavailable" });
+    await restore();
+    expect(useSubscription.getState().status).toEqual({ active: true, platform: "ios", expiresAt: "2027-12-21T00:00:00Z" });
+  });
+
   it("says when a restore found nothing", async () => {
     platform.restorePurchases.mockResolvedValue({ active: false, platform: "android" });
     await restore();

@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
-  cellUnitConflicts, cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
+  cellUnitConflicts, cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_CELL_SLOTS, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
   DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, namedCells, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
@@ -158,7 +158,7 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
   const cell = (slot: number) => mapping.cells[slot] ?? -1;
   // A slot is the log's own cell number, so clearing cell 2 leaves cell 3 named cell 3.
   const setCell = (slot: number, column: number) => {
-    const cells = [0, 1, 2].map((i) => (i === slot ? column : cell(i))).map((value) => (value < 0 ? undefined : value));
+    const cells = DIVE_LOG_CELL_SLOTS.map((i) => (i === slot ? column : cell(i))).map((value) => (value < 0 ? undefined : value));
     while (cells.length > 0 && cells.at(-1) === undefined) cells.pop();
     set({ cells });
   };
@@ -185,7 +185,7 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
             {(Object.keys(DIVE_LOG.timeUnits) as DiveLogMapping["timeUnit"][]).map((key) => <option key={key} value={key}>{DIVE_LOG.timeUnits[key]}</option>)}
           </select>
         </label>
-        {[0, 1, 2].map((slot) => (
+        {DIVE_LOG_CELL_SLOTS.map((slot) => (
           <label className="bf-dive__picker" key={slot}>{DIVE_LOG.cellColumn(slot + 1)}
             <select onChange={(event) => setCell(slot, Number(event.target.value))} value={cell(slot)}>
               <option value={-1}>{DIVE_LOG.noColumn}</option>

@@ -24,6 +24,18 @@ describe("dive log CSV", () => {
     expect(mapping).toEqual({ headerRow: 3, time: 0, timeUnit: "seconds", cells: [4, 5, 6], unit: "ppo2" });
   });
 
+  it("reads all four cells of a four-cell unit", () => {
+    const rows = parseCsv("Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (bar),Sensor 4 PPO2 (bar)\n0,1.2,1.21,1.19,0.9\n10,1.2,1.2,1.2,0.9\n");
+    const mapping = detectColumns(rows);
+    expect(mapping).toMatchObject({ time: 0, cells: [1, 2, 3, 4], unit: "ppo2" });
+    if (mapping === undefined) throw new Error("not detected");
+    expect(mappedCellCount(mapping)).toBe(4);
+    expect(namedCells(rows[0] ?? [])).toEqual([0, 1, 2, 3]);
+    expect(readDiveLog(rows, mapping).samples[0]?.values).toEqual([1.2, 1.21, 1.19, 0.9]);
+    // A fifth sensor is not a cell this app knows of, so its column is not taken as one.
+    expect(namedCells(["Time", "Sensor 5 PPO2 (bar)"])).toEqual([]);
+  });
+
   it("falls back to millivolt columns, and refuses a file without a time and two cells", () => {
     expect(detectColumns(parseCsv("Elapsed (min),Cell 1 mV,Cell 2 mV,Cell 3 mV\n0,10,10,10"))).toEqual({ headerRow: 0, time: 0, timeUnit: "minutes", cells: [1, 2, 3], unit: "mv" });
     expect(detectColumns(parseCsv("Depth,Temperature\n1,20"))).toBeUndefined();

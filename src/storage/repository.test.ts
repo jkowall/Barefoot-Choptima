@@ -428,6 +428,23 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.listReminders())).toEqual([tombstone]);
   });
 
+  it("a reminder edit based on an older version is refused, so a stale form cannot undo another tab's completion", async () => {
+    const repo = await testEnvironment("reminder-based-on").open();
+    const id = value(repo.newId());
+    const opened: ReminderRecord = { id, title: "Annual service", interval: { count: 12, unit: "months" }, lastDoneOn: "2026-03-01", noticeDays: 30, notes: "", updated: value(await repo.nextStamp()), deleted: false };
+    value(await repo.writeReminder(opened));
+    // Tab B records Done today, based on the version it shows.
+    const done = { ...opened, lastDoneOn: "2026-12-21", updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeReminder(done, opened.updated)).written).toBe(true);
+    // Tab A saves a notes change from the form it opened before, with a fresh stamp: refused.
+    const stale = { ...opened, notes: "New O-rings", updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeReminder(stale, opened.updated))).toEqual({ written: false, record: done });
+    expect(value(await repo.listReminders())).toEqual([done]);
+    // Based on the version now stored, the edit is written.
+    const fresh = { ...done, notes: "New O-rings", updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeReminder(fresh, done.updated)).written).toBe(true);
+  });
+
   it("reminders travel in the export, merge on import, and a document without them still imports", async () => {
     const repo = await testEnvironment("reminders-source").open();
     const reminder: ReminderRecord = { id: value(repo.newId()), title: "O-rings", interval: { count: 90, unit: "days" }, noticeDays: 7, notes: "", updated: value(await repo.nextStamp()), deleted: false };

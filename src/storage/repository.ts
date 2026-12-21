@@ -563,10 +563,22 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     /** Every stored reminder, tombstones included. */
     listReminders: (): Promise<R<ReminderRecord[]>> => read(["reminders"], (tx) => getAll(tx, "reminders", asReminder)),
 
-    /** Writes a reminder by the merge rules: last write wins by its stamp, a tombstone final. */
-    writeReminder: async (record: ReminderRecord): Promise<R<{ readonly written: boolean; readonly record: ReminderRecord }>> =>
+    /**
+     * Writes a reminder by the merge rules: last write wins by its stamp, a tombstone final. An edit
+     * passes `basedOn`, the stamp of the version it was made from: when the stored version is a
+     * different one (another tab wrote in between), nothing is written and the stored one comes
+     * back, checked in the same transaction as the write, so a stale form cannot overwrite it.
+     */
+    writeReminder: async (record: ReminderRecord, basedOn?: Hlc): Promise<R<{ readonly written: boolean; readonly record: ReminderRecord }>> =>
       invalidInput<{ readonly written: boolean; readonly record: ReminderRecord }>("reminders", reminderProblems(record)) ??
-      await write(["reminders", "device"], (tx) => putLatestIn(tx, "reminders", record.id, record, asReminder)),
+      await write(["reminders", "device"], async (tx) => {
+        if (basedOn !== undefined) {
+          const existing = await getOne(tx, "reminders", record.id, asReminder);
+          if (!existing.ok) return existing;
+          if (existing.value !== undefined && existing.value.updated !== basedOn) return ok({ written: false, record: existing.value });
+        }
+        return putLatestIn(tx, "reminders", record.id, record, asReminder);
+      }),
 
     /** Deletes a reminder: its tombstone, with the title and notes emptied, so the deletion can sync. */
     deleteReminder: (id: string): Promise<R<ReminderRecord>> =>

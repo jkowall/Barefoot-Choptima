@@ -52,7 +52,8 @@ export function Maintenance() {
 
   const done = async (reminder: ReminderRecord) => {
     const fields: ReminderFields = { title: reminder.title, interval: reminder.interval, noticeDays: reminder.noticeDays, notes: reminder.notes, lastDoneOn: today };
-    const outcome = await saveReminder(fields, reminder.id);
+    // Based on the version shown: a completion or edit from another tab in between is not overwritten.
+    const outcome = await saveReminder(fields, reminder.id, reminder.updated);
     setFailed(!outcome.ok);
   };
 
@@ -221,7 +222,8 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
     inFlight.current = true;
     setSaving(true);
     try {
-      const outcome = await saveReminder(fields, reminder?.id);
+      // Based on the version the form opened with, so a change made since in another tab is kept.
+      const outcome = await saveReminder(fields, reminder?.id, reminder?.updated);
       if (outcome.ok) onDone();
       else setFailed("conflict" in outcome ? "conflict" : "storage");
     } finally {

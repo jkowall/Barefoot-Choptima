@@ -81,7 +81,7 @@ export function UnitReport() {
 
       <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
         <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
-        {latestChecked === undefined ? <p className="bf-panel__empty">{REPORT.noLatestCheck}</p>
+        {latestChecked === undefined ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noLatestCheckThisUnit : REPORT.noLatestCheck}</p>
           : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
           <>
             <p className="bf-panel__note">{REPORT.latestCheckFrom(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))}</p>
@@ -92,10 +92,10 @@ export function UnitReport() {
 
       <section aria-labelledby="report-builds" className="bf-panel bf-sheet__section">
         <h3 className="bf-panel__title" id="report-builds">{REPORT.buildsTitle}</h3>
-        {builds.length === 0 ? <p className="bf-panel__empty">{REPORT.noBuilds}</p> : (
+        {otherUnitBuilds > 0 && <p className="bf-panel__note">{REPORT.otherUnits(otherUnitBuilds)}</p>}
+        {builds.length === 0 ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noBuildsThisUnit : REPORT.noBuilds}</p> : (
           <>
             <p className="bf-panel__note">{REPORT.buildsNote(Math.min(builds.length, REPORT_BUILD_COUNT))}</p>
-            {otherUnitBuilds > 0 && <p className="bf-panel__note">{REPORT.otherUnits(otherUnitBuilds)}</p>}
             <div className="bf-table-wrap">
               <div className="bf-table-scroll">
                 <table className="bf-table bf-table--stack bf-report__builds">

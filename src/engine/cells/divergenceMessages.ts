@@ -18,9 +18,17 @@ export function formatDiveTime(seconds: number): string {
   return `${String(minutes)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-/** A partial pressure in bar, as the comparison computed it. */
+/** A threshold in bar. Thresholds take at most two decimals, so this is exact. */
 export function formatBar(value: number): string {
   return value.toFixed(2);
+}
+
+/**
+ * A measured difference in bar, rounded up to two decimals, so a difference that is more than the
+ * threshold never reads as equal to it (0.201 reads 0.21, not 0.20).
+ */
+export function formatGap(value: number): string {
+  return (Math.ceil(value * 100 - 1e-9) / 100).toFixed(2);
 }
 
 export function cellInLog(index: number): string {
@@ -74,7 +82,7 @@ export function describeStretch(stretch: DivergenceStretch, thresholds: Divergen
     return {
       severity: "alert",
       headline: `Possible divergence: ${cell}`,
-      detail: `${span}, ${cell} read up to ${formatBar(stretch.largestBar)} bar away from the median of the cells. ${thresholdLine(thresholds)}`,
+      detail: `${span}, ${cell} read up to ${formatGap(stretch.largestBar)} bar away from the median of the cells. ${thresholdLine(thresholds)}`,
       causesTitle: CAUSES_TITLE,
       causes: APART_CAUSES,
       action: `Check ${cell} on the surface before the next dive. ${REPLACEMENT_RULE_NOTE.text}`,
@@ -84,7 +92,7 @@ export function describeStretch(stretch: DivergenceStretch, thresholds: Divergen
   return {
     severity: "alert",
     headline: `Possible divergence: ${cellInLog(a)} and ${cellInLog(b)} disagree`,
-    detail: `${span}, the two cells with readings differed by up to ${formatBar(stretch.largestBar)} bar. With two readings, nothing shows which cell is off. ${thresholdLine(thresholds)}`,
+    detail: `${span}, ${cellInLog(a)} and ${cellInLog(b)} differed from each other by up to ${formatGap(stretch.largestBar)} bar. No third reading showed which one is off for the whole time. ${thresholdLine(thresholds)}`,
     causesTitle: CAUSES_TITLE,
     causes: DISAGREE_CAUSES,
     action: `Check both cells on the surface before the next dive. ${REPLACEMENT_RULE_NOTE.text}`,

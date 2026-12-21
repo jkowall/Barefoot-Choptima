@@ -70,7 +70,8 @@ export function DiveLogPanel() {
   const barDecimals = /[.,](\d+)$/.exec(barText.trim())?.[1]?.length ?? 0;
   const barOk = bar !== undefined && barDecimals <= DIVERGENCE_BAR_DECIMALS && bar >= DIVERGENCE_BAR_MIN && bar <= DIVERGENCE_BAR_MAX;
   const secondsOk = seconds !== undefined && Number.isInteger(seconds) && seconds >= DIVERGENCE_SECONDS_MIN && seconds <= DIVERGENCE_SECONDS_MAX;
-  const thresholds: DivergenceThresholds = { bar: barOk ? bar : DEFAULT_DIVERGENCE_THRESHOLDS.bar, seconds: secondsOk ? seconds : DEFAULT_DIVERGENCE_THRESHOLDS.seconds };
+  // Nothing is compared with a threshold the diver did not type: an invalid one stops the comparison.
+  const thresholds: DivergenceThresholds | undefined = barOk && secondsOk ? { bar, seconds } : undefined;
 
   return (
     <section aria-labelledby="status-dive-log" className="bf-panel bf-dive">
@@ -95,7 +96,7 @@ export function DiveLogPanel() {
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
           {loaded.mapping !== undefined && loaded.unitKnown && mappingProblem(loaded.mapping) === undefined && (
-            <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
+            thresholds === undefined ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
           )}
         </>
       )}
@@ -198,17 +199,26 @@ const MARGIN = { top: 16, right: 16, bottom: 40, left: 52 };
 
 /** The cells against each other through the dive, with each flagged stretch shaded in the alert treatment. */
 function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretches: readonly DivergenceStretch[] }) {
-  const step = Math.max(1, Math.ceil(log.samples.length / MAX_DRAWN));
-  const drawnIndexes = log.samples.flatMap((_, index) => (index % step === 0 || index === log.samples.length - 1 ? [index] : []));
-  const drawn = drawnIndexes.map((index) => log.samples[index]).filter((sample) => sample !== undefined);
-  const values = drawn.flatMap((sample) => sample.values.filter((value): value is number => value !== undefined));
+  // Each mapped cell by its own number, so its color and name stay with it.
+  const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
+  // Thinned per cell, from that cell's own readings, so no cell's series drops out of the chart.
+  const thinned = new Map(slots.map((cell) => {
+    const present = log.samples.flatMap((sample, index) => (sample.values[cell] === undefined ? [] : [index]));
+    const cellStep = Math.max(1, Math.ceil(present.length / MAX_DRAWN));
+    return [cell, { step: cellStep, indexes: present.filter((_, k) => k % cellStep === 0 || k === present.length - 1) }] as const;
+  }));
+  const step = Math.max(1, ...[...thinned.values()].map((item) => item.step));
+  // A loop, not a spread: a long log holds more readings than a call can take as arguments.
+  let low = Infinity, high = -Infinity;
+  for (const sample of log.samples) for (const cell of slots) {
+    const value = sample.values[cell];
+    if (value !== undefined) { low = Math.min(low, value); high = Math.max(high, value); }
+  }
   const end = log.samples.at(-1)?.seconds ?? 0;
-  const yTicks = niceTicks(Math.min(...values), Math.max(...values), 5);
+  const yTicks = niceTicks(low, high, 5);
   const xTicks = niceTicks(0, Math.max(1, end / 60), 6);
   const x = scaleLinear([0, Math.max(xTicks.at(-1) ?? 1, end / 60)], [MARGIN.left, WIDTH - MARGIN.right]);
   const y = scaleLinear([yTicks[0] ?? 0, yTicks.at(-1) ?? 1], [HEIGHT - MARGIN.bottom, MARGIN.top]);
-  // Each mapped cell by its own number, so its color and name stay with it.
-  const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
   // Each cell's line, and the readings that stand alone between breaks: a lone moveto paints
   // nothing, so those get the cell's marker instead.
   const trace = (cell: number) => {
@@ -217,8 +227,9 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
     let run: { x: number; y: number }[] = [];
     const isolated: { x: number; y: number }[] = [];
     const endRun = () => { if (run.length === 1 && run[0] !== undefined) isolated.push(run[0]); run = []; };
-    let from = 0;
-    for (const index of drawnIndexes) {
+    const indexes = thinned.get(cell)?.indexes ?? [];
+    let from = indexes[0] ?? 0;
+    for (const index of indexes) {
       // The line breaks wherever the log does: a gap, or a missing reading among the samples this point stands for.
       for (let between = from + 1; between <= index && pen; between++) {
         if (gapBefore(log.samples, between) || log.samples[between]?.values[cell] === undefined) { pen = false; endRun(); }

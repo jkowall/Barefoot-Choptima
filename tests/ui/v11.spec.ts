@@ -68,6 +68,11 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   // A longer minimum time drops the 90-second stretch.
   await panel.getByLabel(/For at least/).fill("120");
   await expect(panel).toContainText("No cell apart by more than 0.20 bar for 120 seconds or longer");
+  // A threshold out of bounds stops the comparison; it never falls back to a default.
+  await panel.getByLabel(/For at least/).fill("601");
+  await expect(panel).toContainText("Nothing is compared until both thresholds are inside their bounds");
+  await expect(panel).not.toContainText("possible divergence");
+  await panel.getByLabel(/For at least/).fill("120");
   // Changing a cell column asks for the unit again: the new column may hold something else.
   await panel.getByText("Columns", { exact: true }).click();
   await panel.getByLabel("Cell 3 column").selectOption({ index: 0 });

@@ -48,7 +48,11 @@ export const DIVERGENCE_BAR_DECIMALS = 2;
 const TOLERANCE = 1e-9;
 
 export interface DivergenceStretch {
-  /** "apart": one cell against the median of three or more. "disagree": two readings, no third. */
+  /**
+   * "apart": one cell against the median of three or more readings; largestBar is its distance
+   * from the median. "disagree": two cells apart from each other where no apart stretch of either
+   * covers the time, so nothing shows which one is off; largestBar is their distance from each other.
+   */
   readonly kind: "apart" | "disagree";
   /** Zero-based cell numbers as the log numbers them (0 is cell 1): one for "apart", two for "disagree". */
   readonly cells: readonly number[];
@@ -93,9 +97,12 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   let spanStart = samples[0]?.seconds ?? 0;
   const mapped = cells ?? (samples[0]?.values.map((_, cell) => cell) ?? []);
   const coverage = mapped.map((cell) => ({ cell, readings: samples.filter((sample) => sample.values[cell] !== undefined).length }));
+  // Candidates long enough to count. "apart" stretches are reported as they are; a pair's
+  // disagreement is reported only where no apart stretch of either cell covers it.
+  const candidates: DivergenceStretch[] = [];
   const close = (item: Open) => {
-    if (item.to - item.from >= thresholds.seconds) {
-      stretches.push({ kind: item.kind, cells: item.cells, fromSeconds: item.from, toSeconds: item.to, largestBar: item.largest });
+    if (item.to - item.from >= thresholds.seconds - TOLERANCE) {
+      candidates.push({ kind: item.kind, cells: item.cells, fromSeconds: item.from, toSeconds: item.to, largestBar: item.largest });
     }
   };
   for (const [index, sample] of samples.entries()) {
@@ -117,16 +124,13 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
       }
     } else if (present.length === 2) {
       compared++;
-      const [a, b] = present;
-      if (a !== undefined && b !== undefined) {
+    }
+    // Every pair of readings present is tracked on its own, whatever the number of readings, so a
+    // reading that drops out or returns never breaks a disagreement the other two still show.
+    for (const [i, a] of present.entries()) {
+      for (const b of present.slice(i + 1)) {
         const gap = Math.abs(a.value - b.value);
-        if (gap - thresholds.bar > TOLERANCE) {
-          // A cell already apart from the others stays apart while the one other reading present
-          // still differs from it: the third reading missing for a moment does not end the stretch.
-          const running = [a, b].find((item) => open.has(`apart-${String(item.cell)}`));
-          if (running !== undefined) apart.set(`apart-${String(running.cell)}`, { kind: "apart", cells: [running.cell], gap });
-          else apart.set(`disagree-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
-        }
+        if (gap - thresholds.bar > TOLERANCE) apart.set(`pair-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
       }
     }
     longestSpan = Math.max(longestSpan, sample.seconds - spanStart);
@@ -144,6 +148,10 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
     open = next;
   }
   for (const item of open.values()) close(item);
+  const aparts = candidates.filter((item) => item.kind === "apart");
+  const covered = (pair: DivergenceStretch) =>
+    aparts.some((item) => pair.cells.includes(item.cells[0] ?? -1) && item.fromSeconds <= pair.fromSeconds + TOLERANCE && item.toSeconds >= pair.toSeconds - TOLERANCE);
+  stretches.push(...aparts, ...candidates.filter((item) => item.kind === "disagree" && !covered(item)));
   stretches.sort((a, b) => a.fromSeconds - b.fromSeconds || (a.cells[0] ?? 0) - (b.cells[0] ?? 0));
   return { thresholds, stretches, comparedSamples: compared, totalSamples: samples.length, gaps, longestSpanSeconds: longestSpan, coverage };
 }

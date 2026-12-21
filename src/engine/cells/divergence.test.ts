@@ -39,7 +39,7 @@ describe("in-water cell comparison", () => {
     const result = compareCells(dive(120, () => undefined, [1.0, 1.4]));
     expect(result.stretches).toEqual([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 120, largestBar: expect.closeTo(0.4, 6) as number }]);
     const report = describeComparison(result, "ppo2", 3);
-    expect(report.flags[0]?.detail).toContain("nothing shows which cell is off");
+    expect(report.flags[0]?.detail).toContain("No third reading showed which one is off");
   });
 
   it("ends a stretch at a sample without that cell, and counts samples with fewer than two readings as not compared", () => {
@@ -93,9 +93,36 @@ describe("in-water cell comparison", () => {
     expect(report.severity).toBe("caution");
     expect(report.summary.join(" ")).toContain("Cell 3 in the log had a reading in 0 of 10 samples");
   });
-  it("keeps a cell apart while the third reading is missing for a moment", () => {
+  it("keeps a disagreement the other two still show while the third reading is missing for a moment", () => {
     const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.2, 0.8, i === 3 ? undefined : 1.2] }));
-    expect(compareCells(samples).stretches).toEqual([{ kind: "apart", cells: [1], fromSeconds: 0, toSeconds: 60, largestBar: expect.closeTo(0.4, 6) as number }]);
+    expect(compareCells(samples).stretches).toEqual([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 60, largestBar: expect.closeTo(0.4, 6) as number }]);
+  });
+
+  it("keeps a disagreement when a third reading returns, without naming a culprit for the whole time", () => {
+    const samples = [0, 10, 20, 30, 40, 50].map((seconds) => ({ seconds, values: [1.2, 0.8, seconds < 30 ? undefined : 1.2] }));
+    expect(compareCells(samples).stretches).toEqual([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 50, largestBar: expect.closeTo(0.4, 6) as number }]);
+  });
+
+  it("does not depend on sensor order when two cells are apart and the middle reading drops out", () => {
+    const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [0.6, i === 3 ? undefined : 1.2, 1.8] }));
+    expect(compareCells(samples).stretches).toEqual([{ kind: "disagree", cells: [0, 2], fromSeconds: 0, toSeconds: 60, largestBar: expect.closeTo(1.2, 6) as number }]);
+  });
+
+  it("reports an apart stretch by distance from the median only, and leaves out the pairs it covers", () => {
+    const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.3, 0.8, 1.1] }));
+    expect(compareCells(samples).stretches).toEqual([{ kind: "apart", cells: [1], fromSeconds: 0, toSeconds: 60, largestBar: expect.closeTo(0.3, 6) as number }]);
+  });
+
+  it("counts a stretch of exactly the minimum time with fractional timestamps", () => {
+    const at = (times: number[]) => times.map((seconds) => ({ seconds, values: [1.2, 1.2, 0.8] }));
+    expect(compareCells(at([63.1, 73.1, 83.1, 93.1])).stretches).toHaveLength(1);
+    expect(compareCells(at([63.1, 73.1, 83.1, 93.0])).stretches).toEqual([]);
+    expect(compareCells(at([63.1, 73.1, 83.1, 93.2])).stretches).toHaveLength(1);
+  });
+
+  it("rounds a measured difference up, so it never reads as the threshold", () => {
+    const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.2, 1.2, 0.999] }));
+    expect(describeComparison(compareCells(samples), "ppo2", 3).flags[0]?.detail).toContain("up to 0.21 bar");
   });
 
   it("says when no part of the log lasts the minimum time", () => {

@@ -261,6 +261,7 @@ function buildCorpus() {
     NOT_SAVED_NOTE: divergenceMessages.NOT_SAVED_NOTE,
     cellInLog: [0, 1, 2].map((input) => ({ input, output: divergenceMessages.cellInLog(input) })),
     formatBar: [0, 0.2, 0.284, 1].map((input) => ({ input, output: divergenceMessages.formatBar(input) })),
+    formatGap: [0.2, 0.201, 0.284, 0.3000000000000001, 1].map((input) => ({ input, output: divergenceMessages.formatGap(input) })),
     formatDiveTime: [0, 59.6, 605, 3725].map((input) => ({ input, output: divergenceMessages.formatDiveTime(input) })),
     thresholdLine: DIVE_THRESHOLDS.map((input) => ({ input, output: divergenceMessages.thresholdLine(input) })),
     describeStretch: [apart, disagree].flatMap((stretch) => DIVE_THRESHOLDS.map((thresholds) => ({ input: { stretch, thresholds }, output: divergenceMessages.describeStretch(stretch, thresholds) }))),

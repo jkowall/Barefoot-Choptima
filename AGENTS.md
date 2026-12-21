@@ -292,6 +292,7 @@ Use delegation only for concrete, independent, bounded work. Defaults per role, 
 
 Rules:
 
+- **When Fable is out of credits:** a Fable row runs on Opus 5.5 at the same effort, and Astra (the newest version, currently 6.3), run through the `codex-personal` CLI on the owner's Mac, reviews that work read-only before it lands, in addition to any review the table already requires. Its findings go to the lead, who fixes them; the reviewer does not implement.
 - **Escalation:** one level up after two failed reviews of the same task. `max` only when the owner asks for it. Auth, sync, and safety wording never run below their listed level.
 - **Enforced, not remembered:** the table is mirrored as agent definitions in `.claude/agents/` (model and effort per role), so each subagent starts at the right setting. The lead row is the main session, where the owner chooses model and effort.
 - **Visual sign-off belongs to the owner,** from screenshots at phone, tablet, and desktop sizes.

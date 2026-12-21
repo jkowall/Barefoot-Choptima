@@ -48,6 +48,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Labelled, so the way to Settings (diver name, unit, account) is found without guessing an icon. */
+.bf-topbar__settings {
+  display: inline-flex;
+  min-height: var(--bf-control-h);
+  flex: none;
+  align-items: center;
+  gap: var(--bf-space-2);
+  padding: 0 var(--bf-space-3);
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  color: var(--bf-text);
+  font-size: var(--bf-text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--bf-motion-fast) ease;
+}
+.bf-topbar__settings:hover { background: var(--bf-surface-2); }
 .bf-topbar__actions { display: flex; align-items: center; gap: var(--bf-space-2); margin-right: calc(-1 * var(--bf-space-2)); }
 
 .bf-shell__main {

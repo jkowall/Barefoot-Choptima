@@ -121,6 +121,29 @@ test("a double click on Done today saves once and reports no failure", async ({ 
   await expect(page.getByText("Not saved")).toHaveCount(0);
 });
 
+test("saving a reminder another tab deleted says it was deleted, not to try again", async ({ page, context }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/maintenance");
+  await addReminder(page, { title: "Service the first stages", count: "6", unit: "Months", lastDone: "2026-06-18" });
+  const item = (p: Page) => p.getByRole("region", { name: "Reminders", exact: true }).locator(".bf-reminders__item").filter({ hasText: "Service the first stages" });
+  await item(page).getByRole("button", { name: "Edit" }).click();
+  const form = page.getByRole("form", { name: /reminder/ });
+
+  const other = await context.newPage();
+  await other.clock.install({ time: await page.evaluate(() => Date.now()) });
+  await other.goto("/#/maintenance");
+  await item(other).getByRole("button", { name: "Delete" }).click();
+  await other.getByRole("dialog").getByRole("button", { name: "Delete reminder" }).click();
+  await expect(item(other)).toHaveCount(0);
+
+  await form.getByRole("textbox", { name: "Notes" }).fill("New O-rings");
+  await form.getByRole("button", { name: "Save reminder" }).click();
+  await expect(form).toContainText("This reminder was deleted in another tab");
+  await expect(form).not.toContainText("Try again");
+  await other.close();
+});
+
 test("the order lead time lists a cell before it expires, and the calendar file carries every date", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

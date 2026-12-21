@@ -63,7 +63,6 @@ export function buildCalendar(events: readonly CalendarEvent[], at: Instant, nam
     "VERSION:2.0",
     "PRODID:-//Barefoot Choptima//Reminders//EN",
     "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeText(name)}`,
   ];
   for (const event of events) {

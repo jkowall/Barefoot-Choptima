@@ -106,7 +106,12 @@ export function Maintenance() {
           <ReminderForm
             // The version is in the key, so opening Edit on a newer version resets the fields with it.
             key={editing.kind === "edit" ? `${editing.reminder.id}@${editing.reminder.updated}` : "add"}
-            onDone={() => setEditing(undefined)}
+            // Closes only the session that is still open: a slow save of another reminder's form
+            // finishing after Edit was opened elsewhere leaves that newer form alone.
+            onDone={() => {
+              const session = editing;
+              setEditing((current) => (current === session ? undefined : current));
+            }}
             reminder={editing.kind === "edit" ? editing.reminder : undefined}
           />
         )}
@@ -223,7 +228,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
   const [notice, setNotice] = useState(String(reminder?.noticeDays ?? DEFAULT_REMINDER_NOTICE_DAYS));
   const [notes, setNotes] = useState(reminder?.notes ?? "");
   const [tried, setTried] = useState(false);
-  const [failed, setFailed] = useState<"storage" | "conflict" | undefined>(undefined);
+  const [failed, setFailed] = useState<"storage" | "conflict" | "deleted" | undefined>(undefined);
   // One save at a time: a second submit before the first settles would store a second new reminder.
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
@@ -254,7 +259,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
       // Based on the version the form opened with, so a change made since in another tab is kept.
       const outcome = await saveReminder(fields, reminder?.id, reminder?.updated);
       if (outcome.ok) onDone();
-      else setFailed("conflict" in outcome ? "conflict" : "storage");
+      else setFailed("conflict" in outcome ? "conflict" : "deleted" in outcome ? "deleted" : "storage");
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -272,7 +277,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
       }}
     >
       <h3 className="bf-reminders__title" id="reminder-form-title">{reminder === undefined ? MAINTENANCE.formAddTitle : MAINTENANCE.formEditTitle}</h3>
-      {failed !== undefined && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{failed === "conflict" ? MAINTENANCE.changedElsewhere : ERRORS.notSavedBody}</Callout>}
+      {failed !== undefined && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{failed === "conflict" ? MAINTENANCE.changedElsewhere : failed === "deleted" ? MAINTENANCE.deletedElsewhere : ERRORS.notSavedBody}</Callout>}
       <TextField
         error={tried && trimmedTitle === "" ? <InlineFlag tone="caution">{MAINTENANCE.titleRequired}</InlineFlag> : undefined}
         errorTone="caution"

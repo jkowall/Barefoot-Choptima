@@ -103,6 +103,7 @@ export const MAINTENANCE = {
   save: "Save reminder",
   cancel: "Cancel",
   changedElsewhere: "This reminder was changed in another tab, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
+  deletedElsewhere: "This reminder was deleted in another tab, so these changes cannot be saved. Select Cancel to close the form. To keep the job, select Add a reminder and enter it again.",
   deleteTitle: "Delete this reminder?",
   deleteBody: (title: string) => `"${title}" is removed from this device. This cannot be undone.`,
   deleteConfirm: "Delete reminder",

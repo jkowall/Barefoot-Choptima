@@ -8,7 +8,8 @@
  * failure shows, in the same change. Then send the change for the owner's proofread.
  *
  * How the corpus is built: one key per export of src/engine/cells/messages.ts,
- * src/engine/rangeMessages.ts, and src/engine/stats/messages.ts, plus the four marks. A constant is taken as it is. A function is
+ * src/engine/rangeMessages.ts, src/engine/stats/messages.ts, and
+ * src/engine/cells/divergenceMessages.ts, plus the four marks. A constant is taken as it is. A function is
  * called over a fixed set of inputs that reaches every branch: every expiry level, cell status,
  * clock, estimated or not, with and without missing dates; every linearity flag kind and
  * direction (and none), for one to four measured cells, on oxygen analyzed or assumed, at full
@@ -36,6 +37,8 @@ import type { CellExpiry, CellStatus, ExpiryClock, ExpiryLevel, LinearityFlag, L
 import cellTypesSource from "./cells/types.ts?raw";
 import * as rangeMessages from "./rangeMessages";
 import * as statsMessages from "./stats/messages";
+import * as divergenceMessages from "./cells/divergenceMessages";
+import type { DivergenceResult, DivergenceStretch } from "./cells/divergence";
 import { EXTERNAL_BATTERY_VOLTS } from "../checklists/fields";
 import type { LinearityThresholds, NumberUnit } from "./types";
 import engineTypesSource from "./types.ts?raw";
@@ -230,8 +233,37 @@ function buildCorpus() {
     })),
   };
 
+  // The in-water comparison: both stretch kinds at two thresholds, and every comparison branch
+  // (millivolts, nothing compared, two cells, unchecked samples, no flag, one flag, two flags).
+  const DIVE_THRESHOLDS = [{ bar: 0.2, seconds: 30 }, { bar: 0.15, seconds: 60 }];
+  const apart: DivergenceStretch = { kind: "apart", cells: [2], fromSeconds: 605, toSeconds: 671, largestBar: 0.284 };
+  const disagree: DivergenceStretch = { kind: "disagree", cells: [0, 1], fromSeconds: 59, toSeconds: 3725, largestBar: 0.5 };
+  const comparison = (stretches: readonly DivergenceStretch[], compared: number, total: number): DivergenceResult =>
+    ({ thresholds: { bar: 0.2, seconds: 30 }, stretches, comparedSamples: compared, totalSamples: total });
+  const comparisonInputs: { result: DivergenceResult | undefined; unit: "mv" | "ppo2"; cells: number }[] = [
+    { result: undefined, unit: "mv", cells: 3 },
+    { result: comparison([], 0, 0), unit: "ppo2", cells: 3 },
+    { result: comparison([], 0, 12), unit: "ppo2", cells: 3 },
+    { result: comparison([], 500, 500), unit: "ppo2", cells: 3 },
+    { result: comparison([], 499, 500), unit: "ppo2", cells: 3 },
+    { result: comparison([], 480, 500), unit: "ppo2", cells: 2 },
+    { result: comparison([apart], 500, 500), unit: "ppo2", cells: 3 },
+    { result: comparison([disagree, apart], 500, 500), unit: "ppo2", cells: 3 },
+  ];
+  const divergence = {
+    AGREEMENT_NOTE: divergenceMessages.AGREEMENT_NOTE,
+    MILLIVOLT_NOTE: divergenceMessages.MILLIVOLT_NOTE,
+    NOT_SAVED_NOTE: divergenceMessages.NOT_SAVED_NOTE,
+    cellInLog: [0, 1, 2].map((input) => ({ input, output: divergenceMessages.cellInLog(input) })),
+    formatBar: [0, 0.2, 0.284, 1].map((input) => ({ input, output: divergenceMessages.formatBar(input) })),
+    formatDiveTime: [0, 59.6, 605, 3725].map((input) => ({ input, output: divergenceMessages.formatDiveTime(input) })),
+    thresholdLine: DIVE_THRESHOLDS.map((input) => ({ input, output: divergenceMessages.thresholdLine(input) })),
+    describeStretch: [apart, disagree].flatMap((stretch) => DIVE_THRESHOLDS.map((thresholds) => ({ input: { stretch, thresholds }, output: divergenceMessages.describeStretch(stretch, thresholds) }))),
+    describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells) })),
+  };
+
   const marks = { ADDED_STEP_MARK, ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE };
-  return { cells, range, stats, marks };
+  return { cells, range, stats, divergence, marks };
 }
 
 // Reading the declarations, so a member added to a union fails a test as well as the type check.
@@ -304,6 +336,7 @@ describe("alert wording manifest", () => {
     expect(Object.keys(corpus.stats).sort()).toEqual(Object.keys(statsMessages).sort());
     expect(Object.keys(corpus.cells).sort()).toEqual(Object.keys(cellMessages).sort());
     expect(Object.keys(corpus.range).sort()).toEqual(Object.keys(rangeMessages).sort());
+    expect(Object.keys(corpus.divergence).sort()).toEqual(Object.keys(divergenceMessages).sort());
   });
 
   test("the enumeration lists every member of every union it covers, as declared", () => {

@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { compareCells, DEFAULT_DIVERGENCE_THRESHOLDS } from "./divergence";
+import type { DiveLogSample } from "./diveLog";
+import { describeComparison } from "./divergenceMessages";
+
+/** One sample every 10 seconds; `third` gives cell 3's reading at each time. */
+function dive(seconds: number, third: (t: number) => number | undefined, others: readonly [number, number] = [1.2, 1.2]): DiveLogSample[] {
+  return Array.from({ length: seconds / 10 + 1 }, (_, i) => ({ seconds: i * 10, values: [others[0], others[1], third(i * 10)] }));
+}
+
+describe("in-water cell comparison", () => {
+  it("raises nothing when the cells stay within the threshold", () => {
+    const result = compareCells(dive(600, () => 1.35));
+    expect(result.stretches).toEqual([]);
+    expect(result.comparedSamples).toBe(61);
+    const report = describeComparison(result, "ppo2", 3);
+    expect(report.headline).toBe("No cell apart by more than 0.20 bar for 30 seconds or longer");
+    expect(report.severity).toBe("note");
+    expect(report.headline).not.toMatch(/good|safe|pass/i);
+  });
+
+  it("flags one cell apart from the median for at least the minimum time, with its span and largest gap", () => {
+    const result = compareCells(dive(600, (t) => (t >= 300 && t <= 360 ? 0.9 : 1.2)));
+    expect(result.stretches).toEqual([{ kind: "apart", cells: [2], fromSeconds: 300, toSeconds: 360, largestBar: expect.closeTo(0.3, 6) as number }]);
+    const report = describeComparison(result, "ppo2", 3);
+    expect(report.severity).toBe("alert");
+    expect(report.flags[0]?.headline).toBe("Possible divergence: cell 3 in the log");
+    expect(report.flags[0]?.detail).toContain("From 5:00 to 6:00 into the dive");
+    expect(report.flags[0]?.detail).toContain("Threshold: more than 0.20 bar from the others for 30 seconds or longer.");
+    expect(report.flags[0]?.action).toMatch(/Replace a suspect cell before diving\.$/);
+  });
+
+  it("ignores a stretch shorter than the minimum time", () => {
+    expect(compareCells(dive(600, (t) => (t >= 300 && t <= 320 ? 0.5 : 1.2))).stretches).toEqual([]);
+    expect(compareCells(dive(600, (t) => (t >= 300 && t <= 320 ? 0.5 : 1.2)), { bar: 0.2, seconds: 20 }).stretches).toHaveLength(1);
+  });
+
+  it("compares two readings with each other only, and says nothing shows which is off", () => {
+    const result = compareCells(dive(120, () => undefined, [1.0, 1.4]));
+    expect(result.stretches).toEqual([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 120, largestBar: expect.closeTo(0.4, 6) as number }]);
+    const report = describeComparison(result, "ppo2", 3);
+    expect(report.flags[0]?.detail).toContain("nothing shows which cell is off");
+  });
+
+  it("ends a stretch at a sample without that cell, and counts samples with fewer than two readings as not compared", () => {
+    const samples: DiveLogSample[] = [
+      ...dive(100, () => 0.8).map((s) => s),
+      { seconds: 110, values: [1.2, undefined, undefined] },
+    ];
+    const result = compareCells(samples, DEFAULT_DIVERGENCE_THRESHOLDS);
+    expect(result.stretches).toHaveLength(1);
+    expect(result.comparedSamples).toBe(11);
+    expect(result.totalSamples).toBe(12);
+    expect(describeComparison(result, "ppo2", 3).summary.join(" ")).toContain("1 sample had fewer than two readings");
+  });
+
+  it("never compares a millivolt log", () => {
+    const report = describeComparison(undefined, "mv", 3);
+    expect(report.headline).toBe("Not compared");
+    expect(report.flags).toEqual([]);
+    expect(report.notes.map((note) => note.text).join(" ")).toContain("millivolts scale differently");
+  });
+});

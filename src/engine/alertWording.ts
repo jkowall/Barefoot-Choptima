@@ -7,6 +7,7 @@
  *   results, the standing notes, the threshold notes, the ratio band caption);
  * - the range flag words, src/engine/rangeMessages.ts;
  * - the Status dashboard notes and captions, src/engine/stats/messages.ts;
+ * - the in-water cell comparison from a dive log, src/engine/cells/divergenceMessages.ts;
  * - the marks on added steps and fields in src/checklists/text/sharedText.ts (`ADDED_STEP_MARK`,
  *   `ADDED_FIELD_MARK`, `ADDED_FIELD_NOTE`, `ALL_FIELDS_ADDED_NOTE`).
  *
@@ -34,7 +35,9 @@
  *
  * Nothing has been released. Version 1 is the wording as of 20 December 2026, after the
  * independent wording review of 19 December 2026 was applied. Version 2 adds the check a cell's
- * page shows for a reading the run could not measure (`POSITION_NOT_CHECKED`).
+ * page shows for a reading the run could not measure (`POSITION_NOT_CHECKED`). Version 3 adds the
+ * in-water cell comparison's wording (src/engine/cells/divergenceMessages.ts), unchanged words
+ * elsewhere; it needs the owner's proofread and the safety review before release.
  */
 
 export interface AlertWordingEntry {
@@ -44,9 +47,10 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 2;
+export const ALERT_WORDING_VERSION = 3;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
   { version: 2, hash: "1d9daa17d67611899793d96d6ad272a10f85657cf065322edc809abecd0eac9a" },
+  { version: 3, hash: "5e14f5eb90ca4fb7f42f34c395081af80ab13a8568972f5a5e143526c3648652" },
 ];

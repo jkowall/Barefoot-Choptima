@@ -43,3 +43,51 @@ test("Settings shows the tag's address and its QR code, and links to the other B
   await expect(siblings.getByRole("link", { name: /Barefoot Blender/ })).toHaveAttribute("href", "https://trimix-blender.com/");
   await expect(siblings.getByRole("link", { name: /Barefoot Dive/ })).toHaveAttribute("href", "https://barefootdive.app/");
 });
+
+/** A Shearwater-style export: a preamble, then a header and one sample every 10 seconds for 10 minutes. */
+function diveCsv(third: (seconds: number) => string): string {
+  const rows = ["Dive Number,Product", "7,Petrel 3", "Time (sec),Depth,Sensor 1 PPO2,Sensor 2 PPO2,Sensor 3 PPO2"];
+  for (let t = 0; t <= 600; t += 10) rows.push(`${String(t)},12.0,1.20,1.21,${third(t)}`);
+  return rows.join("\n");
+}
+
+test("a dive log is compared on the device, a stretch apart is flagged as possible with its threshold, and nothing is saved", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/status");
+  const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  await panel.locator('input[type="file"]').setInputFiles({ name: "dive-7.csv", mimeType: "text/csv", buffer: Buffer.from(diveCsv((t) => (t >= 240 && t <= 330 ? "0.85" : "1.19"))) });
+  await expect(panel).toContainText("dive-7.csv");
+  await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
+  await expect(panel).toContainText("1 possible divergence flagged");
+  await expect(panel).toContainText("Possible divergence: cell 3 in the log");
+  await expect(panel).toContainText("From 4:00 to 5:30 into the dive");
+  await expect(panel).toContainText("Threshold: more than 0.20 bar from the others for 30 seconds or longer.");
+  await expect(panel).toContainText("Replace a suspect cell before diving.");
+  await expect(panel).toContainText("nothing from it was saved");
+  // A longer minimum time drops the 90-second stretch.
+  await panel.getByLabel(/For at least/).fill("120");
+  await expect(panel).toContainText("No cell apart by more than 0.20 bar for 120 seconds or longer");
+  // Nothing on the device holds the file: a reload shows the panel empty.
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).not.toContainText("dive-7.csv");
+});
+
+test("a log without recognized columns asks for them, and a millivolt log is charted but not compared", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/status");
+  const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  const rows = ["t,a,b,c"];
+  for (let t = 0; t <= 120; t += 10) rows.push(`${String(t)},10.1,9.8,11.2`);
+  await panel.locator('input[type="file"]').setInputFiles({ name: "odd.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  await expect(panel).toContainText("No time column and cell columns were recognized");
+  await panel.getByLabel("Time column").selectOption("t");
+  await panel.getByLabel("Cell 1 column").selectOption("a");
+  await panel.getByLabel("Cell 2 column").selectOption("b");
+  await panel.getByLabel("Cell 3 column").selectOption("c");
+  await panel.getByLabel("Cell readings are").selectOption("mv");
+  await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
+  await expect(panel).toContainText("Not compared");
+  await expect(panel).toContainText("millivolts scale differently");
+});

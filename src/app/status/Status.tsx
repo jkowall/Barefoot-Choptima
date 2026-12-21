@@ -20,6 +20,7 @@ import { selectCell, thresholds, useApp, type CellEntry } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { CELLS, STATUS, SIBLINGS } from "../words";
 import { BLENDER_URL, DIVE_URL } from "../siblings";
+import { DiveLogPanel } from "./DiveLogPanel";
 import { CellCharts, NoticeLines, type CellLine } from "./charts";
 import { RigViewer } from "../../rig/RigViewer";
 
@@ -58,6 +59,7 @@ export function Status() {
         </div>
       </div>
       <CellsSection all={all} cells={cells} current={current} inRange={inRange} now={now} />
+      <DiveLogPanel />
       <ElectronicsSection generation={generation} inRange={inRange} />
       <GasSection inRange={inRange} pressureUnit={settings?.pressureUnit ?? "bar"} />
       <ScrubberSection all={all} />

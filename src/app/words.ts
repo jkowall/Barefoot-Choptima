@@ -608,6 +608,47 @@ export const TAG = {
   close: "Not now",
 } as const;
 
+/** Status: comparing cells from a dive log file. Every word about a cell flag comes from the engine's divergence wording. */
+export const DIVE_LOG = {
+  title: "Compare cells from a dive log",
+  intro: "Open a dive log your controller's software exported as a CSV file. Each cell's reading is charted against the others through the dive, and a stretch where one cell sits apart is flagged as possible. The file is read on this device and nothing is saved.",
+  choose: "Open a CSV file",
+  close: "Close the log",
+  reading: "Reading the file",
+  fileLabel: "File",
+  tooLarge: "This file is too large to read here.",
+  unreadable: "This file could not be read as text.",
+  notFound: "No time column and cell columns were recognized. Pick them below.",
+  columnsTitle: "Columns",
+  columnsNote: "Recognized from the file's header. Change them if a column is wrong.",
+  headerRow: "Header row",
+  timeColumn: "Time column",
+  timeUnit: "Time counts in",
+  timeUnits: { seconds: "Seconds", minutes: "Minutes", clock: "Minutes and seconds (m:ss)" },
+  cellColumn: (n: number) => `Cell ${String(n)} column`,
+  noColumn: "None",
+  unitLabel: "Cell readings are",
+  units: { ppo2: "PPO2 (bar)", mv: "Millivolts (mV)" },
+  needTwo: "Pick a time column and at least two cell columns.",
+  thresholdsTitle: "Comparison thresholds",
+  thresholdsNote: "For this comparison only; nothing is saved. The defaults are this app's starting point, not a published limit.",
+  barLabel: "Apart by more than",
+  barHint: (min: string, max: string) => `From ${min} to ${max} bar.`,
+  secondsLabel: "For at least",
+  secondsHint: (min: string, max: string) => `From ${min} to ${max} seconds.`,
+  refused: "Not used. Type a value inside the bounds.",
+  chartTitle: "Cells through the dive",
+  chartAxisBar: "PPO2 (bar)",
+  chartAxisMv: "Millivolts (mV)",
+  chartTime: "Minutes into the dive",
+  chartLabel: (cells: number, minutes: string) => `Line chart of ${String(cells)} cells over ${minutes} minutes. Flagged stretches are listed below the chart.`,
+  flagLegend: "Possible divergence",
+  thinned: (step: number) => `The chart shows every ${String(step)}th sample so it stays readable. The comparison used every sample.`,
+  cellLegend: (n: number) => `Cell ${String(n)}`,
+  skipped: (count: number) => `${String(count)} ${count === 1 ? "row" : "rows"} without a readable time ${count === 1 ? "was" : "were"} left out.`,
+  noSamples: "No rows with a readable time and cell readings were found under the header.",
+} as const;
+
 /** The other Barefoot apps. Plain links: nothing is sent to them and nothing comes back. */
 export const SIBLINGS = {
   title: "Other Barefoot apps",

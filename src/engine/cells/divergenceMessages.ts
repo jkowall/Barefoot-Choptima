@@ -1,0 +1,126 @@
+/**
+ * The words for an in-water cell comparison from a dive log. Same rules as the surface check's
+ * wording in messages.ts (AGENTS.md, "Verdicts and claims"): a flag says "possible", lists likely
+ * causes in order under the shared title, shows the threshold beside it, and ends with the
+ * replacement rule; a comparison with no flag is never called good, and it says what agreement
+ * between cells cannot show. A screen picks no severity: it comes from here.
+ *
+ * Owner proofread and the safety review of this wording are pending before release.
+ */
+import type { DiveLogUnit } from "./diveLog";
+import type { DivergenceResult, DivergenceStretch, DivergenceThresholds } from "./divergence";
+import { CAUSES_TITLE, REPLACEMENT_RULE_NOTE, type CellMessage, type LinearityReport, type Notice } from "./messages";
+
+/** "12:05": minutes and seconds into the dive, from the log's first sample. */
+export function formatDiveTime(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(whole / 60);
+  return `${String(minutes)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/** A partial pressure in bar, as the comparison computed it. */
+export function formatBar(value: number): string {
+  return value.toFixed(2);
+}
+
+export function cellInLog(index: number): string {
+  return `cell ${String(index + 1)} in the log`;
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function thresholdLine(thresholds: DivergenceThresholds): string {
+  return `Threshold: more than ${formatBar(thresholds.bar)} bar from the others for ${String(thresholds.seconds)} seconds or longer.`;
+}
+
+/** Always shown: what the comparison cannot show. */
+export const AGREEMENT_NOTE: Notice = {
+  severity: "note",
+  text: "Cells that agree can still be wrong together. Agreement in the water does not show that any cell reads correctly, and this comparison cannot rule out a current-limited cell.",
+};
+
+/** Shown with every comparison: where the file went. */
+export const NOT_SAVED_NOTE: Notice = {
+  severity: "note",
+  text: "The file was read on this device and nothing from it was saved. Closing this view forgets it.",
+};
+
+/** Shown for a millivolt log, which is charted and not compared. */
+export const MILLIVOLT_NOTE: Notice = {
+  severity: "caution",
+  text: "This log holds millivolts. Each cell's millivolts scale differently, so a gap between the lines does not mean a cell is apart. Nothing was compared. A log with each cell's PPO2 can be compared.",
+};
+
+const APART_CAUSES = [
+  "A cell near the end of its life, or current-limited at higher PO2",
+  "Water or condensation on the cell face",
+  "A loose, wet, or corroded cell connector or wire",
+  "That cell's calibration in the controller",
+];
+
+const DISAGREE_CAUSES = [
+  "One of the two cells near the end of its life, or current-limited at higher PO2",
+  "Water or condensation on a cell face",
+  "A loose, wet, or corroded cell connector or wire",
+  "The calibration of one cell in the controller",
+];
+
+export function describeStretch(stretch: DivergenceStretch, thresholds: DivergenceThresholds): CellMessage {
+  const span = `From ${formatDiveTime(stretch.fromSeconds)} to ${formatDiveTime(stretch.toSeconds)} into the dive`;
+  if (stretch.kind === "apart") {
+    const cell = cellInLog(stretch.cells[0] ?? 0);
+    return {
+      severity: "alert",
+      headline: `Possible divergence: ${cell}`,
+      detail: `${span}, ${cell} read up to ${formatBar(stretch.largestBar)} bar away from the median of the cells. ${thresholdLine(thresholds)}`,
+      causesTitle: CAUSES_TITLE,
+      causes: APART_CAUSES,
+      action: `Check ${cell} on the surface before the next dive. ${REPLACEMENT_RULE_NOTE.text}`,
+    };
+  }
+  const [a = 0, b = 1] = stretch.cells;
+  return {
+    severity: "alert",
+    headline: `Possible divergence: ${cellInLog(a)} and ${cellInLog(b)} disagree`,
+    detail: `${span}, the two cells with readings differed by up to ${formatBar(stretch.largestBar)} bar. With two readings, nothing shows which cell is off. ${thresholdLine(thresholds)}`,
+    causesTitle: CAUSES_TITLE,
+    causes: DISAGREE_CAUSES,
+    action: `Check both cells on the surface before the next dive. ${REPLACEMENT_RULE_NOTE.text}`,
+  };
+}
+
+/** The whole comparison, in words, in the same shape as a surface check's report. */
+export function describeComparison(result: DivergenceResult | undefined, unit: DiveLogUnit, cellCount: number): LinearityReport {
+  if (unit === "mv" || result === undefined) {
+    return {
+      severity: "caution",
+      headline: "Not compared",
+      summary: [`Cells in the log: ${String(cellCount)}.`],
+      flags: [],
+      notes: [MILLIVOLT_NOTE, AGREEMENT_NOTE, NOT_SAVED_NOTE],
+    };
+  }
+  const unchecked = result.totalSamples - result.comparedSamples;
+  const summary = [
+    `Cells in the log: ${String(cellCount)}. Samples compared: ${String(result.comparedSamples)} of ${String(result.totalSamples)}.`,
+    ...(cellCount === 2 ? ["The log has two cells. They were compared with each other only, so a gap cannot show which one is off."] : []),
+    ...(unchecked > 0 ? [`${String(unchecked)} ${unchecked === 1 ? "sample had" : "samples had"} fewer than two readings and could not be compared.`] : []),
+    capital(thresholdLine(result.thresholds)),
+  ];
+  if (result.comparedSamples === 0) {
+    return { severity: "caution", headline: "Not compared", summary, flags: [], notes: [AGREEMENT_NOTE, NOT_SAVED_NOTE] };
+  }
+  const flags = result.stretches.map((stretch) => describeStretch(stretch, result.thresholds));
+  const headline = flags.length === 0
+    ? `No cell apart by more than ${formatBar(result.thresholds.bar)} bar for ${String(result.thresholds.seconds)} seconds or longer`
+    : `${String(flags.length)} possible ${flags.length === 1 ? "divergence" : "divergences"} flagged`;
+  return {
+    severity: flags.length > 0 ? "alert" : unchecked > 0 ? "caution" : "note",
+    headline,
+    summary,
+    flags,
+    notes: [AGREEMENT_NOTE, NOT_SAVED_NOTE],
+  };
+}

@@ -75,6 +75,10 @@ describe("record validation", () => {
     expect(runEventProblems({ ...completed, timer })).toEqual([]);
     expect(runEventProblems({ ...completed, timerStartedHlc: stamp })).toEqual(["event.timerStartedHlc has no timer"]);
     expect(runEventProblems({ ...completed, timer, timerStartedHlc: "yesterday" })).toHaveLength(1);
+    expect(runEventProblems({ ...completed, dependedOn: { t: HLC } })).toEqual([]);
+    expect(runEventProblems({ ...completed, dependedOn: {} })).toEqual([]);
+    expect(runEventProblems({ ...completed, dependedOn: "t" })).toEqual(["event.dependedOn is not an object"]);
+    expect(runEventProblems({ ...completed, dependedOn: { t: 4 } })).toHaveLength(1);
     const resumed = { ...base, type: "run.resumed", gapSeconds: 9000 };
     expect(runEventProblems(resumed)).toEqual([]);
     expect(runEventProblems({ ...resumed, awaitingRecheck: [] })).toEqual([]);

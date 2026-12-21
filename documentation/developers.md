@@ -80,6 +80,6 @@ The engine is pure: it imports no React, storage, or app state. A run is an appe
 
 ## Release and deployment
 
-Production is served from Cloudflare Workers Static Assets from `main`. Workers Builds is not connected yet. A local build, a green CI check, or a dry run is not a deployment. See [Deployment](deployment.md).
+Production is served from Cloudflare Workers Static Assets from `main`: Workers Builds is connected, and every push to `main` deploys. A local build, a green CI check, or a dry run is not a deployment. See [Deployment](deployment.md).
 
 This site deploys to GitHub Pages from `main`. A release is a signed `vX.Y.Z` tag on `main`, and the release workflow publishes its notes from the changelog. See [How releases work](releasing.md).

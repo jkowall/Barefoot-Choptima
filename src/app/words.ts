@@ -519,9 +519,10 @@ export const CONFLICT = {
   } as Readonly<Record<RunEvent["type"], string>>,
   differs: "An entry records something other than what the merged records hold: a confirmation of values that another device had since replaced, or a timed step completed against another timer.",
   closedOther: "The run was finished on other records of the steps below than the ones held here: a device that had not received them finished it, or the records it finished on are not here.",
+  dependsOnOther: "A step was completed under other answers to the steps below than the ones held here, and its instructions or its fields depend on them.",
   recheckLost: "A return after an idle gap called for the steps below to be checked again. Work from a device that had not received that return took them off the list.",
   resetIncomplete: "A reopening of the calibration steps did not take along the steps below, which must be done again after it.",
-  /** The steps a clash of the three kinds above names. */
+  /** The steps a clash of the four kinds above names. */
   steps: "Steps",
   refused: {
     "already-completed": "A step was completed on two devices that had not received each other's records.",
@@ -558,6 +559,8 @@ export function conflictText(conflict: RunConflict): string {
       return SUMMARY.anomalyWords[conflict.reason];
     case "differs":
       return CONFLICT.differs;
+    case "depends-on-other":
+      return CONFLICT.dependsOnOther;
     case "closed-other":
       return CONFLICT.closedOther;
     case "recheck-lost":

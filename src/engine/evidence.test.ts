@@ -11,7 +11,7 @@ import { runConflicts, runStanding } from "./conflicts";
 import type { ConflictContent } from "./conflicts";
 import { foldRun } from "./fold";
 import type { RunEvent } from "./types";
-import { nextStep, runOutcome, stepsToReverify, timerRanSeconds } from "./views";
+import { nextStep, runOutcome, staleSteps, stepsToReverify, timerRanSeconds } from "./views";
 import { driveRun } from "./testing/realRuns";
 import { as010, finish, handOf } from "./testing/release010";
 import type { Hand } from "./testing/release010";
@@ -54,7 +54,7 @@ describe.each(UNIT_GENERATIONS)("assembly.%s", (generation) => {
     expect(runStanding(part)).toMatchObject({ kind: "incomplete", conflicts: [{ kind: "closed-other", stepIds: ["cells-in-oxygen"] }] });
   });
 
-  describe.each(BUILDS)("recorded by %s", (_build, record) => {
+  describe.each(BUILDS)("recorded by %s", (build, record) => {
     it("a finish that had not seen a recalibration done on the other device clashes with it", () => {
       const { held, phone, tablet } = shared(generation, 41, record);
       phone.run((c) => reopenStep(phone.definition, phone.state(), { stepId: "calibrate" }, c));
@@ -109,6 +109,43 @@ describe.each(UNIT_GENERATIONS)("assembly.%s", (generation) => {
       late.tablet.wait(600);
       const done = late.tablet.complete("oxygen-on");
       expect(runConflicts(union(late.phone.events(), late.tablet.events()), content)).toEqual([{ eventId: done.id, kind: "refused", code: "reverification-outstanding" }]);
+    });
+
+    it("a scrubber loaded for the canister this device recorded clashes with the other device's change of it, stamped before or after", () => {
+      const sorb = { kind: { kind: "choice", option: "sorb" }, condition: { kind: "choice", option: "new" }, "sorb-type": { kind: "text", text: "test" } } as const;
+      const change = (hand: Hand) => {
+        hand.run((c) => reopenStep(hand.definition, hand.state(), { stepId: "scrubber-record" }, c));
+        hand.run((c) => completeStep(hand.definition, hand.state(), { stepId: "scrubber-record", values: sorb, cellsByPosition: {} }, c));
+      };
+      // The change is stamped first, so the loading is not stale: only what it depended on tells.
+      const early = shared(generation, 51, record, "load-scrubber");
+      const content = contentOf(early.phone);
+      change(early.tablet);
+      early.phone.wait(600);
+      const loading = early.phone.complete("load-scrubber");
+      const merged = union(early.phone.events(), early.tablet.events());
+      const state = foldRun(merged);
+      expect(state?.steps["scrubber-record"]?.values["kind"]).toEqual({ kind: "choice", option: "sorb" });
+      expect(state && staleSteps(content.definition, content.text, state)).toEqual([]);
+      expect(runConflicts(merged, content)).toEqual([{ eventId: loading.id, kind: "depends-on-other", stepIds: ["scrubber-record"] }]);
+
+      // Stamped after it, the change leaves the loading stale, as it does on one device.
+      const late = shared(generation, 52, record, "load-scrubber");
+      late.phone.complete("load-scrubber");
+      late.tablet.wait(600);
+      change(late.tablet);
+      const after = foldRun(union(late.phone.events(), late.tablet.events()));
+      expect(after && staleSteps(content.definition, content.text, after)).toEqual(["load-scrubber"]);
+    });
+
+    it("a scrubber loaded on a second device that held the answer is clear only when the records say which answer it held", () => {
+      const { phone, tablet } = shared(generation, 53, record, "load-scrubber");
+      tablet.complete("load-scrubber");
+      const kinds = { "this build": "clear", "version 0.1.0": "conflict" } as const;
+      // The step itself was recorded by "device1", the driven run's device.
+      expect(runStanding(tablet.events(), contentOf(phone)).kind).toBe(kinds[build]);
+      phone.complete("load-scrubber");
+      expect(runStanding(phone.events(), contentOf(phone))).toEqual({ kind: "clear" });
     });
 
     it("a timer both devices started at the same instant is no measurement when the other device's start counts", () => {

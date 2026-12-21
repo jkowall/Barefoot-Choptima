@@ -56,7 +56,7 @@ export const ACCOUNT = {
 /** One message after a sign-in or link comes back to the app, with its tone. Never green: nothing here is a check. */
 export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: MessageTone; readonly text: string }>> = {
   "signed-in": { tone: "info", text: "Signed in." },
-  linked: { tone: "info", text: "The sign-in method is linked to this account." },
+  linked: { tone: "info", text: "The sign-in method is linked to the account that started the link." },
   cancelled: { tone: "info", text: "Sign-in cancelled. Nothing changed." },
   expired: { tone: "caution", text: "The sign-in took longer than 10 minutes or was started in another browser. Nothing changed. Try again from here." },
   failed: { tone: "caution", text: "The sign-in did not complete. Nothing changed." },

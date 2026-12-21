@@ -161,7 +161,7 @@ export function driveRun(plan: RunPlan): DrivenRun {
       if (early === undefined) seconds += step.timer.minimumSeconds;
     }
     issue("completeStep", (c) =>
-      completeStep(definition, state(), { stepId: step.id, values, cellsByPosition: plan.cellsByPosition ?? {}, ...(early === undefined ? {} : { overrideReason: early }) }, c),
+      completeStep(definition, state(), { stepId: step.id, text, values, cellsByPosition: plan.cellsByPosition ?? {}, ...(early === undefined ? {} : { overrideReason: early }) }, c),
     );
   }
   if (plan.end === "abandon") issue("abandonRun", (c) => abandonRun(definition, state(), { linearityThresholds: thresholds }, c));

@@ -158,17 +158,17 @@ function knownResets(o: Fields, path: string, problems: Problems): void {
 }
 
 /**
- * The optional `closedSteps` of a `run.completed` event (engine.md 5.17): when present, the stamp
- * of the completion or skip each step held when the run ended, by step id.
+ * An optional field of stamps by step id (engine.md 5.17): `closedSteps`, what a `run.completed`
+ * event closed, and `dependedOn`, the changes a `step.completed` event's conditions read.
  */
-function closedSteps(o: Fields, path: string, problems: Problems): void {
-  const value = o.closedSteps;
+function stampsByStep(o: Fields, key: string, path: string, problems: Problems): void {
+  const value = o[key];
   if (value === undefined) return;
   if (!isObject(value)) {
-    problems.push(`${path}.closedSteps is not an object`);
+    problems.push(`${path}.${key} is not an object`);
     return;
   }
-  for (const stepId of Object.keys(value)) hlc(value, stepId, `${path}.closedSteps`, problems);
+  for (const stepId of Object.keys(value)) hlc(value, stepId, `${path}.${key}`, problems);
 }
 
 function recordedValue(value: unknown, path: string, problems: Problems): void {
@@ -252,6 +252,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       if (value.timer !== undefined) timerRecord(value.timer, `${path}.timer`, problems);
       hlc(value, "timerStartedHlc", path, problems, true);
       if (value.timerStartedHlc !== undefined && value.timer === undefined) problems.push(`${path}.timerStartedHlc has no timer`);
+      stampsByStep(value, "dependedOn", path, problems);
       knownResets(value, path, problems);
       break;
     case "step.reopened":
@@ -293,7 +294,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       break;
     case "run.completed":
       thresholds(value, path, problems);
-      closedSteps(value, path, problems);
+      stampsByStep(value, "closedSteps", path, problems);
       break;
     case "run.abandoned":
       string(value, "reason", path, problems, true);

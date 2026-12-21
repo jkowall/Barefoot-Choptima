@@ -5,9 +5,9 @@
  * completes more than one step (rule 5.1).
  */
 import type { AcknowledgementKind, Hlc, Instant, LinearityThresholds, RunEvent, RunState, TimerRecord } from "./types";
-import type { ChecklistDefinition, ChecklistText, TextPack } from "../checklists/types";
+import type { ChecklistDefinition, ChecklistText, StepDefinition, TextPack } from "../checklists/types";
 import type { Result } from "./result";
-import { allSteps, findStep } from "./content";
+import { allSteps, findStep, stepDependencies } from "./content";
 import { deviceOf, parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
@@ -271,13 +271,21 @@ export function startRun(
 export interface CompleteStepInput extends CompletionValuesInput {
   /** Required to finish a timed step before its minimum; written to the run log (rule 7.3). */
   readonly overrideReason?: string;
+  /**
+   * The checklist text the run started with. Some of a step's dependencies are in its text variants
+   * (rule 5.10), so the completion can say what it depended on only with it. Without it a dependent
+   * step's completion records nothing, and a merged log then trusts it only against its own device's
+   * answers, as it does one of version 0.1.0 (rule 5.17).
+   */
+  readonly text?: ChecklistText;
 }
 
 /**
  * Rules 5.4, 5.5, 7.5, 8.7, and 5.16. Completes exactly one step. A skipped step must be reopened
  * first, and a step of the content's `redoSequence` waits for the steps before it. A timer started
  * on another device counts as short of its minimum. A step a reset can reach records the resets of
- * it the state held (`knownResets`).
+ * it the state held (`knownResets`), and one that depends on another step's answer records which
+ * answer that was (`dependedOn`).
  */
 export function completeStep(
   definition: ChecklistDefinition,
@@ -324,7 +332,20 @@ export function completeStep(
       timer = { timer: { ...record, override: { reason } }, ...started };
     }
   }
-  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer, ...knownResets(definition, state, step.id) });
+  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer, ...dependedOn(step, input.text, state), ...knownResets(definition, state, step.id) });
+}
+
+/** Rule 5.17: the latest change of each step this one depends on, as the state holds it. Nothing for a step with no dependency. */
+function dependedOn(step: StepDefinition, text: ChecklistText | undefined, state: RunState): { readonly dependedOn?: Readonly<Record<string, Hlc>> } {
+  if (text === undefined) return {};
+  const dependencies = stepDependencies(step, text.steps[step.id]);
+  if (dependencies.length === 0) return {};
+  const held: Record<string, Hlc> = {};
+  for (const stepId of dependencies) {
+    const changed = state.steps[stepId]?.changedHlc;
+    if (changed !== undefined) held[stepId] = changed;
+  }
+  return { dependedOn: held };
 }
 
 /**

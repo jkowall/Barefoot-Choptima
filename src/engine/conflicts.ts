@@ -15,7 +15,7 @@ import type { CellPosition, ChecklistDefinition, ChecklistText } from "../checkl
 import { DEFAULT_LINEARITY_THRESHOLDS } from "./cells/linearity";
 import { alsoReopenedBy, completeRun, completeStep, reverifyStep, skipStep, startTimer } from "./commands";
 import type { CommandContext, CommandError, CommandResult } from "./commands";
-import { allSteps, findStep } from "./content";
+import { allSteps, findStep, stepDependencies } from "./content";
 import { canonicalJson, canonicalOrder, foldRun, foldRunVisiting } from "./fold";
 import { deviceOf, sameDevice } from "./hlc";
 import type { FoldAnomaly, LinearityThresholds, RecordedValue, RunEvent, RunState, TimerRecord } from "./types";
@@ -42,6 +42,8 @@ export type RunConflict =
    * has not reached this copy.
    */
   | { readonly eventId: string; readonly kind: "closed-other"; readonly stepIds: readonly string[] }
+  /** A completion recorded under other answers to the steps its wording or fields depend on than the ones this log holds just before it. */
+  | { readonly eventId: string; readonly kind: "depends-on-other"; readonly stepIds: readonly string[] }
   /** A return after an idle gap that called for these rechecks, which this log no longer lists though the steps still stand. */
   | { readonly eventId: string; readonly kind: "recheck-lost"; readonly stepIds: readonly string[] }
   /** A reopening that should have returned these steps to pending too (rule 8.7) and does not name them. */
@@ -136,6 +138,25 @@ function closedOther(before: RunState, event: Extract<RunEvent, { readonly type:
 }
 
 /**
+ * The steps a completion depends on (rule 5.10) that stand otherwise than they did where it was
+ * recorded. Staleness cannot show it: that is a change stamped after the completion, and here the
+ * change sorts before it, unseen by the device that completed the step. A completion that does not
+ * say what it depended on, as every one of version 0.1.0, is trusted only against its own device's
+ * answers, since a device holds every event it made.
+ */
+function dependsOnOther(content: ConflictContent, before: RunState, event: Extract<RunEvent, { readonly type: "step.completed" }>): readonly string[] {
+  const step = findStep(content.definition, event.stepId)?.step;
+  if (step === undefined) return [];
+  const dependencies = stepDependencies(step, content.text.steps[step.id]);
+  const held = event.dependedOn;
+  if (held !== undefined) return [...new Set([...dependencies, ...Object.keys(held)])].filter((stepId) => held[stepId] !== before.steps[stepId]?.changedHlc);
+  return dependencies.filter((stepId) => {
+    const changed = before.steps[stepId]?.changedHlc;
+    return changed !== undefined && !sameDevice(changed, event.hlc);
+  });
+}
+
+/**
  * The rechecks a return after an idle gap called for that this log no longer lists, though the
  * steps are still completed: another device did the step that ends the recheck (`reverifyUntil`)
  * without having received the return, and its stamp sorts first. A step it reopened is done again
@@ -195,6 +216,8 @@ function replay(content: ConflictContent, before: RunState, event: RunEvent, cha
         if (otherStart || valuesKey(result.value.values) !== valuesKey(event.values) || timerKey(result.value.timer) !== timerKey(event.timer)) {
           return { eventId: event.id, kind: "differs" };
         }
+        const stepIds = dependsOnOther(content, before, event);
+        if (stepIds.length > 0) return { eventId: event.id, kind: "depends-on-other", stepIds };
       }
       break;
     }
@@ -236,12 +259,13 @@ function replay(content: ConflictContent, before: RunState, event: RunEvent, cha
  * Rule 5.17: every clash in the run's events, the fold's anomalies first, in the fold's order,
  * then the applied events that clash, in canonical order. Empty for a log one device recorded.
  * Without `content`, or with content that is not the version the run started with, only the
- * anomalies and an end that closed other work are listed, because the commands cannot be asked. A second end of the run that agrees
- * with the first (a completion after a completion that closed the same work, an abandonment after an
- * abandonment, each with the same cell check thresholds) is no clash: both devices ended the run the same way. With other
- * thresholds it is one, because a run's flags are worked out with the pair its end recorded (rule
- * 6.8), and the kept end would settle them without a word. Thresholds decide nothing in a list with
- * no cell readings, so there they are not compared.
+ * anomalies and an end that closed other work are listed, because the commands cannot be asked. A
+ * second end of the run that agrees with the first (a completion after a completion that closed the
+ * same work, an abandonment after an abandonment, each with the same cell check thresholds) is no
+ * clash: both devices ended the run the same way. With other thresholds it is one, because a run's
+ * flags are worked out with the pair its end recorded (rule 6.8), and the kept end would settle them
+ * without a word. Thresholds decide nothing in a list with no cell readings, so there they are not
+ * compared.
  */
 export function runConflicts(events: readonly RunEvent[], content?: ConflictContent): readonly RunConflict[] {
   const { ordered } = canonicalOrder(events);

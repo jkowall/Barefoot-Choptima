@@ -357,7 +357,7 @@ test("linking names the account shown; after another tab signed in to another ac
   // The group shows account B now, and a link chosen for it goes through.
   await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
   await account.getByRole("button", { name: "Link Google" }).click();
-  await expect(account.getByRole("alert")).toHaveText(/The sign-in method is linked to this account\./);
+  await expect(account.getByRole("alert")).toHaveText(/The sign-in method is linked to the account that started the link\./);
   expect(fake.calls.map((entry) => entry.call).filter((call) => call.includes("/start"))).toEqual([
     "GET /api/auth/apple/start?link=1&session=s-this",
     "GET /api/auth/google/start?link=1&session=s-b",

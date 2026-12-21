@@ -87,6 +87,14 @@ export type RunEvent = EventBase &
          */
         readonly timerStartedHlc?: Hlc;
         /**
+         * Rule 5.17: what the step's conditions read when it was completed (rule 5.10): for each step
+         * its wording, fields, or place in the list depends on, the stamp of its latest change
+         * (`changedHlc`) in the state the command checked, by step id, one never changed left out.
+         * A merged copy can then tell a completion made under another answer. Present only on a
+         * step with such a dependency. Absent on events of version 0.1.0.
+         */
+        readonly dependedOn?: Readonly<Record<string, Hlc>>;
+        /**
          * Rules 4.13 and 5.16: on a step a reset can reach (the content's `redoSequence`, and the
          * steps after it when `redoReopensLaterSteps` is set), the ids of the resets of this step
          * that the state held when the command was checked against it (`StepState.resetIds`),

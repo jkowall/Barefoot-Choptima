@@ -169,6 +169,21 @@ Paths for this part: the four test files above and `src/engine/alertWording.ts`.
 
 Acceptance: `npx tsc --noEmit`, `npx eslint src/engine`, and `npx vitest run src/engine/cells/messages.test.ts src/engine/rangeMessages.test.ts src/engine/stats/messages.test.ts src/engine/alertWording.test.ts`, all passing.
 
+## Part 9: reopening calibration late, and Today after a dive
+
+Two owner decisions of 20 December 2026, after the third independent wording review.
+
+1. **Reopening calibration reopens the later steps too.** Assembly step 13 sets up the canister with the calibration caps, and step 17 puts the canister on the counterlungs, so calibrating again after step 17 takes the assembled unit apart. Today a reopening of step 13 or 14 returns only steps 13 to 15 to pending, and the later assembly, pressure tests and prebreathe stay recorded as done. From now on, reopening a step of the content's `redoSequence` other than its last also returns every completed or skipped step after the sequence's last step to pending, in list order, in the same one `step.reopened` event (`alsoReopened`). Declare it in the content, both generations, so the engine hardcodes no step id: an optional flag on `ChecklistDefinition` beside `redoSequence`, documented in `src/checklists/types.ts`. Reopening step 15, or any step outside the sequence, is unchanged. A step that does not apply or is still pending is left as it is. Confirming step 14 in the idle-gap recheck is unchanged: a confirmation reopens nothing. The reopen dialog names what comes back: change `RUNNER.reopenAlso` in `src/app/words.ts` (only that entry) so that, when later steps come back, it says how many and from which step on, instead of listing every label, and keep today's sentence when none do. The runner then takes the steps in list order as it already does.
+2. **No Preflight shortcut right after a dive.** After the after-dive items on a build that is not stale, `suggestNext` offers Assembly and the end-of-day items beside the suggested Survival, not Preflight. Its reason line is unchanged. Update the table in the function's comment.
+
+Tests: unit tests in both generations (a reopening of step 14 with steps 16 to 28 done returns them all to pending in one event; a reopening with only steps up to 15 done returns 13 to 15 only; step 15 reopens alone; a confirmation in the recheck reopens nothing; folding an older event without the later steps gives the same state as before), the suggestion table, the preview of what a reopening returns, and the browser tests that assert the reopen dialog or the after-dive alternatives.
+
+Documents: `documentation/engine.md` (section 8, rule 7, and wherever the sequence is described), `documentation/checklist-content.md` (the Assembly structure versions and a decision entry for this rule), and `documentation/flows.md` (the reopen dialog and the suggestion table).
+
+Paths for this part: `src/checklists/types.ts`, `src/checklists/assembly.ts`, `src/checklists/manifest.ts`, `src/checklists/content.test.ts`, `src/checklists/manifest.test.ts`, `src/engine/**` except the message modules (`cells/messages.ts`, `rangeMessages.ts`, `stats/messages.ts`), their tests and `alertWording.*`, `src/storage/**`, `src/app/suggest.ts`, `src/app/suggest.test.ts`, `src/app/runner/**`, `src/app/words.ts` (only `RUNNER.reopenAlso`), `tests/ui/**`, and the three documents above. Not yours: `src/checklists/text/**`, `src/checklists/notes/**`, the message modules, every other entry in `src/app/words.ts`, the user guide, `AGENTS.md`.
+
+Acceptance: `npx tsc --noEmit`, `npx eslint src`, `npx vitest run`, and `npx playwright test` for the browser specs you change, all passing.
+
 ## Acceptance
 
 ```bash

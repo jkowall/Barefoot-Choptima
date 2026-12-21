@@ -6,6 +6,7 @@ import {
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison } from "../../engine/cells/divergenceMessages";
 import { niceTicks, scaleLinear } from "../../ui/lineChartModel";
+import { thinIndexes } from "./thin";
 import { AlertIcon, Button, Callout, DocumentIcon, MarkerShape, NumberField, SeriesKey, type SeriesSlot } from "../../ui";
 import { CellCheckReport } from "../cellCheck";
 import { DIVE_LOG } from "../words";
@@ -203,11 +204,12 @@ function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thres
   if (!usable) return <Callout title={DIVE_LOG.noSamples} tone="caution" />;
   // A log out of time order is neither charted nor compared: its stretches would have no true length.
   if (log.backwardRows > 0) return <Callout title={DIVE_LOG.backwards(log.backwardRows)} tone="caution" />;
-  const report = describeComparison(result, log.mapping.unit, mappedCellCount(log.mapping));
+  const report = describeComparison(result, log.mapping.unit, mappedCellCount(log.mapping), log.skippedRows);
   return (
     <>
       <DiveChart log={log} stretches={result?.stretches ?? []} />
-      {log.skippedRows > 0 && <p className="bf-panel__note">{DIVE_LOG.skipped(log.skippedRows)}</p>}
+      {/* A compared log names its rows left out in its summary; this note is for one not compared. */}
+      {log.skippedRows > 0 && result === undefined && <p className="bf-panel__note">{DIVE_LOG.skipped(log.skippedRows)}</p>}
       <CellCheckReport report={report} />
     </>
   );
@@ -221,13 +223,17 @@ const MARGIN = { top: 16, right: 16, bottom: 40, left: 52 };
 function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretches: readonly DivergenceStretch[] }) {
   // Each mapped cell by its own number, so its color and name stay with it.
   const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
-  // Thinned per cell, from that cell's own readings, so no cell's series drops out of the chart.
+  // The samples at each flagged stretch's edges are always drawn.
+  const edges = new Set<number>();
+  const edgeTimes = new Set(stretches.flatMap((stretch) => [stretch.fromSeconds, stretch.toSeconds]));
+  log.samples.forEach((sample, index) => { if (edgeTimes.has(sample.seconds)) edges.add(index); });
+  // Thinned per cell, from that cell's own readings, so no cell's series drops out of the chart,
+  // keeping each bucket's lowest and highest reading so a short excursion stays visible.
   const thinned = new Map(slots.map((cell) => {
     const present = log.samples.flatMap((sample, index) => (sample.values[cell] === undefined ? [] : [index]));
-    const cellStep = Math.max(1, Math.ceil(present.length / MAX_DRAWN));
-    return [cell, { step: cellStep, indexes: present.filter((_, k) => k % cellStep === 0 || k === present.length - 1) }] as const;
+    return [cell, { all: present.length, indexes: thinIndexes(present, (index) => log.samples[index]?.values[cell] ?? 0, edges, MAX_DRAWN) }] as const;
   }));
-  const step = Math.max(1, ...[...thinned.values()].map((item) => item.step));
+  const thinnedAny = [...thinned.values()].some((item) => item.indexes.length < item.all);
   // A loop, not a spread: a long log holds more readings than a call can take as arguments.
   let low = Infinity, high = -Infinity;
   for (const sample of log.samples) for (const cell of slots) {
@@ -312,7 +318,7 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
         <text className="bf-dive__axis" textAnchor="middle" x={(MARGIN.left + WIDTH - MARGIN.right) / 2} y={HEIGHT - 4}>{DIVE_LOG.chartTime}</text>
         <text className="bf-dive__axis" textAnchor="middle" transform={`translate(14 ${String((MARGIN.top + HEIGHT - MARGIN.bottom) / 2)}) rotate(-90)`}>{axis}</text>
       </svg>
-      {step > 1 && <p className="bf-chart__hint">{DIVE_LOG.thinned(step)}</p>}
+      {thinnedAny && <p className="bf-chart__hint">{DIVE_LOG.thinned}</p>}
     </figure>
   );
 }

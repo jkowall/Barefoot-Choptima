@@ -241,7 +241,7 @@ function buildCorpus() {
   const full = (total: number) => [0, 1, 2].map((cell) => ({ cell, readings: total }));
   const comparison = (stretches: readonly DivergenceStretch[], compared: number, total: number, coverage = full(total)): DivergenceResult =>
     ({ thresholds: { bar: 0.2, seconds: 30 }, stretches, comparedSamples: compared, totalSamples: total, gaps: 0, longestSpanSeconds: total * 10, coverage });
-  const comparisonInputs: { result: DivergenceResult | undefined; unit: "mv" | "ppo2"; cells: number }[] = [
+  const comparisonInputs: { result: DivergenceResult | undefined; unit: "mv" | "ppo2"; cells: number; skipped?: number }[] = [
     { result: undefined, unit: "mv", cells: 3 },
     { result: comparison([], 0, 0), unit: "ppo2", cells: 3 },
     { result: comparison([], 0, 12), unit: "ppo2", cells: 3 },
@@ -251,6 +251,7 @@ function buildCorpus() {
     { result: { ...comparison([], 500, 500), gaps: 1 }, unit: "ppo2", cells: 3 },
     { result: { ...comparison([], 500, 500), gaps: 4 }, unit: "ppo2", cells: 3 },
     { result: { ...comparison([], 4, 4), gaps: 3, longestSpanSeconds: 0 }, unit: "ppo2", cells: 3 },
+    { result: comparison([], 4, 4), unit: "ppo2", cells: 3, skipped: 2 },
     { result: comparison([], 500, 500, [{ cell: 0, readings: 500 }, { cell: 1, readings: 500 }, { cell: 2, readings: 0 }]), unit: "ppo2", cells: 3 },
     { result: comparison([apart], 500, 500), unit: "ppo2", cells: 3 },
     { result: comparison([disagree, apart], 500, 500), unit: "ppo2", cells: 3 },
@@ -265,7 +266,7 @@ function buildCorpus() {
     formatDiveTime: [0, 59.6, 605, 3725].map((input) => ({ input, output: divergenceMessages.formatDiveTime(input) })),
     thresholdLine: DIVE_THRESHOLDS.map((input) => ({ input, output: divergenceMessages.thresholdLine(input) })),
     describeStretch: [apart, disagree].flatMap((stretch) => DIVE_THRESHOLDS.map((thresholds) => ({ input: { stretch, thresholds }, output: divergenceMessages.describeStretch(stretch, thresholds) }))),
-    describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells) })),
+    describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells, input.skipped ?? 0) })),
   };
 
   const marks = { ADDED_STEP_MARK, ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE };

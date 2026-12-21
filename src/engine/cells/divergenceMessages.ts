@@ -100,7 +100,7 @@ export function describeStretch(stretch: DivergenceStretch, thresholds: Divergen
 }
 
 /** The whole comparison, in words, in the same shape as a surface check's report. */
-export function describeComparison(result: DivergenceResult | undefined, unit: DiveLogUnit, cellCount: number): LinearityReport {
+export function describeComparison(result: DivergenceResult | undefined, unit: DiveLogUnit, cellCount: number, skippedRows = 0): LinearityReport {
   if (unit === "mv" || result === undefined) {
     return {
       severity: "caution",
@@ -120,6 +120,7 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
     ...(cellCount === 2 ? ["The log has two cells. They were compared with each other only, so a gap cannot show which one is off."] : []),
     ...(unchecked > 0 ? [`${String(unchecked)} ${unchecked === 1 ? "sample had" : "samples had"} fewer than two readings and could not be compared.`] : []),
     ...(result.gaps > 0 ? [`The log has ${String(result.gaps)} ${result.gaps === 1 ? "gap" : "gaps"}: rows left out, or more than ${String(DIVERGENCE_MAX_SAMPLE_GAP_SECONDS)} seconds between samples. Nothing was compared across a gap, so a cell apart there would not be flagged.`] : []),
+    ...(skippedRows > 0 ? [`${String(skippedRows)} ${skippedRows === 1 ? "row was" : "rows were"} left out of the log without a readable time, so what they held was not compared.`] : []),
     ...(tooShort ? [`No part of the log without a gap lasts ${String(result.thresholds.seconds)} seconds, so no stretch could be long enough to flag.`] : []),
     ...partial.map((item) => `${capital(cellInLog(item.cell))} had a reading in ${String(item.readings)} of ${String(result.totalSamples)} samples, and was not checked in the others.`),
     capital(thresholdLine(result.thresholds)),
@@ -129,7 +130,7 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
   }
   const flags = result.stretches.map((stretch) => describeStretch(stretch, result.thresholds));
   // With no flag, the headline never speaks for the whole log when part of it went unchecked.
-  const incomplete = unchecked > 0 || partial.length > 0 || result.gaps > 0;
+  const incomplete = unchecked > 0 || partial.length > 0 || result.gaps > 0 || skippedRows > 0;
   const headline = flags.length > 0
     ? `${String(flags.length)} possible ${flags.length === 1 ? "divergence" : "divergences"} flagged`
     : tooShort

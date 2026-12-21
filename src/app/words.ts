@@ -662,7 +662,7 @@ export const DIVE_LOG = {
   chartTime: "Minutes into the dive",
   chartLabel: (cells: number, minutes: string) => `Line chart of ${String(cells)} cells over ${minutes} minutes. Flagged stretches are listed below the chart.`,
   flagLegend: "Possible divergence",
-  thinned: (step: number) => `The chart shows every ${String(step)}th sample so it stays readable. The comparison used every sample.`,
+  thinned: "The chart draws fewer samples so it stays readable, keeping the lowest and highest reading of each part and the edges of every flagged stretch. The comparison used every sample.",
   cellLegend: (n: number) => `Cell ${String(n)}`,
   skipped: (count: number) => `${String(count)} ${count === 1 ? "row" : "rows"} without a readable time ${count === 1 ? "was" : "were"} left out.`,
   noSamples: "No rows with a readable time and cell readings were found under the header.",

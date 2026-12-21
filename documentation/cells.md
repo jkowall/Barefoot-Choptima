@@ -606,7 +606,7 @@ Not verified: the column names in real exports from the Petrel 3, the NERD 2, or
 
 ## 12. Cell trends
 
-**Status:** added in phase 2 by the lead. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording, and not yet proofread by the owner. The wording is pinned as alert wording version 9 (`src/engine/alertWording.ts`).
+**Status:** added in phase 2 by the lead. Proofread and approved by the owner on 21 December 2026. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 9 (`src/engine/alertWording.ts`).
 
 ### 12.1 What is fitted
 

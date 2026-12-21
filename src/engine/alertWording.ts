@@ -56,7 +56,8 @@
  * unchanged words elsewhere; the owner proofread and approved it on 21 December 2026. Version 9
  * adds phase 2's wording, unchanged words elsewhere: cell trends and the surface pressure field
  * (src/engine/cells/driftMessages.ts) and maintenance reminders, cell order reminders, and the
- * calendar file's event text (src/engine/reminders/messages.ts). Not yet proofread by the owner.
+ * calendar file's event text (src/engine/reminders/messages.ts); the owner proofread and approved
+ * it on 21 December 2026.
  */
 
 export interface AlertWordingEntry {

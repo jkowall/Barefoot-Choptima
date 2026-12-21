@@ -655,6 +655,31 @@ export function describeLinearityResult(result: LinearityResult): LinearityRepor
 }
 
 /**
+ * The check for one cell position, for that cell's own page (documentation/cells.md, section 7).
+ * A line about one cell is never read as another cell's result or as the whole run's:
+ * - a position the check did not measure: `POSITION_NOT_CHECKED`;
+ * - a position a flag concerns (a flag that names it, or a flag about the whole set): the headline
+ *   of each such flag, in its severity, each headline once;
+ * - a measured position no flag concerns: the check's reach for that cell, naming it ("No flag for
+ *   Cell 3H up to 1.0 bar"). A note, as a result with no flag is: a flag on another cell stays on
+ *   the run's own report, and a reading that went unmeasured shows on its own cell's page.
+ */
+export function describeCellCheck(result: LinearityResult, position: CellPosition): readonly Notice[] {
+  if (!result.ratios.some((ratio) => ratio.position === position)) return [POSITION_NOT_CHECKED];
+  const headlines = result.flags
+    .filter((flag) => flag.positions.length === 0 || flag.positions.includes(position))
+    .map((flag): Notice => {
+      const message = describeLinearityFlag(flag, result);
+      return { severity: message.severity, text: message.headline };
+    });
+  const once = headlines.filter(
+    (notice, index) => headlines.findIndex((other) => other.text === notice.text && other.severity === notice.severity) === index,
+  );
+  if (once.length > 0) return once;
+  return [{ severity: "note", text: `No flag for ${cellLabel(position)} up to ${checkReachBar(result.oxygenFraction.value)} bar` }];
+}
+
+/**
  * The caption for the reference band on a ratio chart: the expected ratio for an oxygen fraction,
  * and the absolute threshold around it.
  */

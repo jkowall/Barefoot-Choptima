@@ -477,6 +477,7 @@ The mapping is the lead's decision. The lines marked "added" were not in the lea
 | The short-reach note, shown when the oxygen was below 95% | `caution` | Added. The check covered less of the range than a check on oxygen does. |
 | The replacement rule shown on its own | `caution` | Added. It is an instruction about life-support parts with no failed state attached, so red would break the color rule and neutral would under-signal it. |
 | "No flag up to X bar" | `note` | It is not a verdict, and it must not look like one. Neutral, never green. |
+| "No flag for Cell X up to Y bar", on a cell's page, for a measured cell that no flag of its run concerns (`describeCellCheck`) | `note` | Added. One cell's line, named so it is never read as another cell's result or as the whole run's. A flag on another cell stays on the run's report, and an unmeasured reading shows on its own cell's page. Neutral, never green. |
 | "Not checked", when the run recorded no cell reading at all | `note` | Added. Nothing went unchecked. |
 | The standing surface-check note | `note` | A standing limit. |
 | The date-code suggestion | `note` | A suggestion to confirm. |

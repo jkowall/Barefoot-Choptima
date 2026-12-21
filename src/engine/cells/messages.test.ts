@@ -7,6 +7,7 @@ import {
   CAUSES_TITLE,
   cellLabel,
   checkReachBar,
+  describeCellCheck,
   describeDateCodeSuggestion,
   describeExpiry,
   describeLinearityFlag,
@@ -17,6 +18,7 @@ import {
   formatPercent,
   formatYearMonth,
   MESSAGE_SEVERITIES,
+  POSITION_NOT_CHECKED,
   REPLACEMENT_RULE_NOTE,
   SLOW_RESPONSE_NOTE,
   SURFACE_CHECK_NOTE,
@@ -285,6 +287,7 @@ function everyNotice(): Notice[] {
     describeRatioBand(1, DEFAULTS),
     describeRatioBand(0.985, { betweenCells: 0.025, absolute: 0.04 }),
     ...everyReport().flatMap((report) => report.notes),
+    ...EVERY_RESULT.flatMap((value) => POSITIONS.flatMap((position) => describeCellCheck(value, position))),
   ];
 }
 
@@ -318,7 +321,7 @@ describe("rules for every string", () => {
   test("every sentence line ends with a period, except headlines", () => {
     const headlines = new Set([...everyExpiryMessage().map((message) => message.headline), "Not checked", CAUSES_TITLE]);
     for (const text of strings) {
-      if (headlines.has(text) || /^(Possible |No flag up to |[0-9]+ possible )/.test(text)) continue;
+      if (headlines.has(text) || /^(Possible |No flag up to |No flag for Cell \S+ up to |[0-9]+ possible )/.test(text)) continue;
       expect({ text, endsWithPeriod: text.endsWith(".") }).toEqual({ text, endsWithPeriod: true });
     }
   });
@@ -1058,5 +1061,55 @@ describe("formatting", () => {
 
   test("cell labels use the position names on the unit", () => {
     expect(POSITIONS.map(cellLabel)).toEqual(["Cell 1", "Cell 2", "Cell 3C", "Cell 3H"]);
+  });
+});
+
+describe("describeCellCheck: one cell's line on its own page", () => {
+  test("a position the check did not measure reads Not checked, never a clean line", () => {
+    expect(describeCellCheck(NO_FLAG, "3H")).toEqual([POSITION_NOT_CHECKED]);
+  });
+
+  test("a measured cell no flag concerns names itself and the reach, as a note", () => {
+    expect(describeCellCheck(NO_FLAG, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar" }]);
+  });
+
+  test("a flag on another cell never shows on this cell's line", () => {
+    for (const position of ["1", "3C"] as const) {
+      expect(describeCellCheck(OUTLIER_LOW, position)).toEqual([{ severity: "note", text: `No flag for Cell ${position} up to 1.0 bar` }]);
+    }
+  });
+
+  test("the flagged cell shows its flag's headline in the flag's severity", () => {
+    const flag = describeLinearityResult(OUTLIER_LOW).flags[0];
+    expect(flag?.severity).toBe("alert");
+    expect(describeCellCheck(OUTLIER_LOW, "2")).toEqual([{ severity: flag?.severity, text: flag?.headline }]);
+  });
+
+  test("a flag about the whole set concerns every measured cell", () => {
+    const flag = describeLinearityResult(ALL_LOW).flags[0];
+    for (const { position } of ALL_LOW.ratios) {
+      expect(describeCellCheck(ALL_LOW, position)).toEqual([{ severity: flag?.severity, text: flag?.headline }]);
+    }
+  });
+
+  test("two flags on one cell with the same headline show it once", () => {
+    const both = result({
+      ...OUTLIER_LOW,
+      flags: [OUTLIER_LOW_FLAG, { kind: "ratio-off-expected", positions: ["2"], direction: "low", deviation: 0.06, threshold: 0.05 }],
+    });
+    expect(new Set(describeLinearityResult(both).flags.map((flag) => flag.headline)).size).toBe(1);
+    expect(describeCellCheck(both, "2")).toHaveLength(1);
+  });
+
+  test("the reach on weaker oxygen rounds down, never up", () => {
+    const weaker = result({ ...NO_FLAG, oxygenFraction: { value: 0.985, origin: "analyzed" } });
+    expect(describeCellCheck(weaker, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 0.9 bar" }]);
+  });
+
+  test("an unmeasured reading elsewhere in the run leaves a measured cell's line a note", () => {
+    const partial = result({ ...NO_FLAG, notMeasured: ["3H"] });
+    expect(describeLinearityResult(partial).severity).toBe("caution");
+    expect(describeCellCheck(partial, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar" }]);
+    expect(describeCellCheck(partial, "3H")).toEqual([POSITION_NOT_CHECKED]);
   });
 });

@@ -15,7 +15,7 @@
  * label date as typed, blank, or absent; every linearity flag kind and
  * direction (and none), for one to four measured cells, on oxygen analyzed or assumed, at full
  * and reduced fractions; results with nothing measured, cells not measured, no flag, one flag,
- * two flags, and coarse or fine readings; every range direction, origin (with and without
+ * two flags, and coarse or fine readings, with one cell's line for each position; every range direction, origin (with and without
  * `appliedFromAssembly`), condition (none, and the two the content carries), unit, and shape; for
  * the Status notes, oxygen fractions on both sides of each bound of the lower-oxygen caption
  * (with values that are not usable fractions), the battery minimum the content carries and two
@@ -188,6 +188,18 @@ function buildCorpus() {
               // Infinity has no JSON form, so the resolution is listed as text.
               input: { measured, notMeasured, flags, oxygen, resolution: String(resolution) },
               output: cellMessages.describeLinearityResult(linearityResult(measured, oxygen, flags, notMeasured, resolution)),
+            })),
+          ),
+        ),
+      ),
+    ),
+    describeCellCheck: [0, 1, 2, 3, 4].flatMap((measured) =>
+      [[], ["3H"] as const].flatMap((notMeasured) =>
+        [[], [OUTLIER_LOW], [OUTLIER_LOW, WHOLE_SET_HIGH]].flatMap((flags) =>
+          OXYGENS.flatMap((oxygen) =>
+            POSITIONS.map((position) => ({
+              input: { measured, notMeasured, flags, oxygen, position },
+              output: cellMessages.describeCellCheck(linearityResult(measured, oxygen, flags, notMeasured), position),
             })),
           ),
         ),

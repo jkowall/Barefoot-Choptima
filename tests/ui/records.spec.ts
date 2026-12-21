@@ -385,6 +385,6 @@ test("a run on 70% oxygen sits below the ratio band drawn for 100% oxygen, with 
   await expect(ratio).not.toContainText(/Possible|Out of range/);
   // The cell's page states the reach of that run's check, rounded down to 0.7 bar.
   await openCell(page, "S-70");
-  await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first().locator(".bf-badge")).toHaveText("No flag up to 0.7 bar");
+  await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first().locator(".bf-badge")).toHaveText("No flag for Cell 1 up to 0.7 bar");
   await expect(page.getByRole("region", { name: "Latest cell check" })).toContainText("The check used 70% oxygen, so its reach is at most 0.7 bar at sea level");
 });

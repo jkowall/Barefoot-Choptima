@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
 import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
 import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
-import { describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type MessageSeverity } from "../../engine/cells/messages";
+import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type Notice } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport } from "../cellCheck";
@@ -352,30 +352,15 @@ function LatestCheck({ points, runs }: { readonly points: readonly CellPoint[]; 
 }
 
 /**
- * What the check column shows for one reading, every word and severity from the cell wording
- * module (src/engine/cells/messages.ts):
- * - a reading the run could not measure: `POSITION_NOT_CHECKED`, never a clean result;
- * - a reading its run's check flagged: the headline of each flag that concerns this position,
- *   a whole-set flag included, each headline once;
- * - a run with no flag: the result headline, which carries the check's reach ("No flag up to
- *   1.0 bar", lower when the oxygen used was weaker), in the result's own severity;
- * - a run that flagged another cell only: the module has no line for one unflagged cell that
- *   carries the reach, so the column shows that run's flag headlines, which name the cell each
- *   flag concerns.
+ * What the check column shows for one reading: the cell wording module's line for this cell's
+ * position in that run's check (`describeCellCheck`), every word and severity from
+ * src/engine/cells/messages.ts. A reading with no usable pair is "Not checked" even when its run
+ * cannot be loaded.
  */
-function checkMessages(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): readonly { readonly text: string; readonly severity: MessageSeverity }[] {
+function checkMessages(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): readonly Notice[] {
   if (point.ratio === undefined) return [POSITION_NOT_CHECKED];
   if (run?.content === undefined) return [];
-  const result = runLinearity(run.content.definition, run.state, current);
-  const report = describeLinearityResult(result);
-  if (report.flags.length === 0) return [{ text: report.headline, severity: report.severity }];
-  const concerning = result.flags.flatMap((flag, index) => {
-    const message = report.flags[index];
-    return message !== undefined && (flag.positions.length === 0 || flag.positions.includes(point.position)) ? [message] : [];
-  });
-  // Two flags on one cell (against the median and against the expected ratio) share a headline: it is shown once.
-  const shown = (concerning.length > 0 ? concerning : report.flags).map((message) => ({ text: message.headline, severity: message.severity }));
-  return shown.filter((message, index) => shown.findIndex((other) => other.text === message.text && other.severity === message.severity) === index);
+  return describeCellCheck(runLinearity(run.content.definition, run.state, current), point.position);
 }
 
 /** Every reading of this cell, newest first, exactly as typed, with its run's check in the cell wording module's words. */

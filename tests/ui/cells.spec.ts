@@ -64,21 +64,22 @@ test("names four installed cells in a build, shows each one's readings as typed,
     await expect(readings.locator("tbody tr").first()).toContainText(`${oxygen}\u00a0mV`);
   }
   // The low cell carries its flag's own headline from the cell wording module, in the alert
-  // treatment, on its own page; the earlier clean run carries its result with the check's reach.
+  // treatment, on its own page; the earlier clean run carries the cell's own line with the check's reach.
   await openCell(page, "C-103");
   const flaggedRows = page.getByRole("region", { name: "Readings" }).locator("tbody tr");
   await expect(flaggedRows.first().locator('.bf-badge[data-tone="alert"]')).toHaveText("Possible cell problem: Cell 3C");
-  await expect(flaggedRows.nth(1).locator(".bf-badge")).toHaveText("No flag up to 1.0 bar");
+  await expect(flaggedRows.nth(1).locator(".bf-badge")).toHaveText("No flag for Cell 3C up to 1.0 bar");
   await expect(flaggedRows.nth(1).locator('.bf-badge[data-tone="alert"]')).toHaveCount(0);
   const latest = page.getByRole("region", { name: "Latest cell check" });
   await expect(latest).toContainText(/Possible/);
   await expect(latest).toContainText("3%");
   await expect(latest).toContainText("Surface readings cannot rule out");
-  // A cell the run did not flag, in a run that flagged another: the run's flag, which names that cell.
+  // A cell the run did not flag, in a run that flagged another: its own line, never the other cell's flag.
   await openCell(page, "C-101");
   const otherRows = page.getByRole("region", { name: "Readings" }).locator("tbody tr");
-  await expect(otherRows.first().locator(".bf-badge")).toHaveText("Possible cell problem: Cell 3C");
-  await expect(otherRows.nth(1).locator(".bf-badge")).toHaveText("No flag up to 1.0 bar");
+  await expect(otherRows.first().locator('.bf-badge[data-tone="info"]')).toHaveText("No flag for Cell 1 up to 1.0 bar");
+  await expect(otherRows.first().locator('.bf-badge[data-tone="alert"]')).toHaveCount(0);
+  await expect(otherRows.nth(1).locator(".bf-badge")).toHaveText("No flag for Cell 1 up to 1.0 bar");
   // A cell the list did not read says so.
   await openCell(page, "C-104");
   await expect(page.getByRole("region", { name: "Readings" })).toContainText("No reading of this cell is recorded yet.");
@@ -101,11 +102,12 @@ test("a reading the run could not measure reads Not checked on the cell's page, 
   await expect(unchecked).toContainText("12.1\u00a0mV");
   await expect(unchecked.locator('.bf-badge[data-tone="caution"]')).toHaveText("Not checked");
   await expect(unchecked).not.toContainText("No flag");
-  // A cell the same run measured, with no flag, reads the run's result with its reach, in the
-  // treatment the wording module gives it: a caution, since one recorded reading went unchecked.
+  // A cell the same run measured, with no flag, reads its own line with the check's reach, as a
+  // note: the unchecked reading shows on its own cell's page, not on this one.
   await openCell(page, "N-1");
   const measured = page.getByRole("region", { name: "Readings" }).locator("tbody tr").first();
-  await expect(measured.locator('.bf-badge[data-tone="caution"]')).toHaveText("No flag up to 1.0 bar");
+  await expect(measured.locator('.bf-badge[data-tone="info"]')).toHaveText("No flag for Cell 1 up to 1.0 bar");
+  await expect(measured.locator('.bf-badge[data-tone="caution"]')).toHaveCount(0);
 });
 
 test("a cell's expiry shows the label date as typed beside the computed date, due on the first day of a printed month", async ({ page }) => {

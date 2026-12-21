@@ -13,7 +13,11 @@ export interface DiveLogMapping {
   readonly headerRow: number;
   readonly time: number;
   /** How the time column counts. */
-  readonly timeUnit: "seconds" | "milliseconds" | "minutes" | "clock";
+  /**
+   * "clock": an elapsed time written as m:ss or h:mm:ss, kept as stated. "timeOfDay": a time of
+   * day written the same way, counted from the log's first sample.
+   */
+  readonly timeUnit: "seconds" | "milliseconds" | "minutes" | "clock" | "timeOfDay";
   /**
    * The column of each cell, by the log's own cell number: index 0 is cell 1, and a cell the log
    * does not hold is undefined. A cell keeps its number whichever others are mapped, so a log with
@@ -183,7 +187,7 @@ export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapp
       // is not taken: the comparison would leave that cell out without a word. The diver maps it.
       if ([...named].some((number) => byUnit[unit][number] === undefined)) continue;
       if (cells.filter((column) => column !== undefined).length < 2) continue;
-      // The unit the header or the times state (clock readings count from the first sample), else the header's guess.
+      // The unit the header or the times state, else the header's guess.
       const found: DiveLogMapping = { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
       return { ...found, timeUnit: statedTimeUnit(rows, found) ?? found.timeUnit };
     }
@@ -224,7 +228,7 @@ function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]):
   const clock = /^(?:(\d+):)?(\d{1,3}):(\d{2}(?:[.,]\d+)?)$/.exec(raw.trim());
   if (clock !== null) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number((clock[3] ?? "0").replace(",", "."));
   // In a clock column a plain number is ambiguous, so its row is left out like any unreadable time.
-  if (unit === "clock") return undefined;
+  if (unit === "clock" || unit === "timeOfDay") return undefined;
   const value = logNumber(raw);
   if (value === undefined) return undefined;
   return unit === "minutes" ? value * 60 : unit === "milliseconds" ? value / 1000 : value;
@@ -273,10 +277,14 @@ export function statedTimeUnit(rows: readonly (readonly string[])[], mapping: Di
   if (/\bmins?\b|minutes?/i.test(header)) return "minutes";
   if (/\b(?:s|secs?|seconds?)\b/i.test(header)) return "seconds";
   const times = rows.slice(mapping.headerRow + 1).map((row) => row[mapping.time]?.trim() ?? "").filter((value) => value !== "");
-  return times.length > 0 && times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value)) ? "clock" : undefined;
+  if (times.length === 0 || !times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value))) return undefined;
+  // Clock-style times can be a time into the dive or a time of day; only the header tells them apart.
+  if (/\b(?:elapsed|run\s*time|runtime|dive\s*time|duration)\b/i.test(header)) return "clock";
+  if (/\b(?:time\s*of\s*day|clock|local|wall)\b/i.test(header)) return "timeOfDay";
+  return undefined;
 }
 
-/** Read the samples under a mapping, kept in file order: elapsed times as stated, clock readings from the first sample. */
+/** Read the samples under a mapping, kept in file order: elapsed times as stated, a time of day from the first sample. */
 export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveLogMapping): DiveLog {
   const headers = rows[mapping.headerRow] ?? [];
   const samples: DiveLogSample[] = [];
@@ -295,9 +303,9 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
     if (emptyRows > 0) { skippedRows += emptyRows; emptyRows = 0; gap = true; }
     if (previous !== undefined && time < previous) backwardRows++;
     previous = time;
-    // An elapsed-time column already counts from the start of the dive, so an export that begins
-    // partway through keeps its offset. A clock time counts from the first sample.
-    first ??= mapping.timeUnit === "clock" ? time : 0;
+    // An elapsed time (a number or m:ss) already counts from the start of the dive, so an export
+    // that begins partway through keeps its offset. A time of day counts from the first sample.
+    first ??= mapping.timeUnit === "timeOfDay" ? time : 0;
     // A partial pressure cannot be negative: a negative PPO2 (often -1 for a missing sensor) is missing.
     const values = mapping.cells.map((column) => {
       const value = column === undefined ? undefined : logNumber(row[column]);

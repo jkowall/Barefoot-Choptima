@@ -54,12 +54,18 @@ describe("dive log CSV", () => {
     expect(parseCsv('Time,Note\n0,12"3\n10,ok')).toEqual([["Time", "Note"], ["0", '12"3'], ["10", "ok"]]);
   });
 
-  it("reads a recognized Time column of clock readings as clock times, from the first sample", () => {
-    const rows = parseCsv("Time,Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar)\n9:14:00,1,1\n9:15:30,1,1");
-    const mapping = detectColumns(rows);
-    expect(mapping?.timeUnit).toBe("clock");
-    if (mapping === undefined) throw new Error("no mapping");
-    expect(readDiveLog(rows, mapping).samples.map((sample) => sample.seconds)).toEqual([0, 90]);
+  it("reads clock-style times by what the header says they are: into the dive, or a time of day", () => {
+    const at = (header: string) => {
+      const rows = parseCsv(`${header},Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar)\n12:00,1,1\n13:30,1,1`);
+      const mapping = detectColumns(rows);
+      if (mapping === undefined) throw new Error("no mapping");
+      return { unit: mapping.timeUnit, stated: timeUnitStated(rows, mapping), seconds: readDiveLog(rows, mapping).samples.map((sample) => sample.seconds) };
+    };
+    // A time into the dive keeps its offset, so an export that starts at 12:00 starts there.
+    expect(at("Dive time")).toEqual({ unit: "clock", stated: true, seconds: [720, 810] });
+    expect(at("Time of day")).toEqual({ unit: "timeOfDay", stated: true, seconds: [0, 90] });
+    // A bare "Time" could be either, so the diver is asked.
+    expect(at("Time").stated).toBe(false);
   });
 
   it("names the cell columns whose header states a unit other than the one chosen", () => {
@@ -84,8 +90,8 @@ describe("dive log CSV", () => {
     const minutes = readDiveLog(parseCsv("Time (min),Sensor 1 PPO2,Sensor 2 PPO2\n0.5,1,1\n1.5,1,1"), { headerRow: 0, time: 0, timeUnit: "minutes", cells: [1, 2], unit: "ppo2" });
     // An elapsed-time export that begins partway through the dive keeps its offset.
     expect(minutes.samples.map((sample) => sample.seconds)).toEqual([30, 90]);
-    // A clock time counts from the log's first sample.
-    const clock = readDiveLog(parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n9:14:00,1,1\n9:15:30,1,1"), { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });
+    // A time of day counts from the log's first sample.
+    const clock = readDiveLog(parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n9:14:00,1,1\n9:15:30,1,1"), { headerRow: 0, time: 0, timeUnit: "timeOfDay", cells: [1, 2], unit: "ppo2" });
     expect(clock.samples.map((sample) => sample.seconds)).toEqual([0, 90]);
   });
 
@@ -127,7 +133,7 @@ describe("dive log CSV", () => {
   it("keeps fractions of a second in a clock time", () => {
     const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00.90,1,1\n0:30.10,1,1\n0:31,5,1,1");
     const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });
-    expect(log.samples[1]?.seconds).toBeCloseTo(29.2, 6);
+    expect(log.samples[1]?.seconds).toBeCloseTo(30.1, 6);
   });
 
   it("asks for the time unit unless the header or clock times state it", () => {
@@ -139,7 +145,8 @@ describe("dive log CSV", () => {
     expect(stated("Elapsed (min),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
     expect(stated("Time (ms),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
     expect(stated("Seconds,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
-    expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n1:30,1,1\n1:01:05,1,1")).toBe(true);
+    expect(stated("Dive time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n1:30,1,1\n1:01:05,1,1")).toBe(true);
+    expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n1:30,1,1")).toBe(false);
     expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n90,1,1")).toBe(false);
   });
 
@@ -148,7 +155,9 @@ describe("dive log CSV", () => {
     const mapping = { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2], unit: "ppo2" } as const;
     expect(statedTimeUnit(rows, mapping)).toBe("minutes");
     expect(statedTimeUnit(parseCsv("Time (ms),a,b\n0,1,1"), mapping)).toBe("milliseconds");
-    expect(statedTimeUnit(parseCsv("Time,a,b\n0:00,1,1"), mapping)).toBe("clock");
+    expect(statedTimeUnit(parseCsv("Run time,a,b\n0:00,1,1"), mapping)).toBe("clock");
+    expect(statedTimeUnit(parseCsv("Time (local),a,b\n9:14:00,1,1"), mapping)).toBe("timeOfDay");
+    expect(statedTimeUnit(parseCsv("Time,a,b\n0:00,1,1"), mapping)).toBeUndefined();
     expect(statedTimeUnit(parseCsv("t,a,b\n0,1,1"), mapping)).toBeUndefined();
   });
 

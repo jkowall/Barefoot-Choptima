@@ -56,6 +56,8 @@ export function DiveLogPanel() {
     if (file === undefined) return;
     const mine = ++request.current;
     setError(undefined);
+    // The open file's results go as soon as another is chosen, so none stands under a new file's error.
+    setLoaded(undefined);
     if (file.size > DIVE_LOG_MAX_CHARACTERS) { setError(DIVE_LOG.tooLarge); return; }
     let text: string;
     try {

@@ -652,7 +652,7 @@ export const DIVE_LOG = {
   headerRow: "Header row",
   timeColumn: "Time column",
   timeUnit: "Time counts in",
-  timeUnits: { seconds: "Seconds", milliseconds: "Milliseconds", minutes: "Minutes", clock: "Minutes and seconds (m:ss)" },
+  timeUnits: { seconds: "Seconds", milliseconds: "Milliseconds", minutes: "Minutes", clock: "Time into the dive (m:ss or h:mm:ss)", timeOfDay: "Time of day (h:mm:ss)" },
   cellColumn: (n: number) => `Cell ${String(n)} column`,
   noColumn: "None",
   unitLabel: "Cell readings are",

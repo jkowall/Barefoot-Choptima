@@ -470,6 +470,38 @@ describe("sync transport", () => {
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 1 });
   });
 
+  it("refuses a push that carries one key twice with different content, and stores nothing", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const response = await browser.request("/api/sync", {
+      method: "POST",
+      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"a"'), change("cellRecord", "c1", "0001", '"b"')] }),
+    });
+    expect(response.status).toBe(409);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 0 });
+  });
+
+  it("rolls back the whole push when a racing write took a key first", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const userId = (db.raw.prepare("SELECT id FROM users").get() as { id: string }).id;
+    // Simulate the race: the row appears between the preflight check and the insert.
+    const original = db.batch.bind(db);
+    (db as { batch: typeof db.batch }).batch = async (statements) => {
+      if (!(statements[0] as unknown as { sql: string }).sql.trimStart().startsWith("INSERT")) return original(statements);
+      db.raw.prepare("INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES (?, 'cellRecord', 'c1', '0001', 'd1', 0, '\"other\"', 0)").run(userId);
+      (db as { batch: typeof db.batch }).batch = original;
+      return original(statements);
+    };
+    const response = await browser.request("/api/sync", {
+      method: "POST",
+      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"mine"')] }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "conflicting-version", conflicts: [{ kind: "cellRecord", id: "c1", hlc: "0001" }] });
+    expect(db.raw.prepare("SELECT record_id FROM record_versions").all()).toEqual([{ record_id: "c1" }]);
+  });
+
   it("refuses a streamed body over the limit without a content length", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");

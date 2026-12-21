@@ -57,7 +57,7 @@ A callback ends with a 303 back to the app at `/?account=<outcome>`, where the o
 - The server stores every version it is sent and resolves nothing. Which version wins is the merge rules' decision, not the transport's.
 - `body` is a string the device serialized. The server stores and returns it byte for byte and never parses it, so no reading inside can be rounded or reformatted. A tombstone (`deleted: true`) carries no body.
 - `kind` is one of `runRecord`, `runEvent`, `cellRecord`, `cellEvent`, `settings`. Drafts and the device record stay on the device. Phase 2 adds its kinds.
-- A push is idempotent: a version is unique by account, kind, record ID, clock stamp, and device, so a retried push stores nothing twice. A version that reuses a stored key with other content is a device bug: the whole push is refused with 409 and the conflicting keys, so the device keeps its change.
+- A push is idempotent: a version is unique by account, kind, record ID, clock stamp, and device, so a retried push stores nothing twice. A version that reuses a stored key with other content is a device bug: the whole push is refused with 409 and the conflicting keys, and nothing from it is stored, also when the same key arrives twice in one push or a racing request stores it first (the insert batch is one transaction that rolls back on such a key).
 - A pull returns other devices' versions after the cursor, 100 at a time, with `more` when another page waits. The cursor never skips a version another device commits during the call.
 - Limits: 1 MiB per request, 200 changes per push, 64 KiB per body.
 

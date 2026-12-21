@@ -114,6 +114,19 @@ async function conflictingVersions(env: Env, userId: string, request: SyncReques
   });
 }
 
+/** Keys that appear more than once in one push with different content. */
+function repeatedKeys(request: SyncRequest): { kind: string; id: string; hlc: string }[] {
+  const seen = new Map<string, PushedChange>();
+  const conflicts: { kind: string; id: string; hlc: string }[] = [];
+  for (const change of request.changes) {
+    const key = JSON.stringify([change.kind, change.id, change.hlc]);
+    const earlier = seen.get(key);
+    if (earlier === undefined) seen.set(key, change);
+    else if (earlier.deleted !== change.deleted || earlier.body !== change.body) conflicts.push({ kind: change.kind, id: change.id, hlc: change.hlc });
+  }
+  return conflicts;
+}
+
 export async function routeSync(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
   if (path[0] !== "sync") return null;
   if (path.length !== 1) return error(404, "not-found");
@@ -130,18 +143,26 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
   if (typeof parsed === "string") return error(400, parsed);
 
   if (parsed.changes.length > 0) {
+    const repeated = repeatedKeys(parsed);
+    if (repeated.length > 0) return json({ error: "conflicting-version", conflicts: repeated }, 409);
     const conflicts = await conflictingVersions(env, session.userId, parsed);
     if (conflicts.length > 0) return json({ error: "conflicting-version", conflicts }, 409);
-    const insert = "INSERT OR IGNORE INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-    await env.DB.batch(
-      parsed.changes.map((change) =>
-        env.DB.prepare(insert).bind(session.userId, change.kind, change.id, change.hlc, parsed.deviceId, change.deleted ? 1 : 0, change.body, now),
-      ),
-    );
-    // A same-key push with other content can still win a race between the check and the insert;
-    // reading back after the insert catches it, so a dropped version is never reported accepted.
-    const raced = await conflictingVersions(env, session.userId, parsed);
-    if (raced.length > 0) return json({ error: "conflicting-version", conflicts: raced }, 409);
+    // One transaction. A stored key with the same content is left as it is (a retry). A stored key
+    // with other content, written by a request racing this one, sets deleted to 2, which the
+    // table's CHECK refuses, so the whole batch rolls back and nothing from this push is stored.
+    const insert = `INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (user_id, kind, record_id, hlc, device_id) DO UPDATE SET
+        deleted = CASE WHEN excluded.deleted = record_versions.deleted AND excluded.body IS record_versions.body THEN record_versions.deleted ELSE 2 END`;
+    try {
+      await env.DB.batch(
+        parsed.changes.map((change) =>
+          env.DB.prepare(insert).bind(session.userId, change.kind, change.id, change.hlc, parsed.deviceId, change.deleted ? 1 : 0, change.body, now),
+        ),
+      );
+    } catch (cause) {
+      if (!(cause instanceof Error) || !/CHECK constraint/i.test(cause.message)) throw cause;
+      return json({ error: "conflicting-version", conflicts: await conflictingVersions(env, session.userId, parsed) }, 409);
+    }
   }
 
   // The newest version at this moment bounds the page, so the cursor can move past this device's

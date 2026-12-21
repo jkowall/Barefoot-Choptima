@@ -147,7 +147,8 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - A required reading must be typed before its step completes. A reading the content marks optional may be left blank, and the record shows it blank, never as a value. Responses state the value; they are not bare confirmations.
 - Entered values are never rounded or normalized for storage. Display formatting must not change the stored value.
 - Finishing a timed test early requires an override that is written to the run log.
-- After an idle gap, a timed step that the content marks for a recheck is reopened and run again, never confirmed: the engine refuses a confirmation of it, and no text states a condition under which an earlier timed test still counts. In Assembly the two pressure tests are marked only while step 26 is pending, so a repeat keeps the official order with the oxygen closed. The prebreathe is not marked (owner's decision, 20 December 2026).
+- After an idle gap, a timed step that the content marks for a recheck is reopened and run again, never confirmed: the engine refuses a confirmation of it, and no text states a condition under which an earlier timed test still counts. In Assembly the two pressure tests are marked only while step 26 is pending, so a repeat comes before the step where the checklist turns the oxygen on. The prebreathe is not marked (owner's decision, 20 December 2026). Survival's oxygen flush and calibration is also reopened and done again after an idle gap, never confirmed.
+- In Assembly, reopening the oxygen flush or the calibration (step 13 or 14) returns steps 13 to 15 and every completed or skipped step after step 15 to pending, because calibrating again takes the assembled unit apart. Confirming step 14 after an idle gap reopens nothing (owner's decision, 20 December 2026).
 - The unit generation (Gen 1 or Gen 2) is explicit, and content is selected by it.
 
 ### Color meaning

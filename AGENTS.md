@@ -29,7 +29,9 @@ Phase 1 is on `main` and unreleased: no version is tagged, and the app is not de
 
 Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Dive apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
 
-There is no reminder logic, no backend, no accounts, no sync, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503. See `documentation/backend.md`.
+
+There is no reminder logic, no sign-in screen, no sync client, no sync merge rules, no subscription, and no native shell yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -47,13 +49,13 @@ Today:
 - Vitest for unit tests, Playwright for browser smoke tests
 - Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
 - Capacitor 9, core and CLI only; no native shells yet
-- Wrangler for Cloudflare Workers Static Assets
+- Wrangler for Cloudflare Workers Static Assets, and the Worker script in `worker/` for `/api/*` with D1
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: a Cloudflare Worker with D1 for accounts and sync, Google and Sign in with Apple, RevenueCat for native subscriptions, local notifications, and native shells.
+Planned, by phase: sign-in screens, the sync client and merge rules, RevenueCat for native subscriptions, local notifications, and native shells.
 
-There are currently no accounts, analytics SDKs, subscriptions, provider credentials, or network dependencies. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
+There are currently no accounts, analytics SDKs, subscriptions, or network dependencies in the app. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
 ## Repository structure
 
@@ -71,6 +73,8 @@ src/
 ├── App.tsx         # Gallery switch and app root
 ├── main.tsx        # Entry point and PWA registration
 └── index.css       # Style entry; imports src/styles/
+worker/             # Cloudflare Worker for /api/*: sign-in, sessions, sync transport (switched off)
+migrations/         # D1 schema migrations
 tests/ui/           # Playwright browser tests
 public/             # _headers, derived logo files, legal.css, privacy/, terms/, support/
 assets/             # logo.png (master) and logo-transparent.png
@@ -81,7 +85,7 @@ documentation/      # The documentation site (.vitepress/), user guide (guide/),
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `worker/`, `migrations/`, `shared/`, `ios/`, `android/`.
+Planned directories, created in later phases: `src/sync/`, `src/auth/`, `src/reminders/`, `shared/`, `ios/`, `android/`.
 
 ## Development commands
 
@@ -185,7 +189,8 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 - Do not import React, storage, or app-state types into the engine or cell math.
 - Service-worker registration is skipped on native platforms (`src/platform/pwa.ts`). Preserve that rule.
 - Reminders are computed and scheduled on the device. The server adds no reminder component in v1.
-- Until phase 3 there is no backend. `localStorage` or IndexedDB is not a backup and must never be described as one.
+- Until sync is turned on, nothing leaves the browser. `localStorage` or IndexedDB is not a backup and must never be described as one.
+- Sign-in and sync stay switched off (`AUTH_ENABLED`, `SYNC_ENABLED`) until the owner turns them on. The sync server stores record versions and resolves none; merge rules live with the client.
 - The 3D rig explorer reads checklist progress and never writes run events. Its only saved state is the optional `rig` settings field.
 
 ## Verification matrix
@@ -217,6 +222,12 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 ### Release workflow or changelog
 
 - `npm run test` (`scripts/release-notes.test.mjs` checks the release script and the changelog's format)
+
+### Worker, auth, or sync
+
+- `npm run check` (the Worker's tests run with Vitest, and `npm run build` type-checks `worker/`)
+- `npm run check:deploy`
+- An independent review by a different model family before sign-in or sync is turned on
 
 ### PWA or native wiring
 
@@ -321,6 +332,7 @@ Rules:
 - `documentation/rig.md`: the 3D rig explorer
 - `documentation/tests.md`: commands, current coverage, planned coverage
 - `documentation/variables.md`: configuration and secrets inventory
+- `documentation/backend.md`: the Worker, sign-in, sessions, and the sync transport
 - `documentation/permissions.md`: data and permission boundary
 - `documentation/briefs/`: work briefs for pending work
 - `.claude/agents/`: subagent definitions that mirror the policy table

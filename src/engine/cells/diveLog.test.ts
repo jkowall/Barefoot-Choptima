@@ -135,6 +135,8 @@ describe("dive log CSV", () => {
     expect(stated("Time (s),Sensor 1 PPO2 (bar),Sensor 2 PPO2\n0,1,1")).toBe(false);
     expect(stated("Time (s),Cell 1 mV,Cell 2 mV\n0,10,10")).toBe(true);
     expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (MPa),Sensor 2 PPO2 (MPa)\n0,0.12,0.11"))).toBeUndefined();
+    expect(detectColumns(parseCsv("Time,Sensor 1 PPO2_kPa,Sensor 2 PPO2_kPa\n0,120,121"))).toBeUndefined();
+    expect(stated("Time_s,Sensor_1_PPO2_bar,Sensor_2_PPO2_bar\n0,1,1")).toBe(true);
   });
 
   it("leaves out a plain number in a clock time column, so it breaks the stretch", () => {

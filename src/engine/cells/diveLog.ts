@@ -108,7 +108,13 @@ const TIME_HEADER = /^(sample\s*)?(time|elapsed|run\s*time|runtime|dive\s*time|s
 const CELL_HEADER = /\b(?:sensor|cell|o2\s*sensor)\s*#?\s*([1-3])\b|\b(?:pp?o2|mv)\s*#?\s*([1-3])\b/i;
 
 /** Which unit a cell header names, if any. */
-function unitOf(header: string): DiveLogUnit | undefined {
+/** A header with underscores read as spaces, so "PPO2_kPa" names its unit like "PPO2 (kPa)" does. */
+function words(header: string): string {
+  return header.replace(/_+/g, " ");
+}
+
+function unitOf(raw: string): DiveLogUnit | undefined {
+  const header = words(raw);
   if (/\bm\s*v\b|millivolt/i.test(header)) return "mv";
   // A partial pressure in another unit is not read as bar: the diver maps it, or it is not compared.
   if (/\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw|m\s*pa)\b/i.test(header)) return undefined;
@@ -116,7 +122,8 @@ function unitOf(header: string): DiveLogUnit | undefined {
   return undefined;
 }
 
-function timeUnitOf(header: string): DiveLogMapping["timeUnit"] {
+function timeUnitOf(raw: string): DiveLogMapping["timeUnit"] {
+  const header = words(raw);
   if (/\bms\b|millisec/i.test(header)) return "milliseconds";
   return /\bmin/i.test(header) ? "minutes" : "seconds";
 }
@@ -129,11 +136,11 @@ function timeUnitOf(header: string): DiveLogMapping["timeUnit"] {
 export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapping | undefined {
   for (let index = 0; index < Math.min(rows.length, HEADER_SEARCH_ROWS); index++) {
     const headers = rows[index] ?? [];
-    const time = headers.findIndex((header) => TIME_HEADER.test(header));
+    const time = headers.findIndex((header) => TIME_HEADER.test(words(header)));
     if (time < 0) continue;
     const byUnit: Record<DiveLogUnit, (number | undefined)[]> = { mv: [], ppo2: [] };
     headers.forEach((header, column) => {
-      const match = CELL_HEADER.exec(header);
+      const match = CELL_HEADER.exec(words(header));
       const unit = unitOf(header);
       if (match === null || unit === undefined) return;
       const number = Number(match[1] ?? match[2]) - 1;
@@ -195,7 +202,7 @@ export function cellUnitStated(rows: readonly (readonly string[])[], mapping: Di
   const headers = rows[mapping.headerRow] ?? [];
   const stated = mapping.unit === "ppo2" ? /\bbar\b/i : /\bm\s*v\b|millivolt/i;
   const columns = mapping.cells.filter((column): column is number => column !== undefined);
-  return columns.length > 0 && columns.every((column) => stated.test(headers[column] ?? ""));
+  return columns.length > 0 && columns.every((column) => stated.test(words(headers[column] ?? "")));
 }
 
 /**
@@ -209,7 +216,7 @@ export function timeUnitStated(rows: readonly (readonly string[])[], mapping: Di
 
 /** The time unit the time column states, by its header or its clock times; undefined when it states none. */
 export function statedTimeUnit(rows: readonly (readonly string[])[], mapping: DiveLogMapping): DiveLogMapping["timeUnit"] | undefined {
-  const header = rows[mapping.headerRow]?.[mapping.time] ?? "";
+  const header = words(rows[mapping.headerRow]?.[mapping.time] ?? "");
   if (/\bms\b|millisec/i.test(header)) return "milliseconds";
   if (/\bmins?\b|minutes?/i.test(header)) return "minutes";
   if (/\b(?:s|secs?|seconds?)\b/i.test(header)) return "seconds";

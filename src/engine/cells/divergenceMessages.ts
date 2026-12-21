@@ -114,7 +114,8 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
   // A cell missing from some samples was not checked there; with no flag, that keeps the result a caution.
   const partial = result.coverage.filter((item) => item.readings < result.totalSamples);
   // No unbroken part of the log lasts the minimum time: nothing could have been flagged at all.
-  const tooShort = result.longestSpanSeconds < result.thresholds.seconds;
+  // The same rounding allowance as the detector, so a stretch it flags is never called too short.
+  const tooShort = result.longestSpanSeconds < result.thresholds.seconds - 1e-9;
   const summary = [
     `Cells in the log: ${String(cellCount)}. Samples compared: ${String(result.comparedSamples)} of ${String(result.totalSamples)}.`,
     ...(cellCount === 2 ? ["The log has two cells. They were compared with each other only, so a gap cannot show which one is off."] : []),

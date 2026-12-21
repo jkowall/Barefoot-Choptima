@@ -145,6 +145,10 @@ describe("in-water cell comparison", () => {
     expect(compareCells(at([63.1, 73.1, 83.1, 93.1]), T30).stretches).toHaveLength(1);
     expect(compareCells(at([63.1, 73.1, 83.1, 93.0]), T30).stretches).toEqual([]);
     expect(compareCells(at([63.1, 73.1, 83.1, 93.2]), T30).stretches).toHaveLength(1);
+    // The report agrees with the detector: a flagged stretch is never called too short.
+    const report = describeComparison(compareCells(at([63.1, 73.1, 83.1, 93.1]), T30), "ppo2", 3);
+    expect(report.flags).toHaveLength(1);
+    expect(report.summary.join(" ")).not.toContain("could be long enough");
   });
 
   it("rounds a measured difference up, so it never reads as the threshold", () => {

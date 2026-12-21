@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
+import { cellExpiry, cellSeries, expiryLevel, runCellReadings, runLinearity } from "../../engine";
 import { describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
 import { Button, Callout, ChevronLeftIcon, DocumentIcon, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
 import { CellCheckReport } from "../cellCheck";
@@ -33,14 +33,17 @@ export function UnitReport() {
   const now = useNow(60_000);
   const current = thresholds(settings);
   const serialSetting = settings?.unitSerial;
-  const builds = recentBuilds(runs, current, REPORT_BUILD_COUNT, serialSetting);
+  // Every build for this unit is searched for the latest cell check; the table lists the newest ten.
+  const allBuilds = recentBuilds(runs, current, Number.POSITIVE_INFINITY, serialSetting);
+  const builds = allBuilds.slice(0, REPORT_BUILD_COUNT);
   const otherUnitBuilds = otherUnitBuildCount(runs, serialSetting);
   const first = firstRunAt(runs);
   const serial = settings?.unitSerial;
   // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.
   const checked = builds.map((build) => ({ ...build, check: buildCheck(build.run, current) }));
-  // The newest build that took or may have taken cell readings: one whose list this build does not hold counts, so an older check is never shown as the latest.
-  const latestChecked = checked.find((build) => build.check.kind !== "none");
+  // The newest build that recorded, or may have recorded, cell readings: one whose list this build
+  // does not hold counts, so an older check is never shown as the latest.
+  const latestChecked = latestCheck(allBuilds, current);
   const ordered = [...cells].sort((a, b) => STATUS_ORDER[a.state.status] - STATUS_ORDER[b.state.status] || (a.state.position ?? "").localeCompare(b.state.position ?? "") || a.record.serial.localeCompare(b.record.serial));
 
   return (
@@ -142,11 +145,21 @@ export function UnitReport() {
 type Build = ReturnType<typeof recentBuilds>[number]["run"];
 type BuildCheck = { readonly kind: "unknown" } | { readonly kind: "none" } | { readonly kind: "checked"; readonly report: LinearityReport };
 
-/** A build's cell check: not known when this build holds no copy of its list, none when the list takes no cell readings. */
+/** A build's cell check: not known when this build holds no copy of its list, none when it recorded no cell reading. */
 function buildCheck(run: Build, current: ReturnType<typeof thresholds>): BuildCheck {
   if (run.content === undefined) return { kind: "unknown" };
-  const hasCells = run.content.definition.sections.some((section) => section.steps.some((step) => step.fields.some((field) => field.role === "cell-mv")));
+  // Readings the run recorded, not fields its list offers: a build that skipped every cell step took no check.
+  const hasCells = runCellReadings(run.content.definition, run.state).length > 0;
   return hasCells ? { kind: "checked", report: describeLinearityResult(runLinearity(run.content.definition, run.state, current)) } : { kind: "none" };
+}
+
+/** The newest build whose check is recorded or not known, worked out one build at a time from the newest. */
+function latestCheck(builds: ReturnType<typeof recentBuilds>, current: ReturnType<typeof thresholds>): { readonly run: Build; readonly check: BuildCheck } | undefined {
+  for (const build of builds) {
+    const check = buildCheck(build.run, current);
+    if (check.kind !== "none") return { run: build.run, check };
+  }
+  return undefined;
 }
 
 function buildTitle(run: Build): string {

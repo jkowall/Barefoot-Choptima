@@ -12,17 +12,17 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 
 **Assembly.** The full build list: 30 steps, in five pause-point sections, with three timers.
 
-**Between cells.** The first cell check threshold, default 3%. It compares each cell's oxygen-to-air ratio with the others. See [Cells](cells.md#the-cell-check).
+**Between cells.** The first cell check threshold, default 3%. It compares each measured cell's oxygen-to-air ratio with the others: with three or more measured cells against their median, with two only by the size of their difference, and with one not at all. See [Cells](cells.md#the-cell-check).
 
-**Against the expected ratio.** The second cell check threshold, default 5%. It compares each cell's ratio with the ratio the analyzed oxygen should give.
+**Against the expected ratio.** The second cell check threshold, default 5%. It compares each measured cell's ratio with the ratio the analyzed oxygen should give. A whole-set flag needs at least two measured cells off in the same direction.
 
 **Build.** An Assembly or a Survival run. Today treats either as "the last build".
 
-**Build sheet.** The printable record of one run: its header, every step, values as typed, timers, flags, and acknowledgements. It states nothing about whether the unit is fit to dive. See [History and build sheets](history.md).
+**Build sheet.** The printable record of one run: its header, every step, values as typed, timers, flags, and acknowledgements. It states nothing about whether the unit is fit to dive. It is built from the records this device holds. See [History and build sheets](history.md).
 
 **Cell.** An oxygen cell. Registered cells have a serial, dates, a position or spare status, and a history. See [Cells](cells.md).
 
-**Cell check.** The surface linearity check that runs on a run's cell readings when the run is finished or abandoned. Its results are flags or "No flag up to X bar". It cannot rule out a current-limited cell.
+**Cell check.** The surface linearity check that runs on a run's cell readings when the run is finished or abandoned. Its results are flags or "No flag up to" a nominal figure in bar, worked out from the oxygen fraction used and rounded down (Survival assumes 100%, an analysis above 100% is capped, and the air pressure is not recorded). The figure never shows that a cell works up to that pressure, and the check cannot rule out a current-limited cell.
 
 **Content version.** The version of the checklist wording and values a run was made with. A run records it, so a record is shown as it was run. See [Checklist content](../checklist-content.md).
 
@@ -35,6 +35,8 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 **Idle gap.** The time a run may sit without an event before the app holds it. Default 30 minutes, set in [Settings](settings.md#time-limits).
 
 **In service, spare, retired.** A cell's status. In service means installed at a position. A spare is registered but not in a position. Retired cannot be installed again.
+
+**Measured (position).** A cell position whose air and oxygen readings are both above zero and pair, which means both carry the same cell or neither carries one. Only measured positions take part in the cell check.
 
 **Oxygen-control check.** The label of the prebreathe timer. It is not a CO2 test or a scrubber test.
 
@@ -52,9 +54,9 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 
 **Range.** The expected bounds of a reading. Both bounds belong to the range. A value outside it is flagged and still recorded.
 
-**Recheck.** After an idle gap, a step is confirmed again or reopened. A step with a timer, and Survival's oxygen flush and calibration, are reopened and done again. A recheck is this app's addition.
+**Recheck.** After an idle gap, a step is confirmed again or reopened. A step with a timer, and Survival's oxygen flush and calibration (which means checking the calibration again, and redoing it if needed), are reopened and done again, never confirmed. In Assembly the two pressure tests are marked only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched. A recheck is this app's addition.
 
-**Reopen.** Return a completed or skipped step to pending. Its earlier completion stays in the log.
+**Reopen.** Return a completed or skipped step to pending. Its earlier completion stays in the log. In Assembly, reopening step 13 or 14 also returns step 15 and every later completed or skipped step that applies to pending.
 
 **Rig explorer.** The illustrative 3D model on Status, with a shortcut on Today and the runner's **Show 3D** view. It records nothing and cannot verify fit or installation. See [3D rig explorer](../rig.md).
 

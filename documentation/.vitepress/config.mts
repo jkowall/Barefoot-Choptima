@@ -7,6 +7,8 @@ import type { DefaultTheme, MarkdownRenderer, UserConfig } from "vitepress";
 
 const REPOSITORY = "https://github.com/jkowall/Barefoot-Choptima";
 const APP_URL = "https://choptima.barefootdive.app/";
+// Nothing is released or deployed yet. Set this to true in the release pull request (documentation/releasing.md).
+const APP_LIVE = false;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SITE_DIR = "documentation";
 // Folders inside documentation/ that the site leaves out. Links into them go to GitHub.
@@ -140,7 +142,9 @@ export default {
           { text: "How releases work", link: "/releasing" },
         ],
       },
-      { text: "Open the app", link: APP_URL },
+      APP_LIVE
+        ? { text: "Open the app", link: APP_URL }
+        : { text: "Web app: not live yet", link: "/releasing#what-deploys-and-when" },
     ],
     sidebar: [guide, project, technical],
     socialLinks: [{ icon: "github", link: REPOSITORY, ariaLabel: "Source code on GitHub" }],

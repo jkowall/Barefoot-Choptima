@@ -33,12 +33,12 @@ A date that is not real is refused at its field with an explanation. If the seri
 
 ## The expiry clocks
 
-A cell's expiry date comes from up to three clocks. The earliest date that applies wins.
+A cell's expiry date comes from up to three clocks. The earliest date that applies wins. In short, a cell expires on its printed date (the first day of the month for a label that prints only a month) or 12 months after it left its packaging, whichever is earlier. The time since installation that [Status](status.md) shows is a different figure and sets no date.
 
 | Clock | Applies when you entered | Expires on |
 | --- | --- | --- |
 | The label | Do not use after (label) | That date. A label that prints only a month counts from the first day of that month. |
-| Time in service | Left its packaging | 12 calendar months after that day |
+| Twelve months from its packaging | Left its packaging | 12 calendar months after that day |
 | An estimate | Manufacture month, and no label date | The first day of the month 16 months after manufacture |
 
 The app reads the cell as due on the printed date itself, and a month-only label as its first day, which is the cautious reading. The estimate stands in only while no label date is entered, and the screen says when a date is an estimate. A cell with no usable date reads "Expiry unknown" and is never shown as having time left. The headline names what is missing and asks you to enter the dates.
@@ -65,35 +65,48 @@ A cell's page offers only the actions its state allows:
 - **Take out of service.**
 - **Mark suspect.** A reason is required, saved in the cell's history exactly as written. The cell then shows as suspect here and on Today until you clear it with "Clear the suspect mark".
 - **Retire.** A retired cell leaves service and cannot be installed again. Its record, history, and readings stay.
-- **Delete the cell.** Removes the cell's details and history from this device, and they cannot be recovered here. A deletion record stays on the device and travels in future exports, so importing an older export does not bring the cell back. The readings it took stay in their runs, and Status groups them by position instead of by cell. If installing this cell took another cell out of service, the confirmation names that cell: deleting puts it back in service at its old position, so remove it there if it really came out.
+- **Delete the cell.** Removes the cell's details and history from this device, and they cannot be recovered here. A deletion record stays on the device and travels in future exports, and importing a file applies a deletion record from either side, so importing an older export does not bring the cell back. The readings it took stay in their runs, and Status groups them by position instead of by cell. If installing this cell took another cell out of service, the confirmation names that cell: deleting puts it back in service at its old position, so remove it there if it really came out.
 
-Every install, removal, suspect mark, clearing, and retirement is kept in the cell's history, newest first, with reasons as written.
+Every install, removal, suspect mark, clearing, and retirement is kept in the cell's history, newest first, with reasons as written. Clearing a suspect mark, retiring a cell, or a deletion that puts another cell back in service changes the inventory record only. None of it is work on the unit, and none of it shows that a cell was checked.
 
 ## The cell check
 
-A build records each cell's millivolts twice, once in air and once in oxygen. When you finish or abandon a run that holds both readings, the app runs a surface check on them. It divides the oxygen reading by the air reading for each cell and compares that ratio with the other cells and with the ratio expected for the oxygen you analyzed.
+A build records each cell's millivolts twice, once in air and once in oxygen. When you finish or abandon a run that holds both readings, the app runs a surface check on them. It divides the oxygen reading by the air reading for each cell and compares that ratio with the other cells and with the ratio expected for the oxygen fraction you analyzed.
 
-- **Between cells.** With three or more cells, a cell whose ratio sits too far from the median is flagged. With two cells, the app flags that they disagree, because two cells cannot show which one is off. Default threshold: 3%.
-- **Against the expected ratio.** Each cell is compared with the ratio its oxygen should give. If every cell is off in the same direction, one flag says so. Default threshold: 5%. This is the project's own estimate, not a published figure, and humid air alone raises the ratio by about 3% at 25 °C.
+Which readings are compared:
+
+- A position is **measured** when it has an air reading and an oxygen reading, both numbers above zero, and the two readings pair: both carry the same cell, or neither carries one. Readings that do not pair, for example because a cell was swapped or registered between the two steps, are listed as not measured and take part in no comparison.
+- When no cell is registered at a position, the readings carry no cell and are paired by position. A swap between the two steps cannot be detected then.
+
+The two comparisons:
+
+- **Between cells.** With three or more measured cells, a cell whose ratio sits too far from the median is flagged. With exactly two, the app flags that they disagree only when their difference is past the threshold, and it cannot show which one is off. With one measured cell there is no comparison with other cells. Default threshold: 3%.
+- **Against the expected ratio.** Each measured cell is compared with the ratio its oxygen should give. The whole-set flag needs at least two measured cells, all off past the threshold in the same direction. Otherwise each cell past the threshold is flagged on its own, including a single measured cell. Default threshold: 5%. This is the project's own estimate, not a published figure.
 - Thresholds are strict. A deviation equal to a threshold raises no flag. You can change both in [Settings](settings.md) from 1% to 10%. A finished run keeps the thresholds it recorded, so changing a setting later never removes a flag from an old record.
+
+The expected ratio comes from the oxygen fraction you analyzed. A Survival run records no analysis, so the check assumes 100% oxygen there and says so. An analysis above 100% is capped at 100%. The air pressure is not recorded.
+
+Humidity matters to the second comparison. Humid air lowers the air reading, so with dry gas at the cells during the oxygen reading every ratio reads higher: about 1.6% at 50% relative humidity, and about 3.2% in saturated air, both at 25 °C and sea-level pressure. Pressure cancels in a ratio only when both readings were taken at the same air pressure. Rounding can hide a flag as well as raise one.
 
 ### How the check words its results
 
 - A flag always says **"Possible"**, for example "Possible cell problem" or "Possible flush, gas, or cell problem". It lists possible causes in the order to check them, and repeats the manufacturer's rule: replace a suspect cell before diving. A flag on a new cell is not proof of a fault.
-- A result with no flag reads **"No flag up to 1.0 bar"** when the check used 100% oxygen. With weaker oxygen the figure is lower, rounded down to a tenth of a bar (98.5% oxygen reads 0.9 bar), and a line under it says why: a note from 95%, a caution below that. It is never called good, passed, or OK, and nothing turns green.
-- A position with readings that cannot be paired, for example because the cell was swapped between the two steps, is listed as not measured and the result is shown as a caution.
-- A cell you marked "slow to respond" at the oxygen step shows an alert that states the manufacturer's rule to replace a cell that responds slowly compared with the others.
+- A result with no flag reads "No flag up to" a figure in bar. The figure is a nominal reach worked out from the oxygen fraction used for the check, rounded down to a tenth of a bar, so it is 1.0 bar only at 100% oxygen, and a line under it says why when the oxygen was weaker: a note from 95%, a caution below that. It never claims that a cell works up to that pressure, it is never called good, passed, or OK, and nothing turns green.
+- A flag outranks missing pairs. A result with a flag is shown as an alert whether or not positions went unmeasured. Only a result with no flag and some positions not measured is shown as a caution, and the positions not measured are named.
+- A cell you marked "slow to respond" at the oxygen step shows an alert that states the manufacturer's rule to replace a cell that responds slowly compared with the others. That mark is your own observation at step 15 of Assembly, and it has no threshold.
 - Every threshold is visible beside its flag.
 - Whole-millivolt readings are too coarse for a 3% comparison. When rounding alone could raise a flag, the result carries a note about coarse readings. The flag stands.
 
 ::: warning Surface readings cannot rule out a current-limited cell
-The app shows this standing note with every cell check result and beside every cell chart. The check reaches about 1.0 bar at sea level, and less at altitude. A cell can read correctly up to there and still limit at a higher PO2.
+The app shows this standing note with every cell check result, under a cell's readings, and beside every cell chart. The bar figure in a result with no flag is a nominal sea-level figure from the oxygen fraction used, rounded down. The air pressure is not recorded, so the actual oxygen pressure at the cells depends on it and on how complete the flush was, and is lower at altitude. A cell can stay proportional at surface oxygen pressure and still limit at a higher PO2.
 :::
 
-Section 5 of the [cell specification](../cells.md) lists the check's other limits. Two cells limited by the same amount can make the good third cell the one that stands out, and a single reading says nothing about how fast a cell responds or how it behaves later in the day.
+Section 5 of the [cell specification](../cells.md) lists the check's other limits. Two cells limited by the same amount can make the remaining cell the one that stands out, so the comparison between cells cannot judge any one cell, and a single reading says nothing about how fast a cell responds or how it behaves later in the day.
 
 ## A cell's page
 
-A cell's page also shows the latest cell check that used it, a table of every reading as typed (newest first, with the list that recorded it and whether that run's check flagged it), and charts of its air, oxygen, and ratio readings over its whole history. Every chart has a table view. Under 600 pixels each reading becomes a stacked block, so there is no sideways scroll.
+A cell's page also shows the latest cell check that used it, a table of every reading as typed (newest first, with the list that recorded it and that run's check for that position), and charts of its air, oxygen, and ratio readings over its whole history. It covers the readings this device holds that can be linked to that cell.
+
+In that table, each flag on a reading shows its headline, what was measured with its threshold, its possible causes in the order to check them, and what to do, which ends with the replace-before-diving reminder. A reading with no flag on that cell reads "No flag for" that cell up to a figure in bar, and says when 100% oxygen was assumed. A position the check did not measure reads "Not checked". Every chart has a table view. Under 600 pixels each reading becomes a stacked block, so there is no sideways scroll.
 
 See [Status](status.md) for the charts across all cells, and [Cell specification](../cells.md) for the math, thresholds, and sources.

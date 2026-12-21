@@ -2,13 +2,13 @@
 
 <img src="assets/logo.png" alt="Barefoot Choptima logo: a barefoot diver in trim with a chest-mount rebreather reading a checklist" width="240">
 
-A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), for the web today, with iOS and Android planned. It is the third app in the Barefoot family, alongside [Barefoot Dive](https://github.com/jkowall/Barefoot-Dive) and [Barefoot Blender](https://github.com/jkowall/Barefoot-Blender).
+A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), for the web, with iOS and Android planned. Nothing is released or deployed yet, and the web app is not live until the first release. It is the third app in the Barefoot family, alongside [Barefoot Dive](https://github.com/jkowall/Barefoot-Dive) and [Barefoot Blender](https://github.com/jkowall/Barefoot-Blender).
 
 > **Unofficial.** Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative, and this app does not replace training or the manufacturer's documentation. It never tells you a unit is safe to dive.
 
 ## Status
 
-**Phase 1 is on `main` and unreleased (version 0.1.0, not tagged).** It is a local web app, not deployed yet: it keeps its records in one browser, with no account, no server, and no sync. Browser storage is not a backup; export is the only copy outside the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
+**Phase 1 is on `main` and unreleased (version 0.1.0, not tagged).** It is a local web app, not deployed yet: it keeps its records in one browser, with no account, no server, and no sync. Browser storage is not a backup; an export creates a file, which is a copy only once you save it somewhere other than the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
 
 Production will be at https://choptima.barefootdive.app once the first release is deployed.
 
@@ -17,13 +17,14 @@ The documentation site, with a user guide and the feature list, is at https://jk
 ## What the app does today (phase 1 branch)
 
 - Four lists for Gen 1 and Gen 2 (Assembly, Survival, Preflight, Post Dive), in this project's own wording keyed to the official step numbers, each linking to the official document.
-- No bulk complete. A step with a reading needs the observed value typed, stored exactly as typed. Timed tests have minimums, and finishing early needs a reason that is logged. After an idle gap, a pressure test done before the oxygen went on, and a Survival calibration, are done again, never confirmed.
+- No bulk complete. A step with a required reading needs the observed value typed, stored exactly as typed, while an optional reading may be left blank. Timed tests have minimums, and finishing early needs a reason that is logged. After an idle gap, a timed step and Survival's flush and calibration step are reopened and done again, never confirmed (for the calibration, that means checking it again and redoing it if needed). In Assembly the pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched.
 - A "why this matters" note on steps, in this app's words with its sources. It explains purpose and leaves the procedure to the manufacturer's manual.
 - Cell inventory by serial with expiry warnings and "possible" flags computed from readings the checklist collects, with visible thresholds you can adjust.
 - Today, Status (readings, battery voltages, pressures, scrubber use, and activity as charts and tables of what was recorded), History with a printable build sheet, and Settings.
 - An illustrative [3D rig explorer](documentation/rig.md) on Status, with a shortcut on Today, an optional step preview in the runner, and short motion illustrations for ten Assembly steps. Exploring the model does not check equipment or record a step.
 - JSON export and import, and a CSV export of recorded values.
 - The app records what you entered. It never shows a verdict.
+- Timer sound and vibration run only while the app is open and active in this build, and a signal can still be missed, so watch the timer.
 
 ## Planned, not built
 
@@ -35,7 +36,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 **Privacy stance**
 
 - No ads, no analytics SDKs in the app, and no cross-app tracking.
-- Nothing leaves your device.
+- Records leave your device only when you export or print them.
 - The website may use cookieless Cloudflare Web Analytics page counts.
 
 ## Development quickstart

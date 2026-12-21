@@ -24,19 +24,21 @@ The suggestion uses completed runs only. An abandoned or open run counts as noth
 | A build, not stale | Preflight | |
 | A build, stale | Assembly | Survival |
 | Preflight | The after-dive items of Post Dive | Assembly, Survival |
-| The after-dive items only, build not stale | Survival | Preflight, the end-of-day items |
+| The after-dive items only, build not stale | Survival | Assembly, the end-of-day items |
 | The after-dive items only, build stale | Assembly | Survival, the end-of-day items |
 | Post Dive including the end-of-day items | Assembly | Survival |
 
-Post Dive has two sections that run as separate runs: "Right after the dive" and "End of the day". Each is started on its own. The reason line under the suggestion says why it was chosen, for example that a Preflight comes before every entry or that a new diving day starts with a build.
+Right after the after-dive items, Today does not offer Preflight beside Survival or Assembly. Any list can still be started from the list of all lists at the bottom, Preflight included.
 
-This follows how the manufacturer's manuals describe when each list is meant to be used. It is a convenience, not a rule the app enforces.
+Post Dive has two sections that run as separate runs: "Right after the dive" and "End of the day". Each is started on its own. The reason line under the suggestion says why it was chosen, for example that a new diving day starts with a build.
+
+The table is the app's own navigation choice, a convenience and not a rule the app enforces. The order of lists is the manufacturer's: its manuals put Survival or Assembly before the next Preflight, and Preflight before every entry. Follow the manuals, not this table, if they differ.
 
 ## A stale build
 
 A build is stale when it is older than your stale-build setting. The default is 24 hours. You can change it in [Settings](settings.md) from 1 hour to 168 hours (7 days).
 
-When the last build is stale, Today shows a caution, "The last build is older than your stale-build setting", and says the setting is your own choice: no published validity window exists. The app does not claim that any age makes a build valid or invalid. It also suggests a new build, and starting a Preflight with no recent build opens a confirmation, "Start Preflight with no recent build?". The button "Record the acknowledgement and start" records the acknowledgement in the run with the time. It does not stop you from starting.
+When the last build is stale, Today shows a caution, "The last build is older than your stale-build setting", and says the setting is your own choice: the manufacturer's documents state no validity window. The app does not claim that any age makes a build valid or invalid. It also suggests a new build, and starting a Preflight with no recent build opens a confirmation, "Start Preflight with no recent build?". The button "Record the acknowledgement and start" records the acknowledgement in the run with the time. It does not stop you from starting.
 
 ## Cells due
 

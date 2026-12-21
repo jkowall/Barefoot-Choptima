@@ -16,7 +16,7 @@ The first and second generation O2ptima CM, with separate lists for each. Which 
 
 ### Is there a mobile app?
 
-Not yet. Today there is a web app that you can add to your Home Screen. iOS and Android apps are planned. See the [roadmap](../../ROADMAP.md).
+Not yet. The first release will be a web app that you can add to your Home Screen, and nothing is released or deployed yet. iOS and Android apps are planned. See the [roadmap](../../ROADMAP.md).
 
 ### Does it need an account or a connection?
 
@@ -26,15 +26,15 @@ No account exists, and after the first load the app works offline. See [Getting 
 
 ### Where are my records?
 
-In your browser, on this device, in IndexedDB. Nothing is sent anywhere. See [Settings and your records](settings.md).
+In your browser, on this device, in IndexedDB. Your records leave the device only when you export or print them. The hosted website may count page views, as the privacy page says. See [Settings and your records](settings.md).
 
 ### My records disappeared. What happened?
 
-A browser can remove what a site saves, for example when the site has not been opened for a while, when the device is short of space, or when you clear site data or remove the app. Browser storage is not a backup. Installing the app and asking the browser to keep the data make that less likely, and neither is a promise. If you exported a JSON file, import it from Settings or from first run ("Restoring records?"). If you did not, the records cannot be recovered by the app.
+Whether and when a browser removes what a site saves depends on the browser and the platform. It can happen when the site has not been opened for a while or the device is short of space, and clearing site data or removing the app removes the records too. Browser storage is not a backup. Installing the app and asking the browser to keep the data can make removal less likely, depending on the browser, and neither is a promise. If you exported a JSON file, import it from Settings or from first run ("Restoring records?"). If you did not, the records cannot be recovered by the app.
 
 ### How do I move records to another device or browser?
 
-Export everything (JSON) on one, import the file on the other. Records are not shared between browsers or profiles on the same device either. An import adds what the device does not hold and keeps the newer copy of anything held in both.
+Export everything (JSON) on one, import the file on the other. Records are not shared between browsers or profiles on the same device either. An import keeps every event from both sides and, where both hold a copy of the same record, keeps the one with the later clock stamp. It applies a deletion record from either side, so a deleted run or cell stays deleted. An export creates a file, which is a copy only once you save it somewhere other than the browser.
 
 ### Why does Today say my records are kept only in this browser?
 
@@ -46,13 +46,13 @@ No. "Export runs (CSV)" is for a spreadsheet and cannot be imported. Only "Expor
 
 ### The import was refused. Why?
 
-The message says why, and always that nothing on this device was changed. The causes are a file that is not an export of this app, a damaged file, a file the browser could not read, a file made by a newer version of the app (update, then import again), a file over 50 MB, or a file holding an event that differs from one with the same id here. If the file holds times ahead of this device's clock, check the device's date and time first. See [Settings and your records](settings.md#import).
+The message says why, and always that nothing on this device was changed. The causes are a file that is not an export of this app, a damaged file, a file the browser could not read, a file made by a newer version of the app (update, then import again), a file over 50 MB, or a file holding an event that differs from one with the same id here (the app refuses it, and changes nothing). If the file holds times ahead of this device's clock, check the device's date and time first. See [Settings and your records](settings.md#import).
 
 ## Running a list
 
 ### Why can't I complete a step?
 
-A step with a reading needs its value typed, and a step with a timer needs its minimum reached. The reason is shown beside the unavailable button. If you are past a timer's minimum, you can complete it. Before the minimum you can use "Finish early" and give a reason, which is recorded.
+A step with a required reading needs its value typed, and a step with a timer needs its minimum reached. An optional reading, such as cell 3H, the leak-down pressures, or the Post Dive battery readings, may be left blank. The reason is shown beside the unavailable button. If you are past a timer's minimum, you can complete it. Before the minimum you can use "Finish early" and give a reason, which is recorded.
 
 ### Why can't I complete everything at once?
 
@@ -64,15 +64,15 @@ No. A value outside its expected range is recorded exactly as typed, and flagged
 
 ### Why does the number I typed look different on screen?
 
-It should not. The app stores exactly what you type and does not round or reformat it. A chart may place the point from the parsed number, but the table and the readout show what you typed. A number must be digits with one decimal point or comma.
+It should not. The app stores exactly what you type and does not round or reformat it. A chart may place the point from the parsed number, but the table and the readout show what you typed. A number must be digits with at most one decimal point or comma, typed as the display shows it.
 
 ### The app says "This run sat idle". What do I do?
 
-You were away longer than your idle-gap setting. Press "Record the return", then confirm or reopen each step listed. A step with a timer, and Survival's oxygen flush and calibration, are reopened and done again, never confirmed. See [Running a list](running-a-list.md#the-return-after-an-idle-gap). You can change the idle gap in [Settings](settings.md#time-limits).
+You were away longer than your idle-gap setting. Press "Record the return", then confirm or reopen each step listed. A step with a timer, and Survival's oxygen flush and calibration (its calibration is checked again, and redone if the check calls for it), are reopened and done again, never confirmed. A timer that reached its minimum does not by itself let a step through the hold, and you can still abandon the run during it. See [Running a list](running-a-list.md#the-return-after-an-idle-gap). You can change the idle gap in [Settings](settings.md#time-limits).
 
 ### Why does the app ask me to recheck a step?
 
-That is this app's addition. The manufacturer's lists have no such step, and the app says so on the screen. It exists so a step that left the unit in a state that can change while it sits is looked at again before the run continues.
+That is this app's addition. The manufacturer's lists have no such step, and the app says so on the screen. It exists so a step that left the unit in a state that can change while it sits is looked at again before the run continues. In Assembly, the two pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is left as it is.
 
 ### I made a mistake in a completed step. How do I fix it?
 
@@ -88,7 +88,7 @@ An abandoned run cannot be continued. It stays in History with every step record
 
 ### The timer did not sound.
 
-Sound and vibration work only while the app is showing, and only if they are on in [Settings](settings.md#timer-signals). A web page cannot signal from a locked phone or from the background. Watch the timer. The timer itself keeps time from the clock.
+In this build, sound and vibration run only while the app is open and active, and only if they are on in [Settings](settings.md#timer-signals). The app sends no background or lock-screen notification. The timer counts from the clock, but a signal can still be missed, so watch the timer.
 
 ### Does the 3D view check my assembly?
 
@@ -108,17 +108,17 @@ No. The lists record readings by position without them. Registering cells adds e
 
 A flag means the readings you typed, compared with the other cells or with the expected ratio, went past your threshold. It is not a finding. The flag lists possible causes in the order to check them, and the manufacturer's rule is to replace a suspect cell before diving. See [Cells](cells.md#the-cell-check).
 
-### The check says "No flag up to 1.0 bar". Is the cell good?
+### The check says "No flag up to" a pressure. Is the cell good?
 
-The app does not say that. Surface readings cannot rule out a current-limited cell. The result only says no flag was raised by the readings in that run, up to that pressure.
+The app does not say that. Surface readings cannot rule out a current-limited cell. The figure is a nominal reach worked out from the oxygen fraction used for the check, rounded down to a tenth of a bar: it is 1.0 bar only at 100% oxygen. A Survival run records no analysis, so the check assumes 100% oxygen there, an analysis above 100% is capped, and the air pressure is not recorded. The result says only that the readings in that run raised no flag. It never shows that a cell works up to that pressure.
 
 ### Why is a new cell flagged?
 
-The default between-cell threshold is 3%, and cells within the sensor maker's own tolerance can sit further apart than that. A flag on a new cell is not proof of a fault. Humidity also raises the ratio against dry air. You can adjust the thresholds in [Settings](settings.md#cell-check-thresholds).
+The default between-cell threshold is 3%, and cells within the sensor maker's own tolerance can sit further apart than that. A flag on a new cell is not proof of a fault. Humidity also raises the ratio against dry air, by about 1.6% at 50% relative humidity and about 3.2% in saturated air at 25 °C and sea-level pressure. Pressure cancels in a ratio only when both readings were taken at the same air pressure, and rounding can hide a flag as well as raise one. You can adjust the thresholds in [Settings](settings.md#cell-check-thresholds).
 
 ### Why does the app show a different expiry from my label?
 
-The label's do-not-use-after date is the authority, and the app takes the earliest date among the label, twelve months from the day the cell left its packaging, and an estimate from the manufacture month (used only when no label date is entered). Enter the dates you have. A month-only label date is read as the first day of that month.
+The label's do-not-use-after date is the authority, and the app takes the earliest date among the label, twelve months from the day the cell left its packaging, and an estimate from the manufacture month (used only when no label date is entered). Time since installation, which Status shows, is a different figure. Enter the dates you have. A month-only label date is read as the first day of that month.
 
 ## Something looks wrong
 

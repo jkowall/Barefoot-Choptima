@@ -1,22 +1,23 @@
 # Features
 
-What Barefoot Choptima does in this release, then what is planned. For the details, see the [user guide](guide/getting-started.md).
+What the first release of Barefoot Choptima will include, then what is planned. Nothing is released or deployed yet, and the web app is not live until the first release. For the details, see the [user guide](guide/getting-started.md).
 
 Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-mount rebreather, for the web. It is unofficial: it is not affiliated with or endorsed by Dive Rite, and the manufacturer's current checklist and manual are authoritative. It never says a unit is safe to dive.
 
-## In this release
+## In the first release
 
 ### Checklists
 
 - Four lists, Assembly, Survival, Preflight, and Post Dive, for first and second generation units, in this project's own wording keyed to the official step numbers, each linking to the official document and revision.
 - One step in focus, completed on its own. No bulk complete.
-- Readings you type, stored exactly as typed and never rounded, converted, or reformatted.
-- Range flags that record the value and say where the range comes from, the manufacturer or this app.
-- Timers with the official minimums, a tone and vibration at the minimum while the app is showing, and an override with a written reason to finish early.
+- Readings you type, stored exactly as typed and never rounded, converted, or reformatted. A required reading must be typed. An optional one may be left blank.
+- Pressures recorded in the unit chosen in Settings. The official list's blank at step 26 is in bar. A change of unit applies to values typed from then on, and a change of generation applies to runs started afterwards.
+- Range flags that record the value and keep the range's condition and where it comes from, for example for Analytical Industries cells, from the manufacturer's Assembly list, or applied from Assembly in Survival or by this app.
+- Timers for the two Assembly pressure tests and the prebreathe. The official list gives minimum durations for the pressure tests and a 5-minute prebreathe, and the app's 300-second prebreathe minimum is its own completion rule. A tone and vibration at the minimum run only while the app is open and active in this build, and finishing early takes an override with a written reason.
 - Skip with a reason, reopen to correct, and notes on the run.
 - Pause points between sections.
-- A hold after an idle gap, with a recheck of the steps that need it. A timed step, and Survival's oxygen flush and calibration, are reopened and done again, never confirmed.
-- Assembly's oxygen flush, calibration, and cell readings in oxygen (steps 13 to 15) are kept in order, and reopening the flush or the calibration reopens all three.
+- A hold after an idle gap, with a recheck of the steps that need it. A timed step, and Survival's oxygen flush and calibration, are reopened and done again, never confirmed. In Assembly the pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched.
+- Assembly's oxygen flush, calibration, and cell readings in oxygen (steps 13 to 15) cannot be completed out of order. Reopening the flush or the calibration returns steps 13 to 15 and every completed or skipped step after step 15 to pending, because calibrating again takes the assembled unit apart. During an idle hold the run can still be abandoned.
 - "Why" notes on steps: this app's explanation of why a step matters, with sources, and never how to do it.
 - Steps and fields the manufacturer's list does not have are marked "Added by this app".
 
@@ -24,7 +25,7 @@ See [Running a list](guide/running-a-list.md).
 
 ### Today
 
-- The day's flow: runs in progress, a suggested next list with its reason, the last build and its age, cells due, and all lists.
+- The day's flow: runs in progress, a suggested next list with its reason, the last build and its age, cells due, and all lists. Right after the after-dive items, Today suggests Survival and offers Assembly and the end-of-day items beside it. The manuals put Survival or Assembly before the next Preflight, and any list can still be started from the list of all lists.
 - A stale-build check against a limit you set, with acknowledgements recorded in the run.
 
 See [Today](guide/today.md).
@@ -32,17 +33,17 @@ See [Today](guide/today.md).
 ### Cells
 
 - A cell inventory: serial, sensor type, dates, position, spares, retired cells, notes.
-- Expiry from the label, from the day a cell left its packaging, and from an estimate; four warning moments at 60, 30, and 7 days and on the day.
+- Expiry on the printed date (the first day of the month for a month-only label) or 12 months after the cell left its packaging, whichever is earlier, with an estimate from the manufacture month only when no label date is entered; four warning moments at 60, 30, and 7 days and on the day.
 - Suspect marks and retirement, with reasons kept in each cell's history.
-- A surface cell check from the readings a build collects, with thresholds you can adjust. Flags say "possible", and a clean result reads "No flag up to 1.0 bar" on 100% oxygen, with a lower figure on weaker oxygen. The standing note says surface readings cannot rule out a current-limited cell.
-- Readings and charts per cell.
+- A surface cell check from the readings a build collects, with thresholds you can adjust. Flags say "possible". A result with no flag reads "No flag up to" a nominal figure worked out from the oxygen fraction, rounded down: 1.0 bar only at 100% oxygen, and Survival assumes 100%. It never shows that a cell works up to that pressure. The standing note says surface readings cannot rule out a current-limited cell.
+- Readings and charts per cell, from the readings this device holds that can be linked to the cell. On a cell's page, each flag shows its headline, what was measured with its threshold, its possible causes in the order to check them, and what to do.
 
 See [Cells](guide/cells.md) and [Cell specification](cells.md).
 
 ### Status
 
-- Charts and tables of what you recorded: each cell's millivolt readings and oxygen-to-air ratio, battery voltages, oxygen cylinder pressure, leak-down, analyzed mixes and bailout, scrubber facts, and activity counts. 30 days, 90 days, 1 year, or all.
-- Every chart has a table, and every value is shown as typed.
+- Charts and tables of what you recorded on this device: each cell's millivolt readings and oxygen-to-air ratio, battery voltages, oxygen cylinder pressure, leak-down, analyzed mixes and bailout, scrubber facts, and activity counts. 30 days, 90 days, 1 year, or all.
+- Every chart has a table, and every value is shown as typed. A chart converts only to plot values of mixed units on one axis. The short range line on a chart does not say where its range comes from; the full flag on the step and the build sheet does.
 
 See [Status](guide/status.md).
 
@@ -56,7 +57,7 @@ See [3D rig explorer](rig.md).
 
 ### History and build sheets
 
-- Every run on the device, with its counts.
+- Every run this device holds, with its counts.
 - A summary of each finished or abandoned run, and a printable build sheet of every step, value, timer, flag, and acknowledgement.
 - Delete a run.
 
@@ -66,19 +67,19 @@ See [History and build sheets](guide/history.md).
 
 - Unit generation, pressure unit, diver name and unit serial, idle gap, stale-build age, cell check thresholds, and timer signals.
 - Storage facts, and a request to the browser to keep the data.
-- Export everything (JSON) and import it, and export runs (CSV).
+- Export everything (JSON) and import it, and export runs (CSV). Import keeps every event from both sides, picks between two copies of a record by its clock, refuses a file whose event ids conflict, and applies deletion records from either side.
 
 See [Settings and your records](guide/settings.md).
 
 ### The platform
 
 - A web app that works offline after the first load, and can be added to the Home Screen.
-- All records stay in the browser. There is no account, no server that receives records, and no sync. Browser storage is not a backup, and an exported file is the only copy outside the browser.
+- Records stay in the browser. There is no account, no server that receives records, and no sync. Records leave the device only when you export or print them, and the hosted website may count page views. Browser storage is not a backup, and an export is a copy only once you save the file somewhere else.
 - Open source under Apache 2.0.
 
 ## What it does not do
 
-The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no reminders, accounts, sync, or native apps in this release. See [Safety and limits](guide/safety-and-limits.md).
+The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no reminders, accounts, sync, or native apps in the first release. See [Safety and limits](guide/safety-and-limits.md).
 
 ## Planned
 

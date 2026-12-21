@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareCells } from "./divergence";
-import { cellUnitStated, detectColumns, detectSeparator, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
+import { cellUnitConflicts, cellUnitStated, detectColumns, detectSeparator, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
 
 const SHEARWATER_LIKE = [
   "Dive Number,Start Date,Product",
@@ -60,6 +60,15 @@ describe("dive log CSV", () => {
     expect(mapping?.timeUnit).toBe("clock");
     if (mapping === undefined) throw new Error("no mapping");
     expect(readDiveLog(rows, mapping).samples.map((sample) => sample.seconds)).toEqual([0, 90]);
+  });
+
+  it("names the cell columns whose header states a unit other than the one chosen", () => {
+    const rows = parseCsv("Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (kPa),Sensor 1 (mV),Cell 2\n0,1,1,100,10,1");
+    expect(cellUnitConflicts(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2, 3], unit: "ppo2" })).toEqual([2]);
+    expect(cellUnitConflicts(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [4, 1], unit: "ppo2" })).toEqual([0]);
+    expect(cellUnitConflicts(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [4, 1], unit: "mv" })).toEqual([1]);
+    // A header that names no unit is the diver's to confirm.
+    expect(cellUnitConflicts(rows, { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 5], unit: "ppo2" })).toEqual([]);
   });
 
   it("asks for the columns when a cell the header names has no column in a readable unit", () => {

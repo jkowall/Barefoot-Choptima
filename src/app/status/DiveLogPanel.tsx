@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
-  cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
+  cellUnitConflicts, cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
   DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
@@ -94,6 +94,7 @@ export function DiveLogPanel() {
   const rows = loaded?.rows;
   const mapping = loaded?.mapping;
   const log = useMemo(() => (rows === undefined || mapping === undefined ? undefined : readDiveLog(rows, mapping)), [rows, mapping]);
+  const conflicts = useMemo(() => (rows === undefined || mapping === undefined ? [] : cellUnitConflicts(rows, mapping)), [rows, mapping]);
 
   return (
     <section aria-labelledby="status-dive-log" className="bf-panel bf-dive">
@@ -117,7 +118,8 @@ export function DiveLogPanel() {
             <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
-          {log !== undefined && loaded.unitKnown && loaded.timeKnown && mappingProblem(log.mapping) === undefined && (
+          {conflicts.length > 0 && <Callout title={DIVE_LOG.unitConflict(conflicts.map((cell) => `cell ${String(cell + 1)}`).join(" and "))} tone="caution" />}
+          {log !== undefined && conflicts.length === 0 && loaded.unitKnown && loaded.timeKnown && mappingProblem(log.mapping) === undefined && (
             // Millivolt logs are never compared, so a threshold being corrected never hides their chart.
             thresholds === undefined && log.mapping.unit === "ppo2" ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={log} thresholds={thresholds} />
           )}

@@ -136,11 +136,14 @@ function words(header: string): string {
   return header.replace(/_+/g, " ");
 }
 
+/** Pressure units other than bar, which are never read as bar. */
+const OTHER_PRESSURE = /\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw|m\s*pa)\b/i;
+
 function unitOf(raw: string): DiveLogUnit | undefined {
   const header = words(raw);
   if (/\bm\s*v\b|millivolt/i.test(header)) return "mv";
   // A partial pressure in another unit is not read as bar: the diver maps it, or it is not compared.
-  if (/\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw|m\s*pa)\b/i.test(header)) return undefined;
+  if (OTHER_PRESSURE.test(header)) return undefined;
   if (/pp?o2|po₂|\bbar\b/i.test(header)) return "ppo2";
   return undefined;
 }
@@ -236,6 +239,22 @@ export function cellUnitStated(rows: readonly (readonly string[])[], mapping: Di
   const stated = mapping.unit === "ppo2" ? /\bbar\b/i : /\bm\s*v\b|millivolt/i;
   const columns = mapping.cells.filter((column): column is number => column !== undefined);
   return columns.length > 0 && columns.every((column) => stated.test(words(headers[column] ?? "")));
+}
+
+/**
+ * The cell columns (by the log's cell number, 0 for cell 1) whose header names a unit other than
+ * the mapping's: another pressure unit such as kPa or mbar, millivolts for a PPO2 mapping, or a
+ * partial pressure for a millivolt one. Confirming the unit never overrides such a header, since
+ * its values would be compared unconverted. A header that names no unit is not counted.
+ */
+export function cellUnitConflicts(rows: readonly (readonly string[])[], mapping: DiveLogMapping): readonly number[] {
+  const headers = rows[mapping.headerRow] ?? [];
+  return mapping.cells.flatMap((column, cell) => {
+    if (column === undefined) return [];
+    const header = words(headers[column] ?? "");
+    const stated = /\bm\s*v\b|millivolt/i.test(header) ? "mv" : OTHER_PRESSURE.test(header) ? "other" : /pp?o2|po₂|\bbar\b/i.test(header) ? "ppo2" : undefined;
+    return stated === undefined || stated === mapping.unit ? [] : [cell];
+  });
 }
 
 /**

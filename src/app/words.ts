@@ -663,6 +663,8 @@ export const DIVE_LOG = {
   timeUnitChoose: "Choose a time unit",
   needTimeUnit: "Choose what the time column counts in. Its header does not say, so nothing is compared until you do.",
   backwards: (count: number) => `This log is not in time order: ${String(count)} ${count === 1 ? "row has a time" : "rows have a time"} earlier than the row before. It was not charted or compared. Check the time column and the export.`,
+  /** `cells` as "cell 3" or "cell 1 and cell 3". */
+  unitConflict: (cells: string) => `The column header for ${cells} names a different unit from the one chosen for the cell readings, such as kPa, mbar, or millivolts. Nothing is compared until every cell column is in the chosen unit.`,
   repeated: "Each cell needs its own column, and no cell can use the time column. A column used twice would count one sensor twice.",
   thresholdsTitle: "Comparison thresholds",
   thresholdsNote: "For this comparison only; nothing is saved. The defaults are this app's starting point, not a published limit.",

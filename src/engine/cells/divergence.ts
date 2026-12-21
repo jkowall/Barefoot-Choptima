@@ -149,8 +149,28 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   }
   for (const item of open.values()) close(item);
   const aparts = candidates.filter((item) => item.kind === "apart");
-  const covered = (pair: DivergenceStretch) =>
-    aparts.some((item) => pair.cells.includes(item.cells[0] ?? -1) && item.fromSeconds <= pair.fromSeconds + TOLERANCE && item.toSeconds >= pair.toSeconds - TOLERANCE);
+  // One cell's apart stretches never overlap, so they are kept in time order per cell and the only
+  // one that can cover a pair's stretch is the last to start at or before it: a binary search.
+  const apartByCell = new Map<number, DivergenceStretch[]>();
+  for (const item of aparts) {
+    const cell = item.cells[0] ?? -1;
+    const list = apartByCell.get(cell) ?? [];
+    list.push(item);
+    apartByCell.set(cell, list);
+  }
+  for (const list of apartByCell.values()) list.sort((a, b) => a.fromSeconds - b.fromSeconds);
+  const coveredFor = (cell: number, pair: DivergenceStretch) => {
+    const list = apartByCell.get(cell);
+    if (list === undefined) return false;
+    let lo = 0, hi = list.length - 1, found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if ((list[mid]?.fromSeconds ?? Infinity) <= pair.fromSeconds + TOLERANCE) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    const item = list[found];
+    return item !== undefined && item.toSeconds >= pair.toSeconds - TOLERANCE;
+  };
+  const covered = (pair: DivergenceStretch) => pair.cells.some((cell) => coveredFor(cell, pair));
   stretches.push(...aparts, ...candidates.filter((item) => item.kind === "disagree" && !covered(item)));
   stretches.sort((a, b) => a.fromSeconds - b.fromSeconds || (a.cells[0] ?? 0) - (b.cells[0] ?? 0));
   return { thresholds, stretches, comparedSamples: compared, totalSamples: samples.length, gaps, longestSpanSeconds: longestSpan, coverage };

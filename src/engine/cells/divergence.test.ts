@@ -93,6 +93,18 @@ describe("in-water cell comparison", () => {
     expect(report.severity).toBe("caution");
     expect(report.summary.join(" ")).toContain("Cell 3 in the log had a reading in 0 of 10 samples");
   });
+  it("finds the covering stretch among many apart stretches of one cell, and stays quick on a long log", () => {
+    // Cell 3 is apart for 40 seconds out of every 100 through a 20-hour log: 720 apart stretches.
+    const samples = dive(72_000, (t) => (t % 100 < 40 ? 0.8 : 1.2));
+    const started = performance.now();
+    const result = compareCells(samples);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(result.stretches).toHaveLength(720);
+    // Each pair disagreement of cell 3 lies inside one of its apart stretches, so none is reported.
+    expect(result.stretches.every((item) => item.kind === "apart" && item.cells[0] === 2)).toBe(true);
+    expect(result.stretches[5]).toEqual({ kind: "apart", cells: [2], fromSeconds: 500, toSeconds: 530, largestBar: expect.closeTo(0.4, 6) as number });
+  });
+
   it("keeps a disagreement the other two still show while the third reading is missing for a moment", () => {
     const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [1.2, 0.8, i === 3 ? undefined : 1.2] }));
     expect(compareCells(samples).stretches).toEqual([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 60, largestBar: expect.closeTo(0.4, 6) as number }]);

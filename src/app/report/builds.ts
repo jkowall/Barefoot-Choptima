@@ -30,9 +30,19 @@ export function otherUnit(run: LoadedRun, serial: string | undefined): boolean {
  * Completed builds, newest first. With a unit serial, builds recorded for another serial are left
  * out, so one unit's report never shows another's builds; a build with no recorded serial stays.
  */
+/** A completed build (Assembly or Survival) with an end time: the runs the report lists. */
+function isBuild(run: LoadedRun): boolean {
+  return run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind);
+}
+
+/** How many builds were left out of the report because they were recorded for another unit serial. */
+export function otherUnitBuildCount(runs: readonly LoadedRun[], serial: string | undefined): number {
+  return runs.filter((run) => isBuild(run) && otherUnit(run, serial)).length;
+}
+
 export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT, serial?: string): readonly ReportBuild[] {
   return runs
-    .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind) && !otherUnit(run, serial))
+    .filter((run) => isBuild(run) && !otherUnit(run, serial))
     .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? "") || (a.runId < b.runId ? 1 : -1))
     .slice(0, count)
     .map((run) => {

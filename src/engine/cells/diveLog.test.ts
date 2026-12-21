@@ -29,6 +29,8 @@ describe("dive log CSV", () => {
     expect(detectColumns(parseCsv("Time,Sensor 1 PPO2\n0,0.7"))).toBeUndefined();
     // A partial pressure in another unit is never taken as bar.
     expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (kPa),Sensor 2 PPO2 (kPa)\n0,120,110"))).toBeUndefined();
+    expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (Pa),Sensor 2 PPO2 (Pa)\n0,120000,110000"))).toBeUndefined();
+    expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (hPa),Sensor 2 PPO2 (hPa)\n0,1200,1100"))).toBeUndefined();
   });
 
   it("reads samples from zero, keeps a missing reading as missing, and counts rows with no time", () => {

@@ -96,7 +96,8 @@ export function DiveLogPanel() {
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
           {loaded.mapping !== undefined && loaded.unitKnown && mappingProblem(loaded.mapping) === undefined && (
-            thresholds === undefined ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
+            // Millivolt logs are never compared, so a threshold being corrected never hides their chart.
+            thresholds === undefined && loaded.mapping.unit === "ppo2" ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
           )}
         </>
       )}
@@ -173,10 +174,10 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
   );
 }
 
-function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thresholds: DivergenceThresholds }) {
+function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thresholds: DivergenceThresholds | undefined }) {
   const usable = log.mapping.time >= 0 && log.samples.some((sample) => sample.values.some((value) => value !== undefined));
   const result = useMemo(() => {
-    if (log.mapping.unit !== "ppo2" || log.backwardRows > 0) return undefined;
+    if (log.mapping.unit !== "ppo2" || log.backwardRows > 0 || thresholds === undefined) return undefined;
     const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
     return compareCells(log.samples, thresholds, slots);
   }, [log, thresholds]);

@@ -10,7 +10,7 @@ import { useNow } from "../hooks";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { firstRunAt, otherUnit, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
+import { firstRunAt, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -34,7 +34,7 @@ export function UnitReport() {
   const current = thresholds(settings);
   const serialSetting = settings?.unitSerial;
   const builds = recentBuilds(runs, current, REPORT_BUILD_COUNT, serialSetting);
-  const otherUnitBuilds = runs.filter((run) => run.state.status === "completed" && otherUnit(run, serialSetting)).length;
+  const otherUnitBuilds = otherUnitBuildCount(runs, serialSetting);
   const first = firstRunAt(runs);
   const serial = settings?.unitSerial;
   // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.

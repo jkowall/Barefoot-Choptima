@@ -430,7 +430,7 @@ export const REPORT = {
   columnCells: "Cell check",
   columnUnit: "Unit serial",
   unitNotRecorded: "Not recorded",
-  otherUnits: (count: number) => `${String(count)} completed ${count === 1 ? "run was" : "runs were"} recorded for another unit serial and ${count === 1 ? "is" : "are"} left out of this report.`,
+  otherUnits: (count: number) => `${String(count)} completed ${count === 1 ? "build was" : "builds were"} recorded for another unit serial and ${count === 1 ? "is" : "are"} left out of this report.`,
   noCellCheck: "No cell readings",
   latestCheckTitle: "Latest cell check",
   latestCheckFrom: (list: string, when: string) => `From ${list}, finished ${when}. Each run's own build sheet in History has its full cell check.`,

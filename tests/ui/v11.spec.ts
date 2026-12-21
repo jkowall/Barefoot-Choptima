@@ -104,6 +104,11 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   await expect(panel).toContainText("Not compared");
   await expect(panel).toContainText("millivolts scale differently");
+  // A threshold out of bounds never hides a millivolt log, which is not compared anyway.
+  await panel.getByLabel(/For at least/).fill("601");
+  await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
+  await expect(panel).toContainText("millivolts scale differently");
+  await expect(panel).not.toContainText("Nothing is compared until both thresholds");
 });
 
 test("a reading that stands alone between gaps is drawn as a marker, and the gaps are named", async ({ page }) => {

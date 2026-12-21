@@ -567,3 +567,38 @@ No new contract request comes from this revision. The severity of a message live
 - **The size of real effects** other than humidity: flush completeness, head pressure during the flush, and temperature change between readings were not measured or sourced. Section 7.3 depends only on their direction.
 - **The 0.05 absolute threshold** has no published basis.
 - **The factor of two in section 3.7, item 6,** is a bound from the arithmetic, not a measurement: it assumes the cell's ratio and the median are rounded in opposite directions by the full amount.
+
+## 11. In-water comparison from a dive log
+
+**Status:** added for web v1.1 by the lead. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording, and not yet proofread by the owner. The wording is pinned as alert wording version 3 (`src/engine/alertWording.ts`).
+
+### 11.1 What is read
+
+A CSV file the diver exports from their controller's software and opens on Status. It is read on the device by `src/engine/cells/diveLog.ts` and nothing from it is stored. The app recognizes a header row within the first 60 rows that names a time column (time, elapsed, run time, dive time, seconds) and at least two cell columns ("sensor", "cell", "PPO2", or "mV" with a number from 1 to 3, and a unit of PPO2 or millivolts). When a header has both, the PPO2 columns are used. When nothing is recognized, the diver picks the columns. Time is read as seconds, minutes, or a clock reading (m:ss or h:mm:ss), and samples are moved to start at zero. A row with no readable time is left out and counted; a missing cell value stays missing.
+
+The column names of each controller's export were not verified against a real file for this work (section 11.5).
+
+### 11.2 The rule
+
+For each sample with three or more cell readings in bar, the median of the readings is taken, and a cell is apart when its reading differs from the median by more than the threshold, in bar. With exactly two readings, the two disagree when they differ by more than the threshold, and nothing shows which one is off. A stretch is a run of consecutive samples in which the same cell (or the same two cells) stays apart. It ends at the first sample in which it is not, or which lacks that cell. A stretch counts only when the time from its first sample to its last is at least the minimum time. Samples with fewer than two readings are counted as not compared.
+
+The median is used, not the mean, so one cell far off does not pull the reference toward itself. This mirrors the surface check's between-cell comparison (section 3.5) in shape only; no threshold is shared.
+
+### 11.3 Thresholds
+
+| Threshold | Default | Bounds | Basis |
+| --- | --- | --- | --- |
+| Apart by more than | 0.20 bar | 0.05 to 1 bar | None published. This app's starting point. |
+| For at least | 30 seconds | 5 to 600 seconds | None published. Long enough that a single noisy sample raises nothing. |
+
+Both are inputs on the screen for one comparison and are not saved. The screen says the defaults are this app's starting point, not a published limit, and every flag carries the threshold that raised it. The owner decides the defaults before release.
+
+### 11.4 Millivolt logs
+
+A log of millivolts is charted and never compared. Each cell's millivolts in the same gas differ by the cell's own output, so a gap between the lines does not show a cell apart. The screen says so, in the caution treatment, and names a PPO2 log as what can be compared.
+
+### 11.5 Wording, severity, and limits
+
+`src/engine/cells/divergenceMessages.ts` follows section 7: a flag's headline starts "Possible", its detail gives the span in minutes and seconds into the dive, the largest difference, and the threshold; its causes are listed under `CAUSES_TITLE`; its action ends with the replacement rule. A flag is an alert. A comparison with no flag reads "No cell apart by more than 0.20 bar for 30 seconds or longer" (with the thresholds used) and is a note, or a caution when some samples could not be compared; it is never called good. Every comparison carries two notes: that cells that agree can be wrong together and that the comparison cannot rule out a current-limited cell, and that the file was not saved.
+
+Not verified: the column names in real exports from the Petrel 3, the NERD 2, or desktop and phone log software; the order of causes; and any basis for the two defaults.

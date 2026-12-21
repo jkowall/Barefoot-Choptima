@@ -23,6 +23,12 @@ Three charts follow: air readings, oxygen readings, and the oxygen-to-air ratio,
 
 The standing note applies here too: surface readings cannot rule out a current-limited cell.
 
+## Compare cells from a dive log
+
+Open a CSV file your controller's software exported. The app looks for a time column and up to three cell columns in PPO2 or millivolts. If it finds none, pick them yourself. Each cell is charted through the dive. In a PPO2 log, a stretch where one cell sits apart from the others by more than 0.20 bar for 30 seconds or longer is flagged as a possible divergence, with the time into the dive, the largest difference, the possible causes, and the replacement rule. You can change both thresholds for that comparison. They are this app's starting point, not a published limit. A millivolt log is charted but not compared, because each cell's millivolts differ by its own output.
+
+Cells that agree can still be wrong together, and the comparison cannot rule out a current-limited cell. The file is read on this device and nothing from it is saved. See [Cells, section 11](../cells.md#_11-in-water-comparison-from-a-dive-log).
+
 ## Electronics
 
 Two charts: external battery voltage and internal battery voltage over time. The external chart draws the minimum the Assembly list carries. The internal chart has no line and says why, because the manufacturer's list gives no single minimum for it.
@@ -35,6 +41,8 @@ Two charts: external battery voltage and internal battery voltage over time. The
 - **Analyzed bailout**: oxygen and helium.
 
 Pressures are placed in your pressure unit on the chart, while the table beside each chart shows each value as typed in its own unit. Nothing is converted in storage.
+
+Under the gas charts, links open [Barefoot Blender](https://trimix-blender.com/) for the next fill and [Barefoot Dive](https://barefootdive.app/) for planning with your bailout. They are separate apps. Each opens in a new tab, and no record goes from one app to another.
 
 ## Scrubber
 

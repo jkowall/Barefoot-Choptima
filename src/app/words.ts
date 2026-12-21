@@ -652,7 +652,7 @@ export const DIVE_LOG = {
 /** The other Barefoot apps. Plain links: nothing is sent to them and nothing comes back. */
 export const SIBLINGS = {
   title: "Other Barefoot apps",
-  intro: "Separate apps from the same family. Each opens in a new tab; nothing is passed between them.",
+  intro: "Separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.",
   blenderName: "Barefoot Blender",
   blenderPurpose: "Gas blending and analysis calculations for your oxygen, diluent, and bailout fills.",
   diveName: "Barefoot Dive",

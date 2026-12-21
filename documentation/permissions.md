@@ -33,7 +33,8 @@ Names typed into a run, a buddy's included, are personal data. They stay on the 
 | BroadcastChannel | Tells other open tabs of the app that something changed; carries no record contents | `src/platform/changes.ts` |
 | File download | Saves an export (JSON or CSV) built in memory | `src/app/settings/download.ts` |
 | File picker | Chooses a JSON export to import | `src/app/settings/ImportPanel.tsx` |
-| Print | Prints a run's build sheet | `src/app/history/History.tsx` |
+| File picker | Chooses a dive log CSV to chart and compare; read in memory and not saved | `src/app/status/DiveLogPanel.tsx` |
+| Print | Prints a run's build sheet, the unit report, or the Preflight tag | `src/app/history/History.tsx`, `src/app/report/UnitReport.tsx`, `src/app/tag/TagPanel.tsx` |
 
 The tone and the vibration work only while the app is showing; a web page cannot signal from a locked phone.
 

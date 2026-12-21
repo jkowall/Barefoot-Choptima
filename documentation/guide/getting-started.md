@@ -30,7 +30,7 @@ The first time you open the app on a device, it shows two screens, and nothing e
 
 If you already have a JSON export from this app, for example from another browser or device, the disclosure "Restoring records?" lets you import it here instead of setting up again. See [Settings and your records](settings.md).
 
-You can change the generation, the pressure unit, and the other choices later in Settings. A change of generation applies to runs you start afterwards, and runs already started keep theirs. A change of pressure unit applies to values you type from then on, including in a run that is already open. Values already recorded keep the unit they were typed in and are never converted.
+You can change the generation, the pressure unit, and the other choices later in Settings. A change of generation applies to runs you start afterwards, and runs already started keep theirs. A change of pressure unit applies to values you type from then on, including in a run that is already open. A value already typed but not yet recorded keeps the unit it shows until you clear it. Values already recorded keep the unit they were typed in and are never converted.
 
 ## Keeping your records
 

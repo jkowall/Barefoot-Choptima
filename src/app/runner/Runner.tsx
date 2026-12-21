@@ -8,7 +8,7 @@ import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { latestSpends, spendCount, spentSince } from "./completions";
+import { spendCount, spendCounts, spentSince } from "./completions";
 import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
@@ -32,6 +32,10 @@ function pickRun(runs: readonly LoadedRun[], currentRunId: string | undefined): 
 export function Runner() {
   const { runs, currentRunId, settings } = useApp();
   const run = pickRun(runs, currentRunId);
+  // The runner's message lives here, above the active run and its summary: an action refused
+  // because another tab finished or abandoned the run reloads it as ended, and the summary that
+  // replaces the active run must still say that nothing was recorded.
+  const [message, setMessage] = useState<{ readonly runId: string; readonly message: ScreenMessage | undefined } | undefined>(undefined);
   if (settings === undefined) return null;
   if (run === undefined) {
     return (
@@ -43,13 +47,30 @@ export function Runner() {
   if (run.content === undefined) {
     return <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>;
   }
-  if (run.state.status !== "active") return <Summary content={run.content} run={run} />;
-  return <ActiveRun content={run.content} key={run.runId} run={run} />;
+  const shown = message?.runId === run.runId ? message.message : undefined;
+  const runId = run.runId;
+  if (run.state.status !== "active") {
+    return (
+      <>
+        <OutcomeCallout message={shown} />
+        <Summary content={run.content} run={run} />
+      </>
+    );
+  }
+  return <ActiveRun content={run.content} error={shown} key={run.runId} run={run} setError={(next) => setMessage({ runId, message: next })} />;
 }
 
 type Drafts = Readonly<Record<string, Readonly<Record<string, FieldInput>>>>;
 
-function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content: RunContent }) {
+interface ActiveRunProps {
+  readonly run: LoadedRun;
+  readonly content: RunContent;
+  /** The runner's message, kept by `Runner` so it outlives this run's end. */
+  readonly error: ScreenMessage | undefined;
+  readonly setError: (message: ScreenMessage | undefined) => void;
+}
+
+function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const { settings, busy, cells } = useApp();
   const now = useNow();
   const { definition, text } = content;
@@ -60,7 +81,6 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   const [pause, setPause] = useState<string | undefined>(undefined);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [abandoning, setAbandoning] = useState(false);
-  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   // The steps whose latest draft write failed: what was typed for them is kept only in this tab, so
   // a reload would lose it. Writes are queued in order, so each step's last result stands. A step
   // leaves once its draft is saved, or its values are recorded or spent by a completion.
@@ -101,7 +121,7 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   // saw it completed again, while storage was deciding. A reopening of Assembly's step 13 or 14
   // spends the same way what was typed for every step it names (rule 8.7): calibrating again takes
   // the unit apart, so readings typed for step 15 or later before it no longer describe the unit.
-  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, string> } | undefined>(undefined);
+  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, number> } | undefined>(undefined);
   const draftTurns = useRef(new Map<string, number>());
   const nextTurn = (stepId: string): number => {
     const turn = (draftTurns.current.get(stepId) ?? 0) + 1;
@@ -109,7 +129,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     return turn;
   };
   useEffect(() => {
-    const stamps = latestSpends(run.events);
+    // Counted, not stamped: an imported reset may carry an earlier stamp than the latest seen.
+    const stamps = spendCounts(run.events);
     const seen = completionsSeen.current;
     completionsSeen.current = { runId: run.runId, stamps };
     if (seen?.runId !== run.runId) return;

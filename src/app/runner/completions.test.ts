@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../../engine";
-import { latestSpends, spendCount, spentSince } from "./completions";
+import { latestSpends, spendCount, spendCounts, spentSince } from "./completions";
 
 const AT = "2026-12-20T12:00:00.000Z";
 
@@ -72,5 +72,14 @@ describe("spending events counted", () => {
     expect(spendCount(events, "a")).toBe(2);
     expect(spendCount(events, "b")).toBe(2);
     expect(spendCount(events, "x")).toBe(0);
+  });
+});
+
+describe("spending events counted per step", () => {
+  it("rises for a reset imported with an earlier stamp, where the latest stamp would not change", () => {
+    const before = [completed("a", "1797000002000-0000-device1")];
+    const after = [...before, reopened("x", "1797000001000-0000-device2", ["a"])];
+    expect(spentSince(latestSpends(before), latestSpends(after))).toEqual([]);
+    expect(spentSince(spendCounts(before), spendCounts(after))).toEqual(["a"]);
   });
 });

@@ -494,3 +494,26 @@ test("readings a tab types for step 15 before it hears of a recalibration in ano
   await runUntil(first, "15");
   await expect(activeCard(first).locator('input[name="cell-1-mv"]')).toHaveValue("");
 });
+
+test("an action refused because another tab abandoned the run still says so on the run's summary", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 1:/);
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 1:/);
+  await holdChanges(first);
+  await second.getByRole("button", { name: "All steps" }).click();
+  await second.getByRole("button", { name: "Abandon the run" }).click();
+  await second.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(second.getByRole("region", { name: "Flags" })).toBeVisible();
+  // The first tab still shows step 1. Its completion is refused, and the summary that replaces the
+  // active run says that nothing was recorded.
+  await activeCard(first).getByRole("button", { name: "Complete step 1" }).click();
+  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(activeCard(first)).toHaveCount(0);
+  await deliverChanges(first);
+});

@@ -696,10 +696,19 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
         // Read after the events are merged, so a completion from either side spends a draft.
         const completionsByRun = new Map<string, ReadonlyMap<string, Hlc>>();
+        const eventsByRun = new Map<string, readonly RunEvent[]>();
+        const eventsOf = async (runId: string): Promise<R<readonly RunEvent[]>> => {
+          const known = eventsByRun.get(runId);
+          if (known !== undefined) return ok(known);
+          const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+          if (!events.ok) return events;
+          eventsByRun.set(runId, events.value);
+          return ok(events.value);
+        };
         const completionsOf = async (runId: string): Promise<R<ReadonlyMap<string, Hlc>>> => {
           const known = completionsByRun.get(runId);
           if (known !== undefined) return ok(known);
-          const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+          const events = await eventsOf(runId);
           if (!events.ok) return events;
           const latest = latestSpends(events.value);
           completionsByRun.set(runId, latest);
@@ -715,6 +724,16 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           const completions = await completionsOf(draft.runId);
           if (!completions.ok) return completions;
           if (supersededDraft(draft, completions.value)) {
+            draftsSuperseded += 1;
+            continue;
+          }
+          // The file's device had seen only the events the file holds. A draft whose step is spent
+          // by an event the file lacks was typed before that event, whatever its stamp: the file is
+          // older than a reset stored here, or was exported before it reached that device.
+          const merged = await eventsOf(draft.runId);
+          if (!merged.ok) return merged;
+          const known = doc.runEvents.filter((event) => event.runId === draft.runId);
+          if (spendCount(merged.value, draft.stepId) > spendCount(known, draft.stepId)) {
             draftsSuperseded += 1;
             continue;
           }

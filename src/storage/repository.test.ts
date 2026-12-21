@@ -291,6 +291,10 @@ describe("records, drafts, settings, cells", () => {
     const again: StepDraft = { ...typed, updated: value(await repo.nextStamp()) };
     expect(value(await repo.writeDraft(again, 0))).toEqual({ written: false, record: again });
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    // The old export, from before the reopening, brings the draft back in: it was typed before an
+    // event the file does not hold, so it is not stored, though its stamp is later.
+    value(await repo.importAll(JSON.parse(JSON.stringify(doc))));
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
   });
 
   it("8.7 a reopening that names a pending step spends the draft typed for it before, and keeps one typed after", async () => {

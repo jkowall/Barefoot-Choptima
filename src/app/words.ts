@@ -56,7 +56,7 @@ export const FIRST_RUN = {
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
   pressureLabel: "Pressure unit",
-  pressureHint: "Pressures you type are stored in this unit, exactly as typed. Changing the unit later applies to values typed from then on, open runs included. Stored values are never converted; charts convert only to plot mixed units on one axis.",
+  pressureHint: "Pressures you type are stored in this unit, exactly as typed. Changing the unit later applies to values typed from then on, open runs included; a value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   finish: "Save and continue",
   back: "Back",
   required: "Choose one to continue.",
@@ -524,7 +524,7 @@ export const CELL_FORM = {
 export const SETTINGS = {
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
-  pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. Stored values are never converted; charts convert only to plot mixed units on one axis.",
+  pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   /** A change of generation asks first. `which` is "first" or "second". */
   generationTitle: (which: string) => `Use the ${which} generation lists?`,
   generationBody: (which: string) => `Lists you start from now on are the ${which} generation lists. Runs already started keep theirs. Choose the generation of the unit you dive.`,

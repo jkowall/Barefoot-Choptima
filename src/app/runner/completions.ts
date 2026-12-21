@@ -24,8 +24,23 @@ export function latestSpends(events: readonly RunEvent[]): ReadonlyMap<string, s
  * reopened along with an earlier step, since, in this tab or another. What was typed for such a
  * step before that event is spent.
  */
-export function spentSince(seen: ReadonlyMap<string, string>, latest: ReadonlyMap<string, string>): readonly string[] {
+export function spentSince<T extends string | number>(seen: ReadonlyMap<string, T>, latest: ReadonlyMap<string, T>): readonly string[] {
   return [...latest].filter(([stepId, stamp]) => seen.get(stepId) !== stamp).map(([stepId]) => stepId);
+}
+
+/**
+ * For each step, how many events in a run's log spend what was typed for it (`spendCount`). The
+ * log only grows, so a step whose count rose has been spent since, even by an event stamped before
+ * the latest one seen, as an import from another device can bring in.
+ */
+export function spendCounts(events: readonly RunEvent[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  const note = (stepId: string) => counts.set(stepId, (counts.get(stepId) ?? 0) + 1);
+  for (const event of events) {
+    if (event.type === "step.completed") note(event.stepId);
+    else if (event.type === "step.reopened") for (const stepId of event.alsoReopened ?? []) note(stepId);
+  }
+  return counts;
 }
 
 /**

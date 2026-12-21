@@ -2,7 +2,7 @@
 
 Role: docs-writer. Start only when the lead says the phase 1 screens are finished and committed. Read `AGENTS.md` from disk first.
 
-Status: implemented by the docs writer and reviewed by the lead (the commit that follows the screens). The pull request that merges phase 1 deletes this brief.
+Status: Part 1 implemented by the docs writer and reviewed by the lead (the commit that follows the screens). Part 2, the accuracy pass after the third wording review, implemented by the docs writer and reconciled by the lead. The pull request that completes phase 1 deletes this brief.
 
 ## Outcome
 

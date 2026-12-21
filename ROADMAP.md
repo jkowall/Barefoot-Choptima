@@ -18,7 +18,7 @@ Repository, build and test tooling, CI, deployment configuration, public legal p
 - Local-only web app with run history, a printable build sheet, and export and import.
 - Documentation site with a user guide and feature list, published to GitHub Pages from `main`, and releases tagged from the changelog.
 
-Delivered on `main`: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: the fixes from the second independent wording review, the owner's proofread of content and notes and of the rig explorer's step map and motion illustrations, owner sign-off on screenshots of the app and the documentation site, and the deployment connection.
+Delivered on `main`: all of the above, including the screens (first run, Today, the runner, Cells, Status, History, Settings). Still to do before release: an independent check of the fixes for the third wording review, the owner's proofread of content, notes, and alert wording and of the rig explorer's step map and motion illustrations, owner sign-off on screenshots of the app and the documentation site, removing the phase 1 briefs, the 0.1.0 changelog entry, and the deployment connection.
 
 ## Phase 2: cells, reminders, and polish
 

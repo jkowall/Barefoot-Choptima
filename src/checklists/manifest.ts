@@ -24,7 +24,10 @@
  *   Survival's flush and calibration redone after a gap, never confirmed) moved Assembly to
  *   structure version 5 and Survival to structure version 4, with no change to the text. A
  *   wording fix pass on 20 December 2026 moved Assembly text to version 5 and Preflight and Post
- *   Dive text to version 3, with no change to structure or Survival text. No
+ *   Dive text to version 3, with no change to structure or Survival text. The owner's decision of
+ *   20 December 2026 that reopening Assembly's flush or calibration also returns every finished
+ *   later step moved Assembly to structure version 6, and the fixes for the third wording review
+ *   moved Assembly text to version 6 and Survival text to version 4. No
  *   released build has shown an earlier version, so replaced content is not kept in the code: its
  *   hashes stay here as the record. A released version is different: its content is kept beside
  *   the new one, so a run made with it can still be shown as it was run.

@@ -30,7 +30,7 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufactu
 ## How the app words things
 
 - **Cell flags say "possible".** A flag lists possible causes in the order to check them and repeats the rule: replace a suspect cell before diving.
-- **A clean cell result is not called good.** It reads "No flag up to" a nominal figure in bar, worked out from the oxygen fraction used and rounded down: 1.0 bar only at 100% oxygen, which Survival assumes. It never shows that a cell works up to that pressure. Every threshold is visible beside its flag.
+- **A clean cell result is not called good.** It reads "No flag up to" a nominal figure in bar, worked out from the oxygen fraction used and rounded down: 1.0 bar only at 100% oxygen. Survival records no oxygen analysis, so its result assumes 100% and says "(100% oxygen assumed)". It never shows that a cell works up to that pressure. Every threshold is visible beside its flag.
 - **Surface readings cannot rule out a current-limited cell.** A standing note says so wherever cell results and cell charts appear. See [Cells](cells.md#the-cell-check).
 - **The prebreathe timer is an oxygen-control check.** It is not described as a CO2 test or a scrubber test, and its note says a prebreathe does not reliably reveal a scrubber fault.
 - **Your limits are your own.** The idle gap and the stale-build age are choices you make. The manufacturer's documents state no validity window, and the app says so where the setting is shown. A timer reaching its minimum does not by itself let a step through the idle hold.

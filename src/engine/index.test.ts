@@ -15,6 +15,7 @@ const EXPECTED_EXPORTS = [
   "convertPressure",
   "daysLeft",
   "expiryLevel",
+  "flagsForPosition",
   "foldCells",
   "liveRuns",
   "positionSeries",

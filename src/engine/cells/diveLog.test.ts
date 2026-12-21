@@ -54,6 +54,14 @@ describe("dive log CSV", () => {
     expect(parseCsv('Time,Note\n0,12"3\n10,ok')).toEqual([["Time", "Note"], ["0", '12"3'], ["10", "ok"]]);
   });
 
+  it("reads a recognized Time column of clock readings as clock times, from the first sample", () => {
+    const rows = parseCsv("Time,Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar)\n9:14:00,1,1\n9:15:30,1,1");
+    const mapping = detectColumns(rows);
+    expect(mapping?.timeUnit).toBe("clock");
+    if (mapping === undefined) throw new Error("no mapping");
+    expect(readDiveLog(rows, mapping).samples.map((sample) => sample.seconds)).toEqual([0, 90]);
+  });
+
   it("asks for the columns when a cell the header names has no column in a readable unit", () => {
     expect(detectColumns(parseCsv("Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (kPa)\n0,1,1,100"))).toBeUndefined();
     // Millivolts beside complete partial pressures do not stop the partial pressures being used.

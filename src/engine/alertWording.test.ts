@@ -271,8 +271,9 @@ function buildCorpus() {
   // The in-water comparison: both stretch kinds at two thresholds, and every comparison branch
   // (millivolts, nothing compared, two cells, unchecked samples, no flag, one flag, two flags).
   const DIVE_THRESHOLDS = [{ bar: 0.2, seconds: 30 }, { bar: 0.15, seconds: 60 }];
-  const apart: DivergenceStretch = { kind: "apart", cells: [2], fromSeconds: 605, toSeconds: 671, largestBar: 0.284 };
-  const disagree: DivergenceStretch = { kind: "disagree", cells: [0, 1], fromSeconds: 59, toSeconds: 3725, largestBar: 0.5 };
+  // The wording never reads a stretch's sample indexes, so the pinned inputs leave them out.
+  const apart = { kind: "apart", cells: [2], fromSeconds: 605, toSeconds: 671, largestBar: 0.284 } as Omit<DivergenceStretch, "fromSample" | "toSample"> as DivergenceStretch;
+  const disagree = { kind: "disagree", cells: [0, 1], fromSeconds: 59, toSeconds: 3725, largestBar: 0.5 } as Omit<DivergenceStretch, "fromSample" | "toSample"> as DivergenceStretch;
   const full = (total: number) => [0, 1, 2].map((cell) => ({ cell, readings: total }));
   const comparison = (stretches: readonly DivergenceStretch[], compared: number, total: number, coverage = full(total)): DivergenceResult =>
     ({ thresholds: { bar: 0.2, seconds: 30 }, stretches, comparedSamples: compared, totalSamples: total, gaps: 0, longestSpanSeconds: total * 10, coverage });

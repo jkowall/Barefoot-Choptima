@@ -179,7 +179,10 @@ export function detectColumns(rows: readonly (readonly string[])[]): DiveLogMapp
       // A unit that leaves out a cell the header names (cell 3 in kPa beside cells 1 and 2 in bar)
       // is not taken: the comparison would leave that cell out without a word. The diver maps it.
       if ([...named].some((number) => byUnit[unit][number] === undefined)) continue;
-      if (cells.filter((column) => column !== undefined).length >= 2) return { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
+      if (cells.filter((column) => column !== undefined).length < 2) continue;
+      // The unit the header or the times state (clock readings count from the first sample), else the header's guess.
+      const found: DiveLogMapping = { headerRow: index, time, timeUnit: timeUnitOf(headers[time] ?? ""), cells, unit };
+      return { ...found, timeUnit: statedTimeUnit(rows, found) ?? found.timeUnit };
     }
   }
   return undefined;
@@ -254,7 +257,7 @@ export function statedTimeUnit(rows: readonly (readonly string[])[], mapping: Di
   return times.length > 0 && times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value)) ? "clock" : undefined;
 }
 
-/** Read the samples under a mapping. Times are moved to start at zero and kept in file order. */
+/** Read the samples under a mapping, kept in file order: elapsed times as stated, clock readings from the first sample. */
 export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveLogMapping): DiveLog {
   const headers = rows[mapping.headerRow] ?? [];
   const samples: DiveLogSample[] = [];

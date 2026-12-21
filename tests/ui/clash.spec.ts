@@ -86,6 +86,37 @@ test("a build finished without the other device's recalibration never leads on t
   await expect(cells.locator("table")).toHaveCount(0);
 });
 
+/** Another tab, whose changes the first one never hears of. */
+async function importInAnotherTab(page: Page, events: readonly RunEvent[]): Promise<void> {
+  const other = await page.context().newPage();
+  await other.clock.install({ time: await page.evaluate(() => Date.now()) });
+  await importEvents(other, events);
+  await other.close();
+}
+
+for (const from of ["Today", "the Preflight tag"]) {
+  test(`a Preflight started from ${from} on a build that clashes since is not started, and then asks first`, async ({ page }) => {
+    await page.addInitScript(() => { Reflect.deleteProperty(window, "BroadcastChannel"); });
+    const { phone, tablet } = twoDevices("assembly", 95);
+    phone.run((c) => reopenStep(phone.definition, phone.state(), { stepId: "calibrate", reason: "cells moved" }, c));
+    finish(tablet);
+    await openWith(page, tablet.events());
+    await page.goto(from === "Today" ? "/#/today" : "/#/preflight");
+    await expect(page.locator(".bf-suggestion__list")).toHaveText(/Preflight/);
+    await importInAnotherTab(page, merged(phone.events(), tablet.events()));
+    // This tab still shows the build as finished.
+    await expect(page.locator(".bf-suggestion__list")).toHaveText(/Preflight/);
+    const start = page.getByRole("button", { name: "Start Preflight" }).first();
+    await start.click();
+    await expect(page.getByText("so this list was not started")).toBeVisible();
+    await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
+    await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+    await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Start Preflight" }).first().click();
+    await expect(page.getByRole("dialog")).toContainText("Record the acknowledgement and start");
+  });
+}
+
 test("a run in progress whose records clash offers its record and Abandon, and nothing else", async ({ page }) => {
   const { events, action } = clashingRun("assembly", 60, "cells-in-oxygen");
   await openWith(page, events);
@@ -103,6 +134,10 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await expect(clash.locator(".bf-clash__entry", { hasText: action })).toHaveCount(2);
   await expect(clash).toContainText("Replaced by the entry above");
   await expect(activeCard(page)).toHaveCount(0);
+  // Nothing in a run that cannot be finished reads as progress.
+  await expect(page.locator(".bf-runner__bar")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(page.getByText(/done or skipped/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Complete|Skip|Start the timer|Finish)/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Abandon the run" }).click();

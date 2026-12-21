@@ -12,6 +12,7 @@ import { Runner } from "./runner/Runner";
 import { Maintenance } from "./maintenance/Maintenance";
 import { useTheme } from "./theme";
 import { firstRunComplete, noteOpenedFromTag, openApp, useApp } from "./store";
+import { useReturnsDue } from "./returnGap";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
 import { refreshSubscription } from "./subscription/state";
@@ -27,6 +28,12 @@ const NAVIGATION: readonly NavigationItem[] = [
 ];
 
 let opening: Promise<void> | undefined;
+
+/** On its own, so the screen around it is not drawn again each second. */
+function ReturnsDue() {
+  useReturnsDue();
+  return null;
+}
 
 /**
  * The application: first run until it is done, then the shell with its fixed hash routes. The
@@ -83,6 +90,7 @@ export function AppRoot() {
       }}
       title={NAV[active]}
     >
+      <ReturnsDue />
       {active === "today" && <Today />}
       {active === "run" && <Runner />}
       {active === "cells" && <Cells />}

@@ -1,6 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { completeStep, skipStep } from "../engine";
+import { completeStep, resumeRun, skipStep } from "../engine";
 import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
 import { startList } from "./start";
@@ -263,6 +263,67 @@ describe("run header writes", () => {
     expect(await writeRunHeader(run.runId, { location: "Ginnie Springs" })).toBeUndefined();
     const header = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.header;
     expect(header).toEqual({ diver: "", unitSerial: "", buddy: "Sam", location: "Ginnie Springs" });
+  });
+});
+
+describe("a device id that could not be read when the app opened", () => {
+  it("is learned from the first command, even one that is refused", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2", []);
+    if (!run.ok) throw new Error("A run did not start");
+    const deviceId = useApp.getState().deviceId;
+    expect(deviceId).toBeDefined();
+    useApp.setState({ deviceId: undefined } as never);
+    const { definition } = currentContent("survival", "gen2");
+    expect(await issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId: "no such step", values: {}, cellsByPosition: {} }, context))).toMatchObject({ ok: false });
+    expect(useApp.getState().deviceId).toBe(deviceId);
+  });
+});
+
+describe("a return found due", () => {
+  it("is still asked for after the clock is corrected, and only until it is recorded", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2", []);
+    if (!run.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
+    const complete = () => issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
+    const clock = vi.spyOn(Date, "now");
+    const start = Date.parse(heldRun(run.runId).state.lastWorkAt);
+    clock.mockReturnValue(start + 45 * 60_000);
+    expect(await complete()).toMatchObject({ ok: false, error: { code: "idle-gap", gapSeconds: 2700 } });
+    clock.mockReturnValue(start + 60_000);
+    expect(await complete()).toEqual({ ok: false, error: { code: "idle-gap" } });
+    const returned = await issueOn(heldRun(run.runId), (context, state) => resumeRun(definition, state, {}, context));
+    expect(returned).toMatchObject({ ok: true, event: { type: "run.resumed" } });
+    expect(returned.ok && returned.event).not.toHaveProperty("gapSeconds");
+    expect(await complete()).toMatchObject({ ok: true });
+    clock.mockRestore();
+  });
+});
+
+describe("a Preflight started on a build", () => {
+  it("does not start when storage no longer holds that build as the screen does, and reads the runs again", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const build = await startList({ kind: "survival" }, "gen2", []);
+    if (!build.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const shown = heldRun(build.runId);
+    // Another tab changes the build, and this one has not heard of it.
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const context = await repo.commandContext(1800);
+    if (!context.ok) throw new Error("No context");
+    const change = completeStep(definition, shown.state, { stepId: definition.sections[0]?.steps[0]?.id ?? "", values: {}, cellsByPosition: {} }, context.value);
+    if (!change.ok) throw new Error("refused");
+    await repo.appendEvent(change.value);
+    expect(await startList({ kind: "preflight" }, "gen2", [], shown)).toEqual({ ok: false, buildChanged: true });
+    expect(useApp.getState().runs.map((run) => run.runId)).toEqual([build.runId]);
+    expect(heldRun(build.runId).events).toHaveLength(2);
+    expect(await startList({ kind: "preflight" }, "gen2", [], heldRun(build.runId))).toMatchObject({ ok: true });
   });
 });
 

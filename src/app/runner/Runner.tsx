@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { abandonRun, compareInstants, completeRun, gapUnknown, heldBy, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
+import { abandonRun, compareInstants, completeRun, heldBy, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { deleteSpentDrafts, idleThreshold, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { useReturnGap } from "../returnGap";
+import { deleteSpentDrafts, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
@@ -82,7 +83,7 @@ interface ActiveRunProps {
 }
 
 function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
-  const { settings, busy, cells, deviceId } = useApp();
+  const { busy, cells } = useApp();
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
@@ -109,6 +110,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   };
   const focusRef = useRef<HTMLDivElement>(null);
   useWakeLock(true);
+  const gap = useReturnGap(run, now);
 
   // What the diver typed but did not complete survives a reload: it is read back from the drafts.
   useEffect(() => {
@@ -232,17 +234,19 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     />
   );
 
+  // Rule 5.17: a run that cannot be finished shows no progress, so nothing in it reads as done.
+  const unresolved = standingOf(run).kind !== "clear";
   const header = (
     <header className="bf-runner__bar">
       <div className="bf-runner__heading">
         <p className="bf-runner__title">{title}</p>
         <StatusBadge tone="neutral">{GENERATION_SHORT[state.generation]}</StatusBadge>
       </div>
-      <div className="bf-runner__progress">
+      {!unresolved && <div className="bf-runner__progress">
         <label className="bf-sr-only" htmlFor="run-progress">{RUNNER.progressLabel}</label>
         <progress className="bf-progress" id="run-progress" max={counts.applicable} value={counts.completed + counts.skipped} />
         <span className="bf-runner__count">{RUNNER.progress(counts.completed + counts.skipped, counts.applicable)}</span>
-      </div>
+      </div>}
     </header>
   );
 
@@ -250,7 +254,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   // diver abandons it and starts the list again, so it never stands as a finished list.
   // Nothing more is done in it either: abandoning comes first, the steps offer nothing, and what was
   // recorded stays in reach below.
-  if (standingOf(run).kind !== "clear") {
+  if (unresolved) {
     return (
       <div className="bf-runner">
         {header}
@@ -269,15 +273,13 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   }
 
   // Rule 8.1: when no clock can tell how long the run sat, that is a gap like one past the threshold.
-  const at = new Date(now).toISOString();
-  const unknown = deviceId !== undefined && gapUnknown(state, at, deviceId);
-  const gap = idleGapSeconds(state, at) ?? 0;
-  if (unknown || gap > idleThreshold(settings)) {
+  // Rule 8.2: once shown, the return stays due whatever the clock reads next.
+  if (gap.due) {
     return (
       <div className="bf-runner">
         {header}
         <OutcomeCallout message={error} />
-        <ReturnGate content={content} gapSeconds={unknown ? undefined : gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
+        <ReturnGate content={content} gapSeconds={gap.gapSeconds} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
     );

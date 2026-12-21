@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges } from "../platform/changes";
+import { forgetReturnsDue, noteReturnDue, returnDueHlc } from "../platform/returnsDue";
 import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
 import type { ImportReport, Repository, RunRevision, Settings, StepDraft, StorageError } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
@@ -356,6 +357,7 @@ export function selectSheet(runId: string | undefined): void {
 export async function deleteRun(runId: string): Promise<StorageError | undefined> {
   const deleted = await repo().deleteRun(runId);
   if (!deleted.ok) return deleted.error;
+  forgetReturnsDue([runId]);
   const { currentRunId, currentSheetRunId } = useApp.getState();
   useApp.setState({
     ...(currentRunId === runId ? { currentRunId: undefined } : {}),
@@ -539,7 +541,14 @@ export function revisionOf(run: LoadedRun): RunRevision {
  * acted on unseen, and the outcome says that the run changed.
  */
 export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult): Promise<IssueOutcome> {
-  return issue((context) => make(context, run.state), revisionOf(run));
+  const { runId, state } = run;
+  // Rule 8.2: a return once found due stays due, whatever the clock reads now, until it is recorded.
+  const due = returnDueHlc(runId);
+  return issue((context) => {
+    const result = make(due === undefined ? context : { ...context, returnDueHlc: due }, state);
+    if (!result.ok && result.error.code === "idle-gap") noteReturnDue(runId, state.lastWorkHlc);
+    return result;
+  }, revisionOf(run));
 }
 
 /**
@@ -547,28 +556,30 @@ export function issueOn(run: LoadedRun, make: (context: CommandContext, state: R
  * When the engine refuses, nothing is written and the error is returned for the screen to show.
  * When another tab deleted the run first, storage skips the event and the outcome says so.
  * `basedOn` is the revision of the run the command is checked against, or null for a run's start.
+ * `relies` is another run the caller judged the command by; nothing is stored once that one changed.
  */
-export async function issue(make: (context: CommandContext) => CommandResult, basedOn: RunRevision | null): Promise<IssueOutcome> {
+export async function issue(make: (context: CommandContext) => CommandResult, basedOn: RunRevision | null, relies?: LoadedRun): Promise<IssueOutcome> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
   try {
     const context = await repo().commandContext(idleThreshold(state.settings));
     if (!context.ok) return { ok: false, storage: context.error };
+    // A device whose id could not be read when the app opened learns it from its own stamp, whether
+    // or not the command goes through: until then every run reads as last worked on elsewhere.
+    const deviceId = deviceOf(context.value.hlc);
+    if (deviceId !== undefined && useApp.getState().deviceId === undefined) useApp.setState({ deviceId });
     const result = make(context.value);
     if (!result.ok) return { ok: false, error: result.error };
     const runId = result.value.runId;
-    const appended = await repo().appendEvent(result.value, basedOn);
+    const appended = await repo().appendEvent(result.value, basedOn, relies === undefined ? undefined : { runId: relies.runId, revision: revisionOf(relies) });
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a run deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
     if (appended.value === "stale") {
-      await reloadRun(runId);
+      await (relies === undefined ? reloadRun(runId) : reload());
       return { ok: false, changed: true };
     }
-    // A device whose id could not be read when the app opened learns it from its own stamp.
-    const deviceId = useApp.getState().deviceId ?? deviceOf(result.value.hlc);
-    if (deviceId !== undefined && useApp.getState().deviceId === undefined) useApp.setState({ deviceId });
     await reloadRun(result.value.runId);
     announceChange();
     return { ok: true, event: result.value };

@@ -700,6 +700,28 @@ describe("section 8: resuming after a gap", () => {
     expect(pressure(s, { ...c, now: new Date(last - 60_000).toISOString() }).ok).toBe(true);
   });
 
+  it("8.2 a return once found due stays due when the clock is corrected, until work after it is recorded", () => {
+    const d = start();
+    doCells(d);
+    const s = d.state();
+    // The clock reads a few seconds after the last work, though a return was already found due after it.
+    const c = { ...d.context(), returnDueHlc: s.lastWorkHlc };
+    const pressure = (state: RunState, context: CommandContext) => completeStep(definition, state, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, context);
+    expect(pressure(s, { ...c, returnDueHlc: undefined } as never).ok).toBe(true);
+    expect(pressure(s, c)).toEqual({ ok: false, error: { code: "idle-gap" } });
+    expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual({ ok: false, error: { code: "idle-gap" } });
+    expect(abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, c).ok).toBe(true);
+    // The time is not known: the clock no longer shows the gap that was seen. One that still does is measured.
+    const returned = must(resumeRun(definition, s, {}, c));
+    expect(returned).not.toHaveProperty("gapSeconds");
+    const last = Date.parse(s.lastWorkAt);
+    expect(must(resumeRun(definition, s, {}, { ...c, now: new Date(last + 7_200_000).toISOString() }))).toMatchObject({ gapSeconds: 7200 });
+    // The return is the later work, so the same stamp holds nothing back after it but the recheck.
+    const back = foldRun([...d.events(), returned]);
+    if (back === null) throw new Error("fold");
+    expect(pressure(back, { ...c, hlc: testHlc(Date.parse(c.now) + 5000), newId: testId(8002) })).toMatchObject({ error: { code: "reverification-outstanding" } });
+  });
+
   it("8.3 resumeRun may be issued at any time on an active run and records the gap", () => {
     const d = start();
     d.wait(9);

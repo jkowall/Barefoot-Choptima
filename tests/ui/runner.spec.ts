@@ -441,6 +441,25 @@ test("holds a run after an idle gap until the return is recorded and each step i
   await expect(overviewRow(page, 13)).toContainText("Done");
 });
 
+test("a return once asked for stays when the clock is corrected, across a reload", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  // The gap passes while another screen is open, and the clock is set back before the run is.
+  await page.goto("/#/cells");
+  await page.clock.runFor(31 * 60_000);
+  await page.clock.setSystemTime(new Date(await page.evaluate(() => Date.now() - 25 * 60_000)));
+  await page.clock.runFor(2_000);
+  await page.goto("/#/run");
+  await expect(page.getByRole("heading", { name: "How long this run sat is not known" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "How long this run sat is not known" })).toBeVisible();
+  await expect(page.locator(".bf-resume__figures")).toContainText("Not known");
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+});
+
 test("the build sheet marks a step awaiting a recheck after a gap, and keeps what it recorded", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -599,7 +618,7 @@ test("keeps the sample Assembly summary short at phone width", async ({ page }) 
 });
 
 test("the last step of a section hands over to its pause point without showing the next step first", async ({ page }) => {
-  type Probe = { screens: string[]; sampling: boolean; holding: boolean };
+  type Probe = { screens: string[]; sampling: boolean; holding: boolean; held: boolean };
   const typed = { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" };
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -608,15 +627,17 @@ test("the last step of a section hands over to its pause point without showing t
   await fillValues(page, typed);
   await expectDraftsSaved(page, typed);
   // Sample what the runner shows once per task, the grain at which a screen can be painted, and
-  // hold the drafts store, so deleting the step's stored draft waits for as long as the hold lasts.
-  // The hold is a read: it holds back a write to the drafts store and nothing else. Recent Chrome
-  // (159 on GitHub's runner) runs one write at a time across a database, so a held write would
-  // also hold back recording the completion.
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+  // hold the drafts store once the completion is on its way, so the runner's later work on the
+  // step's stored draft waits for as long as the hold lasts. The completion deletes that draft in its
+  // own transaction, so the hold is queued right behind it. The hold is a read: it holds back a write
+  // to the drafts store and nothing else. Recent Chrome (159 on GitHub's runner) runs one write at a
+  // time across a database, so a held write would also hold back other writes.
+  await page.evaluate(() => {
     const probe = window as unknown as Probe;
     probe.screens = [];
     probe.sampling = true;
     probe.holding = true;
+    probe.held = false;
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       const card = document.querySelector('article.bf-step-card[data-state="active"]');
@@ -625,24 +646,21 @@ test("the last step of a section hands over to its pause point without showing t
       if (probe.sampling) channel.port2.postMessage(null);
     };
     channel.port2.postMessage(null);
-    const open = indexedDB.open("barefoot-choptima");
-    open.onerror = () => { reject(open.error ?? new Error("open failed")); };
-    open.onsuccess = () => {
-      const db = open.result;
-      const store = db.transaction("drafts", "readonly").objectStore("drafts");
-      store.transaction.oncomplete = () => { db.close(); };
-      let held = false;
-      const spin = () => {
-        store.count().onsuccess = () => {
-          if (!held) { held = true; resolve(); }
-          if (probe.holding) spin();
-        };
-      };
-      spin();
+    const begin = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (stores, mode, options) {
+      const transaction = begin.call(this, stores, mode, options);
+      if (!probe.held && mode === "readwrite" && [stores].flat().includes("runEvents")) {
+        probe.held = true;
+        const store = begin.call(this, "drafts", "readonly").objectStore("drafts");
+        const spin = () => { store.count().onsuccess = () => { if (probe.holding) spin(); }; };
+        spin();
+      }
+      return transaction;
     };
-  }));
+  });
   await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Probe).screens.some((screen) => screen === "pause" || screen === "Step 16"))).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as Probe).held)).toBe(true);
   await page.evaluate(() => { (window as unknown as Probe).holding = false; });
   await expect(page.locator("#pause-title")).toBeVisible();
   const screens = await page.evaluate(() => {

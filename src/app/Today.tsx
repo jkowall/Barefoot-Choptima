@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
-import { compareInstants, gapUnknown, idleGapSeconds, nextStep } from "../engine";
+import { compareInstants, nextStep } from "../engine";
 import { AddedBadge, Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, PlusIcon, RunIcon, StatusBadge } from "../ui";
 import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
@@ -9,12 +9,13 @@ import { dueCells, expiredInService } from "./due";
 import { formatDateTime, formatSpan, localCalendarDate, localCalendarDateNow, secondsBetween } from "./format";
 import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
+import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
 import { newerUnresolvedFinish } from "./omitted";
 import { countedStates, isUnresolved, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, CONFLICT, GENERATION_SHORT, RESUME, SUGGESTION_REASONS, TAG, TODAY } from "./words";
+import { ACKNOWLEDGE, CONFLICT, ERRORS, GENERATION_SHORT, RESUME, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 import { Paywall } from "./subscription/Paywall";
@@ -83,10 +84,12 @@ export function Today() {
   const begin = async (choice: ListChoice, acknowledgements: readonly PendingAcknowledgement[]) => {
     setPending(undefined);
     setError(undefined);
-    const outcome = await startList(choice, generation, acknowledgements);
+    // A Preflight goes on what this screen says of the last build, so it starts only on that build.
+    const build = choice.kind === "preflight" ? runs.find((run) => run.runId === facts.latest?.runId) : undefined;
+    const outcome = await startList(choice, generation, acknowledgements, build);
     // A run that started without its acknowledgement stays on Today, in progress, with the message.
     if (outcome.ok) navigate("run");
-    else setError(outcomeMessage(outcome));
+    else setError("buildChanged" in outcome ? { title: ERRORS.notStartedTitle, body: ERRORS.buildChangedBody, tone: "caution" } : outcomeMessage(outcome));
   };
 
   const requestStart = (choice: ListChoice) => {
@@ -296,9 +299,8 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
   const nextText = next && content ? content.text.steps[next.stepId]?.action : undefined;
   const nextAdded = next && content ? addedMarkFor(content, next.stepId) : undefined;
   const unresolved = isUnresolved(run);
-  const deviceId = useApp((state) => state.deviceId);
-  const at = new Date(now).toISOString();
-  const idle = deviceId !== undefined && gapUnknown(run.state, at, deviceId) ? RESUME.gapUnknown : formatSpan(idleGapSeconds(run.state, at) ?? 0);
+  const { gapSeconds } = useReturnGap(run, now);
+  const idle = gapSeconds === undefined ? RESUME.gapUnknown : formatSpan(gapSeconds);
   const open = () => {
     selectRun(run.runId);
     navigate("run");

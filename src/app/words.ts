@@ -289,7 +289,7 @@ export const RESUME = {
   /** In place of the title and the time when no clock can tell how long the run sat (engine.md 8.1). */
   titleUnknown: "How long this run sat is not known",
   gapUnknown: "Not known",
-  unknownBody: "Its last entry was made on another device, or this device's clock has been set back since. The time between the two cannot be told, so this counts as a gap.",
+  unknownBody: "Its last entry was made on another device, or this device's clock has been changed since. How long the run sat cannot be told, so this counts as a gap.",
   gapLabel: "Sat idle",
   awaitingLabel: "Steps to recheck",
   body: "Record your return before continuing the run, or abandon the run. Before the run continues, each listed step that allows confirmation is confirmed again or reopened, and any step that must be redone (including listed timed steps and Survival's oxygen flush and calibration) is reopened and run again.",
@@ -1002,6 +1002,9 @@ export const ERRORS = {
   cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
   runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",
+  /** The build a Preflight follows changed in another tab or window since Today was drawn (title: notStartedTitle). */
+  notStartedTitle: "Not started",
+  buildChangedBody: "The last build changed in another tab or window of the app, so this list was not started. Today now shows the build as it stands. Check it, then start again.",
   /** Storage dropped typed values: the step was completed or reset elsewhere since they were typed. */
   draftDroppedBody: "This step changed in another tab or window of the app, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
   /** Storage kept a draft typed later in another tab or window over this one. */

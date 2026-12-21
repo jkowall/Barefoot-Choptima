@@ -441,3 +441,26 @@ export function gapUnknown(state: RunState, now: Instant, deviceId: string): boo
   const end = instantMs(now);
   return last !== undefined && end !== undefined && end < last - CLOCK_SLACK_SECONDS * 1000;
 }
+
+/** What rules 8.1 and 8.2 say of the time since the last work on a run. */
+export interface ReturnGap {
+  /** True when the return must be recorded before the run goes on. */
+  readonly due: boolean;
+  /** The time the run sat, in seconds. Absent when no clock can tell it, and for an ended run. */
+  readonly gapSeconds?: number;
+}
+
+/**
+ * Rule 8.2: whether a return is due. It is after a gap past the threshold or of unknown length, and
+ * it stays due once it was seen to be: `returnDueHlc` is the stamp of the last work a return was
+ * already found due after, so a clock that is corrected or set back cannot take the return away
+ * again. The time is then not known either, unless the clock still shows a gap past the threshold.
+ */
+export function returnGap(state: RunState, now: Instant, deviceId: string, thresholdSeconds: number, returnDueHlc?: string): ReturnGap {
+  if (state.status !== "active") return { due: false };
+  if (gapUnknown(state, now, deviceId)) return { due: true };
+  // An unreadable `lastWorkAt` gives no gap; storage validates instants when events are read.
+  const gapSeconds = idleGapSeconds(state, now) ?? 0;
+  if (gapSeconds > thresholdSeconds) return { due: true, gapSeconds };
+  return returnDueHlc !== undefined && returnDueHlc === state.lastWorkHlc ? { due: true } : { due: false, gapSeconds };
+}

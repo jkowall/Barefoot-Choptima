@@ -121,19 +121,20 @@ async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
   await deleteByIndex(tx, "cellEvents", "cellId", cellId);
 }
 
+/** The steps whose typed values an event spends: a completion's own, and those a reopening names in `alsoReopened` (rule 8.7). */
+function stepsSpentBy(event: RunEvent): readonly string[] {
+  if (event.type === "step.completed") return [event.stepId];
+  return event.type === "step.reopened" ? (event.alsoReopened ?? []) : [];
+}
+
 /**
- * The ids of the events of a run that spend what was typed for a step: its completions, and the
- * reopenings that name it in `alsoReopened` (rule 8.7). Ids, not a count: a writer has seen every
- * such event only when it has seen each of these, whatever their stamps, and a list that holds an
- * event twice, as an export may, or another event in its place, must not pass for it.
+ * The ids of the events of a run that spend what was typed for a step (`stepsSpentBy`). Ids, not a
+ * count: a writer has seen every such event only when it has seen each of these, whatever their
+ * stamps, and a list that holds an event twice, as an export may, or another event in its place,
+ * must not pass for it.
  */
 function spendingIds(events: readonly RunEvent[], stepId: string): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const event of events) {
-    if (event.type === "step.completed" && event.stepId === stepId) ids.add(event.id);
-    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) ids.add(event.id);
-  }
-  return ids;
+  return new Set(events.filter((event) => stepsSpentBy(event).includes(stepId)).map((event) => event.id));
 }
 
 /** True when `held` holds an id that `seen` lacks. */
@@ -142,19 +143,14 @@ function spentUnseen(held: ReadonlySet<string>, seen: Iterable<string>): boolean
   return [...held].some((id) => !known.has(id));
 }
 
-/**
- * The stamp of the latest event that spends what was typed for each step of a run: the step's own
- * completion, or a reopening that names the step in `alsoReopened` (rule 8.7).
- */
+/** The stamp of the latest event that spends what was typed for each step of a run (`stepsSpentBy`). */
 function latestSpends(events: readonly RunEvent[]): ReadonlyMap<string, Hlc> {
   const latest = new Map<string, Hlc>();
-  const note = (stepId: string, hlc: Hlc) => {
-    const seen = latest.get(stepId);
-    if (seen === undefined || hlc > seen) latest.set(stepId, hlc);
-  };
   for (const event of events) {
-    if (event.type === "step.completed") note(event.stepId, event.hlc);
-    else if (event.type === "step.reopened") for (const stepId of event.alsoReopened ?? []) note(stepId, event.hlc);
+    for (const stepId of stepsSpentBy(event)) {
+      const seen = latest.get(stepId);
+      if (seen === undefined || event.hlc > seen) latest.set(stepId, event.hlc);
+    }
   }
   return latest;
 }
@@ -296,6 +292,15 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     return record.ok ? ok(isTombstone(record.value)) : record;
   }
 
+  /** True when the run's stored log is no longer at `basedOn` (null: a run with no events yet). */
+  async function runMovedIn(tx: IDBTransaction, runId: string, basedOn: RunRevision | null): Promise<R<boolean>> {
+    const stored = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
+    if (!stored.ok) return stored;
+    if (stored.value.length === 0) return ok(basedOn !== null);
+    const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), stored.value[0]?.hlc ?? "");
+    return ok(basedOn === null || latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount);
+  }
+
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
   const write = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readwrite", work);
 
@@ -306,10 +311,11 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     decode: Decoder<T>,
     deleted: (tx: IDBTransaction) => Promise<R<boolean>>,
     moved?: (tx: IDBTransaction) => Promise<R<boolean>>,
+    added?: (tx: IDBTransaction) => Promise<void>,
   ): Promise<R<AppendOutcome>> {
     const bad = invalidInput<AppendOutcome>(store, problems);
     if (bad !== undefined) return bad;
-    return write([store, "runRecords", "cellRecords", "device"], async (tx) => {
+    return write([store, "runRecords", "cellRecords", "drafts", "device"], async (tx) => {
       // Rule 1.3: an event for a deleted run or cell is not stored.
       const gone = await deleted(tx);
       if (!gone.ok) return gone;
@@ -322,6 +328,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }
       const put = await putEventIn(tx, store, event, decode);
       if (!put.ok) return put;
+      if (put.value === "added" && added !== undefined) await added(tx);
       const observed = await observeIn(tx, event.hlc);
       return observed.ok ? put : observed;
     });
@@ -383,30 +390,38 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       return id.ok ? ok(id.value) : fail({ code: "clock", message: id.error.code });
     },
 
-    /** Stores one run event. An event of a deleted run is not stored (engine.md 1.3). */
     /**
-     * Appends a run event. With `basedOn`, the revision of the run's log the event was built from
-     * (its latest stamp and event count, or null for a run with no events yet), the event is stored
-     * only if the stored log is still at that revision; otherwise nothing is stored and the outcome
-     * is `stale`. The count catches an import that added an event stamped before the latest one. A command checked against a tab's copy of the run is so never appended after another
-     * tab changed the run, such as completing step 15 with readings from before a recalibration.
+     * Appends a run event. An event of a deleted run is not stored (engine.md 1.3).
+     *
+     * With `basedOn`, the revision of the run's log the event was built from (its latest stamp and
+     * event count, or null for a run with no events yet), the event is stored only if the stored log
+     * is still at that revision; otherwise nothing is stored and the outcome is `stale`. The count
+     * catches an import that added an event stamped before the latest one. A command checked against
+     * a tab's copy of the run is so never appended after another tab changed the run, such as
+     * completing step 15 with readings from before a recalibration.
+     *
+     * With `relies`, another run the caller judged this event by, such as the build a Preflight
+     * follows, the event is stored only if that run too is still at the given revision.
+     *
+     * The event also deletes the stored drafts of every step it spends (`stepsSpentBy`), in the same
+     * transaction and whatever their stamps. Each was typed before the event was in the log, though
+     * another tab may have written it after the event's stamp was taken. A draft written later by a
+     * tab that has not heard of the event is dropped by `writeDraft`.
      */
-    appendEvent: (event: RunEvent, basedOn?: RunRevision | null): Promise<R<AppendOutcome>> =>
+    appendEvent: (event: RunEvent, basedOn?: RunRevision | null, relies?: { readonly runId: string; readonly revision: RunRevision }): Promise<R<AppendOutcome>> =>
       appendEventTo(
         "runEvents",
         event,
         runEventProblems(event),
         asRunEvent,
         (tx) => runDeletedIn(tx, event.runId),
-        basedOn === undefined
-          ? undefined
-          : async (tx) => {
-              const stored = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: event.runId });
-              if (!stored.ok) return stored;
-              if (stored.value.length === 0) return ok(basedOn !== null);
-              const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), stored.value[0]?.hlc ?? "");
-              return ok(basedOn === null || latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount);
-            },
+        async (tx) => {
+          const own = basedOn === undefined ? ok(false) : await runMovedIn(tx, event.runId, basedOn);
+          return !own.ok || own.value || relies === undefined ? own : runMovedIn(tx, relies.runId, relies.revision);
+        },
+        async (tx) => {
+          for (const stepId of stepsSpentBy(event)) await request(tx.objectStore("drafts").delete([event.runId, stepId]));
+        },
       ),
 
     listEvents: (runId: string): Promise<R<RunEvent[]>> => read(["runEvents"], (tx) => getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId })),
@@ -727,8 +742,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           }
           const put = await putEventIn(tx, "runEvents", event, asRunEvent);
           if (put.ok && put.value === "added") {
-            const named = event.type === "step.completed" ? [event.stepId] : event.type === "step.reopened" ? [...(event.alsoReopened ?? [])] : [];
-            for (const stepId of named) newlySpent.add(draftKey(event.runId, stepId));
+            for (const stepId of stepsSpentBy(event)) newlySpent.add(draftKey(event.runId, stepId));
           }
           const result = count(put, event.id);
           if (!result.ok) return result;

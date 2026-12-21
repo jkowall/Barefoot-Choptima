@@ -42,7 +42,7 @@ export {
 export type { CommandContext, CommandError, CommandResult, CompleteStepInput, StartRunInput } from "./commands";
 
 export {
-  gapUnknown,
+  returnGap,
   idleGapSeconds,
   nextStep,
   noLongerApplying,
@@ -59,7 +59,7 @@ export {
   timerStatus,
   valuesForCompletion,
 } from "./views";
-export type { CompletionValuesInput, Progress, RangeFlag, RunOutcome, StepView, TimerStatus, ValueError } from "./views";
+export type { CompletionValuesInput, Progress, RangeFlag, ReturnGap, RunOutcome, StepView, TimerStatus, ValueError } from "./views";
 
 // Cells. The linearity check of a run is reached only through `runLinearity`, so the thresholds
 // always follow rule 6.8.

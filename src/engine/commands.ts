@@ -12,8 +12,8 @@ import { deviceOf, parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
 import { stepApplies } from "./values";
-import { gapUnknown, idleGapSeconds, mustRunAgain, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
-import type { CompletionValuesInput, ValueError } from "./views";
+import { mustRunAgain, outstandingSteps, returnGap, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
+import type { CompletionValuesInput, ReturnGap, ValueError } from "./views";
 
 /**
  * What the caller supplies: the wall-clock instant, a fresh stamp, a fresh UUIDv7 for the event, and
@@ -24,6 +24,8 @@ export interface CommandContext {
   readonly hlc: Hlc;
   readonly newId: string;
   readonly idleGapThresholdSeconds: number;
+  /** Rule 8.2: the stamp of the last work this device already found a return due after, if it did. */
+  readonly returnDueHlc?: Hlc;
 }
 
 export type CommandError =
@@ -92,6 +94,11 @@ function contextError(context: CommandContext): CommandError | undefined {
   return undefined;
 }
 
+/** Rules 8.1 and 8.2: the gap a command finds, by the clock and the device that issue it. */
+function gapIn(state: RunState, context: CommandContext): ReturnGap {
+  return returnGap(state, context.now, deviceOf(context.hlc) ?? "", context.idleGapThresholdSeconds, context.returnDueHlc);
+}
+
 interface GuardOptions {
   /** Rule 5.2: only `addNote` is accepted once the run has ended. */
   readonly allowEnded?: boolean;
@@ -106,7 +113,7 @@ interface GuardOptions {
 /**
  * Checks shared by every command on an existing run, in this order: a well-formed context and
  * content that matches the run's ContentRef (5.14), a stamp later than `lastHlc` (5.13), the run not
- * ended (5.2), no entry missing (5.18), no idle gap past the threshold or of unknown length (8.2), and no re-verification
+ * ended (5.2), no entry missing (5.18), no return due after an idle gap (8.2), and no re-verification
  * outstanding (8.5).
  */
 function guard(
@@ -126,10 +133,8 @@ function guard(
   // Rule 5.18: an entry made on part of a run would name entries whose own past its device never held.
   if (options.allowPart !== true && state.missing.length > 0) return { code: "records-missing", eventIds: state.missing };
   if (options.allowIdle !== true) {
-    if (gapUnknown(state, context.now, deviceOf(context.hlc) ?? "")) return { code: "idle-gap" };
-    // An unreadable `lastWorkAt` gives no gap; storage validates instants when events are read.
-    const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
-    if (gapSeconds > context.idleGapThresholdSeconds) return { code: "idle-gap", gapSeconds };
+    const { due, gapSeconds } = gapIn(state, context);
+    if (due) return { code: "idle-gap", ...(gapSeconds === undefined ? {} : { gapSeconds }) };
   }
   if (options.blockedByReverification === true) {
     const stepIds = stepsToReverify(definition, state);
@@ -444,8 +449,8 @@ export function resumeRun(
 ): CommandResult {
   const bad = guard(definition, state, context, { allowIdle: true });
   if (bad !== undefined) return fail(bad);
-  if (gapUnknown(state, context.now, deviceOf(context.hlc) ?? "")) return ok({ ...base(state, context), type: "run.resumed" });
-  return ok({ ...base(state, context), type: "run.resumed", gapSeconds: idleGapSeconds(state, context.now) ?? 0 });
+  const { gapSeconds } = gapIn(state, context);
+  return ok({ ...base(state, context), type: "run.resumed", ...(gapSeconds === undefined ? {} : { gapSeconds }) });
 }
 
 /** Rule 5.2: the one command accepted after the run has ended. In a gap too: a note does not end one (rule 8.1). */

@@ -365,7 +365,7 @@ describe("records, drafts, settings, cells", () => {
     const s = await state(repo);
     const reopened = await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
     expect(reopened).toMatchObject({ alsoReopened: ["pressure"] });
-    // Left in place, as after a crash before the runner deletes it, it is not listed.
+    // Storing the reopening deleted it.
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
     expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["pressure"]))).toEqual([]);
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
@@ -379,6 +379,54 @@ describe("records, drafts, settings, cells", () => {
     const target = await testEnvironment("reopen-spends-target").open();
     value(await target.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [before] }))));
     expect(value(await target.listDrafts(RUN_ID))).toEqual([]);
+  });
+
+  it("8.7 storing a reopening deletes a draft another tab wrote after the reopening's stamp was taken", async () => {
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const environment = testEnvironment("reopen-race");
+    const [first, second] = [await environment.open(), await environment.open()];
+    await startedRun(first);
+    await doCells(first);
+    const held = await state(first);
+    const events = value(await first.listEvents(RUN_ID));
+    // This tab takes its stamp for the reopening; before it stores it, the other tab saves readings.
+    const context = value(await first.commandContext(1800));
+    const reset = reopenStep(sequenced, held, { stepId: "cells" }, context);
+    if (!reset.ok) throw new Error("reopen refused");
+    const typed: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await second.nextStamp()) };
+    expect(value(await second.writeDraft(typed, []))).toMatchObject({ written: true });
+    const other: StepDraft = { ...typed, stepId: "battery" };
+    expect(value(await second.writeDraft(other, []))).toMatchObject({ written: true });
+    expect(typed.updated > reset.value.hlc).toBe(true);
+    expect(value(await first.appendEvent(reset.value, { lastHlc: held.lastHlc, eventCount: events.length }))).toBe("added");
+    // Only the readings the reopening names are gone, in both tabs and in an export.
+    for (const repo of [first, second]) expect(value(await repo.listDrafts(RUN_ID))).toEqual([other]);
+    expect(value(await first.exportAll()).drafts).toEqual([other]);
+    // The other tab, not yet told, writes again and is refused; storing the same event twice deletes nothing.
+    expect(value(await second.writeDraft({ ...typed, updated: value(await second.nextStamp()) }, []))).toMatchObject({ written: false });
+    const fresh: StepDraft = { ...typed, updated: value(await second.nextStamp()) };
+    expect(value(await second.writeDraft(fresh, [reset.value.id]))).toMatchObject({ written: true });
+    expect(value(await first.appendEvent(reset.value))).toBe("present");
+    expect(value(await first.readDraft(RUN_ID, "pressure"))).toEqual(fresh);
+  });
+
+  it("an event is stored only while the run it relies on is as the caller held it", async () => {
+    const repo = await testEnvironment("relies").open();
+    await startedRun(repo);
+    const relied = { runId: RUN_ID, revision: { lastHlc: (await state(repo)).lastHlc, eventCount: 1 } };
+    const started = async (n: number) => {
+      const command = startRun(definition, null, { runId: `0193e1a0-0000-7000-8000-000000000${String(n)}`, textPack }, value(await repo.commandContext(1800)));
+      if (!command.ok) throw new Error("start refused");
+      return command.value;
+    };
+    expect(value(await repo.appendEvent(await started(701), null, relied))).toBe("added");
+    await doCells(repo);
+    expect(value(await repo.appendEvent(await started(702), null, relied))).toBe("stale");
+    expect(value(await repo.listEvents("0193e1a0-0000-7000-8000-000000000702"))).toEqual([]);
+    // A run deleted since is changed too.
+    const now = { runId: RUN_ID, revision: { lastHlc: (await state(repo)).lastHlc, eventCount: 2 } };
+    value(await repo.deleteRun(RUN_ID));
+    expect(value(await repo.appendEvent(await started(703), null, now))).toBe("stale");
   });
 
   it("drafts are kept per run and step, and deleted on request", async () => {

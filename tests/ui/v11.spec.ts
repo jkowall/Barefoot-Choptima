@@ -23,12 +23,18 @@ test("a Preflight tag opens Today with a prompt that starts nothing until the di
 test("closing the tag prompt leaves Today as it was, and Back does not reopen it", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "First generation");
+  await page.goto("/#/status");
+  await expect(page).toHaveURL(/#\/status$/);
   await page.goto("/#/preflight");
   const prompt = page.getByRole("region", { name: "Opened from your Preflight tag" });
   await expect(prompt).toBeVisible();
   await prompt.getByRole("button", { name: "Not now" }).click();
   await expect(prompt).toHaveCount(0);
   await expect(page).toHaveURL(/#\/today$/);
+  // The tag's address was replaced, not added to history: Back returns to Status, with no prompt.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/status$/);
+  await expect(prompt).toHaveCount(0);
 });
 
 test("Settings shows the tag's address and its QR code, and links to the other Barefoot apps", async ({ page }) => {
@@ -98,7 +104,8 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   // Nothing on the device holds the file: a reload shows the panel empty.
   await page.reload();
-  await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).not.toContainText("dive-7.csv");
+  await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).not.toContainText("dive-8.csv");
 });
 
 test("a log without recognized columns asks for them, and a millivolt log is charted but not compared", async ({ page }) => {

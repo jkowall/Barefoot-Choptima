@@ -49,6 +49,8 @@ export interface DiveLog {
   readonly backwardRows: number;
 }
 
+const DAY_SECONDS = 24 * 3600;
+
 /** The largest file the screen reads, in characters: a long dive at one sample a second is far smaller. */
 export const DIVE_LOG_MAX_CHARACTERS = 20_000_000;
 /** The most rows read before a header must have been found. */
@@ -310,10 +312,15 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
   // An empty row (a blank line or ",,,") counts only between samples: one before the first sample
   // or after the last breaks nothing. Any other row without a readable time is always counted.
   let emptyRows = 0;
+  // A time of day that drops by more than half a day has passed midnight (23:59:50, then 00:00:00):
+  // each such drop adds a day. A smaller drop is a row out of time order.
+  let days = 0;
   for (const row of rows.slice(mapping.headerRow + 1)) {
     if (row.every((value) => value === "")) { if (samples.length > 0) emptyRows++; continue; }
-    const time = timeSeconds(row[mapping.time], mapping.timeUnit);
-    if (time === undefined) { skippedRows++; gap = true; continue; }
+    const read = timeSeconds(row[mapping.time], mapping.timeUnit);
+    if (read === undefined) { skippedRows++; gap = true; continue; }
+    if (mapping.timeUnit === "timeOfDay" && previous !== undefined && previous - (read + days * DAY_SECONDS) > DAY_SECONDS / 2) days++;
+    const time = mapping.timeUnit === "timeOfDay" ? read + days * DAY_SECONDS : read;
     if (emptyRows > 0) { skippedRows += emptyRows; emptyRows = 0; gap = true; }
     if (previous !== undefined && time < previous) backwardRows++;
     previous = time;

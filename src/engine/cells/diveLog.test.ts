@@ -138,6 +138,14 @@ describe("dive log CSV", () => {
     expect(log.skippedRows).toBe(2);
   });
 
+  it("carries a time of day past midnight, and still refuses a row out of time order", () => {
+    const at = (times: string[]) => readDiveLog(parseCsv(`Time of day,Sensor 1 PPO2,Sensor 2 PPO2\n${times.map((t) => `${t},1,1`).join("\n")}`), { headerRow: 0, time: 0, timeUnit: "timeOfDay", cells: [1, 2], unit: "ppo2" });
+    const night = at(["23:59:50", "00:00:00", "00:00:10"]);
+    expect(night.samples.map((sample) => sample.seconds)).toEqual([0, 10, 20]);
+    expect(night.backwardRows).toBe(0);
+    expect(at(["12:00:10", "12:00:00"]).backwardRows).toBe(1);
+  });
+
   it("names every cell a header names, in any unit", () => {
     expect(namedCells(["Time", "Sensor 1 PPO2", "Sensor 3 (mV)", "Cell 2", "Depth"])).toEqual([0, 1, 2]);
     expect(namedCells(["Time", "Depth"])).toEqual([]);

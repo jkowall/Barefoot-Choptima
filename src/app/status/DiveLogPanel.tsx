@@ -235,6 +235,7 @@ function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thres
   const report = describeComparison(shown, log.mapping.unit, mappedCellCount(log.mapping) + unmapped.length, log.skippedRows);
   return (
     <>
+      {log.mapping.timeUnit === "timeOfDay" && <p className="bf-panel__note">{DIVE_LOG.timeOfDayNote}</p>}
       <DiveChart log={log} stretches={result?.stretches ?? NO_STRETCHES} />
       {/* A compared log names its rows left out in its summary; this note is for one not compared. */}
       {log.skippedRows > 0 && result === undefined && <p className="bf-panel__note">{DIVE_LOG.skipped(log.skippedRows)}</p>}
@@ -337,7 +338,7 @@ function ReadingsTable({ log, slots, stretches, thinned }: {
                 <caption className="bf-sr-only">{DIVE_LOG.tableTitle}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">{DIVE_LOG.tableTime}</th>
+                    <th scope="col">{log.mapping.timeUnit === "timeOfDay" ? DIVE_LOG.tableTimeFromFirst : DIVE_LOG.tableTime}</th>
                     {slots.map((cell) => <th key={cell} scope="col"><span className="bf-table__series"><SeriesKey slot={cell as SeriesSlot} />{DIVE_LOG.cellLegend(cell + 1)}</span></th>)}
                   </tr>
                 </thead>
@@ -456,7 +457,7 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
             );
           })}
         </g>
-        <text className="bf-dive__axis" textAnchor="middle" x={(MARGIN.left + WIDTH - MARGIN.right) / 2} y={HEIGHT - 4}>{DIVE_LOG.chartTime}</text>
+        <text className="bf-dive__axis" textAnchor="middle" x={(MARGIN.left + WIDTH - MARGIN.right) / 2} y={HEIGHT - 4}>{log.mapping.timeUnit === "timeOfDay" ? DIVE_LOG.chartTimeFromFirst : DIVE_LOG.chartTime}</text>
         <text className="bf-dive__axis" textAnchor="middle" transform={`translate(14 ${String((MARGIN.top + HEIGHT - MARGIN.bottom) / 2)}) rotate(-90)`}>{axis}</text>
       </svg>
       {thinnedAny && <p className="bf-chart__hint">{DIVE_LOG.thinned}</p>}

@@ -400,7 +400,7 @@ test("after a Preflight on a stale build, the summary and Today both suggest the
   await page.getByRole("dialog", { name: "Start Preflight with no recent build?" }).getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await runToFinish(page);
   await page.getByRole("button", { name: "Finish Preflight" }).click();
-  const reason = "A Preflight was completed. After the dive, run the after-dive items.";
+  const reason = "A Preflight run was finished. After the dive, run the after-dive items.";
   const summaryNext = page.getByRole("region", { name: "Suggested next" });
   await expect(summaryNext).toContainText(reason);
   const suggested = (await summaryNext.locator(".bf-suggestion__list, .bf-summary__next-list").first().textContent()) ?? "";

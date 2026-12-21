@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
+import { foldRun, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify } from "../../engine";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
 import { AddedBadge, Button, OriginNote, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
 import { addedMarkFor, allFieldsAddedNote, findStep, type RunContent } from "../content";
@@ -8,6 +8,7 @@ import { issue, useApp, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { RESUME, RUNNER } from "../words";
 import { REASON_MAX_LENGTH } from "../limits";
+import { previewContext, reopenDescription } from "./preview";
 import { recordedEntries } from "./values";
 
 function latestState(runId: string, fallback: RunState): RunState {
@@ -26,11 +27,9 @@ async function send(runId: string, fallback: RunState, make: (context: CommandCo
  * is worked out once per change of the run's events, with no clock and no random draw.
  */
 function previewRecheck(content: RunContent, run: LoadedRun): number {
-  const atMs = Date.parse(run.state.lastEventAt) + 1000;
-  const hlc = nextHlc(run.state.lastHlc, atMs, "preview");
-  const id = uuidv7(atMs, new Uint8Array(UUID_RANDOM_BYTES));
-  if (!hlc.ok || !id.ok) return 0;
-  const event = resumeRun(content.definition, run.state, {}, { now: new Date(atMs).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: Number.MAX_SAFE_INTEGER });
+  const context = previewContext(run.state);
+  if (context === undefined) return 0;
+  const event = resumeRun(content.definition, run.state, {}, context);
   if (!event.ok) return 0;
   const state = foldRun([...run.events, event.value]);
   return state === null ? 0 : stepsToReverify(content.definition, state).length;
@@ -89,7 +88,8 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
   const gap = lastResumeGap(run.events);
   const index = orderedSteps(definition, run.state).findIndex((view) => view.stepId === first) + 1;
   const label = located ? RUNNER.stepLabel(located.step.officialNumber, index) : "";
-  // A step with a timer is never confirmed after a gap: its one action is the reopen, and the diver runs it again.
+  // A step with a timer, or one the content marks to be redone (Survival's flush and calibration), is
+  // never confirmed after a gap: its one action is the reopen, and the diver runs it again.
   const runAgain = first !== undefined && reverificationKind(definition, first) === "run-again";
   const reopenButton = (variant: "primary" | "secondary") => (
     <Button disabled={busy} icon={<RedoIcon />} onClick={() => setReopening(true)} size={variant === "primary" ? "large" : "default"} variant={variant}>
@@ -150,7 +150,7 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
       )}
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
-        description={RUNNER.reopenDescription}
+        description={reopening && first !== undefined ? reopenDescription(definition, latestState(run.runId, run.state), first) : RUNNER.reopenDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setReopening(false)}
         onConfirm={(reason) => {

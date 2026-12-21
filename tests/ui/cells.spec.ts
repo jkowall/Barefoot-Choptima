@@ -63,13 +63,22 @@ test("names four installed cells in a build, shows each one's readings as typed,
     await expect(readings.locator("tbody tr").first()).toContainText(`${air}\u00a0mV`);
     await expect(readings.locator("tbody tr").first()).toContainText(`${oxygen}\u00a0mV`);
   }
-  // The low cell carries the flag, with its threshold, on its own page.
+  // The low cell carries its flag's own headline from the cell wording module, in the alert
+  // treatment, on its own page; the earlier clean run carries its result with the check's reach.
   await openCell(page, "C-103");
-  await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first()).toContainText("Flagged");
+  const flaggedRows = page.getByRole("region", { name: "Readings" }).locator("tbody tr");
+  await expect(flaggedRows.first().locator('.bf-badge[data-tone="alert"]')).toHaveText("Possible cell problem: Cell 3C");
+  await expect(flaggedRows.nth(1).locator(".bf-badge")).toHaveText("No flag up to 1.0 bar");
+  await expect(flaggedRows.nth(1).locator('.bf-badge[data-tone="alert"]')).toHaveCount(0);
   const latest = page.getByRole("region", { name: "Latest cell check" });
   await expect(latest).toContainText(/Possible/);
   await expect(latest).toContainText("3%");
   await expect(latest).toContainText("Surface readings cannot rule out");
+  // A cell the run did not flag, in a run that flagged another: the run's flag, which names that cell.
+  await openCell(page, "C-101");
+  const otherRows = page.getByRole("region", { name: "Readings" }).locator("tbody tr");
+  await expect(otherRows.first().locator(".bf-badge")).toHaveText("Possible cell problem: Cell 3C");
+  await expect(otherRows.nth(1).locator(".bf-badge")).toHaveText("No flag up to 1.0 bar");
   // A cell the list did not read says so.
   await openCell(page, "C-104");
   await expect(page.getByRole("region", { name: "Readings" })).toContainText("No reading of this cell is recorded yet.");
@@ -77,7 +86,7 @@ test("names four installed cells in a build, shows each one's readings as typed,
   expect(page.url()).not.toContain("C-10");
 });
 
-test("a reading the run could not measure reads Not checked on the cell's page, never No flag", async ({ page }) => {
+test("a reading the run could not measure reads Not checked on the cell's page, never a clean result", async ({ page }) => {
   test.setTimeout(90_000);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -90,11 +99,22 @@ test("a reading the run could not measure reads Not checked on the cell's page, 
   await openCell(page, "N-3H");
   const unchecked = page.getByRole("region", { name: "Readings" }).locator("tbody tr").first();
   await expect(unchecked).toContainText("12.1\u00a0mV");
-  await expect(unchecked).toContainText("Not checked");
+  await expect(unchecked.locator('.bf-badge[data-tone="caution"]')).toHaveText("Not checked");
   await expect(unchecked).not.toContainText("No flag");
-  // A cell the same run measured, with no flag, still reads "No flag".
+  // A cell the same run measured, with no flag, reads the run's result with its reach, in the
+  // treatment the wording module gives it: a caution, since one recorded reading went unchecked.
   await openCell(page, "N-1");
-  await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first()).toContainText("No flag");
+  const measured = page.getByRole("region", { name: "Readings" }).locator("tbody tr").first();
+  await expect(measured.locator('.bf-badge[data-tone="caution"]')).toHaveText("No flag up to 1.0 bar");
+});
+
+test("a cell's expiry shows the label date as typed beside the computed date, due on the first day of a printed month", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "L-1", { label: "2027-03" });
+  const expiry = page.getByRole("region", { name: "Expiry" });
+  await expect(expiry).toContainText(/Mar\w* 1, 2027/);
+  await expect(expiry).toContainText("label as typed: 2027-03");
 });
 
 test("asks to acknowledge an expired cell before a build, and the summary shows it in words", async ({ page }) => {
@@ -177,7 +197,7 @@ test("deletes a cell only after a confirmation with no gold button that opens on
   const confirm = page.getByRole("dialog", { name: "Delete this cell?" });
   await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
   await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
-  await expect(confirm).toContainText("Status shows them by position");
+  await expect(confirm).toContainText("Status groups them by position instead of by cell");
   await confirm.getByRole("button", { name: "Delete the cell" }).click();
   // The list returns once the delete is written; a reload before that would abort it.
   await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
 import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
-import type { CellPoint, CellState } from "../../engine";
-import { describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
+import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
+import { describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type MessageSeverity } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport } from "../cellCheck";
@@ -101,7 +101,7 @@ function statusText(state: CellState): string {
 function CellCard({ entry, today }: { readonly entry: CellEntry; readonly today: string }) {
   const { record, state } = entry;
   const expiry = cellExpiry(record);
-  const message = describeExpiry(expiry, expiryLevel(expiry, today), state.status);
+  const message = describeExpiry(expiry, expiryLevel(expiry, today), state.status, record.doNotUseAfter);
   return (
     // The content names the button, so its status, expiry, and suspect mark are announced with the serial.
     <button className="bf-cell-card" onClick={() => selectCell(record.id)} type="button">
@@ -137,7 +137,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const offered = offeredActions(state);
   const expiry = cellExpiry(record);
   const level = expiryLevel(expiry, today);
-  const expiryMessage = describeExpiry(expiry, level, state.status);
+  const expiryMessage = describeExpiry(expiry, level, state.status, record.doNotUseAfter);
   const points = cellSeries(statsRuns(runs), record.id, thresholds(settings));
 
   const act = async (make: Parameters<typeof recordCellEvent>[0]) => {
@@ -351,22 +351,44 @@ function LatestCheck({ points, runs }: { readonly points: readonly CellPoint[]; 
   );
 }
 
-/** Every reading of this cell, newest first, exactly as typed. A flag shows in the severity its run's report gives it. */
+/**
+ * What the check column shows for one reading, every word and severity from the cell wording
+ * module (src/engine/cells/messages.ts):
+ * - a reading the run could not measure: `POSITION_NOT_CHECKED`, never a clean result;
+ * - a reading its run's check flagged: the headline of each flag that concerns this position,
+ *   a whole-set flag included, each headline once;
+ * - a run with no flag: the result headline, which carries the check's reach ("No flag up to
+ *   1.0 bar", lower when the oxygen used was weaker), in the result's own severity;
+ * - a run that flagged another cell only: the module has no line for one unflagged cell that
+ *   carries the reach, so the column shows that run's flag headlines, which name the cell each
+ *   flag concerns.
+ */
+function checkMessages(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): readonly { readonly text: string; readonly severity: MessageSeverity }[] {
+  if (point.ratio === undefined) return [POSITION_NOT_CHECKED];
+  if (run?.content === undefined) return [];
+  const result = runLinearity(run.content.definition, run.state, current);
+  const report = describeLinearityResult(result);
+  if (report.flags.length === 0) return [{ text: report.headline, severity: report.severity }];
+  const concerning = result.flags.flatMap((flag, index) => {
+    const message = report.flags[index];
+    return message !== undefined && (flag.positions.length === 0 || flag.positions.includes(point.position)) ? [message] : [];
+  });
+  // Two flags on one cell (against the median and against the expected ratio) share a headline: it is shown once.
+  const shown = (concerning.length > 0 ? concerning : report.flags).map((message) => ({ text: message.headline, severity: message.severity }));
+  return shown.filter((message, index) => shown.findIndex((other) => other.text === message.text && other.severity === message.severity) === index);
+}
+
+/** Every reading of this cell, newest first, exactly as typed, with its run's check in the cell wording module's words. */
 function Readings({ points, runs }: { readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const newestFirst = [...points].reverse();
-  const flagTone = (point: CellPoint) => {
-    const run = runs.find((candidate) => candidate.runId === point.runId);
-    if (run?.content === undefined) return undefined;
-    const flag = describeLinearityResult(runLinearity(run.content.definition, run.state, thresholds(settings))).flags[0];
-    return flag === undefined ? undefined : severityTone(flag.severity);
-  };
-  // A reading the run could not measure, with no usable air and oxygen pair, was never checked:
-  // it says so in its own treatment, never "No flag", which would read as a clean check.
   const checkCell = (point: CellPoint) => {
-    if (point.ratio === undefined) return <StatusBadge tone={severityTone(POSITION_NOT_CHECKED.severity)}>{POSITION_NOT_CHECKED.text}</StatusBadge>;
-    if (point.flags.length > 0) return <StatusBadge tone={flagTone(point) ?? "neutral"}>{CELLS.flagged}</StatusBadge>;
-    return <span className="bf-readings__none">{CELLS.noFlag}</span>;
+    const messages = checkMessages(point, runs.find((candidate) => candidate.runId === point.runId), thresholds(settings));
+    return (
+      <span className="bf-readings__check">
+        {messages.map((message) => <StatusBadge key={message.text} tone={severityTone(message.severity)}>{message.text}</StatusBadge>)}
+      </span>
+    );
   };
   return (
     <section aria-labelledby="cell-readings" className="bf-panel">

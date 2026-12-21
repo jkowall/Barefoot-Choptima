@@ -338,7 +338,8 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-cell-page .bf-facts dd { overflow-wrap: anywhere; white-space: pre-wrap; }
 .bf-table__number { text-align: right; }
 .bf-table th.bf-table__number, .bf-table td.bf-table__number { text-align: right; }
-.bf-readings__none { color: var(--bf-text-muted); }
+.bf-readings__check { display: inline-flex; flex-wrap: wrap; gap: var(--bf-space-1); }
+.bf-readings__check .bf-badge { max-width: 100%; white-space: normal; text-align: start; }
 .bf-cell-history { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .bf-cell-history__item { display: grid; grid-template-columns: minmax(9rem, auto) minmax(0, 1fr); gap: var(--bf-space-1) var(--bf-space-4); padding: var(--bf-space-3) 0; border-bottom: 1px solid var(--bf-line); }
 .bf-cell-history__when { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-sm); font-variant-numeric: tabular-nums; }

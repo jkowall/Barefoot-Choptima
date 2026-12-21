@@ -308,6 +308,12 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
         now={now}
         onCompleted={onCompleted}
         onInput={onInput}
+        onReopenedWith={(stepIds) => {
+          // The steps reopened together are run again in order: the earliest of them takes the focus.
+          const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state;
+          setFocus(orderedSteps(definition, latest).find((candidate) => stepIds.includes(candidate.stepId))?.stepId);
+          setPause(undefined);
+        }}
         position={{ index: index + 1, total: views.length }}
         run={run}
         stale={stale.includes(focusedId)}

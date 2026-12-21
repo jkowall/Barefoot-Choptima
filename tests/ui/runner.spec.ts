@@ -733,3 +733,117 @@ test("a step whose fields are all added says so once, and no field carries its o
   await expect(activeCard(page).locator(".bf-fields-note")).toHaveText(ALL_FIELDS_ADDED_NOTE);
   await expect(activeCard(page).locator(".bf-field-mark")).toHaveCount(0);
 });
+
+test("recording used sorb at step 8 shows the content's alert on the card, in the summary, and on the build sheet, and records as entered", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "8");
+  const card = activeCard(page);
+  const alert = card.locator('.bf-callout[data-tone="alert"]', { hasText: "Used granular absorbent recorded." });
+  await card.getByRole("radio", { name: "Sorb" }).check({ force: true });
+  await card.locator('input[name="sorb-type"]').fill("Sofnolime 797");
+  await card.getByRole("radio", { name: "New" }).check({ force: true });
+  await expect(alert).toHaveCount(0);
+  // Sorb and used together raise the alert at once, before anything is recorded; it blocks nothing.
+  await card.getByRole("radio", { name: "Used" }).check({ force: true });
+  await expect(alert).toBeVisible();
+  await card.locator('input[name="minutes-used"]').fill("45");
+  // EAC and used together do not.
+  await card.getByRole("radio", { name: "EAC" }).check({ force: true });
+  await expect(alert).toHaveCount(0);
+  await card.getByRole("radio", { name: "Sorb" }).check({ force: true });
+  await expect(alert).toBeVisible();
+  await card.getByRole("button", { name: "Complete step 8" }).click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 9:/);
+  // The completed card shows it on what was recorded.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 8).locator(".bf-step-row__hit").click();
+  const done = page.locator('article.bf-step-card[data-state="completed"]');
+  await expect(done.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent recorded.");
+  await expect(done).toContainText("Sofnolime 797");
+  // The summary lists it under Flags, in the alert treatment.
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  const flags = page.getByRole("region", { name: "Flags" });
+  await expect(flags.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent recorded.");
+  await expect(flags).toContainText("8. Record the scrubber.");
+  // The build sheet shows it on step 8, with the values as typed.
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  const sheetStep = page.locator("li.bf-sheet__step").filter({ has: page.locator(".bf-sheet__number", { hasText: /^8$/ }) });
+  await expect(sheetStep.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent recorded.");
+  await expect(sheetStep).toContainText("45");
+  await expect(page.locator(".bf-sheet .bf-callout", { hasText: "Used granular absorbent recorded." })).toHaveCount(1);
+});
+
+test("completing step 15 while step 13 is pending is refused in the caution treatment, naming step 13, and nothing is recorded", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "13");
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 15).locator(".bf-step-row__hit").click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
+  await fillValues(page, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
+  await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
+  const refusal = page.locator(".bf-callout", { hasText: "Not recorded" });
+  await expect(refusal).toHaveAttribute("data-tone", "caution");
+  await expect(refusal).toContainText("Step 13 comes before this step and is still pending, so this step cannot be completed yet.");
+  await expect(page.locator('.bf-callout[data-tone="alert"]', { hasText: "Not recorded" })).toHaveCount(0);
+  // Nothing was recorded: step 15 is still pending with what was typed on screen.
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 15:/);
+  await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveValue("56.4");
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 15)).not.toContainText("Done");
+  await expect(overviewRow(page, 13)).not.toContainText("Done");
+});
+
+test("reopening step 14 says it takes steps 13 and 15 along, and all three are back at pending together", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "16");
+  await page.getByRole("button", { name: "All steps" }).click();
+  for (const number of [13, 14, 15]) await expect(overviewRow(page, number)).toContainText("Done");
+  await overviewRow(page, 14).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  const dialog = page.getByRole("dialog", { name: "Reopen step 14" });
+  await expect(dialog).toContainText("Reopening this step also returns step 13 and step 15 to pending.");
+  await dialog.getByRole("button", { name: "Reopen the step" }).click();
+  // The earliest of the three takes the focus, and the run continues from there in order.
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 13:/);
+  await page.getByRole("button", { name: "All steps" }).click();
+  for (const number of [13, 14, 15]) {
+    await expect(overviewRow(page, number)).not.toContainText("Done");
+    await expect(overviewRow(page, number).locator(".bf-step-row__time")).toHaveCount(0);
+  }
+  await expect(overviewRow(page, 12)).toContainText("Done");
+  await expect(overviewRow(page, 16)).not.toContainText("Done");
+  // A step outside the sequence reopens alone and says nothing more.
+  await overviewRow(page, 12).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await expect(page.getByRole("dialog", { name: "Reopen step 12" })).not.toContainText("also returns");
+});
+
+test("after a gap Survival's calibration is offered only a redo, with its recheck text, never a confirmation", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Survival");
+  await runUntil(page, "#6", SURVIVAL_VALUES);
+  await page.clock.runFor(31 * 60_000);
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+  const card = page.locator('article.bf-step-card[data-state="reverify"]');
+  await expect(card).toContainText("Flush with oxygen, check and record each cell, and confirm calibration.");
+  await expect(card.locator(".bf-step-card__reverify")).toContainText("The earlier oxygen flush, cell readings, and calibration check show what held when they were done.");
+  await expect(card.getByRole("button", { name: /^Confirm/ })).toHaveCount(0);
+  await card.getByRole("button", { name: "Reopen item 5 to run it again" }).click();
+  await page.getByRole("dialog", { name: "Reopen item 5" }).getByRole("button", { name: "Reopen the step" }).click();
+  // The other listed steps are untimed and are confirmed again; then the calibration is run again from the start.
+  for (const item of ["3", "2"]) await card.getByRole("button", { name: `Confirm item ${item} again` }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await expect(activeCard(page).locator(".bf-step-card__position")).toHaveText(/^5 of /);
+  await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveValue("");
+});

@@ -5,12 +5,13 @@ import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { primeSignal } from "../../platform/signal";
 import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
 import type { StepVisualState } from "../../ui";
-import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, type RunContent } from "../content";
+import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, usedSorbAlert, type RunContent } from "../content";
 import { formatTime } from "../format";
 import { deleteSpentDrafts, draftsSettled, issue, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { commandErrorText, RUNNER } from "../words";
+import { reopenDescription, stepLabelFor } from "./preview";
 import { StepFields, visibleFields } from "./StepFields";
 import { recordedEntries } from "./values";
 
@@ -25,6 +26,8 @@ export interface StepFocusProps {
   readonly position: { readonly index: number; readonly total: number };
   /** After a completion or a skip. A completion has recorded what was typed, so its draft is gone. */
   readonly onCompleted: (stepId: string, how: "completed" | "skipped") => void;
+  /** After a reopening that returned other steps to pending with this one: every step it reopened. */
+  readonly onReopenedWith?: (stepIds: readonly string[]) => void;
 }
 
 type Dialog = "skip" | "reopen" | "override" | "note" | "stop" | "restart" | undefined;
@@ -56,7 +59,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
   return values;
 }
 
-export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted }: StepFocusProps) {
+export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted, onReopenedWith }: StepFocusProps) {
   const { definition, text } = content;
   const { settings, busy } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
@@ -84,7 +87,11 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult): Promise<boolean> => {
     setError(undefined);
     const outcome = await issue((context) => make(context, latestState(run.runId, state)));
-    setError(outcomeMessage(outcome));
+    // A refusal that points to another step names it as this run's screens do.
+    setError(outcomeMessage(outcome, (id) => stepLabelFor(definition, latestState(run.runId, state), id)));
+    if (outcome.ok && outcome.event.type === "step.reopened" && outcome.event.alsoReopened !== undefined && outcome.event.alsoReopened.length > 0) {
+      onReopenedWith?.([outcome.event.stepId, ...outcome.event.alsoReopened]);
+    }
     return outcome.ok;
   };
 
@@ -122,6 +129,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     ? step.fields.filter((field) => field.role === "cell-slow-response" && given[field.id]?.kind === "toggle" && (given[field.id] as { on: boolean }).on)
     : step.fields.filter((field) => field.role === "cell-slow-response" && stepState?.values[field.id]?.kind === "toggle" && (stepState.values[field.id] as { on: boolean }).on)
   ).length > 0;
+
+  // The content's alert for used granular absorbent: live while the diver chooses, then on what was recorded.
+  const sorbAlert = status === "pending" ? usedSorbAlert(step, given) : status === "completed" && stepState ? usedSorbAlert(step, stepState.values) : undefined;
 
   const elapsedSeconds = timer.kind === "running" ? Math.floor(timer.elapsedMs / 1000) : 0;
   const askFirst = elapsedSeconds >= CONFIRM_TIMER_AFTER_SECONDS;
@@ -186,8 +196,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         detail={wording.detail ? <p>{wording.detail}</p> : undefined}
         listTitle={text.title}
         {...(note ? { note } : {})}
-        notices={(blocked || slowMarked) ? (
+        notices={(blocked || slowMarked || sorbAlert) ? (
           <>
+            {sorbAlert && <Callout announce={status === "pending"} title={sorbAlert.text} tone={severityTone(sorbAlert.severity)} />}
             {slowMarked && <Callout title={SLOW_RESPONSE_NOTE.text} tone={severityTone(SLOW_RESPONSE_NOTE.severity)} />}
             {blocked && <InlineFlag tone="info">{blocked}</InlineFlag>}
           </>
@@ -227,7 +238,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       />
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
-        description={RUNNER.reopenDescription}
+        description={dialog === "reopen" ? reopenDescription(definition, latestState(run.runId, state), stepId) : RUNNER.reopenDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => reopenStep(definition, current, { stepId, ...(reason === "" ? {} : { reason }) }, context)); }}

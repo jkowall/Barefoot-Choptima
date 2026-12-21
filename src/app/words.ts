@@ -153,6 +153,8 @@ export const RUNNER = {
   reopenTitle: (label: string) => `Reopen ${label}`,
   reopenDescription: "The step returns to pending. Its earlier completion stays in the run log. A reason is optional.",
   reopenConfirm: "Reopen the step",
+  /** Added to the reopen dialog when the engine reopens other steps with this one. `labels` is "step 13 and step 15". */
+  reopenAlso: (labels: string) => `Reopening this step also returns ${labels} to pending.`,
   overrideTitle: "Finish the timer early",
   overrideDescription: (ran: string, minimum: string) => `The minimum is ${minimum} and ${ran} has run. Finishing now writes an override, with your reason, to the run log.`,
   overrideConfirm: "Record the override and complete",
@@ -282,7 +284,8 @@ export const STATUS = {
   ratioChart: "Oxygen-to-air ratio",
   millivolts: "Millivolts (mV)",
   ratioAxis: "Ratio",
-  expectedRatio: (value: string) => `Expected ratio ${value}`,
+  /** The ratio chart's reference line, drawn for 100% oxygen. `percent` is "100%". */
+  expectedRatio: (value: string, percent: string) => `Expected ratio ${value} for ${percent} oxygen`,
   band: (percent: string) => `Plus or minus ${percent}`,
   positionLine: (position: string) => `Position ${position}`,
   moreLines: (count: number) => `The charts show the four cells or positions read most recently. ${String(count)} more ${count === 1 ? "has" : "have"} readings in this period; each registered cell's page holds the readings recorded under it on this device.`,
@@ -477,8 +480,6 @@ export const CELLS = {
   columnAir: "Air",
   columnOxygen: "Oxygen",
   columnCheck: "Cell check",
-  flagged: "Flagged",
-  noFlag: "No flag",
   noReading: "No reading",
   latestCheckTitle: "Latest cell check",
   latestCheckFrom: (list: string, when: string, position: string) => `From ${list}, ${when}, with this cell at position ${position}.`,
@@ -633,8 +634,12 @@ export const ERRORS = {
   unknownVersionBody: "This run was made with a list version this build does not hold, so it cannot be shown here. Its records are kept on this device and are in the export.",
 } as const;
 
-/** What a command error means, in the app's words. The engine has already decided; nothing changed. */
-export function commandErrorText(error: CommandError | { readonly code: string }): string {
+/**
+ * What a command error means, in the app's words. The engine has already decided; nothing changed.
+ * `stepLabel` names a step the error points to ("step 13", "item 4"), where the caller knows the
+ * run's content; without it the text names no step.
+ */
+export function commandErrorText(error: CommandError | { readonly code: string }, stepLabel?: (stepId: string) => string): string {
   switch (error.code) {
     case "missing-value":
       return "A required field has no value.";
@@ -670,7 +675,12 @@ export function commandErrorText(error: CommandError | { readonly code: string }
     case "not-awaiting-reverification":
       return "This step changed state. The screen now shows its current state.";
     case "must-run-again":
-      return "This step has a timer. Reopen it and run it again.";
+      return "After an idle gap this step is not confirmed again. Reopen it and run it again.";
+    case "earlier-step-pending": {
+      const label = "earlierStepId" in error && typeof error.earlierStepId === "string" ? stepLabel?.(error.earlierStepId) : undefined;
+      if (label === undefined) return "A step that comes before this one is still pending, so this step cannot be completed yet.";
+      return `${label.charAt(0).toUpperCase()}${label.slice(1)} comes before this step and is still pending, so this step cannot be completed yet.`;
+    }
     case "stamp-not-later":
       return "The device clock could not stamp this action after the last one. Try again.";
     default:

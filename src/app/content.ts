@@ -15,6 +15,7 @@ import {
   getChecklistNotes,
   getChecklistText,
   getTextPack,
+  USED_SORB_ALERT,
 } from "../checklists";
 import type {
   ChecklistDefinition,
@@ -22,14 +23,16 @@ import type {
   ChecklistText,
   ContentRef,
   FieldDefinition,
+  FieldRole,
   NumberField,
   StepDefinition,
   TextPack,
   UnitGeneration,
 } from "../checklists/types";
-import type { NumberUnit, PressureUnit } from "../engine";
+import type { FieldInput, NumberUnit, PressureUnit, RecordedValue } from "../engine";
 import type { ContentLookup } from "../storage";
 import type { AddedStepView, FieldMarkView, StepNoteView } from "../ui";
+import type { MessageSeverity } from "../engine/cells/messages";
 
 /** The text pack new runs use. "official" exists only once the owner authorizes it. */
 export const TEXT_PACK_ID = "original" as const;
@@ -149,4 +152,21 @@ export function runTitle(text: ChecklistText, sectionIds: readonly string[] | un
   if (sectionIds === undefined || sectionIds.length !== 1) return text.title;
   const section = text.sections[sectionIds[0] ?? ""];
   return section === undefined ? text.title : `${text.title}: ${section.title}`;
+}
+
+/** The option chosen in the step's field with this role, typed or recorded; undefined for none. */
+function chosenOption(step: StepDefinition, values: Readonly<Record<string, RecordedValue | FieldInput | undefined>>, role: FieldRole): string | undefined {
+  const field = step.fields.find((candidate) => candidate.role === role);
+  const value = field === undefined ? undefined : values[field.id];
+  return value?.kind === "choice" ? value.option : undefined;
+}
+
+/**
+ * The content's alert for used granular absorbent, when the step's values record sorb and used
+ * together (Assembly step 8, owner ruling of 20 December 2026); undefined otherwise. The words and
+ * the severity are the content's (`USED_SORB_ALERT`). The alert records nothing and blocks nothing.
+ * Pass only the fields a diver can see while typing, so a hidden field never raises it.
+ */
+export function usedSorbAlert(step: StepDefinition, values: Readonly<Record<string, RecordedValue | FieldInput | undefined>>): { readonly severity: MessageSeverity; readonly text: string } | undefined {
+  return chosenOption(step, values, "scrubber-kind") === "sorb" && chosenOption(step, values, "scrubber-condition") === "used" ? USED_SORB_ALERT : undefined;
 }

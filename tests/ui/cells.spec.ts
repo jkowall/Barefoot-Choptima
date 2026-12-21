@@ -82,7 +82,7 @@ test("names four installed cells in a build, shows each one's readings as typed,
     await expect(flags.nth(index).locator("ol li").first()).toBeVisible();
     await expect(flags.nth(index)).toContainText("Replace a suspect cell before diving.");
   }
-  await expect(flaggedRows.nth(1).locator(".bf-badge")).toHaveText("No flag for Cell 3C up to 1.0 bar");
+  await expect(flaggedRows.nth(1).locator(".bf-badge")).toHaveText("No flag for Cell 3C up to 1.0 bar (100% oxygen assumed)");
   await expect(flaggedRows.nth(1).locator('.bf-badge[data-tone="alert"]')).toHaveCount(0);
   // The readings are surface checks, and the standing note says what they cannot show.
   await expect(readingsRegion).toContainText("Surface readings cannot rule out");
@@ -93,9 +93,9 @@ test("names four installed cells in a build, shows each one's readings as typed,
   // A cell the run did not flag, in a run that flagged another: its own line, never the other cell's flag.
   await openCell(page, "C-101");
   const otherRows = page.getByRole("region", { name: "Readings" }).locator("tbody tr");
-  await expect(otherRows.first().locator('.bf-badge[data-tone="info"]')).toHaveText("No flag for Cell 1 up to 1.0 bar");
+  await expect(otherRows.first().locator('.bf-badge[data-tone="info"]')).toHaveText("No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)");
   await expect(otherRows.first().locator('.bf-badge[data-tone="alert"]')).toHaveCount(0);
-  await expect(otherRows.nth(1).locator(".bf-badge")).toHaveText("No flag for Cell 1 up to 1.0 bar");
+  await expect(otherRows.nth(1).locator(".bf-badge")).toHaveText("No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)");
   // A cell the list did not read says so.
   await openCell(page, "C-104");
   await expect(page.getByRole("region", { name: "Readings" })).toContainText("No reading of this cell is recorded yet.");
@@ -122,7 +122,7 @@ test("a reading the run could not measure reads Not checked on the cell's page, 
   // note: the unchecked reading shows on its own cell's page, not on this one.
   await openCell(page, "N-1");
   const measured = page.getByRole("region", { name: "Readings" }).locator("tbody tr").first();
-  await expect(measured.locator('.bf-badge[data-tone="info"]')).toHaveText("No flag for Cell 1 up to 1.0 bar");
+  await expect(measured.locator('.bf-badge[data-tone="info"]')).toHaveText("No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)");
   await expect(measured.locator('.bf-badge[data-tone="caution"]')).toHaveCount(0);
 });
 

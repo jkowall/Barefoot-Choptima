@@ -46,7 +46,7 @@ export const RATIO_NOTE: Notice = {
 /** Beside every cell chart: a line that does not move says nothing about the cell's next dive. */
 export const STEADY_LINE_NOTE: Notice = {
   severity: "note",
-  text: "A steady line is not a verdict on a cell. Cells also fail without warning. A cell's expiry date stands whatever its line shows.",
+  text: "A steady line is not a verdict on a cell. Cells can fail early, before their expiry date, or fail together. A cell's expiry date stands whatever its line shows.",
 };
 
 /** On a series built from readings recorded with no registered cell, or for a deleted cell. */
@@ -129,8 +129,8 @@ export const SCRUBBER_NOTE: Notice = {
 
 /**
  * Beside the dive time recorded since the latest completed Assembly. A caution, the only one in
- * this module: the total can only undercount the time on the scrubber, and an undercount is the
- * unsafe direction.
+ * this module: the total omits any dive without a Post Dive record and any other time on the
+ * loop, and is not a validated scrubber-life estimate.
  */
 export const SCRUBBER_TIME_NOTE: Notice = {
   severity: "caution",

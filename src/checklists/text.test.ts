@@ -213,7 +213,12 @@ describe("re-verification wording", () => {
       // Timed tests and Survival's combined flush/readings/calibration step are reopened and redone, never confirmed.
       const runAgainOnly = step.timer !== undefined || (checklist.kind === "survival" && step.id === "oxygen-flush-and-calibration");
       expect({ stepId: step.id, saysWhen }).toEqual({ stepId: step.id, saysWhen: !runAgainOnly });
-      expect(reverify.replace(/PPO2|PO2|O2/g, "")).not.toMatch(/\d/);
+      // Step references (such as "step 13" or "steps 13 to 15") are allowed; no physical value, limit, or interval is added.
+      expect(
+        reverify
+          .replace(/PPO2|PO2|O2/g, "")
+          .replace(/\bsteps? \d+(?: (?:to|or) \d+)?/g, ""),
+      ).not.toMatch(/\d/);
     }
   });
 
@@ -288,12 +293,12 @@ describe("re-verification wording", () => {
     );
   });
 
-  test.each(UNIT_GENERATIONS)("assembly %s: the flush is done again, calibration reopens steps 13 to 15, and Survival redoes flush and readings", (generation) => {
+  test.each(UNIT_GENERATIONS)("assembly %s: the flush is done again, calibration reopens steps 13 to 15 and later finished steps, and Survival redoes flush and readings", (generation) => {
     expect(stepText("assembly", generation, "oxygen-flush").reverify).toBe(
-      "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted.",
+      "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted. To record a new flush, reopen step 13; reopening step 13 or step 14 returns steps 13 to 15 and any finished step after step 15 to pending.",
     );
     expect(stepText("assembly", generation, "calibrate").reverify).toBe(
-      "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if each reads the PPO2 expected for that device and gas. Otherwise, or if you cannot check now, reopen this step to flush with oxygen, calibrate, and record the oxygen readings again.",
+      "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if each reads the PPO2 expected for that device and gas; confirming step 14 keeps the calibration made before the gap and reopens nothing. Otherwise, or if you cannot check now, reopen step 13 for a new flush or reopen step 14; reopening step 13 or step 14 returns steps 13 to 15 and any finished step after step 15 to pending.",
     );
     expect(stepText("survival", generation, "oxygen-flush-and-calibration").reverify).toBe(
       "The earlier oxygen flush, cell readings, and calibration check show what held when they were done. Reopen this step to flush with oxygen, check and record each cell, and confirm calibration on the HUD and the controller again.",
@@ -557,8 +562,21 @@ describe("what differs between the generations", () => {
       ["sorb", "Pack the canister with sorb."],
     ]);
     expect(USED_SORB_ALERT.severity).toBe("alert");
-    expect(USED_SORB_ALERT.text).toContain("Used granular absorbent");
+    expect(USED_SORB_ALERT.text).toContain("Used granular absorbent is selected for this step.");
     expect(USED_SORB_ALERT.text).toContain("fresh absorbent");
+    expect(USED_SORB_ALERT.text).toContain("does not block it");
     expect(USED_SORB_ALERT.text).not.toMatch(/[\u2012-\u2015\u2212]/);
+  });
+
+  test.each(UNIT_GENERATIONS)("assembly %s oxygen-on names the official bar blank and the app unit setting", (generation) => {
+    const hint = stepText("assembly", generation, "oxygen-on").fields?.["oxygen-pressure"]?.hint ?? "";
+    expect(hint).toContain("Assembly checklist prints bar");
+    expect(hint).toContain("unit chosen in Settings");
+    expect(hint).toContain("exactly as typed");
+  });
+
+  test.each(UNIT_GENERATIONS)("survival %s internal battery hint names the Assembly list origin", (generation) => {
+    const hint = stepText("survival", generation, "voltages-and-cells-air").fields?.["internal-volts"]?.hint ?? "";
+    expect(hint).toBe("Minimum depends on the battery type, from the Assembly list (applied by this app).");
   });
 });

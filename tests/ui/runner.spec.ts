@@ -513,7 +513,9 @@ test("keeps the sample Assembly summary short at phone width", async ({ page }) 
   await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  expect(height).toBeLessThan(5000);
+  // The budget grew from 5000 when the standing cell note gained the nominal sea-level wording
+  // and the unrecorded air pressure (third wording review).
+  expect(height).toBeLessThan(5400);
 });
 
 test("the last step of a section hands over to its pause point without showing the next step first", async ({ page }) => {
@@ -740,7 +742,7 @@ test("recording used sorb at step 8 shows the content's alert on the card, in th
   await startList(page, "Start Assembly");
   await runUntil(page, "8");
   const card = activeCard(page);
-  const alert = card.locator('.bf-callout[data-tone="alert"]', { hasText: "Used granular absorbent recorded." });
+  const alert = card.locator('.bf-callout[data-tone="alert"]', { hasText: "Used granular absorbent is selected for this step." });
   await card.getByRole("radio", { name: "Sorb" }).check({ force: true });
   await card.locator('input[name="sorb-type"]').fill("Sofnolime 797");
   await card.getByRole("radio", { name: "New" }).check({ force: true });
@@ -760,22 +762,22 @@ test("recording used sorb at step 8 shows the content's alert on the card, in th
   await page.getByRole("button", { name: "All steps" }).click();
   await overviewRow(page, 8).locator(".bf-step-row__hit").click();
   const done = page.locator('article.bf-step-card[data-state="completed"]');
-  await expect(done.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent recorded.");
+  await expect(done.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent is selected for this step.");
   await expect(done).toContainText("Sofnolime 797");
   // The summary lists it under Flags, in the alert treatment.
   await page.getByRole("button", { name: "All steps" }).click();
   await page.getByRole("button", { name: "Abandon the run" }).click();
   await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
   const flags = page.getByRole("region", { name: "Flags" });
-  await expect(flags.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent recorded.");
+  await expect(flags.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent is selected for this step.");
   await expect(flags).toContainText("8. Record the scrubber.");
   // The build sheet shows it on step 8, with the values as typed.
   await page.goto("/#/history");
   await page.locator(".bf-history__run").first().click();
   const sheetStep = page.locator("li.bf-sheet__step").filter({ has: page.locator(".bf-sheet__number", { hasText: /^8$/ }) });
-  await expect(sheetStep.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent recorded.");
+  await expect(sheetStep.locator('.bf-callout[data-tone="alert"]')).toContainText("Used granular absorbent is selected for this step.");
   await expect(sheetStep).toContainText("45");
-  await expect(page.locator(".bf-sheet .bf-callout", { hasText: "Used granular absorbent recorded." })).toHaveCount(1);
+  await expect(page.locator(".bf-sheet .bf-callout", { hasText: "Used granular absorbent is selected for this step." })).toHaveCount(1);
 });
 
 test("completing step 15 while step 13 is pending is refused in the caution treatment, naming step 13, and nothing is recorded", async ({ page }) => {

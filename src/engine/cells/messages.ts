@@ -11,10 +11,12 @@
  *   read alone does not state a condition of the diver's cell as fact, and the message carries
  *   the title they are shown under (`causesTitle`), so no screen writes that title and none
  *   shows the causes without it.
- * - A result with no flag states the reach the check had: "No flag up to 1.0 bar" when the check
- *   used 100% oxygen, and a lower figure, rounded down to a tenth of a bar, when the oxygen used
- *   was weaker (`checkReachBar`). The reach is 1.0 bar only on pure oxygen at sea level. Nothing here calls a cell or a result good,
- *   passed, or OK, and nothing here says a cell is fit to dive.
+ * - A result with no flag states the nominal sea-level figure from the oxygen fraction used:
+ *   "No flag up to 1.0 bar" on 100% analyzed oxygen, "No flag up to 1.0 bar (100% oxygen
+ *   assumed)" when 100% oxygen was assumed, and a lower figure rounded down to a tenth of a bar
+ *   when the oxygen used was weaker (`checkReachBar`). Ambient air pressure is not recorded, and
+ *   analyses above 100% are capped at 100%. Nothing here calls a cell or a result good, passed, or
+ *   OK, and nothing here says a cell is fit to dive.
  * - A line about something the diver recorded relays it as the diver's, and a rule of the
  *   manufacturer's as the manufacturer's, in the scope the manual states it. It adds no verdict.
  * - The standing note says what a surface check cannot show.
@@ -132,7 +134,7 @@ export const POSITION_NOT_CHECKED: Notice = { severity: "caution", text: "Not ch
 /** The standing note shown with every linearity result and beside every cell chart. */
 export const SURFACE_CHECK_NOTE: Notice = {
   severity: "note",
-  text: "Surface readings cannot rule out a current-limited cell. The check reaches at most the oxygen fraction times ambient pressure: about 1.0 bar only on pure oxygen at sea level, and less with weaker oxygen or at altitude. A cell can stay proportional up to that point and still limit at a higher PO2.",
+  text: "Surface readings cannot rule out a current-limited cell. The bar figure in a result with no flag is a nominal sea-level figure from the oxygen fraction used (1.0 bar only at 100%, with analyses above 100% capped at 100% and 100% assumed when no usable analysis is recorded). Ambient air pressure is not recorded, so the actual oxygen pressure at the cells depends on air pressure and gas purity and is lower at altitude or with an incomplete flush. A cell can stay proportional at surface oxygen pressure and still limit at a higher PO2.",
 };
 
 /**
@@ -174,7 +176,7 @@ export const THRESHOLD_NOTES: Readonly<Record<keyof LinearityThresholds, Notice>
   },
   absolute: {
     severity: "note",
-    text: "Default 5%. This project's estimate, not a published figure. At standard sea-level pressure, 25 °C (77 °F) air raises the ratio by about 1.6% at 50% relative humidity and about 3.2% at 100% relative humidity.",
+    text: "Default 5%. This project's estimate, not a published figure. Assuming dry gas at the cells during the oxygen reading, 25 °C (77 °F) air at standard sea-level pressure raises the ratio by about 1.6% at 50% relative humidity and about 3.2% in saturated air (100% relative humidity).",
   },
 };
 
@@ -401,8 +403,10 @@ const MOISTURE_ON_CELL = "Moisture on the cell face.";
 const MOISTURE_ON_A_CELL = "Moisture on a cell face.";
 const MOISTURE_IN_AIR_READING = "Moisture on the cell face during the air reading.";
 const MOISTURE_IN_AIR_READINGS = "Moisture on the cell faces during the air readings.";
-const HUMID_AIR_READING = "Humid air during the air reading. Humidity lowers a reading in air, and cylinder oxygen is dry.";
-const HUMID_AIR_READINGS = "Humid air during the air readings. Humidity lowers a reading in air, and cylinder oxygen is dry.";
+const HUMID_AIR_READING =
+  "Humid air during the air reading. Water vapor lowers a reading in air compared with drier gas during the oxygen reading (cylinder oxygen is dry, though residual moisture can remain in the canister or loop).";
+const HUMID_AIR_READINGS =
+  "Humid air during the air readings. Water vapor lowers readings in air compared with drier gas during the oxygen readings (cylinder oxygen is dry, though residual moisture can remain in the canister or loop).";
 const TYPING_ERROR_THIS_CELL = "A typing error in one of this cell's readings.";
 const TYPING_ERROR = "A typing error in one of the readings.";
 const LOW_IN_AIR = "A low reading from this cell in air, from moisture on the cell face or a reading that had not settled.";
@@ -429,19 +433,20 @@ function checkTypedFor(positions: readonly CellPosition[], result: LinearityResu
 const CALIBRATION_NOTE =
   "If calibration was done on this flush or with this gas, that calibration can be affected as well; if calibration was only confirmed from an earlier build, its inputs are not recorded here.";
 
-function directionWords(direction: Direction): { rose: string; side: string } {
-  if (direction === "low") return { rose: "rose less", side: "below" };
-  if (direction === "high") return { rose: "rose more", side: "above" };
-  return { rose: "rose by a different amount", side: "away from" };
+function directionWords(direction: Direction): { ratio: string; side: string } {
+  if (direction === "low") return { ratio: "lower than", side: "below" };
+  if (direction === "high") return { ratio: "higher than", side: "above" };
+  return { ratio: "different from", side: "away from" };
 }
 
 function outlierMessage(flag: LinearityFlag, cell: string, positions: readonly CellPosition[], result: LinearityResult): FlagWords {
-  const { rose, side } = directionWords(flag.direction);
+  const { ratio, side } = directionWords(flag.direction);
   const high = flag.direction === "high";
   const checkTyped = checkTypedFor(positions, result);
+  const subject = positions.length > 1 ? "have oxygen-to-air ratios" : "has an oxygen-to-air ratio";
   return {
     headline: `Possible cell problem: ${cell}`,
-    detail: `${cell} ${rose} from air to oxygen than the median of the measured cells. Its oxygen-to-air ratio is ${formatDeviation(flag.deviation)} ${side} the median. Threshold: ${formatPercent(flag.threshold)}.`,
+    detail: `${cell} ${subject} ${ratio} the median of the measured cells (${formatDeviation(flag.deviation)} ${side} the median). Threshold: ${formatPercent(flag.threshold)}.`,
     causes: high
       ? [LOW_IN_AIR, OTHERS_LIMITED, TYPING_ERROR_THIS_CELL]
       : [CELL_LIMITED, READING_NOT_SETTLED, MOISTURE_ON_CELL, TYPING_ERROR_THIS_CELL],
@@ -464,12 +469,13 @@ function disagreeMessage(flag: LinearityFlag, positions: readonly CellPosition[]
 }
 
 function offExpectedMessage(flag: LinearityFlag, cell: string, positions: readonly CellPosition[], result: LinearityResult): FlagWords {
-  const { rose, side } = directionWords(flag.direction);
+  const { ratio, side } = directionWords(flag.direction);
   const high = flag.direction === "high";
   const checkTyped = checkTypedFor(positions, result);
-  const detail = `${cell} ${rose} from air to oxygen than ${expectedOxygenPhrase(result)} predicts. Its oxygen-to-air ratio is ${formatDeviation(flag.deviation)} ${side} the expected ratio. Threshold: ${formatPercent(flag.threshold)}.`;
+  const subject = positions.length > 1 ? "have oxygen-to-air ratios" : "has an oxygen-to-air ratio";
+  const detail = `${cell} ${subject} ${ratio} the expected ratio for ${expectedOxygenPhrase(result)} (${formatDeviation(flag.deviation)} ${side} the expected ratio). Threshold: ${formatPercent(flag.threshold)}.`;
   if (result.ratios.length === 1) {
-    // With one cell there is nothing to compare it with, so the flush and the gas are as likely as the cell.
+    // With one cell there is nothing to compare it with, so the check cannot tell the cell apart from the flush or the gas.
     const reviewAnalysis =
       !high || (result.oxygenFraction.origin === "analyzed" && result.oxygenFraction.value < 1)
         ? " Review the oxygen analysis."
@@ -494,10 +500,10 @@ function offExpectedMessage(flag: LinearityFlag, cell: string, positions: readon
 }
 
 function wholeSetMessage(flag: LinearityFlag, result: LinearityResult): FlagWords {
-  const { rose, side } = directionWords(flag.direction);
+  const { ratio, side } = directionWords(flag.direction);
   const high = flag.direction === "high";
   const checkTyped = checkTypedFor([], result);
-  const detail = `Every measured cell ${rose} from air to oxygen than ${expectedOxygenPhrase(result)} predicts. The median oxygen-to-air ratio is ${formatDeviation(flag.deviation)} ${side} the expected ratio. Threshold: ${formatPercent(flag.threshold)}.`;
+  const detail = `Every measured cell has an oxygen-to-air ratio ${ratio} the expected ratio for ${expectedOxygenPhrase(result)}. The median oxygen-to-air ratio is ${formatDeviation(flag.deviation)} ${side} the expected ratio. Threshold: ${formatPercent(flag.threshold)}.`;
   const reviewAnalysis =
     !high || (result.oxygenFraction.origin === "analyzed" && result.oxygenFraction.value < 1)
       ? " Review the oxygen analysis."
@@ -547,9 +553,9 @@ export function describeLinearityFlag(flag: LinearityFlag, result: LinearityResu
 }
 
 /**
- * How far up the check reaches, in bar of PO2 at 1.0 bar ambient pressure (sea level), as text.
- * Rounded down to a tenth of a bar so the reach never rounds up past the computed upper point
- * (oxygen fraction times ambient pressure). Only 100% oxygen reads "1.0".
+ * Nominal sea-level PO2 figure from the oxygen fraction used, in bar, as text. Rounded down to a
+ * tenth of a bar so the stated figure never rounds up past the nominal oxygen fraction. Only 100%
+ * oxygen reads "1.0".
  */
 export function checkReachBar(oxygenFraction: number): string {
   const clamped = Math.min(Math.max(oxygenFraction, 0), 1);
@@ -579,7 +585,7 @@ function resolutionNote(resolution: number | undefined, thresholds: LinearityThr
   return [
     {
       severity: "caution",
-      text: `The readings as typed are coarse. Rounding alone can move a cell's ratio ${size}. At these thresholds that can raise a flag or hide one. Type the decimal when the display shows one. On a controller handset, read the millivolt screen rather than the calibration screen; cell 3H is read on the HUD side when a millivolt display is fitted.`,
+      text: `The readings as typed are coarse. Rounding alone can move a cell's ratio ${size}. At these thresholds that can raise a flag or hide one. Type the decimal when the display shows one. Where the controller's millivolt screen shows decimals and its calibration screen shows whole millivolts, read the millivolt screen; cell 3H is read on the HUD side when a millivolt display is fitted.`,
     },
   ];
 }
@@ -610,9 +616,10 @@ export function describeLinearityResult(result: LinearityResult): LinearityRepor
 
   const flags = result.flags.map((flag) => describeLinearityFlag(flag, result));
   const reach = checkReachBar(result.oxygenFraction.value);
+  const assumed = result.oxygenFraction.origin === "default" ? " (100% oxygen assumed)" : "";
   const headline =
     flags.length === 0
-      ? `No flag up to ${reach} bar`
+      ? `No flag up to ${reach} bar${assumed}`
       : `${flags.length.toString()} possible ${flags.length === 1 ? "problem" : "problems"} flagged`;
 
   const oxygenLine =
@@ -622,20 +629,20 @@ export function describeLinearityResult(result: LinearityResult): LinearityRepor
         : `Oxygen fraction used for the check: ${oxygenPercent(result)}, from the run's analysis.`
       : "No usable oxygen analysis above 0% was available in this run. The check assumed 100% oxygen.";
   const thresholdLine = `Thresholds: ${formatPercent(result.thresholds.betweenCells)} between cells, ${formatPercent(result.thresholds.absolute)} against the expected ratio.`;
-  // A caution below 95% oxygen (markedly reduced reach); an informative note between 95% and under 100% explaining the downward rounding.
+  // A caution below 95% oxygen (markedly lower oxygen fraction); an informative note between 95% and under 100% explaining the downward rounding.
   const reachNote: Notice[] =
     result.oxygenFraction.value < 0.95
       ? [
           {
             severity: "caution",
-            text: `The check used ${oxygenPercent(result)} oxygen, so its reach is at most ${reach} bar at sea level, and less at altitude.`,
+            text: `The check used ${oxygenPercent(result)} oxygen (below 95%), so its nominal sea-level figure is shown rounded down to ${reach} bar. The actual oxygen pressure at the cells depends on the air pressure and is lower at altitude.`,
           },
         ]
       : result.oxygenFraction.value < 1
         ? [
             {
               severity: "note",
-              text: `The check used ${oxygenPercent(result)} oxygen, so its stated reach is rounded down to ${reach} bar at sea level, and is less at altitude.`,
+              text: `The check used ${oxygenPercent(result)} oxygen, so its nominal sea-level figure is shown rounded down to ${reach} bar. The actual oxygen pressure at the cells depends on the air pressure and is lower at altitude.`,
             },
           ]
         : [];
@@ -660,9 +667,10 @@ export function describeLinearityResult(result: LinearityResult): LinearityRepor
  * - a position the check did not measure: `POSITION_NOT_CHECKED`;
  * - a position a flag concerns (a flag that names it, or a flag about the whole set): the headline
  *   of each such flag, in its severity, each headline once;
- * - a measured position no flag concerns: the check's reach for that cell, naming it ("No flag for
- *   Cell 3H up to 1.0 bar"). A note, as a result with no flag is: a flag on another cell stays on
- *   the run's own report, and a reading that went unmeasured shows on its own cell's page.
+ * - a measured position no flag concerns: the nominal figure for that cell, naming it ("No flag for
+ *   Cell 3H up to 1.0 bar", or with "(100% oxygen assumed)" when no usable analysis was recorded).
+ *   A note, as a result with no flag is: a flag on another cell stays on the run's own report, and
+ *   a reading that went unmeasured shows on its own cell's page.
  */
 export function describeCellCheck(result: LinearityResult, position: CellPosition): readonly Notice[] {
   if (!result.ratios.some((ratio) => ratio.position === position)) return [POSITION_NOT_CHECKED];
@@ -676,7 +684,8 @@ export function describeCellCheck(result: LinearityResult, position: CellPositio
     (notice, index) => headlines.findIndex((other) => other.text === notice.text && other.severity === notice.severity) === index,
   );
   if (once.length > 0) return once;
-  return [{ severity: "note", text: `No flag for ${cellLabel(position)} up to ${checkReachBar(result.oxygenFraction.value)} bar` }];
+  const assumed = result.oxygenFraction.origin === "default" ? " (100% oxygen assumed)" : "";
+  return [{ severity: "note", text: `No flag for ${cellLabel(position)} up to ${checkReachBar(result.oxygenFraction.value)} bar${assumed}` }];
 }
 
 /**
@@ -685,8 +694,9 @@ export function describeCellCheck(result: LinearityResult, position: CellPositio
  */
 export function describeRatioBand(oxygenFraction: number, thresholds: LinearityThresholds): Notice {
   const expected = (oxygenFraction / OXYGEN_IN_AIR).toFixed(2);
+  const percent = formatPercent(oxygenFraction);
   return {
     severity: "note",
-    text: `Reference band for ${formatPercent(oxygenFraction)} oxygen: expected ratio ${expected}, plus or minus ${formatPercent(thresholds.absolute)}. A run on weaker oxygen has a lower expected ratio and is expected to sit below a 100% oxygen band; each run's own check uses that run's oxygen fraction. A point inside the band is not a verdict on the cell.`,
+    text: `The reference line and band are drawn for ${percent} oxygen: expected ratio ${expected}, plus or minus ${formatPercent(thresholds.absolute)}. A run on weaker oxygen is expected lower (its own caption shows how much lower its expected ratio sits), and whether it leaves the band depends on how much weaker the oxygen was; each run's own check uses that run's oxygen fraction. A point inside the band is not a verdict on the cell.`,
   };
 }

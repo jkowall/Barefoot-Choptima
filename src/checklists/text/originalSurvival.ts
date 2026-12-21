@@ -13,8 +13,8 @@ import type { ChecklistText, StepText, UnitGeneration } from "../types";
 import {
   CELL_SLOW_RESPONSE_TEXT,
   cellMillivoltText,
-  INTERNAL_BATTERY_TEXT,
   SURVIVAL_EXTERNAL_BATTERY_TEXT,
+  SURVIVAL_INTERNAL_BATTERY_TEXT,
 } from "./sharedText";
 
 const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
@@ -35,7 +35,7 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
   "voltages-and-cells-air": {
     action: "Check internal and external battery voltages and each cell in air, then record them.",
     fields: {
-      "internal-volts": INTERNAL_BATTERY_TEXT,
+      "internal-volts": SURVIVAL_INTERNAL_BATTERY_TEXT,
       "external-volts": SURVIVAL_EXTERNAL_BATTERY_TEXT,
       ...cellMillivoltText("air", true),
     },
@@ -55,7 +55,7 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
 function survivalText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `survival.${generation}`,
-    textVersion: 3,
+    textVersion: 4,
     title: "Survival",
     purpose:
       "The short list of critical checks before every dive, for divers thoroughly familiar with the unit and actively diving it. Repeat it before each dive of the day.",

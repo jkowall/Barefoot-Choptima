@@ -377,7 +377,7 @@ test("a run on 70% oxygen sits below the ratio band drawn for 100% oxygen, with 
   // The band and the reference line are for 100% oxygen, whatever oxygen the latest run used.
   await expect(chart.locator(".bf-chart__legend")).toContainText(`Expected ratio ${(1 / 0.2095).toFixed(2)} for 100% oxygen`);
   const notes = page.locator(".bf-cell-charts__chart").filter({ has: chart });
-  await expect(notes).toContainText("Reference band for 100% oxygen: expected ratio 4.77, plus or minus 5%. A run on weaker oxygen has a lower expected ratio and is expected to sit below a 100% oxygen band");
+  await expect(notes).toContainText("The reference line and band are drawn for 100% oxygen: expected ratio 4.77, plus or minus 5%. A run on weaker oxygen is expected lower");
   // The 70% point is below the band, is not flagged by its own check, and carries its caption.
   const ratio = await chartTable(page, "Oxygen-to-air ratio");
   await expect(ratio).toContainText((39.5 / 12.1).toFixed(2));
@@ -386,5 +386,5 @@ test("a run on 70% oxygen sits below the ratio band drawn for 100% oxygen, with 
   // The cell's page states the reach of that run's check, rounded down to 0.7 bar.
   await openCell(page, "S-70");
   await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first().locator(".bf-badge")).toHaveText("No flag for Cell 1 up to 0.7 bar");
-  await expect(page.getByRole("region", { name: "Latest cell check" })).toContainText("The check used 70% oxygen, so its reach is at most 0.7 bar at sea level");
+  await expect(page.getByRole("region", { name: "Latest cell check" })).toContainText("The check used 70% oxygen (below 95%), so its nominal sea-level figure is shown rounded down to 0.7 bar.");
 });

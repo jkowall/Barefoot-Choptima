@@ -48,7 +48,7 @@ export const ALL_FIELDS_ADDED_NOTE =
  */
 export const USED_SORB_ALERT = Object.freeze({
   severity: "alert" as const,
-  text: "Used granular absorbent recorded. The manufacturer's manual calls for fresh absorbent on every dive and rules out reusing granular absorbent. The selection is recorded as entered.",
+  text: "Used granular absorbent is selected for this step. The manufacturer's manual calls for fresh absorbent on every dive and rules out reusing granular absorbent. This app records the selection as entered and does not block it.",
 });
 
 const RANGE_BY_GAS: Readonly<Record<ReadingGas, string>> = {
@@ -94,3 +94,8 @@ export const SURVIVAL_EXTERNAL_BATTERY_TEXT: FieldText = {
 };
 
 export const INTERNAL_BATTERY_TEXT: FieldText = { label: "Internal battery", hint: "Minimum depends on the battery type." };
+
+export const SURVIVAL_INTERNAL_BATTERY_TEXT: FieldText = {
+  label: "Internal battery",
+  hint: "Minimum depends on the battery type, from the Assembly list (applied by this app).",
+};

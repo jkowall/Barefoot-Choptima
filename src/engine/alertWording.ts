@@ -41,7 +41,10 @@
  * and the pin did not yet cover: `USED_SORB_ALERT`, the expiry basis with a label date (the fourth
  * argument of `describeExpiry`), and the range wording with a condition and with
  * `appliedFromAssembly`. Version 5 adds one cell's line on its own page (`describeCellCheck`), so a
- * clean cell never shows another cell's flag.
+ * clean cell never shows another cell's flag. Version 6 updates cell, range, Status, and
+ * used-sorb alert wording (assumed-oxygen clean lines, nominal sea-level bar phrasing, ratio-band
+ * and ratio-comparison wording, humidity and handset-screen qualifications, short range provenance
+ * and conditions, steady-line wording, and selection-state used-sorb wording).
  */
 
 export interface AlertWordingEntry {
@@ -51,7 +54,7 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 5;
+export const ALERT_WORDING_VERSION = 6;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
@@ -59,4 +62,5 @@ export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 3, hash: "59abdf00b5a8bc803a5e0a6660dd15b61c996e6e160457ed06240e12397b027d" },
   { version: 4, hash: "b69d506d6aede1c9ce7ada394c6f2e67d739149741f22d1876031744939bbac8" },
   { version: 5, hash: "f42217efb805936002e84652efbbec7aa10963675accd7415b1715a8206fd242" },
+  { version: 6, hash: "09a3ed4722f3a2914853e151ae18b8b46081133ac8e35e4085559ac52871aace" },
 ];

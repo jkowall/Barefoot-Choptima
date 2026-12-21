@@ -109,12 +109,12 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       detail:
         "Setup: calibration caps fitted, oxygen hose connected, controller on. Keep flushing until the PPO2 readings stop moving.",
       reverify:
-        "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted.",
+        "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted. To record a new flush, reopen step 13; reopening step 13 or step 14 returns steps 13 to 15 and any finished step after step 15 to pending.",
     },
     calibrate: {
       action: "Run the calibration on the controller and on the HUD.",
       reverify:
-        "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if each reads the PPO2 expected for that device and gas. Otherwise, or if you cannot check now, reopen this step to flush with oxygen, calibrate, and record the oxygen readings again.",
+        "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if each reads the PPO2 expected for that device and gas; confirming step 14 keeps the calibration made before the gap and reopens nothing. Otherwise, or if you cannot check now, reopen step 13 for a new flush or reopen step 14; reopening step 13 or step 14 returns steps 13 to 15 and any finished step after step 15 to pending.",
     },
     "cells-in-oxygen": {
       action: "Check and record each cell in oxygen.",
@@ -170,7 +170,12 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     },
     "oxygen-on": {
       action: "Open the oxygen cylinder and record its pressure.",
-      fields: { "oxygen-pressure": { label: "Oxygen cylinder pressure" } },
+      fields: {
+        "oxygen-pressure": {
+          label: "Oxygen cylinder pressure",
+          hint: "The manufacturer's Assembly checklist prints bar for this blank. This app records the pressure in the unit chosen in Settings, exactly as typed.",
+        },
+      },
     },
     "leak-down": {
       action: "Close the oxygen cylinder, then do a leak-down check.",
@@ -199,7 +204,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 5,
+    textVersion: 6,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

@@ -56,7 +56,7 @@ export const FIRST_RUN = {
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
   pressureLabel: "Pressure unit",
-  pressureHint: "Pressures are stored in this unit, exactly as typed. Stored values are never converted; charts convert only to plot mixed units on one axis.",
+  pressureHint: "Pressures you type are stored in this unit, exactly as typed. Changing the unit later applies to values typed from then on, open runs included. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   finish: "Save and continue",
   back: "Back",
   required: "Choose one to continue.",
@@ -112,7 +112,7 @@ export const SUGGESTION_REASONS = {
 
 export const ACKNOWLEDGE = {
   expiredTitle: "Start a build with an expired cell?",
-  expiredBody: "A cell in service is past its expiry date. The manufacturer's manual states that expired cells are replaced before diving. Starting records this acknowledgement in the run, with the time and the cell; acknowledging does not replace the cell.",
+  expiredBody: "A cell in service has reached its expiry date. The manufacturer's manual states that expired cells are replaced before diving. Starting records this acknowledgement in the run, with the time and the cell; acknowledging does not replace the cell.",
   staleTitle: "Start Preflight with no recent build?",
   staleNone: "No build is recorded on this device.",
   staleOld: (age: string, limit: string) => `The last build was completed ${age} ago. Your stale-build setting is ${limit}.`,
@@ -143,7 +143,7 @@ export const RUNNER = {
   timerWaiting: "Available when the minimum is reached. To finish before it, use Finish early.",
   timerNotStarted: "Start the timer to begin this step.",
   missingValues: (labels: string) => `Type a value for ${labels} to complete this step.`,
-  invalidNumber: "Type the number as the display shows it: digits, and one decimal point or comma.",
+  invalidNumber: "Type the number as the display shows it: digits, with at most one decimal point or comma.",
   noLongerApplies: "No longer applies",
   recordedTitle: "Recorded",
   noValues: "No values to record at this step.",
@@ -206,7 +206,7 @@ export const RESUME = {
   title: "This run sat idle",
   gapLabel: "Sat idle",
   awaitingLabel: "Steps to recheck",
-  body: "Nothing can be recorded until you record your return. Before the run continues, each untimed step listed is confirmed again or reopened, and any step that must be redone (including a listed timed step) is reopened and run again.",
+  body: "Record your return before continuing the run, or abandon the run. Before the run continues, each listed step that allows confirmation is confirmed again or reopened, and any step that must be redone (including listed timed steps and Survival's oxygen flush and calibration) is reopened and run again.",
   record: "Record the return",
   recheckTitle: "Recheck before you continue",
   recheckBody: "For each untimed step that allows confirmation, confirm it again or reopen it to redo it. A listed timed step (or a step that requires redoing its readings) is never confirmed: reopen it and run it again. Confirming an untimed step records a confirmation only; earlier recorded values stay as they were.",
@@ -448,7 +448,7 @@ export const CELLS = {
   remove: "Take out of service",
   markSuspect: "Mark suspect",
   suspectTitle: "Mark this cell suspect",
-  suspectDescription: "The cell shows as suspect here and on Today until the mark is cleared in this record. The manufacturer's rule is to replace a suspect cell before diving; this mark is only a record note. The reason is kept in the cell's history exactly as written.",
+  suspectDescription: "The cell shows as suspect here and on Today until the mark is cleared in this record. The manufacturer's manual requires replacing a cell suspected of current limiting before diving and recommends replacing suspect sensors immediately; this app applies the replace-before-diving rule to every suspect cell. Clearing the mark changes only this record, not the cell itself. The reason is kept in the cell's history exactly as written.",
   suspectConfirm: "Mark suspect",
   clearSuspect: "Clear the suspect mark in this record",
   retire: "Retire",
@@ -522,7 +522,7 @@ export const CELL_FORM = {
 export const SETTINGS = {
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
-  pressureHint: "Pressures you type from now on are stored in this unit, exactly as typed. Stored values are never converted; charts convert only to plot mixed units on one axis.",
+  pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   /** A change of generation asks first. `which` is "first" or "second". */
   generationTitle: (which: string) => `Use the ${which} generation lists?`,
   generationBody: (which: string) => `Lists you start from now on are the ${which} generation lists. Runs already started keep theirs. Choose the generation of the unit you dive.`,
@@ -681,8 +681,9 @@ export function commandErrorText(error: CommandError | { readonly code: string }
     case "already-completed":
     case "not-pending":
     case "not-reopenable":
-    case "not-awaiting-reverification":
       return "This step changed state. The screen now shows its current state.";
+    case "not-awaiting-reverification":
+      return "This step is not waiting to be confirmed again. The screen shows its current state.";
     case "must-run-again":
       return "After an idle gap this step is not confirmed again. Reopen it and run it again.";
     case "earlier-step-pending": {

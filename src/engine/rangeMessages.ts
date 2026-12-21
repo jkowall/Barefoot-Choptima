@@ -39,7 +39,8 @@ export interface RangeFlagMessage {
   readonly full: string;
   /**
    * The short line, for a row in a list of steps. The screen puts the field's label before it.
-   * It has no colon and no closing period, so it reads after a label and a colon.
+   * It has no colon and no closing period, so it reads after a label and a colon, and keeps the
+   * range's condition and where it comes from beside the numbers.
    */
   readonly short: string;
 }
@@ -61,6 +62,12 @@ function originPhrase(range: ExpectedRange): string {
     return "from the manufacturer's Assembly checklist and applied to this Survival reading by this app";
   }
   return "applied to this reading by this app, not by the manufacturer";
+}
+
+function shortOriginPhrase(range: ExpectedRange): string {
+  if (range.origin === "manufacturer") return "manufacturer's Assembly checklist";
+  if (range.appliedFromAssembly === true) return "manufacturer's Assembly checklist, applied to Survival by this app";
+  return "applied by this app, not the manufacturer";
 }
 
 /** A range never alters or blocks a typed value, during entry or once stored. */
@@ -93,9 +100,10 @@ export function describeRangeFlag(flag: RangeFlag, unit: NumberUnit): RangeFlagM
   const range = describeRange(flag.range, unit);
   if (range === "") return { severity: "alert", full: `${fact}. ${RECORDED_AS_TYPED}`, short: fact };
   const condition = flag.range.condition === undefined ? "" : ` (${flag.range.condition})`;
+  const shortParts = [range, ...(flag.range.condition === undefined ? [] : [flag.range.condition]), shortOriginPhrase(flag.range)];
   return {
     severity: "alert",
     full: `${fact}: ${range}${condition}, ${originPhrase(flag.range)}. ${RECORDED_AS_TYPED}`,
-    short: `${fact} (${range})`,
+    short: `${fact} (${shortParts.join("; ")})`,
   };
 }

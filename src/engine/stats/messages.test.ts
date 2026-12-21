@@ -154,9 +154,9 @@ describe("cell charts", () => {
     }
   });
 
-  test("a steady line is not a verdict, cells fail without warning, and the expiry date stands", () => {
+  test("a steady line is not a verdict, cells can fail early or together, and the expiry date stands", () => {
     expect(STEADY_LINE_NOTE.text).toBe(
-      "A steady line is not a verdict on a cell. Cells also fail without warning. A cell's expiry date stands whatever its line shows.",
+      "A steady line is not a verdict on a cell. Cells can fail early, before their expiry date, or fail together. A cell's expiry date stands whatever its line shows.",
     );
   });
 
@@ -170,7 +170,7 @@ describe("cell charts", () => {
   test("the ratio chart shows the band caption first and the surface-check note last", () => {
     const notes = ratioChartNotes(0.985, DEFAULTS);
     expect(notes).toEqual([describeRatioBand(0.985, DEFAULTS), RATIO_NOTE, STEADY_LINE_NOTE, SURFACE_CHECK_NOTE]);
-    expect(notes[0]?.text).toContain("Reference band for 98.5% oxygen: expected ratio 4.70, plus or minus 5%.");
+    expect(notes[0]?.text).toContain("The reference line and band are drawn for 98.5% oxygen: expected ratio 4.70, plus or minus 5%.");
     expect(notes.at(-1)?.text).toContain("Surface readings cannot rule out a current-limited cell.");
     expect(RATIO_NOTE.text).toBe(
       "The ratio divides a cell's oxygen reading by its air reading from the same build, so ambient pressure cancels when both readings are taken at the same pressure. The flush, the oxygen content, humidity, and temperature still move it.",

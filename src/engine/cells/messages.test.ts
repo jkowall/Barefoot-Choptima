@@ -375,7 +375,10 @@ describe("severity", () => {
       severity: "caution",
       headline: "Not checked",
     });
-    expect(describeLinearityResult(REGISTERED_BETWEEN)).toMatchObject({ severity: "caution", headline: "No flag up to 1.0 bar" });
+    expect(describeLinearityResult(REGISTERED_BETWEEN)).toMatchObject({
+      severity: "caution",
+      headline: "No flag up to 1.0 bar (100% oxygen assumed)",
+    });
     // No cell reading in the run at all: nothing went unchecked.
     expect(describeLinearityResult(NOTHING_MEASURED)).toMatchObject({ severity: "note", headline: "Not checked" });
     // A flag outranks it.
@@ -537,7 +540,7 @@ describe("linearity flags", () => {
       severity: "alert",
       headline: "Possible cell problem: Cell 2",
       detail:
-        "Cell 2 rose less from air to oxygen than the median of the measured cells. Its oxygen-to-air ratio is 4.9% below the median. Threshold: 3%.",
+        "Cell 2 has an oxygen-to-air ratio lower than the median of the measured cells (4.9% below the median). Threshold: 3%.",
       causesTitle: "Possible causes, in order to check",
       causes: [
         "A limit on the cell's output in oxygen, from age or current limiting.",
@@ -559,7 +562,7 @@ describe("linearity flags", () => {
     const message = describeLinearityFlag(OUTLIER_HIGH_FLAG, ALL_HIGH);
     expect(message.headline).toBe("Possible cell problem: Cell 3C");
     expect(message.detail).toBe(
-      "Cell 3C rose more from air to oxygen than the median of the measured cells. Its oxygen-to-air ratio is 5.9% above the median. Threshold: 3%.",
+      "Cell 3C has an oxygen-to-air ratio higher than the median of the measured cells (5.9% above the median). Threshold: 3%.",
     );
     expect(message.causes).toEqual([
       "A low reading from this cell in air, from moisture on the cell face or a reading that had not settled.",
@@ -576,7 +579,7 @@ describe("linearity flags", () => {
       severity: "alert",
       headline: "Possible flush, gas, or cell problem: all measured cells below expected",
       detail:
-        "Every measured cell rose less from air to oxygen than the assumed 100% oxygen fraction predicts. The median oxygen-to-air ratio is 6.9% below the expected ratio. Threshold: 5%.",
+        "Every measured cell has an oxygen-to-air ratio lower than the expected ratio for the assumed 100% oxygen fraction. The median oxygen-to-air ratio is 6.9% below the expected ratio. Threshold: 5%.",
       causesTitle: "Possible causes, in order to check",
       causes: [
         "An incomplete oxygen flush.",
@@ -591,10 +594,12 @@ describe("linearity flags", () => {
   test("every cell high points at humid air first, and says calibration can be affected without prescribing a procedure", () => {
     const message = describeLinearityFlag(ALL_HIGH_FLAG, ALL_HIGH);
     expect(message.headline).toBe("Possible humidity, flush, or cell problem: all measured cells above expected");
-    expect(message.causes[0]).toBe("Humid air during the air readings. Humidity lowers a reading in air, and cylinder oxygen is dry.");
+    expect(message.causes[0]).toBe(
+      "Humid air during the air readings. Water vapor lowers readings in air compared with drier gas during the oxygen readings (cylinder oxygen is dry, though residual moisture can remain in the canister or loop).",
+    );
     expect(message.detail).toContain("is 7.8% above the expected ratio. Threshold: 5%.");
     expect(message.causes).toEqual([
-      "Humid air during the air readings. Humidity lowers a reading in air, and cylinder oxygen is dry.",
+      "Humid air during the air readings. Water vapor lowers readings in air compared with drier gas during the oxygen readings (cylinder oxygen is dry, though residual moisture can remain in the canister or loop).",
       "Moisture on the cell faces during the air readings.",
       "A build-up of pressure in the head during the oxygen flush.",
       "Readings recorded before they had settled, or a change of temperature between them.",
@@ -608,7 +613,7 @@ describe("linearity flags", () => {
   test("the oxygen cause names the analyzed value, and offers the high side only when it can apply", () => {
     const analyzed = { ...ALL_LOW, oxygenFraction: { value: 0.985, origin: "analyzed" } as const };
     expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).causes[1]).toBe("Oxygen content below the 98.5% used by the check from the run's analysis.");
-    expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).detail).toContain("than the 98.5% oxygen fraction used for the check predicts");
+    expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).detail).toContain("than the expected ratio for the 98.5% oxygen fraction used for the check");
     expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).action).toContain("Review the oxygen analysis.");
     // An analyzed 100% is capped at 100%, and the cause says so. The assumed 100% says it was assumed.
     const capped = { ...ALL_LOW, oxygenFraction: { value: 1, origin: "analyzed" } as const };
@@ -645,7 +650,7 @@ describe("linearity flags", () => {
     const message = describeLinearityFlag(SINGLE_LOW_FLAG, SINGLE_LOW);
     expect(message.headline).toBe("Possible cell, flush, or gas problem: Cell 1");
     expect(message.detail).toBe(
-      "Cell 1 rose less from air to oxygen than the assumed 100% oxygen fraction predicts. Its oxygen-to-air ratio is 6.5% below the expected ratio. Threshold: 5%. No other cell was measured, so the cell cannot be told apart from the flush or the gas.",
+      "Cell 1 has an oxygen-to-air ratio lower than the expected ratio for the assumed 100% oxygen fraction (6.5% below the expected ratio). Threshold: 5%. No other cell was measured, so the cell cannot be told apart from the flush or the gas.",
     );
     expect(message.causes.slice(0, 3)).toEqual([
       "An incomplete oxygen flush.",
@@ -661,7 +666,7 @@ describe("linearity flags", () => {
     const message = describeLinearityFlag(OFF_EXPECTED_LOW_FLAG, BOTH_CHECKS);
     expect(message.headline).toBe("Possible cell problem: Cell 2");
     expect(message.detail).toBe(
-      "Cell 2 rose less from air to oxygen than the assumed 100% oxygen fraction predicts. Its oxygen-to-air ratio is 6.1% below the expected ratio. Threshold: 5%.",
+      "Cell 2 has an oxygen-to-air ratio lower than the expected ratio for the assumed 100% oxygen fraction (6.1% below the expected ratio). Threshold: 5%.",
     );
     expect(message.causes[0]).toBe("A limit on the cell's output in oxygen, from age or current limiting.");
     // Other cells were measured, so the flush and the gas are not candidates and calibration is not mentioned.
@@ -677,11 +682,14 @@ describe("linearity flags", () => {
     expect(message.detail.startsWith("The two cells differ by 5.1%")).toBe(true);
   });
 
-  test("a flag with no direction does not claim one", () => {
+  test("a flag with no direction does not claim one, and no flag detail claims a pair rose", () => {
     const flag: LinearityFlag = { kind: "ratio-outlier", positions: ["2"], deviation: 0.05, threshold: 0.03 };
     expect(describeLinearityFlag(flag, OUTLIER_LOW).detail).toBe(
-      "Cell 2 rose by a different amount from air to oxygen than the median of the measured cells. Its oxygen-to-air ratio is 5.0% away from the median. Threshold: 3%.",
+      "Cell 2 has an oxygen-to-air ratio different from the median of the measured cells (5.0% away from the median). Threshold: 3%.",
     );
+    for (const { message } of messages) {
+      expect(message.detail).not.toMatch(/\brose\b/i);
+    }
   });
 
   test("cells are named in position order whatever order the positions come in", () => {
@@ -691,10 +699,10 @@ describe("linearity flags", () => {
 });
 
 describe("linearity results", () => {
-  test("no flag reads 'No flag up to 1.0 bar', shows the thresholds, and carries the standing note", () => {
+  test("no flag reads 'No flag up to 1.0 bar (100% oxygen assumed)' when assumed, shows the thresholds, and carries the standing note", () => {
     expect(describeLinearityResult(NO_FLAG)).toEqual({
       severity: "note",
-      headline: "No flag up to 1.0 bar",
+      headline: "No flag up to 1.0 bar (100% oxygen assumed)",
       summary: [
         "Cells measured: Cell 1, Cell 2, and Cell 3C.",
         "No usable oxygen analysis above 0% was available in this run. The check assumed 100% oxygen.",
@@ -763,7 +771,7 @@ describe("linearity results", () => {
 
   test("a position that could not be measured is listed, and a measured one never is", () => {
     const report = describeLinearityResult(REGISTERED_BETWEEN);
-    expect(report.headline).toBe("No flag up to 1.0 bar");
+    expect(report.headline).toBe("No flag up to 1.0 bar (100% oxygen assumed)");
     expect(report.summary.slice(0, 2)).toEqual([
       "Cells measured: Cell 1 and Cell 3C.",
       "Not measured: Cell 2. A cell needs an air reading and an oxygen reading, both above zero and both from the same cell.",
@@ -778,7 +786,10 @@ describe("linearity results", () => {
     const report = describeLinearityResult(SEVENTY_PERCENT);
     expect(report.headline).toBe("No flag up to 0.7 bar");
     expect(report.notes).toEqual([
-      { severity: "caution", text: "The check used 70% oxygen, so its reach is at most 0.7 bar at sea level, and less at altitude." },
+      {
+        severity: "caution",
+        text: "The check used 70% oxygen (below 95%), so its nominal sea-level figure is shown rounded down to 0.7 bar. The actual oxygen pressure at the cells depends on the air pressure and is lower at altitude.",
+      },
       SURFACE_CHECK_NOTE,
     ]);
   });
@@ -813,29 +824,34 @@ describe("linearity results", () => {
       expect(report.headline).toBe(`No flag up to ${checkReachBar(fraction)} bar`);
       expect(report.headline).not.toBe("No flag up to 1.0 bar");
     }
-    for (const oxygenFraction of [{ value: 1, origin: "analyzed" }, { value: 1, origin: "default" }] as const) {
-      expect(describeLinearityResult({ ...NO_FLAG, oxygenFraction }).headline).toBe("No flag up to 1.0 bar");
-    }
+    expect(describeLinearityResult({ ...NO_FLAG, oxygenFraction: { value: 1, origin: "analyzed" } }).headline).toBe("No flag up to 1.0 bar");
+    expect(describeLinearityResult({ ...NO_FLAG, oxygenFraction: { value: 1, origin: "default" } }).headline).toBe(
+      "No flag up to 1.0 bar (100% oxygen assumed)",
+    );
   });
 
-  test("between 95% and 100% oxygen a note explains the rounding, and below 95% a caution states the reach", () => {
+  test("between 95% and 100% oxygen a note explains the rounding, and below 95% a caution explains the rounding and altitude", () => {
     const withOxygen = (value: number) => describeLinearityResult({ ...NO_FLAG, oxygenFraction: { value, origin: "analyzed" } });
     // 100%: nothing to explain.
     expect(withOxygen(1).notes).toEqual([SURFACE_CHECK_NOTE]);
     // 95% up to, not including, 100%: a note. The headline is lower than the oxygen fraction suggests.
     expect(withOxygen(0.985).notes).toEqual([
-      { severity: "note", text: "The check used 98.5% oxygen, so its stated reach is rounded down to 0.9 bar at sea level, and is less at altitude." },
+      {
+        severity: "note",
+        text: "The check used 98.5% oxygen, so its nominal sea-level figure is shown rounded down to 0.9 bar. The actual oxygen pressure at the cells depends on the air pressure and is lower at altitude.",
+      },
       SURFACE_CHECK_NOTE,
     ]);
     expect(withOxygen(0.95).notes[0]).toEqual({
       severity: "note",
-      text: "The check used 95% oxygen, so its stated reach is rounded down to 0.9 bar at sea level, and is less at altitude.",
+      text: "The check used 95% oxygen, so its nominal sea-level figure is shown rounded down to 0.9 bar. The actual oxygen pressure at the cells depends on the air pressure and is lower at altitude.",
     });
-    // Below 95%: a caution, with the reach stated as a maximum.
+    // Below 95%: a caution, stating downward rounding rather than "at most" the floored figure.
     expect(withOxygen(0.949).notes[0]).toEqual({
       severity: "caution",
-      text: "The check used 94.9% oxygen, so its reach is at most 0.9 bar at sea level, and less at altitude.",
+      text: "The check used 94.9% oxygen (below 95%), so its nominal sea-level figure is shown rounded down to 0.9 bar. The actual oxygen pressure at the cells depends on the air pressure and is lower at altitude.",
     });
+    expect(withOxygen(0.94).notes[0]?.text).not.toContain("at most");
     expect(withOxygen(0.9).notes[0]?.severity).toBe("caution");
     expect(withOxygen(0.7).notes[0]?.severity).toBe("caution");
     // Neither changes the severity of a result with no flag: it stays a note.
@@ -846,7 +862,7 @@ describe("linearity results", () => {
     expect(describeLinearityResult(WHOLE_MILLIVOLTS).notes).toEqual([
       {
         severity: "caution",
-        text: "The readings as typed are coarse. Rounding alone can move a cell's ratio by up to 5.8%, and the gap between two cells by twice that. At these thresholds that can raise a flag or hide one. Type the decimal when the display shows one. On a controller handset, read the millivolt screen rather than the calibration screen; cell 3H is read on the HUD side when a millivolt display is fitted.",
+        text: "The readings as typed are coarse. Rounding alone can move a cell's ratio by up to 5.8%, and the gap between two cells by twice that. At these thresholds that can raise a flag or hide one. Type the decimal when the display shows one. Where the controller's millivolt screen shows decimals and its calibration screen shows whole millivolts, read the millivolt screen; cell 3H is read on the HUD side when a millivolt display is fitted.",
       },
       SURFACE_CHECK_NOTE,
     ]);
@@ -883,7 +899,7 @@ describe("linearity results", () => {
     const unbounded = describeLinearityResult({ ...NO_FLAG, resolution: Number.POSITIVE_INFINITY }).notes[0];
     expect(unbounded).toEqual({
       severity: "caution",
-      text: "The readings as typed are coarse. Rounding alone can move a cell's ratio by any amount. At these thresholds that can raise a flag or hide one. Type the decimal when the display shows one. On a controller handset, read the millivolt screen rather than the calibration screen; cell 3H is read on the HUD side when a millivolt display is fitted.",
+      text: "The readings as typed are coarse. Rounding alone can move a cell's ratio by any amount. At these thresholds that can raise a flag or hide one. Type the decimal when the display shows one. Where the controller's millivolt screen shows decimals and its calibration screen shows whole millivolts, read the millivolt screen; cell 3H is read on the HUD side when a millivolt display is fitted.",
     });
     const { resolution: _unset, ...withoutResolution } = NO_FLAG;
     expect(_unset).toBe(0.005423);
@@ -892,9 +908,11 @@ describe("linearity results", () => {
 
   test("the chart band caption shows the expected ratio and the threshold", () => {
     expect(describeRatioBand(1, DEFAULTS).text).toBe(
-      "Reference band for 100% oxygen: expected ratio 4.77, plus or minus 5%. A run on weaker oxygen has a lower expected ratio and is expected to sit below a 100% oxygen band; each run's own check uses that run's oxygen fraction. A point inside the band is not a verdict on the cell.",
+      "The reference line and band are drawn for 100% oxygen: expected ratio 4.77, plus or minus 5%. A run on weaker oxygen is expected lower (its own caption shows how much lower its expected ratio sits), and whether it leaves the band depends on how much weaker the oxygen was; each run's own check uses that run's oxygen fraction. A point inside the band is not a verdict on the cell.",
     );
-    expect(describeRatioBand(0.985, DEFAULTS).text).toContain("Reference band for 98.5% oxygen: expected ratio 4.70, plus or minus 5%.");
+    expect(describeRatioBand(0.985, DEFAULTS).text).toContain(
+      "The reference line and band are drawn for 98.5% oxygen: expected ratio 4.70, plus or minus 5%.",
+    );
   });
 });
 
@@ -1069,13 +1087,17 @@ describe("describeCellCheck: one cell's line on its own page", () => {
     expect(describeCellCheck(NO_FLAG, "3H")).toEqual([POSITION_NOT_CHECKED]);
   });
 
-  test("a measured cell no flag concerns names itself and the reach, as a note", () => {
-    expect(describeCellCheck(NO_FLAG, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar" }]);
+  test("a measured cell no flag concerns names itself and the reach, noting assumed oxygen when default", () => {
+    expect(describeCellCheck(NO_FLAG, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)" }]);
+    const analyzedFull = result({ ...NO_FLAG, oxygenFraction: { value: 1, origin: "analyzed" } });
+    expect(describeCellCheck(analyzedFull, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar" }]);
   });
 
   test("a flag on another cell never shows on this cell's line", () => {
     for (const position of ["1", "3C"] as const) {
-      expect(describeCellCheck(OUTLIER_LOW, position)).toEqual([{ severity: "note", text: `No flag for Cell ${position} up to 1.0 bar` }]);
+      expect(describeCellCheck(OUTLIER_LOW, position)).toEqual([
+        { severity: "note", text: `No flag for Cell ${position} up to 1.0 bar (100% oxygen assumed)` },
+      ]);
     }
   });
 
@@ -1109,7 +1131,7 @@ describe("describeCellCheck: one cell's line on its own page", () => {
   test("an unmeasured reading elsewhere in the run leaves a measured cell's line a note", () => {
     const partial = result({ ...NO_FLAG, notMeasured: ["3H"] });
     expect(describeLinearityResult(partial).severity).toBe("caution");
-    expect(describeCellCheck(partial, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar" }]);
+    expect(describeCellCheck(partial, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)" }]);
     expect(describeCellCheck(partial, "3H")).toEqual([POSITION_NOT_CHECKED]);
   });
 });

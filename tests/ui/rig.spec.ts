@@ -236,6 +236,8 @@ test("integrated assemblies stay attached while their controls and removable det
 });
 
 test("saves only the selected unit setup, including the display roles and bag color", async ({ page }) => {
+  // Each setup change rebuilds the worn layers; software WebGL takes seconds at each one.
+  test.slow();
   await explore(page);
   const rig = equipment(page);
   const field = (name: string) => rig.getByRole("combobox", { name });
@@ -300,7 +302,9 @@ test("the optional Halcyon BCD survives reload independently of the bag and tank
 
 test("only the last setup persists, with independent cylinders and explicit relinking", async ({ page }) => {
   // Each setup change rebuilds the worn layers, regulators included; software WebGL is slow at it.
-  test.setTimeout(90_000);
+  // test.slow() triples the configured limit (90 s locally, 360 s on CI); a fixed 90 s cut CI's
+  // own 120 s and timed this test out on a loaded runner.
+  test.slow();
   await explore(page);
   const rig = equipment(page);
   const press = (name: string) => button(page, name).click();
@@ -437,7 +441,7 @@ test("the ADV step in Preflight lights both manual add valves", async ({ page })
 });
 
 test("regulators can be hidden, and stage cylinders are added, labeled, and kept across a reload", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.slow();
   await explore(page);
   const rig = equipment(page);
   await button(page, "Equipment").click();

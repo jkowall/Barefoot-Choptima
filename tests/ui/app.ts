@@ -71,7 +71,12 @@ export const TIMER_MINIMUMS: Readonly<Record<number, number>> = { 24: 30, 25: 12
 
 export async function fillValues(page: Page, values: Readonly<Record<string, string>>): Promise<void> {
   for (const [name, value] of Object.entries(values)) {
-    await activeCard(page).locator(`input[name="${name}"]`).fill(value);
+    const input = activeCard(page).locator(`input[name="${name}"]`);
+    await input.fill(value);
+    // A value that arrives while Playwright types (a draft read from storage, another tab's change)
+    // can merge into the field. Fail here, at the field, rather than at a Complete button that stays
+    // disabled until the test times out.
+    await expect(input).toHaveValue(value);
   }
 }
 

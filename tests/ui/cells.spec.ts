@@ -104,7 +104,7 @@ test("names four installed cells in a build, shows each one's readings as typed,
 });
 
 test("a reading the run could not measure reads Not checked on the cell's page, never a clean result", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   for (const [serial, position] of [["N-1", "1"], ["N-3H", "3H"]] as const) {

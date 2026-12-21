@@ -16,6 +16,8 @@ vite.config.d.ts
 capacitor.config.js
 capacitor.config.d.ts
 eslint.config.d.ts
+# Android release signing: the properties file and the upload keystore stay on the owner's machine.
+android/keystore.properties
 *.jks
 *.keystore
 *.p12

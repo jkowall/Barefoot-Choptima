@@ -33,9 +33,9 @@ Phase 2 adds maintenance reminders and the cell order lead time with their due l
 
 Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503. See `documentation/backend.md`.
 
-Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their only native plugins are Filesystem and Share, which save exports. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
+Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their native plugins are Filesystem and Share, which save exports, and RevenueCat Purchases for the native subscription (`src/platform/subscription.ts`, `src/app/subscription/`), which gates only starting a new Assembly or Survival build in the apps; the website never gates. The Xcode project names the signing team, and Android release signing reads a git-ignored `android/keystore.properties`. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There are no notifications, no sign-in screen, no sync client, no sync merge rules, no subscription, and no other native feature (native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+There are no notifications, no sign-in screen, no sync client, no sync merge rules, and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
 
 ### What is planned
 
@@ -52,14 +52,14 @@ Today:
 - qrcode-generator for the Preflight tag, rendered locally as SVG
 - Vitest for unit tests, Playwright for browser smoke tests
 - Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
-- Capacitor 9 with iOS (Swift Package Manager) and Android shells; Filesystem and Share are the only plugins
+- Capacitor 9 with iOS (Swift Package Manager) and Android shells; the plugins are Filesystem, Share, and RevenueCat Purchases (`@revenuecat/purchases-capacitor`)
 - Wrangler for Cloudflare Workers Static Assets, and the Worker script in `worker/` for `/api/*` with D1
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: sign-in screens, the sync client and merge rules, RevenueCat for native subscriptions, and local notifications.
+Planned, by phase: sign-in screens, the sync client and merge rules, and local notifications.
 
-There are currently no accounts, analytics SDKs, subscriptions, or network dependencies in the app. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
+There are currently no accounts or analytics SDKs in the app, and the website makes no network requests of its own. The native apps' only network dependency is RevenueCat, for the subscription. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
 ## Repository structure
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
 import { compareInstants, idleGapSeconds, nextStep } from "../engine";
 import { AddedBadge, Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, PlusIcon, RunIcon, StatusBadge } from "../ui";
@@ -6,7 +6,7 @@ import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, runTitle } from "./content";
 import { dueCells, expiredInService } from "./due";
-import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
+import { formatDateTime, formatSpan, localCalendarDate, localCalendarDateNow, secondsBetween } from "./format";
 import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
@@ -15,6 +15,9 @@ import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
+import { Paywall } from "./subscription/Paywall";
+import { mayStartBuild } from "./subscription/state";
+import { subscriptionGates } from "../platform/subscription";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
 const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -38,6 +41,14 @@ export function Today() {
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
+  // A build the diver asked for in the app without an active subscription, held while the paywall shows.
+  const [gated, setGated] = useState<ListChoice | undefined>(undefined);
+  // Counts start requests. A store answer for an older request, or one that arrives after Today
+  // has closed, starts nothing.
+  const startRequest = useRef(0);
+  useEffect(() => () => {
+    startRequest.current += 1;
+  }, []);
   const storageFacts = useStorageFacts();
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
@@ -64,9 +75,27 @@ export function Today() {
   };
 
   const requestStart = (choice: ListChoice) => {
+    // In the apps, only a new build needs the subscription. Nothing else is gated, and a run
+    // already in progress is never stopped. The website never gates, so it never waits here.
+    const request = ++startRequest.current;
+    if (BUILD_KINDS.has(choice.kind) && subscriptionGates()) {
+      void mayStartBuild().then((allowed) => {
+        if (request !== startRequest.current) return;
+        if (allowed) continueStart(choice);
+        else setGated(choice);
+      });
+      return;
+    }
+    continueStart(choice);
+  };
+
+  const continueStart = (choice: ListChoice) => {
     const title = choiceTitle(choice, generation);
     if (BUILD_KINDS.has(choice.kind)) {
-      const expired = expiredInService(cells, today);
+      // Read the cells and the date now, not from the render that asked: in the apps a store check
+      // or a purchase can run in between, possibly across midnight on a cell's expiry date.
+      const day = localCalendarDateNow();
+      const expired = expiredInService(useApp.getState().cells, day);
       if (expired.length > 0) {
         setPending({
           choice,
@@ -74,7 +103,7 @@ export function Today() {
           body: [ACKNOWLEDGE.expiredBody],
           acknowledgements: expired.map(({ entry, expiresOn }) => ({
             kind: "expired-cell",
-            detail: { cellId: entry.record.id, serial: entry.record.serial, position: entry.state.position ?? "", expiresOn, today },
+            detail: { cellId: entry.record.id, serial: entry.record.serial, position: entry.state.position ?? "", expiresOn, today: day },
           })),
         });
         return;
@@ -204,6 +233,16 @@ export function Today() {
           </a>
         </section>
       )}
+
+      <Paywall
+        onActive={() => {
+          const choice = gated;
+          setGated(undefined);
+          if (choice !== undefined) continueStart(choice);
+        }}
+        onClose={() => setGated(undefined)}
+        open={gated !== undefined}
+      />
 
       <ConfirmDialog
         body={pending ? (

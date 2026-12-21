@@ -40,8 +40,17 @@ export function watchPreference(onChange: () => void): () => void {
 }
 
 export function applyTheme(theme: AppliedTheme, root: HTMLElement = document.documentElement): void {
-  if (theme === "dark") delete root.dataset.theme;
-  else root.dataset.theme = theme;
+  if ((root.dataset.theme ?? "dark") !== theme) {
+    if (theme === "dark") delete root.dataset.theme;
+    else root.dataset.theme = theme;
+
+    // Surfaces switch immediately. Finish the matching text, fill and border
+    // transitions before paint so the old ink never sits on the new surface.
+    // Leave timer progress, transforms and normal interactions alone.
+    for (const animation of root.getAnimations({ subtree: true })) {
+      if (animation instanceof CSSTransition && animation.transitionProperty.endsWith("color")) animation.finish();
+    }
+  }
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[theme]);
 }
 

@@ -1,4 +1,4 @@
-import { ExtrudeGeometry, Shape } from "three";
+import { ExtrudeGeometry, Matrix4, Shape } from "three";
 import { Layer, sides, type Section } from "./geometry";
 
 // The hand rises from a flexed elbow, with fingers curling in towards the palm.
@@ -21,7 +21,7 @@ function hand(d: Layer, s: number) {
       [x - s * curl, tipY - 3, z, r * 0.81, r * 0.8], [x - s * (curl + 5), tipY, z, 3, 4],
     ], [0, 0, 1], 10);
     d.oval("nail", [x - s * (curl - 6), tipY, z], [3, 7, r * 0.6], 0, 0, s);
-    d.oval("skin", [x + s * 9, 249 - 2 * i, z], [10, 13, r + 1]);
+    d.oval("skin", [x + s * 7, 246 - 2 * i, z], [9, 15, r + 1]);
   }
   d.oval("skin", [x - 12 * s, 218, 243], [18, 30, 19], 0.45);
   d.loft("skin", [
@@ -32,10 +32,41 @@ function hand(d: Layer, s: number) {
   d.oval("nail", [x - 38 * s, 279, 282], [6, 8, 3], -0.34);
 }
 
+// The left elbow stays forward of the sling. Carry the cuff and hand along
+// the last segment of the sleeve, with the fingers pointing ahead in trim.
+function leftArm(d: Layer) {
+  const sleeve = d.loft("suit", [
+    [166, 196, -216, 49, 57], [208, 178, -185, 72, 74], [244, 168, -130, 67, 69],
+    [272, 169, -62, 61, 61], [292, 163, 8, 55, 58], [303, 154, 72, 48, 50],
+    [307, 147, 113, 48, 48], [309, 154, 154, 53, 53], [312, 168, 199, 49, 50],
+    [316, 186, 245, 43, 43], [320, 209, 283, 36, 36], [323, 225, 308, 33, 32],
+    [325, 239, 329, 31, 31],
+  ], [1, 0, 0], 24);
+  sleeve.seam(.7, 1, 11, 1.55, "stitching");
+  sleeve.seam(-.85, 1, 11, 1.65, "seal");
+  for (const i of [3, 5, 7, 10]) sleeve.welt(i, 2, "trim");
+  for (const z of [86, 106, 126]) {
+    d.tube("trim", 2.6, [[268, 122, z], [290, 103, z], [320, 101, z], [345, 120, z]]);
+  }
+  const wrist = new Matrix4().makeRotationY(.10).multiply(new Matrix4().makeRotationX(.99))
+    .multiply(new Matrix4().makeRotationY(.65))
+    .setPosition(325, 239, 329).multiply(new Matrix4().makeTranslation(-323, -169, -211));
+  d.transformBy(wrist, () => cuff(d, 1));
+}
+
+function cuff(d: Layer, s: number) {
+  d.rod("seal", [323 * s, 159, 211], [323 * s, 178, 212], 34, 30, 24);
+  for (const h of [162, 167, 172]) {
+    const r = 35 - (h - 162) * .2;
+    d.rod("trim", [323 * s, h, 211], [323 * s, h + 2, 211], r, r - .5, 24);
+  }
+  hand(d, s);
+}
+
 function arm(d: Layer, s: number) {
-  // The right hand hangs below the loop. Keep the left arm straight at
-  // the controller wrist. Blend the flexion into the middle of the elbow.
-  const bend = s < 0 ? 0.51 : 0;
+  if (s > 0) return leftArm(d);
+  // Match the controller's rotation about the right elbow.
+  const bend = 0.51;
   const sections: Section[] = [
     [166 * s, 196, -216, 49, 57], [209 * s, 169, -199, 72, 73],
     [243 * s, 126, -162, 68, 68], [269 * s, 74, -114, 57, 61],
@@ -50,8 +81,8 @@ function arm(d: Layer, s: number) {
     return [x, -33 + (y + 33) * Math.cos(angle) - (z - 55) * Math.sin(angle),
       55 + (z - 55) * Math.cos(angle) + (y + 33) * Math.sin(angle), a, b];
   }), [1, 0, 0], 22);
-  sleeve.seam(s > 0 ? 0.7 : Math.PI - 0.7, 1, 11, 1.55, "stitching");
-  sleeve.seam(s > 0 ? -0.85 : Math.PI + 0.85, 1, 11, 1.65, "seal");
+  sleeve.seam(Math.PI - 0.7, 1, 11, 1.55, "stitching");
+  sleeve.seam(Math.PI + 0.85, 1, 11, 1.65, "seal");
   sleeve.welt(3, 1.8, "trim");
   sleeve.welt(5, 2, "trim");
   sleeve.welt(7, 2, "trim");
@@ -64,11 +95,7 @@ function arm(d: Layer, s: number) {
       [336 * s, -84, 42 + n * 18], [360 * s, -62, 42 + n * 16],
     ]);
   }
-  d.pitch(-33, 55, bend, () => {
-    d.rod("seal", [323 * s, 159, 211], [323 * s, 178, 212], 34, 30, 24);
-    d.rod("trim", [323 * s, 171, 212], [323 * s, 174, 212], 32, 32, 24);
-    hand(d, s);
-  });
+  d.pitch(-33, 55, bend, () => cuff(d, s));
 }
 
 function foot(d: Layer, s: number, y: number, z: number) {
@@ -89,6 +116,27 @@ function foot(d: Layer, s: number, y: number, z: number) {
   }
 }
 
+// The bellows fold, flap and drain eyelets follow the slope of the thigh.
+function pocket(d: Layer) {
+  const pose = new Matrix4().makeRotationZ(-.24).multiply(new Matrix4().makeRotationX(-.16))
+    .multiply(new Matrix4().makeRotationY(-.67)).setPosition(-181, -492, -123);
+  d.transformBy(pose, () => {
+    d.box("webbing", [0, 0, -8], [130, 184, 29], 13);
+    d.box("suit", [0, -2, 6], [116, 168, 21], 9);
+    d.box("suit", [0, -3, 18], [128, 174, 14], 7);
+    d.box("webbing", [0, 59, 24], [133, 65, 20], 9);
+    d.tube("trim", 2, [[-64, 66, 31], [-62, 36, 31], [-50, 30, 32],
+      [0, 29, 32], [50, 30, 32], [62, 36, 31], [64, 66, 31]]);
+    d.box("webbing", [0, 29, 35], [27, 41, 6], 3);
+    for (const s of sides) {
+      d.rod("stitching", [-11, 40 + s * 3, 38], [11, 40 + s * 3, 38], .85);
+      d.rod("trim", [s * 57, -79, 25], [s * 57, 27, 25], 1.2);
+      d.rod("alloy", [35 * s, -68, 24], [35 * s, -68, 27], 5);
+      d.rod("seal", [35 * s, -68, 26], [35 * s, -68, 28], 3);
+    }
+  });
+}
+
 function leg(d: Layer, s: number) {
   // Offset the two ankles to break symmetry in the diver's resting pose.
   const y = -884 + 25 * s, z = -581 + 18 * s;
@@ -103,6 +151,12 @@ function leg(d: Layer, s: number) {
   ], [1, 0, 0], 24);
   suit.seam(s > 0 ? 0.38 : Math.PI - 0.38, 1, 13, 1.7, "stitching");
   suit.seam(s > 0 ? -0.52 : Math.PI + 0.52, 2, 13, 1.7, "seal");
+  const panel = s > 0 ? 1.18 : Math.PI - 1.18;
+  suit.seam(panel, 1, 5, 2.1, "seal");
+  suit.seam(panel + s * .057, 1, 5, 1.1, "trim");
+  suit.welt(1, 1.8, "seal");
+  suit.welt(4, 1.8, "seal");
+  if (s < 0) pocket(d);
   suit.welt(5, 2.5, "trim");
   suit.welt(8, 2.5, "seal");
   suit.welt(12, 2.5, "trim");
@@ -136,6 +190,16 @@ function visor(d: Layer, s: number) {
     const geometry = new ExtrudeGeometry(shape, {
       depth: 5, curveSegments: 6, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2,
     });
+    // A shallow crown breaks up the rectangular studio reflections across
+    // the lens. Leave the bevel and the seating surface alone.
+    if (finish === "lens") {
+      const { normal, position } = geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        if (normal.getZ(i) < .99) continue;
+        normal.setXYZ(i, (position.getX(i) - 43 * s) / 320, position.getY(i) / 230, 1);
+      }
+      geometry.normalizeNormals();
+    }
     d.add(finish, geometry.rotateY(0.23 * s).translate(0, 401, offset));
   }
 }
@@ -149,7 +213,7 @@ function hood(d: Layer) {
 }
 
 function head(d: Layer) {
-  d.loft("suit", [
+  const hoodPanel = d.loft("suit", [
     [0, 245, -102, 53, 60], [0, 284, -70, 77, 90], [0, 340, -61, 91, 105],
     [0, 401, -65, 98, 108], [0, 448, -78, 93, 100], [0, 481, -80, 75, 83],
     [0, 506, -80, 42, 47], [0, 514, -80, 10, 12],
@@ -162,16 +226,19 @@ function head(d: Layer) {
   d.oval("seal", [0, 338, 47], [24, 7, 5]);
   d.loft("seal", [[0, 353, 52, 17, 15], [0, 361, 58, 21, 23], [0, 391, 55, 14, 18], [0, 407, 50, 11, 17]]);
   for (const s of sides) {
-    d.tube("trim", 2.2, [
-      [56 * s, 266, -75], [88 * s, 350, -85], [94 * s, 418, -80],
-      [62 * s, 475, -32], [34 * s, 488, -17], [20 * s, 462, 14], [17 * s, 440, 31],
-    ]);
+    hoodPanel.seam(s > 0 ? -.45 : Math.PI + .45, 1, 7, 1.8, "seal");
+    hoodPanel.seam(s > 0 ? -.51 : Math.PI + .51, 1, 7, 1.1, "trim");
     d.loft("webbing", [
       [80 * s, 399, 35, 14, 5], [98 * s, 396, -31, 15, 5], [96 * s, 403, -106, 16, 5],
       [78 * s, 412, -141, 18, 6], [42 * s, 414, -165, 22, 5], [0, 415, -174, 24, 5],
     ], [0, 1, 0], 10);
     d.box("trim", [89 * s, 399, 17], [16, 33, 37], 5, 0, -s * 0.23);
     d.box("alloy", [98 * s, 400, 19], [4, 23, 17], 2, 0, -s * 0.23);
+    for (let i = 0; i < 5; i++) {
+      d.rod("seal", [(101 + i * .4) * s, 387, -i * 6], [(101 + i * .4) * s, 408, -i * 6], 1.5);
+    }
+    d.rod("chrome", [99 * s, 400, 19], [102 * s, 400, 19], 4.5);
+    d.rod("seal", [102 * s, 400, 19], [103 * s, 400, 19], 2, 2, 6);
     const yaw = 0.22 * s, roll = -0.09 * s;
     d.box("seal", [43 * s, 400, 34], [87, 77, 53], 22, 0, yaw, roll);
     visor(d, s);

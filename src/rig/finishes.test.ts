@@ -1,10 +1,41 @@
-import { Mesh, Vector3, type MeshStandardMaterial, type TubeGeometry } from "three";
+import { DataTexture, LatheGeometry, Mesh, Vector2, Vector3, type MeshStandardMaterial, type TubeGeometry } from "three";
 import { describe, expect, it } from "vitest";
-import { grain } from "./finishes";
+import { grain, turnedUV } from "./finishes";
+import { initialRig } from "./config";
+import { buildWorn } from "./worn";
 import { buildUnit } from "./unit";
 import { Piece, surfaces } from "./unit/geometry";
 
 describe("equipment surfaces", () => {
+  it("keeps the same grain scale on a short cylinder lip and a long wall", () => {
+    const surface = new LatheGeometry([new Vector2(79, 0), new Vector2(82, 4), new Vector2(82, 504)]);
+    turnedUV(surface, 50);
+    const uv = surface.attributes.uv;
+    expect(uv.getY(1)).toBeCloseTo(.1);
+    expect(uv.getY(2)).toBeCloseTo(10.1);
+    expect(uv.getX(uv.count - 1) % 1).toBe(0);
+  });
+
+  it("retains texture coordinates after batching and gives the suit and harness different weaves", () => {
+    const worn = buildWorn({ ...initialRig, stages: [{ size: 80, label: "" }] });
+    for (const layer of Object.values(worn)) {
+      for (const mesh of layer.children as Mesh[]) {
+        const material = mesh.material as MeshStandardMaterial;
+        if (!material.map && !material.bumpMap && !material.roughnessMap && !material.normalMap) continue;
+        const { uv, position } = mesh.geometry.attributes;
+        expect(uv.count).toBe(position.count);
+        expect(uv.array.every(Number.isFinite)).toBe(true);
+      }
+    }
+    const finish = (name: string) => (worn.diver.getObjectByName("Diver · " + name) as Mesh).material as MeshStandardMaterial;
+    expect(finish("suit").normalMap).toBeTruthy();
+    expect(finish("webbing").normalMap).toBeTruthy();
+    const suit = finish("suit").map, webbing = finish("webbing").map;
+    if (!(suit instanceof DataTexture && webbing instanceof DataTexture)) throw new Error("Missing fabric textures");
+    expect(suit.image.data).not.toEqual(webbing.image.data);
+    expect(finish("seal").bumpMap).toBeTruthy();
+  });
+
   it("keeps fine aluminum relief directional and repeatable between scenes", () => {
     const { data, width, height } = grain(true).image;
     const copy = grain(true).image.data;

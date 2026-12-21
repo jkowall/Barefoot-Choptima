@@ -2,6 +2,7 @@ import { LatheGeometry, Vector2 } from "three";
 import type { Rig, UnitOptions } from "../config";
 import { type Piece, type Point, X, Y, Z, tau } from "./geometry";
 import type { Unit } from "./index";
+import { diluentPort } from "../worn/placement";
 import { valveSeat } from "./sideValves";
 
 const down: Point = [0, -1, 0];
@@ -200,19 +201,19 @@ function outlets(block: Piece, center: Point, y: number, first: boolean) {
   const bend: Point = first ? [-189, -63, 30] : [-195, 14, 21];
   block.hose("graphite", [mav, along(mav, down, 20), bend, [x, cy + 41, z], top], 5);
   const head = coupling(block, "solenoidEnd", [193, y - 19, 0], X);
-  // Both solenoid runs pass behind the canister, clear of the moving cover.
+  // Turn back toward the port inside the sling, clear of the moving cover.
   crimp(block, [x, cy, z - 13], back);
   if (first) {
     block.hose("graphite", [
       [x, cy, z - 31], [-192, -111, -28], [-193, -203, -84], [-167, -268, -93],
       [0, -277, -90], [159, -268, -93], [210, -227, -75],
-      [261, y - 1, -18], [246, y - 19, 0], head,
+      [230, y - 58, -40], [229, y - 21, -6], head,
     ], 5);
   } else {
     block.hose("graphite", [
       [x, cy, z - 31], [-194, -56, -71], [-193, -111, -89], [-149, -138, -78],
       [0, -144, -73], [157, -139, -75], [220, -130, -59],
-      [267, -104, -14], [248, -84, 0], head,
+      [231, -101, -16], [225, -84, 0], head,
     ], 5);
   }
 }
@@ -227,15 +228,15 @@ function diluent(hose: Piece, first: boolean, fitting: UnitOptions["fitting"], m
   crimp(loose, [177, -32, -102], X);
   const worn = hose.pose(true);
   const side = mount === "sidemount";
-  const port: Point = side ? [305, 73, -294] : [mount === "single" ? 0 : 108, 237, -495];
-  const tail = along(port, back, 17);
+  const port = diluentPort(mount);
+  const tail = along(port, Z, 17);
   worn.hose("graphite", side ? [
-    fork, [234, -15, -121], [261, 42, -182], [284, 91, -260], [299, 88, -323], tail,
+    fork, [235, -43, -128], [277, -66, -153], [362, -33, -147], [376, 43, -139], [350, 73, -157], tail,
   ] : [
-    fork, [243, -17, -156], [259, 64, -266], [230, 193, -347], [174, 282, -431],
-    [port[0] + 36, 294, -499], [port[0], 263, -527], tail,
+    fork, [241, -35, -165], [274, 38, -255], [252, 172, -302], [156, 258, -309],
+    [port[0] + 12, 246, -318], tail,
   ], 5.5);
-  crimp(worn, port, back);
+  crimp(worn, port, Z);
 }
 
 export function lines({ regulator, gasLines }: Unit, y: number, start: Point | undefined,

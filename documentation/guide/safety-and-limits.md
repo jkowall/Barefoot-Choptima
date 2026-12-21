@@ -24,7 +24,7 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufactu
 - **It does not replace the manufacturer's procedure.** The "Why" notes say why a step matters. They never say how to do it, and they add no limit or interval their sources do not state. The [3D explorer's](../rig.md) motion for ten Assembly steps is an approximate illustration that cannot verify assembly. The manufacturer's manual and your training are the authority for how a step is done.
 - **It makes no compatibility or validation claim.** Nothing in the app says it has been validated against any unit, standard, or training agency.
 - **It is not a backup.** Records live in one browser on one device. See [Getting started](getting-started.md#keeping-your-records).
-- **It does not remind you.** There is no reminder logic, no notification, and no background alert. Timer signals work only while the app is showing. See [features](../features.md) for what is planned.
+- **It does not notify you.** Maintenance reminders show on Today and in the Maintenance screen while the app is open, and in your calendar if you add the calendar file. There is no notification and no background alert. Timer signals work only while the app is showing. See [features](../features.md) for what is planned.
 - **It does not sync, and there are no accounts.** Your records leave the device only when you export or print them. The hosted website may count page views, as the privacy page says.
 
 ## How the app words things

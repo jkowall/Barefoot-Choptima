@@ -11,6 +11,7 @@ import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
 import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type LoadedRun } from "../store";
+import { canPrint } from "../../platform/print";
 import { ERRORS, GENERATION_SHORT, HISTORY, REPORT, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
 import { runStatus } from "./status";
 import { UnitReport } from "../report/UnitReport";
@@ -135,7 +136,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
     <div className="bf-screen bf-sheet">
       <div className="bf-sheet__top">
         <Button icon={<ChevronLeftIcon />} onClick={() => selectSheet(undefined)} variant="quiet">{SHEET.back}</Button>
-        {run.content !== undefined && <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{SHEET.print}</Button>}
+        {run.content !== undefined && canPrint() && <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{SHEET.print}</Button>}
       </div>
       {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
       <header className="bf-sheet__header">

@@ -58,8 +58,8 @@ function gauge(d: Layer, at: Point) {
 
 export function regulator(d: Layer, plan: RegulatorPlan) {
   const { low, high } = firstStage(d, plan.outlet, plan.direction);
-  d.tube("seal", 6.5, [low, plus(low, [0, 24, 0]), ...plan.secondVia, plus(plan.second, [0, 52, 0])]);
+  d.tube("seal", 6.5, [low, plus(low, [0, 24, 0]), ...plan.secondVia, plus(plan.second, [0, 40, 0])]);
   secondStage(d, plan.second);
-  d.tube("seal", 5, [high, plus(high, [0, -24, 0]), ...plan.gaugeVia, plus(plan.gauge, [0, 52, 0])]);
+  d.tube("seal", 5, [high, plus(high, [0, -24, 0]), ...plan.gaugeVia, plus(plan.gauge, [0, 40, 0])]);
   gauge(d, plan.gauge);
 }

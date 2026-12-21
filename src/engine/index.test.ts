@@ -76,6 +76,7 @@ const EXPECTED_EXPORTS = [
   "MalformedCsvError",
   "mappedCellCount",
   "mappingProblem",
+  "namedCells",
   "parseCsv",
   "readDiveLog",
   "statedTimeUnit",

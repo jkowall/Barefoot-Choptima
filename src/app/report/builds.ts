@@ -3,7 +3,7 @@
  * with the counts History shows for each. Pure: it reads loaded runs and computes nothing new.
  */
 import type { ChecklistKind } from "../../checklists/types";
-import { activity, compareInstants } from "../../engine";
+import { activity, compareInstants, runCellReadings } from "../../engine";
 import type { LinearityThresholds, StatsRun } from "../../engine";
 import { cellFlagCount } from "../stats";
 import type { LoadedRun } from "../store";
@@ -26,10 +26,6 @@ export function otherUnit(run: LoadedRun, serial: string | undefined): boolean {
   return recorded !== "" && current !== "" && recorded !== current;
 }
 
-/**
- * Completed builds, newest first. With a unit serial, builds recorded for another serial are left
- * out, so one unit's report never shows another's builds; a build with no recorded serial stays.
- */
 /** A completed build (Assembly or Survival) with an end time: the runs the report lists. */
 function isBuild(run: LoadedRun): boolean {
   return run.state.status === "completed" && run.state.endedAt !== undefined && BUILD_KINDS.has(run.state.kind);
@@ -40,7 +36,11 @@ export function otherUnitBuildCount(runs: readonly LoadedRun[], serial: string |
   return runs.filter((run) => isBuild(run) && otherUnit(run, serial)).length;
 }
 
-/** Every build for this unit, newest first, with nothing worked out for it. */
+/**
+ * Every build for this unit, newest first, with nothing worked out for it. With a unit serial,
+ * builds recorded for another serial are left out, so one unit's report never shows another's
+ * builds; a build with no recorded serial stays.
+ */
 export function unitBuilds(runs: readonly LoadedRun[], serial?: string): readonly LoadedRun[] {
   return runs
     .filter((run) => isBuild(run) && !otherUnit(run, serial))
@@ -78,16 +78,22 @@ export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: strin
 }
 
 /**
- * When a run's cell readings were taken: the latest completion of a step holding a value recorded
- * with a cell in its position. A run with none falls back to when it ended or started. Read from
- * the run's own record, so it works for a run whose content version is not held too.
+ * When a run's cell readings were taken: the latest of its cell readings. For a run whose content
+ * version is not held, the latest completion of a step holding a value recorded with a cell in its
+ * position. A run with none falls back to when it ended or started.
  */
 export function cellReadingAt(run: LoadedRun): string {
   let latest: string | undefined;
+  const later = (at: string) => { if (latest === undefined || compareInstants(at, latest) > 0) latest = at; };
+  // A run this app can read: every cell reading its list records, registered cell or not.
+  if (run.content !== undefined) {
+    for (const reading of runCellReadings(run.content.definition, run.state)) later(reading.at);
+    return latest ?? run.state.endedAt ?? run.state.startedAt;
+  }
   for (const step of Object.values(run.state.steps)) {
     if (step.status !== "completed" || step.completedAt === undefined) continue;
     if (!Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId !== undefined)) continue;
-    if (latest === undefined || compareInstants(step.completedAt, latest) > 0) latest = step.completedAt;
+    later(step.completedAt);
   }
   return latest ?? run.state.endedAt ?? run.state.startedAt;
 }

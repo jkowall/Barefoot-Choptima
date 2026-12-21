@@ -755,6 +755,8 @@ export const DIVE_LOG = {
   chartAxisBar: "PPO2 (bar)",
   chartAxisMv: "Millivolts (mV)",
   chartTime: "Minutes into the dive",
+  chartTimeFromFirst: "Minutes from the log's first sample",
+  timeOfDayNote: "This log gives times of day, so every time here, including \"into the dive\" below, counts from its first sample. If the export began after the dive started, the times into the dive are later by that much.",
   chartLabel: (cells: number, minutes: string) => `Line chart of ${String(cells)} cells over ${minutes} minutes. Flagged stretches are listed below the chart, and its readings are in the table after it.`,
   flagLegend: "Possible divergence",
   thinned: "The chart draws fewer samples so it stays readable, keeping the lowest and highest reading of each part and the edges of every flagged stretch. The comparison used every sample.",
@@ -762,6 +764,7 @@ export const DIVE_LOG = {
   tableTitle: "Readings as a table",
   tableNote: "The samples the chart draws, in time order. A reading inside a flagged stretch is marked.",
   tableTime: "Time into the dive",
+  tableTimeFromFirst: "Time from the first sample",
   tableNoReading: "No reading",
   skipped: (count: number) => `${String(count)} ${count === 1 ? "row" : "rows"} without a readable time ${count === 1 ? "was" : "were"} left out.`,
   noSamples: "No rows with a readable time and cell readings were found under the header.",
@@ -813,6 +816,8 @@ export const EXPORT = {
   lastExportMeaning: "The time this app made the file. It cannot tell whether the file was saved or is still there.",
   failedTitle: "No file was made",
   failedBody: "The records could not be read for the export. Nothing was changed. Try again.",
+  /** The native apps: the file could not be written, or the share sheet could not open. */
+  saveFailedBody: "The file could not be written or offered for sharing on this device. Nothing was changed. Try again.",
 } as const;
 
 export const IMPORT = {

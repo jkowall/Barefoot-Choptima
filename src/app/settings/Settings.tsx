@@ -27,7 +27,7 @@ import { SIBLING_APPS } from "../siblings";
 import { TagPanel } from "../tag/TagPanel";
 
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
-import { downloadText } from "./download";
+import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
 
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
@@ -448,19 +448,24 @@ function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadi
 
 function ExportGroup() {
   const [last, setLast] = useState<string | undefined>(lastExportAt);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"read" | "save" | undefined>(undefined);
   const exportJson = async () => {
     const result = await exportEverything();
-    setFailed(!result.ok);
+    setFailed(result.ok ? undefined : "read");
     if (!result.ok) return;
-    downloadText(result.json, datedFileName("barefoot-choptima", "json", Date.now()), "application/json");
+    const outcome = await saveText(result.json, datedFileName("barefoot-choptima", "json", Date.now()), "application/json");
+    if (outcome === "failed") setFailed("save");
+    // Only a file handed to the browser or the share sheet counts as an export.
+    if (outcome !== "handed-off") return;
     noteExport(result.at);
     setLast(result.at);
   };
   const exportCsv = async () => {
     const result = await exportRunsCsv();
-    setFailed(!result.ok);
-    if (result.ok) downloadText(result.csv, datedFileName("barefoot-choptima-runs", "csv", Date.now()), "text/csv");
+    setFailed(result.ok ? undefined : "read");
+    if (!result.ok) return;
+    const outcome = await saveText(result.csv, datedFileName("barefoot-choptima-runs", "csv", Date.now()), "text/csv");
+    if (outcome === "failed") setFailed("save");
   };
   return (
     <Group id="settings-export" title={EXPORT.title}>
@@ -482,7 +487,7 @@ function ExportGroup() {
           <p className="bf-field__hint">{EXPORT.csvHint}</p>
         </div>
       </div>
-      {failed && <Callout announce title={EXPORT.failedTitle} tone="alert">{EXPORT.failedBody}</Callout>}
+      {failed !== undefined && <Callout announce title={EXPORT.failedTitle} tone="alert">{failed === "read" ? EXPORT.failedBody : EXPORT.saveFailedBody}</Callout>}
     </Group>
   );
 }

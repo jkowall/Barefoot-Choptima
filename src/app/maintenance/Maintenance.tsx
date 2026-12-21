@@ -19,8 +19,8 @@ import { Button, Callout, ChevronLeftIcon, ConfirmDialog, DeleteIcon, DocumentIc
 import { datedFileName, localCalendarDate } from "../format";
 import { navigate, useNow } from "../hooks";
 import { deleteReminder, saveReminder, updateSettings, useApp, type ReminderFields } from "../store";
-import { ERRORS, MAINTENANCE } from "../words";
-import { downloadText } from "../settings/download";
+import { ERRORS, EXPORT, MAINTENANCE } from "../words";
+import { saveText } from "../settings/download";
 import { NumberSetting, wholeIn } from "../settings/Settings";
 import { calendarEvents } from "./calendarFile";
 
@@ -53,6 +53,7 @@ export function Maintenance() {
   const [editing, setEditing] = useState<Editing>(undefined);
   const [deleting, setDeleting] = useState<ReminderRecord | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  const [calendarFailed, setCalendarFailed] = useState(false);
   const lead = settings?.cellOrderLeadDays;
 
   const done = async (reminder: ReminderRecord) => {
@@ -64,8 +65,10 @@ export function Maintenance() {
   };
 
   const events = calendarEvents(reminders, cells, lead);
-  const download = () => {
-    downloadText(buildCalendar(events, new Date(Date.now()).toISOString(), MAINTENANCE.calendarName), datedFileName("barefoot-choptima-reminders", "ics", Date.now()), "text/calendar");
+  const download = async () => {
+    // On the web a browser download; in the native shells the share sheet, as for exports.
+    const outcome = await saveText(buildCalendar(events, new Date(Date.now()).toISOString(), MAINTENANCE.calendarName), datedFileName("barefoot-choptima-reminders", "ics", Date.now()), "text/calendar");
+    setCalendarFailed(outcome === "failed");
   };
 
   return (
@@ -134,9 +137,10 @@ export function Maintenance() {
       <section aria-labelledby="maintenance-calendar" className="bf-panel">
         <h2 className="bf-panel__title" id="maintenance-calendar">{MAINTENANCE.calendarTitle}</h2>
         <p className="bf-panel__note">{MAINTENANCE.calendarIntro}</p>
+        {calendarFailed && <Callout announce title={EXPORT.failedTitle} tone="alert">{EXPORT.saveFailedBody}</Callout>}
         {events.length === 0 ? <p className="bf-panel__empty">{MAINTENANCE.calendarEmpty}</p> : (
           <div className="bf-export__item">
-            <Button icon={<DocumentIcon />} onClick={download} variant="secondary">{MAINTENANCE.calendarButton}</Button>
+            <Button icon={<DocumentIcon />} onClick={() => void download()} variant="secondary">{MAINTENANCE.calendarButton}</Button>
             <p className="bf-field__hint">{MAINTENANCE.calendarSnapshot}</p>
           </div>
         )}

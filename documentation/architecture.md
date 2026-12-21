@@ -20,7 +20,7 @@ Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with
 | Headers and CSP | `public/_headers`, meta tag in `index.html` | Kept identical; enforced by `src/contentSecurityPolicy.test.ts` |
 | Hosting config | `wrangler.jsonc` | Worker `barefoot-choptima`, static assets from `dist/` with single-page-application fallback, custom domain `choptima.barefootdive.app`; the Worker script runs first only for `/api/*` |
 | [Backend](backend.md) (switched off) | `worker/`, `migrations/` | Phase 3 groundwork: Google and Apple sign-in, sessions, linking, account deletion, and a sync transport on D1. `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"`, so every account and sync endpoint answers 503; the app has no sign-in screen or sync client |
-| Native config | `capacitor.config.ts` | App ID `com.trimixblender.barefootchoptima`; no `ios/` or `android/` yet |
+| [Native shells](native.md) | `capacitor.config.ts`, `ios/`, `android/` | App ID `com.trimixblender.barefootchoptima`; Capacitor shells around the web build, with Filesystem and Share for exports |
 | Documentation site | `documentation/`, `documentation/.vitepress/` | VitePress, deployed to GitHub Pages from `main` by `.github/workflows/docs.yml`. It shares no code with the app |
 
 The run is an append-only event log and run state is a fold over it. A completed run records the content version and text pack it ran against. Details: [engine.md](engine.md), [cells.md](cells.md), [storage.md](storage.md), [flows.md](flows.md), [checklist-content.md](checklist-content.md), [step-notes.md](step-notes.md).

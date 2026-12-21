@@ -66,6 +66,17 @@ describe("store actions", () => {
     expect(useSubscription.getState().status).toEqual({ active: true, platform: "ios" });
   });
 
+  it("keeps a check's answer when a restore that failed finishes first", async () => {
+    let answerCheck: (status: unknown) => void = () => undefined;
+    platform.checkSubscription.mockReturnValue(new Promise((resolve) => { answerCheck = resolve; }));
+    platform.restorePurchases.mockResolvedValue({ active: false, platform: "ios", problem: "unavailable" });
+    const check = refreshSubscription();
+    await restore();
+    answerCheck({ active: true, platform: "ios" });
+    expect(await check).toEqual({ active: true, platform: "ios" });
+    expect(useSubscription.getState().status).toEqual({ active: true, platform: "ios" });
+  });
+
   it("says when a restore found nothing", async () => {
     platform.restorePurchases.mockResolvedValue({ active: false, platform: "android" });
     await restore();

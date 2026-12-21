@@ -588,10 +588,10 @@ The median is used, not the mean, so one cell far off does not pull the referenc
 
 | Threshold | Default | Bounds | Basis |
 | --- | --- | --- | --- |
-| Apart by more than | 0.20 bar | 0.05 to 1 bar, at most two decimal places | None published. This app's starting point. |
-| For at least | 30 seconds | 5 to 600 seconds | None published. Long enough that a single noisy sample raises nothing. |
+| PPO2 apart by more than | 0.20 bar | 0.05 to 1 bar, at most two decimal places | None published. This app's starting point, pending an expert's view. For comparison, a Shearwater controller votes a sensor out when it is not within 20% of either other sensor, at each moment. |
+| For at least | 600 seconds (ten minutes) | 5 to 3,600 seconds | None published. Set by the owner: cells can briefly differ by more than the PPO2 limit in normal diving, so only a lasting difference is flagged. |
 
-Both are inputs on the screen for one comparison and are not saved. A value outside the bounds stops the comparison until it is corrected; no default stands in for it. A millivolt log, which is never compared, is still charted. The screen says the defaults are this app's starting point, not a published limit, and every flag carries the threshold that raised it. The owner decides the defaults before release.
+Both are inputs on the screen for one comparison and are not saved. A value outside the bounds stops the comparison until it is corrected; no default stands in for it. A millivolt log, which is never compared, is still charted. The screen says the defaults are this app's starting point, not a published limit, and every flag carries the threshold that raised it. The owner set the ten-minute default; the PPO2 difference default awaits an expert's view.
 
 ### 11.4 Millivolt logs
 
@@ -599,6 +599,6 @@ A log of millivolts is charted and never compared. Each cell's millivolts in the
 
 ### 11.5 Wording, severity, and limits
 
-`src/engine/cells/divergenceMessages.ts` follows section 7: a flag's headline starts "Possible", its detail gives the span in minutes and seconds into the dive, the largest difference, and the threshold; its causes are listed under `CAUSES_TITLE`; its action ends with the replacement rule. A flag is an alert. A comparison with no flag reads "No cell apart by more than 0.20 bar for 30 seconds or longer" (with the thresholds used) and is a note. When gaps, rows left out without a readable time (at the edges of the log too), samples with fewer than two readings, or a cell missing from some samples left part of the log unchecked, the headline adds "in the parts of the log that could be compared" and the result is a caution. When no part of the log without a gap lasts the minimum time, the headline reads "Nothing could be flagged: no part of the log without a gap lasts 30 seconds" instead, also a caution. It is never called good. Every comparison carries two notes: that cells that agree can be wrong together and that the comparison cannot rule out a current-limited cell, and that the file was not saved.
+`src/engine/cells/divergenceMessages.ts` follows section 7: a flag's headline starts "Possible", its detail gives the span in minutes and seconds into the dive, the largest difference, and the threshold; its causes are listed under `CAUSES_TITLE`; its action ends with the replacement rule. A flag is an alert. A comparison with no flag reads "No cell apart by more than 0.20 bar for 600 seconds or longer" (with the thresholds used) and is a note. When gaps, rows left out without a readable time (at the edges of the log too), samples with fewer than two readings, or a cell missing from some samples left part of the log unchecked, the headline adds "in the parts of the log that could be compared" and the result is a caution. When no part of the log without a gap lasts the minimum time, the headline reads "Nothing could be flagged: no part of the log without a gap lasts 600 seconds" instead, also a caution. It is never called good. Every comparison carries two notes: that cells that agree can be wrong together and that the comparison cannot rule out a current-limited cell, and that the file was not saved.
 
 Not verified: the column names in real exports from the Petrel 3, the NERD 2, or desktop and phone log software; the order of causes; and any basis for the two defaults.

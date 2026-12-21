@@ -59,6 +59,10 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   await panel.locator('input[type="file"]').setInputFiles({ name: "dive-7.csv", mimeType: "text/csv", buffer: Buffer.from(diveCsv((t) => (t >= 240 && t <= 330 ? "0.85" : "1.19"))) });
   await expect(panel).toContainText("dive-7.csv");
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
+  // At the default of ten minutes, the 90-second stretch is not flagged.
+  await expect(panel.getByLabel(/For at least/)).toHaveValue("600");
+  await expect(panel).toContainText("No cell apart by more than 0.20 bar for 600 seconds or longer");
+  await panel.getByLabel(/For at least/).fill("30");
   await expect(panel).toContainText("1 possible divergence flagged");
   await expect(panel).toContainText("Possible divergence: cell 3 in the log");
   await expect(panel).toContainText("From 4:00 to 5:30 into the dive");
@@ -69,7 +73,7 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   await panel.getByLabel(/For at least/).fill("120");
   await expect(panel).toContainText("No cell apart by more than 0.20 bar for 120 seconds or longer");
   // A threshold out of bounds stops the comparison; it never falls back to a default.
-  await panel.getByLabel(/For at least/).fill("601");
+  await panel.getByLabel(/For at least/).fill("3601");
   await expect(panel).toContainText("Nothing is compared until both thresholds are inside their bounds");
   await expect(panel).not.toContainText("possible divergence");
   await panel.getByLabel(/For at least/).fill("120");
@@ -109,7 +113,7 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await expect(panel).toContainText("Not compared");
   await expect(panel).toContainText("millivolts scale differently");
   // A threshold out of bounds never hides a millivolt log, which is not compared anyway.
-  await panel.getByLabel(/For at least/).fill("601");
+  await panel.getByLabel(/For at least/).fill("3601");
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   await expect(panel).toContainText("millivolts scale differently");
   await expect(panel).not.toContainText("Nothing is compared until both thresholds");
@@ -137,5 +141,5 @@ test("a reading that stands alone between gaps is drawn as a marker, and the gap
   await panel.locator('input[type="file"]').setInputFiles({ name: "sparse.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(panel.locator(".bf-dive__svg .bf-mark")).toHaveCount(6);
   await expect(panel).toContainText("The log has 1 gap");
-  await expect(panel).toContainText("No part of the log without a gap lasts 30 seconds");
+  await expect(panel).toContainText("No part of the log without a gap lasts 600 seconds");
 });

@@ -18,13 +18,15 @@ export interface DivergenceThresholds {
 
 /**
  * Defaults the diver can change for each comparison. They are this app's starting point, not a
- * published limit, and the screen says so. Owner decision pending before release.
+ * published limit, and the screen says so. The owner set ten minutes (2026-12-21): cells can
+ * briefly differ by more than this in normal diving, so only a lasting difference is flagged. The
+ * PPO2 difference awaits an expert's view.
  */
-export const DEFAULT_DIVERGENCE_THRESHOLDS: DivergenceThresholds = { bar: 0.2, seconds: 30 };
+export const DEFAULT_DIVERGENCE_THRESHOLDS: DivergenceThresholds = { bar: 0.2, seconds: 600 };
 export const DIVERGENCE_BAR_MIN = 0.05;
 export const DIVERGENCE_BAR_MAX = 1;
 export const DIVERGENCE_SECONDS_MIN = 5;
-export const DIVERGENCE_SECONDS_MAX = 600;
+export const DIVERGENCE_SECONDS_MAX = 3600;
 /**
  * The longest time between two samples that a stretch runs across. A longer interval, or rows left
  * out between two samples, ends every open stretch: what happened in between was not observed.

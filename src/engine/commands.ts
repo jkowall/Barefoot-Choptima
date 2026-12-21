@@ -146,17 +146,38 @@ export function heldBy(definition: ChecklistDefinition, state: RunState, stepId:
   let holding: readonly string[] = [];
   const index = sequence.indexOf(stepId);
   if (index > 0) holding = sequence.slice(0, index);
-  else if (index === -1 && definition.redoReopensLaterSteps === true && sequence.length > 0) {
-    const steps = allSteps(definition);
-    const lastIndex = steps.find((located) => located.step.id === sequence.at(-1))?.index;
-    const own = steps.find((located) => located.step.id === stepId)?.index;
-    if (lastIndex !== undefined && own !== undefined && own > lastIndex) holding = sequence;
-  }
+  else if (afterSequence(definition, stepId)) holding = sequence;
   return holding.find((earlierId) => {
     const located = findStep(definition, earlierId);
     if (located === undefined || !stepApplies(definition, located.step, state)) return false;
     return (state.steps[earlierId]?.status ?? "pending") === "pending";
   });
+}
+
+/**
+ * Rule 8.7: true for a step after the last step of the content's `redoSequence`, when the content
+ * also sets `redoReopensLaterSteps`. A reopening of the sequence takes such a step along, and the
+ * sequence holds it back.
+ */
+function afterSequence(definition: ChecklistDefinition, stepId: string): boolean {
+  const sequence = definition.redoSequence ?? [];
+  if (definition.redoReopensLaterSteps !== true || sequence.length === 0 || sequence.includes(stepId)) return false;
+  const steps = allSteps(definition);
+  const lastIndex = steps.find((located) => located.step.id === sequence.at(-1))?.index;
+  const own = steps.find((located) => located.step.id === stepId)?.index;
+  return lastIndex !== undefined && own !== undefined && own > lastIndex;
+}
+
+/**
+ * Rules 5.16 and 4.13: what an event for `stepId` records of the resets its state had seen. For
+ * a step a reset can name (a step of the content's `redoSequence`, or one after it under
+ * `redoReopensLaterSteps`), the count of resets of the step in `state`, 0 included, so the fold
+ * can refuse the event after a reset this state did not hold. Nothing for any other step, whose
+ * events stay exactly as before.
+ */
+function resetsSeen(definition: ChecklistDefinition, state: RunState, stepId: string): { readonly resetsSeen?: number } {
+  const reachable = (definition.redoSequence ?? []).includes(stepId) || afterSequence(definition, stepId);
+  return reachable ? { resetsSeen: state.steps[stepId]?.resets ?? 0 } : {};
 }
 
 /**
@@ -247,8 +268,9 @@ export interface CompleteStepInput extends CompletionValuesInput {
 }
 
 /**
- * Rules 5.4, 5.5, and 8.7. Completes exactly one step. A skipped step must be reopened first, and a
- * step of the content's `redoSequence` waits for the steps before it.
+ * Rules 5.4, 5.5, 8.7, and 5.16. Completes exactly one step. A skipped step must be reopened first,
+ * and a step of the content's `redoSequence` waits for the steps before it. A step a reset can
+ * reach records how many resets of it the state held (`resetsSeen`).
  */
 export function completeStep(
   definition: ChecklistDefinition,
@@ -291,10 +313,13 @@ export function completeStep(
       timer = { timer: { ...record, override: { reason } } };
     }
   }
-  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer });
+  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer, ...resetsSeen(definition, state, step.id) });
 }
 
-/** Rule 5.6: a pending step that applies (rule 6.6), with a reason of at least 3 non-space characters. */
+/**
+ * Rule 5.6: a pending step that applies (rule 6.6), with a reason of at least 3 non-space
+ * characters. A step a reset can reach records `resetsSeen` (rule 5.16).
+ */
 export function skipStep(
   definition: ChecklistDefinition,
   state: RunState,
@@ -308,7 +333,7 @@ export function skipStep(
   if (!stepApplies(definition, located.step, state)) return fail({ code: "step-not-applicable", stepId: input.stepId });
   if ((state.steps[input.stepId]?.status ?? "pending") !== "pending") return fail({ code: "not-pending", stepId: input.stepId });
   if (!reasonIsSufficient(input.reason)) return fail({ code: "reason-too-short" });
-  return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason });
+  return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason, ...resetsSeen(definition, state, input.stepId) });
 }
 
 /**
@@ -336,7 +361,10 @@ export function reopenStep(
   return ok({ ...base(state, context), type: "step.reopened", stepId: input.stepId, ...reason, ...also });
 }
 
-/** Rule 5.7: a pending step that applies and has a timer. Starting again restarts the timer. */
+/**
+ * Rule 5.7: a pending step that applies and has a timer. Starting again restarts the timer. A step
+ * a reset can reach records `resetsSeen` (rule 5.16).
+ */
 export function startTimer(
   definition: ChecklistDefinition,
   state: RunState,
@@ -353,7 +381,7 @@ export function startTimer(
   // Rule 8.7: a timed step after Assembly's calibration sequence waits for it, as its completion does.
   const earlierStepId = earlierPendingInSequence(definition, state, input.stepId);
   if (earlierStepId !== undefined) return fail({ code: "earlier-step-pending", stepId: input.stepId, earlierStepId });
-  return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId });
+  return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId, ...resetsSeen(definition, state, input.stepId) });
 }
 
 /** Rule 5.7: stops a running timer without completing the step. */
@@ -373,7 +401,8 @@ export function cancelTimer(
 /**
  * Rule 8.5: confirms one step on the `stepsToReverify` list. Values are not replaced (rule 8.6). A
  * listed step whose kind is `"run-again"` (a timer, or `reverifyRequiresRedo` in the content) is
- * refused with `must-run-again`: it is reopened and done again.
+ * refused with `must-run-again`: it is reopened and done again. A step a reset can reach records
+ * `resetsSeen` (rule 5.16), so a confirmation made before a reset never confirms what came after it.
  */
 export function reverifyStep(
   definition: ChecklistDefinition,
@@ -389,7 +418,7 @@ export function reverifyStep(
     return fail({ code: "not-awaiting-reverification", stepId: input.stepId });
   }
   if (mustRunAgain(located.step)) return fail({ code: "must-run-again", stepId: input.stepId });
-  return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId });
+  return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId, ...resetsSeen(definition, state, input.stepId) });
 }
 
 /** Rule 8.3: records the current idle gap. Accepted at any time on an active run, even past the threshold. */

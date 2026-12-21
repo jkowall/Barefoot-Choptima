@@ -67,6 +67,28 @@ describe("record validation", () => {
     expect(runEventProblems({ ...base, type: "step.skipped", stepId: "s", reason: "why", alsoReopened: [] })).toEqual([]);
   });
 
+  it("4.13 and 5.16 a completion, skip, timer start, or confirmation may count the resets its device had seen; without it the event is checked as before", () => {
+    const events = [
+      { ...base, type: "step.completed", stepId: "s", values: {} },
+      { ...base, type: "step.skipped", stepId: "s", reason: "why" },
+      { ...base, type: "timer.started", stepId: "s" },
+      { ...base, type: "step.reverified", stepId: "s" },
+    ];
+    const notACount = "event.resetsSeen is not a whole number of 0 or more";
+    for (const event of events) {
+      expect(runEventProblems(event)).toEqual([]);
+      expect(runEventProblems({ ...event, resetsSeen: 0 })).toEqual([]);
+      expect(runEventProblems({ ...event, resetsSeen: 3 })).toEqual([]);
+      for (const bad of [-1, 1.5, "1", null, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
+        expect(runEventProblems({ ...event, resetsSeen: bad })).toEqual([notACount]);
+      }
+    }
+    // The field belongs to those four types; on another one it is an unknown key, kept as unknown
+    // keys are (documentation/storage.md), and the fold does not read it there.
+    expect(runEventProblems({ ...base, type: "timer.cancelled", stepId: "s", resetsSeen: "x" })).toEqual([]);
+    expect(runEventProblems({ ...base, type: "step.reopened", stepId: "s", resetsSeen: -1 })).toEqual([]);
+  });
+
   it("5.15 a stored ending event with malformed thresholds is a problem like any other", () => {
     expect(runEventProblems({ ...base, type: "run.completed", linearityThresholds: { betweenCells: 0, absolute: 1.5 } })).toEqual([
       "event.linearityThresholds.betweenCells is not a number above 0 and at most 1",

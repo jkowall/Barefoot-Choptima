@@ -20,7 +20,7 @@ import {
 } from "./commands";
 import type { FieldInput } from "./values";
 import { foldRun } from "./fold";
-import { parseHlc } from "./hlc";
+import { nextHlc, parseHlc } from "./hlc";
 import { noLongerApplying, outstandingSteps, rangeFlags, reverificationKind, runOutcome, staleSteps, stepsToReverify, timerStatus } from "./views";
 import type { Driver } from "./testing/fixtures";
 import { SECTION_CHECKS, SECTION_PREP, THRESHOLDS, checklistText, createDriver, definition, instantAt, testHlc, testId, textPack } from "./testing/fixtures";
@@ -1011,7 +1011,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     expect(event).toMatchObject({ type: "step.reopened", stepId: "cells", alsoReopened: ["pressure", "battery"] });
     const s = d.state();
     for (const stepId of ["cells", "pressure", "battery"]) {
-      expect(s.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: s.steps[stepId]?.completions });
+      expect(s.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: s.steps[stepId]?.completions, resets: 1 });
     }
     expect([s.steps["cells"]?.completions, s.steps["pressure"]?.completions, s.steps["battery"]?.completions]).toEqual([1, 0, 1]);
 
@@ -1023,7 +1023,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     const middle = reopenIn(sequenceDefinition, m, "pressure");
     expect(middle).toMatchObject({ stepId: "pressure", alsoReopened: ["cells", "battery"] });
     expect(m.state().steps["cells"]?.status).toBe("pending");
-    expect(m.state().steps["battery"]).toEqual({ status: "pending", values: {}, changedHlc: middle.hlc, completions: 0 });
+    expect(m.state().steps["battery"]).toEqual({ status: "pending", values: {}, changedHlc: middle.hlc, completions: 0, resets: 1 });
   });
 
   it("8.7 reopening the last step of the sequence, or a step outside it, reopens only that step, as the event did before", () => {
@@ -1174,7 +1174,7 @@ describe("section 8: a redo sequence that also reopens the later steps (rule 8.7
     must(completeIn(laterDefinition, d, "pressure", pressureValues));
     const late = reopenIn(laterDefinition, d, "cells");
     expect(late.type === "step.reopened" ? late.alsoReopened : undefined).toContain("prebreathe");
-    expect(d.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: late.hlc, completions: 0 });
+    expect(d.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: late.hlc, completions: 0, resets: 1 });
     // Completing it afterwards needs a fresh start.
     must(completeIn(laterDefinition, d, "cells", cellValues));
     must(completeIn(laterDefinition, d, "pressure", pressureValues));
@@ -1236,5 +1236,243 @@ describe("section 8: a step the content marks as redone after a gap (rules 8.4 a
     must(completeIn(redoDefinition, d, "cells", { c1: num("10.9"), c2: num("11.2") }));
     expect(stepsToReverify(redoDefinition, d.state())).toEqual([]);
     expect(d.state().steps["cells"]).toMatchObject({ status: "completed", completions: 2, values: { c1: { raw: "10.9" } } });
+  });
+});
+
+/**
+ * The fixture with a redo sequence in the middle, for rule 4.13: `cells` comes before the
+ * sequence, so no reset reaches it; `pressure` and `scrubber` are the sequence; `packing` (radial
+ * only), `prebreathe`, `battery`, and `loop` come after it and are reopened with it.
+ */
+const middleDefinition: ChecklistDefinition = { ...definition, redoSequence: ["pressure", "scrubber"], redoReopensLaterSteps: true };
+const axialScrubber = { kind: choice("axial"), sorb: choice("granular") };
+
+/** The step, and the count an event records of the resets its device had seen (rule 4.13), or undefined. */
+function seenOf(event: RunEvent): { readonly stepId: string; readonly count: number } | undefined {
+  switch (event.type) {
+    case "step.completed":
+    case "step.skipped":
+    case "timer.started":
+    case "step.reverified":
+      return event.resetsSeen === undefined ? undefined : { stepId: event.stepId, count: event.resetsSeen };
+    default:
+      return undefined;
+  }
+}
+
+describe("rule 5.16: what an entry records of the resets its state had seen", () => {
+  it("5.16 a completion, skip, timer start, or confirmation of a step a reset can reach counts that step's resets, 0 included", () => {
+    const d = start();
+    expect(completeIn(middleDefinition, d, "cells", cellValues)).not.toHaveProperty("value.resetsSeen");
+    expect(must(completeIn(middleDefinition, d, "pressure", pressureValues))).toMatchObject({ resetsSeen: 0 });
+    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ resetsSeen: 0 });
+    expect(must(d.run((c) => startTimer(middleDefinition, d.state(), { stepId: "prebreathe" }, c)))).toMatchObject({ type: "timer.started", resetsSeen: 0 });
+
+    // The first reset. The reopening itself carries no count; what follows it counts 1.
+    const first = reopenIn(middleDefinition, d, "pressure");
+    expect(first).not.toHaveProperty("resetsSeen");
+    expect(first).toMatchObject({ alsoReopened: ["scrubber", "packing", "prebreathe", "battery", "loop"] });
+    expect(d.state().steps["prebreathe"]).toMatchObject({ resets: 1 });
+    expect(d.state().steps["cells"]).not.toHaveProperty("resets");
+    expect(must(completeIn(middleDefinition, d, "pressure", pressureValues))).toMatchObject({ resetsSeen: 1 });
+    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ resetsSeen: 1 });
+    expect(must(d.run((c) => skipStep(middleDefinition, d.state(), { stepId: "prebreathe", reason: "done on the boat" }, c)))).toMatchObject({ resetsSeen: 1 });
+    expect(must(completeIn(middleDefinition, d, "battery", batteryValues))).toMatchObject({ resetsSeen: 1 });
+
+    // A confirmation after a gap counts too, and one of a step no reset reaches carries nothing.
+    must(d.run((c) => resumeRun(middleDefinition, d.state(), {}, c)));
+    expect(must(d.run((c) => reverifyStep(middleDefinition, d.state(), { stepId: "battery" }, c)))).toMatchObject({ type: "step.reverified", resetsSeen: 1 });
+    expect(must(d.run((c) => reverifyStep(middleDefinition, d.state(), { stepId: "cells" }, c)))).not.toHaveProperty("resetsSeen");
+
+    // A second reset counts 2. Reopening the sequence's last step alone is no reset, and a plain
+    // reopening of a step outside the sequence counts nothing.
+    reopenIn(middleDefinition, d, "pressure");
+    expect(must(completeIn(middleDefinition, d, "pressure", pressureValues))).toMatchObject({ resetsSeen: 2 });
+    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ resetsSeen: 2 });
+    expect(reopenIn(middleDefinition, d, "scrubber")).not.toHaveProperty("alsoReopened");
+    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ resetsSeen: 2 });
+    reopenIn(middleDefinition, d, "cells");
+    expect(must(completeIn(middleDefinition, d, "cells", cellValues))).not.toHaveProperty("resetsSeen");
+    expect(d.state().anomalies).toEqual([]);
+  });
+
+  it("5.16 without redoReopensLaterSteps only the sequence's steps carry the count; without a sequence no step does", () => {
+    const d = start();
+    expect(must(completeIn(sequenceDefinition, d, "cells", cellValues))).toMatchObject({ resetsSeen: 0 });
+    expect(must(completeIn(sequenceDefinition, d, "pressure", pressureValues))).toMatchObject({ resetsSeen: 0 });
+    expect(must(completeIn(sequenceDefinition, d, "scrubber", axialScrubber))).not.toHaveProperty("resetsSeen");
+    expect(must(completeIn(sequenceDefinition, d, "battery", batteryValues))).toMatchObject({ resetsSeen: 0 });
+    const plain = start();
+    doAll(plain);
+    expect(plain.events().filter((event) => seenOf(event) !== undefined)).toEqual([]);
+  });
+
+  it("5.16 and 4.13 on one device every entry has seen every reset, so the fold refuses none of its own", () => {
+    const d = start();
+    for (let round = 0; round < 3; round += 1) {
+      must(completeIn(middleDefinition, d, "cells", cellValues));
+      must(completeIn(middleDefinition, d, "pressure", pressureValues));
+      must(completeIn(middleDefinition, d, "scrubber", axialScrubber));
+      must(completeIn(middleDefinition, d, "battery", batteryValues));
+      reopenIn(middleDefinition, d, "pressure");
+      reopenIn(middleDefinition, d, "cells");
+    }
+    expect(d.state().anomalies).toEqual([]);
+    expect(d.state().steps["battery"]).toMatchObject({ status: "pending", completions: 3, resets: 3 });
+  });
+});
+
+describe("rule 4.13: two devices with their own clocks, one run, merged", () => {
+  const STEP_IDS = ["cells", "pressure", "scrubber", "packing", "prebreathe", "battery", "loop"] as const;
+  const BASE = Date.UTC(2026, 11, 19, 12, 0, 0);
+  const DEVICES = ["devicea", "deviceb"] as const;
+
+  const valuesFor = (stepId: string, radial: boolean): CompleteStepInput["values"] => {
+    switch (stepId) {
+      case "cells":
+        return cellValues;
+      case "pressure":
+        return pressureValues;
+      case "scrubber":
+        return radial ? { kind: choice("radial"), sorb: choice("granular"), minutes: num("30", "min") } : axialScrubber;
+      case "battery":
+        return batteryValues;
+      default:
+        return {};
+    }
+  };
+
+  interface Op {
+    readonly device: 0 | 1;
+    /** 0 complete, 1 skip, 2 reopen, 3 start the timer, 4 confirm, 5 resume, 6 complete the run, 7 and 8 send every event to the other device. */
+    readonly action: number;
+    readonly step: number;
+    readonly radial: boolean;
+  }
+
+  /**
+   * Plays the operations on two copies of one run. Each device stamps with `nextHlc` on its own
+   * copy and its own wall clock, which runs `offsets[device]` milliseconds from true time. Returns
+   * every event of both copies, and for each event the ids its device held when it made it.
+   */
+  function simulate(offsets: readonly [number, number], ops: readonly Op[]) {
+    const logs: [RunEvent[], RunEvent[]] = [[], []];
+    const known = new Map<string, ReadonlySet<string>>();
+    let tick = 0;
+    const issue = (device: 0 | 1, command: (state: RunState | null, context: CommandContext) => CommandResult) => {
+      tick += 1;
+      const log = logs[device];
+      const state = foldRun(log);
+      const ms = BASE + tick * 1000 + offsets[device];
+      const hlc = nextHlc(state?.lastHlc, ms, DEVICES[device]);
+      if (!hlc.ok) throw new Error("hlc");
+      const result = command(state, { now: new Date(ms).toISOString(), hlc: hlc.value, newId: testId(tick), idleGapThresholdSeconds: 1e9 });
+      if (!result.ok) return;
+      known.set(result.value.id, new Set(log.map((event) => event.id)));
+      log.push(result.value);
+    };
+    issue(0, (state, c) => startRun(middleDefinition, state, { runId: RUN_ID, textPack }, c));
+    logs[1].push(...logs[0]);
+    for (const op of ops) {
+      const stepId = STEP_IDS[op.step % STEP_IDS.length] ?? "cells";
+      if (op.action >= 7) {
+        const to = logs[op.device === 0 ? 1 : 0];
+        const held = new Set(to.map((event) => event.id));
+        to.push(...logs[op.device].filter((event) => !held.has(event.id)));
+        continue;
+      }
+      issue(op.device, (state, c) => {
+        if (state === null) throw new Error("no run");
+        switch (op.action) {
+          case 0:
+            return completeStep(middleDefinition, state, { stepId, values: valuesFor(stepId, op.radial), cellsByPosition: CELLS, overrideReason: "test run" }, c);
+          case 1:
+            return skipStep(middleDefinition, state, { stepId, reason: "not today" }, c);
+          case 2:
+            return reopenStep(middleDefinition, state, { stepId }, c);
+          case 3:
+            return startTimer(middleDefinition, state, { stepId }, c);
+          case 4:
+            return reverifyStep(middleDefinition, state, { stepId }, c);
+          case 5:
+            return resumeRun(middleDefinition, state, {}, c);
+          default:
+            return completeRun(middleDefinition, state, { text: checklistText, linearityThresholds: THRESHOLDS }, c);
+        }
+      });
+    }
+    const union = [...new Map([...logs[0], ...logs[1]].map((event) => [event.id, event])).values()];
+    return { union, known };
+  }
+
+  const before = (a: RunEvent, b: RunEvent) => a.hlc < b.hlc || (a.hlc === b.hlc && a.id < b.id);
+  const isReset = (event: RunEvent): event is Extract<RunEvent, { type: "step.reopened" }> => event.type === "step.reopened" && event.alsoReopened !== undefined;
+  const names = (reset: Extract<RunEvent, { type: "step.reopened" }>, stepId: string) => reset.stepId === stepId || (reset.alsoReopened ?? []).includes(stepId);
+
+  /** Device 0 does every step once, then both devices hold the run: the start that makes resets and unaware entries likely. */
+  const PRELUDE: readonly Op[] = [
+    ...[0, 1, 2].map((step): Op => ({ device: 0, action: 0, step, radial: false })),
+    { device: 0, action: 3, step: 4, radial: false },
+    ...[4, 5, 6].map((step): Op => ({ device: 0, action: 0, step, radial: false })),
+    { device: 0, action: 7, step: 0, radial: false },
+  ];
+  // Weighted so that resets on both devices, and entries after them, are common: a reopening
+  // favours the sequence's first step, and a send to the other device comes often.
+  const device = fc.constantFrom<0 | 1>(0, 1);
+  const anyStep = fc.nat(6);
+  const op = (action: fc.Arbitrary<number>, step: fc.Arbitrary<number>) => fc.record({ device, action, step, radial: fc.boolean() });
+  const operation: fc.Arbitrary<Op> = fc.oneof(
+    { weight: 6, arbitrary: op(fc.constant(0), anyStep) },
+    { weight: 1, arbitrary: op(fc.constant(1), anyStep) },
+    { weight: 3, arbitrary: op(fc.constant(2), fc.constantFrom(0, 1, 1, 2, 5)) },
+    { weight: 1, arbitrary: op(fc.constant(3), fc.constant(4)) },
+    { weight: 1, arbitrary: op(fc.constant(4), anyStep) },
+    { weight: 1, arbitrary: op(fc.constant(5), anyStep) },
+    { weight: 1, arbitrary: op(fc.constant(6), anyStep) },
+    { weight: 3, arbitrary: op(fc.constant(7), anyStep) },
+  );
+  const scenario = fc.tuple(
+    fc.tuple(fc.integer({ min: -120_000, max: 120_000 }), fc.integer({ min: -120_000, max: 120_000 })),
+    fc.boolean(),
+    fc.array(operation, { minLength: 10, maxLength: 80 }),
+  ).map(([offsets, prelude, ops]) => [offsets, prelude ? [...PRELUDE, ...ops] : ops] as const);
+
+  it("4.13 an entry is refused exactly when a reset of its step that sorts before it was not on its device; so no standing completion predates a reset", () => {
+    let refusals = 0;
+    let standing = 0;
+    fc.assert(
+      fc.property(scenario, ([offsets, ops]) => {
+        const { union, known } = simulate(offsets, ops);
+        const state = foldRun(union);
+        if (state === null) throw new Error("fold");
+        const anomalies = new Map(state.anomalies.map((anomaly) => [anomaly.eventId, anomaly.reason]));
+        const appliedResets = union.filter(isReset).filter((reset) => !anomalies.has(reset.id));
+        const unseen = (event: RunEvent, stepId: string) =>
+          appliedResets.filter((reset) => names(reset, stepId) && before(reset, event) && !(known.get(event.id)?.has(reset.id) ?? false));
+        for (const event of union) {
+          const seen = seenOf(event);
+          if (seen === undefined) continue;
+          const reason = anomalies.get(event.id);
+          if (reason !== undefined && reason !== "reset-not-seen") continue;
+          if (reason === "reset-not-seen") refusals += 1;
+          expect(reason === "reset-not-seen").toBe(unseen(event, seen.stepId).length > 0);
+        }
+        // The safety statement itself: a completion that stands was made after its device had
+        // seen every reset of its step that sorts before it.
+        for (const [stepId, step] of Object.entries(state.steps)) {
+          if (step.status !== "completed" || stepId === "cells") continue;
+          const completion = union.find((event) => event.type === "step.completed" && event.stepId === stepId && event.hlc === step.completedHlc);
+          if (completion === undefined) throw new Error("standing completion");
+          standing += 1;
+          expect(unseen(completion, stepId)).toEqual([]);
+        }
+        // Arrival order still never matters (rule 3.3).
+        expect(foldRun([...union].reverse())).toEqual(state);
+      }),
+      { numRuns: 400 },
+    );
+    // The scenarios reach both outcomes, so the property is not vacuous.
+    expect(refusals).toBeGreaterThan(0);
+    expect(standing).toBeGreaterThan(0);
   });
 });

@@ -42,9 +42,9 @@ The Worker side exists and is switched off ([backend.md](backend.md)). Still to 
 
 ### Sync (phase 3)
 
-- Records carry a time-ordered ID, a hybrid logical clock stamp, and a tombstone flag. Immutable records merge as a set union; mutable records are last-write-wins by clock with the device ID as tiebreak.
-- One sync endpoint pushes the outbox and pulls changes after a cursor, idempotent under retry. The transport exists, switched off: it stores every version and resolves none ([backend.md](backend.md)). The merge rules and the client (`src/sync/`) wait for the phase 2 record types.
-- A merge keeps a recalibration in force. Rule 8.7 binds the commands on one device, not the fold, so stamp order alone can restore a completion of Assembly's step 15 or a later step that a device made before it saw a reopening of step 13 or 14 (engine.md 5.12). Sync must not let that happen. One way is for such a completion to record the reopening it observed, so a merge can tell it from one made after.
+- Records carry a time-ordered ID, a hybrid logical clock stamp, and a tombstone flag. Immutable records merge as a set union; mutable records merge last write wins field by field, by each field's stamp, with the device ID inside the stamp as tiebreak, and a tombstone is final. The merge rules are specified in [sync.md](sync.md).
+- One sync endpoint pushes the outbox and pulls changes after a cursor, idempotent under retry. The transport exists, switched off: it stores every version and resolves none ([backend.md](backend.md)). The client (`src/sync/`) is still to come, and builds on [sync.md](sync.md).
+- A merge keeps a recalibration in force, and the engine already does this (engine.md 4.13 and 5.16): an entry for Assembly's step 13 or a later step records how many reopenings of step 13 or 14 its device had seen, and the fold does not apply one that had not seen every such reopening sorting before it. It holds for imports today, and sync needs nothing more for it.
 - The app stays fully usable with no account.
 
 ### Subscription (phase 4)

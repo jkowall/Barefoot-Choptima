@@ -110,6 +110,7 @@ const technical: DefaultTheme.SidebarItem = {
     { text: "Step notes", link: "/step-notes" },
     { text: "Storage", link: "/storage" },
     { text: "Backend", link: "/backend" },
+    { text: "Sync", link: "/sync" },
     { text: "Native shells", link: "/native" },
     { text: "Data and permissions", link: "/permissions" },
     { text: "Configuration", link: "/variables" },

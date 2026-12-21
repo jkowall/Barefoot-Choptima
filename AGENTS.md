@@ -35,7 +35,7 @@ Phase 3 groundwork is also in the repository, switched off: the Worker in `worke
 
 Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their only native plugins are Filesystem and Share, which save exports. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There are no notifications, no sync client, no sync merge rules, no subscription, and no other native feature (native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+There are no notifications, no sync client, no subscription, and no other native feature (native sign-in, purchases, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. The sync merge rules are specified in `documentation/sync.md`; only the engine part (rule 4.13, the recalibration rule across devices) is built.
 
 ### What is planned
 

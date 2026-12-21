@@ -140,6 +140,17 @@ function alsoReopened(o: Fields, path: string, problems: Problems): void {
   if (value.includes(o.stepId)) problems.push(`${path}.alsoReopened names the event's own step`);
 }
 
+/**
+ * The optional `resetsSeen` of a `step.completed`, `step.skipped`, `timer.started`, or
+ * `step.reverified` event (engine.md 4.13): when present, a whole number of 0 or more, the count of
+ * resets of the step its device had seen. An event without it is checked as before.
+ */
+function resetsSeen(o: Fields, path: string, problems: Problems): void {
+  const value = o.resetsSeen;
+  if (value === undefined) return;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) problems.push(`${path}.resetsSeen is not a whole number of 0 or more`);
+}
+
 function recordedValue(value: unknown, path: string, problems: Problems): void {
   if (!isObject(value)) {
     problems.push(`${path} is not an object`);
@@ -219,6 +230,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       string(value, "stepId", path, problems);
       valueMap(value, "values", path, problems);
       if (value.timer !== undefined) timerRecord(value.timer, `${path}.timer`, problems);
+      resetsSeen(value, path, problems);
       break;
     case "step.reopened":
       string(value, "stepId", path, problems);
@@ -228,9 +240,13 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
     case "step.skipped":
       string(value, "stepId", path, problems);
       string(value, "reason", path, problems);
+      resetsSeen(value, path, problems);
       break;
     case "step.reverified":
     case "timer.started":
+      string(value, "stepId", path, problems);
+      resetsSeen(value, path, problems);
+      break;
     case "timer.cancelled":
       string(value, "stepId", path, problems);
       break;

@@ -1,7 +1,9 @@
 /**
  * The run fold (documentation/engine.md, sections 3 and 4). `foldRun` is a pure function of the
  * event set: it de-duplicates by id, sorts by `hlc` then `id`, and applies the rules in order. It
- * never reads content (rule 1.5) and accepts step ids it does not know (rule 4.11).
+ * never reads content (rule 1.5) and accepts step ids it does not know (rule 4.11). Rule 4.13 is
+ * read from the events too: a reset is a `step.reopened` that carries `alsoReopened`, and an event
+ * carrying `resetsSeen` names how many resets of its step its device had seen.
  */
 import type { FoldAnomaly, RunEvent, RunState, StepState } from "./types";
 
@@ -57,6 +59,11 @@ export function canonicalOrder(events: readonly RunEvent[]): CanonicalEvents {
 
 const EMPTY_STEP: StepState = { status: "pending", values: {}, completions: 0 };
 
+/** Rule 4.13: the step's count of resets, which every change of the step keeps. */
+function resetsOf(step: StepState): { readonly resets?: number } {
+  return step.resets === undefined ? {} : { resets: step.resets };
+}
+
 /** Cleared fields are left out of the new object rather than set to undefined. */
 function applyStepEvent(step: StepState, event: StepEvent): StepState {
   switch (event.type) {
@@ -70,13 +77,14 @@ function applyStepEvent(step: StepState, event: StepEvent): StepState {
         completedHlc: event.hlc,
         changedHlc: event.hlc,
         completions: step.completions + 1,
+        ...resetsOf(step),
       };
     case "step.reopened":
       // Rules 4.5 and 4.12.
-      return { status: "pending", values: {}, changedHlc: event.hlc, completions: step.completions };
+      return { status: "pending", values: {}, changedHlc: event.hlc, completions: step.completions, ...resetsOf(step) };
     case "step.skipped":
       // Rules 4.6 and 4.12.
-      return { status: "skipped", values: {}, skippedReason: event.reason, changedHlc: event.hlc, completions: step.completions };
+      return { status: "skipped", values: {}, skippedReason: event.reason, changedHlc: event.hlc, completions: step.completions, ...resetsOf(step) };
     case "timer.started":
       // Rule 4.7: only while pending.
       return step.status === "pending" ? { ...step, timerStartedAt: event.at } : step;
@@ -89,6 +97,7 @@ function applyStepEvent(step: StepState, event: StepEvent): StepState {
         ...(step.changedHlc === undefined ? {} : { changedHlc: step.changedHlc }),
         ...(step.skippedReason === undefined ? {} : { skippedReason: step.skippedReason }),
         completions: step.completions,
+        ...resetsOf(step),
       };
     }
     case "step.reverified":
@@ -140,9 +149,32 @@ export function foldRun(events: readonly RunEvent[]): RunState | null {
       anomalies.push({ eventId: event.id, reason: "duplicate-start" });
       continue;
     }
+    if (resetNotSeen(state, event)) {
+      // Rule 4.13: recorded against a state that had not seen every reset of its step.
+      anomalies.push({ eventId: event.id, reason: "reset-not-seen" });
+      continue;
+    }
     state = { ...applyEvent(state, event), lastEventAt: event.at };
   }
   return { ...state, anomalies };
+}
+
+/**
+ * Rule 4.13: true when the event names how many resets of its step its device had seen, and that
+ * is not the number of resets of the step applied so far. The resets a device had seen all sort
+ * before its event (rule 5.13), so the two counts are equal only when the device had seen every
+ * reset of the step that comes before the event. An event without the field is never refused.
+ */
+function resetNotSeen(state: RunState, event: RunEvent): boolean {
+  switch (event.type) {
+    case "step.completed":
+    case "step.skipped":
+    case "timer.started":
+    case "step.reverified":
+      return event.resetsSeen !== undefined && event.resetsSeen !== (state.steps[event.stepId]?.resets ?? 0);
+    default:
+      return false;
+  }
 }
 
 function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>): RunState {
@@ -169,10 +201,13 @@ function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "
       return { ...state, resumedHlc: event.hlc };
     case "step.reopened": {
       // Rules 4.5 and 4.12: the named step and every step in `alsoReopened`, each by the same rule.
-      // An id named twice is reopened once; the result is the same either way.
+      // An id named twice is reopened once. Rule 4.13: a reopening that carries `alsoReopened` is a
+      // reset, and counts once on every step it names, its own included.
+      const reset = event.alsoReopened !== undefined;
       const steps: Record<string, StepState> = { ...state.steps };
-      for (const stepId of [event.stepId, ...(event.alsoReopened ?? [])]) {
-        steps[stepId] = applyStepEvent(steps[stepId] ?? EMPTY_STEP, { ...event, stepId });
+      for (const stepId of new Set([event.stepId, ...(event.alsoReopened ?? [])])) {
+        const next = applyStepEvent(steps[stepId] ?? EMPTY_STEP, { ...event, stepId });
+        steps[stepId] = reset ? { ...next, resets: (next.resets ?? 0) + 1 } : next;
       }
       return { ...state, steps };
     }

@@ -317,6 +317,7 @@ export const SUMMARY = {
     "after-run-ended": "An event after the end of the run was not applied.",
     "before-run-started": "An event before the start of the run was not applied.",
     "conflicting-id": "Two different events shared one id; one was kept by a fixed rule.",
+    "reset-not-seen": "An entry made on a device that had not yet received a reopening of the calibration steps was not applied.",
   },
   cellCheckTitle: "Cell check",
   thresholdsTitle: "Thresholds this run recorded",

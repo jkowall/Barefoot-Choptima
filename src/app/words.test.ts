@@ -45,4 +45,10 @@ describe("the app's own words", () => {
     expect(words.CELLS.suspectDescription).not.toContain("The manufacturer's rule is to replace a suspect cell before diving");
     expect(words.CELLS.suspectDescription).toContain("Clearing the mark changes only this record");
   });
+
+  it("4.13 name what an entry refused for a reset it had not seen was, and that it was not applied", () => {
+    const line = words.SUMMARY.anomalyWords["reset-not-seen"];
+    expect(line).toContain("had not yet received a reopening of the calibration steps");
+    expect(line).toContain("was not applied");
+  });
 });

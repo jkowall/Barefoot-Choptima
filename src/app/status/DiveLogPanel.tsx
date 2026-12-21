@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
-  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, timeUnitStated,
+  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison } from "../../engine/cells/divergenceMessages";
@@ -115,7 +115,7 @@ export function DiveLogPanel() {
  */
 function known(loaded: Loaded, mapping: DiveLogMapping, change: Partial<DiveLogMapping>): Pick<Loaded, "unitKnown" | "timeKnown"> {
   const unitKnown = change.unit !== undefined ? true : change.cells !== undefined || change.headerRow !== undefined ? false : loaded.unitKnown;
-  const timeKnown = change.timeUnit !== undefined ? true : change.time !== undefined || change.headerRow !== undefined ? timeUnitStated(loaded.rows, mapping) : loaded.timeKnown;
+  const timeKnown = change.time !== undefined || change.headerRow !== undefined ? timeUnitStated(loaded.rows, mapping) : change.timeUnit !== undefined ? true : loaded.timeKnown;
   return { unitKnown, timeKnown };
 }
 
@@ -125,6 +125,12 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
   const headers = loaded.rows[mapping.headerRow] ?? [];
   const options = headers.map((header, index) => ({ index, label: header === "" ? `#${String(index + 1)}` : header }));
   const set = (change: Partial<DiveLogMapping>) => onChange({ ...mapping, ...change }, change);
+  // A new time column takes the unit it states, so a "Time (min)" column is never read as seconds;
+  // one that states none is asked about before anything is compared.
+  const setTime = (time: number) => {
+    const stated = statedTimeUnit(loaded.rows, { ...mapping, time });
+    set(stated === undefined ? { time } : { time, timeUnit: stated });
+  };
   const cell = (slot: number) => mapping.cells[slot] ?? -1;
   // A slot is the log's own cell number, so clearing cell 2 leaves cell 3 named cell 3.
   const setCell = (slot: number, column: number) => {
@@ -144,7 +150,7 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
           </select>
         </label>
         <label className="bf-dive__picker">{DIVE_LOG.timeColumn}
-          <select onChange={(event) => set({ time: Number(event.target.value) })} value={mapping.time}>
+          <select onChange={(event) => setTime(Number(event.target.value))} value={mapping.time}>
             <option value={-1}>{DIVE_LOG.noColumn}</option>
             {options.map((option) => <option key={option.index} value={option.index}>{option.label}</option>)}
           </select>

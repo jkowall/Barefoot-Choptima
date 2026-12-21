@@ -46,6 +46,7 @@ const EXPECTED_EXPORTS = [
   "mappingProblem",
   "parseCsv",
   "readDiveLog",
+  "statedTimeUnit",
   "timeUnitStated",
   "DEVICE_ID_RANDOM_BYTES",
   "UUID_RANDOM_BYTES",

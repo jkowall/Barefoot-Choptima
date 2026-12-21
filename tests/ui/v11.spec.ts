@@ -115,6 +115,19 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await expect(panel).not.toContainText("Nothing is compared until both thresholds");
 });
 
+test("a time column picked by hand takes the unit its header states", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/status");
+  const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
+  const rows = ["Time (min),a,b,c"];
+  for (let t = 0; t <= 10; t++) rows.push(`${String(t)},1.20,1.20,1.19`);
+  await panel.locator('input[type="file"]').setInputFiles({ name: "minutes.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  await panel.getByLabel("Time column").selectOption("Time (min)");
+  await expect(panel.getByLabel("Time counts in")).toHaveValue("minutes");
+  await expect(panel).not.toContainText("Choose what the time column counts in");
+});
+
 test("a reading that stands alone between gaps is drawn as a marker, and the gaps are named", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

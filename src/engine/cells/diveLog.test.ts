@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareCells } from "./divergence";
-import { detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, timeUnitStated } from "./diveLog";
+import { detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./diveLog";
 
 const SHEARWATER_LIKE = [
   "Dive Number,Start Date,Product",
@@ -32,6 +32,8 @@ describe("dive log CSV", () => {
     expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (kPa),Sensor 2 PPO2 (kPa)\n0,120,110"))).toBeUndefined();
     expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (Pa),Sensor 2 PPO2 (Pa)\n0,120000,110000"))).toBeUndefined();
     expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (hPa),Sensor 2 PPO2 (hPa)\n0,1200,1100"))).toBeUndefined();
+    expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (mmHg),Sensor 2 PPO2 (mmHg)\n0,900,840"))).toBeUndefined();
+    expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (Torr),Sensor 2 PPO2 (Torr)\n0,900,840"))).toBeUndefined();
   });
 
   it("reads samples from zero, keeps a missing reading as missing, and counts rows with no time", () => {
@@ -107,6 +109,23 @@ describe("dive log CSV", () => {
     expect(stated("Seconds,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
     expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n1:30,1,1\n1:01:05,1,1")).toBe(true);
     expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n90,1,1")).toBe(false);
+  });
+
+  it("names the unit a time column states, for a column picked by hand", () => {
+    const rows = parseCsv("Time (min),a,b\n0,1,1\n1,1,1");
+    const mapping = { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2], unit: "ppo2" } as const;
+    expect(statedTimeUnit(rows, mapping)).toBe("minutes");
+    expect(statedTimeUnit(parseCsv("Time (ms),a,b\n0,1,1"), mapping)).toBe("milliseconds");
+    expect(statedTimeUnit(parseCsv("Time,a,b\n0:00,1,1"), mapping)).toBe("clock");
+    expect(statedTimeUnit(parseCsv("t,a,b\n0,1,1"), mapping)).toBeUndefined();
+  });
+
+  it("reads a negative PPO2 as missing, so it is never counted as a reading", () => {
+    const rows = parseCsv("Time (s),Sensor 1 PPO2,Sensor 2 PPO2,Sensor 3 PPO2\n0,1.2,1.2,-1\n10,1.2,1.2,-1");
+    const mapping = detectColumns(rows);
+    expect(mapping).toBeDefined();
+    if (mapping === undefined) return;
+    expect(readDiveLog(rows, mapping).samples.map((sample) => sample.values)).toEqual([[1.2, 1.2, undefined], [1.2, 1.2, undefined]]);
   });
 
   it("keeps blank lines and rows of empty cells, so the gap they mark is seen", () => {

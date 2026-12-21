@@ -111,7 +111,7 @@ const CELL_HEADER = /\b(?:sensor|cell|o2\s*sensor)\s*#?\s*([1-3])\b|\b(?:pp?o2|m
 function unitOf(header: string): DiveLogUnit | undefined {
   if (/\bm\s*v\b|millivolt/i.test(header)) return "mv";
   // A partial pressure in another unit is not read as bar: the diver maps it, or it is not compared.
-  if (/\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata)\b/i.test(header)) return undefined;
+  if (/\b(k\s*pa|h\s*pa|pa|m\s*bar|psi|atm|ata|mm\s*hg|in\s*hg|torr|cm\s*h2o|[mf]sw)\b/i.test(header)) return undefined;
   if (/pp?o2|po₂|\bbar\b/i.test(header)) return "ppo2";
   return undefined;
 }
@@ -191,10 +191,17 @@ function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]):
  * minutes, so the diver says which before anything is compared.
  */
 export function timeUnitStated(rows: readonly (readonly string[])[], mapping: DiveLogMapping): boolean {
+  return statedTimeUnit(rows, mapping) !== undefined;
+}
+
+/** The time unit the time column states, by its header or its clock times; undefined when it states none. */
+export function statedTimeUnit(rows: readonly (readonly string[])[], mapping: DiveLogMapping): DiveLogMapping["timeUnit"] | undefined {
   const header = rows[mapping.headerRow]?.[mapping.time] ?? "";
-  if (/\b(?:s|secs?|seconds?|ms|millisec\w*|mins?|minutes?)\b/i.test(header)) return true;
+  if (/\bms\b|millisec/i.test(header)) return "milliseconds";
+  if (/\bmins?\b|minutes?/i.test(header)) return "minutes";
+  if (/\b(?:s|secs?|seconds?)\b/i.test(header)) return "seconds";
   const times = rows.slice(mapping.headerRow + 1).map((row) => row[mapping.time]?.trim() ?? "").filter((value) => value !== "");
-  return times.length > 0 && times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value));
+  return times.length > 0 && times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value)) ? "clock" : undefined;
 }
 
 /** Read the samples under a mapping. Times are moved to start at zero and kept in file order. */
@@ -217,7 +224,11 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
     if (previous !== undefined && time < previous) backwardRows++;
     previous = time;
     first ??= time;
-    const values = mapping.cells.map((column) => (column === undefined ? undefined : logNumber(row[column])));
+    // A partial pressure cannot be negative: a negative PPO2 (often -1 for a missing sensor) is missing.
+    const values = mapping.cells.map((column) => {
+      const value = column === undefined ? undefined : logNumber(row[column]);
+      return value !== undefined && mapping.unit === "ppo2" && value < 0 ? undefined : value;
+    });
     samples.push(gap && samples.length > 0 ? { seconds: time - first, values, afterGap: true } : { seconds: time - first, values });
     gap = false;
   }

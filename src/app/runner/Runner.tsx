@@ -125,6 +125,22 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     });
   }, [run.events, run.runId]);
 
+  // A reopening that takes other steps along (Assembly's step 13 or 14), recorded in another tab,
+  // reaches this one with a reload of the run. The step this tab had chosen may now come after
+  // pending steps of the redo, so the choice goes and the run continues from its next step, as it
+  // does in the tab that reopened.
+  const coupledSeen = useRef<{ readonly runId: string; readonly ids: ReadonlySet<string> } | undefined>(undefined);
+  useEffect(() => {
+    const ids = new Set(run.events.filter((event) => event.type === "step.reopened" && (event.alsoReopened?.length ?? 0) > 0).map((event) => event.id));
+    const seen = coupledSeen.current;
+    coupledSeen.current = { runId: run.runId, ids };
+    if (seen?.runId !== run.runId) return;
+    if ([...ids].some((id) => !seen.ids.has(id))) {
+      setFocus(undefined);
+      setPause(undefined);
+    }
+  }, [run.events, run.runId]);
+
   const onInput = (stepId: string, fieldId: string, value: FieldInput) => {
     const turn = nextTurn(stepId);
     const values = { ...(drafts[stepId] ?? {}), [fieldId]: value };

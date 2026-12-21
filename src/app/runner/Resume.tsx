@@ -4,7 +4,7 @@ import type { CommandContext, CommandResult, RunEvent, RunState } from "../../en
 import { AddedBadge, Button, OriginNote, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
 import { addedMarkFor, allFieldsAddedNote, findStep, type RunContent } from "../content";
 import { formatSpan, formatTime } from "../format";
-import { issue, useApp, type LoadedRun } from "../store";
+import { draftsSettled, issue, useApp, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { RESUME, RUNNER } from "../words";
 import { REASON_MAX_LENGTH } from "../limits";
@@ -163,11 +163,12 @@ export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith }: {
         onConfirm={(reason) => {
           setReopening(false);
           if (first === undefined) return;
-          void issue((context) => reopenStep(definition, latestState(run.runId, run.state), { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then((outcome) => {
+          // As in the runner: queued draft writes are stamped before the reopening, never after it.
+          void draftsSettled().then(() => issue((context) => reopenStep(definition, latestState(run.runId, run.state), { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then((outcome) => {
             setError(outcomeMessage(outcome));
             // The runner focuses the earliest reopened step, as a reopening from the step itself does.
             if (outcome.ok && outcome.event.type === "step.reopened") onReopenedWith?.([outcome.event.stepId, ...(outcome.event.alsoReopened ?? [])]);
-          });
+          }));
         }}
         open={reopening}
         required={false}

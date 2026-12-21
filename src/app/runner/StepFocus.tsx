@@ -241,7 +241,12 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         description={dialog === "reopen" ? reopenDescription(definition, latestState(run.runId, state), stepId) : RUNNER.reopenDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
-        onConfirm={(reason) => { setDialog(undefined); void run1((context, current) => reopenStep(definition, current, { stepId, ...(reason === "" ? {} : { reason }) }, context)); }}
+        onConfirm={(reason) => {
+          setDialog(undefined);
+          // Draft writes still queued are stamped first, so none typed before the reopening is stamped
+          // after it and kept as fresh: a reopening of step 13 or 14 spends what was typed before it.
+          void draftsSettled().then(() => run1((context, current) => reopenStep(definition, current, { stepId, ...(reason === "" ? {} : { reason }) }, context)));
+        }}
         open={dialog === "reopen"}
         required={false}
         title={RUNNER.reopenTitle(label)}

@@ -409,3 +409,24 @@ test("after a Preflight on a stale build, the summary and Today both suggest the
   await expect(todayNext).toContainText(reason);
   await expect(todayNext.locator(".bf-suggestion__list")).toHaveText(suggested);
 });
+
+test("a reopening of step 14 in another tab moves this tab's focus to step 13, away from the step it had chosen", async ({ context }) => {
+  test.setTimeout(90_000);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "18");
+  // This tab picks step 20, still pending, from the list.
+  await first.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(first, 20).locator(".bf-step-row__hit").click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 20:/);
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 14).locator(".bf-step-row__hit").click();
+  await second.getByRole("button", { name: "Reopen to correct" }).click();
+  await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
+});

@@ -2,13 +2,13 @@ import { useEffect } from "react";
 import "../styles/screens.css";
 import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui";
 import { FirstRun } from "./FirstRun";
-import { navigate, useRoute } from "./hooks";
+import { navigate, replaceRoute, useRoute } from "./hooks";
 import { Cells } from "./cells/Cells";
 import { History } from "./history/History";
 import { Status } from "./status/Status";
 import { SettingsScreen } from "./settings/Settings";
 import { Runner } from "./runner/Runner";
-import { firstRunComplete, openApp, useApp } from "./store";
+import { firstRunComplete, noteOpenedFromTag, openApp, useApp } from "./store";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
 import { ERRORS, LOADING, NAV } from "./words";
@@ -36,6 +36,15 @@ export function AppRoot() {
     opening ??= openApp();
   }, []);
 
+  // A Preflight tag's address: note it for Today's prompt and put Today in its place. Only once
+  // first run is done, so a scan on a fresh device shows first run and the prompt after it.
+  const ready = phase === "ready" && firstRunComplete(settings);
+  useEffect(() => {
+    if (!ready || route !== "preflight") return;
+    noteOpenedFromTag(true);
+    replaceRoute("today");
+  }, [ready, route]);
+
   if (phase === "loading") return <p className="bf-sr-only" role="status">{LOADING}</p>;
   if (phase === "error") {
     return (
@@ -52,7 +61,7 @@ export function AppRoot() {
   // holds an acceptance of the current notice and a unit generation.
   if (!firstRunComplete(settings)) return <main><FirstRun /></main>;
 
-  const active = route === "gallery" ? "today" : route;
+  const active = route === "gallery" || route === "preflight" ? "today" : route;
   return (
     <AppShell
       active={active}

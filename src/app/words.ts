@@ -549,6 +549,37 @@ export const SETTINGS = {
   newTab: "opens in a new tab",
 } as const;
 
+/** The Preflight tag: a printed QR code whose address opens this app with a prompt to start Preflight. */
+export const TAG = {
+  title: "Preflight tag",
+  intro: "Print this code and stick it on your unit. Scanning it with a phone camera opens this app with a prompt to start Preflight. Scanning starts nothing on its own.",
+  addressLabel: "Address in the code",
+  addressHint: "This app's own address. The code holds nothing else: no name, serial, or record.",
+  imageLabel: "QR code that opens Preflight in this app",
+  print: "Print the tag",
+  printHint: "Prints the code alone. Laminate it or cover it with clear tape before it goes near water.",
+  printCaption: "Barefoot Choptima: scan to open Preflight",
+  promptTitle: "Opened from your Preflight tag",
+  promptBody: "Nothing has started. Start Preflight when you are at the unit.",
+  promptBodyActive: "A Preflight is already in progress. Nothing new has started.",
+  start: "Start Preflight",
+  continue: "Continue Preflight",
+  close: "Not now",
+} as const;
+
+/** The other Barefoot apps. Plain links: nothing is sent to them and nothing comes back. */
+export const SIBLINGS = {
+  title: "Other Barefoot apps",
+  intro: "Separate apps from the same family. Each opens in a new tab; nothing is passed between them.",
+  blenderName: "Barefoot Blender",
+  blenderPurpose: "Gas blending and analysis calculations for your oxygen, diluent, and bailout fills.",
+  diveName: "Barefoot Dive",
+  divePurpose: "Dive planning, including the bailout gases a plan uses.",
+  mixPointer: "Blending the next fill? Open Barefoot Blender",
+  bailoutPointer: "Planning with this bailout? Open Barefoot Dive",
+  newTab: "opens in a new tab",
+} as const;
+
 export const STORAGE = {
   title: "Storage",
   installedLabel: "Running as",

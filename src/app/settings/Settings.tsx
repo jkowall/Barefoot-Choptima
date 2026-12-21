@@ -20,7 +20,9 @@ import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
-import { ERRORS, EXPORT, FIRST_RUN, IMPORT, SETTINGS, STORAGE } from "../words";
+import { ERRORS, EXPORT, FIRST_RUN, IMPORT, SETTINGS, SIBLINGS, STORAGE, TAG } from "../words";
+import { SIBLING_APPS } from "../siblings";
+import { TagPanel } from "../tag/TagPanel";
 
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 import { downloadText } from "./download";
@@ -170,10 +172,24 @@ export function SettingsScreen() {
       <ThresholdsGroup settings={settings} />
       <SignalsGroup settings={settings} />
       <StorageGroup headingRef={storageRef} />
+      <Group id="settings-tag" title={TAG.title}>
+        <TagPanel />
+      </Group>
       <ExportGroup />
       <Group id="settings-import" title={IMPORT.title}>
         <p className="bf-panel__note">{IMPORT.intro}</p>
         <ImportPanel />
+      </Group>
+      <Group id="settings-siblings" title={SIBLINGS.title}>
+        <p className="bf-panel__note">{SIBLINGS.intro}</p>
+        <ul className="bf-siblings">
+          {SIBLING_APPS.map((app) => (
+            <li className="bf-siblings__item" key={app.href}>
+              <a aria-label={`${app.name} (${SIBLINGS.newTab})`} href={app.href} rel="noopener noreferrer" target="_blank">{app.name}</a>
+              <p className="bf-field__hint">{app.purpose}</p>
+            </li>
+          ))}
+        </ul>
       </Group>
       <Group id="settings-about" title={SETTINGS.aboutTitle}>
         <p className="bf-reading">{SETTINGS.version(__APP_VERSION__)}</p>

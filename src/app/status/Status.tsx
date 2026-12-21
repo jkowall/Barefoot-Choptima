@@ -18,7 +18,8 @@ import { navigate, useNow } from "../hooks";
 import { displayValue } from "../runner/values";
 import { selectCell, thresholds, useApp, type CellEntry } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
-import { CELLS, STATUS } from "../words";
+import { CELLS, STATUS, SIBLINGS } from "../words";
+import { BLENDER_URL, DIVE_URL } from "../siblings";
 import { CellCharts, NoticeLines, type CellLine } from "./charts";
 import { RigViewer } from "../../rig/RigViewer";
 
@@ -285,6 +286,11 @@ function GasSection({ inRange, pressureUnit }: { readonly inRange: readonly Stat
           title={STATUS.bailoutChart}
         />
       </div>
+      <p className="bf-sibling-pointer">
+        <a href={BLENDER_URL} rel="noopener noreferrer" target="_blank">{SIBLINGS.mixPointer}<span className="bf-sr-only"> ({SIBLINGS.newTab})</span></a>
+        {" · "}
+        <a href={DIVE_URL} rel="noopener noreferrer" target="_blank">{SIBLINGS.bailoutPointer}<span className="bf-sr-only"> ({SIBLINGS.newTab})</span></a>
+      </p>
     </section>
   );
 }

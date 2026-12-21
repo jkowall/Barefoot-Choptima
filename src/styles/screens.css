@@ -499,6 +499,22 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
   .bf-sheet__step-body { padding-left: calc(2rem + var(--bf-space-3)); }
 }
 
+/* Settings: the Preflight tag. Dark modules on a light square in both themes, so a camera reads it on screen too. */
+.bf-tag { display: grid; gap: var(--bf-space-4); }
+.bf-tag__figure { display: grid; justify-items: start; gap: var(--bf-space-2); margin: 0; }
+.bf-tag__code { width: min(100%, 12rem); height: auto; border-radius: var(--bf-radius); }
+.bf-tag__paper { fill: var(--bf-tag-paper); }
+.bf-tag__ink { fill: var(--bf-tag-ink); }
+.bf-tag__caption { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+.bf-tag__address { overflow-wrap: anywhere; }
+/* Today: the prompt after a tag opened the app. */
+.bf-tag-prompt { border-color: var(--bf-line-strong); }
+/* Settings: the other Barefoot apps. */
+.bf-siblings { display: grid; gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
+.bf-siblings__item { display: grid; gap: var(--bf-space-1); }
+.bf-siblings__item a { display: inline-flex; min-height: var(--bf-target-min); align-items: center; font-weight: 600; }
+.bf-sibling-pointer { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+
 /* Print: the build sheet alone, on light paper. No navigation, no buttons, no dark surfaces; the
    light token set comes from tokens.css. */
 @media print {
@@ -517,4 +533,14 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
   .bf-panel__title { font-size: 11pt; }
   .bf-lists__source .bf-icon { display: none; }
   a { color: var(--bf-text); text-decoration: none; }
+}
+
+/* Print: the Preflight tag alone, when its own button asks (TagPanel marks the document root). */
+@media print {
+  :root[data-print="tag"] .bf-settings > *:not(:has(.bf-tag)) { display: none !important; }
+  :root[data-print="tag"] .bf-tag > :not(.bf-tag__figure) { display: none !important; }
+  :root[data-print="tag"] .bf-settings__group:has(.bf-tag) { border: 0; padding: 0; }
+  :root[data-print="tag"] .bf-settings__group:has(.bf-tag) > .bf-panel__title { display: none; }
+  :root[data-print="tag"] .bf-tag__code { width: 30mm; border-radius: 0; }
+  :root[data-print="tag"] .bf-tag__caption { color: var(--bf-tag-ink); font-size: 7pt; }
 }

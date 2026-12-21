@@ -9,10 +9,10 @@ import { dueCells, expiredInService } from "./due";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
 import { navigate, useNow } from "./hooks";
 import { startList, type PendingAcknowledgement } from "./start";
-import { requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
+import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TODAY } from "./words";
+import { ACKNOWLEDGE, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
@@ -33,7 +33,7 @@ interface PendingStart {
 }
 
 export function Today() {
-  const { runs, cells, settings, busy } = useApp();
+  const { runs, cells, settings, busy, openedFromTag } = useApp();
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
@@ -103,6 +103,8 @@ export function Today() {
     <div className="bf-screen">
       <OutcomeCallout message={error} />
 
+      {openedFromTag === true && <TagPrompt active={active} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
+
       {active.length > 0 && (
         <section aria-labelledby="today-progress" className="bf-panel">
           <h2 className="bf-panel__title" id="today-progress">{TODAY.inProgress}</h2>
@@ -118,7 +120,7 @@ export function Today() {
           <p className="bf-suggestion__list">{choiceTitle(suggestion.primary, generation)}</p>
           <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
           <div className="bf-suggestion__actions">
-            <Button disabled={busy} icon={<PlusIcon />} onClick={() => requestStart(suggestion.primary)} size="large" variant={active.length === 0 ? "primary" : "secondary"}>
+            <Button disabled={busy} icon={<PlusIcon />} onClick={() => requestStart(suggestion.primary)} size="large" variant={active.length === 0 && openedFromTag !== true ? "primary" : "secondary"}>
               {TODAY.start(choiceTitle(suggestion.primary, generation))}
             </Button>
             {suggestion.alternatives.map((choice) => (
@@ -285,5 +287,38 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
         <Callout title={TODAY.staleTitle} tone="caution">{TODAY.staleBody(formatSpan(facts.latest.ageSeconds), formatSpan(staleSeconds))}</Callout>
       )}
     </>
+  );
+}
+
+/**
+ * Shown after a Preflight tag opened the app. It starts nothing: the diver taps to continue the
+ * Preflight in progress or to start one through Today's own start path and acknowledgements.
+ */
+function TagPrompt({ active, busy, onStart }: { readonly active: readonly LoadedRun[]; readonly busy: boolean; readonly onStart: () => void }) {
+  const preflight = active.find((run) => run.state.kind === "preflight");
+  return (
+    <section aria-labelledby="today-tag" className="bf-panel bf-tag-prompt">
+      <h2 className="bf-panel__title" id="today-tag">{TAG.promptTitle}</h2>
+      <p>{preflight === undefined ? TAG.promptBody : TAG.promptBodyActive}</p>
+      <div className="bf-suggestion__actions">
+        {preflight === undefined ? (
+          <Button disabled={busy} icon={<PlusIcon />} onClick={onStart} size="large" variant="primary">{TAG.start}</Button>
+        ) : (
+          <Button
+            icon={<ChevronRightIcon />}
+            onClick={() => {
+              noteOpenedFromTag(false);
+              selectRun(preflight.runId);
+              navigate("run");
+            }}
+            size="large"
+            variant="primary"
+          >
+            {TAG.continue}
+          </Button>
+        )}
+        <Button onClick={() => noteOpenedFromTag(false)} variant="quiet">{TAG.close}</Button>
+      </div>
+    </section>
   );
 }

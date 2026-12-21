@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   buildCalendar,
   CELL_ORDER_LEAD_MAX_DAYS,
@@ -91,6 +91,8 @@ export function Maintenance() {
                 onDelete={() => setDeleting(reminder)}
                 onDone={() => void done(reminder)}
                 onEdit={() => setEditing({ kind: "edit", reminder })}
+                // The open form holds this reminder's last-done date; Done today here would be undone by its Save.
+                editing={editing?.kind === "edit" && editing.reminder.id === reminder.id}
                 reminder={reminder}
                 status={status}
                 today={today}
@@ -150,8 +152,9 @@ export function Maintenance() {
   );
 }
 
-function ReminderItem({ reminder, status, today, onDone, onEdit, onDelete }: {
+function ReminderItem({ reminder, status, today, editing, onDone, onEdit, onDelete }: {
   readonly reminder: ReminderRecord;
+  readonly editing: boolean;
   readonly status: ReminderStatus;
   readonly today: string;
   readonly onDone: () => void;
@@ -173,7 +176,7 @@ function ReminderItem({ reminder, status, today, onDone, onEdit, onDelete }: {
         {reminder.notes !== "" && <div><dt>{MAINTENANCE.notes}</dt><dd>{reminder.notes}</dd></div>}
       </dl>
       <div className="bf-reminders__actions">
-        <Button disabled={busy || reminder.lastDoneOn === today} onClick={onDone} variant="secondary">{MAINTENANCE.doneToday}</Button>
+        <Button disabled={busy || editing || reminder.lastDoneOn === today} onClick={onDone} variant="secondary">{MAINTENANCE.doneToday}</Button>
         <Button onClick={onEdit} variant="secondary">{MAINTENANCE.edit}</Button>
         <Button icon={<DeleteIcon />} onClick={onDelete} variant="destructive">{MAINTENANCE.delete}</Button>
       </div>
@@ -190,7 +193,10 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
   const [notice, setNotice] = useState(String(reminder?.noticeDays ?? DEFAULT_REMINDER_NOTICE_DAYS));
   const [notes, setNotes] = useState(reminder?.notes ?? "");
   const [tried, setTried] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"storage" | "conflict" | undefined>(undefined);
+  // One save at a time: a second submit before the first settles would store a second new reminder.
+  const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
 
   const parsedCount = wholeIn(count, REMINDER_INTERVAL_MIN, REMINDER_INTERVAL_MAX);
   const parsedNotice = wholeIn(notice, 0, REMINDER_NOTICE_MAX_DAYS);
@@ -204,7 +210,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
 
   const submit = async () => {
     setTried(true);
-    if (problems || parsedCount === undefined || parsedNotice === undefined) return;
+    if (problems || parsedCount === undefined || parsedNotice === undefined || inFlight.current) return;
     const fields: ReminderFields = {
       title: trimmedTitle,
       interval: { count: parsedCount, unit },
@@ -212,9 +218,16 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
       noticeDays: parsedNotice,
       notes: notes.trim(),
     };
-    const outcome = await saveReminder(fields, reminder?.id);
-    if (outcome.ok) onDone();
-    else setFailed(true);
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      const outcome = await saveReminder(fields, reminder?.id);
+      if (outcome.ok) onDone();
+      else setFailed("conflict" in outcome ? "conflict" : "storage");
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -228,7 +241,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
       }}
     >
       <h3 className="bf-reminders__title" id="reminder-form-title">{reminder === undefined ? MAINTENANCE.formAddTitle : MAINTENANCE.formEditTitle}</h3>
-      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+      {failed !== undefined && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{failed === "conflict" ? MAINTENANCE.changedElsewhere : ERRORS.notSavedBody}</Callout>}
       <TextField
         error={tried && trimmedTitle === "" ? <InlineFlag tone="caution">{MAINTENANCE.titleRequired}</InlineFlag> : undefined}
         errorTone="caution"
@@ -283,7 +296,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
       />
       <TextField label={MAINTENANCE.notesLabel} maxLength={REMINDER_NOTES_MAX_LENGTH} multiline name="reminder-notes" onChange={setNotes} value={notes} />
       <div className="bf-setting__actions">
-        <Button type="submit" variant="primary">{MAINTENANCE.save}</Button>
+        <Button disabled={saving} type="submit" variant="primary">{MAINTENANCE.save}</Button>
         <Button onClick={onDone} variant="secondary">{MAINTENANCE.cancel}</Button>
       </div>
     </form>

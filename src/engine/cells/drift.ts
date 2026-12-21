@@ -36,6 +36,8 @@ export function usableSurfacePressure(raw: string | undefined): number | undefin
 
 export interface DriftPoint {
   readonly runId: string;
+  /** The position the cell sat in for this reading, so a view can find that run's flags for it. */
+  readonly position: CellPoint["position"];
   readonly at: Instant;
   /** The oxygen reading exactly as typed. */
   readonly raw: string;
@@ -48,6 +50,8 @@ export interface DriftPoint {
    * used. Present only when the run recorded a usable surface pressure. Never stored.
    */
   readonly normalized?: number;
+  /** True when that run's check had no usable oxygen analysis, so 100% oxygen was assumed. */
+  readonly fractionAssumed: boolean;
 }
 
 export type DriftBasis = "normalized" | "as-typed";
@@ -65,6 +69,8 @@ export type DriftEstimate =
       readonly spanDays: number;
       /** How many readings in the fit had a usable surface pressure. */
       readonly withPressure: number;
+      /** How many normalized readings assumed 100% oxygen because no analysis was recorded. */
+      readonly fractionAssumed: number;
     }
   | {
       /** Too few readings, or too short a span, for an estimate. */
@@ -99,17 +105,20 @@ export function cellDrift(points: readonly CellPoint[], pressures: ReadonlyMap<s
   const used: DriftPoint[] = [];
   for (const point of points) {
     const oxygen = point.oxygen;
-    if (oxygen === undefined || instantMs(oxygen.at) === undefined) continue;
+    // An unreadable or wrong-unit reading has no millivolt value: it is shown elsewhere, never fitted.
+    if (oxygen === undefined || !Number.isFinite(oxygen.millivolts) || instantMs(oxygen.at) === undefined) continue;
     const pressure = usableSurfacePressure(pressures.get(point.runId));
     const fraction = point.oxygenFraction.value;
     const normalized = pressure === undefined || !(fraction > 0) ? undefined : (oxygen.millivolts * STANDARD_PRESSURE_MBAR) / pressure / fraction;
     used.push({
       runId: point.runId,
+      position: point.position,
       at: oxygen.at,
       raw: oxygen.raw,
       millivolts: oxygen.millivolts,
       ...(pressure === undefined ? {} : { pressureMbar: pressure }),
       ...(normalized === undefined ? {} : { normalized }),
+      fractionAssumed: point.oxygenFraction.origin === "default",
     });
   }
   const times = used.map((point) => instantMs(point.at) ?? 0);
@@ -123,6 +132,7 @@ export function cellDrift(points: readonly CellPoint[], pressures: ReadonlyMap<s
   const ys = used.map((point) => (basis === "normalized" ? point.normalized ?? point.millivolts : point.millivolts));
   const perDay = slope(xs, ys);
   if (perDay === undefined) return { kind: "not-enough", points: used, spanDays, withPressure };
+  const fractionAssumed = basis === "normalized" ? used.filter((point) => point.fractionAssumed).length : 0;
   const ordered = [...used].sort((a, b) => (instantMs(a.at) ?? 0) - (instantMs(b.at) ?? 0));
   return {
     kind: "estimate",
@@ -133,5 +143,6 @@ export function cellDrift(points: readonly CellPoint[], pressures: ReadonlyMap<s
     to: ordered[ordered.length - 1]?.at ?? "",
     spanDays,
     withPressure,
+    fractionAssumed,
   };
 }

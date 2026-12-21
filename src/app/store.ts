@@ -462,8 +462,13 @@ async function reloadReminders(): Promise<void> {
 /**
  * Writes a reminder: a new one gets a fresh UUIDv7; an edit writes the given fields over the stored
  * record. `deleted` in the outcome: the reminder was deleted, in another tab, before this write.
+ * `conflict`: another tab stored a newer version between this write's stamp and its write, so this
+ * one was not kept; the newer version is read back into the list.
  */
-export async function saveReminder(fields: ReminderFields, reminderId?: string): Promise<{ readonly ok: true; readonly id: string } | { readonly ok: false; readonly storage: StorageError } | { readonly ok: false; readonly deleted: true }> {
+export async function saveReminder(
+  fields: ReminderFields,
+  reminderId?: string,
+): Promise<{ readonly ok: true; readonly id: string } | { readonly ok: false; readonly storage: StorageError } | { readonly ok: false; readonly deleted: true } | { readonly ok: false; readonly conflict: true }> {
   let id = reminderId;
   if (id === undefined) {
     const fresh = repo().newId();
@@ -474,7 +479,10 @@ export async function saveReminder(fields: ReminderFields, reminderId?: string):
   if (!stamp.ok) return { ok: false, storage: stamp.error };
   const written = await repo().writeReminder({ ...fields, id, updated: stamp.value, deleted: false });
   if (!written.ok) return { ok: false, storage: written.error };
-  if (!written.value.written && written.value.record.deleted) return { ok: false, deleted: true };
+  if (!written.value.written) {
+    await reloadReminders();
+    return written.value.record.deleted ? { ok: false, deleted: true } : { ok: false, conflict: true };
+  }
   await reloadReminders();
   announceChange();
   return { ok: true, id };

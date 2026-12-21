@@ -2,7 +2,7 @@
 
 Phase 2. The diver's own maintenance reminders, cell order reminders, Today's Maintenance due panel, and the calendar file. The logic is pure (`src/engine/reminders/`), shared by every place that shows a date, so Today, the Maintenance screen, and the calendar file cannot disagree. Reminders are computed on the device; there is no server component (AGENTS.md, architecture rules).
 
-**Status:** proofread and approved by the owner on 21 December 2026. The wording is pinned as alert wording version 9 (`src/engine/alertWording.ts`).
+**Status:** the owner proofread and approved alert wording version 9 on 21 December 2026. Version 10, after code review, rewrites the calendar's cell expiry description to name the clocks that set the date, and is not yet proofread. The wording is pinned as alert wording version 10 (`src/engine/alertWording.ts`).
 
 ## Whose schedule it is
 
@@ -20,9 +20,9 @@ The app supplies no maintenance interval. The diver names each job, sets its int
 | `lastDoneOn` | Optional real calendar date, `YYYY-MM-DD`. The form refuses a date after today. |
 | `noticeDays` | Days before the due date that the reminder shows on Today, 0 to 365. The form starts at 14, an app default for when to show it, not a maintenance interval. |
 | `notes` | Up to 2,000 characters |
-| `updated`, `deleted` | Last write wins by stamp; a tombstone is final, with title and notes emptied |
+| `updated`, `deleted` | Last write wins by stamp; a tombstone is final, with title and notes emptied and no last-done date; an import refuses a tombstone that still holds any of them |
 
-"Done today" writes the record with `lastDoneOn` set to the diver's local date. The record keeps only the latest date; earlier dates are not kept.
+"Done today" writes the record with `lastDoneOn` set to the diver's local date. It is unavailable for the reminder whose edit form is open, since that form's Save would write its older date back. The form saves once at a time, and when another tab stored a newer version first, it says so and stays open. The record keeps only the latest date; earlier dates are not kept.
 
 ## What is due
 
@@ -40,7 +40,7 @@ The app supplies no maintenance interval. The diver names each job, sets its int
 
 ## The calendar file
 
-"Download calendar file" on the Maintenance screen writes an iCalendar file (RFC 5545) on the device (`buildCalendar`, `src/app/maintenance/calendarFile.ts`): an all-day event for each reminder's next due date, each cell's expiry date, and, with a lead time, each cell's order-by date, each with a display alarm at 09:00 that the calendar may change. Text is escaped and lines are folded at 75 octets. Each event has a stable identifier (`reminder-<id>@choptima.barefootdive.app`, `cell-expiry-<id>@…`, `cell-order-<id>@…`). The file is a copy of the dates on the day it is made; the screen says to download it again after a change. Retired and deleted cells and reminders without a date are left out.
+"Download calendar file" on the Maintenance screen writes an iCalendar file (RFC 5545) on the device (`buildCalendar`, `src/app/maintenance/calendarFile.ts`): an all-day event for each reminder's next due date, each cell's expiry date, and, with a lead time, each cell's order-by date, each with a display alarm at 09:00 that the calendar may change. Text is escaped and lines are folded at 75 octets. Each event has a stable identifier (`reminder-<id>@choptima.barefootdive.app`, `cell-expiry-<id>@…`, `cell-order-<id>@…`). The file is a copy of the dates on the day it is made; the screen says to download it again after a change, and that a new file does not remove an event it leaves out, so the diver deletes those in the calendar. Retired and deleted cells and reminders without a date are left out.
 
 ## Later phases
 

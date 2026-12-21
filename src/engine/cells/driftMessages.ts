@@ -42,8 +42,9 @@ export function formatMillivolts(value: number): string {
   return `${(Math.round(Math.abs(value) * 10) / 10).toFixed(1)} mV`;
 }
 
-function days(value: number): string {
-  const whole = Math.round(value);
+/** A span in whole days. `floor` keeps a span just short of the minimum from reading as the minimum. */
+function days(value: number, floor = false): string {
+  const whole = floor ? Math.floor(value) : Math.round(value);
   return whole === 1 ? "1 day" : `${whole.toString()} days`;
 }
 
@@ -58,7 +59,7 @@ export function describeDrift(estimate: DriftEstimate): DriftMessage {
     return {
       severity: "note",
       headline: "No trend yet",
-      detail: `A trend needs at least ${DRIFT_MIN_READINGS.toString()} oxygen readings over at least ${DRIFT_MIN_SPAN_DAYS.toString()} days. This cell has ${readings(total)}${total > 1 ? ` over ${days(estimate.spanDays)}` : ""}.`,
+      detail: `A trend needs at least ${DRIFT_MIN_READINGS.toString()} oxygen readings over at least ${DRIFT_MIN_SPAN_DAYS.toString()} days. This cell has ${readings(total)}${total > 1 ? ` over ${days(estimate.spanDays, true)}` : ""}.`,
       basis: "",
     };
   }
@@ -69,9 +70,13 @@ export function describeDrift(estimate: DriftEstimate): DriftMessage {
       ? `Oxygen reading: changing by less than 0.1 mV ${per}`
       : `Oxygen reading: ${estimate.changePerPeriod < 0 ? "falling" : "rising"} about ${formatMillivolts(estimate.changePerPeriod)} ${per}`;
   const detail = `A straight-line fit through ${readings(total)} from ${formatCalendarDate(estimate.from.slice(0, 10))} to ${formatCalendarDate(estimate.to.slice(0, 10))} (${days(estimate.spanDays)}, dates in UTC).`;
+  const assumed =
+    estimate.fractionAssumed === 0
+      ? ""
+      : ` ${estimate.fractionAssumed.toString()} of ${total.toString()} builds recorded no oxygen analysis, so 100% oxygen was assumed for them; a different oxygen strength can show as a trend.`;
   const basis =
     estimate.basis === "normalized"
-      ? "Each reading is scaled to 1013 mbar and to 100% oxygen, with the surface pressure recorded with its build and the oxygen fraction that build's check used."
+      ? `Each reading is scaled to 1013 mbar and to 100% oxygen, with the surface pressure recorded with its build and the oxygen fraction that build's check used.${assumed}`
       : estimate.withPressure === 0
         ? "Readings as typed. No build with these readings recorded a surface pressure, so changes in weather or altitude are part of this trend."
         : `Readings as typed. ${estimate.withPressure.toString()} of ${total.toString()} builds recorded a usable surface pressure; the trend is normalized only when every reading has one.`;

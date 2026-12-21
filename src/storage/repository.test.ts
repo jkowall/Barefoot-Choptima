@@ -441,6 +441,11 @@ describe("records, drafts, settings, cells", () => {
     delete without.reminders;
     expect((await target.importAll(JSON.parse(JSON.stringify(without)))).ok).toBe(true);
     expect(await target.importAll({ ...doc, reminders: [{ ...reminder, noticeDays: -1 }] })).toMatchObject({ ok: false, error: { code: "invalid-import" } });
+    // A tombstone that still carries the diver's text is refused, so a hidden record cannot keep it.
+    for (const hidden of [{ title: "Hidden" }, { notes: "Hidden" }, { lastDoneOn: "2026-03-01" }]) {
+      const tombstone = { ...reminder, title: "", notes: "", deleted: true, ...hidden };
+      expect(await target.importAll({ ...doc, reminders: [tombstone] })).toMatchObject({ ok: false, error: { code: "invalid-import" } });
+    }
   });
 
   it("settings are absent until written, then last write wins", async () => {

@@ -57,7 +57,10 @@
  * adds phase 2's wording, unchanged words elsewhere: cell trends and the surface pressure field
  * (src/engine/cells/driftMessages.ts) and maintenance reminders, cell order reminders, and the
  * calendar file's event text (src/engine/reminders/messages.ts); the owner proofread and approved
- * it on 21 December 2026.
+ * it on 21 December 2026. Version 10 follows review of version 9: a cell trend says when a
+ * normalized reading assumed 100% oxygen, the span of a trend that is not ready is no longer rounded
+ * up to the minimum, and the calendar's cell expiry event names the clocks that set the date.
+ * Not yet proofread by the owner.
  */
 
 export interface AlertWordingEntry {
@@ -67,7 +70,7 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 9;
+export const ALERT_WORDING_VERSION = 10;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
@@ -79,4 +82,5 @@ export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 7, hash: "9d0e5a6367ac0006fd83bf0531cd0fb735a7d9be052869e2cb8d76ee34ca4903" },
   { version: 8, hash: "bc645110d3f5299e717d75466ab8f8bb77cfebcec7dbcf43ab96f011af147e94" },
   { version: 9, hash: "fa1d629c88ddb858b1d9b8a57f963d5de7ec3452f5efbf852ac47d1ac6b78112" },
+  { version: 10, hash: "5ccdcc4271f7e74d32006a12fd5b9d64edd5c6d326dbe0d32ea5a6c2f39e031e" },
 ];

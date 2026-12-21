@@ -71,7 +71,7 @@ export function reminderEvent(title: string, interval: ReminderInterval): { read
 }
 
 export function cellExpiryEvent(serial: string): { readonly summary: string; readonly description: string } {
-  return { summary: `Cell ${serial} expires`, description: "From the dates entered for this cell in Barefoot Choptima. The cell label is the authority." };
+  return { summary: `Cell ${serial} expires`, description: "From the dates entered for this cell in Barefoot Choptima: the earliest of the label date and 12 months from the day the cell left its packaging, or an estimate from the manufacture month when no label date was entered. The cell's page in the app shows which date applies." };
 }
 
 export function cellOrderEvent(serial: string, expiresOn: string): { readonly summary: string; readonly description: string } {

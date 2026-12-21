@@ -308,17 +308,19 @@ function buildCorpus() {
     describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells, input.skipped ?? 0) })),
   };
 
-  const driftPoint = (at: string, normalized?: number): DriftPoint => ({ runId: at, at, raw: "55", millivolts: 55, ...(normalized === undefined ? {} : { pressureMbar: 1000, normalized }) });
+  const driftPoint = (at: string, normalized?: number): DriftPoint => ({ runId: at, position: "1", at, raw: "55", millivolts: 55, fractionAssumed: false, ...(normalized === undefined ? {} : { pressureMbar: 1000, normalized }) });
   const threePoints = [driftPoint("2026-01-01T09:00:00Z", 55.7), driftPoint("2026-02-01T09:00:00Z"), driftPoint("2026-03-01T09:00:00Z")];
-  const estimate = (basis: "normalized" | "as-typed", changePerPeriod: number, withPressure: number): DriftEstimate => ({
-    kind: "estimate", basis, changePerPeriod, points: threePoints, from: "2026-01-01T09:00:00Z", to: "2026-03-01T09:00:00Z", spanDays: 59, withPressure,
+  const estimate = (basis: "normalized" | "as-typed", changePerPeriod: number, withPressure: number, fractionAssumed = 0): DriftEstimate => ({
+    kind: "estimate", basis, changePerPeriod, points: threePoints, from: "2026-01-01T09:00:00Z", to: "2026-03-01T09:00:00Z", spanDays: 59, withPressure, fractionAssumed,
   });
   const driftInputs: readonly DriftEstimate[] = [
     { kind: "not-enough", points: [], spanDays: 0, withPressure: 0 },
     { kind: "not-enough", points: threePoints.slice(0, 1), spanDays: 0, withPressure: 1 },
     { kind: "not-enough", points: threePoints.slice(0, 2), spanDays: 1, withPressure: 0 },
     { kind: "not-enough", points: threePoints.slice(0, 2), spanDays: 9.5, withPressure: 0 },
+    { kind: "not-enough", points: threePoints.slice(0, 2), spanDays: 13.6, withPressure: 0 },
     estimate("normalized", -0.84, 3),
+    estimate("normalized", -0.84, 3, 1),
     estimate("normalized", 1.26, 3),
     estimate("normalized", 0.04, 3),
     estimate("as-typed", -2, 0),

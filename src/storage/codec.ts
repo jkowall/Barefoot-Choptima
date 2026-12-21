@@ -377,6 +377,12 @@ export function reminderProblems(value: unknown, path = "reminder"): readonly st
   string(value, "title", path, problems);
   string(value, "notes", path, problems);
   const deleted = value.deleted === true;
+  if (deleted) {
+    // A tombstone keeps nothing the diver wrote, so an import cannot hide text in one.
+    if (typeof value.title === "string" && value.title !== "") problems.push(`${path}.title is not empty on a deleted reminder`);
+    if (typeof value.notes === "string" && value.notes !== "") problems.push(`${path}.notes is not empty on a deleted reminder`);
+    if (value.lastDoneOn !== undefined) problems.push(`${path}.lastDoneOn is present on a deleted reminder`);
+  }
   if (typeof value.title === "string" && !deleted) {
     if (value.title.trim() === "") problems.push(`${path}.title is empty`);
     trimmedText(value, "title", REMINDER_TITLE_MAX_LENGTH, path, problems);

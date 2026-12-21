@@ -73,6 +73,27 @@ describe("cellDrift", () => {
     expect(estimate.points[0]?.raw).toBe("55");
   });
 
+  it("leaves out readings with no millivolt value, so they neither count nor reach the fit", () => {
+    const unreadable: CellPoint = { ...point(7, "55"), oxygen: { raw: "5x", millivolts: Number.NaN, at: point(7, "55").at } };
+    const estimate = cellDrift([point(0, "55"), unreadable, point(14, "54")], new Map());
+    expect(estimate.kind).toBe("not-enough");
+    expect(estimate.points).toHaveLength(2);
+    const fitted = cellDrift([point(0, "55"), unreadable, point(7, "54.5"), point(14, "54")], new Map());
+    if (fitted.kind !== "estimate") throw new Error("estimate");
+    expect(Number.isFinite(fitted.changePerPeriod)).toBe(true);
+  });
+
+  it("counts normalized readings that assumed 100% oxygen because no analysis was recorded", () => {
+    const pressures = new Map([["run-0", "1000"], ["run-30", "1000"], ["run-60", "1000"]]);
+    const estimate = cellDrift([point(0, "55", "run-0", 0.99), point(30, "55", "run-30", 1), point(60, "55", "run-60", 0.98)], pressures);
+    if (estimate.kind !== "estimate") throw new Error("estimate");
+    expect(estimate.fractionAssumed).toBe(1);
+    expect(describeDrift(estimate).basis).toContain("1 of 3 builds recorded no oxygen analysis, so 100% oxygen was assumed");
+    const asTyped = cellDrift([point(0, "55"), point(30, "55"), point(60, "55")], new Map());
+    if (asTyped.kind !== "estimate") throw new Error("estimate");
+    expect(asTyped.fractionAssumed).toBe(0);
+  });
+
   it("leaves out points with no oxygen reading", () => {
     const noOxygen: CellPoint = { ...point(5, "1"), oxygen: undefined };
     expect(cellDrift([point(0, "55"), noOxygen, point(20, "54"), point(40, "53")], new Map()).points).toHaveLength(3);
@@ -97,5 +118,10 @@ describe("describeDrift", () => {
     expect(messages[3]?.headline).toBe("Oxygen reading: rising about 1.0 mV per 30 days");
     expect(messages[4]?.headline).toBe("Oxygen reading: changing by less than 0.1 mV per 30 days");
     expect(messages[4]?.basis).toContain("1 of 3 builds");
+  });
+
+  it("does not round a span just short of the minimum up to the minimum", () => {
+    const short = cellDrift([point(0, "55"), point(13.6, "54")], new Map());
+    expect(describeDrift(short).detail).toContain("over 13 days");
   });
 });

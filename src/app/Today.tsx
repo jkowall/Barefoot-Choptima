@@ -34,7 +34,7 @@ interface PendingStart {
 }
 
 export function Today() {
-  const { runs, cells, settings, busy, openedFromTag } = useApp();
+  const { runs, cells, reminders, settings, busy, openedFromTag } = useApp();
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
@@ -52,7 +52,7 @@ export function Today() {
     .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
 
   if (generation === undefined) return null;
-  const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0);
+  const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0 || reminders.length > 0);
 
   const begin = async (choice: ListChoice, acknowledgements: readonly PendingAcknowledgement[]) => {
     setPending(undefined);

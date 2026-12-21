@@ -88,6 +88,7 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				C40B7A5E2EF8A10000D1C0DE /* Refuse subscription bypass in Release */,
 			);
 			buildRules = (
 			);
@@ -152,6 +153,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C40B7A5E2EF8A10000D1C0DE /* Refuse subscription bypass in Release */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/App/public",
+			);
+			name = "Refuse subscription bypass in Release";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# A web build made with VITE_DEBUG_SUBSCRIPTION_BYPASS=true carries this marker (vite.config.ts).\nif [ \"$CONFIGURATION\" = \"Release\" ] && [ -f \"$SRCROOT/App/public/debug-subscription-bypass.txt\" ]; then\n  echo \"error: The web assets were built with VITE_DEBUG_SUBSCRIPTION_BYPASS=true. Run npm run native:sync without it before a Release build or an archive.\"\n  exit 1\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		504EC3001FED79650016851F /* Sources */ = {

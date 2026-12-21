@@ -83,7 +83,7 @@ VITE_REVENUECAT_IOS_API_KEY=appl_...
 VITE_REVENUECAT_ANDROID_API_KEY=goog_...
 ```
 
-Without a key, the apps say the subscription cannot be reached and no build can start. For a local debug build that should not contact the store, set `VITE_DEBUG_SUBSCRIPTION_BYPASS=true`; nothing is gated and the Settings group is hidden. Never upload a build made with it: run `npm run native:sync` again without it first.
+Without a key, the apps say the subscription cannot be reached and no build can start. For a local debug build that should not contact the store, set `VITE_DEBUG_SUBSCRIPTION_BYPASS=true`; nothing is gated and the Settings group is hidden. Such a web build carries a `debug-subscription-bypass.txt` marker, and the Android release build and the Xcode Release configuration (which an archive uses) stop with an error while it is in the copied assets. Run `npm run native:sync` again without the variable before any release build.
 
 ## Signed builds
 

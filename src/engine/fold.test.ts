@@ -3,6 +3,7 @@ import * as fc from "fast-check";
 import type { RunEvent } from "./types";
 import { canonicalOrder, foldRun } from "./fold";
 import { instantAt, testHlc, testId } from "./testing/fixtures";
+import { timerRanSeconds } from "./views";
 
 const RUN = "run-1";
 const content = { checklistId: "assembly.gen2", structureVersion: 1, textPackId: "original", textVersion: 3 } as const;
@@ -324,6 +325,43 @@ describe("foldRun: rules", () => {
   });
 });
 
+describe("foldRun: how long a recorded timer ran is known only on one clock (rule 7.6)", () => {
+  const begin = (n: number, device = "testdevice1") => ev(n, { type: "timer.started", stepId: "t" }, { hlc: testHlc(1_000_000 + n * 1000, 0, device) });
+  const end = (n: number, from: number, overrides: Partial<Pick<RunEvent, "hlc">> = {}) =>
+    ev(n, { type: "step.completed", stepId: "t", values: {}, timer: { startedAt: instantAt(from), endedAt: instantAt(n), minimumSeconds: 60 } }, overrides);
+
+  it("7.6 a start in the log from the completing device's clock, at the instant the record names, makes it a measurement", () => {
+    const state = foldRun([ev(1, started), begin(2), end(9, 2)]);
+    expect(state?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+    expect(timerRanSeconds(state?.steps["t"])).toBe(7);
+  });
+
+  it("7.6 a start from another device's clock does not, override or not, and a reopening clears the mark with the record", () => {
+    const log = [ev(1, started), begin(2, "otherdevice"), end(9, 2)];
+    const state = foldRun(log);
+    expect(state?.steps["t"]).toMatchObject({ status: "completed", timerUnmeasured: true });
+    expect(timerRanSeconds(state?.steps["t"])).toBeUndefined();
+    const reopened = foldRun([...log, ev(10, { type: "step.reopened", stepId: "t" })]);
+    expect(reopened?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+    // Started again on the completing device, it is a measurement again.
+    const again = foldRun([...log, ev(10, { type: "step.reopened", stepId: "t" }), begin(11), end(20, 11)]);
+    expect(again?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+    expect(timerRanSeconds(again?.steps["t"])).toBe(9);
+  });
+
+  it("7.6 a copy that lacks the start, or holds another one, does not show a measurement; one that also holds another device's start does", () => {
+    expect(foldRun([ev(1, started), end(9, 2)])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+    expect(foldRun([ev(1, started), begin(3), end(9, 2)])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+    // Another device restarted it meanwhile: the record still names this device's own start.
+    expect(foldRun([ev(1, started), begin(2), begin(5, "otherdevice"), end(9, 2)])?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+  });
+
+  it("7.6 a completion with no timer carries no mark", () => {
+    expect(foldRun([ev(1, started), ev(2, { type: "step.completed", stepId: "a", values: {} })])?.steps["a"]).not.toHaveProperty("timerUnmeasured");
+    expect(timerRanSeconds(undefined)).toBeUndefined();
+  });
+});
+
 describe("foldRun: entries that had not seen a reset of their step (rule 4.13)", () => {
   const reset = (n: number, stepId: string, alsoReopened: readonly string[], overrides: Partial<Pick<RunEvent, "id" | "hlc" | "at">> = {}) =>
     ev(n, { type: "step.reopened", stepId, alsoReopened }, overrides);
@@ -399,24 +437,73 @@ describe("foldRun: entries that had not seen a reset of their step (rule 4.13)",
     expect(foldRun([ev(1, started), fromA, sawB])?.anomalies).toEqual([{ eventId: sawB.id, reason: "reset-not-seen" }]);
   });
 
-  it("4.13 an entry without the field applies while no reset has named its step, and is reported reset-unknown once one has", () => {
+  it("4.13 an entry without the field, as version 0.1.0 wrote it, applies while every reset of its step was made earlier on its own device, and is reported reset-unknown otherwise", () => {
     const fresh = foldRun([ev(1, started), ev(2, { type: "timer.started", stepId: "t" }), ev(3, { type: "step.completed", stepId: "u", values: {} })]);
     expect(fresh?.steps["t"]?.timerStartedAt).toBe(instantAt(2));
     expect(fresh?.steps["u"]?.status).toBe("completed");
     expect(fresh?.anomalies).toEqual([]);
-    for (const body of [
+    const bodies: readonly Body[] = [
       { type: "step.completed", stepId: "b", values: { x: mv("5") } },
       { type: "step.skipped", stepId: "b", reason: "why" },
       { type: "timer.started", stepId: "b" },
-      { type: "step.reverified", stepId: "b" },
-    ] as const) {
-      const state = foldRun([ev(1, started), reset(2, "a", ["b"]), ev(3, body)]);
-      expect(state?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_002_000), completions: 0, resetIds: [testId(2)] });
-      expect(state?.anomalies).toEqual([{ eventId: testId(3), reason: "reset-unknown" }]);
+    ];
+    const elsewhere = reset(2, "a", ["b"], { hlc: testHlc(1_002_000, 0, "otherdevice") });
+    for (const body of bodies) {
+      // Its own device's reset: that device held it, since it made it before the entry.
+      const own = foldRun([ev(1, started), reset(2, "a", ["b"]), ev(3, body)]);
+      expect(own?.anomalies).toEqual([]);
+      expect(own?.steps["b"]).toMatchObject({ resetIds: [testId(2)] });
+      expect(own?.steps["b"]).toMatchObject(body.type === "timer.started" ? { status: "pending", timerStartedAt: instantAt(3) } : { status: body.type === "step.skipped" ? "skipped" : "completed" });
+      // Another device's: nothing says that it had arrived.
+      const other = foldRun([ev(1, started), elsewhere, ev(3, body)]);
+      expect(other?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: elsewhere.hlc, completions: 0, resetIds: [testId(2)] });
+      expect(other?.anomalies).toEqual([{ eventId: testId(3), reason: "reset-unknown" }]);
+      // One of each, whichever sorts first: the other device's is enough.
+      for (const [ownStamp, otherStamp] of [[1_002_000, 1_002_500], [1_002_500, 1_002_000]] as const) {
+        const both = foldRun([ev(1, started), reset(2, "a", ["b"], { hlc: testHlc(ownStamp) }), reset(3, "a", ["b"], { hlc: testHlc(otherStamp, 0, "otherdevice") }), ev(4, body)]);
+        expect(both?.anomalies).toEqual([{ eventId: testId(4), reason: "reset-unknown" }]);
+      }
     }
     // A step the reset did not name is not reached by it.
-    const other = foldRun([ev(1, started), reset(2, "a", ["b"]), ev(3, { type: "step.completed", stepId: "z", values: {} })]);
-    expect(other?.steps["z"]?.status).toBe("completed");
+    const untouched = foldRun([ev(1, started), elsewhere, ev(3, { type: "step.completed", stepId: "z", values: {} })]);
+    expect(untouched?.steps["z"]?.status).toBe("completed");
+  });
+
+  it("4.13 a confirmation without the field is judged the same way", () => {
+    const log = (hlc: string) => [
+      ev(1, started),
+      ev(2, { type: "step.completed", stepId: "a", values: {} }),
+      reset(3, "b", ["a"], { hlc }),
+      ev(4, { type: "step.completed", stepId: "a", values: {}, knownResets: [testId(3)] }),
+      ev(5, { type: "run.resumed", gapSeconds: 4000 }),
+      ev(6, { type: "step.reverified", stepId: "a" }),
+    ];
+    expect(foldRun(log(testHlc(1_003_000)))?.steps["a"]?.reverifiedHlc).toBe(testHlc(1_006_000));
+    const other = foldRun(log(testHlc(1_003_000, 0, "otherdevice")));
+    expect(other?.steps["a"]?.reverifiedHlc).toBeUndefined();
+    expect(other?.anomalies).toEqual([{ eventId: testId(6), reason: "reset-unknown" }]);
+  });
+
+  it("4.13 only a stamp its device issued earlier counts as its own reset: not an equal one, nor one that names no device", () => {
+    const body: Body = { type: "step.completed", stepId: "b", values: {} };
+    // A device never issues one stamp twice (rule 2.4), so an equal one is another copy of its clock.
+    const same = testHlc(1_002_000);
+    expect(foldRun([ev(1, started), reset(2, "a", ["b"], { hlc: same }), ev(3, body, { hlc: same })])?.anomalies).toEqual([{ eventId: testId(3), reason: "reset-unknown" }]);
+    // Malformed stamps still sort as strings. Two of them name no device, so not the same one.
+    expect(foldRun([ev(1, started), reset(2, "a", ["b"], { hlc: "2-bad" }), ev(3, body, { hlc: "3-bad" })])?.anomalies).toEqual([{ eventId: testId(3), reason: "reset-unknown" }]);
+  });
+
+  it("4.13 of two different events that share a reset's id, the one the fold keeps says which device made it", () => {
+    const own = reset(2, "a", ["b"]);
+    const other = reset(2, "a", ["b"], { hlc: testHlc(1_002_500, 0, "otherdevice") });
+    const entry = ev(4, { type: "step.completed", stepId: "b", values: {} });
+    // Rule 3.2 keeps the lower stamp, here the entry's own device's, and lists the id either way.
+    expect(foldRun([ev(1, started), other, own, entry])?.anomalies).toEqual([{ eventId: own.id, reason: "conflicting-id" }]);
+    const lower = reset(2, "a", ["b"], { hlc: testHlc(1_001_500, 0, "otherdevice") });
+    expect(foldRun([ev(1, started), own, lower, entry])?.anomalies).toEqual([
+      { eventId: own.id, reason: "conflicting-id" },
+      { eventId: entry.id, reason: "reset-unknown" },
+    ]);
   });
 
   it("4.13 a confirmation that had not seen the reset does not confirm the completion made after it", () => {

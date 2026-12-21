@@ -67,6 +67,7 @@ export const ACCOUNT_OUTCOMES = [
   "identity-in-use",
   "provider-already-linked",
   "signed-out",
+  "session-changed",
   "rate-limited",
   "unavailable",
 ] as const;

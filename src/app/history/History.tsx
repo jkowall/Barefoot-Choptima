@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { activity, compareInstants, orderedSteps, runLinearity, staleSteps, stepsToReverify } from "../../engine";
+import { activity, compareInstants, orderedSteps, runLinearity, staleSteps, stepsToReverify, timerRanSeconds } from "../../engine";
 import type { StatsRun } from "../../engine";
 import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, severityTone, StatusBadge, UnofficialNotice } from "../../ui";
@@ -217,7 +217,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
             const status = stepState?.status ?? "pending";
             const shown = status !== "completed" ? status : recheck.has(step.id) ? "reverify" : stale.has(step.id) ? "stale" : status;
             const timer = stepState?.timer;
-            const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
+            const ran = timerRanSeconds(stepState);
             const entries = stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : [];
             const sorbAlert = stepState?.status === "completed" ? usedSorbAlert(step, stepState.values) : undefined;
             const added = addedMark(step, text);
@@ -251,7 +251,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
                   {timer !== undefined && (
                     <p className="bf-sheet__line">
                       <span className="bf-sheet__label">{SHEET.timerTitle}</span>{" "}
-                      {[ran === undefined ? undefined : SHEET.timerRan(formatDuration(ran), formatDuration(timer.minimumSeconds)), SHEET.timerStartedAt(formatDateTime(timer.startedAt))].filter((part) => part !== undefined).join(", ")}
+                      {[ran !== undefined ? SHEET.timerRan(formatDuration(ran), formatDuration(timer.minimumSeconds)) : stepState?.timerUnmeasured === true ? SHEET.timerRanUnmeasured(formatDuration(timer.minimumSeconds)) : undefined, SHEET.timerStartedAt(formatDateTime(timer.startedAt))].filter((part) => part !== undefined).join(", ")}
                     </p>
                   )}
                   {timer?.override !== undefined && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.timerOverride}</span> {SHEET.reason}: {timer.override.reason}</p>}

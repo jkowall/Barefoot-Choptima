@@ -69,6 +69,15 @@ describe("the app's own words", () => {
     expect(words.commandErrorText({ code: "timer-started-elsewhere" })).toContain("started on another device");
   });
 
+  it("7.6 say that an unmeasured timer's time is not known, with the minimum, and never that it was met", () => {
+    const lines = [`${words.RUNNER.timerUnmeasuredTitle}. ${words.RUNNER.timerUnmeasuredBody("0:30")}`, words.SUMMARY.ranUnmeasured("0:30"), words.SHEET.timerRanUnmeasured("0:30")];
+    for (const line of lines) {
+      expect(line).toMatch(/not known/);
+      expect(line).toMatch(/minimum (is )?0:30/i);
+      expect(line).not.toMatch(/\b(ran 0|done|met|reached|passed|ok|good)\b/i);
+    }
+  });
+
   it("4.13 name what an entry refused for a reset it had not seen was, and that it was not applied", () => {
     const line = words.SUMMARY.anomalyWords["reset-not-seen"];
     expect(line).toContain("had not yet received a reopening of the calibration steps");

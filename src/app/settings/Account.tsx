@@ -10,6 +10,7 @@ import {
   captureAccountReturn,
   clearAccountOutcome,
   createAccountClient,
+  listIsFor,
   peekAccountOutcome,
   startUrl,
   type AccountClient,
@@ -31,6 +32,8 @@ type View =
   | { readonly kind: "checking"; readonly again: boolean }
   | { readonly kind: "unavailable" }
   | { readonly kind: "unreachable" }
+  /** The sign-in changed between the two reads, so what they say cannot be put together. */
+  | { readonly kind: "changed" }
   | { readonly kind: "signed-out" }
   | {
     readonly kind: "signed-in";
@@ -65,6 +68,9 @@ async function readView(seenOn: { current: boolean }): Promise<View> {
   // with a list that failed.
   if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out" };
   if (!sessions.ok && sessions.failure === "unavailable") return { kind: "unavailable" };
+  // Another tab can replace the shared cookie between the two requests: the list is then another
+  // session's, and is never shown beside this one's sign-in methods.
+  if (sessions.ok && !listIsFor(sessions.value, session.value.sessionId)) return { kind: "changed" };
   return { kind: "signed-in", sessionId: session.value.sessionId, providers: session.value.providers, sessions: sessions.ok ? sessions.value : "failed" };
 }
 
@@ -84,7 +90,8 @@ function failureNotice(failure: AccountFailure): Notice {
 /**
  * Settings: Account. Sign-in is a full-page navigation to the Worker; everything else is a request
  * that changes the account on the server and nothing on this device. While accounts are off the
- * group says so and offers nothing to press; when the server does not answer, it offers to ask again.
+ * group says so and offers nothing to press; when the server does not answer, or the
+ * sign-in changes while the account is read, it offers to ask again.
  */
 export function AccountGroup() {
   const [view, setView] = useState<View>({ kind: "checking", again: false });
@@ -164,9 +171,10 @@ export function AccountGroup() {
     if (mounted.current) setBusy(false);
   };
 
-  const signIn = (provider: Provider, link: boolean) => {
+  /** With `linkTo`, the session this view shows, links the provider to its account and to no other. */
+  const signIn = (provider: Provider, linkTo?: string) => {
     setBusy(true);
-    window.location.assign(startUrl(provider, link));
+    window.location.assign(startUrl(provider, linkTo));
   };
 
   return (
@@ -186,6 +194,15 @@ export function AccountGroup() {
           <p>{ACCOUNT.unreachableBody}</p>
         </Callout>
       )}
+      {view.kind === "changed" && (
+        <Callout
+          actions={<Button disabled={busy} onClick={tryAgain} variant="secondary">{ACCOUNT.tryAgain}</Button>}
+          title={ACCOUNT.changedTitle}
+          tone="caution"
+        >
+          <p>{ACCOUNT.changedBody}</p>
+        </Callout>
+      )}
       {view.kind === "signed-out" && (
         <>
           <div className="bf-settings__statement">
@@ -194,7 +211,7 @@ export function AccountGroup() {
           </div>
           <div className="bf-account__providers">
             {PROVIDERS.map((provider) => (
-              <Button disabled={busy} key={provider} onClick={() => signIn(provider, false)} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
+              <Button disabled={busy} key={provider} onClick={() => signIn(provider)} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
             ))}
           </div>
           <p className="bf-field__hint">{ACCOUNT.signInHint}</p>
@@ -218,7 +235,7 @@ export function AccountGroup() {
                     <span className="bf-account__name">{name}</span>
                     <StatusBadge tone={linked ? "info" : "pending"}>{linked ? ACCOUNT.linked : ACCOUNT.notLinked}</StatusBadge>
                   </div>
-                  {!linked && <Button disabled={busy} onClick={() => signIn(provider, true)} variant="secondary">{ACCOUNT.link(name)}</Button>}
+                  {!linked && <Button disabled={busy} onClick={() => signIn(provider, view.sessionId)} variant="secondary">{ACCOUNT.link(name)}</Button>}
                   {linked && view.providers.length > 1 && (
                     <Button
                       disabled={busy}

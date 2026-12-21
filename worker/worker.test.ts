@@ -83,9 +83,14 @@ class Browser {
     return this.request(path, { method, headers: { [SESSION_HEADER]: sessionId ?? (await this.sessionId()) } });
   }
 
+  /** The address the app starts a sign-in or a link at: a link names the session the app showed. */
+  async startPath(provider: "google" | "apple", link: boolean): Promise<string> {
+    return `/api/auth/${provider}/start${link ? `?link=1&session=${await this.sessionId()}` : ""}`;
+  }
+
   /** Runs a whole Google sign-in, with the provider returning `subject`. */
   async signInWithGoogle(subject: string, link = false): Promise<Response> {
-    const start = await this.request(`/api/auth/google/start${link ? "?link=1" : ""}`);
+    const start = await this.request(await this.startPath("google", link));
     expect(start.status).toBe(302);
     const authorize = new URL(start.headers.get("location")!);
     const nonce = authorize.searchParams.get("nonce")!;
@@ -94,7 +99,7 @@ class Browser {
   }
 
   async signInWithApple(subject: string, link = false): Promise<Response> {
-    const start = await this.request(`/api/auth/apple/start${link ? "?link=1" : ""}`);
+    const start = await this.request(await this.startPath("apple", link));
     const authorize = new URL(start.headers.get("location")!);
     const token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", subject, authorize.searchParams.get("nonce")!));
     const form = new URLSearchParams({ state: authorize.searchParams.get("state")!, code: "c", id_token: token });
@@ -357,7 +362,7 @@ describe("linking", () => {
   it("drops a link whose session ended before the provider answered", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
-    const start = await browser.request("/api/auth/apple/start?link=1");
+    const start = await browser.request(await browser.startPath("apple", true));
     const authorize = new URL(start.headers.get("location")!);
     await browser.write("/api/auth/signout", "POST");
     const token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", "a-sub", authorize.searchParams.get("nonce")!));
@@ -378,6 +383,69 @@ describe("linking", () => {
     expect(response.status).toBe(303);
     expect(outcome(response)).toBe("signed-out");
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM oauth_transactions").get()).toEqual({ n: 0 });
+  });
+
+  it("starts no link when the browser carries another session than the one the app showed", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const shown = await browser.sessionId();
+    // Another tab signs this browser in to another account, replacing the shared cookie.
+    await browser.signInWithGoogle("account-b");
+    const now = await browser.sessionId();
+    browser.cookies.set("__Host-choptima_oauth", "a".repeat(43));
+
+    for (const provider of ["google", "apple"]) {
+      for (const query of [`?link=1&session=${shown}`, "?link=1&session=", "?link=1", `?link=1&session=${now}x`]) {
+        const response = await browser.request(`/api/auth/${provider}/start${query}`);
+        expect(response.status).toBe(303);
+        expect(response.headers.get("location")).toBe(`${ORIGIN}/?account=session-changed`);
+        // A sign-in another tab has under way keeps its transaction cookie.
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+    }
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM oauth_transactions").get()).toEqual({ n: 0 });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM identities").get()).toEqual({ n: 2 });
+
+    // Chosen again for the account shown now, the link goes to that account.
+    expect(outcome(await browser.signInWithApple("a-sub", true))).toBe("linked");
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ sessionId: now, providers: ["apple", "google"] });
+  });
+
+  it("links to the account it was chosen for when another tab signs in after the start", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const chosen = browser.cookies.get("__Host-choptima_session")!;
+    const authorize = new URL((await browser.request(await browser.startPath("apple", true))).headers.get("location")!);
+    const link = browser.cookies.get("__Host-choptima_oauth")!;
+    await browser.signInWithGoogle("account-b");
+    browser.cookies.set("__Host-choptima_oauth", link);
+    const token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", "a-sub", authorize.searchParams.get("nonce")!));
+    const form = new URLSearchParams({ state: authorize.searchParams.get("state")!, id_token: token });
+    const response = await browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" });
+    expect(outcome(response)).toBe("linked");
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ providers: ["google"] });
+    browser.cookies.set("__Host-choptima_session", chosen);
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ providers: ["apple", "google"] });
+  });
+
+  it("never passes the session ID in the address on to the provider, and the ID opens nothing without the cookie", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const id = await browser.sessionId();
+    for (const provider of ["google", "apple"] as const) {
+      const start = await browser.request(await browser.startPath(provider, true));
+      expect(start.status).toBe(302);
+      expect(start.headers.get("location")).not.toContain(id);
+      expect(start.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(start.headers.get("cache-control")).toBe("no-store");
+    }
+    // Someone who has only the ID: as the header, as the address, and as the cookie itself.
+    const stranger = new Browser();
+    expect((await stranger.write("/api/account", "DELETE", id)).status).toBe(401);
+    expect(outcome(await stranger.request(`/api/auth/apple/start?link=1&session=${id}`))).toBe("signed-out");
+    stranger.cookies.set("__Host-choptima_session", id);
+    expect(await (await stranger.request("/api/auth/session")).json()).toEqual({ signedIn: false });
+    expect((await stranger.write("/api/account", "DELETE", id)).status).toBe(401);
   });
 
   it("unlinks a provider but never the last one", async () => {

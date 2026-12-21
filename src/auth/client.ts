@@ -23,7 +23,7 @@ export interface AccountClientOptions {
   readonly fetch?: FetchLike;
   /** Where the API answers. `/api` on the app's own origin. */
   readonly base?: string;
-  /** A request that has not answered by then counts as offline. */
+  /** A request that has not answered in full, its body included, by then counts as offline. */
   readonly timeoutMs?: number;
 }
 
@@ -45,9 +45,24 @@ export interface AccountClient {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-/** The address that starts a sign-in with `provider`, or, with `link`, links it to the signed-in account. */
-export function startUrl(provider: Provider, link: boolean, base = "/api"): string {
-  return `${base}/auth/${provider}/start${link ? "?link=1" : ""}`;
+/**
+ * The address that starts a sign-in with `provider`, or, with `linkTo`, links it to the account the
+ * screen showed. `linkTo` is that account's session ID: a navigation cannot carry a header, so the
+ * address names it, and the Worker starts no link when the cookie now carries another session. The
+ * ID signs nobody in: the token does, and only the cookie holds that.
+ */
+export function startUrl(provider: Provider, linkTo?: string, base = "/api"): string {
+  return `${base}/auth/${provider}/start${linkTo === undefined ? "" : `?${new URLSearchParams({ link: "1", session: linkTo }).toString()}`}`;
+}
+
+/**
+ * Whether a session list was read under the session `sessionId`. The account is read in two
+ * requests, and another tab can replace the shared cookie between them: then the list marks another
+ * session, perhaps another account's, as the current one, and the two answers must not be combined.
+ */
+export function listIsFor(sessions: readonly AccountSession[], sessionId: string): boolean {
+  const current = sessions.filter((session) => session.current);
+  return current.length === 1 && current[0]?.id === sessionId;
 }
 
 function failureOf(status: number, code: unknown): AccountFailure {
@@ -65,8 +80,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The furthest a JavaScript Date reaches from the epoch, either way. Formatting a time past it throws. */
+const MAX_DATE_MS = 8.64e15;
+
 function isTime(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
+  return typeof value === "number" && Math.abs(value) <= MAX_DATE_MS;
 }
 
 function providersFrom(value: unknown): readonly Provider[] | undefined {
@@ -102,7 +120,7 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
   const base = options.base ?? "/api";
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  /** One request: its status and its JSON body, or offline when it never answered. */
+  /** One request: its status and its JSON body, or offline when it did not answer in full in time. */
   async function call(method: "GET" | "POST" | "DELETE", path: string, shown?: string): Promise<{ readonly status: number; readonly body: unknown } | "offline"> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -121,6 +139,8 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
         try {
           body = await response.json();
         } catch {
+          // The timeout covers the body too: headers that came in time do not make an answer.
+          if (controller.signal.aborted) return "offline";
           body = undefined;
         }
       }

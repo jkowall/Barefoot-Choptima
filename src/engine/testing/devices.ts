@@ -80,9 +80,10 @@ export interface Simulation {
  * Plays the operations. Device 0 starts the run. Each device stamps with `nextHlc` on its own copy
  * and its own wall clock, which runs `offsets[device]` milliseconds from true time, so a device
  * whose clock is behind still stamps after everything it holds (rule 5.13). A device whose copy
- * holds no start yet issues nothing. A refused command records nothing.
+ * holds no start yet issues nothing. A refused command records nothing. `record` changes what a
+ * device writes for an event it issues, for a device running an older build (`as010`).
  */
-export function simulateDevices(offsets: readonly number[], ops: readonly DeviceOp[]): Simulation {
+export function simulateDevices(offsets: readonly number[], ops: readonly DeviceOp[], record: (event: RunEvent, device: number) => RunEvent = (event) => event): Simulation {
   const count = offsets.length;
   const logs: RunEvent[][] = Array.from({ length: count }, () => []);
   const known = new Map<string, ReadonlySet<string>>();
@@ -100,7 +101,7 @@ export function simulateDevices(offsets: readonly number[], ops: readonly Device
     if (!result.ok) return;
     known.set(result.value.id, new Set(log.map((event) => event.id)));
     madeBy.set(result.value.id, device);
-    log.push(result.value);
+    log.push(record(result.value, device));
   };
   issue(0, (state, c) => startRun(middleDefinition, state, { runId: DEVICE_RUN_ID, textPack }, c));
   for (const op of ops) {

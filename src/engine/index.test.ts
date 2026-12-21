@@ -130,6 +130,7 @@ const EXPECTED_EXPORTS = [
   "stepWording",
   "stepsToReverify",
   "systemIdSource",
+  "timerRanSeconds",
   "timerStatus",
   "uuidv7",
   "valuesForCompletion",

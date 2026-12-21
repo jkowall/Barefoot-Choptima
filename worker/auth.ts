@@ -1,7 +1,7 @@
 /**
  * Sign-in, account linking, sessions, and account deletion.
  *
- * GET    /api/auth/:provider/start          redirect to the provider (?link=1 links to the signed-in account)
+ * GET    /api/auth/:provider/start          redirect to the provider (?link=1&session=ID links to that account)
  * GET    /api/auth/google/callback          Google returns here with a code
  * POST   /api/auth/apple/callback           Apple posts its ID token here
  * GET    /api/auth/session                  who is signed in, and with which providers
@@ -15,6 +15,10 @@
  * the SESSION_HEADER header: the session the app showed when the person chose the action. If the
  * cookie now carries another session (another tab signed in to another account), the write is
  * refused with 409 `session-changed` and nothing changes.
+ *
+ * A link names its session too, in the `session` query parameter, because a navigation carries no
+ * header. The session ID is not the session token: it signs nobody in (sessions.ts), so an address
+ * may hold it.
  *
  * The start endpoint is a full-page navigation, so it never answers with JSON: a start that cannot
  * go to the provider sends the browser back to the app with an outcome, as a callback does.
@@ -70,8 +74,13 @@ function backToApp(env: Env, outcome: string, cookies: string[]): Response {
  * A start that cannot go to the provider. Back to the app like a callback, but the transaction
  * cookie is left alone: it may belong to a sign-in another tab has under way.
  */
-function startRefused(env: Env, outcome: "unavailable" | "rate-limited" | "signed-out"): Response {
+function startRefused(env: Env, outcome: "unavailable" | "rate-limited" | "signed-out" | "session-changed"): Response {
   return redirect(`${env.APP_ORIGIN}/?account=${outcome}`);
+}
+
+/** True when `shown`, the session ID the app showed, is the session the cookie carries. */
+function names(shown: string | null, session: Session): boolean {
+  return timingSafeEqual(shown ?? "", session.id);
 }
 
 async function start(request: Request, env: Env, provider: ProviderName, deps: Deps): Promise<Response> {
@@ -81,9 +90,12 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
 
   const now = deps.now();
   let linkSessionId: string | null = null;
-  if (new URL(request.url).searchParams.get("link") === "1") {
+  const query = new URL(request.url).searchParams;
+  if (query.get("link") === "1") {
     const session = await currentSession(env, request, now);
     if (session === null) return startRefused(env, "signed-out");
+    // Before any transaction exists: a link chosen for one account never starts for another.
+    if (!names(query.get("session"), session)) return startRefused(env, "session-changed");
     linkSessionId = session.id;
   }
 
@@ -209,7 +221,7 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
 
 /** True when the write names the session its cookie carries. */
 function meantFor(request: Request, session: Session): boolean {
-  return timingSafeEqual(request.headers.get(SESSION_HEADER) ?? "", session.id);
+  return names(request.headers.get(SESSION_HEADER), session);
 }
 
 async function providersOf(env: Env, userId: string): Promise<ProviderName[]> {

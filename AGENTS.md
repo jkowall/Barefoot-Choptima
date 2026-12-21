@@ -25,7 +25,7 @@ Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive R
 
 Phase 0 laid the repository scaffolding: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
 
-Phase 1 is on `main` and unreleased: no version is tagged, and the app is not deployed. Landed so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
+Phase 1 was released as 0.1.0 on 21 December 2026, and the web app is live. It holds: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
 
 Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Dive apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
 
@@ -35,7 +35,7 @@ Phase 3 groundwork is also in the repository, switched off: the Worker in `worke
 
 Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their native plugins are Filesystem and Share, which save exports, and RevenueCat Purchases for the native subscription (`src/platform/subscription.ts`, `src/app/subscription/`), which gates only starting a new Assembly or Survival build in the apps; the website never gates. The Xcode project names the signing team, and Android release signing reads a git-ignored `android/keystore.properties`. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There are no notifications, no sync client, and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. The sync merge rules are specified in `documentation/sync.md`; only the engine part (rules 4.13, 5.17, and 7.5: the recalibration rule across devices, the clashes in a merged run, and a timer started on another device) and the app's handling of a run whose merged records clash, as unresolved, are built.
+There are no notifications, no sync client, and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. The sync merge rules are specified in `documentation/sync.md`; only the engine part (rules 4.13, 5.17, 7.5, and 7.6: the recalibration rule across devices, the clashes in a merged run, and a timer started on another device) and the app's handling of a run whose merged records clash, as unresolved, are built.
 
 ### What is planned
 
@@ -306,8 +306,8 @@ Rules:
 
 ## Deployment and release rules
 
-- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is not connected yet. Phase 1 is on `main`, so connecting it deploys phase 1 at once: connect it only when the owner authorizes the first release. See `documentation/deployment.md`.
-- Once connected, a push to `main` deploys to production. Work happens on branches. Other branches create preview versions only.
+- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is connected. See `documentation/deployment.md`.
+- A push to `main` deploys to production at once. Work happens on branches. Other branches create preview versions only.
 - A local build, a green CI check, a dry run, or a model completion message is not a deployment or a release.
 - Native release and test artifacts are built locally by default, not by GitHub Actions, once native shells exist. Signing identities, provisioning profiles, keystores, and store consoles stay with the owner.
 - The documentation site deploys to GitHub Pages from `main` through the Docs workflow. Pull requests build it without deploying, and the `github-pages` environment accepts only `main`.

@@ -50,7 +50,7 @@ The app is a progressive web app, so a browser can install it to your Home Scree
 
 ## Working offline
 
-After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, so everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
+After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that Settings on the website asks this site's own server whether accounts are available, which carries none of your records. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
 
 Timers keep time from the clock and survive a reload. In this build, the sound and vibration at a timer's minimum run only while the app is open and active, and the app sends no background or lock-screen notification. A signal can still be missed, so watch the timer. While a run is active the app asks the browser to keep the screen on, where the browser supports it.
 

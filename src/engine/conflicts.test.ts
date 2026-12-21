@@ -10,6 +10,7 @@ import { runOutcome } from "./views";
 import { THRESHOLDS, checklistText, createDriver, definition, testId, textPack } from "./testing/fixtures";
 import { DEVICE_IDS, middleContent, middleDefinition, preludeOps, simulateDevices } from "./testing/devices";
 import type { DeviceOp } from "./testing/devices";
+import { as010 } from "./testing/release010";
 
 const plain = { definition, text: checklistText } as const;
 
@@ -25,12 +26,6 @@ function made(union: readonly RunEvent[], madeBy: ReadonlyMap<string, number>, d
   const last = found.at(-1);
   if (last === undefined) throw new Error(`no ${type} from device ${device}`);
   return last;
-}
-
-/** The event as a build from before `confirmedHlc` recorded it. */
-function withoutConfirmed(event: RunEvent): RunEvent {
-  if (event.type !== "step.reverified") return event;
-  return { id: event.id, runId: event.runId, hlc: event.hlc, at: event.at, type: event.type, stepId: event.stepId, ...(event.knownResets === undefined ? {} : { knownResets: event.knownResets }) };
 }
 
 function deviceOf(hlc: string): string | undefined {
@@ -89,14 +84,15 @@ describe("rule 5.17: the clashes a merge can make", () => {
     expect(runConflicts(union, middleContent)).toEqual([{ eventId: confirmation.id, kind: "differs" }]);
   });
 
-  it("a confirmation from before `confirmedHlc` existed is trusted only for its own device's completion", () => {
+  it("a confirmation of version 0.1.0, which has no `confirmedHlc`, is trusted only for its own device's completion", () => {
     const { union, madeBy } = simulateDevices([0, 0], [op(0, 0, 0), send(0, 1), op(1, 5, 0, { advance: 10 }), op(1, 4, 0, { advance: 10 })]);
     const confirmation = made(union, madeBy, 1, "step.reverified", "cells");
-    const older = union.map((event) => (event.id === confirmation.id ? withoutConfirmed(event) : event));
+    const older = union.map((event) => (event.id === confirmation.id ? as010(event) : event));
     expect(runConflicts(union, middleContent)).toEqual([]);
     expect(runConflicts(older, middleContent)).toEqual([{ eventId: confirmation.id, kind: "differs" }]);
     const own = simulateDevices([0], [op(0, 0, 0), op(0, 5, 0, { advance: 10 }), op(0, 4, 0, { advance: 10 })]);
-    const ownOlder = own.union.map(withoutConfirmed);
+    const ownOlder = own.union.map(as010);
+    expect(ownOlder.filter((event) => "confirmedHlc" in event)).toEqual([]);
     expect(runConflicts(ownOlder, middleContent)).toEqual([]);
   });
 
@@ -136,6 +132,8 @@ describe("rule 5.17: the clashes a merge can make", () => {
     const done = made(union, madeBy, 1, "step.completed", "prebreathe");
     expect(done.type === "step.completed" ? done.timer?.override?.reason : undefined).toBe("test run");
     expect(runConflicts(union, middleContent)).toEqual([]);
+    // Rule 7.6: the record keeps the start another device's clock gave, and is no measurement.
+    expect(foldRun(union)?.steps["prebreathe"]).toMatchObject({ status: "completed", timerUnmeasured: true, timer: { override: { reason: "test run" } } });
   });
 
   it("the same step completed on two devices that did not see each other is a clash", () => {
@@ -212,6 +210,31 @@ describe("rule 5.17: properties over devices that send each other any part of th
     expect(ended).toBeGreaterThan(0);
   });
 
+  it("one device alone that recorded with version 0.1.0 folds as it would have in this build, with no clash", () => {
+    let redone = 0;
+    let confirmed = 0;
+    fc.assert(
+      fc.property(fc.boolean(), fc.array(work(fc.constant(0)), { minLength: 5, maxLength: 60 }), (prelude, ops) => {
+        const all = prelude ? [...preludeOps(1), ...ops] : ops;
+        const older = simulateDevices([0], all, as010).union;
+        const state = foldRun(older);
+        expect(state).toEqual(foldRun(simulateDevices([0], all).union));
+        expect(state?.anomalies).toEqual([]);
+        // With the content and without, as the app asks for one device's log (standing.ts).
+        expect(runConflicts(older, middleContent)).toEqual([]);
+        expect(runConflicts(older)).toEqual([]);
+        for (const step of Object.values(state?.steps ?? {})) {
+          if (step.resetIds !== undefined && step.status !== "pending") redone += 1;
+          if (step.reverifiedHlc !== undefined) confirmed += 1;
+          expect(step.timerUnmeasured).toBeUndefined();
+        }
+      }),
+      { numRuns: 300 },
+    );
+    expect(redone).toBeGreaterThan(0);
+    expect(confirmed).toBeGreaterThan(0);
+  });
+
   it("devices that each held the whole run before they took a turn record no clash", () => {
     let turns = 0;
     fc.assert(
@@ -285,6 +308,10 @@ describe("rule 5.17: properties over devices that send each other any part of th
             expect(started === undefined ? undefined : deviceOf(started)).toBe(deviceOf(event.hlc));
           });
           if (state === null) continue;
+          // Rule 7.6: only a completion with an override can hold a timer that is no measurement.
+          for (const step of Object.values(state.steps)) {
+            if (step.timerUnmeasured === true) expect(step.timer?.override).toBeDefined();
+          }
           if (state.status === "completed") {
             clean += 1;
             expect(runOutcome(middleDefinition, checklistText, state).kind).toBe("completed");

@@ -17,7 +17,7 @@ import { completeRun, completeStep, reverifyStep, skipStep, startTimer } from ".
 import type { CommandContext, CommandError, CommandResult } from "./commands";
 import { findStep } from "./content";
 import { canonicalJson, canonicalOrder, foldRunVisiting } from "./fold";
-import { parseHlc } from "./hlc";
+import { sameDevice } from "./hlc";
 import type { FoldAnomaly, RecordedValue, RunEvent, RunState, TimerRecord } from "./types";
 import type { FieldInput } from "./values";
 
@@ -75,21 +75,16 @@ function timerKey(timer: TimerRecord | undefined): string {
   return canonicalJson([timer.startedAt, timer.endedAt, timer.minimumSeconds, timer.override?.reason ?? null]);
 }
 
-function deviceOf(hlc: string | undefined): string | undefined {
-  if (hlc === undefined) return undefined;
-  const parsed = parseHlc(hlc);
-  return parsed.ok ? parsed.value.deviceId : undefined;
-}
-
 /**
  * True when a confirmation confirms the completion `before` holds. One that names it must name
- * that one; one from before `confirmedHlc` existed can only be trusted for a completion its own
- * device recorded, because a device holds every event it made.
+ * that one; one from version 0.1.0, which had no `confirmedHlc`, is trusted only for a completion
+ * its own device recorded, because a device holds every event it made (rule 5.13), as the fold
+ * trusts an entry of 0.1.0 only against its own device's resets (rule 4.13).
  */
 function confirmsHeld(before: RunState, event: Extract<RunEvent, { readonly type: "step.reverified" }>): boolean {
   const completed = before.steps[event.stepId]?.completedHlc;
   if (event.confirmedHlc !== undefined) return event.confirmedHlc === completed;
-  return completed !== undefined && deviceOf(completed) === deviceOf(event.hlc);
+  return sameDevice(completed, event.hlc);
 }
 
 /**

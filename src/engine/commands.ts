@@ -8,7 +8,7 @@ import type { AcknowledgementKind, Hlc, Instant, LinearityThresholds, RunEvent, 
 import type { ChecklistDefinition, ChecklistText, TextPack } from "../checklists/types";
 import type { Result } from "./result";
 import { allSteps, findStep } from "./content";
-import { parseHlc } from "./hlc";
+import { deviceOf, parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
 import { stepApplies } from "./values";
@@ -184,12 +184,6 @@ function afterSequence(definition: ChecklistDefinition, stepId: string): boolean
 function knownResets(definition: ChecklistDefinition, state: RunState, stepId: string): { readonly knownResets?: readonly string[] } {
   const reachable = (definition.redoSequence ?? []).includes(stepId) || afterSequence(definition, stepId);
   return reachable ? { knownResets: [...(state.steps[stepId]?.resetIds ?? [])] } : {};
-}
-
-/** The device id inside a stamp that `contextError` has already accepted. */
-function deviceOf(hlc: Hlc): string | undefined {
-  const parsed = parseHlc(hlc);
-  return parsed.ok ? parsed.value.deviceId : undefined;
 }
 
 /**

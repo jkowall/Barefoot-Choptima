@@ -1,8 +1,8 @@
 # Architecture
 
-## What exists today (phase 1, on `main`, unreleased)
+## What exists today
 
-Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There are no accounts and no sync: the backend groundwork in `worker/` is switched off, and the app's only request to it is the Account group's check of `GET /api/health`, which reads accounts as not available. Phase 1 is not released: no version is tagged, and the app is not deployed.
+Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There are no accounts and no sync: the backend groundwork in `worker/` is switched off, and the app's only request to it is the Account group's check of `GET /api/health`, which reads accounts as not available. Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.
 
 | Area | Location | Notes |
 | --- | --- | --- |
@@ -37,7 +37,6 @@ Everything below is planned. Section labels name the phase.
 
 The Worker side exists and is switched off ([backend.md](backend.md)). Still to come:
 
-- Sign-in, linking, session, and account deletion screens in Settings (`src/auth/`).
 - Native sign-in (phase 4): provider SDKs return an ID token the Worker verifies.
 
 ### Sync (phase 3)

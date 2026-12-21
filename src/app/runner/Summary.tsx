@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome, staleSteps, stepsToReverify } from "../../engine";
+import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome, staleSteps, stepsToReverify, timerRanSeconds } from "../../engine";
 import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
@@ -186,12 +186,14 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
               <h3 className="bf-panel__title" id={skipped.length > 0 ? undefined : "summary-skipped"}>{SUMMARY.overridesTitle}</h3>
               <ul className="bf-summary__list">
                 {overridden.map(({ step }) => {
-                  const timer = state.steps[step.id]?.timer;
-                  const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
+                  const stepState = state.steps[step.id];
+                  const timer = stepState?.timer;
+                  const ran = timerRanSeconds(stepState);
                   return (
                     <li key={step.id}>
                       <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
                       {timer && ran !== undefined && <p className="bf-reading bf-summary__ran">{SUMMARY.ranOf(formatDuration(ran), formatDuration(timer.minimumSeconds))}</p>}
+                      {timer && stepState.timerUnmeasured === true && <p className="bf-summary__ran">{SUMMARY.ranUnmeasured(formatDuration(timer.minimumSeconds))}</p>}
                       <p className="bf-summary__reason"><span>{SUMMARY.reason}</span>{timer?.override?.reason}</p>
                     </li>
                   );

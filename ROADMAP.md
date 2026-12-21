@@ -6,7 +6,7 @@ Barefoot Choptima is in development. Phases are ordered, not dated. The aim is t
 
 Repository, build and test tooling, CI, deployment configuration, public legal pages, project documentation, and the logo. A placeholder page was the only screen until phase 1 replaced it.
 
-## Phase 1: first public web release (on `main`, unreleased)
+## Phase 1: first public web release (released as 0.1.0)
 
 - Design system: tokens, type, color roles, and the step-runner and Today layouts.
 - Checklist structure and original step wording for Gen 1 and Gen 2, with a link to the official document on every list.

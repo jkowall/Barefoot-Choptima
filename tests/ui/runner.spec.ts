@@ -132,6 +132,75 @@ test("finishes a timer early only with a reason, and records the override", asyn
   await expect(page.getByText("Ran 0:12 of the 0:30 minimum")).toBeVisible();
 });
 
+test("a timer another device started, finished here with a reason, never reads as done or as a time", async ({ browser }) => {
+  // Walking 23 steps, on one device and then to a second one, is long under a loaded machine.
+  test.slow();
+  const reason = "Counted the minimum on a watch";
+  const phone = await (await browser.newContext()).newPage();
+  await openFresh(phone);
+  await acceptAndSetUp(phone, "Second generation");
+  await startList(phone, "Start Assembly");
+  await runUntil(phone, "24");
+  await activeCard(phone).getByRole("button", { name: "Start the timer" }).click();
+  await expect(activeCard(phone).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
+  await phone.goto("/#/settings");
+  const downloading = phone.waitForEvent("download");
+  await phone.getByRole("button", { name: "Export everything (JSON)" }).click();
+  const file = await (await downloading).path();
+
+  // The second device's clock reads five minutes later, so the two clocks' instants are far more
+  // than the 0:30 minimum apart: subtracted, they would read as a timer that met it.
+  const tablet = await (await browser.newContext()).newPage();
+  await openFresh(tablet, new Date(await phone.evaluate(() => Date.now()) + 5 * 60_000));
+  await acceptAndSetUp(tablet, "Second generation");
+  await tablet.goto("/#/settings");
+  await tablet.getByRole("region", { name: "Import" }).locator('input[type="file"]').setInputFiles(file);
+  await expect(tablet.getByRole("region", { name: "Import" })).toContainText("Imported");
+  await tablet.goto("/#/today");
+  await tablet.getByRole("region", { name: "In progress" }).getByRole("button").first().click();
+  await expect(activeCard(tablet)).toHaveAttribute("aria-label", /^Step 24:/);
+  await expect(activeCard(tablet)).toContainText("This timer was started on another device");
+  await activeCard(tablet).getByRole("button", { name: "Finish early" }).click();
+  const dialog = tablet.getByRole("dialog", { name: "Finish the timer early" });
+  await dialog.getByRole("textbox").fill(reason);
+  await dialog.getByRole("button", { name: "Record the override and complete" }).click();
+  await expect(activeCard(tablet)).toHaveAttribute("aria-label", /^Step 25:/);
+
+  // The runner: the completed step gives the override, and no time, no countdown, and no Done.
+  await tablet.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(tablet, 24).locator(".bf-step-row__hit").click();
+  const card = tablet.locator('article.bf-step-card[aria-label^="Step 24:"]');
+  await expect(card).toContainText("How long this timer ran is not known");
+  await expect(card.locator(".bf-timer__override")).toHaveText(`Override reason${reason}`);
+  await expect(card.locator(".bf-timer")).toHaveCount(0);
+  await expect(card.getByRole("timer")).toHaveCount(0);
+
+  // The summary.
+  const unknown = "Time run not known: the records do not show its start and its end on one device's clock. Minimum 0:30";
+  await tablet.getByRole("button", { name: "All steps" }).click();
+  await tablet.getByRole("button", { name: "Abandon the run" }).click();
+  await tablet.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(tablet.getByRole("heading", { level: 2, name: "Assembly abandoned" })).toBeVisible();
+  await expect(tablet.locator(".bf-counts div", { hasText: "Timers finished early" }).locator("dd")).toHaveText("1");
+  const listed = tablet.locator(".bf-summary__list li", { hasText: reason });
+  await expect(listed).toContainText(unknown);
+  await expect(listed).not.toContainText("Ran ");
+
+  // The build sheet, on the screen and as printed.
+  await tablet.goto("/#/history");
+  await tablet.locator(".bf-history__run").first().click();
+  for (const media of ["screen", "print"] as const) {
+    await tablet.emulateMedia({ media });
+    const line = tablet.locator(".bf-sheet__line", { hasText: "Time run not known" });
+    await expect(line).toBeVisible();
+    await expect(line).toContainText(unknown);
+    await expect(line).not.toContainText("Ran ");
+    await expect(tablet.locator(".bf-sheet__line", { hasText: "Finished early" })).toContainText(reason);
+  }
+  await phone.context().close();
+  await tablet.context().close();
+});
+
 test("skips a step with a reason, and reopens and corrects a completed step", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "First generation");

@@ -215,6 +215,10 @@ export const RUNNER = {
   timerElsewhereBody: "This device cannot tell how long it has run, so none of its time counts toward the minimum here. Restart it on this device to time the minimum, or finish early with a reason, which the run log records.",
   timerElsewhereBlocked: "Restart the timer on this device, or finish early with a reason.",
   overrideElsewhere: (minimum: string) => `The minimum is ${minimum}. The timer was started on another device, so this device cannot tell how long it has run. Finishing now writes an override, with your reason, to the run log.`,
+  /** Rule 7.6: a recorded timer whose start and end this run's records do not show on one clock. */
+  timerUnmeasuredTitle: "How long this timer ran is not known",
+  timerUnmeasuredBody: (minimum: string) => `The records do not show its start and its end on one device's clock, so the time between them is not a measurement. The minimum is ${minimum}.`,
+  timerOverrideReason: "Override reason",
   timerWaiting: "Available when the minimum is reached. To finish before it, use Finish early.",
   timerNotStarted: "Start the timer to begin this step.",
   missingValues: (labels: string) => `Type a value for ${labels} to complete this step.`,
@@ -295,6 +299,9 @@ export const RESUME = {
   recheckOrigin: "Rechecks after a gap are this app's addition. The manufacturer's lists have no such step.",
 } as const;
 
+/** Rule 7.6: in place of how long a timer ran, on the summary and on the build sheet. */
+const unmeasuredTimer = (minimum: string) => `Time run not known: the records do not show its start and its end on one device's clock. Minimum ${minimum}`;
+
 export const SUMMARY = {
   finishedTitle: (title: string) => `${title} finished`,
   abandonedTitle: (title: string) => `${title} abandoned`,
@@ -346,6 +353,7 @@ export const SUMMARY = {
   ackOldBuild: (age: string, setting: string) => `The last build had been completed ${age} before. The stale-build setting was ${setting}.`,
   ackUnreadable: "The details of this acknowledgement could not be read.",
   ranOf: (ran: string, minimum: string) => `Ran ${ran} of the ${minimum} minimum`,
+  ranUnmeasured: unmeasuredTimer,
   stepsDisclosure: (count: number) => `All ${String(count)} steps`,
   recordTitle: "The record",
   outOfRange: "Out of range",
@@ -513,6 +521,7 @@ export const SHEET = {
   completedAt: "Done at",
   timerTitle: "Timer",
   timerRan: (ran: string, minimum: string) => `Ran ${ran}, minimum ${minimum}`,
+  timerRanUnmeasured: unmeasuredTimer,
   timerStartedAt: (when: string) => `started ${when}`,
   timerOverride: "Finished early",
   reason: "Reason",

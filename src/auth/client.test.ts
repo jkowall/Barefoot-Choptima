@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SESSION_HEADER, createAccountClient, startUrl, type FetchLike } from "./client";
+import { SESSION_HEADER, createAccountClient, listIsFor, startUrl, type FetchLike } from "./client";
 
 interface Call {
   readonly url: string;
@@ -41,6 +41,34 @@ describe("health", () => {
     expect(await slow.health()).toBe("no-answer");
     const html = new Response("<!doctype html><title>app</title>", { status: 200, headers: { "content-type": "text/html" } });
     expect(await stand({ "GET /api/health": () => html }).client.health()).toBe("no-answer");
+  });
+});
+
+describe("an answer whose body stalls", () => {
+  /** Headers at once, then a body that sends `sent` and nothing more until the request is aborted. */
+  const stalled = (status: number, sent = ""): FetchLike => async (_url, init) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        if (sent !== "") controller.enqueue(new TextEncoder().encode(sent));
+        init.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+      },
+    });
+    return new Response(body, { status, headers: { "content-type": "application/json; charset=utf-8" } });
+  };
+
+  it("is the timeout's result, as when the headers never came", async () => {
+    for (const status of [200, 409, 500]) {
+      const client = createAccountClient({ fetch: stalled(status, '{"deleted":'), timeoutMs: 10 });
+      expect(await client.deleteAccount("s1")).toEqual({ ok: false, failure: "offline" });
+      expect(await client.session()).toEqual({ ok: false, failure: "offline" });
+      expect(await client.sessions()).toEqual({ ok: false, failure: "offline" });
+      expect(await client.health()).toBe("no-answer");
+    }
+  });
+
+  it("is still an answer the app could not read when the body came in full but is not JSON", async () => {
+    const broken = () => new Response('{"signedIn":', { status: 200, headers: { "content-type": "application/json" } });
+    expect(await stand({ "GET /api/auth/session": broken }).client.session()).toEqual({ ok: false, failure: "server" });
   });
 });
 
@@ -107,6 +135,22 @@ describe("answers", () => {
     expect(await deleted.client.deleteAccount("s1")).toEqual({ ok: false, failure: "server" });
   });
 
+  it("refuse a session time no JavaScript Date can hold, and take the last one that can", async () => {
+    const times = { createdAt: 1, lastSeenAt: 2, expiresAt: 3 };
+    const list = (over: Partial<typeof times>) => stand({ "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", client: "web", ...times, ...over, current: true }] }) }).client.sessions();
+    for (const time of [1e20, -1e20, 8.64e15 + 1, -8.64e15 - 1]) {
+      for (const field of ["createdAt", "lastSeenAt", "expiresAt"]) {
+        expect(await list({ [field]: time })).toEqual({ ok: false, failure: "server" });
+      }
+    }
+    const format = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
+    expect(() => format.format(8.64e15 + 1)).toThrow(RangeError);
+    for (const time of [8.64e15, -8.64e15]) {
+      expect(await list({ expiresAt: time })).toMatchObject({ ok: true });
+      expect(() => format.format(time)).not.toThrow();
+    }
+  });
+
   it("name each failure from its status", async () => {
     const cases: [Response, string][] = [
       [json({ error: "accounts-disabled" }, 503), "unavailable"],
@@ -128,8 +172,23 @@ describe("answers", () => {
 });
 
 describe("startUrl", () => {
-  it("names the provider, and asks for a link only when linking", () => {
-    expect(startUrl("google", false)).toBe("/api/auth/google/start");
-    expect(startUrl("apple", true)).toBe("/api/auth/apple/start?link=1");
+  it("names the provider, and for a link the session the screen showed", () => {
+    expect(startUrl("google")).toBe("/api/auth/google/start");
+    expect(startUrl("apple", "shown-1")).toBe("/api/auth/apple/start?link=1&session=shown-1");
+    expect(startUrl("apple", "a&link=0#b")).toBe("/api/auth/apple/start?link=1&session=a%26link%3D0%23b");
+  });
+});
+
+describe("listIsFor", () => {
+  const entry = (id: string, current: boolean) => ({ id, client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current });
+
+  it("is true only when the list's one current session is the session that was read", () => {
+    expect(listIsFor([entry("other", false), entry("s1", true)], "s1")).toBe(true);
+    // Read under another session, whether or not it is on the same account.
+    expect(listIsFor([entry("s2", true)], "s1")).toBe(false);
+    expect(listIsFor([entry("s1", false), entry("s2", true)], "s1")).toBe(false);
+    expect(listIsFor([entry("s1", false)], "s1")).toBe(false);
+    expect(listIsFor([entry("s1", true), entry("s2", true)], "s1")).toBe(false);
+    expect(listIsFor([], "s1")).toBe(false);
   });
 });

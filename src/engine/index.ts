@@ -54,6 +54,7 @@ export {
   staleSteps,
   stepWording,
   stepsToReverify,
+  timerRanSeconds,
   timerStatus,
   valuesForCompletion,
 } from "./views";

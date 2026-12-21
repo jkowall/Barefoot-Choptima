@@ -3,9 +3,11 @@
  * event set: it de-duplicates by id, sorts by `hlc` then `id`, and applies the rules in order. It
  * never reads content (rule 1.5) and accepts step ids it does not know (rule 4.11). Rule 4.13 is
  * read from the events too: a reset is a `step.reopened` that carries `alsoReopened`, and an event
- * carrying `knownResets` names the resets of its step its device had seen.
+ * carrying `knownResets` names the resets of its step its device had seen. An event of version
+ * 0.1.0 carries none; the device id in its stamp says which resets that device had made itself.
  */
-import type { FoldAnomaly, RunEvent, RunState, StepState } from "./types";
+import { deviceOf, sameDevice } from "./hlc";
+import type { FoldAnomaly, Hlc, RunEvent, RunState, StepState } from "./types";
 
 type StepEvent = Extract<RunEvent, { readonly stepId: string }>;
 
@@ -70,21 +72,36 @@ function withResetId(ids: readonly string[] | undefined, id: string): readonly s
   return list.includes(id) ? list : [...list, id].sort(compareStrings);
 }
 
+/** Rule 7.6: one timer start, as its step, its instant, and the device whose clock gave it. */
+function startKey(stepId: string, at: string, hlc: Hlc): string {
+  return JSON.stringify([stepId, at, deviceOf(hlc) ?? null]);
+}
+
+/** Rule 7.6: every timer start in the log. */
+function timerStarts(ordered: readonly RunEvent[]): ReadonlySet<string> {
+  return new Set(ordered.flatMap((event) => (event.type === "timer.started" ? [startKey(event.stepId, event.at, event.hlc)] : [])));
+}
+
 /** Cleared fields are left out of the new object rather than set to undefined. */
-function applyStepEvent(step: StepState, event: StepEvent): StepState {
+function applyStepEvent(step: StepState, event: StepEvent, starts: ReadonlySet<string>): StepState {
   switch (event.type) {
-    case "step.completed":
+    case "step.completed": {
+      // Rule 7.6: a completion ends its timer on its own device's clock, so the time it ran is a
+      // measurement only when that device's clock gave the start the record names too.
+      const unmeasured = event.timer !== undefined && !starts.has(startKey(event.stepId, event.timer.startedAt, event.hlc));
       // Rules 4.4 and 4.12.
       return {
         status: "completed",
         values: event.values,
         ...(event.timer === undefined ? {} : { timer: event.timer }),
+        ...(unmeasured ? { timerUnmeasured: true } : {}),
         completedAt: event.at,
         completedHlc: event.hlc,
         changedHlc: event.hlc,
         completions: step.completions + 1,
         ...resetsOf(step),
       };
+    }
     case "step.reopened":
       // Rules 4.5 and 4.12.
       return { status: "pending", values: {}, changedHlc: event.hlc, completions: step.completions, ...resetsOf(step) };
@@ -158,6 +175,9 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
     anomalies: [],
   };
 
+  const starts = timerStarts(ordered);
+  // Rule 4.13: the stamp of each reset applied so far, by id. The device that made it is in the stamp.
+  const resetStamps = new Map<string, Hlc>();
   for (let index = startIndex + 1; index < ordered.length; index += 1) {
     const event = ordered[index];
     if (event === undefined) continue;
@@ -170,7 +190,7 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
       anomalies.push({ eventId: event.id, reason: "duplicate-start" });
       continue;
     }
-    const unseen = resetCheck(state, event);
+    const unseen = resetCheck(state, event, resetStamps);
     if (unseen !== undefined) {
       // Rule 4.13: recorded against a state whose resets of its step are not the ones applied here.
       anomalies.push({ eventId: event.id, reason: unseen });
@@ -178,7 +198,8 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
     }
     // `ordered` is sorted by stamp, so the event before this one holds the highest stamp so far.
     visit?.({ ...state, lastHlc: ordered[index - 1]?.hlc ?? start.hlc, anomalies: [] }, event);
-    state = { ...applyEvent(state, event), lastEventAt: event.at };
+    state = { ...applyEvent(state, event, starts), lastEventAt: event.at };
+    if (event.type === "step.reopened" && event.alsoReopened !== undefined) resetStamps.set(event.id, event.hlc);
   }
   return { ...state, anomalies };
 }
@@ -189,13 +210,17 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
  * applied so far: a reset applied here that the event does not name had not reached its device
  * (`reset-not-seen`), whichever of them carries the later stamp, since every reset a device held
  * sorts before what it records next (rule 5.13); a reset it names that is not applied here has not
- * reached this copy, or is held back (`reset-missing`), and the event waits for it. An event
- * without the field applies only while no reset has named its step (`reset-unknown` otherwise),
- * because it cannot say which resets its device had seen. Sets, not counts: two devices that each
- * saw a different reset hold as many, and a copy that has one reset and an entry made after the
- * other must not apply that entry.
+ * reached this copy, or is held back (`reset-missing`), and the event waits for it. Sets, not
+ * counts: two devices that each saw a different reset hold as many, and a copy that has one reset
+ * and an entry made after the other must not apply that entry.
+ *
+ * An event without the field, which version 0.1.0 wrote, cannot say which resets its device held.
+ * Its stamp says one thing: that device made every reset stamped earlier under the same device id,
+ * and a device holds every event it made. So it applies while every reset of its step applied so
+ * far is its own device's, and otherwise it is `reset-unknown`, because another device's reset may
+ * not have reached it. A run 0.1.0 recorded on one device therefore folds as 0.1.0 folded it.
  */
-function resetCheck(state: RunState, event: RunEvent): FoldAnomaly["reason"] | undefined {
+function resetCheck(state: RunState, event: RunEvent, resetStamps: ReadonlyMap<string, Hlc>): FoldAnomaly["reason"] | undefined {
   switch (event.type) {
     case "step.completed":
     case "step.skipped":
@@ -207,7 +232,7 @@ function resetCheck(state: RunState, event: RunEvent): FoldAnomaly["reason"] | u
   }
   const applied = state.steps[event.stepId]?.resetIds ?? [];
   const known = event.knownResets;
-  if (known === undefined) return applied.length > 0 ? "reset-unknown" : undefined;
+  if (known === undefined) return applied.every((id) => madeEarlierBy(resetStamps.get(id), event.hlc)) ? undefined : "reset-unknown";
   const knownSet = new Set(known);
   if (applied.some((id) => !knownSet.has(id))) return "reset-not-seen";
   const appliedSet = new Set(applied);
@@ -215,7 +240,15 @@ function resetCheck(state: RunState, event: RunEvent): FoldAnomaly["reason"] | u
   return undefined;
 }
 
-function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>): RunState {
+/**
+ * True when the device that stamped `event` stamped `reset` before it. A device's stamps only rise
+ * (rule 2.4), so an equal stamp is not one it issued earlier, and a malformed one names no device.
+ */
+function madeEarlierBy(reset: Hlc | undefined, event: Hlc): boolean {
+  return reset !== undefined && reset < event && sameDevice(reset, event);
+}
+
+function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>, starts: ReadonlySet<string>): RunState {
   switch (event.type) {
     case "run.completed":
       // Rules 4.3 and 6.8: the ending event's thresholds go onto the state.
@@ -244,14 +277,14 @@ function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "
       const reset = event.alsoReopened !== undefined;
       const steps: Record<string, StepState> = { ...state.steps };
       for (const stepId of new Set([event.stepId, ...(event.alsoReopened ?? [])])) {
-        const next = applyStepEvent(steps[stepId] ?? EMPTY_STEP, { ...event, stepId });
+        const next = applyStepEvent(steps[stepId] ?? EMPTY_STEP, { ...event, stepId }, starts);
         steps[stepId] = reset ? { ...next, resetIds: withResetId(next.resetIds, event.id) } : next;
       }
       return { ...state, steps };
     }
     default: {
       const step = state.steps[event.stepId] ?? EMPTY_STEP;
-      const next = applyStepEvent(step, event);
+      const next = applyStepEvent(step, event, starts);
       return next === step ? state : { ...state, steps: { ...state.steps, [event.stepId]: next } };
     }
   }

@@ -87,8 +87,9 @@ export type RunEvent = EventBase &
          * sorted, and empty for none. The fold applies the event only while this set is exactly
          * the set of resets of the step it has applied before the event, so an entry made on a
          * device that had not seen a reset is not applied after it, and one whose device held a
-         * reset this copy does not hold yet waits for it. Absent on any other step. An event
-         * without it on a step that a reset has named is not applied either.
+         * reset this copy does not hold yet waits for it. Absent on any other step, and on every
+         * event of version 0.1.0: one without it applies while every reset of its step applied
+         * before it was made on its own device, which held them all.
          */
         readonly knownResets?: readonly string[];
       }
@@ -116,7 +117,7 @@ export type RunEvent = EventBase &
          * Rule 5.17: the stamp of the completion this confirms, the step's `completedHlc` in the
          * state the command checked. A confirmation is of the values its device showed; on a merged
          * copy whose latest completion of the step is another one, it confirmed something else.
-         * Absent on events from before the field.
+         * Absent on events of version 0.1.0.
          */
         readonly confirmedHlc?: Hlc;
       }
@@ -173,6 +174,12 @@ export interface StepState {
   /** The stamp of the latest completion, reopening, or skip. Drives the stale check (engine.md 5.10). */
   readonly changedHlc?: Hlc;
   readonly timer?: TimerRecord;
+  /**
+   * Rule 7.6: set with `timer`, and cleared with it, when this log does not show that one clock
+   * gave the record's start and its end: it holds no `timer.started` of the step by the device that
+   * completed it at the start the record names. The time between the two is then no measurement.
+   */
+  readonly timerUnmeasured?: true;
   /** Set while a timer is running and the step is not completed. */
   readonly timerStartedAt?: Instant;
   /**
@@ -199,7 +206,7 @@ export interface StepState {
  * gives three reasons: `reset-not-seen`, its device had not seen a reset of its step that this copy
  * applied before it; `reset-missing`, its device held a reset of its step that this copy has not
  * applied before it (not received yet, or held back); `reset-unknown`, it does not say which resets
- * its device held, and a reset has named its step.
+ * its device held, as no event of version 0.1.0 does, and another device's reset has named its step.
  */
 export interface FoldAnomaly {
   readonly eventId: string;

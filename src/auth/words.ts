@@ -47,6 +47,9 @@ export const ACCOUNT = {
   tryAgain: "Try again",
   unreachableTitle: "No answer from the account server",
   unreachableBody: "The account could not be read just now. The app works fully without an account.",
+  /** The two reads of the account came back under different sessions, so neither is shown. */
+  changedTitle: "The sign-in changed while the account was being read",
+  changedBody: "This browser may have signed in or out in another tab. No account is shown until it is read again.",
   notDoneTitle: "Not done",
 } as const;
 
@@ -60,6 +63,7 @@ export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: 
   "identity-in-use": { tone: "caution", text: "That sign-in belongs to another account, so it was not linked. Nothing changed." },
   "provider-already-linked": { tone: "caution", text: "This account already has a sign-in from that provider, so it was not linked. Nothing changed." },
   "signed-out": { tone: "caution", text: "This browser was signed out before the link finished, so nothing was linked." },
+  "session-changed": { tone: "caution", text: "This browser signed in or out in another tab since the account was shown, so nothing was linked. Check the account below and choose again." },
   "rate-limited": { tone: "caution", text: "Too many sign-in attempts from this connection. Nothing changed. Wait a minute and try again." },
   unavailable: { tone: "caution", text: "Sign-in with that provider is not available right now. Nothing changed." },
 };

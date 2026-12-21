@@ -182,6 +182,15 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         <p>{stepText.timerLabel}. {RUNNER.timerElsewhereBody}</p>
       </Callout>
     );
+  } else if (step.timer !== undefined && stepText?.timerLabel !== undefined && timer.kind === "recorded" && timer.unmeasured === true) {
+    // Rule 7.6: no one clock gave the start and the end. The Timer would work out the time between
+    // them all the same, and past the minimum it would read as done and leave the override out.
+    timerElement = (
+      <Callout title={RUNNER.timerUnmeasuredTitle} tone="caution">
+        <p>{stepText.timerLabel}. {RUNNER.timerUnmeasuredBody(formatDuration(timer.record.minimumSeconds))}</p>
+        {timer.record.override !== undefined && <p className="bf-timer__override"><span>{RUNNER.timerOverrideReason}</span>{timer.record.override.reason}</p>}
+      </Callout>
+    );
   } else if (step.timer !== undefined && stepText?.timerLabel !== undefined) {
     const record = timer.kind === "recorded" ? timer.record : undefined;
     const startedAt = timer.kind === "running" || timer.kind === "unreadable" ? Date.parse(timer.startedAt) : record ? Date.parse(record.startedAt) : undefined;

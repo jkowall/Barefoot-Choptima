@@ -39,6 +39,13 @@ function signedInAccount(): FakeAccount {
   };
 }
 
+/** Another tab signs this browser in to account B, replacing the shared cookie. */
+function switchToAccountB(account: FakeAccount): void {
+  account.sessionId = "s-b";
+  account.providers = ["apple"];
+  account.sessions = [{ id: "s-b", client: "web", createdAt: now - DAY, lastSeenAt: now - DAY, expiresAt: now + 89 * DAY, current: true }];
+}
+
 async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
   await page.route("**/api/**", async (route: Route, request: Request) => {
     const url = new URL(request.url());
@@ -61,6 +68,8 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
       // The provider is skipped: the fake signs in or links at once and sends the browser back.
       const provider = start[1] ?? "";
       if (url.searchParams.get("link") === "1") {
+        // As the Worker: a link starts only for the session the screen showed.
+        if (url.searchParams.get("session") !== account.sessionId) return route.fulfill({ status: 303, headers: { location: "/?account=session-changed" } });
         if (!account.providers.includes(provider)) account.providers.push(provider);
         return route.fulfill({ status: 303, headers: { location: "/?account=linked" } });
       }
@@ -269,6 +278,64 @@ test("a session that ends between the two reads shows the group signed out", asy
   await expect(account).not.toContainText("Signed in on this browser.");
 });
 
+test("a sign-in that changes between the two reads shows neither account, and can be read again", async ({ page }) => {
+  const fake = signedInAccount();
+  // The session read answers for account A; another tab signs in to B before the list is asked for.
+  fake.once.set("GET /api/auth/session", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ signedIn: true, sessionId: "s-this", providers: ["google"] }) });
+    switchToAccountB(fake);
+  });
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await expect(account).toContainText("The sign-in changed while the account was being read");
+  await expect(account).not.toContainText("Signed in on this browser.");
+  await expect(account.getByRole("listitem")).toHaveCount(0);
+  await expect(account.getByRole("button")).toHaveText(["Try again"]);
+  await account.getByRole("button", { name: "Try again" }).click();
+  await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
+  await expect(account.getByRole("listitem").filter({ hasText: "Google" })).toContainText("Not linked");
+  await expect(account.getByRole("listitem").filter({ hasText: "This browser" })).toHaveCount(1);
+  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
+});
+
+test("a session list with a time no date can hold reads as a list that failed, and Settings stays up", async ({ page }) => {
+  const fake = signedInAccount();
+  fake.sessions[1] = { id: "s-other", client: "web", createdAt: 1e20, lastSeenAt: 1e20, expiresAt: 1e20, current: false };
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await expect(account).toContainText("The list of sessions could not be read.");
+  await expect(account.getByRole("button", { name: "Sign out" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("linking names the account shown; after another tab signed in to another account it links nothing and asks again", async ({ page }) => {
+  const fake = signedInAccount();
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await expect(account.getByRole("button", { name: "Link Apple" })).toBeVisible();
+  switchToAccountB(fake);
+  await account.getByRole("button", { name: "Link Apple" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing was linked\. Check the account below and choose again\./);
+  await expect(page).toHaveURL(/\/#\/settings$/);
+  expect(fake.providers).toEqual(["apple"]);
+  // The group shows account B now, and a link chosen for it goes through.
+  await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
+  await account.getByRole("button", { name: "Link Google" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/The sign-in method is linked to this account\./);
+  expect(fake.calls.map((entry) => entry.call).filter((call) => call.includes("/start"))).toEqual([
+    "GET /api/auth/apple/start?link=1&session=s-this",
+    "GET /api/auth/google/start?link=1&session=s-b",
+  ]);
+});
+
 test("a write whose answer is lost says the outcome is unconfirmed, and the group can be read again", async ({ page }) => {
   const fake = signedInAccount();
   await fakeApi(page, fake);
@@ -300,9 +367,7 @@ test("a delete confirmed after another tab signed in to another account deletes 
   await account.getByRole("button", { name: "Delete the account" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete the account?" });
   await expect(dialog).toBeVisible();
-  // Another tab signs this browser in to account B, replacing the shared cookie.
-  fake.sessionId = "s-b";
-  fake.providers = ["apple"];
+  switchToAccountB(fake);
   await dialog.getByRole("button", { name: "Delete the account" }).click();
   await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing was done\./);
   expect(fake.signedIn).toBe(true);

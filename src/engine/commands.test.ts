@@ -26,6 +26,7 @@ import type { Driver } from "./testing/fixtures";
 import { SECTION_CHECKS, SECTION_PREP, THRESHOLDS, checklistText, createDriver, definition, instantAt, testHlc, testId, textPack } from "./testing/fixtures";
 import { middleDefinition, preludeOps, simulateDevices } from "./testing/devices";
 import type { DeviceOp } from "./testing/devices";
+import { as010 } from "./testing/release010";
 
 const RUN_ID = testId(9999);
 const CELLS = { "1": "cell-A", "2": "cell-B" } as const;
@@ -1438,6 +1439,45 @@ describe("rule 4.13: devices with their own clocks, one run, each copy holding a
     expect(refusals).toBeGreaterThan(0);
     expect(missing).toBeGreaterThan(0);
     expect(standing).toBeGreaterThan(0);
+  });
+
+  it("4.13 an entry of a device on version 0.1.0 applies exactly when every reset of its step applied before it is that device's own; so no standing entry predates a reset", () => {
+    let unknown = 0;
+    let ownResets = 0;
+    fc.assert(
+      fc.property(scenario, fc.integer({ min: 1, max: 7 }), ({ offsets, ops, pick }, older) => {
+        // Any of the three devices runs 0.1.0, by the bits of `older`; at least one does.
+        const is010 = (device: number | undefined) => device !== undefined && ((older >>> device) & 1) === 1;
+        const { logs, union, known, madeBy } = simulateDevices(offsets, ops, (event, device) => (is010(device) ? as010(event) : event));
+        const part = union.filter((_, index) => pick[index % Math.max(1, pick.length)] ?? true).reverse();
+        for (const log of [...logs, union, part]) {
+          const state = foldRun(log);
+          if (state === null) continue;
+          const anomalies = new Map(state.anomalies.map((anomaly) => [anomaly.eventId, anomaly.reason]));
+          for (const event of log) {
+            if (event.type !== "step.completed" && event.type !== "step.skipped" && event.type !== "timer.started" && event.type !== "step.reverified") continue;
+            if (event.knownResets !== undefined) continue;
+            const reason = anomalies.get(event.id);
+            if (reason !== undefined && !reason.startsWith("reset-")) continue;
+            const applied = [...appliedResetsBefore(log, event, event.stepId)];
+            const others = applied.filter((id) => madeBy.get(id) !== madeBy.get(event.id));
+            expect(reason).toBe(others.length > 0 ? "reset-unknown" : undefined);
+            if (others.length > 0) {
+              unknown += 1;
+              continue;
+            }
+            if (applied.length > 0) ownResets += 1;
+            // The safety statement: its device held every reset of the step applied before it.
+            const held = known.get(event.id) ?? new Set<string>();
+            expect(applied.filter((id) => !held.has(id))).toEqual([]);
+          }
+          expect(foldRun([...log].reverse())).toEqual(state);
+        }
+      }),
+      { numRuns: 300 },
+    );
+    expect(unknown).toBeGreaterThan(0);
+    expect(ownResets).toBeGreaterThan(0);
   });
 
   it("3.3 and 4.13 any two copies fold the same once they hold the same events, whatever each received first", () => {

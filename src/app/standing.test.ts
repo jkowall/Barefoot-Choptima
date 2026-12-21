@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { foldRun } from "../engine";
+import { getChecklistText, UNIT_GENERATIONS } from "../checklists";
+import { addNote, foldRun, reopenStep, runConflicts } from "../engine";
 import type { RunEvent } from "../engine";
 import { checklistText } from "../engine/testing/fixtures";
+import { as010, assemblySteps, finish, handOf, reopenedAssembly, returnAndConfirm } from "../engine/testing/release010";
+import type { Hand } from "../engine/testing/release010";
 import { middleContent, preludeOps, simulateDevices } from "../engine/testing/devices";
 import type { DeviceOp } from "../engine/testing/devices";
 import { unitBuilds } from "./report/builds";
@@ -63,6 +66,59 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
     expect(runStatus(clear)).toEqual({ label: "Completed", tone: "neutral" });
     expect(checklistText.checklistId).toBe(run.state.content.checklistId);
   });
+});
+
+describe("rule 4.13 in the app: a run version 0.1.0 recorded reads as it read there", () => {
+  function real(hand: Hand, events: readonly RunEvent[] = hand.events()): LoadedRun {
+    const state = foldRun(events);
+    const text = getChecklistText(hand.definition.id, "original");
+    if (state === null || text === undefined) throw new Error("no run");
+    return { runId: state.runId, state, events, content: { definition: hand.definition, text } };
+  }
+
+  for (const generation of UNIT_GENERATIONS) {
+    it(`assembly.${generation}: with steps 13 and 14 reopened on one device it is clear in progress and finished, and counts`, () => {
+      const { hand } = reopenedAssembly(generation, 90, as010);
+      const active = real(hand, [...hand.events()]);
+      expect(standingOf(active)).toEqual({ kind: "clear" });
+      expect(runStatus(active)).toEqual({ label: "In progress", tone: "neutral" });
+      for (const stepId of assemblySteps(hand.definition, 24, 28)) hand.complete(stepId);
+      returnAndConfirm(hand);
+      for (const stepId of assemblySteps(hand.definition, 29, 30)) hand.complete(stepId);
+      finish(hand);
+      const done = real(hand);
+      expect(standingOf(done)).toEqual({ kind: "clear" });
+      // The screens' reading and the engine's agree, asked with the content too.
+      expect(runConflicts(done.events, done.content)).toEqual([]);
+      expect(runStatus(done)).toEqual({ label: "Completed", tone: "neutral" });
+      expect(countedRuns([done])).toEqual([done]);
+      expect(unitBuilds([done])).toEqual([done]);
+      expect(statsRuns([done])).toHaveLength(1);
+      // This build does not hold every list version there will be: one device's run is still clear.
+      expect(standingOf({ events: [...done.events] })).toEqual({ kind: "clear" });
+      // A note from another device has the commands asked about all of it, and none is refused.
+      const { driven } = reopenedAssembly(generation, 90, as010);
+      const tablet = handOf(driven, done.events, "device2", 91, (event) => event);
+      tablet.run((c) => addNote(tablet.definition, tablet.state(), { text: "read on the tablet" }, c));
+      expect(standingOf(real(tablet))).toEqual({ kind: "clear" });
+    });
+
+    it(`assembly.${generation}: recorded on two devices that did not hear of each other's reopening, it clashes`, () => {
+      const { driven, hand } = reopenedAssembly(generation, 92, as010);
+      const phone = handOf(driven, hand.events(), "device1", 93, as010);
+      const tablet = handOf(driven, hand.events(), "device2", 94, as010);
+      phone.run((c) => reopenStep(phone.definition, phone.state(), { stepId: "calibrate" }, c));
+      tablet.wait(60);
+      const late = tablet.complete("negative-test", "timed on the tablet");
+      const merged = real(hand, [...new Map([...phone.events(), ...tablet.events()].map((event) => [event.id, event])).values()]);
+      const standing = standingOf(merged);
+      expect(standing.kind).toBe("conflict");
+      expect(standing.kind === "conflict" ? standing.conflicts : []).toContainEqual({ eventId: late.id, kind: "anomaly", reason: "reset-unknown" });
+      expect(standing.kind === "conflict" ? standing.conflicts : []).toEqual(runConflicts(merged.events, merged.content));
+      expect(runStatus(merged)).toEqual({ label: "Records clash", tone: "caution" });
+      expect(countedRuns([merged])).toEqual([]);
+    });
+  }
 });
 
 describe("rule 7.5 in the app: a timer started on another device never signals here", () => {

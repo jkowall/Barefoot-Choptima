@@ -38,8 +38,11 @@ export function standingOf(run: Pick<LoadedRun, "events" | "content">): Standing
     const conflicts = runConflicts(run.events, run.content);
     standing = conflicts.length > 0 ? { kind: "conflict", conflicts } : CLEAR;
   } else {
-    // One device's log needs no command asked again: each event was checked against all of it.
-    // The fold's anomalies are still read, as they cost nothing.
+    // One device's log needs no command asked again: each event was checked against all of it when
+    // it was recorded, by version 0.1.0 as by this build, and exports carry whole logs, so asking
+    // would list nothing more (src/engine/conflicts.test.ts, src/engine/release010.test.ts). A copy
+    // that synced can hold part of one, so the sync client has to ask then (documentation/sync.md,
+    // section 7.6). The fold's anomalies are still read, as they cost nothing.
     const anomalies = runConflicts(run.events);
     standing = merged ? { kind: "unchecked", conflicts: anomalies } : anomalies.length > 0 ? { kind: "conflict", conflicts: anomalies } : CLEAR;
   }

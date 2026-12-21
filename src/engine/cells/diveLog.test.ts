@@ -36,15 +36,15 @@ describe("dive log CSV", () => {
     expect(detectColumns(parseCsv("Time,Sensor 1 PPO2 (Torr),Sensor 2 PPO2 (Torr)\n0,900,840"))).toBeUndefined();
   });
 
-  it("reads samples from zero, keeps a missing reading as missing, and counts rows with no time", () => {
+  it("keeps the log's elapsed time, keeps a missing reading as missing, and counts rows with no time", () => {
     const rows = parseCsv(`${SHEARWATER_LIKE}\r\nsurface,,,,,,,,,`);
     const mapping = detectColumns(rows);
     if (mapping === undefined) throw new Error("no mapping");
     const log = readDiveLog(rows, mapping);
     expect(log.samples).toEqual([
-      { seconds: 0, values: [0.7, 0.71, 0.69] },
-      { seconds: 10, values: [0.71, 0.7, 0.7] },
-      { seconds: 20, values: [1.21, 1.19, undefined] },
+      { seconds: 10, values: [0.7, 0.71, 0.69] },
+      { seconds: 20, values: [0.71, 0.7, 0.7] },
+      { seconds: 30, values: [1.21, 1.19, undefined] },
     ]);
     expect(log.skippedRows).toBe(1);
   });
@@ -54,7 +54,11 @@ describe("dive log CSV", () => {
     const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });
     expect(log.samples.map((sample) => sample.seconds)).toEqual([0, 90, 3665]);
     const minutes = readDiveLog(parseCsv("Time (min),Sensor 1 PPO2,Sensor 2 PPO2\n0.5,1,1\n1.5,1,1"), { headerRow: 0, time: 0, timeUnit: "minutes", cells: [1, 2], unit: "ppo2" });
-    expect(minutes.samples.map((sample) => sample.seconds)).toEqual([0, 60]);
+    // An elapsed-time export that begins partway through the dive keeps its offset.
+    expect(minutes.samples.map((sample) => sample.seconds)).toEqual([30, 90]);
+    // A clock time counts from the log's first sample.
+    const clock = readDiveLog(parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n9:14:00,1,1\n9:15:30,1,1"), { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });
+    expect(clock.samples.map((sample) => sample.seconds)).toEqual([0, 90]);
   });
 
   it("reads a semicolon file with decimal commas as semicolons, even when commas outnumber them", () => {

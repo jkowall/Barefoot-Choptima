@@ -452,6 +452,13 @@ test("regulators can be hidden, and stage cylinders are added, labeled, and kept
   await button(page, "Add a stage").click();
   await group(page, "Stage 2 size").getByRole("button", { name: "AL80" }).click();
   await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
+  // A label typed and left by clicking a button is kept along with what the button does.
+  await rig.getByLabel("Stage 2 label").fill("O2");
+  await group(page, "Stage 2 size").getByRole("button", { name: "AL40" }).click();
+  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL40" })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByLabel("Stage 2 label")).toHaveValue("O2");
+  await group(page, "Stage 2 size").getByRole("button", { name: "AL80" }).click();
+  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
   await expect(rig.getByRole("group", { name: "Equipment setup" })).toBeEnabled();
   await page.reload();
   await button(page, "Equipment").click();
@@ -459,8 +466,9 @@ test("regulators can be hidden, and stage cylinders are added, labeled, and kept
   // The label is stored trimmed, as typed otherwise.
   await expect(rig.getByLabel("Stage 1 label")).toHaveValue("EAN50");
   await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByLabel("Stage 2 label")).toHaveValue("O2");
   await button(page, "Add a stage").click();
   await expect(button(page, "Add a stage")).toHaveCount(0);
   await button(page, "Remove stage 1").click();
-  await expect(rig.getByLabel("Stage 1 label")).toHaveValue("");
+  await expect(rig.getByLabel("Stage 1 label")).toHaveValue("O2");
 });

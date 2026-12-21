@@ -175,7 +175,9 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
     return item !== undefined && item.toSeconds >= pair.toSeconds - TOLERANCE;
   };
   const covered = (pair: DivergenceStretch) => pair.cells.some((cell) => coveredFor(cell, pair));
-  stretches.push(...aparts, ...candidates.filter((item) => item.kind === "disagree" && !covered(item)));
+  // Appended one at a time: spreading a large log's stretches into push can pass the engine's argument limit.
+  for (const item of aparts) stretches.push(item);
+  for (const item of candidates) if (item.kind === "disagree" && !covered(item)) stretches.push(item);
   stretches.sort((a, b) => a.fromSeconds - b.fromSeconds || (a.cells[0] ?? 0) - (b.cells[0] ?? 0));
   return { thresholds, stretches, comparedSamples: compared, totalSamples: samples.length, gaps, longestSpanSeconds: longestSpan, coverage };
 }

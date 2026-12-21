@@ -24,7 +24,10 @@ export interface DiveLogMapping {
 }
 
 export interface DiveLogSample {
-  /** Seconds from the first sample's time. */
+  /**
+   * Seconds into the dive: the elapsed time the log states, or for a clock-time log the seconds
+   * since its first sample.
+   */
   readonly seconds: number;
   /** One value per cell number, as in the mapping; undefined where the row holds none or the cell is not mapped. */
   readonly values: readonly (number | undefined)[];
@@ -243,7 +246,9 @@ export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveL
     if (emptyRows > 0) { skippedRows += emptyRows; emptyRows = 0; gap = true; }
     if (previous !== undefined && time < previous) backwardRows++;
     previous = time;
-    first ??= time;
+    // An elapsed-time column already counts from the start of the dive, so an export that begins
+    // partway through keeps its offset. A clock time counts from the first sample.
+    first ??= mapping.timeUnit === "clock" ? time : 0;
     // A partial pressure cannot be negative: a negative PPO2 (often -1 for a missing sensor) is missing.
     const values = mapping.cells.map((column) => {
       const value = column === undefined ? undefined : logNumber(row[column]);

@@ -69,6 +69,12 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   await expect(panel).toContainText("Threshold: more than 0.20 bar from the others for 30 seconds or longer.");
   await expect(panel).toContainText("Replace a suspect cell before diving.");
   await expect(panel).toContainText("nothing from it was saved");
+  // The chart's readings are also a table, with each reading inside the flagged stretch marked.
+  await panel.getByText("Readings as a table", { exact: true }).click();
+  const table = panel.getByRole("table");
+  await expect(table.getByRole("row", { name: /^4:30/ })).toContainText("0.85 bar");
+  await expect(table.getByRole("row", { name: /^4:30/ })).toContainText("Possible divergence");
+  await expect(table.getByRole("row", { name: /^2:00/ })).not.toContainText("Possible divergence");
   // A longer minimum time drops the 90-second stretch.
   await panel.getByLabel(/For at least/).fill("120");
   await expect(panel).toContainText("No cell apart by more than 0.20 bar for 120 seconds or longer");

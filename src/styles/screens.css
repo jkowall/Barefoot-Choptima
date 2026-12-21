@@ -552,6 +552,9 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-dive__file-name { overflow-wrap: anywhere; font-size: var(--bf-text-sm); }
 .bf-dive__columns { display: grid; gap: var(--bf-space-3); }
 .bf-dive__columns > summary { min-height: var(--bf-target-min); cursor: pointer; font-weight: 600; line-height: var(--bf-target-min); }
+.bf-dive__table { display: grid; gap: var(--bf-space-3); margin-top: var(--bf-space-3); }
+.bf-dive__table > summary { min-height: var(--bf-target-min); cursor: pointer; font-weight: 600; line-height: var(--bf-target-min); }
+.bf-dive__table-scroll { max-height: 24rem; overflow-y: auto; }
 .bf-dive__pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--bf-space-3); }
 .bf-dive__picker { display: grid; gap: var(--bf-space-1); color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 500; }
 .bf-dive__picker select { min-height: var(--bf-target-min); padding: 0 var(--bf-space-3); border: 1px solid var(--bf-line-strong); border-radius: var(--bf-radius); background: var(--bf-bg); color: var(--bf-text); font-size: var(--bf-text-base); }

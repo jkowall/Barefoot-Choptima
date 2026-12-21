@@ -63,3 +63,16 @@ export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThres
 export function firstRunAt(runs: readonly LoadedRun[]): string | undefined {
   return [...runs].map((run) => run.state.startedAt).sort(compareInstants)[0];
 }
+
+/**
+ * Whether a run whose content version this app does not have holds a reading of `cellId` (a value
+ * recorded with that cell in its position) completed after `after`, or at all when `after` is
+ * absent. Such a run cannot be read into points, so the report's latest reading may not be the
+ * cell's latest.
+ */
+export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: string, after?: string): boolean {
+  return runs.some((run) => run.content === undefined && Object.values(run.state.steps).some((step) =>
+    step.status === "completed"
+    && (after === undefined || (step.completedAt !== undefined && compareInstants(step.completedAt, after) > 0))
+    && Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId === cellId)));
+}

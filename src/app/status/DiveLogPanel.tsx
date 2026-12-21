@@ -4,12 +4,15 @@ import {
   DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
-import { describeComparison } from "../../engine/cells/divergenceMessages";
+import { describeComparison, formatDiveTime } from "../../engine/cells/divergenceMessages";
 import { niceTicks, scaleLinear } from "../../ui/lineChartModel";
 import { thinIndexes } from "./thin";
 import { AlertIcon, Button, Callout, DocumentIcon, MarkerShape, NumberField, SeriesKey, type SeriesSlot } from "../../ui";
 import { CellCheckReport } from "../cellCheck";
 import { DIVE_LOG } from "../words";
+
+/** One empty list, so a log that is not compared keeps the chart's worked-out data between renders. */
+const NO_STRETCHES: readonly DivergenceStretch[] = [];
 
 /** The most points a line is drawn with; the comparison always uses every sample. */
 const MAX_DRAWN = 720;
@@ -77,7 +80,12 @@ export function DiveLogPanel() {
   const barOk = bar !== undefined && barDecimals <= DIVERGENCE_BAR_DECIMALS && bar >= DIVERGENCE_BAR_MIN && bar <= DIVERGENCE_BAR_MAX;
   const secondsOk = seconds !== undefined && Number.isInteger(seconds) && seconds >= DIVERGENCE_SECONDS_MIN && seconds <= DIVERGENCE_SECONDS_MAX;
   // Nothing is compared with a threshold the diver did not type: an invalid one stops the comparison.
-  const thresholds: DivergenceThresholds | undefined = barOk && secondsOk ? { bar, seconds } : undefined;
+  // Kept by value, and the log by its rows and columns, so Status's minute tick or a range change
+  // neither reads the file again nor repeats the comparison.
+  const thresholds = useMemo<DivergenceThresholds | undefined>(() => (barOk && secondsOk ? { bar, seconds } : undefined), [barOk, secondsOk, bar, seconds]);
+  const rows = loaded?.rows;
+  const mapping = loaded?.mapping;
+  const log = useMemo(() => (rows === undefined || mapping === undefined ? undefined : readDiveLog(rows, mapping)), [rows, mapping]);
 
   return (
     <section aria-labelledby="status-dive-log" className="bf-panel bf-dive">
@@ -101,9 +109,9 @@ export function DiveLogPanel() {
             <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
-          {loaded.mapping !== undefined && loaded.unitKnown && loaded.timeKnown && mappingProblem(loaded.mapping) === undefined && (
+          {log !== undefined && loaded.unitKnown && loaded.timeKnown && mappingProblem(log.mapping) === undefined && (
             // Millivolt logs are never compared, so a threshold being corrected never hides their chart.
-            thresholds === undefined && loaded.mapping.unit === "ppo2" ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
+            thresholds === undefined && log.mapping.unit === "ppo2" ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={log} thresholds={thresholds} />
           )}
         </>
       )}
@@ -210,11 +218,107 @@ function Comparison({ log, thresholds }: { readonly log: DiveLog; readonly thres
   const report = describeComparison(result, log.mapping.unit, mappedCellCount(log.mapping), log.skippedRows);
   return (
     <>
-      <DiveChart log={log} stretches={result?.stretches ?? []} />
+      <DiveChart log={log} stretches={result?.stretches ?? NO_STRETCHES} />
       {/* A compared log names its rows left out in its summary; this note is for one not compared. */}
       {log.skippedRows > 0 && result === undefined && <p className="bf-panel__note">{DIVE_LOG.skipped(log.skippedRows)}</p>}
       <CellCheckReport report={report} />
     </>
+  );
+}
+
+/**
+ * Which samples each cell's line is drawn with, and the range of every reading. The edges of each
+ * flagged stretch, and the ends of each run of a cell's readings between breaks (a gap, or a
+ * missing reading), are always drawn, so a reading that stands alone always gets its marker.
+ */
+function drawn(log: DiveLog, stretches: readonly DivergenceStretch[]) {
+  // Each mapped cell by its own number, so its color and name stay with it.
+  const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
+  const edges = new Set<number>();
+  const edgeTimes = new Set(stretches.flatMap((stretch) => [stretch.fromSeconds, stretch.toSeconds]));
+  log.samples.forEach((sample, index) => { if (edgeTimes.has(sample.seconds)) edges.add(index); });
+  // Thinned per cell, from that cell's own readings, so no cell's series drops out of the chart,
+  // keeping each bucket's lowest and highest reading so a short excursion stays visible.
+  const thinned = new Map(slots.map((cell) => {
+    const has = (index: number) => log.samples[index]?.values[cell] !== undefined;
+    const present = log.samples.flatMap((sample, index) => (sample.values[cell] === undefined ? [] : [index]));
+    const keep = new Set(edges);
+    for (const index of present) {
+      const starts = !has(index - 1) || gapBefore(log.samples, index);
+      const ends = !has(index + 1) || gapBefore(log.samples, index + 1);
+      if (starts || ends) keep.add(index);
+    }
+    return [cell, { all: present.length, indexes: thinIndexes(present, (index) => log.samples[index]?.values[cell] ?? 0, keep, MAX_DRAWN) }] as const;
+  }));
+  const thinnedAny = [...thinned.values()].some((item) => item.indexes.length < item.all);
+  // A loop, not a spread: a long log holds more readings than a call can take as arguments.
+  let low = Infinity, high = -Infinity;
+  for (const sample of log.samples) for (const cell of slots) {
+    const value = sample.values[cell];
+    if (value !== undefined) { low = Math.min(low, value); high = Math.max(high, value); }
+  }
+  return { slots, thinned, thinnedAny, low, high };
+}
+
+/**
+ * The chart's samples as a table, for anyone who cannot read the lines: each drawn sample's time,
+ * each cell's reading, and a mark on a reading inside a flagged stretch. Built only once opened.
+ */
+function ReadingsTable({ log, slots, stretches, thinned }: {
+  readonly log: DiveLog;
+  readonly slots: readonly number[];
+  readonly stretches: readonly DivergenceStretch[];
+  readonly thinned: ReadonlyMap<number, { readonly indexes: readonly number[] }>;
+}) {
+  const [opened, setOpened] = useState(false);
+  const indexes = useMemo(() => (opened ? [...new Set([...thinned.values()].flatMap((item) => item.indexes))].sort((a, b) => a - b) : []), [opened, thinned]);
+  const flagged = (cell: number, seconds: number) => stretches.some((stretch) => stretch.cells.includes(cell) && stretch.fromSeconds <= seconds && seconds <= stretch.toSeconds);
+  const unit = log.mapping.unit === "ppo2" ? "bar" : "mV";
+  return (
+    <details className="bf-dive__table" onToggle={(event) => setOpened(event.currentTarget.open)}>
+      <summary>{DIVE_LOG.tableTitle}</summary>
+      {opened && (
+        <>
+          <p className="bf-panel__note">{DIVE_LOG.tableNote}</p>
+          <div className="bf-table-wrap">
+            <div aria-label={DIVE_LOG.tableTitle} className="bf-table-scroll bf-dive__table-scroll" role="region" tabIndex={0}>
+              <table className="bf-table">
+                <caption className="bf-sr-only">{DIVE_LOG.tableTitle}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{DIVE_LOG.tableTime}</th>
+                    {slots.map((cell) => <th key={cell} scope="col"><span className="bf-table__series"><SeriesKey slot={cell as SeriesSlot} />{DIVE_LOG.cellLegend(cell + 1)}</span></th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {indexes.map((index) => {
+                    const sample = log.samples[index];
+                    if (sample === undefined) return null;
+                    return (
+                      <tr key={index}>
+                        <th scope="row">{formatDiveTime(sample.seconds)}</th>
+                        {slots.map((cell) => {
+                          const value = sample.values[cell];
+                          const mark = value !== undefined && flagged(cell, sample.seconds);
+                          return (
+                            <td data-missing={value === undefined ? "" : undefined} key={cell}>
+                              <span className="bf-table__reading">
+                                <span className="bf-table__value">{value === undefined ? DIVE_LOG.tableNoReading : `${String(value)} ${unit}`}</span>
+                                {mark && <span className="bf-table__flag"><AlertIcon /><span>{DIVE_LOG.flagLegend}</span></span>}
+                              </span>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </details>
   );
 }
 
@@ -224,25 +328,8 @@ const MARGIN = { top: 16, right: 16, bottom: 40, left: 52 };
 
 /** The cells against each other through the dive, with each flagged stretch shaded in the alert treatment. */
 function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretches: readonly DivergenceStretch[] }) {
-  // Each mapped cell by its own number, so its color and name stay with it.
-  const slots = log.mapping.cells.flatMap((column, slot) => (column === undefined ? [] : [slot]));
-  // The samples at each flagged stretch's edges are always drawn.
-  const edges = new Set<number>();
-  const edgeTimes = new Set(stretches.flatMap((stretch) => [stretch.fromSeconds, stretch.toSeconds]));
-  log.samples.forEach((sample, index) => { if (edgeTimes.has(sample.seconds)) edges.add(index); });
-  // Thinned per cell, from that cell's own readings, so no cell's series drops out of the chart,
-  // keeping each bucket's lowest and highest reading so a short excursion stays visible.
-  const thinned = new Map(slots.map((cell) => {
-    const present = log.samples.flatMap((sample, index) => (sample.values[cell] === undefined ? [] : [index]));
-    return [cell, { all: present.length, indexes: thinIndexes(present, (index) => log.samples[index]?.values[cell] ?? 0, edges, MAX_DRAWN) }] as const;
-  }));
-  const thinnedAny = [...thinned.values()].some((item) => item.indexes.length < item.all);
-  // A loop, not a spread: a long log holds more readings than a call can take as arguments.
-  let low = Infinity, high = -Infinity;
-  for (const sample of log.samples) for (const cell of slots) {
-    const value = sample.values[cell];
-    if (value !== undefined) { low = Math.min(low, value); high = Math.max(high, value); }
-  }
+  // Worked out once per log and comparison, not on every render.
+  const { slots, thinned, thinnedAny, low, high } = useMemo(() => drawn(log, stretches), [log, stretches]);
   const end = log.samples.at(-1)?.seconds ?? 0;
   const yTicks = niceTicks(low, high, 5);
   const xTicks = niceTicks(0, Math.max(1, end / 60), 6);
@@ -322,6 +409,7 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
         <text className="bf-dive__axis" textAnchor="middle" transform={`translate(14 ${String((MARGIN.top + HEIGHT - MARGIN.bottom) / 2)}) rotate(-90)`}>{axis}</text>
       </svg>
       {thinnedAny && <p className="bf-chart__hint">{DIVE_LOG.thinned}</p>}
+      <ReadingsTable log={log} slots={slots} stretches={stretches} thinned={thinned} />
     </figure>
   );
 }

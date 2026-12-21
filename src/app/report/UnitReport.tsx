@@ -10,7 +10,7 @@ import { useNow } from "../hooks";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { firstRunAt, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
+import { firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -203,6 +203,8 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownRun = latest?.ratio === undefined || latest.runId === shownRunId ? undefined : runs.find((run) => run.runId === latest.runId);
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
+  // A reading in a run this app cannot read is never silently passed over for an older one.
+  const unreadable = newerUnreadableReading(runs, record.id, latest?.at);
   return (
     <li className="bf-report__cell">
       <div className="bf-report__cell-head">
@@ -237,6 +239,7 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
           </Fact>
         )}
       </dl>
+      {unreadable && <Callout title={latest === undefined ? REPORT.noReadableReading : REPORT.newerUnreadable} tone="caution" />}
       {ownReport !== undefined && (
         <div className="bf-report__cell-check">
           <p className="bf-sheet__label">{REPORT.cellOwnCheck}</p>

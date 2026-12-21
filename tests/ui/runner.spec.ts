@@ -383,7 +383,7 @@ test("the build sheet marks a step awaiting a recheck after a gap, and keeps wha
 
 test("after a gap a step with a timer is reopened and run again, never confirmed", async ({ page }) => {
   // Walking 26 steps with three timers is long under a loaded machine; the default 30 s is not enough.
-  test.setTimeout(90_000);
+  test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await startList(page, "Start Assembly");
@@ -892,7 +892,7 @@ test("readings typed for step 15 before step 14 is reopened are cleared, and sta
 
 test("reopening step 14 from the recheck after a gap moves the focus to step 13, away from the step chosen before the gap", async ({ page }) => {
   // Walking 27 steps with two timers is long under a loaded machine; the default 30 s is not enough.
-  test.setTimeout(90_000);
+  test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await startList(page, "Start Assembly");

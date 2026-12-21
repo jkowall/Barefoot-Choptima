@@ -7,6 +7,14 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Release signing reads android/keystore.properties and the upload keystore it names. Both are
+// git-ignored and stay on the owner's machine. Without them, a release build is left unsigned.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 android {
     namespace = "com.trimixblender.barefootchoptima"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -23,8 +31,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.lifecycle('No android/keystore.properties found; the release build is unsigned.')
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -43,6 +66,18 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// A web build made with VITE_DEBUG_SUBSCRIPTION_BYPASS=true carries this marker (vite.config.ts).
+// A release build refuses it, so a build that skips the subscription never reaches a store.
+tasks.configureEach { task ->
+    if (task.name == 'preReleaseBuild') {
+        task.doFirst {
+            if (file('src/main/assets/public/debug-subscription-bypass.txt').exists()) {
+                throw new GradleException('The web assets were built with VITE_DEBUG_SUBSCRIPTION_BYPASS=true. Run npm run native:sync without it before a release build.')
+            }
+        }
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')

@@ -44,8 +44,8 @@ CI runs the web checks on every pull request and push to `main`, because some un
 
 - **Reminders (phase 4):** idempotent notification scheduler reconcile; importing the calendar file into real calendar apps.
 - **Visual regression (phase 2):** phone, tablet, and desktop baselines.
-- **Worker (phase 3):** the sign-in screens and sync client end to end against `wrangler dev` (the browser tests use a routed fake `/api/*` today), and the merge rules once they exist.
-- **Native (phase 4):** notification timing and paywall behavior. Unsigned Android and iOS simulator builds are run by hand today (see [Native shells](native.md)); there is no automated native test.
+- **Worker (phase 3):** the sign-in screens and sync client end to end against `wrangler dev` (the browser tests use a routed fake `/api/*` today).
+- **Native (phase 4):** notification timing, and the paywall against the stores' sandbox and test tracks (`src/platform/subscription.test.ts` and `src/app/subscription/state.test.ts` cover the logic with RevenueCat mocked). Unsigned Android and iOS simulator builds are run by hand today (see [Native shells](native.md)); there is no automated native test.
 
 ## Known gaps
 

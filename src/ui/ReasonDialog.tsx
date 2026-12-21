@@ -50,7 +50,7 @@ export interface ReasonDialogProps {
  * `focusSelector` names the element that takes focus when it opens. `titleId` names the dialog
  * after its title, so a screen reader announces the dialog by name when it opens.
  */
-function DialogFrame({ open, onCancel, presentation, focusSelector, titleId, children }: {
+export function DialogFrame({ open, onCancel, presentation, focusSelector, titleId, children }: {
   readonly open: boolean;
   readonly titleId: string;
   readonly onCancel: () => void;

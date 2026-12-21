@@ -611,3 +611,8 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
   :root[data-print="tag"] .bf-tag__code { width: 30mm; border-radius: 0; }
   :root[data-print="tag"] .bf-tag__caption { color: var(--bf-tag-ink); font-size: 7pt; }
 }
+
+/* The native subscription: the paywall and the Settings group. Shown only in the apps. */
+.bf-subscription { display: grid; gap: var(--bf-space-3); margin-top: var(--bf-space-4); }
+.bf-subscription__price { color: var(--bf-text); font-size: var(--bf-text-lg); font-weight: 600; }
+.bf-subscription__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-3); }

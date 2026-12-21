@@ -22,6 +22,24 @@ const relaxCspForDevServer = (): Plugin => ({
       .replace("connect-src 'self' ", "connect-src 'self' ws: wss: "),
 });
 
+// A build made with VITE_DEBUG_SUBSCRIPTION_BYPASS=true carries this file. The Android release build
+// and the Xcode Release configuration refuse web assets that hold it, so a bypass build made for
+// local testing cannot be packaged for a store (documentation/native.md).
+export const BYPASS_MARKER = "debug-subscription-bypass.txt";
+const markSubscriptionBypass = (): Plugin => {
+  let bypass = false;
+  return {
+    name: "mark-subscription-bypass",
+    apply: "build",
+    configResolved: (config) => {
+      bypass = config.env.VITE_DEBUG_SUBSCRIPTION_BYPASS === "true";
+    },
+    generateBundle() {
+      if (bypass) this.emitFile({ type: "asset", fileName: BYPASS_MARKER, source: "This web build skips the subscription. Never package it for a store.\n" });
+    },
+  };
+};
+
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(packageJson.version) },
   build: { target: RUNTIME_FLOOR, cssTarget: RUNTIME_FLOOR },
@@ -31,6 +49,7 @@ export default defineConfig({
   },
   plugins: [
     relaxCspForDevServer(),
+    markSubscriptionBypass(),
     react(),
     VitePWA({
       injectRegister: null,

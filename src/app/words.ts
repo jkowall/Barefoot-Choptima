@@ -987,3 +987,46 @@ export function commandErrorText(error: CommandError | { readonly code: string }
       return `The action was refused (${error.code}).`;
   }
 }
+
+/**
+ * The native subscription. Shown only in the iOS and Android apps; the website has no subscription
+ * and never shows these words. The paywall opens only when a build (Assembly or Survival) is about
+ * to start, and never stops a run already in progress.
+ */
+export const SUBSCRIPTION = {
+  title: "Barefoot Choptima Pro",
+  settingsTitle: "Subscription",
+  gateBody: "Starting a new Assembly or Survival build in the app needs a Pro subscription. Without it you can still finish a build already in progress, run Preflight and the after-dive and end-of-day lists, and use History, Cells, Maintenance, Status, and export. The website stays free.",
+  price: (price: string) => `${price} a year`,
+  priceLoading: "Reading the price from the store.",
+  priceUnknown: "The store did not return a price. Check the connection and try again.",
+  retryPrice: "Try again",
+  renews: (store: string) => `Renews automatically every year until you cancel it. Cancel at least 24 hours before the renewal date in your ${store} account settings; refunds are handled by ${store}.`,
+  network: "Subscribing, restoring, and the first check of your subscription need an internet connection.",
+  store: { ios: "App Store", android: "Google Play" } as const,
+  subscribe: "Subscribe",
+  restore: "Restore purchases",
+  manage: "Manage subscription",
+  notNow: "Not now",
+  working: "Waiting for the store",
+  privacy: "Privacy policy",
+  terms: "Terms of use",
+  newTab: "opens outside the app",
+  activeTitle: "Pro is active",
+  activeUntil: (date: string) => `Renews or ends on ${date}.`,
+  activeNoDate: "The store did not say when it renews.",
+  inactive: "No Pro subscription is active on this store account. Starting a new build needs one.",
+  restoredNone: "The store found no Pro subscription for this store account.",
+  problemTitle: "The subscription could not be checked",
+  problems: {
+    "not-configured": "This build of the app has no store key, so it cannot reach the subscription.",
+    "no-offer": "The store has no subscription for this app yet.",
+    unavailable: "The store did not answer. Check the connection and try again.",
+  } as const,
+} as const;
+
+/** The hosted legal pages, opened outside the app from the paywall. */
+export const LEGAL_URLS = {
+  privacy: "https://choptima.barefootdive.app/privacy/",
+  terms: "https://choptima.barefootdive.app/terms/",
+} as const;

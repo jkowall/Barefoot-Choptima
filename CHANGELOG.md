@@ -4,7 +4,9 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ## [Unreleased]
 
-The first public web release, 0.1.0. Nothing is released yet.
+## [0.1.0] - 2026-12-21
+
+The first public web release.
 
 ### Added
 
@@ -15,4 +17,5 @@ The first public web release, 0.1.0. Nothing is released yet.
 - Works offline after the first load and can be added to the Home Screen. The unofficial notice appears on first run and in Settings.
 - Privacy, terms, and support pages, and a documentation site with a user guide, a feature list, and the technical documents, linked from Settings and the support page.
 
-[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/commits/main
+[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jkowall/Barefoot-Choptima/releases/tag/v0.1.0

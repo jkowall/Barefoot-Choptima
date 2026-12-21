@@ -65,7 +65,7 @@ A cell's page offers only the actions its state allows:
 - **Take out of service.**
 - **Mark suspect.** A reason is required, saved in the cell's history exactly as written. The cell then shows as suspect here and on Today until you clear it with "Clear the suspect mark".
 - **Retire.** A retired cell leaves service and cannot be installed again. Its record, history, and readings stay.
-- **Delete the cell.** Removes the cell's record and history from this device permanently, and this cannot be undone. The readings it took stay in their runs, and Status shows them by position. If installing this cell took another cell out of service, the confirmation names that cell: deleting puts it back in service at its old position, so remove it there if it really came out.
+- **Delete the cell.** Removes the cell's details and history from this device, and they cannot be recovered here. A deletion record stays on the device and travels in future exports, so importing an older export does not bring the cell back. The readings it took stay in their runs, and Status groups them by position instead of by cell. If installing this cell took another cell out of service, the confirmation names that cell: deleting puts it back in service at its old position, so remove it there if it really came out.
 
 Every install, removal, suspect mark, clearing, and retirement is kept in the cell's history, newest first, with reasons as written.
 

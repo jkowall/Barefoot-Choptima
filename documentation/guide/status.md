@@ -15,7 +15,7 @@ For each position: the cell in service (serial, time in service since its last i
 Three charts follow: air readings, oxygen readings, and the oxygen-to-air ratio, in millivolts and as a ratio. Each line follows one cell wherever it sat. Readings taken with no registered cell, or from a cell you have since deleted, appear as a line per position.
 
 - The charts show at most four lines: the four cells or positions read most recently in the period. A line tells you how many more have readings, and each cell's page has its full history.
-- The ratio chart draws the expected ratio and a band around it, for the latest point's run. A point is marked only when that run's own cell check flagged it, with that flag's headline in words. The legend calls the marker "Flagged reading".
+- The ratio chart draws the expected ratio and a band around it for 100% oxygen, with the thresholds the latest point's check used. A run on weaker oxygen sits below the band by design, and its point says why. A point is marked only when that run's own cell check flagged it, with that flag's headline in words. The legend calls the marker "Flagged reading".
 - A point from an abandoned run, or from a run on oxygen below 100%, carries a caption saying so.
 - On every chart with a range, a value outside its range carries a short line.
 

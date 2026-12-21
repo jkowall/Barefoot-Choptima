@@ -41,12 +41,14 @@ A callback ends with a 303 back to the app at `/?account=<outcome>`, where the o
 ## Trust boundary
 
 - **What the account holds.** A random user ID, the provider and subject ID of each linked sign-in, sessions, and synced record versions. No name, email address, or profile: Google is asked only for `openid`, and Apple for no scope.
-- **Sign-in transactions.** Each start stores a single-use row with a random `state`, a random `nonce`, and for Google a PKCE verifier. The browser holds a random value in `__Host-choptima_oauth` (Secure, HttpOnly, SameSite=None because Apple returns with a cross-site POST), and D1 stores only its SHA-256 hash. A callback must carry that cookie and the matching `state`, within ten minutes, once.
+- **Sign-in transactions.** Each start stores a single-use row with a random `state`, a random `nonce`, and for Google a PKCE verifier. The browser holds a random value in `__Host-choptima_oauth` (Secure, HttpOnly, SameSite=None because Apple returns with a cross-site POST), and D1 stores only its SHA-256 hash. A callback must carry that cookie and the matching `state`, within ten minutes, once: the row is read and deleted in one statement, so two racing callbacks cannot both use it. A link records the session that started it, and is dropped if that session has ended by the time the provider answers.
 - **ID tokens.** Verified in `worker/idToken.ts`: RS256 only (refuses `none` and any other algorithm), a key from the provider's key set by `kid`, issuer, audience equal to the configured client ID, expiry and issue time with 60 seconds of skew, and the nonce this Worker issued. The Google token is verified even though it arrives from Google's token endpoint. Key sets are cached by their `Cache-Control` max-age and fetched again early for an unknown key ID at most once a minute.
 - **Sessions.** 32 random bytes in `__Host-choptima_session` (Secure, HttpOnly, SameSite=Lax), 90 days from sign-in; D1 stores only the SHA-256 hash.
 - **Cross-site writes.** Every cookie-authenticated write (sign-out, session and identity changes, account deletion, sync) needs the `Origin` header to equal `APP_ORIGIN`.
 - **Rate limits.** `AUTH_LIMITER` (20 a minute per client IP) on sign-in starts and callbacks; `SYNC_LIMITER` (60 a minute per account) on sync.
-- **Logs.** An unexpected error logs only its message, never a request, a cookie, or a token.
+- **Request bodies.** Read as a stream and cut off at the limit: 16 KiB for Apple's form post, which must be URL-encoded, and 1 MiB for sync.
+- **Races.** Inserts of identities ignore a conflict and read the outcome back, so two first sign-ins with one new identity end in one account, and unlinking checks the remaining count in the same statement, so the last sign-in method cannot be removed.
+- **Logs.** Invocation logs are off in `wrangler.jsonc`, because they would record request URLs and a Google callback URL carries the code and state. An unexpected error logs only its message, never a request, a cookie, or a token.
 
 ## Sync transport
 
@@ -55,7 +57,7 @@ A callback ends with a 303 back to the app at `/?account=<outcome>`, where the o
 - The server stores every version it is sent and resolves nothing. Which version wins is the merge rules' decision, not the transport's.
 - `body` is a string the device serialized. The server stores and returns it byte for byte and never parses it, so no reading inside can be rounded or reformatted. A tombstone (`deleted: true`) carries no body.
 - `kind` is one of `runRecord`, `runEvent`, `cellRecord`, `cellEvent`, `settings`. Drafts and the device record stay on the device. Phase 2 adds its kinds.
-- A push is idempotent: a version is unique by account, kind, record ID, clock stamp, and device, so a retried push stores nothing twice.
+- A push is idempotent: a version is unique by account, kind, record ID, clock stamp, and device, so a retried push stores nothing twice. A version that reuses a stored key with other content is a device bug: the whole push is refused with 409 and the conflicting keys, so the device keeps its change.
 - A pull returns other devices' versions after the cursor, 100 at a time, with `more` when another page waits. The cursor never skips a version another device commits during the call.
 - Limits: 1 MiB per request, 200 changes per push, 64 KiB per body.
 

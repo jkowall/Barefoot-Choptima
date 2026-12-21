@@ -40,5 +40,7 @@
     "GOOGLE_CLIENT_ID": "358454280641-qm9tmkh81m3su7tg303vedh695iivucs.apps.googleusercontent.com",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootchoptima.web"
   },
-  "observability": { "enabled": true }
+  // Invocation logs are off: they would record request URLs, and a Google callback URL carries
+  // the sign-in code and state. Only the Worker's own log lines (error messages only) are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

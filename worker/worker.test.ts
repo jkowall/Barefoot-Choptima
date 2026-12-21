@@ -15,6 +15,8 @@ let google: TestProvider;
 let apple: TestProvider;
 /** What the fake Google token endpoint returns for the next code exchange. */
 let nextGoogleToken: () => Promise<string>;
+/** When set, the fake Google token endpoint throws this instead of answering. */
+let tokenEndpointFailure: Error | null;
 let tokenRequests: URLSearchParams[];
 
 function makeEnv(overrides: Partial<Env> = {}): Env {
@@ -36,6 +38,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
   if (url === GOOGLE.jwksUrl) return Response.json(google.jwks);
   if (url === APPLE.jwksUrl) return Response.json(apple.jwks);
   if (url === GOOGLE.tokenUrl) {
+    if (tokenEndpointFailure !== null) throw tokenEndpointFailure;
     tokenRequests.push(new URLSearchParams(String(init?.body)));
     return Response.json({ id_token: await nextGoogleToken() });
   }
@@ -101,6 +104,7 @@ beforeEach(async () => {
   db = createTestD1();
   clock = START;
   tokenRequests = [];
+  tokenEndpointFailure = null;
   google = await createTestProvider("g1");
   apple = await createTestProvider("a1");
 });
@@ -224,6 +228,32 @@ describe("Google sign-in", () => {
     expect(outcome(await browser.request(`/api/auth/google/callback?state=${state}&code=c`))).toBe("failed");
   });
 
+  it("sends the browser back with a failure when Google's token endpoint cannot be reached", async () => {
+    const browser = new Browser();
+    const start = await browser.request("/api/auth/google/start");
+    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    tokenEndpointFailure = new Error("network down");
+    const response = await browser.request(`/api/auth/google/callback?state=${state}&code=c`);
+    expect(response.status).toBe(303);
+    expect(outcome(response)).toBe("failed");
+  });
+
+  it("gives two first sign-ins racing with one new identity the same account", async () => {
+    const browsers = [new Browser(), new Browser()];
+    const tokens = new Map<string, string>();
+    const callbacks: string[] = [];
+    for (const [index, browser] of browsers.entries()) {
+      const authorize = new URL((await browser.request("/api/auth/google/start")).headers.get("location")!);
+      tokens.set(`code-${index}`, await google.sign(idClaims("https://accounts.google.com", "google-client", "new-sub", authorize.searchParams.get("nonce")!)));
+      callbacks.push(`/api/auth/google/callback?state=${authorize.searchParams.get("state")}&code=code-${index}`);
+    }
+    nextGoogleToken = async () => tokens.get(tokenRequests[tokenRequests.length - 1]!.get("code")!)!;
+    const results = await Promise.all(browsers.map((browser, index) => browser.request(callbacks[index]!)));
+    expect(results.map(outcome)).toEqual(["signed-in", "signed-in"]);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 1 });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM identities").get()).toEqual({ n: 1 });
+  });
+
   it("reports a cancelled sign-in", async () => {
     const browser = new Browser();
     const start = await browser.request("/api/auth/google/start");
@@ -244,6 +274,23 @@ describe("Sign in with Apple", () => {
     const browser = new Browser();
     expect(outcome(await browser.signInWithApple("a-sub"))).toBe("signed-in");
     expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ signedIn: true, providers: ["apple"] });
+  });
+
+  it("refuses a callback that is not a URL-encoded form, or is too large", async () => {
+    for (const [body, type] of [
+      ['{"id_token":"x"}', "application/json"],
+      [`state=x&id_token=${"a".repeat(20_000)}`, "application/x-www-form-urlencoded"],
+    ] as const) {
+      const browser = new Browser();
+      await browser.request("/api/auth/apple/start");
+      const response = await browser.request("/api/auth/apple/callback", {
+        method: "POST",
+        body,
+        headers: { "content-type": type },
+        origin: "https://appleid.apple.com",
+      });
+      expect(outcome(response)).toBe("failed");
+    }
   });
 
   it("refuses a token signed with Google's key as Apple's", async () => {
@@ -272,6 +319,25 @@ describe("linking", () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
     expect(outcome(await browser.signInWithApple("a-sub", true))).toBe("identity-in-use");
+  });
+
+  it("drops a link whose session ended before the provider answered", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const start = await browser.request("/api/auth/apple/start?link=1");
+    const authorize = new URL(start.headers.get("location")!);
+    await browser.request("/api/auth/signout", { method: "POST" });
+    const token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", "a-sub", authorize.searchParams.get("nonce")!));
+    const form = new URLSearchParams({ state: authorize.searchParams.get("state")!, id_token: token });
+    const response = await browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" });
+    expect(outcome(response)).toBe("expired");
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM identities").get()).toEqual({ n: 1 });
+  });
+
+  it("does not link a second identity from the same provider", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    expect(outcome(await browser.signInWithGoogle("other-google-sub", true))).toBe("provider-already-linked");
   });
 
   it("needs a session to start linking", async () => {
@@ -389,6 +455,36 @@ describe("sync transport", () => {
     await sync(browser, request);
     await sync(browser, request);
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 2 });
+  });
+
+  it("refuses a version that reuses a stored key with other content, and stores nothing from that push", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", '"first"')] });
+    const response = await browser.request("/api/sync", {
+      method: "POST",
+      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002"), change("cellRecord", "c1", "0001", null)] }),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "conflicting-version", conflicts: [{ kind: "cellRecord", id: "c1", hlc: "0001" }] });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 1 });
+  });
+
+  it("refuses a streamed body over the limit without a content length", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const chunk = new TextEncoder().encode("x".repeat(65_536));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1;
+        if (sent > 40) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const response = await browser.request("/api/sync", { method: "POST", body, duplex: "half" } as RequestInit);
+    expect(response.status).toBe(400);
+    expect(sent).toBeLessThan(40);
   });
 
   it("keeps every version and decides between none of them", async () => {

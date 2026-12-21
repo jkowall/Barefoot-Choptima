@@ -91,6 +91,29 @@ interface VersionRow {
   body: string | null;
 }
 
+interface StoredVersion {
+  deleted: number;
+  body: string | null;
+}
+
+/**
+ * Changes whose key (kind, record ID, clock stamp, device) is already stored with other content.
+ * A byte-identical retry is not a conflict. A conflict means the device reused a clock stamp, and
+ * the push is refused so the device keeps its change.
+ */
+async function conflictingVersions(env: Env, userId: string, request: SyncRequest): Promise<{ kind: string; id: string; hlc: string }[]> {
+  const lookup = "SELECT deleted, body FROM record_versions WHERE user_id = ? AND kind = ? AND record_id = ? AND hlc = ? AND device_id = ?";
+  const results = await env.DB.batch(
+    request.changes.map((change) => env.DB.prepare(lookup).bind(userId, change.kind, change.id, change.hlc, request.deviceId)),
+  );
+  return request.changes.flatMap((change, index) => {
+    const stored = (results[index]?.results[0] as StoredVersion | undefined) ?? null;
+    if (stored === null) return [];
+    const same = stored.deleted === (change.deleted ? 1 : 0) && stored.body === change.body;
+    return same ? [] : [{ kind: change.kind, id: change.id, hlc: change.hlc }];
+  });
+}
+
 export async function routeSync(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
   if (path[0] !== "sync") return null;
   if (path.length !== 1) return error(404, "not-found");
@@ -107,12 +130,18 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
   if (typeof parsed === "string") return error(400, parsed);
 
   if (parsed.changes.length > 0) {
+    const conflicts = await conflictingVersions(env, session.userId, parsed);
+    if (conflicts.length > 0) return json({ error: "conflicting-version", conflicts }, 409);
     const insert = "INSERT OR IGNORE INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
     await env.DB.batch(
       parsed.changes.map((change) =>
         env.DB.prepare(insert).bind(session.userId, change.kind, change.id, change.hlc, parsed.deviceId, change.deleted ? 1 : 0, change.body, now),
       ),
     );
+    // A same-key push with other content can still win a race between the check and the insert;
+    // reading back after the insert catches it, so a dropped version is never reported accepted.
+    const raced = await conflictingVersions(env, session.userId, parsed);
+    if (raced.length > 0) return json({ error: "conflicting-version", conflicts: raced }, 409);
   }
 
   // The newest version at this moment bounds the page, so the cursor can move past this device's

@@ -37,6 +37,7 @@ class Statement implements D1PreparedStatement {
   }
 
   runSync(): D1Result {
+    if (/^\s*SELECT/i.test(this.sql)) return { results: this.db.prepare(this.sql).all(...this.params()), meta: { changes: 0 } };
     const result = this.db.prepare(this.sql).run(...this.params());
     return { results: [], meta: { changes: Number(result.changes) } };
   }

@@ -93,6 +93,12 @@ describe("verifyIdToken", () => {
     expect(result).toEqual({ ok: false, reason: "keys-unavailable" });
   });
 
+  it("shares one key set fetch between concurrent verifications", async () => {
+    const token = await provider.sign(claims());
+    await Promise.all([verifyIdToken(token, options()), verifyIdToken(token, options()), verifyIdToken(token, options())]);
+    expect(fetches).toBe(1);
+  });
+
   it("caches the key set and refetches early for a new key ID at most once a minute", async () => {
     const token = await provider.sign(claims());
     await verifyIdToken(token, options());

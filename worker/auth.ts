@@ -13,7 +13,7 @@
  */
 import type { Env, RateLimit } from "./env";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
-import { clearCookie, error, hostCookie, isSameOrigin, json, readCookie, redirect } from "./http";
+import { clearCookie, error, hostCookie, isSameOrigin, json, readCookie, readLimitedText, redirect } from "./http";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
 import { clearSessionCookie, createSession, currentSession, type Session } from "./sessions";
 
@@ -25,13 +25,15 @@ export interface Deps {
 export const OAUTH_COOKIE = "__Host-choptima_oauth";
 /** A sign-in must come back from the provider within this long. */
 const TRANSACTION_TTL_MS = 600_000;
+/** Apple's form post: an ID token, a code, the state, and on first sign-in a small user object. */
+const MAX_APPLE_FORM_BYTES = 16_384;
 
 interface TransactionRow {
   provider: ProviderName;
   state: string;
   nonce: string;
   code_verifier: string | null;
-  link_user_id: string | null;
+  link_session_id: string | null;
   created_at: number;
 }
 
@@ -60,11 +62,11 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
   if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return error(429, "rate-limited");
 
   const now = deps.now();
-  let linkUserId: string | null = null;
+  let linkSessionId: string | null = null;
   if (new URL(request.url).searchParams.get("link") === "1") {
     const session = await currentSession(env, request, now);
     if (session === null) return error(401, "signed-out");
-    linkUserId = session.userId;
+    linkSessionId = session.id;
   }
 
   const binding = randomToken(32);
@@ -74,8 +76,8 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
   await env.DB.batch([
     env.DB.prepare("DELETE FROM oauth_transactions WHERE created_at < ?").bind(now - TRANSACTION_TTL_MS),
     env.DB.prepare(
-      "INSERT INTO oauth_transactions (id_hash, provider, state, nonce, code_verifier, link_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).bind(await sha256Base64Url(binding), provider, state, nonce, codeVerifier, linkUserId, now),
+      "INSERT INTO oauth_transactions (id_hash, provider, state, nonce, code_verifier, link_session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).bind(await sha256Base64Url(binding), provider, state, nonce, codeVerifier, linkSessionId, now),
   ]);
 
   const location = authorizeUrl(env, provider, client, {
@@ -95,43 +97,61 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
 async function takeTransaction(env: Env, request: Request, provider: ProviderName, now: number): Promise<TransactionRow | null> {
   const binding = readCookie(request, OAUTH_COOKIE);
   if (binding === null || !/^[A-Za-z0-9_-]{43}$/.test(binding)) return null;
-  const idHash = await sha256Base64Url(binding);
+  // DELETE ... RETURNING reads and consumes the row in one statement, so of two callbacks racing
+  // with the same cookie, only one gets the transaction.
   const row = await env.DB.prepare(
-    "SELECT provider, state, nonce, code_verifier, link_user_id, created_at FROM oauth_transactions WHERE id_hash = ?",
+    "DELETE FROM oauth_transactions WHERE id_hash = ? RETURNING provider, state, nonce, code_verifier, link_session_id, created_at",
   )
-    .bind(idHash)
+    .bind(await sha256Base64Url(binding))
     .first<TransactionRow>();
   if (row === null) return null;
-  await env.DB.prepare("DELETE FROM oauth_transactions WHERE id_hash = ?").bind(idHash).run();
   if (row.provider !== provider || now - row.created_at > TRANSACTION_TTL_MS) return null;
   return row;
 }
 
-/** Signs in (creating the account on first use) or links, once the provider's identity is verified. */
-async function finish(env: Env, provider: ProviderName, subject: string, linkUserId: string | null, now: number): Promise<Response> {
-  const existing = await env.DB.prepare("SELECT user_id FROM identities WHERE provider = ? AND subject = ?")
+/** The account that owns an identity, or null. */
+async function identityOwner(env: Env, provider: ProviderName, subject: string): Promise<string | null> {
+  const row = await env.DB.prepare("SELECT user_id FROM identities WHERE provider = ? AND subject = ?")
     .bind(provider, subject)
     .first<{ user_id: string }>();
+  return row?.user_id ?? null;
+}
 
-  if (linkUserId !== null) {
-    const user = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(linkUserId).first();
-    if (user === null) return backToApp(env, "signed-out", []);
-    if (existing !== null) return backToApp(env, existing.user_id === linkUserId ? "linked" : "identity-in-use", []);
-    const sameProvider = await env.DB.prepare("SELECT 1 FROM identities WHERE user_id = ? AND provider = ?").bind(linkUserId, provider).first();
-    if (sameProvider !== null) return backToApp(env, "provider-already-linked", []);
-    await env.DB.prepare("INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)")
-      .bind(provider, subject, linkUserId, now)
+/**
+ * Signs in (creating the account on first use) or links, once the provider's identity is verified.
+ * Inserts never fail on a race: they ignore a conflict, and the outcome is read back from what was
+ * stored.
+ */
+async function finish(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Response> {
+  if (linkSessionId !== null) {
+    // The session that started the link must still be signed in. Apple's cross-site POST carries no
+    // session cookie, so the session is checked by the ID the transaction recorded.
+    const session = await env.DB.prepare("SELECT user_id FROM sessions WHERE id = ? AND expires_at > ?")
+      .bind(linkSessionId, now)
+      .first<{ user_id: string }>();
+    if (session === null) return backToApp(env, "signed-out", []);
+    const userId = session.user_id;
+    await env.DB.prepare("INSERT OR IGNORE INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)")
+      .bind(provider, subject, userId, now)
       .run();
-    return backToApp(env, "linked", []);
+    const owner = await identityOwner(env, provider, subject);
+    if (owner === userId) return backToApp(env, "linked", []);
+    // Not stored: either another account owns this identity, or this account already has
+    // another identity from the same provider (one per provider).
+    return backToApp(env, owner !== null ? "identity-in-use" : "provider-already-linked", []);
   }
 
-  let userId = existing?.user_id;
-  if (userId === undefined) {
-    userId = crypto.randomUUID();
+  let userId = await identityOwner(env, provider, subject);
+  if (userId === null) {
+    const newUserId = crypto.randomUUID();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").bind(userId, now),
-      env.DB.prepare("INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)").bind(provider, subject, userId, now),
+      env.DB.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").bind(newUserId, now),
+      env.DB.prepare("INSERT OR IGNORE INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)").bind(provider, subject, newUserId, now),
     ]);
+    userId = await identityOwner(env, provider, subject);
+    // A concurrent first sign-in with the same identity won: use its account, drop the empty one.
+    if (userId !== newUserId) await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(newUserId).run();
+    if (userId === null) return backToApp(env, "failed", []);
   }
   const { cookie } = await createSession(env, userId, now);
   return backToApp(env, "signed-in", [cookie]);
@@ -148,7 +168,7 @@ async function googleCallback(request: Request, env: Env, deps: Deps): Promise<R
   if (code === null) return backToApp(env, query.get("error") === "access_denied" ? "cancelled" : "failed", []);
   const result = await googleIdentity(env, code, transaction.code_verifier, transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
-  return finish(env, "google", result.subject, transaction.link_user_id, now);
+  return finish(env, "google", result.subject, transaction.link_session_id, now);
 }
 
 async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -156,21 +176,17 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
   const now = deps.now();
   const transaction = await takeTransaction(env, request, "apple", now);
   if (transaction === null) return backToApp(env, "expired", []);
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return backToApp(env, "failed", []);
-  }
-  const field = (name: string): string => {
-    const value = form.get(name);
-    return typeof value === "string" ? value : "";
-  };
+  const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (contentType !== "application/x-www-form-urlencoded") return backToApp(env, "failed", []);
+  const text = await readLimitedText(request, MAX_APPLE_FORM_BYTES);
+  if (text === null) return backToApp(env, "failed", []);
+  const form = new URLSearchParams(text);
+  const field = (name: string): string => form.get(name) ?? "";
   if (!timingSafeEqual(field("state"), transaction.state)) return backToApp(env, "failed", []);
   if (field("error") !== "") return backToApp(env, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed", []);
   const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
-  return finish(env, "apple", result.subject, transaction.link_user_id, now);
+  return finish(env, "apple", result.subject, transaction.link_session_id, now);
 }
 
 async function providersOf(env: Env, userId: string): Promise<ProviderName[]> {
@@ -186,7 +202,7 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
   // foreign keys are ever off.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM record_versions WHERE user_id = ?").bind(id),
-    env.DB.prepare("DELETE FROM oauth_transactions WHERE link_user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM oauth_transactions WHERE link_session_id IN (SELECT id FROM sessions WHERE user_id = ?)").bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM identities WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
@@ -249,12 +265,16 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
     return json({ revoked: true }, 200, second === session.id ? { "set-cookie": clearSessionCookie() } : {});
   }
   if (first === "identities" && second !== undefined && isProviderName(second) && method === "DELETE") {
+    // The last sign-in method cannot be removed; deleting the account is the way out. The count is
+    // part of the DELETE, so two unlinks racing cannot remove both.
+    const { meta } = await env.DB.prepare(
+      "DELETE FROM identities WHERE user_id = ? AND provider = ? AND (SELECT COUNT(*) FROM identities WHERE user_id = ?) > 1",
+    )
+      .bind(session.userId, second, session.userId)
+      .run();
     const providers = await providersOf(env, session.userId);
-    if (!providers.includes(second)) return error(404, "not-found");
-    // The last sign-in method cannot be removed; deleting the account is the way out.
-    if (providers.length < 2) return error(409, "last-identity");
-    await env.DB.prepare("DELETE FROM identities WHERE user_id = ? AND provider = ?").bind(session.userId, second).run();
-    return json({ providers: providers.filter((provider) => provider !== second) });
+    if (meta.changes === 0) return error(providers.includes(second) ? 409 : 404, providers.includes(second) ? "last-identity" : "not-found");
+    return json({ providers });
   }
   return error(404, "not-found");
 }

@@ -64,12 +64,44 @@ export function isSameOrigin(request: Request, appOrigin: string): boolean {
   return request.headers.get("origin") === appOrigin;
 }
 
+/**
+ * Reads a body as text, counting bytes as they stream in and cancelling the stream as soon as the
+ * count passes `maxBytes`. Null when the body is too large or not valid UTF-8.
+ */
+export async function readLimitedText(request: Request, maxBytes: number): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (!Number.isFinite(declared) || declared > maxBytes) return null;
+  if (request.body === null) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /** Reads a JSON body of at most `maxBytes`; null when it is missing, too large, or not JSON. */
 export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > maxBytes) return null;
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > maxBytes) return null;
+  const text = await readLimitedText(request, maxBytes);
+  if (text === null) return null;
   try {
     return JSON.parse(text) as unknown;
   } catch {

@@ -83,23 +83,30 @@ export async function googleIdentity(
 ): Promise<VerifyResult> {
   const client = clientId(env, "google");
   if (client === null || env.GOOGLE_CLIENT_SECRET === undefined) return { ok: false, reason: "not-configured" };
-  const response = await fetcher(GOOGLE.tokenUrl, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      client_id: client,
-      client_secret: env.GOOGLE_CLIENT_SECRET,
-      redirect_uri: callbackUrl(env, "google"),
-      code_verifier: codeVerifier,
-    }),
-  });
-  if (!response.ok) return { ok: false, reason: "code-exchange" };
-  const body = (await response.json()) as { id_token?: unknown };
-  if (typeof body.id_token !== "string") return { ok: false, reason: "code-exchange" };
+  let idToken: string;
+  try {
+    const response = await fetcher(GOOGLE.tokenUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: client,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: callbackUrl(env, "google"),
+        code_verifier: codeVerifier,
+      }),
+    });
+    if (!response.ok) return { ok: false, reason: "code-exchange" };
+    const body = (await response.json()) as { id_token?: unknown };
+    if (typeof body.id_token !== "string") return { ok: false, reason: "code-exchange" };
+    idToken = body.id_token;
+  } catch {
+    // A network failure or a body that is not JSON: the sign-in fails, and the browser goes back to the app.
+    return { ok: false, reason: "code-exchange" };
+  }
   // The token came straight from Google over TLS, but it is verified all the same.
-  return verifyIdToken(body.id_token, { jwksUrl: GOOGLE.jwksUrl, issuers: GOOGLE.issuers, audiences: [client], nonce, fetcher, now });
+  return verifyIdToken(idToken, { jwksUrl: GOOGLE.jwksUrl, issuers: GOOGLE.issuers, audiences: [client], nonce, fetcher, now });
 }
 
 /** Verifies the ID token Apple posted to the callback. */

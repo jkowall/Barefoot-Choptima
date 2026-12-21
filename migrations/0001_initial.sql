@@ -40,7 +40,8 @@ CREATE TABLE oauth_transactions (
   state TEXT NOT NULL,
   nonce TEXT NOT NULL,
   code_verifier TEXT,
-  link_user_id TEXT REFERENCES users (id) ON DELETE CASCADE,
+  -- Set when a signed-in session started a link. Ending that session cancels the link.
+  link_session_id TEXT REFERENCES sessions (id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL
 );
 

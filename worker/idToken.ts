@@ -44,6 +44,8 @@ interface CachedKeys {
 }
 
 const keyCache = new Map<string, CachedKeys>();
+/** One fetch per key set at a time: concurrent verifications share it. */
+const inFlight = new Map<string, Promise<CachedKeys>>();
 /** A key set is fetched again for an unknown key ID at most this often. */
 const MIN_REFETCH_MS = 60_000;
 const DEFAULT_KEYS_TTL_MS = 3_600_000;
@@ -51,6 +53,7 @@ const DEFAULT_KEYS_TTL_MS = 3_600_000;
 /** Test hook: forget cached key sets. */
 export function clearKeyCache(): void {
   keyCache.clear();
+  inFlight.clear();
 }
 
 function decodeJson(segment: string): Record<string, unknown> | null {
@@ -70,7 +73,15 @@ function maxAgeMs(cacheControl: string | null): number {
   return Math.min(Number(match[1]) * 1000, 24 * DEFAULT_KEYS_TTL_MS);
 }
 
-async function fetchKeys(url: string, fetcher: typeof fetch, now: number): Promise<CachedKeys> {
+function fetchKeys(url: string, fetcher: typeof fetch, now: number): Promise<CachedKeys> {
+  const pending = inFlight.get(url);
+  if (pending !== undefined) return pending;
+  const request = loadKeys(url, fetcher, now).finally(() => inFlight.delete(url));
+  inFlight.set(url, request);
+  return request;
+}
+
+async function loadKeys(url: string, fetcher: typeof fetch, now: number): Promise<CachedKeys> {
   const response = await fetcher(url, { headers: { accept: "application/json" } });
   if (!response.ok) throw new Error(`key set fetch failed: ${response.status}`);
   const body = (await response.json()) as { keys?: unknown };

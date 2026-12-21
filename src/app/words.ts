@@ -644,6 +644,8 @@ export const DIVE_LOG = {
   needTwo: "Pick a time column and at least two cell columns.",
   unitChoose: "Choose a unit",
   needUnit: "Choose what the cell readings are. Nothing is compared until you do.",
+  timeUnitChoose: "Choose a time unit",
+  needTimeUnit: "Choose what the time column counts in. Its header does not say, so nothing is compared until you do.",
   backwards: (count: number) => `This log is not in time order: ${String(count)} ${count === 1 ? "row has a time" : "rows have a time"} earlier than the row before. It was not charted or compared. Check the time column and the export.`,
   repeated: "Each cell needs its own column, and no cell can use the time column. A column used twice would count one sensor twice.",
   thresholdsTitle: "Comparison thresholds",

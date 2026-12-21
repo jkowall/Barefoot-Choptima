@@ -185,6 +185,18 @@ function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]):
   return unit === "minutes" ? value * 60 : unit === "milliseconds" ? value / 1000 : value;
 }
 
+/**
+ * True when the time column's unit is stated: its header names seconds, milliseconds, or minutes,
+ * or every time in it is a clock reading. A bare "Time" over plain numbers could count seconds or
+ * minutes, so the diver says which before anything is compared.
+ */
+export function timeUnitStated(rows: readonly (readonly string[])[], mapping: DiveLogMapping): boolean {
+  const header = rows[mapping.headerRow]?.[mapping.time] ?? "";
+  if (/\b(?:s|secs?|seconds?|ms|millisec\w*|mins?|minutes?)\b/i.test(header)) return true;
+  const times = rows.slice(mapping.headerRow + 1).map((row) => row[mapping.time]?.trim() ?? "").filter((value) => value !== "");
+  return times.length > 0 && times.every((value) => /^(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?$/.test(value));
+}
+
 /** Read the samples under a mapping. Times are moved to start at zero and kept in file order. */
 export function readDiveLog(rows: readonly (readonly string[])[], mapping: DiveLogMapping): DiveLog {
   const headers = rows[mapping.headerRow] ?? [];

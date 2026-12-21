@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
-  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog,
+  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison } from "../../engine/cells/divergenceMessages";
@@ -21,6 +21,8 @@ interface Loaded {
   readonly recognized: boolean;
   /** True once the unit is known: recognized from the header, or chosen by the diver. Nothing is compared before. */
   readonly unitKnown: boolean;
+  /** True once the time unit is known: stated by the header or the clock times, or chosen by the diver. */
+  readonly timeKnown: boolean;
 }
 
 /** The first row with three or more cells that are not numbers: where a header most likely sits. */
@@ -61,7 +63,7 @@ export function DiveLogPanel() {
     if (mine !== request.current) return;
     const rows = parseCsv(text);
     const mapping = detectColumns(rows);
-    setLoaded({ name: file.name, rows, recognized: mapping !== undefined, unitKnown: mapping !== undefined, ...(mapping === undefined ? {} : { mapping }) });
+    setLoaded({ name: file.name, rows, recognized: mapping !== undefined, unitKnown: mapping !== undefined, timeKnown: mapping !== undefined && timeUnitStated(rows, mapping), ...(mapping === undefined ? {} : { mapping }) });
   };
 
   const bar = logNumber(barText);
@@ -89,13 +91,13 @@ export function DiveLogPanel() {
       {loaded !== undefined && (
         <>
           <p className="bf-dive__file-name"><span className="bf-sheet__label">{DIVE_LOG.fileLabel}</span> <span className="bf-reading">{loaded.name}</span></p>
-          <ColumnPicker loaded={loaded} onChange={(mapping, unit) => setLoaded({ ...loaded, mapping, unitKnown: unit === "chosen" || (unit === "keep" && loaded.unitKnown) })} />
+          <ColumnPicker loaded={loaded} onChange={(mapping, change) => setLoaded({ ...loaded, mapping, ...known(loaded, mapping, change) })} />
           <div className="bf-dive__thresholds" role="group" aria-label={DIVE_LOG.thresholdsTitle}>
             <p className="bf-panel__note">{DIVE_LOG.thresholdsNote}</p>
             <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
-          {loaded.mapping !== undefined && loaded.unitKnown && mappingProblem(loaded.mapping) === undefined && (
+          {loaded.mapping !== undefined && loaded.unitKnown && loaded.timeKnown && mappingProblem(loaded.mapping) === undefined && (
             // Millivolt logs are never compared, so a threshold being corrected never hides their chart.
             thresholds === undefined && loaded.mapping.unit === "ppo2" ? <Callout title={DIVE_LOG.thresholdsInvalid} tone="caution" /> : <Comparison log={readDiveLog(loaded.rows, loaded.mapping)} thresholds={thresholds} />
           )}
@@ -105,15 +107,24 @@ export function DiveLogPanel() {
   );
 }
 
+/**
+ * What a change to the columns does to the units the diver confirmed. Choosing a unit confirms it.
+ * Changing the header row or a cell column asks for the cell unit again, since the new columns may
+ * hold something else; changing the header row or the time column asks for the time unit again
+ * unless the new column states it.
+ */
+function known(loaded: Loaded, mapping: DiveLogMapping, change: Partial<DiveLogMapping>): Pick<Loaded, "unitKnown" | "timeKnown"> {
+  const unitKnown = change.unit !== undefined ? true : change.cells !== undefined || change.headerRow !== undefined ? false : loaded.unitKnown;
+  const timeKnown = change.timeUnit !== undefined ? true : change.time !== undefined || change.headerRow !== undefined ? timeUnitStated(loaded.rows, mapping) : loaded.timeKnown;
+  return { unitKnown, timeKnown };
+}
+
 /** The columns the log is read with: recognized from the header, or picked by the diver. */
-function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly onChange: (mapping: DiveLogMapping, unit: "chosen" | "reset" | "keep") => void }) {
+function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly onChange: (mapping: DiveLogMapping, change: Partial<DiveLogMapping>) => void }) {
   const mapping: DiveLogMapping = loaded.mapping ?? { headerRow: likelyHeaderRow(loaded.rows), time: -1, timeUnit: "seconds", cells: [], unit: "ppo2" };
   const headers = loaded.rows[mapping.headerRow] ?? [];
   const options = headers.map((header, index) => ({ index, label: header === "" ? `#${String(index + 1)}` : header }));
-  // Choosing a unit confirms it; changing the header row or a cell column asks for it again, since
-  // the new columns may hold something else. Time settings leave it as it is.
-  const set = (change: Partial<DiveLogMapping>) =>
-    onChange({ ...mapping, ...change }, change.unit !== undefined ? "chosen" : change.cells !== undefined || change.headerRow !== undefined ? "reset" : "keep");
+  const set = (change: Partial<DiveLogMapping>) => onChange({ ...mapping, ...change }, change);
   const cell = (slot: number) => mapping.cells[slot] ?? -1;
   // A slot is the log's own cell number, so clearing cell 2 leaves cell 3 named cell 3.
   const setCell = (slot: number, column: number) => {
@@ -139,7 +150,8 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
           </select>
         </label>
         <label className="bf-dive__picker">{DIVE_LOG.timeUnit}
-          <select onChange={(event) => set({ timeUnit: event.target.value as DiveLogMapping["timeUnit"] })} value={mapping.timeUnit}>
+          <select onChange={(event) => { if (event.target.value !== "") set({ timeUnit: event.target.value as DiveLogMapping["timeUnit"] }); }} value={loaded.timeKnown ? mapping.timeUnit : ""}>
+            {!loaded.timeKnown && <option value="">{DIVE_LOG.timeUnitChoose}</option>}
             {(Object.keys(DIVE_LOG.timeUnits) as DiveLogMapping["timeUnit"][]).map((key) => <option key={key} value={key}>{DIVE_LOG.timeUnits[key]}</option>)}
           </select>
         </label>
@@ -161,11 +173,12 @@ function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly 
       {(problem === "time" || problem === "few") && <p className="bf-panel__note">{DIVE_LOG.needTwo}</p>}
       {problem === "repeated" && <Callout title={DIVE_LOG.repeated} tone="caution" />}
       {problem === undefined && !loaded.unitKnown && <p className="bf-panel__note">{DIVE_LOG.needUnit}</p>}
+      {problem === undefined && !loaded.timeKnown && <p className="bf-panel__note">{DIVE_LOG.needTimeUnit}</p>}
     </>
   );
   // One container throughout, so the selects keep focus. It is held open while something is
   // missing, and once open (by the diver or because input was needed) it stays open.
-  const needsInput = !loaded.recognized || problem !== undefined || !loaded.unitKnown;
+  const needsInput = !loaded.recognized || problem !== undefined || !loaded.unitKnown || !loaded.timeKnown;
   return (
     <details className="bf-dive__columns" onToggle={(event) => setOpened(event.currentTarget.open)} open={needsInput || opened}>
       <summary>{DIVE_LOG.columnsTitle}</summary>

@@ -101,6 +101,10 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
   await expect(panel).toContainText("Nothing is compared until you do");
   await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
   await panel.getByLabel("Cell readings are").selectOption("mv");
+  // A bare "t" over plain numbers does not say what it counts, so that is asked too.
+  await expect(panel).toContainText("Choose what the time column counts in");
+  await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
+  await panel.getByLabel("Time counts in").selectOption("seconds");
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   await expect(panel).toContainText("Not compared");
   await expect(panel).toContainText("millivolts scale differently");

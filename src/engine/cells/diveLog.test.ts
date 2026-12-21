@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareCells } from "./divergence";
-import { detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog } from "./diveLog";
+import { detectColumns, detectSeparator, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog, timeUnitStated } from "./diveLog";
 
 const SHEARWATER_LIKE = [
   "Dive Number,Start Date,Product",
@@ -94,6 +94,19 @@ describe("dive log CSV", () => {
     const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00.90,1,1\n0:30.10,1,1\n0:31,5,1,1");
     const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });
     expect(log.samples[1]?.seconds).toBeCloseTo(29.2, 6);
+  });
+
+  it("asks for the time unit unless the header or clock times state it", () => {
+    const stated = (text: string) => { const rows = parseCsv(text); const mapping = detectColumns(rows); return mapping !== undefined && timeUnitStated(rows, mapping); };
+    expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1\n40,1,1")).toBe(false);
+    expect(stated("Elapsed,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1\n40,1,1")).toBe(false);
+    expect(stated("Time (sec),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
+    expect(stated("Time (s),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
+    expect(stated("Elapsed (min),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
+    expect(stated("Time (ms),Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
+    expect(stated("Seconds,Sensor 1 PPO2,Sensor 2 PPO2\n0,1,1")).toBe(true);
+    expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n1:30,1,1\n1:01:05,1,1")).toBe(true);
+    expect(stated("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00,1,1\n90,1,1")).toBe(false);
   });
 
   it("keeps blank lines and rows of empty cells, so the gap they mark is seen", () => {

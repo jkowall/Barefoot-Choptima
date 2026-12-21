@@ -53,6 +53,7 @@ A deleted run or cell appears in an export only as a marker, with none of its ev
 - A file over 50 MB is refused before it is read.
 - A refused file says why, and always that nothing on this device changed: not an export of this app, damaged or incomplete, unreadable, made by a newer version of the app (update, then import again), or holding an event that differs from one with the same id here.
 - If the file holds times more than a day ahead of this device's clock, the app explains first how many and the latest, and asks you to check this device's date and time. Import anyway ("Import anyway") opens a confirmation that says that until the real time passes the latest imported time, this device orders every new record after the imported ones, and this cannot be undone. A time more than 10 years ahead cannot be imported.
+- If you continued the same Assembly on two devices, an import can show step 15 or a later step as done when the other device completed it before it saw a recalibration made here (reopening step 13 or 14). Check those steps after such an import. Readings typed but not recorded are not brought back this way.
 - A finished import shows counts: events added, events already on this device, records written, records kept because this device held the newer copy, and records skipped because their run or cell is deleted.
 
 Import is also offered on first run under "Restoring records?".

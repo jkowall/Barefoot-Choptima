@@ -41,6 +41,7 @@ Every value is stored in an envelope `{ v, value }`. `v` is the record format ve
 - **Events** are keyed by id. Appending the same event again is harmless: one record, reported as `present`. An event whose id is already stored with different content is rejected as `conflicting-event` (engine.md 3.2), and the stored event is kept.
 - **Cell events** follow the same storage rule. If two different cell events sharing an id still reach the cell fold (for example both in one list handed to it), the fold settles it the way the run fold does: the lower stamp is kept, then the lower canonical JSON. The cell fold does not report it yet, because `CellState` has no anomaly list.
 - **Records** (run records, cell records, drafts, settings) merge last write wins by their `updated` stamp. A stored record with an equal or later stamp is kept. The exception is the tombstone, below.
+- **Rule 8.7 across devices.** A merge keeps every event, and the fold applies them in stamp order, so a merged log can hold a completion of Assembly's step 15 or a later step that its device made before it saw a reopening of step 13 or 14 stored here. Readings typed but not recorded are spent by such a reopening (Records and versioning, above); a recorded completion is not, and folds as completed. This is a known limit until phase 3 (engine.md 5.12).
 
 ## Deleting
 

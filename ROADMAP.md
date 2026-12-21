@@ -33,6 +33,7 @@ Delivered on `main`: all of the above, including the screens (first run, Today, 
 - Backend on Cloudflare Workers with a D1 database.
 - Sign in with Google and Sign in with Apple, linkable to one account.
 - Multi-device sync, per-device session management, and in-app account deletion.
+- A merge rule that keeps a recalibration in force across devices, so a step completed on a device that had not seen the recalibration does not stay completed after it (architecture.md).
 
 ## Phase 4: native apps
 

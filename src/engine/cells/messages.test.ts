@@ -16,6 +16,7 @@ import {
   formatCalendarDate,
   formatDeviation,
   formatPercent,
+  formatPercentBelowFull,
   formatYearMonth,
   MESSAGE_SEVERITIES,
   POSITION_NOT_CHECKED,
@@ -25,6 +26,7 @@ import {
   SUSPECT_CELL_NOTE,
   THRESHOLD_NOTES,
 } from "./messages";
+import { oxygenFraction } from "./linearity";
 import type { CellMessage, ExpiryMessage, LinearityReport, MessageSeverity, Notice } from "./messages";
 import type {
   CellExpiry,
@@ -287,7 +289,12 @@ function everyNotice(): Notice[] {
     describeRatioBand(1, DEFAULTS),
     describeRatioBand(0.985, { betweenCells: 0.025, absolute: 0.04 }),
     ...everyReport().flatMap((report) => report.notes),
-    ...EVERY_RESULT.flatMap((value) => POSITIONS.flatMap((position) => describeCellCheck(value, position))),
+    ...EVERY_RESULT.flatMap((value) =>
+      POSITIONS.flatMap((position) => {
+        const line = describeCellCheck(value, position);
+        return line.kind === "flags" ? [] : [line.notice];
+      }),
+    ),
   ];
 }
 
@@ -1084,54 +1091,157 @@ describe("formatting", () => {
 
 describe("describeCellCheck: one cell's line on its own page", () => {
   test("a position the check did not measure reads Not checked, never a clean line", () => {
-    expect(describeCellCheck(NO_FLAG, "3H")).toEqual([POSITION_NOT_CHECKED]);
+    expect(describeCellCheck(NO_FLAG, "3H")).toEqual({ kind: "not-checked", notice: POSITION_NOT_CHECKED });
   });
 
   test("a measured cell no flag concerns names itself and the reach, noting assumed oxygen when default", () => {
-    expect(describeCellCheck(NO_FLAG, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)" }]);
+    expect(describeCellCheck(NO_FLAG, "1")).toEqual({ kind: "no-flag", notice: { severity: "note", text: "No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)" } });
     const analyzedFull = result({ ...NO_FLAG, oxygenFraction: { value: 1, origin: "analyzed" } });
-    expect(describeCellCheck(analyzedFull, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar" }]);
+    expect(describeCellCheck(analyzedFull, "1")).toEqual({ kind: "no-flag", notice: { severity: "note", text: "No flag for Cell 1 up to 1.0 bar" } });
   });
 
   test("a flag on another cell never shows on this cell's line", () => {
     for (const position of ["1", "3C"] as const) {
-      expect(describeCellCheck(OUTLIER_LOW, position)).toEqual([
-        { severity: "note", text: `No flag for Cell ${position} up to 1.0 bar (100% oxygen assumed)` },
-      ]);
+      expect(describeCellCheck(OUTLIER_LOW, position)).toEqual({
+        kind: "no-flag",
+        notice: { severity: "note", text: `No flag for Cell ${position} up to 1.0 bar (100% oxygen assumed)` },
+      });
     }
   });
 
-  test("the flagged cell shows its flag's headline in the flag's severity", () => {
-    const flag = describeLinearityResult(OUTLIER_LOW).flags[0];
-    expect(flag?.severity).toBe("alert");
-    expect(describeCellCheck(OUTLIER_LOW, "2")).toEqual([{ severity: flag?.severity, text: flag?.headline }]);
+  test("the flagged cell shows its flag in full: headline, threshold, causes, and action with the replacement rule", () => {
+    const flag = describeLinearityFlag(OUTLIER_LOW_FLAG, OUTLIER_LOW);
+    expect(flag.severity).toBe("alert");
+    expect(describeCellCheck(OUTLIER_LOW, "2")).toEqual({ kind: "flags", flags: [flag] });
+    expect(flag.detail).toContain("Threshold: 3%.");
+    expect(flag.causes.length).toBeGreaterThan(0);
+    expect(flag.action.endsWith("Replace a suspect cell before diving.")).toBe(true);
   });
 
   test("a flag about the whole set concerns every measured cell", () => {
     const flag = describeLinearityResult(ALL_LOW).flags[0];
     for (const { position } of ALL_LOW.ratios) {
-      expect(describeCellCheck(ALL_LOW, position)).toEqual([{ severity: flag?.severity, text: flag?.headline }]);
+      expect(describeCellCheck(ALL_LOW, position)).toEqual({ kind: "flags", flags: [flag] });
     }
   });
 
-  test("two flags on one cell with the same headline show it once", () => {
+  test("two flags on one cell with the same headline stay two, each with its own threshold", () => {
     const both = result({
       ...OUTLIER_LOW,
       flags: [OUTLIER_LOW_FLAG, { kind: "ratio-off-expected", positions: ["2"], direction: "low", deviation: 0.06, threshold: 0.05 }],
     });
     expect(new Set(describeLinearityResult(both).flags.map((flag) => flag.headline)).size).toBe(1);
-    expect(describeCellCheck(both, "2")).toHaveLength(1);
+    const line = describeCellCheck(both, "2");
+    expect(line.kind).toBe("flags");
+    const flags = line.kind === "flags" ? line.flags : [];
+    expect(flags).toHaveLength(2);
+    expect(flags.map((flag) => flag.detail.match(/Threshold: [0-9.]+%/)?.[0])).toEqual(["Threshold: 3%", "Threshold: 5%"]);
   });
 
   test("the reach on weaker oxygen rounds down, never up", () => {
     const weaker = result({ ...NO_FLAG, oxygenFraction: { value: 0.985, origin: "analyzed" } });
-    expect(describeCellCheck(weaker, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 0.9 bar" }]);
+    expect(describeCellCheck(weaker, "1")).toEqual({ kind: "no-flag", notice: { severity: "note", text: "No flag for Cell 1 up to 0.9 bar" } });
   });
 
   test("an unmeasured reading elsewhere in the run leaves a measured cell's line a note", () => {
     const partial = result({ ...NO_FLAG, notMeasured: ["3H"] });
     expect(describeLinearityResult(partial).severity).toBe("caution");
-    expect(describeCellCheck(partial, "1")).toEqual([{ severity: "note", text: "No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)" }]);
-    expect(describeCellCheck(partial, "3H")).toEqual([POSITION_NOT_CHECKED]);
+    expect(describeCellCheck(partial, "1")).toEqual({ kind: "no-flag", notice: { severity: "note", text: "No flag for Cell 1 up to 1.0 bar (100% oxygen assumed)" } });
+    expect(describeCellCheck(partial, "3H")).toEqual({ kind: "not-checked", notice: POSITION_NOT_CHECKED });
+  });
+});
+
+/** The next double above a positive finite number. */
+function nextUp(value: number): number {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  view.setBigUint64(0, view.getBigUint64(0) + 1n);
+  return view.getFloat64(0);
+}
+
+const shown = (text: string): number => Number(text.replace(/%$/, ""));
+
+describe("display boundaries (cells.md section 3.7): what is shown keeps the side of a boundary the comparison sees", () => {
+  test("formatPercent rounds down from the written digits", () => {
+    expect(formatPercent(0.99999)).toBe("99.99%");
+    expect(formatPercent(0.94999)).toBe("94.99%");
+    expect(formatPercent(0.0145)).toBe("1.45%");
+    expect(formatPercent(0.12345)).toBe("12.34%");
+    expect(formatPercent(0.95)).toBe("95%");
+    expect(formatPercent(0.985)).toBe("98.5%");
+    expect(formatPercent(0.03)).toBe("3%");
+    expect(formatPercent(1)).toBe("100%");
+  });
+
+  test("an oxygen analysis typed just below 95% or 100% never displays at the boundary, and its reach stays below 1.0", () => {
+    for (const typed of ["94.9", "94.99", "94.999", "94.9999", "94.99999", "99.9", "99.99", "99.999", "99.9999", "99.999999995"]) {
+      const fraction = Number(typed) / 100;
+      const boundary = typed.startsWith("94") ? 95 : 100;
+      expect(shown(formatPercent(fraction))).toBeLessThan(boundary);
+      expect(checkReachBar(fraction)).toBe("0.9");
+    }
+  });
+
+  test("an oxygen analysis shows exactly as typed, for every value from 0.01% to 100% in hundredths", () => {
+    for (let hundredths = 1; hundredths <= 10000; hundredths += 1) {
+      const typed = (hundredths / 100).toFixed(2);
+      const fraction = oxygenFraction(typed).value;
+      expect(formatPercent(fraction)).toBe(`${String(Number(typed))}%`);
+      expect(fraction < 0.95).toBe(hundredths < 9500);
+      expect(checkReachBar(fraction)).toBe((Math.floor(hundredths / 1000) / 10).toFixed(1));
+    }
+  });
+
+  test("an oxygen analysis is divided by 100 in decimal, not in binary", () => {
+    expect(oxygenFraction("94.99").value).toBe(0.9499);
+    expect(oxygenFraction("0.35").value).toBe(0.0035);
+    expect(oxygenFraction("98,5")).toEqual({ value: 0.985, origin: "analyzed" });
+    expect(oxygenFraction("120")).toEqual({ value: 1, origin: "analyzed" });
+  });
+
+  test("formatPercentBelowFull works out the gap below 100% exactly and never shows 0% for a gap", () => {
+    expect(1 - 0.9).not.toBe(0.1);
+    expect(formatPercentBelowFull(0.9)).toBe("10%");
+    expect(formatPercentBelowFull(0.95)).toBe("5%");
+    expect(formatPercentBelowFull(0.985)).toBe("1.5%");
+    expect(formatPercentBelowFull(0.21)).toBe("79%");
+    expect(formatPercentBelowFull(0.99999)).toBe("0.01%");
+    expect(formatPercentBelowFull(1)).toBe("0%");
+    for (let hundredths = 1; hundredths < 10000; hundredths += 1) {
+      const fraction = oxygenFraction((hundredths / 100).toFixed(2)).value;
+      expect(Number(formatPercent(fraction).replace("%", "")) + Number(formatPercentBelowFull(fraction).replace("%", ""))).toBeCloseTo(100, 9);
+    }
+  });
+
+  test("checkReachBar never promotes a fraction below 1 to 1.0", () => {
+    expect(checkReachBar(0.99999999995)).toBe("0.9");
+    expect(checkReachBar(nextUp(0.9999999999999998))).toBe("0.9");
+    expect(checkReachBar(1)).toBe("1.0");
+    expect(checkReachBar(0)).toBe("0.0");
+    expect(checkReachBar(Number.NaN)).toBe("0.0");
+    expect(checkReachBar(-0.2)).toBe("0.0");
+    expect(checkReachBar(Infinity)).toBe("1.0");
+  });
+
+  test("formatDeviation rounds up from the written digits", () => {
+    expect(formatDeviation(0.03)).toBe("3.0%");
+    expect(formatDeviation(nextUp(0.03))).toBe("3.1%");
+    expect(formatDeviation(0.0300000001)).toBe("3.1%");
+    expect(formatDeviation(0.0301)).toBe("3.1%");
+    expect(formatDeviation(0.05)).toBe("5.0%");
+    expect(formatDeviation(0.143925)).toBe("14.4%");
+    expect(formatDeviation(1e-7)).toBe("0.1%");
+    expect(formatDeviation(4.7e21)).toBe("470000000000000000000000.0%");
+  });
+
+  test("for every threshold Settings accepts, the smallest flagged deviation displays above the threshold", () => {
+    for (let hundredths = 100; hundredths <= 1000; hundredths += 1) {
+      // Settings stores a threshold typed with at most two decimals this way (Settings.tsx).
+      const threshold = Number((hundredths / 100 / 100).toFixed(4));
+      const flagged = nextUp(threshold);
+      expect(flagged > threshold).toBe(true);
+      expect(shown(formatDeviation(flagged))).toBeGreaterThan(shown(formatPercent(threshold)));
+      expect(shown(formatDeviation(threshold))).toBeGreaterThanOrEqual(shown(formatPercent(threshold)));
+    }
   });
 });

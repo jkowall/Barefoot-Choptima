@@ -33,6 +33,7 @@
  * out again from its recorded values and thresholds and are shown in the current words.
  */
 import type { CellPosition } from "../../checklists/types";
+import { flagsForPosition } from "./linearity";
 import type {
   CalendarDate,
   CellExpiry,
@@ -200,17 +201,69 @@ function inPositionOrder(positions: readonly CellPosition[]): CellPosition[] {
   return POSITION_ORDER.filter((position) => positions.includes(position));
 }
 
-/** A fraction as a percentage with at most two decimals and no padding: 0.03 is "3%", 0.985 is "98.5%". */
-export function formatPercent(fraction: number): string {
-  return `${Number((fraction * 100).toFixed(2)).toString()}%`;
+/**
+ * A non-negative finite number as an exact decimal: its shortest digits, the ones that read back
+ * as the same number, over a power of ten. 0.0145 is 145 over 10^4. Display rounding works on
+ * these digits, never on a product such as `fraction * 100`, so a binary representation error
+ * never carries a value across a boundary the comparisons see (documentation/cells.md, 3.7).
+ */
+function exactDecimal(value: number): { readonly units: bigint; readonly scale: number } {
+  // With no argument, toExponential gives the shortest digits that read back as the same number.
+  const [mantissa = "0", exponent = "0"] = value.toExponential().split("e");
+  const [lead = "0", rest = ""] = mantissa.split(".");
+  const power = Number(exponent) - rest.length;
+  const digits = BigInt(`${lead}${rest}`);
+  return power >= 0 ? { units: digits * 10n ** BigInt(power), scale: 0 } : { units: digits, scale: -power };
+}
+
+/** An exact decimal times 10 to the `shift`, rounded down or up to `places` decimals, with exactly that many. */
+function roundedText(value: { readonly units: bigint; readonly scale: number }, shift: number, places: number, direction: "down" | "up"): string {
+  const drop = value.scale - shift - places;
+  let scaled = value.units * 10n ** BigInt(Math.max(-drop, 0));
+  if (drop > 0) {
+    const divisor = 10n ** BigInt(drop);
+    scaled = value.units / divisor + (direction === "up" && value.units % divisor !== 0n ? 1n : 0n);
+  }
+  const text = scaled.toString().padStart(places + 1, "0");
+  return places === 0 ? text : `${text.slice(0, -places)}.${text.slice(-places)}`;
+}
+
+/** Rounded percentage text with its trailing zeros and any bare decimal point removed: "98.50" is "98.5%". */
+function trimmedPercent(text: string): string {
+  return `${text.includes(".") ? text.replace(/\.?0+$/, "") : text}%`;
 }
 
 /**
- * A flagged deviation as a percentage with one decimal, rounded up, so a flagged deviation never
- * displays as equal to or below its threshold: 0.0301 is "3.1%".
+ * A fraction as a percentage with at most two decimals and no padding, rounded down from its
+ * written digits: 0.03 is "3%", 0.985 is "98.5%", and 0.99999 is "99.99%", never "100%", so an
+ * oxygen fraction below 95% or 100% never displays at the boundary its notes compare with.
+ */
+export function formatPercent(fraction: number): string {
+  if (!Number.isFinite(fraction)) return `${String(fraction * 100)}%`;
+  if (fraction < 0) return `-${formatPercent(-fraction)}`;
+  return trimmedPercent(roundedText(exactDecimal(fraction), 2, 2, "down"));
+}
+
+/**
+ * How far a fraction of at most 1 falls short of 100%, worked out exactly from its written digits
+ * and rounded up to at most two decimals: 0.9 is "10%" (where `1 - 0.9` is 0.09999999999999998),
+ * 0.985 is "1.5%", and 0.99999 is "0.01%", never "0%".
+ */
+export function formatPercentBelowFull(fraction: number): string {
+  if (!(fraction >= 0 && fraction <= 1)) return `${String((1 - fraction) * 100)}%`;
+  const { units, scale } = exactDecimal(fraction);
+  return trimmedPercent(roundedText({ units: 10n ** BigInt(scale) - units, scale }, 2, 2, "up"));
+}
+
+/**
+ * A flagged deviation as a percentage with one decimal, rounded up from its written digits, so a
+ * flagged deviation never displays as equal to or below its threshold: 0.0301 is "3.1%", and so is
+ * the smallest deviation above 3% that the comparison flags.
  */
 export function formatDeviation(fraction: number): string {
-  return `${(Math.ceil(fraction * 1000 - 1e-6) / 10).toFixed(1)}%`;
+  if (!Number.isFinite(fraction)) return `${String(fraction * 100)}%`;
+  if (fraction < 0) return `-${formatDeviation(-fraction)}`;
+  return `${roundedText(exactDecimal(fraction), 2, 1, "up")}%`;
 }
 
 function parseCalendarDate(date: string): { year: number; month: number; day: number } | undefined {
@@ -558,8 +611,9 @@ export function describeLinearityFlag(flag: LinearityFlag, result: LinearityResu
  * oxygen reads "1.0".
  */
 export function checkReachBar(oxygenFraction: number): string {
-  const clamped = Math.min(Math.max(oxygenFraction, 0), 1);
-  return (Math.floor(clamped * 10 + 1e-9) / 10).toFixed(1);
+  // A fraction that is not a number reads as 0, so the figure never overstates.
+  const clamped = oxygenFraction > 0 ? Math.min(oxygenFraction, 1) : 0;
+  return roundedText(exactDecimal(clamped), 0, 1, "down");
 }
 
 function scopeLine(measured: number): string {
@@ -662,30 +716,33 @@ export function describeLinearityResult(result: LinearityResult): LinearityRepor
 }
 
 /**
- * The check for one cell position, for that cell's own page (documentation/cells.md, section 7).
- * A line about one cell is never read as another cell's result or as the whole run's:
- * - a position the check did not measure: `POSITION_NOT_CHECKED`;
- * - a position a flag concerns (a flag that names it, or a flag about the whole set): the headline
- *   of each such flag, in its severity, each headline once;
- * - a measured position no flag concerns: the nominal figure for that cell, naming it ("No flag for
- *   Cell 3H up to 1.0 bar", or with "(100% oxygen assumed)" when no usable analysis was recorded).
- *   A note, as a result with no flag is: a flag on another cell stays on the run's own report, and
- *   a reading that went unmeasured shows on its own cell's page.
+ * One cell position's check on that cell's own page (documentation/cells.md, section 7). A line
+ * about one cell is never read as another cell's result or as the whole run's.
  */
-export function describeCellCheck(result: LinearityResult, position: CellPosition): readonly Notice[] {
-  if (!result.ratios.some((ratio) => ratio.position === position)) return [POSITION_NOT_CHECKED];
-  const headlines = result.flags
-    .filter((flag) => flag.positions.length === 0 || flag.positions.includes(position))
-    .map((flag): Notice => {
-      const message = describeLinearityFlag(flag, result);
-      return { severity: message.severity, text: message.headline };
-    });
-  const once = headlines.filter(
-    (notice, index) => headlines.findIndex((other) => other.text === notice.text && other.severity === notice.severity) === index,
-  );
-  if (once.length > 0) return once;
+export type CellCheckLine =
+  /** The check did not measure this position: `POSITION_NOT_CHECKED`. */
+  | { readonly kind: "not-checked"; readonly notice: Notice }
+  /**
+   * Each flag that concerns this position (`flagsForPosition`: a flag that names it, or a flag
+   * about the whole set), in full and in the run's order: two flags with the same headline stay
+   * two, each with its threshold, possible causes, and action.
+   */
+  | { readonly kind: "flags"; readonly flags: readonly CellMessage[] }
+  /**
+   * A measured position no flag concerns: the check's reach for that cell, naming it ("No flag for
+   * Cell 3H up to 1.0 bar"), as a note. A flag on another cell stays on the run's own report.
+   */
+  | { readonly kind: "no-flag"; readonly notice: Notice };
+
+export function describeCellCheck(result: LinearityResult, position: CellPosition): CellCheckLine {
+  if (!result.ratios.some((ratio) => ratio.position === position)) return { kind: "not-checked", notice: POSITION_NOT_CHECKED };
+  const flags = flagsForPosition(result, position).map((flag) => describeLinearityFlag(flag, result));
+  if (flags.length > 0) return { kind: "flags", flags };
   const assumed = result.oxygenFraction.origin === "default" ? " (100% oxygen assumed)" : "";
-  return [{ severity: "note", text: `No flag for ${cellLabel(position)} up to ${checkReachBar(result.oxygenFraction.value)} bar${assumed}` }];
+  return {
+    kind: "no-flag",
+    notice: { severity: "note", text: `No flag for ${cellLabel(position)} up to ${checkReachBar(result.oxygenFraction.value)} bar${assumed}` },
+  };
 }
 
 /**

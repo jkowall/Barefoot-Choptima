@@ -17,7 +17,7 @@
  * included. The pin is append-only: a change raises `ALERT_WORDING_VERSION` and appends an entry
  * there in the same change.
  */
-import { describeRatioBand, formatPercent, SURFACE_CHECK_NOTE } from "../cells/messages";
+import { describeRatioBand, formatPercent, formatPercentBelowFull, SURFACE_CHECK_NOTE } from "../cells/messages";
 import type { MessageSeverity, Notice } from "../cells/messages";
 import type { LinearityThresholds } from "../cells/types";
 
@@ -69,7 +69,7 @@ export function describeLowerOxygenPoint(oxygenFraction: number): Notice | undef
   if (!(oxygenFraction > 0 && oxygenFraction < 1)) return undefined;
   return {
     severity: "note",
-    text: `This run's check used ${formatPercent(oxygenFraction)} oxygen from its recorded analysis. For that oxygen fraction, the expected oxygen reading and expected ratio sit about ${formatPercent(1 - oxygenFraction)} below the 100% oxygen reference, apart from any other factor affecting the point.`,
+    text: `This run's check used ${formatPercent(oxygenFraction)} oxygen from its recorded analysis. For that oxygen fraction, the expected oxygen reading and expected ratio sit about ${formatPercentBelowFull(oxygenFraction)} below the 100% oxygen reference, apart from any other factor affecting the point.`,
   };
 }
 

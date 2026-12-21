@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
-import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, flagsForPosition, runLinearity } from "../../engine";
+import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
 import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
-import { describeCellCheck, describeExpiry, describeLinearityFlag, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellMessage, type Notice } from "../../engine/cells/messages";
+import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellCheckLine } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport, CellFlagBody } from "../cellCheck";
@@ -351,37 +351,30 @@ function LatestCheck({ points, runs }: { readonly points: readonly CellPoint[]; 
   );
 }
 
-/** What the check column shows for one reading: every flag on its position in full, or one line. */
-interface CheckLines {
-  readonly flags: readonly CellMessage[];
-  readonly notices: readonly Notice[];
-}
-
 /**
- * The check column for one reading, every word and severity from src/engine/cells/messages.ts:
- * each flag that concerns this cell's position in that run's check (`flagsForPosition`), in full,
- * with its threshold, possible causes, and action; two flags with the same headline stay two.
- * With no flag, the cell's own line (`describeCellCheck`). A reading with no usable pair is "Not
- * checked" even when its run cannot be loaded.
+ * The check column for one reading: this cell's position in that run's check (`describeCellCheck`),
+ * every word and severity from src/engine/cells/messages.ts. Each flag on the position shows in
+ * full, with its threshold, possible causes, and action; two flags with the same headline stay two.
+ * A reading with no usable pair is "Not checked" even when its run cannot be loaded; nothing shows
+ * when its run cannot be loaded otherwise.
  */
-function checkLines(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): CheckLines {
-  if (point.ratio === undefined) return { flags: [], notices: [POSITION_NOT_CHECKED] };
-  if (run?.content === undefined) return { flags: [], notices: [] };
-  const result = runLinearity(run.content.definition, run.state, current);
-  const flags = flagsForPosition(result, point.position).map((flag) => describeLinearityFlag(flag, result));
-  return flags.length > 0 ? { flags, notices: [] } : { flags: [], notices: describeCellCheck(result, point.position) };
+function checkLine(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): CellCheckLine | undefined {
+  if (point.ratio === undefined) return { kind: "not-checked", notice: POSITION_NOT_CHECKED };
+  if (run?.content === undefined) return undefined;
+  return describeCellCheck(runLinearity(run.content.definition, run.state, current), point.position);
 }
 
 /** Every reading of this cell, newest first, exactly as typed, with its run's check in the cell wording module's words. */
 function Readings({ points, runs }: { readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const newestFirst = [...points].reverse();
-  const linesFor = (point: CellPoint) => checkLines(point, runs.find((candidate) => candidate.runId === point.runId), thresholds(settings));
-  const checkCell = (lines: CheckLines) => {
-    if (lines.flags.length > 0) {
+  const lineFor = (point: CellPoint) => checkLine(point, runs.find((candidate) => candidate.runId === point.runId), thresholds(settings));
+  const checkCell = (line: CellCheckLine | undefined) => {
+    if (line === undefined) return null;
+    if (line.kind === "flags") {
       return (
         <div className="bf-readings__flags">
-          {lines.flags.map((flag, index) => (
+          {line.flags.map((flag, index) => (
             <div className="bf-readings__flag" key={`${String(index)} ${flag.headline}`}>
               <StatusBadge tone={severityTone(flag.severity)}>{flag.headline}</StatusBadge>
               <CellFlagBody flag={flag} />
@@ -392,7 +385,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
     }
     return (
       <span className="bf-readings__check">
-        {lines.notices.map((notice) => <StatusBadge key={notice.text} tone={severityTone(notice.severity)}>{notice.text}</StatusBadge>)}
+        <StatusBadge tone={severityTone(line.notice.severity)}>{line.notice.text}</StatusBadge>
       </span>
     );
   };
@@ -418,7 +411,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
               </thead>
               <tbody>
                 {newestFirst.map((point) => {
-                  const lines = linesFor(point);
+                  const line = lineFor(point);
                   return (
                   <tr key={`${point.runId}-${point.position}`}>
                     <td className="bf-table__lead">{formatDateTime(point.at)}</td>
@@ -426,7 +419,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
                     <td className="bf-reading" data-label={CELLS.columnPosition}>{point.position}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnAir}>{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnOxygen}>{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
-                    <td className={lines.flags.length > 0 ? "bf-readings__flagged" : undefined} data-label={CELLS.columnCheck}>{checkCell(lines)}</td>
+                    <td className={line?.kind === "flags" ? "bf-readings__flagged" : undefined} data-label={CELLS.columnCheck}>{checkCell(line)}</td>
                   </tr>
                   );
                 })}

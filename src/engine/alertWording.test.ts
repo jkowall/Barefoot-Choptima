@@ -153,6 +153,7 @@ function buildCorpus() {
     checkReachBar: [1, 0.999, 0.985, 0.95, 0.949, 0.7, 0.6, 0.21, 0].map((input) => ({ input, output: cellMessages.checkReachBar(input) })),
     formatPercent: [0, 0.025, 0.03, 0.05, 0.12345, 0.985, 1].map((input) => ({ input, output: cellMessages.formatPercent(input) })),
     formatDeviation: [0, 0.0301, 0.05, 0.143925].map((input) => ({ input, output: cellMessages.formatDeviation(input) })),
+    formatPercentBelowFull: [0, 0.21, 0.7, 0.9, 0.95, 0.985, 0.99999, 1].map((input) => ({ input, output: cellMessages.formatPercentBelowFull(input) })),
     formatCalendarDate: ["2026-03-10", "2026-12-01", "2026-13-01", "not a date"].map((input) => ({ input, output: cellMessages.formatCalendarDate(input) })),
     formatYearMonth: ["2026-03", "2026-00", "not a month"].map((input) => ({ input, output: cellMessages.formatYearMonth(input) })),
     describeDateCodeSuggestion: ["2026-03", "2026-13"].map((input) => ({ input, output: cellMessages.describeDateCodeSuggestion(input) })),
@@ -254,7 +255,7 @@ function buildCorpus() {
       [THRESHOLDS, OTHER_THRESHOLDS].map((thresholds) => ({ input: { oxygen, thresholds }, output: statsMessages.ratioChartNotes(oxygen, thresholds) })),
     ),
     // NaN has no JSON form, so the fraction is listed as text. An unusable fraction gives no caption.
-    describeLowerOxygenPoint: [-0.1, 0, 0.21, 0.5, 0.985, 1, 1.2, Number.NaN].map((fraction) => ({
+    describeLowerOxygenPoint: [-0.1, 0, 0.21, 0.5, 0.9, 0.985, 1, 1.2, Number.NaN].map((fraction) => ({
       input: String(fraction),
       output: statsMessages.describeLowerOxygenPoint(fraction) ?? "none",
     })),

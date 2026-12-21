@@ -44,7 +44,11 @@
  * clean cell never shows another cell's flag. Version 6 updates cell, range, Status, and
  * used-sorb alert wording (assumed-oxygen clean lines, nominal sea-level bar phrasing, ratio-band
  * and ratio-comparison wording, humidity and handset-screen qualifications, short range provenance
- * and conditions, steady-line wording, and selection-state used-sorb wording).
+ * and conditions, steady-line wording, and selection-state used-sorb wording). Version 7 rounds
+ * percentages down and deviations up from their written digits, with no epsilon, so a value
+ * never displays across a boundary the comparisons see (12.345% now reads 12.34%); the
+ * lower-oxygen note's gap below 100% is worked out exactly (`formatPercentBelowFull`); and
+ * `describeCellCheck` gives each flag on a cell's position in full, as the run's report does.
  */
 
 export interface AlertWordingEntry {
@@ -54,7 +58,7 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 6;
+export const ALERT_WORDING_VERSION = 7;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
@@ -63,4 +67,5 @@ export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 4, hash: "b69d506d6aede1c9ce7ada394c6f2e67d739149741f22d1876031744939bbac8" },
   { version: 5, hash: "f42217efb805936002e84652efbbec7aa10963675accd7415b1715a8206fd242" },
   { version: 6, hash: "09a3ed4722f3a2914853e151ae18b8b46081133ac8e35e4085559ac52871aace" },
+  { version: 7, hash: "9d0e5a6367ac0006fd83bf0531cd0fb735a7d9be052869e2cb8d76ee34ca4903" },
 ];

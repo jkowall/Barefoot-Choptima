@@ -131,6 +131,8 @@ describe("severity", () => {
     expect(cautions).toEqual([SCRUBBER_TIME_NOTE]);
     expect(SCRUBBER_NOTE.severity).toBe("note");
     expect(defined(describeLowerOxygenPoint(0.9)).severity).toBe("note");
+    expect(defined(describeLowerOxygenPoint(0.9)).text).toContain("used 90% oxygen");
+    expect(defined(describeLowerOxygenPoint(0.9)).text).toContain("sit about 10% below the 100% oxygen reference");
     expect(describeExternalBatteryMinimum(7.6).severity).toBe("note");
   });
 });

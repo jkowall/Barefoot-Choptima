@@ -52,7 +52,8 @@ interface Notice {
  * What the account server says now. Accounts off reads as not available, as does the native app
  * (native sign-in is a later phase). No answer to the health check reads as not available too,
  * unless this page has heard that accounts are on: then it is a server that did not answer, which
- * can be asked again. `seenOn` remembers that.
+ * can be asked again. `seenOn` remembers that. Coming back from a provider is hearing it too: only a
+ * server with accounts on sends anyone there, and says how it went.
  */
 async function readView(seenOn: { current: boolean }): Promise<View> {
   if (Capacitor.isNativePlatform()) return { kind: "unavailable" };
@@ -105,8 +106,9 @@ export function AccountGroup() {
     const outcome = peekAccountOutcome();
     return outcome === undefined ? undefined : { ...OUTCOME_MESSAGES[outcome], key: 0 };
   });
+  const [cameBack] = useState(() => { const outcome = peekAccountOutcome(); return outcome !== undefined && outcome !== "unavailable"; });
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const seenOn = useRef(false);
+  const seenOn = useRef(cameBack);
   /** The latest read: an older one that answers late is dropped. */
   const readCount = useRef(0);
   const mounted = useRef(false);

@@ -62,6 +62,13 @@ interface EventBase {
   readonly runId: string;
   readonly hlc: Hlc;
   readonly at: Instant;
+  /**
+   * Rule 4.13: which entries of the run the device held when it recorded this one, as the ids of
+   * those that no other entry it held named (`RunState.heads`). Each of them names the ones before
+   * it, so together they say every entry the device had. Empty on a run's start. Absent on every
+   * event of version 0.1.0, which says nothing of what its device held.
+   */
+  readonly after?: readonly string[];
 }
 
 export type RunEvent = EventBase &
@@ -80,32 +87,6 @@ export type RunEvent = EventBase &
         /** Every visible field's value at completion, keyed by field id. */
         readonly values: Readonly<Record<string, RecordedValue>>;
         readonly timer?: TimerRecord;
-        /**
-         * Rule 7.6: the stamp of the `timer.started` whose start `timer` records, set with it. It
-         * names the start exactly, and the device whose clock gave it, where the instant alone can
-         * match starts on two devices. Absent on events of version 0.1.0.
-         */
-        readonly timerStartedHlc?: Hlc;
-        /**
-         * Rule 5.17: what the step's conditions read when it was completed (rule 5.10): for each step
-         * its wording, fields, or place in the list depends on, the stamp of its latest change
-         * (`changedHlc`) in the state the command checked, by step id, one never changed left out.
-         * A merged copy can then tell a completion made under another answer. Present only on a
-         * step with such a dependency. Absent on events of version 0.1.0.
-         */
-        readonly dependedOn?: Readonly<Record<string, Hlc>>;
-        /**
-         * Rules 4.13 and 5.16: on a step a reset can reach (the content's `redoSequence`, and the
-         * steps after it when `redoReopensLaterSteps` is set), the ids of the resets of this step
-         * that the state held when the command was checked against it (`StepState.resetIds`),
-         * sorted, and empty for none. The fold applies the event only while this set is exactly
-         * the set of resets of the step it has applied before the event, so an entry made on a
-         * device that had not seen a reset is not applied after it, and one whose device held a
-         * reset this copy does not hold yet waits for it. Absent on any other step, and on every
-         * event of version 0.1.0: one without it applies while every reset of its step applied
-         * before it was made on its own device, which held them all.
-         */
-        readonly knownResets?: readonly string[];
       }
     | {
         readonly type: "step.reopened";
@@ -120,23 +101,9 @@ export type RunEvent = EventBase &
          */
         readonly alsoReopened?: readonly string[];
       }
-    /** `knownResets`: rule 4.13, as on `step.completed`. */
-    | { readonly type: "step.skipped"; readonly stepId: string; readonly reason: string; readonly knownResets?: readonly string[] }
-    | {
-        readonly type: "step.reverified";
-        readonly stepId: string;
-        /** `knownResets`: rule 4.13, as on `step.completed`. */
-        readonly knownResets?: readonly string[];
-        /**
-         * Rule 5.17: the stamp of the completion this confirms, the step's `completedHlc` in the
-         * state the command checked. A confirmation is of the values its device showed; on a merged
-         * copy whose latest completion of the step is another one, it confirmed something else.
-         * Absent on events of version 0.1.0.
-         */
-        readonly confirmedHlc?: Hlc;
-      }
-    /** `knownResets`: rule 4.13, as on `step.completed`. */
-    | { readonly type: "timer.started"; readonly stepId: string; readonly knownResets?: readonly string[] }
+    | { readonly type: "step.skipped"; readonly stepId: string; readonly reason: string }
+    | { readonly type: "step.reverified"; readonly stepId: string }
+    | { readonly type: "timer.started"; readonly stepId: string }
     | { readonly type: "timer.cancelled"; readonly stepId: string }
     | {
         readonly type: "acknowledgement.recorded";
@@ -144,29 +111,9 @@ export type RunEvent = EventBase &
         /** What was acknowledged, for the record: ids, dates, ages, thresholds. */
         readonly detail: Readonly<Record<string, string | number>>;
       }
-    | {
-        readonly type: "run.resumed";
-        readonly gapSeconds: number;
-        /**
-         * Rules 8.3 and 5.17: the steps this return left awaiting re-verification in the state the
-         * command checked (`stepsToReverify`), an empty list included, so a merged copy can tell
-         * when work this device had not received takes a recheck off the list. Absent on events of
-         * version 0.1.0.
-         */
-        readonly awaitingRecheck?: readonly string[];
-      }
+    | { readonly type: "run.resumed"; readonly gapSeconds: number }
     | { readonly type: "note.added"; readonly text: string; readonly stepId?: string }
-    | {
-        readonly type: "run.completed";
-        readonly linearityThresholds?: LinearityThresholds;
-        /**
-         * Rules 5.8 and 5.17: what this end closed. For every step that applied, the stamp of the
-         * completion or skip that stood in the state the command checked (`changedHlc`), by step id,
-         * so a merged copy can tell an end made without having seen a step done again from one that
-         * had. Absent on events of version 0.1.0.
-         */
-        readonly closedSteps?: Readonly<Record<string, Hlc>>;
-      }
+    | { readonly type: "run.completed"; readonly linearityThresholds?: LinearityThresholds }
     | { readonly type: "run.abandoned"; readonly reason?: string; readonly linearityThresholds?: LinearityThresholds }
   );
 
@@ -210,8 +157,9 @@ export interface StepState {
   readonly timer?: TimerRecord;
   /**
    * Rule 7.6: set with `timer`, and cleared with it, when this log does not show that one clock
-   * gave the record's start and its end: it does not hold the `timer.started` the completion names,
-   * or another device made that start. The time between the two is then no measurement.
+   * gave the record's start and its end: the start that stood is not the one the record gives, or
+   * another device made it, or entries that could say so are missing. The time between the two is
+   * then no measurement.
    */
   readonly timerUnmeasured?: true;
   /** Set while a timer is running and the step is not completed. */
@@ -227,24 +175,12 @@ export interface StepState {
   readonly reverifiedHlc?: Hlc;
   /** How many times the step has been completed. More than one means it was reopened and corrected. */
   readonly completions: number;
-  /**
-   * Rule 4.13: the ids of the resets that have named this step, as their own step or in
-   * `alsoReopened`, sorted. A reset is a `step.reopened` that carries `alsoReopened` (rule 8.7).
-   * Only applied events count, and the list never shrinks. Absent while it is empty.
-   */
-  readonly resetIds?: readonly string[];
 }
 
-/**
- * An event the fold did not apply, and why. Shown to the diver; never silently dropped. Rule 4.13
- * gives three reasons: `reset-not-seen`, its device had not seen a reset of its step that this copy
- * applied before it; `reset-missing`, its device held a reset of its step that this copy has not
- * applied before it (not received yet, or held back); `reset-unknown`, it does not say which resets
- * its device held, as no event of version 0.1.0 does, and another device's reset has named its step.
- */
+/** An event the fold did not apply, and why. Shown to the diver; never silently dropped. */
 export interface FoldAnomaly {
   readonly eventId: string;
-  readonly reason: "duplicate-start" | "after-run-ended" | "before-run-started" | "conflicting-id" | "reset-not-seen" | "reset-missing" | "reset-unknown";
+  readonly reason: "duplicate-start" | "after-run-ended" | "before-run-started" | "conflicting-id";
 }
 
 export interface RunNote {
@@ -283,5 +219,9 @@ export interface RunState {
   readonly lastEventAt: Instant;
   /** The highest stamp among the run's events, applied or not. Commands must stamp later (engine.md 5.13). */
   readonly lastHlc: Hlc;
+  /** Rule 4.13: the ids of the entries no other entry names, in canonical order, which the next entry names in `after`. */
+  readonly heads: readonly string[];
+  /** Rule 4.13: the ids entries name that this copy of the run does not hold, sorted. With any, it holds part of the run. */
+  readonly missing: readonly string[];
   readonly anomalies: readonly FoldAnomaly[];
 }

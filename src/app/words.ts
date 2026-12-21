@@ -332,9 +332,6 @@ export const SUMMARY = {
     "after-run-ended": "An event after the end of the run was not applied.",
     "before-run-started": "An event before the start of the run was not applied.",
     "conflicting-id": "Two different events shared one id; one was kept by a fixed rule.",
-    "reset-not-seen": "An entry made on a device that had not yet received a reopening of the calibration steps was not applied.",
-    "reset-missing": "An entry made after a reopening of the calibration steps that this device has not received was not applied. It applies once that reopening arrives.",
-    "reset-unknown": "An entry that does not say which reopenings of the calibration steps its device had received was not applied.",
   },
   /** Rule 5.17: the heading of a finished or abandoned run whose merged records clash. */
   clashTitle: (title: string) => `${title}: records clash`,
@@ -343,6 +340,7 @@ export const SUMMARY = {
   /** The same for a run whose records are incomplete. */
   incompleteTitle: (title: string) => `${title}: records incomplete`,
   unmeasuredTitle: "Timers with no measured time",
+  cellCheckUnresolved: "No result is given, because this run's records clash, are incomplete, or could not be checked. The readings stay on the steps that recorded them.",
   cellCheckTitle: "Cell check",
   thresholdsTitle: "Thresholds this run recorded",
   thresholdBetween: "Between cells",
@@ -479,12 +477,11 @@ export const CONFLICT = {
   title: "Records from more than one device clash in this run",
   body: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run does not count as a finished list anywhere in the app. Start the list again to record one.",
   runnerBody: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run cannot be finished. Abandon it and start the list again.",
-  uncheckedTitle: "Records from more than one device could not be checked in this run",
-  unchecked: "This build does not hold the list version this run used, so records from more than one device could not be checked against each other. This run does not count as a finished list anywhere in the app.",
+  uncheckedTitle: "This run's records could not be checked",
+  unchecked: "This build does not hold the list version this run used, and an earlier version of the app recorded some of its entries without noting what came before them, so they could not be checked against each other. This run does not count as a finished list anywhere in the app.",
   incompleteTitle: "This run's records are incomplete",
   incomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run does not count as a finished list anywhere in the app. Import a file that holds all of it, or start the list again.",
   runnerIncomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run cannot be finished. Import a file that holds all of it, or abandon it and start the list again.",
-  incompleteEntry: "This entry does not follow from the ones before it.",
   openSteps: "The run was finished, and steps in it are still open.",
   listTitle: "What does not fit",
   /** Beside each entry listed: whether the run's state holds it. */
@@ -517,28 +514,14 @@ export const CONFLICT = {
     "run.completed": "Run finished",
     "run.abandoned": "Run abandoned",
   } as Readonly<Record<RunEvent["type"], string>>,
-  differs: "An entry records something other than what the merged records hold: a confirmation of values that another device had since replaced, or a timed step completed against another timer.",
-  closedOther: "The run was finished on other records of the steps below than the ones held here: a device that had not received them finished it, or the records it finished on are not here.",
-  dependsOnOther: "A step was completed under other answers to the steps below than the ones held here, and its instructions or its fields depend on them.",
-  recheckLost: "A return after an idle gap called for the steps below to be checked again. Work from a device that had not received that return took them off the list.",
-  resetIncomplete: "A reopening of the calibration steps did not take along the steps below, which must be done again after it.",
-  /** The steps a clash of the four kinds above names. */
+  /** What does not fit about an entry, for each clash rule 5.17 lists. */
+  unseen: (count: number) => `This entry was made on a device that had not received ${count === 1 ? "an earlier entry" : `${String(count)} earlier entries`} of this run.`,
+  missing: (count: number) => `This entry's device held ${count === 1 ? "an entry" : `${String(count)} entries`} of this run that ${count === 1 ? "is" : "are"} not here.`,
+  startDiffers: "The run's start does not match its list: it names another kind of list or another generation, or only part of a list that is done whole.",
+  doesNotFollow: "This entry does not follow from the ones before it.",
+  resetIncomplete: "This reopening of the calibration steps did not take along the steps below, which must be done again after it.",
+  /** The steps such a reopening left out. */
   steps: "Steps",
-  refused: {
-    "already-completed": "A step was completed on two devices that had not received each other's records.",
-    "not-pending": "A step was skipped or timed on a device that had not received another device's record of it.",
-    "reverification-outstanding": "An entry was made on a device that had not received another device's return after an idle gap, before the recheck that return calls for.",
-    "not-awaiting-reverification": "A step was confirmed on a device that had not received another device's change to it.",
-    "earlier-step-pending": "An entry was made on a device that had not received a reopening of an earlier step it depends on.",
-    "step-not-applicable": "An entry was made for a step that does not apply once every device's records are merged.",
-    "timer-started-elsewhere": "A timed step was completed against a timer started on another device, with no override recorded.",
-    "timer-minimum-not-met": "A timed step was completed before its minimum, as the merged records time it, with no override recorded.",
-    "timer-not-started": "A timed step was completed on a device whose timer another device had stopped or cleared.",
-    "steps-outstanding": "The run was finished on a device that had not received records that leave steps open.",
-    "steps-stale": "The run was finished on a device that had not received a changed answer that later steps depend on.",
-    "run-ended": "An entry was made on a device that had not received the end of the run.",
-  } as Readonly<Record<string, string>>,
-  refusedOther: "An entry does not fit the records another device made.",
   /** On Today's card and in the runner, for a run in progress that is unresolved. */
   activeNote: "Its records clash, are incomplete, or could not be checked, so it cannot be finished.",
   activeOpen: "Open",
@@ -548,7 +531,7 @@ export const CONFLICT = {
   todayIncompleteBody: (title: string, when: string) => `${title}, finished ${when}: some of its records are missing or damaged on this device, so it does not count as a finished list. Import a file that holds all of it, or start the list again.`,
   todayTitle: "The latest finished run has clashing records",
   todayUncheckedTitle: "The latest finished run could not be checked",
-  todayUncheckedBody: (title: string, when: string) => `${title}, finished ${when}: it holds records from more than one device, and this build does not hold its list version, so they could not be checked against each other. It does not count as a finished list. Start the list again to record one.`,
+  todayUncheckedBody: (title: string, when: string) => `${title}, finished ${when}: this build does not hold its list version, and an earlier version of the app recorded some of its entries, so they could not be checked against each other. It does not count as a finished list. Start the list again to record one.`,
   todayBody: (title: string, when: string) => `${title}, finished ${when}: records from more than one device do not fit together, so it does not count as a finished list. Start the list again to record one.`,
 } as const;
 
@@ -557,18 +540,17 @@ export function conflictText(conflict: RunConflict): string {
   switch (conflict.kind) {
     case "anomaly":
       return SUMMARY.anomalyWords[conflict.reason];
-    case "differs":
-      return CONFLICT.differs;
-    case "depends-on-other":
-      return CONFLICT.dependsOnOther;
-    case "closed-other":
-      return CONFLICT.closedOther;
-    case "recheck-lost":
-      return CONFLICT.recheckLost;
+    case "unseen":
+      return CONFLICT.unseen(conflict.unseenIds.length);
+    case "missing":
+      return CONFLICT.missing(conflict.missingIds.length);
+    case "start-differs":
+      return CONFLICT.startDiffers;
     case "reset-incomplete":
       return CONFLICT.resetIncomplete;
     case "refused":
-      return CONFLICT.refused[conflict.code] ?? CONFLICT.refusedOther;
+    case "differs":
+      return CONFLICT.doesNotFollow;
   }
 }
 
@@ -1057,6 +1039,8 @@ export function commandErrorText(error: CommandError | { readonly code: string }
       return "Write the note first.";
     case "run-ended":
       return "This run has ended.";
+    case "records-missing":
+      return "Some of this run's records are not on this device, so it cannot go on here.";
     case "already-completed":
     case "not-pending":
     case "not-reopenable":

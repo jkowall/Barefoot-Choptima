@@ -24,8 +24,6 @@ import { parseHlc } from "./hlc";
 import { noLongerApplying, outstandingSteps, rangeFlags, reverificationKind, runOutcome, staleSteps, stepsToReverify, timerStatus } from "./views";
 import type { Driver } from "./testing/fixtures";
 import { SECTION_CHECKS, SECTION_PREP, THRESHOLDS, checklistText, createDriver, definition, instantAt, testHlc, testId, textPack } from "./testing/fixtures";
-import { middleDefinition, preludeOps, simulateDevices } from "./testing/devices";
-import type { DeviceOp } from "./testing/devices";
 import { as010 } from "./testing/release010";
 
 const RUN_ID = testId(9999);
@@ -35,9 +33,13 @@ const num = (raw: string, unit: "mV" | "V" | "min" | "bar" | "psi" | "%" = "mV")
 const choice = (option: string): FieldInput => ({ kind: "choice", option });
 const text = (value: string): FieldInput => ({ kind: "text", text: value });
 
+/** Only a Post Dive list is done in parts (rule 5.3). */
+const scopedDefinition: ChecklistDefinition = { ...definition, kind: "postDive" };
+
 function start(sectionIds?: readonly string[]): Driver {
   const d = createDriver();
-  const result = d.run((c) => startRun(definition, null, { runId: RUN_ID, textPack, ...(sectionIds === undefined ? {} : { sectionIds }) }, c));
+  const list = sectionIds === undefined ? definition : scopedDefinition;
+  const result = d.run((c) => startRun(list, null, { runId: RUN_ID, textPack, ...(sectionIds === undefined ? {} : { sectionIds }) }, c));
   if (!result.ok) throw new Error(`start failed: ${result.error.code}`);
   return d;
 }
@@ -207,7 +209,7 @@ describe("5.3 startRun", () => {
   it("5.3 rejects an empty, duplicated, or unknown scope with invalid-scope", () => {
     for (const sectionIds of [[], [SECTION_PREP, SECTION_PREP], ["nope"], [SECTION_PREP, "nope"]]) {
       const d = createDriver();
-      expect(d.run((c) => startRun(definition, null, { runId: RUN_ID, textPack, sectionIds }, c))).toEqual({
+      expect(d.run((c) => startRun(scopedDefinition, null, { runId: RUN_ID, textPack, sectionIds }, c))).toEqual({
         ok: false,
         error: { code: "invalid-scope" },
       });
@@ -1014,7 +1016,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     expect(event).toMatchObject({ type: "step.reopened", stepId: "cells", alsoReopened: ["pressure", "battery"] });
     const s = d.state();
     for (const stepId of ["cells", "pressure", "battery"]) {
-      expect(s.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: s.steps[stepId]?.completions, resetIds: [event.id] });
+      expect(s.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: s.steps[stepId]?.completions });
     }
     expect([s.steps["cells"]?.completions, s.steps["pressure"]?.completions, s.steps["battery"]?.completions]).toEqual([1, 0, 1]);
 
@@ -1026,7 +1028,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     const middle = reopenIn(sequenceDefinition, m, "pressure");
     expect(middle).toMatchObject({ stepId: "pressure", alsoReopened: ["cells", "battery"] });
     expect(m.state().steps["cells"]?.status).toBe("pending");
-    expect(m.state().steps["battery"]).toEqual({ status: "pending", values: {}, changedHlc: middle.hlc, completions: 0, resetIds: [middle.id] });
+    expect(m.state().steps["battery"]).toEqual({ status: "pending", values: {}, changedHlc: middle.hlc, completions: 0 });
   });
 
   it("8.7 reopening the last step of the sequence, or a step outside it, reopens only that step, as the event did before", () => {
@@ -1037,7 +1039,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     must(completeIn(sequenceDefinition, d, "loop"));
     const last = reopenIn(sequenceDefinition, d, "battery");
     expect(last).not.toHaveProperty("alsoReopened");
-    expect(Object.keys(last).sort()).toEqual(["at", "hlc", "id", "runId", "stepId", "type"]);
+    expect(Object.keys(last).sort()).toEqual(["after", "at", "hlc", "id", "runId", "stepId", "type"]);
     expect(d.state().steps["pressure"]?.status).toBe("completed");
     const outside = reopenIn(sequenceDefinition, d, "loop");
     expect(outside).not.toHaveProperty("alsoReopened");
@@ -1177,7 +1179,7 @@ describe("section 8: a redo sequence that also reopens the later steps (rule 8.7
     must(completeIn(laterDefinition, d, "pressure", pressureValues));
     const late = reopenIn(laterDefinition, d, "cells");
     expect(late.type === "step.reopened" ? late.alsoReopened : undefined).toContain("prebreathe");
-    expect(d.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: late.hlc, completions: 0, resetIds: [late.id] });
+    expect(d.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: late.hlc, completions: 0 });
     // Completing it afterwards needs a fresh start.
     must(completeIn(laterDefinition, d, "cells", cellValues));
     must(completeIn(laterDefinition, d, "pressure", pressureValues));
@@ -1242,82 +1244,33 @@ describe("section 8: a step the content marks as redone after a gap (rules 8.4 a
   });
 });
 
-const axialScrubber = { kind: choice("axial"), sorb: choice("granular") };
-
-/** The step, and the resets an event records its device had seen (rule 4.13), or undefined. */
-function seenOf(event: RunEvent): { readonly stepId: string; readonly known: readonly string[] } | undefined {
-  switch (event.type) {
-    case "step.completed":
-    case "step.skipped":
-    case "timer.started":
-    case "step.reverified":
-      return event.knownResets === undefined ? undefined : { stepId: event.stepId, known: event.knownResets };
-    default:
-      return undefined;
-  }
-}
-
-describe("rule 5.16: what an entry records of the resets its state had seen", () => {
-  it("5.16 a completion, skip, timer start, or confirmation of a step a reset can reach names that step's resets, none included", () => {
+describe("rule 5.16: every entry says which entries its device held", () => {
+  it("5.16 a start names none, and each later entry the one before it, whatever it is", () => {
     const d = start();
-    expect(completeIn(middleDefinition, d, "cells", cellValues)).not.toHaveProperty("value.knownResets");
-    expect(must(completeIn(middleDefinition, d, "pressure", pressureValues))).toMatchObject({ knownResets: [] });
-    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ knownResets: [] });
-    expect(must(d.run((c) => startTimer(middleDefinition, d.state(), { stepId: "prebreathe" }, c)))).toMatchObject({ type: "timer.started", knownResets: [] });
-
-    // The first reset. The reopening itself names none; what follows it names it.
-    const first = reopenIn(middleDefinition, d, "pressure");
-    expect(first).not.toHaveProperty("knownResets");
-    expect(first).toMatchObject({ alsoReopened: ["scrubber", "packing", "prebreathe", "battery", "loop"] });
-    expect(d.state().steps["prebreathe"]).toMatchObject({ resetIds: [first.id] });
-    expect(d.state().steps["cells"]).not.toHaveProperty("resetIds");
-    expect(must(completeIn(middleDefinition, d, "pressure", pressureValues))).toMatchObject({ knownResets: [first.id] });
-    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ knownResets: [first.id] });
-    expect(must(d.run((c) => skipStep(middleDefinition, d.state(), { stepId: "prebreathe", reason: "done on the boat" }, c)))).toMatchObject({ knownResets: [first.id] });
-    expect(must(completeIn(middleDefinition, d, "battery", batteryValues))).toMatchObject({ knownResets: [first.id] });
-
-    // A confirmation after a gap names them too, and one of a step no reset reaches carries nothing.
-    must(d.run((c) => resumeRun(middleDefinition, d.state(), {}, c)));
-    expect(must(d.run((c) => reverifyStep(middleDefinition, d.state(), { stepId: "battery" }, c)))).toMatchObject({ type: "step.reverified", knownResets: [first.id] });
-    expect(must(d.run((c) => reverifyStep(middleDefinition, d.state(), { stepId: "cells" }, c)))).not.toHaveProperty("knownResets");
-
-    // A second reset joins the list, sorted. Reopening the sequence's last step alone is no reset,
-    // and a plain reopening of a step outside the sequence names nothing.
-    const second = reopenIn(middleDefinition, d, "pressure");
-    const both = [first.id, second.id].sort();
-    expect(must(completeIn(middleDefinition, d, "pressure", pressureValues))).toMatchObject({ knownResets: both });
-    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ knownResets: both });
-    expect(reopenIn(middleDefinition, d, "scrubber")).not.toHaveProperty("alsoReopened");
-    expect(must(completeIn(middleDefinition, d, "scrubber", axialScrubber))).toMatchObject({ knownResets: both });
-    reopenIn(middleDefinition, d, "cells");
-    expect(must(completeIn(middleDefinition, d, "cells", cellValues))).not.toHaveProperty("knownResets");
-    expect(d.state().anomalies).toEqual([]);
+    doCells(d);
+    doPressure(d);
+    must(d.run((c) => addNote(definition, d.state(), { text: "windy" }, c)));
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    must(d.run((c) => reverifyStep(definition, d.state(), { stepId: "cells" }, c)));
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "pressure" }, c)));
+    must(d.run((c) => skipStep(definition, d.state(), { stepId: "pressure", reason: "done on the boat" }, c)));
+    must(d.run((c) => abandonRun(definition, d.state(), { linearityThresholds: THRESHOLDS }, c)));
+    must(d.run((c) => addNote(definition, d.state(), { text: "after" }, c)));
+    const ids = d.events().map((event) => event.id);
+    expect(d.events().map((event) => event.after)).toEqual(ids.map((_, index) => ids.slice(Math.max(0, index - 1), index)));
   });
 
-  it("5.16 without redoReopensLaterSteps only the sequence's steps carry the list; without a sequence no step does", () => {
+  it("5.16 the first entry on a log of version 0.1.0 names every entry of it, and one on a merged log every end of it", () => {
     const d = start();
-    expect(must(completeIn(sequenceDefinition, d, "cells", cellValues))).toMatchObject({ knownResets: [] });
-    expect(must(completeIn(sequenceDefinition, d, "pressure", pressureValues))).toMatchObject({ knownResets: [] });
-    expect(must(completeIn(sequenceDefinition, d, "scrubber", axialScrubber))).not.toHaveProperty("knownResets");
-    expect(must(completeIn(sequenceDefinition, d, "battery", batteryValues))).toMatchObject({ knownResets: [] });
-    const plain = start();
-    doAll(plain);
-    expect(plain.events().filter((event) => seenOf(event) !== undefined)).toEqual([]);
-  });
-
-  it("5.16 and 4.13 on one device every entry has seen every reset, so the fold refuses none of its own", () => {
-    const d = start();
-    for (let round = 0; round < 3; round += 1) {
-      must(completeIn(middleDefinition, d, "cells", cellValues));
-      must(completeIn(middleDefinition, d, "pressure", pressureValues));
-      must(completeIn(middleDefinition, d, "scrubber", axialScrubber));
-      must(completeIn(middleDefinition, d, "battery", batteryValues));
-      reopenIn(middleDefinition, d, "pressure");
-      reopenIn(middleDefinition, d, "cells");
-    }
-    expect(d.state().anomalies).toEqual([]);
-    expect(d.state().steps["battery"]).toMatchObject({ status: "pending", completions: 3 });
-    expect(d.state().steps["battery"]?.resetIds).toHaveLength(3);
+    doCells(d);
+    const older = d.events().map(as010);
+    const state = foldRun(older);
+    if (state === null) throw new Error("fold");
+    expect(must(addNote(definition, state, { text: "n" }, d.context()))).toMatchObject({ after: older.map((event) => event.id) });
+    const note = (n: number): RunEvent => ({ id: testId(7000 + n), runId: RUN_ID, hlc: testHlc(Date.UTC(2026, 11, 19, 14, n, 0), 0, `device${String(n)}`), at: instantAt(n), after: [d.events().at(-1)?.id ?? ""], type: "note.added", text: "n" });
+    const merged = foldRun([...d.events(), note(1), note(2)]);
+    if (merged === null) throw new Error("fold");
+    expect(must(addNote(definition, merged, { text: "n" }, { ...d.context(), hlc: testHlc(Date.UTC(2026, 11, 19, 15, 0, 0)) }))).toMatchObject({ after: [testId(7001), testId(7002)] });
   });
 });
 
@@ -1352,146 +1305,5 @@ describe("rule 7.5: a timer started on another device", () => {
     if (afterRestart === null) throw new Error("fold");
     const end = { ...later, now: instantAt(3600 + 181), hlc: testHlc(Date.UTC(2026, 11, 19, 13, 3, 1)), newId: testId(8001) };
     expect(must(completeStep(definition, afterRestart, { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, end))).not.toHaveProperty("timer.override");
-  });
-});
-
-/** The resets of `stepId` that the fold of `log` applied before `event`, by id. */
-function appliedResetsBefore(log: readonly RunEvent[], event: RunEvent, stepId: string): ReadonlySet<string> {
-  const state = foldRun(log);
-  const refused = new Set(state?.anomalies.map((anomaly) => anomaly.eventId));
-  const sortsBefore = (a: RunEvent, b: RunEvent) => a.hlc < b.hlc || (a.hlc === b.hlc && a.id < b.id);
-  return new Set(
-    log
-      .filter((other) => other.type === "step.reopened" && other.alsoReopened !== undefined && !refused.has(other.id))
-      .filter((other) => other.type === "step.reopened" && (other.stepId === stepId || (other.alsoReopened ?? []).includes(stepId)) && sortsBefore(other, event))
-      .map((other) => other.id),
-  );
-}
-
-describe("rule 4.13: devices with their own clocks, one run, each copy holding any part of the others", () => {
-  const device = fc.nat(2);
-  const anyStep = fc.nat(6);
-  const op = (action: fc.Arbitrary<number>, step: fc.Arbitrary<number>): fc.Arbitrary<DeviceOp> =>
-    fc.record({ device, action, step, radial: fc.boolean(), to: fc.nat(2), mask: fc.oneof(fc.constant(-1), fc.integer()), reverse: fc.boolean(), advance: fc.nat(240) });
-  // Weighted so that resets on several devices, entries after them, and partial sends are common:
-  // a reopening favours the sequence's first step.
-  const operation: fc.Arbitrary<DeviceOp> = fc.oneof(
-    { weight: 6, arbitrary: op(fc.constant(0), anyStep) },
-    { weight: 1, arbitrary: op(fc.constant(1), anyStep) },
-    { weight: 3, arbitrary: op(fc.constant(2), fc.constantFrom(0, 1, 1, 2, 5)) },
-    { weight: 2, arbitrary: op(fc.constant(3), fc.constant(4)) },
-    { weight: 1, arbitrary: op(fc.constant(4), anyStep) },
-    { weight: 1, arbitrary: op(fc.constant(5), anyStep) },
-    { weight: 1, arbitrary: op(fc.constant(6), anyStep) },
-    { weight: 4, arbitrary: op(fc.constant(9), anyStep) },
-  );
-  const scenario = fc
-    .tuple(fc.array(fc.integer({ min: -600_000, max: 600_000 }), { minLength: 3, maxLength: 3 }), fc.boolean(), fc.array(operation, { minLength: 10, maxLength: 80 }), fc.array(fc.boolean(), { maxLength: 200 }))
-    .map(([offsets, prelude, ops, pick]) => ({ offsets, ops: prelude ? [...preludeOps(3), ...ops] : ops, pick }));
-
-  it("4.13 in any copy, an entry applies exactly when the resets of its step applied before it are the ones its device held; so no standing entry predates a reset", () => {
-    let refusals = 0;
-    let missing = 0;
-    let standing = 0;
-    fc.assert(
-      fc.property(scenario, ({ offsets, ops, pick }) => {
-        const { logs, union, known } = simulateDevices(offsets, ops);
-        // Every device's own copy, the union, and an arbitrary part of the union in another order,
-        // as a copy that received some pages, or an older export, holds.
-        const part = union.filter((_, index) => pick[index % Math.max(1, pick.length)] ?? true).reverse();
-        // A copy that received everything but the resets, as one whose pages with them are still to come.
-        const resetless = union.filter((event) => !(event.type === "step.reopened" && event.alsoReopened !== undefined));
-        for (const log of [...logs, union, part, resetless]) {
-          const state = foldRun(log);
-          if (state === null) continue;
-          const anomalies = new Map(state.anomalies.map((anomaly) => [anomaly.eventId, anomaly.reason]));
-          for (const event of log) {
-            const seen = seenOf(event);
-            if (seen === undefined) continue;
-            const reason = anomalies.get(event.id);
-            if (reason !== undefined && !reason.startsWith("reset-")) continue;
-            const applied = appliedResetsBefore(log, event, seen.stepId);
-            const held = known.get(event.id) ?? new Set<string>();
-            const unseen = [...applied].filter((id) => !held.has(id));
-            const absent = seen.known.filter((id) => !applied.has(id));
-            if (reason === "reset-not-seen") refusals += 1;
-            if (reason === "reset-missing") missing += 1;
-            expect(reason === "reset-not-seen").toBe(unseen.length > 0);
-            expect(reason === "reset-missing").toBe(unseen.length === 0 && absent.length > 0);
-            // The device named exactly the resets of the step it held.
-            expect(seen.known.every((id) => held.has(id))).toBe(true);
-          }
-          // The safety statement itself: a completion that stands was made after its device had
-          // seen every reset of its step that this copy applied before it.
-          for (const [stepId, step] of Object.entries(state.steps)) {
-            if (step.status !== "completed" || stepId === "cells") continue;
-            const completion = log.find((event) => event.type === "step.completed" && event.stepId === stepId && event.hlc === step.completedHlc);
-            if (completion === undefined) throw new Error("standing completion");
-            standing += 1;
-            const held = known.get(completion.id) ?? new Set<string>();
-            expect([...appliedResetsBefore(log, completion, stepId)].filter((id) => !held.has(id))).toEqual([]);
-          }
-          // Arrival order still never matters (rule 3.3).
-          expect(foldRun([...log].reverse())).toEqual(state);
-        }
-      }),
-      { numRuns: 300 },
-    );
-    // The scenarios reach every outcome, so the property is not vacuous.
-    expect(refusals).toBeGreaterThan(0);
-    expect(missing).toBeGreaterThan(0);
-    expect(standing).toBeGreaterThan(0);
-  });
-
-  it("4.13 an entry of a device on version 0.1.0 applies exactly when every reset of its step applied before it is that device's own; so no standing entry predates a reset", () => {
-    let unknown = 0;
-    let ownResets = 0;
-    fc.assert(
-      fc.property(scenario, fc.integer({ min: 1, max: 7 }), ({ offsets, ops, pick }, older) => {
-        // Any of the three devices runs 0.1.0, by the bits of `older`; at least one does.
-        const is010 = (device: number | undefined) => device !== undefined && ((older >>> device) & 1) === 1;
-        const { logs, union, known, madeBy } = simulateDevices(offsets, ops, (event, device) => (is010(device) ? as010(event) : event));
-        const part = union.filter((_, index) => pick[index % Math.max(1, pick.length)] ?? true).reverse();
-        for (const log of [...logs, union, part]) {
-          const state = foldRun(log);
-          if (state === null) continue;
-          const anomalies = new Map(state.anomalies.map((anomaly) => [anomaly.eventId, anomaly.reason]));
-          for (const event of log) {
-            if (event.type !== "step.completed" && event.type !== "step.skipped" && event.type !== "timer.started" && event.type !== "step.reverified") continue;
-            if (event.knownResets !== undefined) continue;
-            const reason = anomalies.get(event.id);
-            if (reason !== undefined && !reason.startsWith("reset-")) continue;
-            const applied = [...appliedResetsBefore(log, event, event.stepId)];
-            const others = applied.filter((id) => madeBy.get(id) !== madeBy.get(event.id));
-            expect(reason).toBe(others.length > 0 ? "reset-unknown" : undefined);
-            if (others.length > 0) {
-              unknown += 1;
-              continue;
-            }
-            if (applied.length > 0) ownResets += 1;
-            // The safety statement: its device held every reset of the step applied before it.
-            const held = known.get(event.id) ?? new Set<string>();
-            expect(applied.filter((id) => !held.has(id))).toEqual([]);
-          }
-          expect(foldRun([...log].reverse())).toEqual(state);
-        }
-      }),
-      { numRuns: 300 },
-    );
-    expect(unknown).toBeGreaterThan(0);
-    expect(ownResets).toBeGreaterThan(0);
-  });
-
-  it("3.3 and 4.13 any two copies fold the same once they hold the same events, whatever each received first", () => {
-    fc.assert(
-      fc.property(scenario, ({ offsets, ops }) => {
-        const { logs } = simulateDevices(offsets, ops);
-        const [a = [], b = [], c = []] = logs;
-        const ab = foldRun([...a, ...b, ...c]);
-        expect(foldRun([...c, ...b, ...a])).toEqual(ab);
-        expect(foldRun([...b, ...a, ...c, ...a])).toEqual(ab);
-      }),
-      { numRuns: 150 },
-    );
   });
 });

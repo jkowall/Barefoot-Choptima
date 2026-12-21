@@ -5,14 +5,14 @@
  * completes more than one step (rule 5.1).
  */
 import type { AcknowledgementKind, Hlc, Instant, LinearityThresholds, RunEvent, RunState, TimerRecord } from "./types";
-import type { ChecklistDefinition, ChecklistText, StepDefinition, TextPack } from "../checklists/types";
+import type { ChecklistDefinition, ChecklistText, TextPack } from "../checklists/types";
 import type { Result } from "./result";
-import { allSteps, findStep, stepDependencies } from "./content";
+import { allSteps, findStep } from "./content";
 import { deviceOf, parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
 import { stepApplies } from "./values";
-import { idleGapSeconds, mustRunAgain, orderedSteps, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
+import { idleGapSeconds, mustRunAgain, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
 import type { CompletionValuesInput, ValueError } from "./views";
 
 /**
@@ -36,6 +36,8 @@ export type CommandError =
   | { readonly code: "text-missing"; readonly checklistId: string }
   | { readonly code: "invalid-scope" }
   | { readonly code: "run-ended" }
+  /** Rule 5.18: this copy of the run lacks entries that others in it name. */
+  | { readonly code: "records-missing"; readonly eventIds: readonly string[] }
   | { readonly code: "unknown-step"; readonly stepId: string }
   | { readonly code: "step-not-applicable"; readonly stepId: string }
   | { readonly code: "already-completed"; readonly stepId: string }
@@ -94,6 +96,8 @@ interface GuardOptions {
   readonly allowEnded?: boolean;
   /** Rule 8.2: `resumeRun` and `abandonRun` are accepted after an idle gap. */
   readonly allowIdle?: boolean;
+  /** Rule 5.18: `abandonRun` and `addNote` are accepted on part of a run. */
+  readonly allowPart?: boolean;
   /** Rule 8.5: rejected while steps await re-verification. */
   readonly blockedByReverification?: boolean;
 }
@@ -101,7 +105,8 @@ interface GuardOptions {
 /**
  * Checks shared by every command on an existing run, in this order: a well-formed context and
  * content that matches the run's ContentRef (5.14), a stamp later than `lastHlc` (5.13), the run not
- * ended (5.2), no idle gap past the threshold (8.2), and no re-verification outstanding (8.5).
+ * ended (5.2), no entry missing (5.18), no idle gap past the threshold (8.2), and no re-verification
+ * outstanding (8.5).
  */
 function guard(
   definition: ChecklistDefinition,
@@ -117,6 +122,8 @@ function guard(
   // Rule 5.13: the new event must sort after everything in the state it was checked against.
   if (!(context.hlc > state.lastHlc)) return { code: "stamp-not-later", lastHlc: state.lastHlc };
   if (state.status !== "active") return options.allowEnded === true ? undefined : { code: "run-ended" };
+  // Rule 5.18: an entry made on part of a run would name entries whose own past its device never held.
+  if (options.allowPart !== true && state.missing.length > 0) return { code: "records-missing", eventIds: state.missing };
   // An unreadable `lastEventAt` gives no gap; storage validates instants when events are read.
   const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
   if (options.allowIdle !== true && gapSeconds > context.idleGapThresholdSeconds) return { code: "idle-gap", gapSeconds };
@@ -174,19 +181,6 @@ function afterSequence(definition: ChecklistDefinition, stepId: string): boolean
 }
 
 /**
- * Rules 5.16 and 4.13: what an event for `stepId` records of the resets its state had seen. For
- * a step a reset can name (a step of the content's `redoSequence`, or one after it under
- * `redoReopensLaterSteps`), the ids of the resets of the step in `state`, sorted, an empty list
- * included, so the fold can refuse the event after a reset this state did not hold, and hold it
- * back on a copy that lacks one this state held. Nothing for any other step, whose events stay
- * exactly as before.
- */
-function knownResets(definition: ChecklistDefinition, state: RunState, stepId: string): { readonly knownResets?: readonly string[] } {
-  const reachable = (definition.redoSequence ?? []).includes(stepId) || afterSequence(definition, stepId);
-  return reachable ? { knownResets: [...(state.steps[stepId]?.resetIds ?? [])] } : {};
-}
-
-/**
  * Rule 8.7: the other steps a reopening of `stepId` returns to pending, in checklist order.
  * Reopening any step of the content's `redoSequence` but the last takes the sequence's other steps
  * along. When the content sets `redoReopensLaterSteps`, it also takes every step after the
@@ -217,8 +211,9 @@ export function alsoReopenedBy(definition: ChecklistDefinition, state: RunState,
   return [...new Set([...others, ...later])].filter((otherId) => otherId !== stepId);
 }
 
+/** Rule 5.16: every event says which entries its state held, by naming the ones nothing in it names yet. */
 function base(state: RunState, context: CommandContext) {
-  return { id: context.newId, runId: state.runId, hlc: context.hlc, at: context.now };
+  return { id: context.newId, runId: state.runId, hlc: context.hlc, at: context.now, after: [...state.heads] };
 }
 
 export interface StartRunInput {
@@ -227,6 +222,16 @@ export interface StartRunInput {
   readonly textPack: TextPack;
   /** Rule 5.3: optional section scope, a non-empty list of the definition's section ids. */
   readonly sectionIds?: readonly string[];
+}
+
+/**
+ * Rule 5.3: a scope is a non-empty list of the definition's section ids, none twice, and only the
+ * Post Dive list has one: its sections are separate jobs. Any other list is done whole, so a run
+ * of it that covers part of it is no run of the list.
+ */
+export function scopeIsValid(definition: ChecklistDefinition, sectionIds: readonly string[]): boolean {
+  const known = new Set(definition.sections.map((section) => section.id));
+  return definition.kind === "postDive" && sectionIds.length > 0 && new Set(sectionIds).size === sectionIds.length && sectionIds.every((id) => known.has(id));
 }
 
 /** Rule 5.3. `state` is the run's current state, which must be null: a run starts once. */
@@ -244,17 +249,15 @@ export function startRun(
   if (text === undefined || text.checklistId !== definition.id) return fail({ code: "text-missing", checklistId: definition.id });
   let scope: { readonly sectionIds?: readonly string[] } = {};
   if (input.sectionIds !== undefined) {
-    const known = new Set(definition.sections.map((section) => section.id));
-    const ids = input.sectionIds;
-    const valid = ids.length > 0 && new Set(ids).size === ids.length && ids.every((id) => known.has(id));
-    if (!valid) return fail({ code: "invalid-scope" });
-    scope = { sectionIds: [...ids] };
+    if (!scopeIsValid(definition, input.sectionIds)) return fail({ code: "invalid-scope" });
+    scope = { sectionIds: [...input.sectionIds] };
   }
   return ok({
     id: context.newId,
     runId: input.runId,
     hlc: context.hlc,
     at: context.now,
+    after: [],
     type: "run.started",
     content: {
       checklistId: definition.id,
@@ -271,21 +274,12 @@ export function startRun(
 export interface CompleteStepInput extends CompletionValuesInput {
   /** Required to finish a timed step before its minimum; written to the run log (rule 7.3). */
   readonly overrideReason?: string;
-  /**
-   * The checklist text the run started with. Some of a step's dependencies are in its text variants
-   * (rule 5.10), so the completion can say what it depended on only with it. Without it a dependent
-   * step's completion records nothing, and a merged log then trusts it only against its own device's
-   * answers, as it does one of version 0.1.0 (rule 5.17).
-   */
-  readonly text?: ChecklistText;
 }
 
 /**
- * Rules 5.4, 5.5, 7.5, 8.7, and 5.16. Completes exactly one step. A skipped step must be reopened
- * first, and a step of the content's `redoSequence` waits for the steps before it. A timer started
- * on another device counts as short of its minimum. A step a reset can reach records the resets of
- * it the state held (`knownResets`), and one that depends on another step's answer records which
- * answer that was (`dependedOn`).
+ * Rules 5.4, 5.5, 7.5, and 8.7. Completes exactly one step. A skipped step must be reopened first,
+ * and a step of the content's `redoSequence` waits for the steps before it. A timer started on
+ * another device counts as short of its minimum.
  */
 export function completeStep(
   definition: ChecklistDefinition,
@@ -309,9 +303,7 @@ export function completeStep(
   const values = valuesForCompletion(definition, state, input);
   if (!values.ok) return fail(values.error);
 
-  let timer: { readonly timer?: TimerRecord; readonly timerStartedHlc?: Hlc } = {};
-  // Rule 7.6: which start this ends. The instant alone could be another device's start too.
-  const started = stepState?.timerStartedHlc === undefined ? {} : { timerStartedHlc: stepState.timerStartedHlc };
+  let timer: { readonly timer?: TimerRecord } = {};
   if (step.timer !== undefined) {
     // Rule 7.5: a start read from another device's clock never shows the minimum as met here.
     const status = timerStatus(step, stepState, context.now, deviceOf(context.hlc));
@@ -321,7 +313,7 @@ export function completeStep(
     const met = status.kind === "running" && status.minimumMet;
     const record: TimerRecord = { startedAt: status.startedAt, endedAt: context.now, minimumSeconds: status.minimumSeconds };
     if (met) {
-      timer = { timer: record, ...started };
+      timer = { timer: record };
     } else {
       const reason = input.overrideReason;
       if (reason === undefined || !reasonIsSufficient(reason)) {
@@ -329,29 +321,13 @@ export function completeStep(
         const secondsRemaining = status.kind === "running" ? status.remainingSeconds : status.minimumSeconds;
         return fail({ code: "timer-minimum-not-met", stepId: step.id, secondsRemaining });
       }
-      timer = { timer: { ...record, override: { reason } }, ...started };
+      timer = { timer: { ...record, override: { reason } } };
     }
   }
-  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer, ...dependedOn(step, input.text, state), ...knownResets(definition, state, step.id) });
+  return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer });
 }
 
-/** Rule 5.17: the latest change of each step this one depends on, as the state holds it. Nothing for a step with no dependency. */
-function dependedOn(step: StepDefinition, text: ChecklistText | undefined, state: RunState): { readonly dependedOn?: Readonly<Record<string, Hlc>> } {
-  if (text === undefined) return {};
-  const dependencies = stepDependencies(step, text.steps[step.id]);
-  if (dependencies.length === 0) return {};
-  const held: Record<string, Hlc> = {};
-  for (const stepId of dependencies) {
-    const changed = state.steps[stepId]?.changedHlc;
-    if (changed !== undefined) held[stepId] = changed;
-  }
-  return { dependedOn: held };
-}
-
-/**
- * Rule 5.6: a pending step that applies (rule 6.6), with a reason of at least 3 non-space
- * characters. A step a reset can reach records `knownResets` (rule 5.16).
- */
+/** Rule 5.6: a pending step that applies (rule 6.6), with a reason of at least 3 non-space characters. */
 export function skipStep(
   definition: ChecklistDefinition,
   state: RunState,
@@ -365,7 +341,7 @@ export function skipStep(
   if (!stepApplies(definition, located.step, state)) return fail({ code: "step-not-applicable", stepId: input.stepId });
   if ((state.steps[input.stepId]?.status ?? "pending") !== "pending") return fail({ code: "not-pending", stepId: input.stepId });
   if (!reasonIsSufficient(input.reason)) return fail({ code: "reason-too-short" });
-  return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason, ...knownResets(definition, state, input.stepId) });
+  return ok({ ...base(state, context), type: "step.skipped", stepId: input.stepId, reason: input.reason });
 }
 
 /**
@@ -395,7 +371,7 @@ export function reopenStep(
 
 /**
  * Rule 5.7: a pending step that applies and has a timer. Starting again restarts the timer, on
- * this device's clock (rule 7.5). A step a reset can reach records `knownResets` (rule 5.16).
+ * this device's clock (rule 7.5).
  */
 export function startTimer(
   definition: ChecklistDefinition,
@@ -413,7 +389,7 @@ export function startTimer(
   // Rule 8.7: a timed step after Assembly's calibration sequence waits for it, as its completion does.
   const earlierStepId = earlierPendingInSequence(definition, state, input.stepId);
   if (earlierStepId !== undefined) return fail({ code: "earlier-step-pending", stepId: input.stepId, earlierStepId });
-  return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId, ...knownResets(definition, state, input.stepId) });
+  return ok({ ...base(state, context), type: "timer.started", stepId: input.stepId });
 }
 
 /** Rule 5.7: stops a running timer without completing the step. */
@@ -433,9 +409,7 @@ export function cancelTimer(
 /**
  * Rule 8.5: confirms one step on the `stepsToReverify` list. Values are not replaced (rule 8.6). A
  * listed step whose kind is `"run-again"` (a timer, or `reverifyRequiresRedo` in the content) is
- * refused with `must-run-again`: it is reopened and done again. A step a reset can reach records
- * `knownResets` (rule 5.16), so a confirmation made before a reset never confirms what came after it.
- * It records the stamp of the completion it confirms (`confirmedHlc`, rule 5.17).
+ * refused with `must-run-again`: it is reopened and done again.
  */
 export function reverifyStep(
   definition: ChecklistDefinition,
@@ -451,15 +425,7 @@ export function reverifyStep(
     return fail({ code: "not-awaiting-reverification", stepId: input.stepId });
   }
   if (mustRunAgain(located.step)) return fail({ code: "must-run-again", stepId: input.stepId });
-  // Rule 5.17: which completion this confirms, so a merged copy can tell it confirmed another one.
-  const confirmed = state.steps[input.stepId]?.completedHlc;
-  return ok({
-    ...base(state, context),
-    type: "step.reverified",
-    stepId: input.stepId,
-    ...knownResets(definition, state, input.stepId),
-    ...(confirmed === undefined ? {} : { confirmedHlc: confirmed }),
-  });
+  return ok({ ...base(state, context), type: "step.reverified", stepId: input.stepId });
 }
 
 /** Rule 8.3: records the current idle gap. Accepted at any time on an active run, even past the threshold. */
@@ -472,9 +438,7 @@ export function resumeRun(
   const bad = guard(definition, state, context, { allowIdle: true });
   if (bad !== undefined) return fail(bad);
   const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
-  // Rule 5.17: the rechecks this return calls for, as this device sees them.
-  const awaitingRecheck = stepsToReverify(definition, { ...state, resumedHlc: context.hlc });
-  return ok({ ...base(state, context), type: "run.resumed", gapSeconds, awaitingRecheck });
+  return ok({ ...base(state, context), type: "run.resumed", gapSeconds });
 }
 
 /** Rule 5.2: the one command accepted after the run has ended. */
@@ -484,7 +448,7 @@ export function addNote(
   input: { readonly text: string; readonly stepId?: string },
   context: CommandContext,
 ): CommandResult {
-  const bad = guard(definition, state, context, { allowEnded: true });
+  const bad = guard(definition, state, context, { allowEnded: true, allowPart: true });
   if (bad !== undefined) return fail(bad);
   if (input.text.trim() === "") return fail({ code: "empty-note" });
   if (input.stepId === undefined) return ok({ ...base(state, context), type: "note.added", text: input.text });
@@ -523,13 +487,7 @@ export function completeRun(
   if (outstanding.length > 0) return fail({ code: "steps-outstanding", stepIds: outstanding });
   const stale = staleSteps(definition, input.text, state);
   if (stale.length > 0) return fail({ code: "steps-stale", stepIds: stale });
-  // Rule 5.17: the completions and skips this end closes, so a merged copy can tell it closed others.
-  const closedSteps: Record<string, Hlc> = {};
-  for (const { stepId } of orderedSteps(definition, state)) {
-    const changed = state.steps[stepId]?.changedHlc;
-    if (changed !== undefined) closedSteps[stepId] = changed;
-  }
-  return ok({ ...base(state, context), type: "run.completed", linearityThresholds: copyThresholds(input.linearityThresholds), closedSteps });
+  return ok({ ...base(state, context), type: "run.completed", linearityThresholds: copyThresholds(input.linearityThresholds) });
 }
 
 /** Ends the run without completing it (rule 4.3). Accepted after an idle gap (rule 8.2). */
@@ -539,7 +497,7 @@ export function abandonRun(
   input: { readonly reason?: string; readonly linearityThresholds: LinearityThresholds },
   context: CommandContext,
 ): CommandResult {
-  const bad = guard(definition, state, context, { allowIdle: true }) ?? thresholdsError(input.linearityThresholds);
+  const bad = guard(definition, state, context, { allowIdle: true, allowPart: true }) ?? thresholdsError(input.linearityThresholds);
   if (bad !== undefined) return fail(bad);
   const reason = input.reason === undefined ? {} : { reason: input.reason };
   return ok({ ...base(state, context), type: "run.abandoned", ...reason, linearityThresholds: copyThresholds(input.linearityThresholds) });

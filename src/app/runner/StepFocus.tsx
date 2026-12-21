@@ -114,7 +114,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     const seen = revisionOf(run);
     await draftsSettled();
     const done = await run1((context, current) =>
-      completeStep(definition, current, { stepId, text, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context),
+      completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context),
     seen);
     if (done) {
       // What comes next is decided before the stored draft is deleted: the run already shows the

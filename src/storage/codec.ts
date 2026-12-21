@@ -141,34 +141,19 @@ function alsoReopened(o: Fields, path: string, problems: Problems): void {
 }
 
 /**
- * The optional `knownResets` of a `step.completed`, `step.skipped`, `timer.started`, or
- * `step.reverified` event (engine.md 4.13): when present, a list of event ids (UUIDv7), none
- * repeated, possibly empty: the resets of the step its device had seen. The engine writes it
- * sorted; the fold reads it as a set. An event without it is checked as before. The count
- * `resetsSeen` that unreleased builds wrote before it is an unknown key, kept as it is.
+ * The optional `after` of any run event (engine.md 4.13): when present, a list of event ids
+ * (UUIDv7), none repeated and none the event's own, possibly empty: the entries its device held.
+ * An event without it, as version 0.1.0 wrote, is checked as before.
  */
-function knownResets(o: Fields, path: string, problems: Problems): void {
-  const value = o.knownResets;
+function after(o: Fields, path: string, problems: Problems): void {
+  const value = o.after;
   if (value === undefined) return;
   if (!Array.isArray(value) || !value.every((item) => typeof item === "string" && isUuidV7(item))) {
-    problems.push(`${path}.knownResets is not a list of event ids`);
+    problems.push(`${path}.after is not a list of event ids`);
     return;
   }
-  if (new Set(value).size !== value.length) problems.push(`${path}.knownResets names an event twice`);
-}
-
-/**
- * An optional field of stamps by step id (engine.md 5.17): `closedSteps`, what a `run.completed`
- * event closed, and `dependedOn`, the changes a `step.completed` event's conditions read.
- */
-function stampsByStep(o: Fields, key: string, path: string, problems: Problems): void {
-  const value = o[key];
-  if (value === undefined) return;
-  if (!isObject(value)) {
-    problems.push(`${path}.${key} is not an object`);
-    return;
-  }
-  for (const stepId of Object.keys(value)) hlc(value, stepId, `${path}.${key}`, problems);
+  if (new Set(value).size !== value.length) problems.push(`${path}.after names an event twice`);
+  if (value.includes(o.id)) problems.push(`${path}.after names the event itself`);
 }
 
 function recordedValue(value: unknown, path: string, problems: Problems): void {
@@ -231,6 +216,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
   uuid(value, "runId", path, problems);
   hlc(value, "hlc", path, problems);
   instant(value, "at", path, problems);
+  after(value, path, problems);
   switch (value.type) {
     case "run.started": {
       const content = value.content;
@@ -250,10 +236,6 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       string(value, "stepId", path, problems);
       valueMap(value, "values", path, problems);
       if (value.timer !== undefined) timerRecord(value.timer, `${path}.timer`, problems);
-      hlc(value, "timerStartedHlc", path, problems, true);
-      if (value.timerStartedHlc !== undefined && value.timer === undefined) problems.push(`${path}.timerStartedHlc has no timer`);
-      stampsByStep(value, "dependedOn", path, problems);
-      knownResets(value, path, problems);
       break;
     case "step.reopened":
       string(value, "stepId", path, problems);
@@ -263,16 +245,12 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
     case "step.skipped":
       string(value, "stepId", path, problems);
       string(value, "reason", path, problems);
-      knownResets(value, path, problems);
       break;
     case "step.reverified":
       string(value, "stepId", path, problems);
-      knownResets(value, path, problems);
-      hlc(value, "confirmedHlc", path, problems, true);
       break;
     case "timer.started":
       string(value, "stepId", path, problems);
-      knownResets(value, path, problems);
       break;
     case "timer.cancelled":
       string(value, "stepId", path, problems);
@@ -286,7 +264,6 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
     }
     case "run.resumed":
       count(value, "gapSeconds", path, problems);
-      stringList(value, "awaitingRecheck", path, problems, true);
       break;
     case "note.added":
       string(value, "text", path, problems);
@@ -294,7 +271,6 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       break;
     case "run.completed":
       thresholds(value, path, problems);
-      stampsByStep(value, "closedSteps", path, problems);
       break;
     case "run.abandoned":
       string(value, "reason", path, problems, true);

@@ -1,9 +1,7 @@
 /**
  * Test helper: Assembly runs in the shape version 0.1.0, the first release, recorded them. Its
- * commands wrote the same events as today's, `alsoReopened` included, without `knownResets`,
- * `confirmedHlc`, `timerStartedHlc`, `awaitingRecheck`, `closedSteps`, and `dependedOn` (engine.md
- * rules 4.13, 5.16, 5.17, and 7.6), and its fold had no rule 4.13. Never imported by application
- * code.
+ * commands wrote the same events as today's, `alsoReopened` included, without `after`, which says
+ * what each event's device held (engine.md rules 4.13 and 5.16). Never imported by application code.
  */
 import type { UnitGeneration } from "../../checklists/types";
 import { completeStep, reopenStep, resumeRun, reverifyStep, skipStep, startTimer, completeRun } from "../commands";
@@ -18,11 +16,9 @@ import { reverificationKind, stepsToReverify } from "../views";
 import { DEFAULT_THRESHOLDS, continueRun, driveRun } from "./realRuns";
 import type { DrivenRun } from "./realRuns";
 
-const ADDED_AFTER_010: ReadonlySet<string> = new Set(["knownResets", "confirmedHlc", "timerStartedHlc", "awaitingRecheck", "closedSteps", "dependedOn"]);
-
-/** The event as 0.1.0 recorded it: without the fields its commands did not write. */
+/** The event as 0.1.0 recorded it: without `after`, which its commands did not write (engine.md rules 4.13 and 5.16). */
 export function as010(event: RunEvent): RunEvent {
-  return Object.fromEntries(Object.entries(event).filter(([key]) => !ADDED_AFTER_010.has(key))) as unknown as RunEvent;
+  return Object.fromEntries(Object.entries(event).filter(([key]) => key !== "after")) as unknown as RunEvent;
 }
 
 /**
@@ -98,7 +94,7 @@ export function handOf(driven: DrivenRun, held: readonly RunEvent[], deviceId: s
       const minimum = findStep(definition, stepId)?.step.timer?.minimumSeconds;
       if (minimum !== undefined && state().steps[stepId]?.timerStartedAt === undefined) run((c) => startTimer(definition, state(), { stepId }, c));
       if (minimum !== undefined && overrideReason === undefined) wait(minimum);
-      return run((c) => completeStep(definition, state(), { stepId, text: getChecklistText(definition.id, "original"), values: defaults(stepId), cellsByPosition: {}, ...(overrideReason === undefined ? {} : { overrideReason }) }, c));
+      return run((c) => completeStep(definition, state(), { stepId, values: defaults(stepId), cellsByPosition: {}, ...(overrideReason === undefined ? {} : { overrideReason }) }, c));
     },
   };
 }

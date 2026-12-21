@@ -484,7 +484,8 @@ test("readings a tab types for step 15 before it hears of a recalibration in ano
   await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
   await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
   // The first tab still shows step 15. What it types now was typed before it heard of the reset.
-  await fillValues(first, { "cell-1-mv": "56.4" });
+  // Not by fillValues, which checks that the field keeps the value: here the app is meant to clear it, at once.
+  await activeCard(first).locator('input[name="cell-1-mv"]').fill("56.4");
   await expect(first.getByText("This step changed in another tab or window of the app, so what you typed was not saved.")).toBeVisible();
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
   await deliverChanges(first);

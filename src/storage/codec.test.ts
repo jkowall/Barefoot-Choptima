@@ -67,69 +67,23 @@ describe("record validation", () => {
     expect(runEventProblems({ ...base, type: "step.skipped", stepId: "s", reason: "why", alsoReopened: [] })).toEqual([]);
   });
 
-  it("checks the fields that say what an event was recorded against (engine.md 5.17 and 7.6)", () => {
-    const stamp = HLC;
-    const timer = { startedAt: AT, endedAt: AT, minimumSeconds: 30 };
-    const completed = { ...base, type: "step.completed", stepId: "s", values: {} };
-    expect(runEventProblems({ ...completed, timer, timerStartedHlc: stamp })).toEqual([]);
-    expect(runEventProblems({ ...completed, timer })).toEqual([]);
-    expect(runEventProblems({ ...completed, timerStartedHlc: stamp })).toEqual(["event.timerStartedHlc has no timer"]);
-    expect(runEventProblems({ ...completed, timer, timerStartedHlc: "yesterday" })).toHaveLength(1);
-    expect(runEventProblems({ ...completed, dependedOn: { t: HLC } })).toEqual([]);
-    expect(runEventProblems({ ...completed, dependedOn: {} })).toEqual([]);
-    expect(runEventProblems({ ...completed, dependedOn: "t" })).toEqual(["event.dependedOn is not an object"]);
-    expect(runEventProblems({ ...completed, dependedOn: { t: 4 } })).toHaveLength(1);
-    const resumed = { ...base, type: "run.resumed", gapSeconds: 9000 };
-    expect(runEventProblems(resumed)).toEqual([]);
-    expect(runEventProblems({ ...resumed, awaitingRecheck: [] })).toEqual([]);
-    expect(runEventProblems({ ...resumed, awaitingRecheck: ["s"] })).toEqual([]);
-    expect(runEventProblems({ ...resumed, awaitingRecheck: "s" })).toHaveLength(1);
-    expect(runEventProblems({ ...resumed, awaitingRecheck: ["s", 4] })).toHaveLength(1);
-    const ended = { ...base, type: "run.completed" };
-    expect(runEventProblems(ended)).toEqual([]);
-    expect(runEventProblems({ ...ended, closedSteps: { s: stamp } })).toEqual([]);
-    expect(runEventProblems({ ...ended, closedSteps: ["s"] })).toEqual(["event.closedSteps is not an object"]);
-    expect(runEventProblems({ ...ended, closedSteps: { s: "yesterday" } })).toHaveLength(1);
-  });
-
-  it("4.13 and 5.16 a completion, skip, timer start, or confirmation may name the resets its device had seen; without it the event is checked as before", () => {
-    const events = [
+  it("4.13 and 5.16 any event may name the entries its device held; without the field it is checked as before", () => {
+    const a = "01890a5d-ac96-7a3b-8f5c-123456789abc";
+    const b = "01890a5d-ac97-7a3b-8f5c-123456789abc";
+    for (const event of [
       { ...base, type: "step.completed", stepId: "s", values: {} },
-      { ...base, type: "step.skipped", stepId: "s", reason: "why" },
-      { ...base, type: "timer.started", stepId: "s" },
-      { ...base, type: "step.reverified", stepId: "s" },
-    ];
-    const resetA = "01890a5d-ac96-7a3b-8f5c-123456789abc";
-    const resetB = "01890a5d-ac97-7a3b-8f5c-123456789abc";
-    const notAList = "event.knownResets is not a list of event ids";
-    for (const event of events) {
+      { ...base, type: "note.added", text: "n" },
+      { ...base, type: "run.completed" },
+    ]) {
       expect(runEventProblems(event)).toEqual([]);
-      expect(runEventProblems({ ...event, knownResets: [] })).toEqual([]);
-      expect(runEventProblems({ ...event, knownResets: [resetA, resetB] })).toEqual([]);
-      // The engine writes them sorted, and the fold reads them as a set, so the order is not checked.
-      expect(runEventProblems({ ...event, knownResets: [resetB, resetA] })).toEqual([]);
-      for (const bad of [0, 1, "x", null, [1], ["not-a-uuid"], [resetA, 2], {}]) {
-        expect(runEventProblems({ ...event, knownResets: bad })).toEqual([notAList]);
-      }
-      expect(runEventProblems({ ...event, knownResets: [resetA, resetA] })).toEqual(["event.knownResets names an event twice"]);
-      // The count that unreleased builds wrote before the list is an unknown key, kept as it is.
-      expect(runEventProblems({ ...event, resetsSeen: 2 })).toEqual([]);
-      expect(runEventProblems({ ...event, resetsSeen: "x" })).toEqual([]);
+      expect(runEventProblems({ ...event, after: [] })).toEqual([]);
+      expect(runEventProblems({ ...event, after: [b, a] })).toEqual([]);
+      for (const bad of [0, "x", null, [1], ["not-a-uuid"], [a, 2], {}]) expect(runEventProblems({ ...event, after: bad })).toEqual(["event.after is not a list of event ids"]);
+      expect(runEventProblems({ ...event, after: [a, a] })).toEqual(["event.after names an event twice"]);
+      expect(runEventProblems({ ...event, after: [base.id] })).toEqual(["event.after names the event itself"]);
+      // Fields unreleased builds wrote before it are unknown keys, kept as they are.
+      expect(runEventProblems({ ...event, knownResets: "x", closedSteps: 1 })).toEqual([]);
     }
-    // The field belongs to those four types; on another one it is an unknown key, kept as unknown
-    // keys are (documentation/storage.md), and the fold does not read it there.
-    expect(runEventProblems({ ...base, type: "timer.cancelled", stepId: "s", knownResets: "x" })).toEqual([]);
-    expect(runEventProblems({ ...base, type: "step.reopened", stepId: "s", knownResets: [1] })).toEqual([]);
-  });
-
-  it("5.17 a confirmation may name the completion it confirms by its stamp", () => {
-    const confirmation = { ...base, type: "step.reverified", stepId: "s" };
-    expect(runEventProblems({ ...confirmation, confirmedHlc: base.hlc })).toEqual([]);
-    for (const bad of [0, "x", null, {}, "1797000000000-0000"]) {
-      expect(runEventProblems({ ...confirmation, confirmedHlc: bad })).toEqual(["event.confirmedHlc is not a clock stamp"]);
-    }
-    // On another type it is an unknown key.
-    expect(runEventProblems({ ...base, type: "step.completed", stepId: "s", values: {}, confirmedHlc: "x" })).toEqual([]);
   });
 
   it("5.15 a stored ending event with malformed thresholds is a problem like any other", () => {
@@ -180,8 +134,8 @@ describe("runs CSV", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,,clear`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,,clear`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,,unchecked`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,,unchecked`);
   });
 });
 
@@ -218,8 +172,8 @@ describe("runs CSV formula guard", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,,clear`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,,clear`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,,unchecked`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,,unchecked`);
   });
 });
 

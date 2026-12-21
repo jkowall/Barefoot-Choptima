@@ -123,7 +123,7 @@ export function simulateDevices(offsets: readonly number[], ops: readonly Device
       switch (op.action) {
         case 0:
         case 8:
-          return completeStep(middleDefinition, state, { stepId, text: checklistText, values: valuesFor(stepId, op.radial), cellsByPosition: CELLS, ...(op.action === 0 ? { overrideReason: "test run" } : {}) }, c);
+          return completeStep(middleDefinition, state, { stepId, values: valuesFor(stepId, op.radial), cellsByPosition: CELLS, ...(op.action === 0 ? { overrideReason: "test run" } : {}) }, c);
         case 1:
           return skipStep(middleDefinition, state, { stepId, reason: "not today" }, c);
         case 2:

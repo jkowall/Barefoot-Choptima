@@ -72,7 +72,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const recorded = state.linearityThresholds;
   const ended = state.endedAt;
   const duration = ended === undefined ? undefined : secondsBetween(state.startedAt, Date.parse(ended));
-  // Rule 5.17: a run whose merged records clash or could not be checked, this one included, counts as no finished list.
+  // Rule 5.17: a run whose records do not fit or could not be checked, this one included, counts as no
+  // finished list, and its readings are not judged as one set.
   const standing = standingOf(run);
   const suggestion = suggestNext(countedStates(runs), now, staleThreshold(settings));
   const generation = settings?.generation ?? state.generation;
@@ -152,8 +153,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
       {report && (
         <section aria-labelledby="summary-cells" className="bf-panel">
           <h3 className="bf-panel__title" id="summary-cells">{SUMMARY.cellCheckTitle}</h3>
-          <CellCheckReport report={report} />
-          {recorded && (
+          {standing.kind === "clear" ? <CellCheckReport report={report} /> : <p>{SUMMARY.cellCheckUnresolved}</p>}
+          {standing.kind === "clear" && recorded && (
             <>
               <h4 className="bf-summary__subhead">{SUMMARY.thresholdsTitle}</h4>
               <dl className="bf-facts bf-facts--inline">

@@ -364,6 +364,20 @@ test("linking names the account shown; after another tab signed in to another ac
   ]);
 });
 
+test("coming back from a provider while the server does not answer offers to ask again, not that accounts are off", async ({ page }) => {
+  const fake = signedInAccount();
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  fake.once.set("GET /api/health", (route) => route.abort("connectionreset"));
+  await page.goto("/?account=uncertain");
+  const account = page.getByRole("region", { name: "Account" });
+  await expect(account).toContainText("No answer from the account server");
+  await expect(account).not.toContainText("Accounts are not available yet.");
+  await account.getByRole("button", { name: "Try again" }).click();
+  await expect(account).toContainText("Signed in on this browser.");
+});
+
 test("a write whose answer is lost says the outcome is unconfirmed, and the group can be read again", async ({ page }) => {
   const fake = signedInAccount();
   await fakeApi(page, fake);

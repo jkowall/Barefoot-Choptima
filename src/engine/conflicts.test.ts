@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
 import type { RunEvent } from "./types";
-import { abandonRun, completeRun, completeStep, resumeRun, reverifyStep, skipStep, startRun, startTimer } from "./commands";
-import { runConflicts } from "./conflicts";
-import type { RunConflict } from "./conflicts";
+import { abandonRun, addNote, completeRun, completeStep, reopenStep, resumeRun, reverifyStep, skipStep, startRun, startTimer } from "./commands";
+import type { CommandContext } from "./commands";
+import { runConflicts, runStanding } from "./conflicts";
 import { foldRun, foldRunVisiting } from "./fold";
 import { nextHlc, parseHlc } from "./hlc";
 import { runOutcome } from "./views";
@@ -65,66 +65,149 @@ describe("rule 5.17: a log one device recorded holds no clash", () => {
   });
 });
 
-describe("rule 5.17: the clashes a merge can make", () => {
-  it("work on one device after another resumed the run and before it rechecked is refused there", () => {
-    const { union, madeBy } = simulateDevices([0, 0], [op(0, 0, 0), send(0, 1), op(0, 5, 0, { advance: 60 }), op(1, 0, 1, { advance: 60 })]);
-    const pressure = made(union, madeBy, 1, "step.completed", "pressure");
-    expect(runConflicts(union, middleContent)).toEqual([{ eventId: pressure.id, kind: "refused", code: "reverification-outstanding" }]);
+/** What each listed clash names, by kind: the ids of the entries it was made without, or that are not here. */
+const listed = (events: readonly RunEvent[], content: typeof middleContent | undefined = middleContent) =>
+  runConflicts(events, content).map((conflict) => [conflict.eventId, conflict.kind, ...(conflict.kind === "unseen" ? conflict.unseenIds : conflict.kind === "missing" ? conflict.missingIds : conflict.kind === "anomaly" ? [conflict.reason] : [])]);
+
+describe("rule 5.17: entries made on a device that did not hold the ones before them", () => {
+  it("clash whatever they did: other steps, the same step, a return after a gap, a reopening, a timer, or a finish", () => {
+    const cases: readonly (readonly [string, readonly DeviceOp[], readonly DeviceOp[], readonly DeviceOp[]])[] = [
+      ["steps that do not touch", [op(0, 0, 1)], [op(0, 0, 0)], [op(1, 0, 2)]],
+      ["the same step", [], [op(0, 0, 0)], [op(1, 0, 0)]],
+      ["a return, and work done without its recheck", [op(0, 0, 0)], [op(0, 5)], [op(1, 0, 1)]],
+      ["two returns", [op(0, 0, 0)], [op(0, 5), op(0, 4, 0)], [op(1, 5), op(1, 4, 0)]],
+      ["two reopenings of one step", [op(0, 0, 0)], [op(0, 2, 0)], [op(1, 2, 0), op(1, 0, 0)]],
+      ["a timer started twice", [op(0, 0, 0), op(0, 0, 1), op(0, 0, 2)], [op(0, 3, 4)], [op(1, 3, 4), op(1, 0, 4)]],
+    ];
+    for (const [name, shared, first, second] of cases) {
+      const { union, madeBy } = simulateDevices([0, 0], [...shared, send(0, 1), ...first, ...second]);
+      const [a, b] = [0, 1].map((device) => union.filter((event) => madeBy.get(event.id) === device).map((event) => event.id));
+      const before = (a ?? []).slice(-first.length);
+      expect([name, listed(union)]).toEqual([name, (b ?? []).map((id) => [id, "unseen", ...before])]);
+      // The entries say it themselves, so it reads the same without the content.
+      expect(listed(union, undefined)).toEqual(listed(union));
+      expect(runStanding(union, middleContent).kind).toBe("conflict");
+      expect(runStanding(union).kind).toBe("conflict");
+    }
   });
 
-  it("a confirmation of a step that another device had meanwhile done again confirmed something else", () => {
-    const { union, madeBy } = simulateDevices(
-      [0, 0],
-      [op(0, 0, 0), send(0, 1), op(1, 2, 0, { advance: 10 }), op(1, 0, 0, { advance: 10 }), op(0, 5, 0, { advance: 10 }), op(0, 4, 0, { advance: 10 })],
-    );
-    const confirmation = made(union, madeBy, 0, "step.reverified", "cells");
-    expect(confirmation).toMatchObject({ confirmedHlc: made(union, madeBy, 0, "step.completed", "cells").hlc });
-    // The fold applies it; only this view can tell.
-    expect(foldRun(union)?.anomalies).toEqual([]);
-    expect(runConflicts(union, middleContent)).toEqual([{ eventId: confirmation.id, kind: "differs" }]);
-  });
-
-  it("a confirmation of version 0.1.0, which has no `confirmedHlc`, is trusted only for its own device's completion", () => {
-    const { union, madeBy } = simulateDevices([0, 0], [op(0, 0, 0), send(0, 1), op(1, 5, 0, { advance: 10 }), op(1, 4, 0, { advance: 10 })]);
-    const confirmation = made(union, madeBy, 1, "step.reverified", "cells");
-    const older = union.map((event) => (event.id === confirmation.id ? as010(event) : event));
-    expect(runConflicts(union, middleContent)).toEqual([]);
-    expect(runConflicts(older, middleContent)).toEqual([{ eventId: confirmation.id, kind: "differs" }]);
-    const own = simulateDevices([0], [op(0, 0, 0), op(0, 5, 0, { advance: 10 }), op(0, 4, 0, { advance: 10 })]);
-    const ownOlder = own.union.map(as010);
-    expect(ownOlder.filter((event) => "confirmedHlc" in event)).toEqual([]);
-    expect(runConflicts(ownOlder, middleContent)).toEqual([]);
-  });
-
-  it("a reset on one device after the other completed the run is an event after the end", () => {
-    const { union, madeBy } = simulateDevices([0, 0], [...preludeOps(2), op(0, 6), op(1, 2, 1)]);
-    const reset = made(union, madeBy, 1, "step.reopened", "pressure");
-    expect(foldRun(union)?.status).toBe("completed");
-    expect(runConflicts(union, middleContent)).toEqual([{ eventId: reset.id, kind: "anomaly", reason: "after-run-ended" }]);
-    // Without the content the commands cannot be asked; the fold's anomaly is still listed.
-    expect(runConflicts(union)).toEqual([{ eventId: reset.id, kind: "anomaly", reason: "after-run-ended" }]);
-  });
-
-  it("a reset stamped before the other device completed the run makes that completion one its command refuses", () => {
-    // Device B's clock is a minute behind, so its reset sorts before device A's completion.
+  it("clash whichever device's stamps sort first", () => {
+    // Device B's clock is a minute behind, so its reopening sorts before device A's finish.
     const { union, madeBy } = simulateDevices([0, -60_000], [...preludeOps(2), op(1, 2, 1, { advance: 1 }), op(0, 6, 0, { advance: 1 })]);
     const reset = made(union, madeBy, 1, "step.reopened", "pressure");
     const end = made(union, madeBy, 0, "run.completed");
     expect(reset.hlc < end.hlc).toBe(true);
-    const state = foldRun(union);
-    expect(state?.status).toBe("completed");
-    expect(state && runOutcome(middleDefinition, checklistText, state).kind).toBe("completed-with-open-steps");
-    expect(runConflicts(union, middleContent)).toEqual([{ eventId: end.id, kind: "refused", code: "steps-outstanding" }]);
+    expect(listed(union)).toEqual([[end.id, "unseen", reset.id]]);
   });
 
-  it("a completion on one device of a timer the other restarted meanwhile is refused (rule 7.5)", () => {
-    const { union, madeBy } = simulateDevices(
-      [0, 0],
-      [op(0, 0, 0), op(0, 0, 1), op(0, 0, 2), op(0, 3, 4), send(0, 1), op(1, 3, 4, { advance: 10 }), op(0, 8, 4, { advance: 200 })],
-    );
-    const done = made(union, madeBy, 0, "step.completed", "prebreathe");
-    expect(done.type === "step.completed" ? done.timer?.override : "missing").toBeUndefined();
-    expect(runConflicts(union, middleContent)).toEqual([{ eventId: done.id, kind: "refused", code: "timer-started-elsewhere" }]);
+  it("do not clash when they are notes or acknowledgements, or were made without one", () => {
+    const { union, madeBy, logs } = simulateDevices([0, 0], [op(0, 0, 0), send(0, 1)]);
+    expect(new Set(madeBy.values())).toEqual(new Set([0]));
+    const other = foldRun(logs[1] ?? []);
+    if (other === null) throw new Error("no copy");
+    const at = (ms: number, n: number): CommandContext => ({ now: new Date(ms).toISOString(), hlc: `${String(ms)}-0000-${DEVICE_IDS[1]}`, newId: testId(8000 + n), idleGapThresholdSeconds: 1e9 });
+    const early = addNote(middleDefinition, other, { text: "windy" }, at(Date.UTC(2026, 11, 19, 12, 1, 0), 1));
+    if (!early.ok) throw new Error(early.error.code);
+    const own = foldRun(union);
+    if (own === null) throw new Error("no run");
+    const late = completeStep(middleDefinition, own, { stepId: "pressure", values: { o2: { kind: "number", raw: "200", unit: "bar" } }, cellsByPosition: {} }, { ...at(Date.UTC(2026, 11, 19, 12, 2, 0), 2), hlc: `${String(Date.UTC(2026, 11, 19, 12, 2, 0))}-0000-${DEVICE_IDS[0]}` });
+    if (!late.ok) throw new Error(late.error.code);
+    expect(runStanding([...union, early.value, late.value], middleContent)).toEqual({ kind: "clear" });
+  });
+
+  it("a reset after the other device completed the run is an entry after the end", () => {
+    const { union, madeBy } = simulateDevices([0, 0], [...preludeOps(2), op(0, 6), op(1, 2, 1)]);
+    const reset = made(union, madeBy, 1, "step.reopened", "pressure");
+    expect(foldRun(union)?.status).toBe("completed");
+    expect(listed(union)).toEqual([[reset.id, "anomaly", "after-run-ended"]]);
+    expect(runStanding(union, middleContent).kind).toBe("conflict");
+    expect(runStanding(union).kind).toBe("conflict");
+  });
+
+  it("stay a clash once a device that holds both goes on", () => {
+    const { union, logs } = simulateDevices([0, 0], [op(0, 0, 1), send(0, 1), op(0, 0, 0), op(1, 0, 2), send(1, 0), op(0, 0, 5)]);
+    expect(logs[0]).toHaveLength(union.length);
+    expect(runConflicts(union, middleContent)).toHaveLength(1);
+    expect(union.at(-1)?.after).toHaveLength(2);
+  });
+});
+
+describe("rule 5.17: entries that others name and the log does not hold", () => {
+  it("make it incomplete, whichever is missing and whatever else it holds, with the content or without", () => {
+    const { union } = simulateDevices([0], [...preludeOps(1), op(0, 5), op(0, 4, 0), op(0, 4, 1), op(0, 4, 2), op(0, 6)]);
+    expect(runStanding(union, middleContent)).toEqual({ kind: "clear" });
+    union.slice(0, -1).forEach((missing, index) => {
+      const part = union.filter((event) => event !== missing);
+      expect(runStanding(part, middleContent).kind).toBe("incomplete");
+      expect(runStanding(part).kind).toBe("incomplete");
+      if (index > 0) expect(runConflicts(part)).toContainEqual({ eventId: union[index + 1]?.id, kind: "missing", missingIds: [missing.id] });
+    });
+  });
+
+  it("come before a clash, because the entry it lacks may tie the others together", () => {
+    const { union, madeBy } = simulateDevices([0, 0], [op(0, 0, 1), send(0, 1), op(0, 0, 0), op(1, 0, 2)]);
+    expect(runStanding(union, middleContent).kind).toBe("conflict");
+    expect(runStanding(union.filter((event) => event.type !== "step.completed" || event.stepId !== "pressure"), middleContent).kind).toBe("incomplete");
+    expect(new Set(madeBy.values()).size).toBe(2);
+  });
+
+  it("5.18 let nothing be added to it but a note and an abandonment, so no entry names more than its device held", () => {
+    const { union } = simulateDevices([0], preludeOps(1));
+    const part = foldRun(union.filter((_, index) => index !== 2));
+    if (part === null) throw new Error("no run");
+    expect(part.missing).toEqual([union[2]?.id]);
+    const c: CommandContext = { now: "2026-12-19T13:00:00.000Z", hlc: `${String(Date.UTC(2026, 11, 19, 13, 0, 0))}-0000-${DEVICE_IDS[1]}`, newId: testId(8000), idleGapThresholdSeconds: 1e9 };
+    const refused = { ok: false, error: { code: "records-missing", eventIds: part.missing } };
+    expect(reopenStep(middleDefinition, part, { stepId: "cells" }, c)).toEqual(refused);
+    expect(completeRun(middleDefinition, part, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual(refused);
+    expect(resumeRun(middleDefinition, part, {}, c)).toEqual(refused);
+    expect(addNote(middleDefinition, part, { text: "n" }, c).ok).toBe(true);
+    expect(abandonRun(middleDefinition, part, { linearityThresholds: THRESHOLDS }, c).ok).toBe(true);
+  });
+
+  it("a log with no start is no run, and never clear", () => {
+    const { union } = simulateDevices([0], preludeOps(1));
+    expect(runStanding(union.slice(1), middleContent)).toEqual({ kind: "incomplete", conflicts: [] });
+    expect(runStanding([], middleContent)).toEqual({ kind: "incomplete", conflicts: [] });
+  });
+});
+
+describe("rule 5.17: entries that say what came before them and still do not fit", () => {
+  const clean = () => simulateDevices([0], [...preludeOps(1), op(0, 6)]).union;
+  const changed = (match: (event: RunEvent) => boolean, change: Record<string, unknown>) => clean().map((event) => (match(event) ? ({ ...event, ...change } as RunEvent) : event));
+
+  it("a start that names another kind or generation, or part of a list that is done whole", () => {
+    expect(runStanding(clean(), middleContent)).toEqual({ kind: "clear" });
+    const start = clean()[0]?.id;
+    for (const change of [{ kind: "survival" }, { generation: middleDefinition.generation === "gen1" ? "gen2" : "gen1" }, { sectionIds: [] }, { sectionIds: ["prep"] }, { sectionIds: ["prep", "checks"] }, { sectionIds: ["nope"] }]) {
+      const log = changed((event) => event.type === "run.started", change);
+      expect(runConflicts(log, middleContent)[0]).toEqual({ eventId: start, kind: "start-differs" });
+      expect(runStanding(log, middleContent).kind).toBe("incomplete");
+    }
+    // The Post Dive list's sections are separate jobs.
+    const postDive = { ...middleContent, definition: { ...middleDefinition, kind: "postDive" as const } };
+    const scoped = changed((event) => event.type === "run.started", { kind: "postDive", sectionIds: ["prep", "checks"] });
+    expect(runConflicts(scoped, postDive)).toEqual([]);
+    expect(runConflicts(changed((event) => event.type === "run.started", { kind: "postDive", sectionIds: ["prep", "prep"] }), postDive)[0]).toMatchObject({ kind: "start-differs" });
+  });
+
+  it("a completion with other values than its command records, or a timer other than the one that ran", () => {
+    const values = changed((event) => event.type === "step.completed" && event.stepId === "cells", { values: {} });
+    expect(runConflicts(values, middleContent)[0]).toMatchObject({ kind: "refused", code: "missing-value" });
+    const timer = clean().map((event): RunEvent => (event.type === "step.completed" && event.timer !== undefined ? { ...event, timer: { ...event.timer, minimumSeconds: 1 } } : event));
+    expect(runConflicts(timer, middleContent)).toMatchObject([{ kind: "differs" }]);
+    expect(runStanding(timer, middleContent).kind).toBe("incomplete");
+  });
+
+  it("a reopening that leaves out a step it must take along, a pending one with its timer running included", () => {
+    const { union } = simulateDevices([0], [op(0, 0, 0), op(0, 0, 1), op(0, 0, 2), op(0, 3, 4), op(0, 2, 1), op(0, 0, 1), op(0, 0, 2), op(0, 8, 4, { advance: 400 })]);
+    // The reopening ended the timer, so the last completion was refused and is not there.
+    expect(union.at(-1)).toMatchObject({ type: "step.completed", stepId: "scrubber" });
+    expect(runConflicts(union, middleContent)).toEqual([]);
+    const reset = union.find((event) => event.type === "step.reopened");
+    const short = union.map((event): RunEvent => (event.type === "step.reopened" ? { ...event, alsoReopened: (event.alsoReopened ?? []).filter((stepId) => stepId !== "prebreathe") } : event));
+    expect(foldRun(short)?.steps["prebreathe"]?.timerStartedAt).toBeDefined();
+    expect(runConflicts(short, middleContent)).toEqual([{ eventId: reset?.id, kind: "reset-incomplete", stepIds: ["prebreathe"] }]);
   });
 
   it("a completion with a logged override of a timer another device started stands", () => {
@@ -135,23 +218,22 @@ describe("rule 5.17: the clashes a merge can make", () => {
     // Rule 7.6: the record keeps the start another device's clock gave, and is no measurement.
     expect(foldRun(union)?.steps["prebreathe"]).toMatchObject({ status: "completed", timerUnmeasured: true, timer: { override: { reason: "test run" } } });
   });
+});
 
-  it("the same step completed on two devices that did not see each other is a clash", () => {
-    const { union, madeBy } = simulateDevices([0, 0], [send(0, 1), op(0, 0, 0), op(1, 0, 0)]);
-    const second = made(union, madeBy, 1, "step.completed", "cells");
-    expect(runConflicts(union, middleContent)).toEqual([{ eventId: second.id, kind: "refused", code: "already-completed" }]);
-  });
-
-  it("a reset that the other device's entry did not see is the fold's anomaly", () => {
-    const { union, madeBy } = simulateDevices([0, 0], [op(0, 0, 0), op(0, 0, 1), send(0, 1), op(0, 2, 1), op(1, 0, 2)]);
-    const entry = made(union, madeBy, 1, "step.completed", "scrubber");
-    expect(runConflicts(union, middleContent)).toEqual([{ eventId: entry.id, kind: "anomaly", reason: "reset-not-seen" }]);
-  });
-
+describe("rule 5.17: two ends of one run, and content this build does not hold", () => {
   it("both devices completing a run they both held whole is no clash", () => {
     const { union } = simulateDevices([0, 0], [...preludeOps(2), op(0, 6), op(1, 6)]);
     expect(foldRun(union)?.anomalies.map((anomaly) => anomaly.reason)).toEqual(["after-run-ended"]);
     expect(runConflicts(union, middleContent)).toEqual([]);
+    expect(runStanding(union, middleContent)).toEqual({ kind: "clear" });
+    expect(runStanding(union)).toEqual({ kind: "clear" });
+  });
+
+  it("a second finish made without other entries of the run does not agree with the first, whatever it says", () => {
+    const { union, madeBy } = simulateDevices([0, 0], [...preludeOps(2), op(0, 2, 0), op(0, 0, 0), op(0, 6), op(1, 6)]);
+    const second = made(union, madeBy, 1, "run.completed");
+    expect(listed(union)).toEqual([[second.id, "unseen", made(union, madeBy, 0, "step.reopened").id, made(union, madeBy, 0, "step.completed", "cells").id]]);
+    expect(runStanding(union, middleContent).kind).toBe("conflict");
   });
 
   it("two completions that recorded other cell check thresholds are a clash, because the kept one settles the flags", () => {
@@ -184,11 +266,26 @@ describe("rule 5.17: the clashes a merge can make", () => {
     expect(runConflicts([...union, abandoned.value], middleContent)).toEqual([{ eventId: abandoned.value.id, kind: "anomaly", reason: "after-run-ended" }]);
   });
 
-  it("content that is not the version the run started with lists only the fold's anomalies", () => {
-    const { union, madeBy } = simulateDevices([0, 0], [send(0, 1), op(0, 0, 0), op(1, 0, 0)]);
-    made(union, madeBy, 1, "step.completed", "cells");
-    expect(runConflicts(union, { definition: { ...middleDefinition, structureVersion: middleDefinition.structureVersion + 1 }, text: checklistText })).toEqual([]);
-    expect(runConflicts(union, { definition: middleDefinition, text: { ...checklistText, textVersion: checklistText.textVersion + 1 } })).toEqual([]);
+  it("without the version the run started with, a log whose entries say what came before them is judged by that alone, and one of 0.1.0 is unchecked", () => {
+    const alone = simulateDevices([0], [...preludeOps(1), op(0, 6)]).union;
+    const others = [
+      undefined,
+      { definition: { ...middleDefinition, structureVersion: middleDefinition.structureVersion + 1 }, text: checklistText },
+      { definition: middleDefinition, text: { ...checklistText, textVersion: checklistText.textVersion + 1 } },
+    ];
+    for (const content of others) {
+      expect(runStanding(alone, content)).toEqual({ kind: "clear" });
+      expect(runStanding(alone.map(as010), content)).toEqual({ kind: "unchecked", conflicts: [] });
+      // One entry of 0.1.0 is enough, as from a tab still open on it: nothing says what it followed.
+      let count = 0;
+      const oneOlder = simulateDevices([0], [...preludeOps(1), op(0, 6)], (event) => ((count += 1) === 4 ? as010(event) : event)).union;
+      expect(oneOlder.filter((event) => event.after === undefined)).toHaveLength(1);
+      expect(runStanding(oneOlder, content)).toEqual({ kind: "unchecked", conflicts: [] });
+      expect(runStanding(oneOlder, middleContent)).toEqual({ kind: "clear" });
+      const [start, end] = [alone[0], alone.at(-1)].flatMap((event) => (event === undefined ? [] : [as010(event)]));
+      expect(runStanding(start === undefined || end === undefined ? [] : [start, end], content).kind).toBe("unchecked");
+    }
+    expect(runStanding(alone.map(as010), middleContent)).toEqual({ kind: "clear" });
   });
 });
 
@@ -234,16 +331,18 @@ describe("rule 5.17: properties over devices that send each other any part of th
     let confirmed = 0;
     fc.assert(
       fc.property(fc.boolean(), fc.array(work(fc.constant(0)), { minLength: 5, maxLength: 60 }), (prelude, ops) => {
-        const all = prelude ? [...preludeOps(1), ...ops] : ops;
+        // The whole list with a return after it, confirmed in part, then anything.
+        const all = prelude ? [...preludeOps(1), op(0, 5), op(0, 4, 0), op(0, 4, 1), ...ops] : ops;
         const older = simulateDevices([0], all, as010).union;
         const state = foldRun(older);
-        expect(state).toEqual(foldRun(simulateDevices([0], all).union));
+        const now = foldRun(simulateDevices([0], all).union);
+        expect({ ...state, heads: [] }).toEqual({ ...now, heads: [] });
         expect(state?.anomalies).toEqual([]);
-        // With the content and without, as the app asks for one device's log (standing.ts).
-        expect(runConflicts(older, middleContent)).toEqual([]);
+        // With the content and without.
+        expect(runStanding(older, middleContent)).toEqual({ kind: "clear" });
         expect(runConflicts(older)).toEqual([]);
         for (const step of Object.values(state?.steps ?? {})) {
-          if (step.resetIds !== undefined && step.status !== "pending") redone += 1;
+          if (step.completions > 1 && step.status !== "pending") redone += 1;
           if (step.reverifiedHlc !== undefined) confirmed += 1;
           expect(step.timerUnmeasured).toBeUndefined();
         }
@@ -274,12 +373,12 @@ describe("rule 5.17: properties over devices that send each other any part of th
     expect(turns).toBeGreaterThan(0);
   });
 
-  it("an event whose device held every event stamped before it never clashes; the clashes depend on the event set alone", () => {
-    let clashes = 0;
-    let informed = 0;
+  it("the run is clear exactly when every entry that changes it was made holding all such entries before it, and nothing but what the copy holds", () => {
+    const seen = { clear: 0, conflict: 0, incomplete: 0, unchecked: 0 };
+    let turns = 0;
     fc.assert(
       fc.property(scenario, ({ offsets: clocks, ops, keys }) => {
-        const { logs, union, known } = simulateDevices(clocks, ops);
+        const { logs, union, known, madeBy } = simulateDevices(clocks, ops);
         const key = (index: number) => keys[index % Math.max(1, keys.length)] ?? index;
         // An arbitrary part of the union, shuffled, with some events twice.
         const part = union.filter((_, index) => key(index) % 3 !== 0);
@@ -287,28 +386,51 @@ describe("rule 5.17: properties over devices that send each other any part of th
           .map((event, index) => ({ event, sort: key(index + 7) }))
           .sort((a, b) => a.sort - b.sort)
           .map((entry) => entry.event);
-        expect(runConflicts(shuffled, middleContent)).toEqual(runConflicts(part, middleContent));
+        expect(runStanding(shuffled, middleContent)).toEqual(runStanding(part, middleContent));
         for (const log of [...logs, union, part]) {
-          const conflicts = runConflicts(log, middleContent);
-          clashes += conflicts.length;
-          const clashing = new Set(conflicts.map((conflict: RunConflict) => conflict.eventId));
+          const { kind } = runStanding(log, middleContent);
+          seen[kind] += 1;
+          if (!log.some((event) => event.type === "run.started")) {
+            expect(kind).toBe("incomplete");
+            continue;
+          }
           const ids = new Set(log.map((event) => event.id));
+          const ends = log.filter((event) => event.type === "run.completed").map((event) => event.id);
+          // The simulation has no note or acknowledgement: every entry changes the run. A second
+          // finish agrees with the first, so neither needs to have seen the other.
+          const inOrder = log.every((event) => log.every((other) => !(other.hlc < event.hlc) || known.get(event.id)?.has(other.id) === true || (ends.includes(event.id) && ends.includes(other.id))));
+          const whole = log.every((event) => [...(known.get(event.id) ?? [])].every((id) => ids.has(id)));
+          expect(kind).toBe(!whole ? "incomplete" : inOrder ? "clear" : "conflict");
+          if (kind === "clear" && new Set(log.map((event) => madeBy.get(event.id))).size > 1) turns += 1;
+        }
+      }),
+      { numRuns: 300 },
+    );
+    expect(Math.min(seen.clear, seen.conflict, seen.incomplete, turns)).toBeGreaterThan(0);
+  });
+
+  it("with devices on version 0.1.0 among them, a clear run still had every entry made holding all before it", () => {
+    let clear = 0;
+    let mixed = 0;
+    fc.assert(
+      fc.property(scenario, fc.integer({ min: 1, max: 7 }), ({ offsets: clocks, ops }, older) => {
+        const is010 = (device: number) => ((older >>> device) & 1) === 1;
+        const { logs, union, known } = simulateDevices(clocks, ops, (event, device) => (is010(device) ? as010(event) : event));
+        for (const log of [...logs, union]) {
+          if (runStanding(log, middleContent).kind !== "clear") continue;
+          clear += 1;
+          if (log.some((event) => event.after === undefined) && log.some((event) => event.after !== undefined)) mixed += 1;
+          const ends = log.filter((event) => event.type === "run.completed").map((event) => event.id);
           for (const event of log) {
-            if (event.type === "run.started") continue;
-            const held = known.get(event.id) ?? new Set<string>();
-            // Every event of this copy stamped before it, its device held, and no more.
-            const earlier = log.filter((other) => other.hlc < event.hlc);
-            const fully = earlier.every((other) => held.has(other.id)) && [...held].every((id) => ids.has(id));
-            if (!fully) continue;
-            informed += 1;
-            expect(clashing.has(event.id)).toBe(false);
+            const without = log.filter((other) => other.hlc < event.hlc && known.get(event.id)?.has(other.id) !== true && !(ends.includes(event.id) && ends.includes(other.id)));
+            expect(without).toEqual([]);
           }
         }
       }),
       { numRuns: 300 },
     );
-    expect(clashes).toBeGreaterThan(0);
-    expect(informed).toBeGreaterThan(0);
+    expect(clear).toBeGreaterThan(0);
+    expect(mixed).toBeGreaterThan(0);
   });
 
   it("with no clash, a completed run has no open step and every timed completion without an override ran on its own device's clock", () => {
@@ -319,7 +441,7 @@ describe("rule 5.17: properties over devices that send each other any part of th
         const { logs, union } = simulateDevices(clocks, ops);
         const part = union.filter((_, index) => (keys[index % Math.max(1, keys.length)] ?? 1) % 4 !== 0);
         for (const log of [...logs, union, part]) {
-          if (runConflicts(log, middleContent).length > 0) continue;
+          if (runStanding(log, middleContent).kind !== "clear") continue;
           const state = foldRunVisiting(log, (before, event) => {
             if (event.type !== "step.completed" || event.timer === undefined || event.timer.override !== undefined) return;
             timed += 1;

@@ -10,6 +10,7 @@ import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
+import { isUnresolved } from "../standing";
 import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type LoadedRun } from "../store";
 import { canPrint } from "../../platform/print";
 import { ERRORS, GENERATION_SHORT, HISTORY, REPORT, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
@@ -267,7 +268,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
       {report !== undefined && (
         <section aria-labelledby="sheet-cells" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="sheet-cells">{SUMMARY.cellCheckTitle}</h3>
-          <CellCheckReport report={report} />
+          {isUnresolved(run) ? <p>{SUMMARY.cellCheckUnresolved}</p> : <CellCheckReport report={report} />}
         </section>
       )}
 

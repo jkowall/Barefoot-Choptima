@@ -95,9 +95,9 @@ function setAside(run: ClashRun): ReadonlySet<string> {
 
 /**
  * The entries a clash concerns: the event it names, then the one it is set against when that says
- * what the clash is. For a step completed twice that is the completion the named one replaced,
- * whose values nothing else on the screen shows; for a second end of the run, the end that stands,
- * whose thresholds or kind the second one does not share.
+ * what the clash is. For a step completed on two devices that is the completion the named one
+ * replaced, whose values nothing else on the screen shows; for a second end of the run, the end
+ * that stands, whose thresholds or kind the second one does not share.
  */
 function entriesOf(run: ClashRun, conflict: RunConflict): readonly { readonly event: RunEvent; readonly mark: string }[] {
   const event = run.events.find((candidate) => candidate.id === conflict.eventId);
@@ -109,10 +109,10 @@ function entriesOf(run: ClashRun, conflict: RunConflict): readonly { readonly ev
     const standing = isEnd(event) ? before.find(isEnd) : undefined;
     return [{ event, mark: CONFLICT.notApplied }, ...(standing === undefined ? [] : [{ event: standing, mark: CONFLICT.applied }])];
   }
-  const replaced = conflict.kind === "refused" && conflict.code === "already-completed" && event.type === "step.completed"
-    ? before.find((candidate) => candidate.type === "step.completed" && candidate.stepId === event.stepId)
+  const replaced = event.type === "step.completed" && conflict.kind === "unseen"
+    ? before.find((candidate) => candidate.type === "step.completed" && candidate.stepId === event.stepId && conflict.unseenIds.includes(candidate.id))
     : undefined;
-  return [{ event, mark: CONFLICT.applied }, ...(replaced === undefined ? [] : [{ event: replaced, mark: CONFLICT.replaced }])];
+  return [{ event, mark: aside.has(event.id) ? CONFLICT.notApplied : CONFLICT.applied }, ...(replaced === undefined ? [] : [{ event: replaced, mark: CONFLICT.replaced }])];
 }
 
 function isEnd(event: RunEvent): boolean {
@@ -129,8 +129,7 @@ function isEnd(event: RunEvent): boolean {
 export function ClashNotice({ run, inRunner = false }: { readonly run: ClashRun; readonly inRunner?: boolean }) {
   const standing = standingOf(run);
   if (standing.kind === "clear") return null;
-  const incomplete = standing.kind === "incomplete";
-  const [title, body] = incomplete ? [CONFLICT.incompleteTitle, inRunner ? CONFLICT.runnerIncomplete : CONFLICT.incomplete]
+  const [title, body] = standing.kind === "incomplete" ? [CONFLICT.incompleteTitle, inRunner ? CONFLICT.runnerIncomplete : CONFLICT.incomplete]
     : standing.kind === "unchecked" ? [CONFLICT.uncheckedTitle, CONFLICT.unchecked]
     : [CONFLICT.title, inRunner ? CONFLICT.runnerBody : CONFLICT.body];
   return (
@@ -144,8 +143,7 @@ export function ClashNotice({ run, inRunner = false }: { readonly run: ClashRun;
             {standing.conflicts.map((conflict) => (
               // One event can be listed for two reasons: an id two events share, and one of them set aside.
               <li key={`${conflict.eventId}-${conflict.kind}-${conflict.kind === "anomaly" ? conflict.reason : ""}`}>
-                {/* With one device's records there is no other device to name: each line then says only that the entry does not follow. */}
-                <p>{incomplete && conflict.kind !== "anomaly" ? CONFLICT.incompleteEntry : conflictText(conflict)} <span className="bf-reading">{conflict.eventId}</span></p>
+                <p>{conflictText(conflict)} <span className="bf-reading">{conflict.eventId}</span></p>
                 {"stepIds" in conflict && (
                   <dl className="bf-clash__entry"><Row label={CONFLICT.steps}>{conflict.stepIds.map((stepId) => <span key={stepId}>{stepName(run, stepId)}</span>)}</Row></dl>
                 )}

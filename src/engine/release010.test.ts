@@ -1,14 +1,14 @@
 /**
  * Runs that version 0.1.0 recorded (documentation/engine.md rules 4.13 and 5.17). 0.1.0 is
- * released and writes `alsoReopened`, but neither `knownResets` nor `confirmedHlc`. What it
- * recorded on one device must read in this build exactly as it read there, and what two devices
- * recorded without hearing of each other must still show as a clash.
+ * released, and nothing in its entries says what its device held (`after`). What it recorded on one
+ * device must read in this build exactly as it read there, and what two devices recorded shows as a
+ * clash, since nothing says that either had the other's entries.
  */
 import { describe, expect, it } from "vitest";
 import { UNIT_GENERATIONS, getChecklistText } from "../checklists";
 import type { UnitGeneration } from "../checklists/types";
-import { addNote, completeStep, reopenStep } from "./commands";
-import { runConflicts } from "./conflicts";
+import { addNote, reopenStep, skipStep } from "./commands";
+import { runConflicts, runStanding } from "./conflicts";
 import type { ConflictContent } from "./conflicts";
 import { foldRun } from "./fold";
 import { as010, assemblySteps, finish, handOf, reopenedAssembly, returnAndConfirm, shownBy010 } from "./testing/release010";
@@ -22,16 +22,6 @@ function contentOf(hand: Hand): ConflictContent {
   return { definition: hand.definition, text };
 }
 
-/** The state without the ids of the resets, which 0.1.0 did not keep and no view reads. */
-function readable(state: RunState): RunState {
-  return {
-    ...state,
-    steps: Object.fromEntries(
-      Object.entries(state.steps).map(([stepId, step]) => [stepId, Object.fromEntries(Object.entries(step).filter(([key]) => key !== "resetIds"))]),
-    ) as unknown as RunState["steps"],
-  };
-}
-
 function folded(events: readonly RunEvent[]): RunState {
   const state = foldRun(events);
   if (state === null) throw new Error("no run");
@@ -42,14 +32,13 @@ function folded(events: readonly RunEvent[]): RunState {
 function expectAsShown(events: readonly RunEvent[], content: ConflictContent): void {
   const state = folded(events);
   expect(state.anomalies).toEqual([]);
-  expect(readable(state)).toEqual(readable(shownBy010(events)));
+  // The heads are the split log's in one and this one's in the other; no view reads them.
+  expect({ ...state, heads: [] }).toEqual({ ...shownBy010(events), heads: [] });
   expect(runConflicts(events, content)).toEqual([]);
   expect(runConflicts(events)).toEqual([]);
   // Order never matters (rule 3.3).
   expect(folded([...events].reverse())).toEqual(state);
 }
-
-const FIELDS_010_LACKS = ["knownResets", "confirmedHlc"];
 
 describe("rule 4.13: a run version 0.1.0 recorded on one device reads as 0.1.0 showed it", () => {
   for (const generation of UNIT_GENERATIONS) {
@@ -57,9 +46,9 @@ describe("rule 4.13: a run version 0.1.0 recorded on one device reads as 0.1.0 s
       const { hand, confirmed } = reopenedAssembly(generation, 60, as010);
       const events = hand.events();
       const content = contentOf(hand);
-      // The log has the shape at issue: resets, entries after them of every kind the rule checks,
-      // and none of the fields 0.1.0 lacks.
-      expect(events.filter((event) => FIELDS_010_LACKS.some((field) => field in event))).toEqual([]);
+      // The log has the shape 0.1.0 wrote: reopenings that take other steps along, entries of every
+      // kind after them, and nothing that says what came before.
+      expect(events.filter((event) => "after" in event)).toEqual([]);
       const resets = events.filter((event) => event.type === "step.reopened" && event.alsoReopened !== undefined);
       expect(resets.map((event) => (event.type === "step.reopened" ? event.stepId : ""))).toEqual(["calibrate", "oxygen-flush"]);
       const firstReset = resets[0]?.hlc ?? "";
@@ -72,7 +61,7 @@ describe("rule 4.13: a run version 0.1.0 recorded on one device reads as 0.1.0 s
       const state = folded(events);
       expect(state.status).toBe("active");
       for (const stepId of assemblySteps(hand.definition, 13, 23)) expect(state.steps[stepId]?.status).toBe("completed");
-      expect(state.steps["calibrate"]).toMatchObject({ completions: 3, resetIds: resets.map((event) => event.id).sort() });
+      expect(state.steps["calibrate"]).toMatchObject({ completions: 3 });
       expect(nextStep(hand.definition, state)?.stepId).toBe("negative-test");
       // The timer runs on, on the clock it was started on, and its minimum is met when it was met there.
       const step = hand.definition.sections.flatMap((section) => section.steps).find((candidate) => candidate.id === "negative-test");
@@ -104,8 +93,7 @@ describe("rule 4.13: a run version 0.1.0 recorded on one device reads as 0.1.0 s
         expect(timed).not.toHaveProperty("timerUnmeasured");
         expect(timerRanSeconds(timed)).toBeGreaterThanOrEqual(timed?.timer?.minimumSeconds ?? Number.POSITIVE_INFINITY);
       }
-      // A remark another device adds makes the log one of two devices, so the commands are asked
-      // about every entry. None is refused: what 0.1.0 left out is told by its device id.
+      // A remark another device adds names them all, and changes nothing.
       const elsewhere = handOf(reopenedAssembly(generation, 61, as010).driven, events, "device2", 62, (event) => event);
       elsewhere.run((c) => addNote(elsewhere.definition, elsewhere.state(), { text: "read on the tablet" }, c));
       expect(runConflicts(elsewhere.events(), content)).toEqual([]);
@@ -123,9 +111,9 @@ describe("rule 4.13: a run version 0.1.0 recorded on one device reads as 0.1.0 s
       returnAndConfirm(updated);
       for (const stepId of assemblySteps(hand.definition, 29, 30)) updated.complete(stepId);
       finish(updated);
-      expect(updated.events().some((event) => "knownResets" in event)).toBe(true);
+      // The first entry of this build names every one of 0.1.0's, and the rest name the one before.
+      expect(updated.events()[hand.events().length]?.after).toEqual(hand.events().map((event) => event.id));
       expect(updated.state()).toMatchObject({ status: "completed", anomalies: [] });
-      expect(updated.state().steps["calibrate"]?.resetIds).toHaveLength(3);
       expect(runConflicts(updated.events(), contentOf(updated))).toEqual([]);
     });
   }
@@ -142,60 +130,49 @@ describe("rules 4.13 and 5.17: runs 0.1.0 recorded on two devices still clash", 
     return { a, b, union, content: contentOf(hand) };
   }
 
+  const standing = (events: readonly RunEvent[], content: ConflictContent) => runStanding(events, content).kind;
+
   for (const generation of UNIT_GENERATIONS) {
-    it(`assembly.${generation}: an entry of the device that did not hear of the other's reopening is not applied`, () => {
+    it(`assembly.${generation}: an entry of the device that did not hear of the other's reopening clashes with it`, () => {
       const { a, b, union, content } = apart(generation, 70);
       const reset = a.run((c) => reopenStep(a.definition, a.state(), { stepId: "calibrate" }, c));
       b.wait(60);
       const late = b.complete("computer-gases");
       expect(late.hlc > reset.hlc).toBe(true);
-      const state = folded(union());
-      expect(state.steps["computer-gases"]?.status).toBe("pending");
-      expect(state.anomalies).toEqual([{ eventId: late.id, reason: "reset-unknown" }]);
-      expect(runConflicts(union(), content)).toEqual([{ eventId: late.id, kind: "anomaly", reason: "reset-unknown" }]);
-      // 0.1.0 showed it as done, which is what the rule is there to end.
-      expect(shownBy010(union()).steps["computer-gases"]?.status).toBe("completed");
+      const conflicts = runConflicts(union(), content);
+      expect(conflicts).toMatchObject([{ eventId: late.id, kind: "unseen" }]);
+      expect(conflicts[0]?.kind === "unseen" ? conflicts[0].unseenIds : []).toContain(reset.id);
+      expect(standing(union(), content)).toBe("conflict");
     });
 
-    it(`assembly.${generation}: a redo after the device's own reopening is not applied while another device's sorts before it`, () => {
-      const { a, b, union, content } = apart(generation, 73);
-      b.run((c) => reopenStep(b.definition, b.state(), { stepId: "oxygen-flush" }, c));
-      a.wait(60);
+    it(`assembly.${generation}: taken over from another device whole, it reads as a clash too, since 0.1.0 did not record what it had received; in this build it is none`, () => {
+      const { a, content } = apart(generation, 76);
       a.run((c) => reopenStep(a.definition, a.state(), { stepId: "calibrate" }, c));
-      const redo = a.complete("oxygen-flush");
-      // On its own device it stands; beside the other's reopening it cannot say that it saw it.
-      expect(a.state().steps["oxygen-flush"]?.status).toBe("completed");
-      expect(runConflicts(a.events(), content)).toEqual([]);
-      const state = folded(union());
-      expect(state.steps["oxygen-flush"]?.status).toBe("pending");
-      expect(runConflicts(union(), content)).toContainEqual({ eventId: redo.id, kind: "anomaly", reason: "reset-unknown" });
+      const { driven } = reopenedAssembly(generation, 76, as010);
+      const taken = handOf(driven, a.events(), "device2", 79, as010);
+      const redo = taken.complete("oxygen-flush");
+      expect(runConflicts(taken.events(), content)).toMatchObject([{ eventId: redo.id, kind: "unseen" }]);
+      expect(standing(taken.events(), content)).toBe("conflict");
+      const now = handOf(driven, a.events(), "device2", 80, (event) => event);
+      now.complete("oxygen-flush");
+      expect(standing(now.events(), content)).toBe("clear");
     });
 
-    it(`assembly.${generation}: taken over from another device after its reopening, it reads as a clash, since 0.1.0 did not record what it had received`, () => {
-      const { a, b, union, content } = apart(generation, 76);
-      a.run((c) => reopenStep(a.definition, a.state(), { stepId: "calibrate" }, c));
-      const taken = handOf(reopenedAssembly(generation, 76, as010).driven, a.events(), "device2", 79, as010);
-      // The engine that recorded it held the reopening, and this build cannot tell. The redo is
-      // refused by the fold from its first entry on.
-      const redo = taken.run((c) => completeStep(taken.definition, taken.state(), { stepId: "oxygen-flush", values: {}, cellsByPosition: {} }, c));
-      expect(taken.state().steps["oxygen-flush"]?.status).toBe("pending");
-      expect(runConflicts(taken.events(), content)).toEqual([{ eventId: redo.id, kind: "anomaly", reason: "reset-unknown" }]);
-      expect(union().length).toBe(b.events().length + 1);
-      // The same take-over in this build names the reopening, and stands.
-      const now = handOf(reopenedAssembly(generation, 76, as010).driven, a.events(), "device2", 80, (event) => event);
-      now.run((c) => completeStep(now.definition, now.state(), { stepId: "oxygen-flush", values: {}, cellsByPosition: {} }, c));
-      expect(now.state().steps["oxygen-flush"]?.status).toBe("completed");
-      expect(runConflicts(now.events(), content)).toEqual([]);
-    });
-
-    it(`assembly.${generation}: a copy that lacks one of the device's own reopenings cannot tell from the entry; the commands refuse the redo`, () => {
+    it(`assembly.${generation}: a copy that lacks one of the device's own entries cannot tell from the others; the commands refuse what does not follow`, () => {
       const { hand } = reopenedAssembly(generation, 82, as010);
+      const content = contentOf(hand);
       const reset = hand.events().filter((event) => event.type === "step.reopened").at(-1);
       const part = hand.events().filter((event) => event !== reset);
       expect(folded(part).anomalies).toEqual([]);
-      const refused = runConflicts(part, contentOf(hand));
-      expect(refused[0]).toMatchObject({ kind: "refused", code: "already-completed" });
-      expect(runConflicts([...part, ...(reset === undefined ? [] : [reset])], contentOf(hand))).toEqual([]);
+      expect(runConflicts(part, content)[0]).toMatchObject({ kind: "refused", code: "already-completed" });
+      expect(standing(part, content)).toBe("incomplete");
+      expect(standing(hand.events(), content)).toBe("clear");
+      // Gone on with here from such a part, it clashes once the entry it lacked arrives.
+      const { driven } = reopenedAssembly(generation, 82, as010);
+      const other = handOf(driven, hand.events().slice(0, 5), "device2", 83, (event) => event);
+      other.run((c) => addNote(other.definition, other.state(), { text: "n" }, c));
+      const skipped = other.run((c) => skipStep(other.definition, other.state(), { stepId: "calibrate", reason: "test" }, c));
+      expect(runConflicts([...hand.events(), ...other.events().slice(5)], content)).toContainEqual(expect.objectContaining({ eventId: skipped.id, kind: "unseen" }));
     });
   }
 });

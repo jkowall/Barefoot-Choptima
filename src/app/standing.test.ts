@@ -40,11 +40,13 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
     expect(standingOf(run)).toBe(standingOf(run));
   });
 
-  it("calls records from more than one device that this build cannot check unchecked, and counts them as unresolved", () => {
+  it("calls a run 0.1.0 recorded on a list this build does not hold unchecked, and counts it as unresolved; entries that name what came before them need no list", () => {
     const merged = simulateDevices([0, 0], [...preludeOps(2), op(1, 6)]);
     expect(standingOf(loaded(merged.union))).toEqual({ kind: "clear" });
-    expect(standingOf(loaded(merged.union, false))).toEqual({ kind: "unchecked", conflicts: [] });
-    expect(standingOf(loaded(alone.union, false))).toEqual({ kind: "clear" });
+    expect(standingOf(loaded(merged.union, false))).toEqual({ kind: "clear" });
+    const older = loaded(alone.union.map(as010), false);
+    expect(standingOf(older)).toEqual({ kind: "unchecked", conflicts: [] });
+    expect(countedStates([older])).toEqual([]);
   });
 
   it("calls one device's build with a record missing incomplete, never clashing, and counts it as unresolved", () => {
@@ -57,7 +59,6 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
     expect(statsRuns([run])).toEqual([]);
     // The step it lacks is open, which says more than incomplete does.
     expect(runStatus(run)).toEqual({ label: "Finished with open steps", tone: "caution" });
-    // With a completion that names a reset the file left out, no step need be open.
     const active = loaded(part.filter((event) => event.type !== "run.completed"));
     expect(standingOf(active).kind).toBe("incomplete");
     expect(runStatus(active)).toEqual({ label: "Records incomplete", tone: "caution" });
@@ -110,9 +111,9 @@ describe("rule 4.13 in the app: a run version 0.1.0 recorded reads as it read th
       expect(countedRuns([done])).toEqual([done]);
       expect(unitBuilds([done])).toEqual([done]);
       expect(statsRuns([done])).toHaveLength(1);
-      // This build does not hold every list version there will be: one device's run is still clear.
-      expect(standingOf({ events: [...done.events] })).toEqual({ kind: "clear" });
-      // A note from another device has the commands asked about all of it, and none is refused.
+      // A build that no longer holds its list version cannot put the entries to the commands.
+      expect(standingOf({ events: [...done.events] }).kind).toBe("unchecked");
+      // A note from another device names them all and changes nothing.
       const { driven } = reopenedAssembly(generation, 90, as010);
       const tablet = handOf(driven, done.events, "device2", 91, (event) => event);
       tablet.run((c) => addNote(tablet.definition, tablet.state(), { text: "read on the tablet" }, c));
@@ -129,7 +130,7 @@ describe("rule 4.13 in the app: a run version 0.1.0 recorded reads as it read th
       const merged = real(hand, [...new Map([...phone.events(), ...tablet.events()].map((event) => [event.id, event])).values()]);
       const standing = standingOf(merged);
       expect(standing.kind).toBe("conflict");
-      expect(standing.kind === "conflict" ? standing.conflicts : []).toContainEqual({ eventId: late.id, kind: "anomaly", reason: "reset-unknown" });
+      expect(standing.kind === "conflict" ? standing.conflicts.map((conflict) => [conflict.eventId, conflict.kind]) : []).toContainEqual([late.id, "unseen"]);
       expect(standing.kind === "conflict" ? standing.conflicts : []).toEqual(runConflicts(merged.events, merged.content));
       expect(runStatus(merged)).toEqual({ label: "Records clash", tone: "caution" });
       expect(countedRuns([merged])).toEqual([]);

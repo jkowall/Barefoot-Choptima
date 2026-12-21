@@ -76,9 +76,11 @@ test("a build finished without the other device's recalibration never leads on t
   await expect(page.getByText("Records clash").first()).toBeVisible();
   await row.click();
   const notice = page.locator(".bf-callout", { hasText: "Records from more than one device clash in this run" });
-  await expect(notice).toContainText("The run was finished on other records of the steps below than the ones held here");
-  await expect(notice).toContainText("14. ");
+  await expect(notice).toContainText(/This entry was made on a device that had not received \d+ earlier entries of this run\./);
   await expect(notice).toContainText("Run finished. Applied to this run");
+  const cells = page.locator("section", { has: page.locator("#sheet-cells") });
+  await expect(cells).toContainText("No result is given, because this run's records clash");
+  await expect(cells.locator("table")).toHaveCount(0);
 });
 
 test("a run in progress whose records clash offers its record and Abandon, and nothing else", async ({ page }) => {
@@ -93,7 +95,7 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await expect(page.getByText("This run cannot be finished. Abandon it and start the list again.")).toBeVisible();
   const clash = page.locator(".bf-clash > li");
   await expect(clash).toHaveCount(1);
-  await expect(clash).toContainText("A step was completed on two devices that had not received each other's records.");
+  await expect(clash).toContainText("This entry was made on a device that had not received an earlier entry of this run.");
   await expect(clash.locator(".bf-clash__entry", { hasText: action })).toHaveCount(2);
   await expect(clash).toContainText("Replaced by the entry above");
   await expect(activeCard(page)).toHaveCount(0);
@@ -102,6 +104,7 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await page.getByRole("button", { name: "Abandon the run" }).click();
   await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Assembly: records clash" })).toBeVisible();
+  await expect(page.locator("section", { has: page.locator("#summary-cells") })).toContainText("No result is given, because this run's records clash");
   await page.goto("/#/today");
   await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
 });

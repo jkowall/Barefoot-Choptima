@@ -8,7 +8,7 @@
  * Owner proofread and the safety review of this wording are pending before release.
  */
 import type { DiveLogUnit } from "./diveLog";
-import type { DivergenceResult, DivergenceStretch, DivergenceThresholds } from "./divergence";
+import { DIVERGENCE_MAX_SAMPLE_GAP_SECONDS, type DivergenceResult, type DivergenceStretch, type DivergenceThresholds } from "./divergence";
 import { CAUSES_TITLE, REPLACEMENT_RULE_NOTE, type CellMessage, type LinearityReport, type Notice } from "./messages";
 
 /** "12:05": minutes and seconds into the dive, from the log's first sample. */
@@ -109,6 +109,7 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
     `Cells in the log: ${String(cellCount)}. Samples compared: ${String(result.comparedSamples)} of ${String(result.totalSamples)}.`,
     ...(cellCount === 2 ? ["The log has two cells. They were compared with each other only, so a gap cannot show which one is off."] : []),
     ...(unchecked > 0 ? [`${String(unchecked)} ${unchecked === 1 ? "sample had" : "samples had"} fewer than two readings and could not be compared.`] : []),
+    ...(result.gaps > 0 ? [`The log has ${String(result.gaps)} ${result.gaps === 1 ? "gap" : "gaps"}: rows left out, or more than ${String(DIVERGENCE_MAX_SAMPLE_GAP_SECONDS)} seconds between samples. Nothing was compared across a gap, so a cell apart there would not be flagged.`] : []),
     ...partial.map((item) => `${capital(cellInLog(item.cell))} had a reading in ${String(item.readings)} of ${String(result.totalSamples)} samples, and was not checked in the others.`),
     capital(thresholdLine(result.thresholds)),
   ];
@@ -120,7 +121,7 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
     ? `No cell apart by more than ${formatBar(result.thresholds.bar)} bar for ${String(result.thresholds.seconds)} seconds or longer`
     : `${String(flags.length)} possible ${flags.length === 1 ? "divergence" : "divergences"} flagged`;
   return {
-    severity: flags.length > 0 ? "alert" : unchecked > 0 || partial.length > 0 ? "caution" : "note",
+    severity: flags.length > 0 ? "alert" : unchecked > 0 || partial.length > 0 || result.gaps > 0 ? "caution" : "note",
     headline,
     summary,
     flags,

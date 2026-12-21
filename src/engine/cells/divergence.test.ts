@@ -80,6 +80,9 @@ describe("in-water cell comparison", () => {
     expect(compareCells([apart(0), apart(10), apart(20), apart(30, true), apart(40), apart(50)]).stretches).toEqual([]);
     // Readings at 0 and 600 seconds only: ten minutes not observed is not ten minutes apart.
     expect(compareCells([apart(0), apart(600)]).stretches).toEqual([]);
+    const report = describeComparison(compareCells([apart(0), apart(600)]), "ppo2", 3);
+    expect(report.severity).toBe("caution");
+    expect(report.summary.join(" ")).toContain("The log has 1 gap");
   });
 
   it("says when a cell was missing from samples, and keeps the result a caution", () => {

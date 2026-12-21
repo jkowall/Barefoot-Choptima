@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
-  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog,
+  DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, mappedCellCount, mappingProblem, parseCsv, readDiveLog,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
 import { describeComparison } from "../../engine/cells/divergenceMessages";
@@ -88,7 +88,7 @@ export function DiveLogPanel() {
       {loaded !== undefined && (
         <>
           <p className="bf-dive__file-name"><span className="bf-sheet__label">{DIVE_LOG.fileLabel}</span> <span className="bf-reading">{loaded.name}</span></p>
-          <ColumnPicker loaded={loaded} onChange={(mapping, unitChosen) => setLoaded({ ...loaded, mapping, unitKnown: loaded.unitKnown || unitChosen })} />
+          <ColumnPicker loaded={loaded} onChange={(mapping, unit) => setLoaded({ ...loaded, mapping, unitKnown: unit === "chosen" || (unit === "keep" && loaded.unitKnown) })} />
           <div className="bf-dive__thresholds" role="group" aria-label={DIVE_LOG.thresholdsTitle}>
             <p className="bf-panel__note">{DIVE_LOG.thresholdsNote}</p>
             <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
@@ -104,11 +104,14 @@ export function DiveLogPanel() {
 }
 
 /** The columns the log is read with: recognized from the header, or picked by the diver. */
-function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly onChange: (mapping: DiveLogMapping, unitChosen: boolean) => void }) {
+function ColumnPicker({ loaded, onChange }: { readonly loaded: Loaded; readonly onChange: (mapping: DiveLogMapping, unit: "chosen" | "reset" | "keep") => void }) {
   const mapping: DiveLogMapping = loaded.mapping ?? { headerRow: likelyHeaderRow(loaded.rows), time: -1, timeUnit: "seconds", cells: [], unit: "ppo2" };
   const headers = loaded.rows[mapping.headerRow] ?? [];
   const options = headers.map((header, index) => ({ index, label: header === "" ? `#${String(index + 1)}` : header }));
-  const set = (change: Partial<DiveLogMapping>) => onChange({ ...mapping, ...change }, change.unit !== undefined);
+  // Choosing a unit confirms it; changing the header row or a cell column asks for it again, since
+  // the new columns may hold something else. Time settings leave it as it is.
+  const set = (change: Partial<DiveLogMapping>) =>
+    onChange({ ...mapping, ...change }, change.unit !== undefined ? "chosen" : change.cells !== undefined || change.headerRow !== undefined ? "reset" : "keep");
   const cell = (slot: number) => mapping.cells[slot] ?? -1;
   // A slot is the log's own cell number, so clearing cell 2 leaves cell 3 named cell 3.
   const setCell = (slot: number, column: number) => {
@@ -196,7 +199,8 @@ const MARGIN = { top: 16, right: 16, bottom: 40, left: 52 };
 /** The cells against each other through the dive, with each flagged stretch shaded in the alert treatment. */
 function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretches: readonly DivergenceStretch[] }) {
   const step = Math.max(1, Math.ceil(log.samples.length / MAX_DRAWN));
-  const drawn = log.samples.filter((_, index) => index % step === 0 || index === log.samples.length - 1);
+  const drawnIndexes = log.samples.flatMap((_, index) => (index % step === 0 || index === log.samples.length - 1 ? [index] : []));
+  const drawn = drawnIndexes.map((index) => log.samples[index]).filter((sample) => sample !== undefined);
   const values = drawn.flatMap((sample) => sample.values.filter((value): value is number => value !== undefined));
   const end = log.samples.at(-1)?.seconds ?? 0;
   const yTicks = niceTicks(Math.min(...values), Math.max(...values), 5);
@@ -208,9 +212,16 @@ function DiveChart({ log, stretches }: { readonly log: DiveLog; readonly stretch
   const path = (cell: number) => {
     let d = "";
     let pen = false;
-    for (const sample of drawn) {
-      const value = sample.values[cell];
-      if (value === undefined) { pen = false; continue; }
+    let from = 0;
+    for (const index of drawnIndexes) {
+      // The line breaks wherever the log does: a gap, or a missing reading among the samples this point stands for.
+      for (let between = from + 1; between <= index && pen; between++) {
+        if (gapBefore(log.samples, between) || log.samples[between]?.values[cell] === undefined) pen = false;
+      }
+      from = index;
+      const sample = log.samples[index];
+      const value = sample?.values[cell];
+      if (sample === undefined || value === undefined) { pen = false; continue; }
       d += `${pen ? "L" : "M"}${x(sample.seconds / 60).toFixed(1)} ${y(value).toFixed(1)}`;
       pen = true;
     }

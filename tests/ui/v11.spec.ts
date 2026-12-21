@@ -68,6 +68,12 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   // A longer minimum time drops the 90-second stretch.
   await panel.getByLabel(/For at least/).fill("120");
   await expect(panel).toContainText("No cell apart by more than 0.20 bar for 120 seconds or longer");
+  // Changing a cell column asks for the unit again: the new column may hold something else.
+  await panel.getByText("Columns", { exact: true }).click();
+  await panel.getByLabel("Cell 3 column").selectOption({ index: 0 });
+  await panel.getByLabel("Cell 3 column").selectOption("Sensor 3 PPO2");
+  await expect(panel).toContainText("Nothing is compared until you do");
+  await expect(panel.getByRole("img", { name: /Line chart/ })).toHaveCount(0);
   // Nothing on the device holds the file: a reload shows the panel empty.
   await page.reload();
   await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).not.toContainText("dive-7.csv");

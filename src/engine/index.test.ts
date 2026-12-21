@@ -40,6 +40,7 @@ const EXPECTED_EXPORTS = [
   "compareCells",
   "detectColumns",
   "detectSeparator",
+  "gapBefore",
   "logNumber",
   "mappedCellCount",
   "mappingProblem",

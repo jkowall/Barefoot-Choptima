@@ -30,6 +30,14 @@ export const DIVERGENCE_SECONDS_MAX = 600;
  * out between two samples, ends every open stretch: what happened in between was not observed.
  */
 export const DIVERGENCE_MAX_SAMPLE_GAP_SECONDS = 60;
+/** True when the log has a gap just before sample `index`: rows left out, or a longer interval than the comparison runs across. */
+export function gapBefore(samples: readonly DiveLogSample[], index: number): boolean {
+  const sample = samples[index];
+  const previous = samples[index - 1];
+  if (sample === undefined || previous === undefined) return false;
+  return sample.afterGap === true || sample.seconds - previous.seconds > DIVERGENCE_MAX_SAMPLE_GAP_SECONDS;
+}
+
 /** Decimal places a bar threshold may carry, so the threshold a report states is the one compared. */
 export const DIVERGENCE_BAR_DECIMALS = 2;
 
@@ -56,6 +64,8 @@ export interface DivergenceResult {
   /** Samples with at least two readings, the ones that could be compared. */
   readonly comparedSamples: number;
   readonly totalSamples: number;
+  /** Gaps in the log: places where rows were left out or more than the longest interval passed. No stretch runs across one. */
+  readonly gaps: number;
   /** For each cell compared, by its number in the log (0 is cell 1), how many samples held its reading. */
   readonly coverage: readonly { readonly cell: number; readonly readings: number }[];
 }
@@ -76,7 +86,7 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   const stretches: DivergenceStretch[] = [];
   let open = new Map<string, Open>();
   let compared = 0;
-  let last: number | undefined;
+  let gaps = 0;
   const mapped = cells ?? (samples[0]?.values.map((_, cell) => cell) ?? []);
   const coverage = mapped.map((cell) => ({ cell, readings: samples.filter((sample) => sample.values[cell] !== undefined).length }));
   const close = (item: Open) => {
@@ -84,13 +94,13 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
       stretches.push({ kind: item.kind, cells: item.cells, fromSeconds: item.from, toSeconds: item.to, largestBar: item.largest });
     }
   };
-  for (const sample of samples) {
+  for (const [index, sample] of samples.entries()) {
     // A gap in the log ends every stretch: an unobserved interval is never counted as time apart.
-    if (sample.afterGap === true || (last !== undefined && sample.seconds - last > DIVERGENCE_MAX_SAMPLE_GAP_SECONDS)) {
+    if (gapBefore(samples, index)) {
+      gaps++;
       for (const item of open.values()) close(item);
       open = new Map();
     }
-    last = sample.seconds;
     const present = sample.values.flatMap((value, cell) => (value === undefined ? [] : [{ cell, value }]));
     const apart = new Map<string, { kind: DivergenceStretch["kind"]; cells: number[]; gap: number }>();
     if (present.length >= 3) {
@@ -123,5 +133,5 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   }
   for (const item of open.values()) close(item);
   stretches.sort((a, b) => a.fromSeconds - b.fromSeconds || (a.cells[0] ?? 0) - (b.cells[0] ?? 0));
-  return { thresholds, stretches, comparedSamples: compared, totalSamples: samples.length, coverage };
+  return { thresholds, stretches, comparedSamples: compared, totalSamples: samples.length, gaps, coverage };
 }

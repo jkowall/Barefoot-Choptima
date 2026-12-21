@@ -271,6 +271,10 @@ test("what a tab typed for a step that another tab completes is dropped, so reop
   const second = await context.newPage();
   await second.goto("/#/run");
   await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 3:/);
+  // The second tab reads the first tab's drafts after it shows the step. Typing before they arrive
+  // races them: the stored value lands in the field between Playwright's select-all and its typing,
+  // and the field ends up holding both, so the step can never complete.
+  await expect(activeCard(second).locator('input[name="oxygen-o2"]')).toHaveValue(typed["oxygen-o2"]);
   await fillValues(second, { "oxygen-o2": "98.0", "diluent-o2": "21" });
   await activeCard(second).getByRole("button", { name: "Complete step 3" }).click();
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 4:/);
@@ -389,7 +393,7 @@ test("run details keep a field whose save failed, and save it with the next chan
 });
 
 test("after a Preflight on a stale build, the summary and Today both suggest the after-dive items", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
@@ -414,7 +418,7 @@ test("after a Preflight on a stale build, the summary and Today both suggest the
 });
 
 test("a reopening of step 14 in another tab moves this tab's focus to step 13, away from the step it had chosen", async ({ context }) => {
-  test.setTimeout(90_000);
+  test.slow();
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");

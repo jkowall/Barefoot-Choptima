@@ -59,7 +59,7 @@ describe("when a timer's minimum is signaled", () => {
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
     const run = await startList({ kind: "assembly" }, "gen2", []);
     if (!run.ok) throw new Error("A run did not start");
-    expect(runningTimers(useApp.getState().runs)).toEqual([]);
+    expect(runningTimers(useApp.getState().runs, useApp.getState().deviceId)).toEqual([]);
     const { definition } = currentContent("assembly", "gen2");
     // A timed step after the calibration sequence waits for it (rule 8.7): the sequence is skipped here.
     for (const stepId of ["oxygen-flush", "calibrate", "cells-in-oxygen"]) {
@@ -78,8 +78,11 @@ describe("when a timer's minimum is signaled", () => {
     expect(outcome.ok).toBe(true);
     const startedAt = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state.steps["negative-test"]?.timerStartedAt;
     if (startedAt === undefined) throw new Error("The timer did not start");
-    expect(runningTimers(useApp.getState().runs)).toEqual([
+    expect(runningTimers(useApp.getState().runs, useApp.getState().deviceId)).toEqual([
       { key: `${run.runId} negative-test ${startedAt}`, minimumAtMs: Date.parse(startedAt) + 30_000 },
     ]);
+    // Another device's timer, or a timer this device cannot tell is its own, gives no signal here.
+    expect(runningTimers(useApp.getState().runs, "another-device")).toEqual([]);
+    expect(runningTimers(useApp.getState().runs)).toEqual([]);
   });
 });

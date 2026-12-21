@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { instantMs } from "../engine/instant";
 import { parseHlc } from "../engine";
 import { signalMinimumReached } from "../platform/signal";
+import { isUnresolved } from "./standing";
 import { signalSettings, useApp, type LoadedRun } from "./store";
 
 /** A started timer of a pending step in an active run. */
@@ -13,14 +14,17 @@ export interface RunningTimer {
 }
 
 /**
- * Every started timer of a pending step in an active run, with when it reaches its minimum. With
- * `deviceId`, a timer started on another device is left out (rule 7.5): this device cannot tell
- * how long it has run, so it never signals that the minimum was reached.
+ * Every timer of a pending step in an active run that this device started, with when it reaches its
+ * minimum. A timer started on another device is left out (rule 7.5): this device cannot tell how
+ * long it has run, so it never signals that the minimum was reached. So is every timer while this
+ * device's id could not be read, because none can be shown to be its own, and any in a run whose
+ * records are unresolved (rule 5.17), which cannot go on.
  */
 export function runningTimers(runs: readonly LoadedRun[], deviceId?: string): readonly RunningTimer[] {
   const timers: RunningTimer[] = [];
+  if (deviceId === undefined) return timers;
   for (const run of runs) {
-    if (run.state.status !== "active" || run.content === undefined) continue;
+    if (run.state.status !== "active" || run.content === undefined || isUnresolved(run)) continue;
     for (const section of run.content.definition.sections) {
       for (const step of section.steps) {
         const stepState = run.state.steps[step.id];
@@ -28,7 +32,7 @@ export function runningTimers(runs: readonly LoadedRun[], deviceId?: string): re
         const start = instantMs(stepState.timerStartedAt);
         if (start === undefined) continue;
         const stamp = stepState.timerStartedHlc === undefined ? undefined : parseHlc(stepState.timerStartedHlc);
-        if (deviceId !== undefined && stamp?.ok === true && stamp.value.deviceId !== deviceId) continue;
+        if (stamp?.ok === true && stamp.value.deviceId !== deviceId) continue;
         timers.push({ key: `${run.runId} ${step.id} ${stepState.timerStartedAt}`, minimumAtMs: start + step.timer.minimumSeconds * 1000 });
       }
     }

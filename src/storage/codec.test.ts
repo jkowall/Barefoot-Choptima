@@ -155,8 +155,8 @@ describe("runs CSV", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,,clear`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,,clear`);
   });
 });
 
@@ -193,8 +193,8 @@ describe("runs CSV formula guard", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,,clear`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,,clear`);
   });
 });
 

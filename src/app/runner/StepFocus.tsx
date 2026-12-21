@@ -75,8 +75,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const stepState = state.steps[stepId];
   const status = stepState?.status ?? "pending";
   const nowIso = new Date(now).toISOString();
-  // Rule 7.5: a timer started on another device never reaches its minimum here.
-  const timer = located ? timerStatus(located.step, stepState, nowIso, deviceId) : ({ kind: "none" } as const);
+  // Rule 7.5: a timer started on another device never reaches its minimum here, nor does any while
+  // this device's own id could not be read.
+  const timer = located ? timerStatus(located.step, stepState, nowIso, deviceId ?? null) : ({ kind: "none" } as const);
   const elsewhere = timer.kind === "running" && timer.startedElsewhere === true;
   // Reaching the minimum is a visible change in the Timer. The tone and vibration come from
   // useTimerSignals at the app's root, so they sound on any screen, not only this one.
@@ -176,10 +177,10 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
             <Button disabled={busy} onClick={stop} variant="quiet">{RUNNER.stopTimer}</Button>
           </>
         )}
-        title={RUNNER.timerElsewhereTitle}
+        title={timer.kind === "running" && timer.deviceUnknown === true ? RUNNER.timerDeviceUnknownTitle : RUNNER.timerElsewhereTitle}
         tone="caution"
       >
-        <p>{stepText.timerLabel}. {RUNNER.timerElsewhereBody}</p>
+        <p>{stepText.timerLabel}. {timer.kind === "running" && timer.deviceUnknown === true ? RUNNER.timerDeviceUnknownBody : RUNNER.timerElsewhereBody}</p>
       </Callout>
     );
   } else if (step.timer !== undefined && stepText?.timerLabel !== undefined && timer.kind === "recorded" && timer.unmeasured === true) {

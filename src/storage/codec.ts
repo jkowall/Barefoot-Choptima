@@ -157,6 +157,20 @@ function knownResets(o: Fields, path: string, problems: Problems): void {
   if (new Set(value).size !== value.length) problems.push(`${path}.knownResets names an event twice`);
 }
 
+/**
+ * The optional `closedSteps` of a `run.completed` event (engine.md 5.17): when present, the stamp
+ * of the completion or skip each step held when the run ended, by step id.
+ */
+function closedSteps(o: Fields, path: string, problems: Problems): void {
+  const value = o.closedSteps;
+  if (value === undefined) return;
+  if (!isObject(value)) {
+    problems.push(`${path}.closedSteps is not an object`);
+    return;
+  }
+  for (const stepId of Object.keys(value)) hlc(value, stepId, `${path}.closedSteps`, problems);
+}
+
 function recordedValue(value: unknown, path: string, problems: Problems): void {
   if (!isObject(value)) {
     problems.push(`${path} is not an object`);
@@ -236,6 +250,8 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       string(value, "stepId", path, problems);
       valueMap(value, "values", path, problems);
       if (value.timer !== undefined) timerRecord(value.timer, `${path}.timer`, problems);
+      hlc(value, "timerStartedHlc", path, problems, true);
+      if (value.timerStartedHlc !== undefined && value.timer === undefined) problems.push(`${path}.timerStartedHlc has no timer`);
       knownResets(value, path, problems);
       break;
     case "step.reopened":
@@ -269,6 +285,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
     }
     case "run.resumed":
       count(value, "gapSeconds", path, problems);
+      stringList(value, "awaitingRecheck", path, problems, true);
       break;
     case "note.added":
       string(value, "text", path, problems);
@@ -276,6 +293,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       break;
     case "run.completed":
       thresholds(value, path, problems);
+      closedSteps(value, path, problems);
       break;
     case "run.abandoned":
       string(value, "reason", path, problems, true);

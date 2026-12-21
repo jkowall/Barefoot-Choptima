@@ -51,6 +51,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const completed = views.filter((view) => view.status === "completed").length;
   const skipped = views.filter((view) => view.status === "skipped");
   const overridden = steps.filter(({ step }) => state.steps[step.id]?.timer?.override !== undefined);
+  // Rule 7.6: a timer this log cannot time, with no early finish to list it under.
+  const unmeasured = steps.filter(({ step }) => state.steps[step.id]?.timerUnmeasured === true && state.steps[step.id]?.timer?.override === undefined);
   const withValues = steps.filter(({ step }) => state.steps[step.id]?.status === "completed" && Object.keys(state.steps[step.id]?.values ?? {}).length > 0);
   const flags = withValues.flatMap(({ step }) => {
     const values = state.steps[step.id]?.values ?? {};
@@ -80,6 +82,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const heading =
     standing.kind === "conflict" ? SUMMARY.clashTitle(title)
     : standing.kind === "unchecked" ? SUMMARY.uncheckedTitle(title)
+    : standing.kind === "incomplete" && outcome.kind !== "completed-with-open-steps" ? SUMMARY.incompleteTitle(title)
     : state.status === "abandoned" ? SUMMARY.abandonedTitle(title)
     : outcome.kind === "completed-with-open-steps" ? SUMMARY.openStepsTitle(title)
     : SUMMARY.finishedTitle(title);
@@ -202,6 +205,20 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
               </ul>
             </>
           )}
+        </section>
+      )}
+
+      {unmeasured.length > 0 && (
+        <section aria-labelledby="summary-unmeasured" className="bf-panel">
+          <h3 className="bf-panel__title" id="summary-unmeasured">{SUMMARY.unmeasuredTitle}</h3>
+          <ul className="bf-summary__list">
+            {unmeasured.map(({ step }) => (
+              <li key={step.id}>
+                <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
+                <p className="bf-summary__ran">{SUMMARY.ranUnmeasured(formatDuration(state.steps[step.id]?.timer?.minimumSeconds ?? 0))}</p>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

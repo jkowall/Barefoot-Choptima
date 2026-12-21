@@ -589,7 +589,7 @@ describe("export and import", () => {
 
   it("exports one versioned document of everything, and it survives JSON", async () => {
     const { doc } = await populated();
-    expect(doc).toMatchObject({ format: "barefoot-choptima-export", version: 1, exportedAt: new Date(BASE_MS).toISOString() });
+    expect(doc).toMatchObject({ format: "barefoot-choptima-export", version: 2, exportedAt: new Date(BASE_MS).toISOString() });
     expect(doc.runEvents).toHaveLength(2);
     expect(doc.runRecords).toHaveLength(1);
     expect(doc.drafts).toHaveLength(1);
@@ -751,10 +751,17 @@ describe("export and import", () => {
     const { doc } = await populated();
     const target = await testEnvironment("bad-import").open();
     expect(await target.importAll({ format: "something-else" })).toMatchObject({ ok: false, error: { code: "invalid-import" } });
-    expect(await target.importAll({ ...doc, version: 2 })).toEqual({ ok: false, error: { code: "newer-import", version: 2 } });
+    expect(await target.importAll({ ...doc, version: 3 })).toEqual({ ok: false, error: { code: "newer-import", version: 3 } });
     const broken = { ...doc, runEvents: [{ ...doc.runEvents[0], hlc: "nope" }] };
     expect(await target.importAll(broken)).toEqual({ ok: false, error: { code: "invalid-import", problems: ["runEvents[0].hlc is not a clock stamp"] } });
     expect(value(await target.listRuns())).toEqual([]);
+  });
+
+  it("still reads a version 1 file, as release 0.1.0 wrote it, whole", async () => {
+    const { doc } = await populated();
+    const target = await testEnvironment("version-1").open();
+    value(await target.importAll(JSON.parse(JSON.stringify({ ...doc, version: 1 }))));
+    expect(value(await target.listEvents(RUN_ID))).toEqual(doc.runEvents);
   });
 
   it("exports runs as CSV, one row per recorded value, exactly as typed", async () => {
@@ -766,14 +773,14 @@ describe("export and import", () => {
     await doCells(repo, "10.6", "9");
     const csv = value(await repo.exportRunsCsv());
     const lines = csv.trimEnd().split("\r\n");
-    expect(lines[0]).toBe("run_id,checklist_id,generation,run_status,run_started_at,step_id,official_number,completed_at,completion,field_id,role,value_kind,value,unit,cell_id");
-    // The columns after completed_at: completion, field, role, kind, value as typed, unit, cell.
+    expect(lines[0]).toBe("run_id,checklist_id,generation,run_status,run_started_at,step_id,official_number,completed_at,completion,field_id,role,value_kind,value,unit,cell_id,run_records");
+    // The columns after completed_at: completion, field, role, kind, value as typed, unit, cell, and whether the run counts.
     const tails = lines.slice(1).map((line) => line.slice(line.lastIndexOf("Z,") + 2));
     expect(tails).toEqual([
-      `superseded,c1,cell-mv,number,10.50,mV,${CELL_A}`,
-      'superseded,c2,cell-mv,number,"09,0",mV,',
-      `standing,c1,cell-mv,number,10.6,mV,${CELL_A}`,
-      "standing,c2,cell-mv,number,9,mV,",
+      `superseded,c1,cell-mv,number,10.50,mV,${CELL_A},clear`,
+      'superseded,c2,cell-mv,number,"09,0",mV,,clear',
+      `standing,c1,cell-mv,number,10.6,mV,${CELL_A},clear`,
+      "standing,c2,cell-mv,number,9,mV,,clear",
     ]);
 
   });

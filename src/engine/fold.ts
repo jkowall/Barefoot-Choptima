@@ -6,8 +6,8 @@
  * carrying `knownResets` names the resets of its step its device had seen. An event of version
  * 0.1.0 carries none; the device id in its stamp says which resets that device had made itself.
  */
-import { deviceOf, sameDevice } from "./hlc";
-import type { FoldAnomaly, Hlc, RunEvent, RunState, StepState } from "./types";
+import { sameDevice } from "./hlc";
+import type { FoldAnomaly, Hlc, RunEvent, RunState, StepState, TimerRecord } from "./types";
 
 type StepEvent = Extract<RunEvent, { readonly stepId: string }>;
 
@@ -72,23 +72,41 @@ function withResetId(ids: readonly string[] | undefined, id: string): readonly s
   return list.includes(id) ? list : [...list, id].sort(compareStrings);
 }
 
-/** Rule 7.6: one timer start, as its step, its instant, and the device whose clock gave it. */
-function startKey(stepId: string, at: string, hlc: Hlc): string {
-  return JSON.stringify([stepId, at, deviceOf(hlc) ?? null]);
+/** Rule 7.6: every timer start in the log, by its step and instant, as the stamps that gave it. */
+type TimerStarts = ReadonlyMap<string, readonly Hlc[]>;
+
+function startKey(stepId: string, at: string): string {
+  return JSON.stringify([stepId, at]);
 }
 
-/** Rule 7.6: every timer start in the log. */
-function timerStarts(ordered: readonly RunEvent[]): ReadonlySet<string> {
-  return new Set(ordered.flatMap((event) => (event.type === "timer.started" ? [startKey(event.stepId, event.at, event.hlc)] : [])));
+function timerStarts(ordered: readonly RunEvent[]): TimerStarts {
+  const starts = new Map<string, readonly Hlc[]>();
+  for (const event of ordered) {
+    if (event.type !== "timer.started") continue;
+    const key = startKey(event.stepId, event.at);
+    starts.set(key, [...(starts.get(key) ?? []), event.hlc]);
+  }
+  return starts;
+}
+
+/**
+ * Rule 7.6: whether one clock gave a completion's timer both its ends. The completion ends it on
+ * its own device's clock, so the start must be one that device made too: the start the completion
+ * names by stamp, held in this log at the instant the record gives. A completion of version 0.1.0
+ * names only the instant, so it is taken for its own device's start only while no other device
+ * started the step's timer at that same instant.
+ */
+function timerMeasured(event: Extract<RunEvent, { readonly type: "step.completed" }>, timer: TimerRecord, starts: TimerStarts): boolean {
+  const held = starts.get(startKey(event.stepId, timer.startedAt)) ?? [];
+  if (event.timerStartedHlc !== undefined) return held.includes(event.timerStartedHlc) && sameDevice(event.timerStartedHlc, event.hlc);
+  return held.length > 0 && held.every((hlc) => sameDevice(hlc, event.hlc));
 }
 
 /** Cleared fields are left out of the new object rather than set to undefined. */
-function applyStepEvent(step: StepState, event: StepEvent, starts: ReadonlySet<string>): StepState {
+function applyStepEvent(step: StepState, event: StepEvent, starts: TimerStarts): StepState {
   switch (event.type) {
     case "step.completed": {
-      // Rule 7.6: a completion ends its timer on its own device's clock, so the time it ran is a
-      // measurement only when that device's clock gave the start the record names too.
-      const unmeasured = event.timer !== undefined && !starts.has(startKey(event.stepId, event.timer.startedAt, event.hlc));
+      const unmeasured = event.timer !== undefined && !timerMeasured(event, event.timer, starts);
       // Rules 4.4 and 4.12.
       return {
         status: "completed",
@@ -248,7 +266,7 @@ function madeEarlierBy(reset: Hlc | undefined, event: Hlc): boolean {
   return reset !== undefined && reset < event && sameDevice(reset, event);
 }
 
-function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>, starts: ReadonlySet<string>): RunState {
+function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>, starts: TimerStarts): RunState {
   switch (event.type) {
     case "run.completed":
       // Rules 4.3 and 6.8: the ending event's thresholds go onto the state.

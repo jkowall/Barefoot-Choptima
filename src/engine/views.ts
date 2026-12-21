@@ -346,9 +346,11 @@ export type TimerStatus =
       readonly minimumMet: boolean;
       /**
        * Rule 7.5: the start was read from another device's clock than the one asking. Present only
-       * when true, and only when the caller names its device.
+       * when true, and only when the caller names its device or says it does not know it.
        */
       readonly startedElsewhere?: true;
+      /** Rule 7.5: the device asking does not know its own id, so it cannot tell whose clock gave the start. */
+      readonly deviceUnknown?: true;
     }
   /** The start or `now` is not a valid instant, so elapsed time is unknown. */
   | { readonly kind: "unreadable"; readonly startedAt: Instant; readonly minimumSeconds: number }
@@ -363,8 +365,10 @@ export type TimerStatus =
  * Rules 7.1 to 7.6: a timer's status at `now`, computed from its start; nothing ticks. With
  * `deviceId`, the device asking, a timer whose start was recorded on another device is reported
  * as `startedElsewhere`, and its minimum is never met: `now` and the start come from two clocks.
+ * With `deviceId` null, a device that could not read its own id, no timer can be shown to be its
+ * own, so every running one is reported that way (`deviceUnknown`).
  */
-export function timerStatus(step: StepDefinition, stepState: StepState | undefined, now: Instant, deviceId?: string): TimerStatus {
+export function timerStatus(step: StepDefinition, stepState: StepState | undefined, now: Instant, deviceId?: string | null): TimerStatus {
   if (step.timer === undefined) return { kind: "none" };
   const minimumSeconds = step.timer.minimumSeconds;
   if (stepState?.status === "completed" && stepState.timer !== undefined) {
@@ -379,6 +383,9 @@ export function timerStatus(step: StepDefinition, stepState: StepState | undefin
   const elapsedMs = Math.max(0, end - start);
   // Rule 7.5: the device whose clock the start was read from, when the state says.
   const startedOn = deviceOf(stepState?.timerStartedHlc);
+  if (deviceId === null) {
+    return { kind: "running", startedAt, minimumSeconds, elapsedMs, remainingSeconds: minimumSeconds, minimumMet: false, startedElsewhere: true, deviceUnknown: true };
+  }
   if (deviceId !== undefined && startedOn !== undefined && startedOn !== deviceId) {
     return { kind: "running", startedAt, minimumSeconds, elapsedMs, remainingSeconds: minimumSeconds, minimumMet: false, startedElsewhere: true };
   }

@@ -120,19 +120,23 @@ function isEnd(event: RunEvent): boolean {
 }
 
 /**
- * Rule 5.17: the caution for a run whose merged records clash, or could not be checked, each in its
- * own words. Violet, never red or green: it says the records do not fit together, or that this build
- * cannot tell, and what to do, then names each clash with the entry it concerns: its step, its time,
+ * Rule 5.17: the caution for a run whose merged records clash, whose merged records could not be
+ * checked, or whose records are incomplete, each in its own words. Violet, never red or green: it
+ * says the records do not fit together, or that this build cannot tell, and what to do, then names each clash with the entry it concerns: its step, its time,
  * and its values, marked as applied or not, because an entry the run does not hold is shown nowhere
  * else. Nothing for a run whose records fit.
  */
-export function ClashNotice({ run, body = CONFLICT.body }: { readonly run: ClashRun; readonly body?: string }) {
+export function ClashNotice({ run, inRunner = false }: { readonly run: ClashRun; readonly inRunner?: boolean }) {
   const standing = standingOf(run);
   if (standing.kind === "clear") return null;
-  const unchecked = standing.kind === "unchecked";
+  const incomplete = standing.kind === "incomplete";
+  const [title, body] = incomplete ? [CONFLICT.incompleteTitle, inRunner ? CONFLICT.runnerIncomplete : CONFLICT.incomplete]
+    : standing.kind === "unchecked" ? [CONFLICT.uncheckedTitle, CONFLICT.unchecked]
+    : [CONFLICT.title, inRunner ? CONFLICT.runnerBody : CONFLICT.body];
   return (
-    <Callout title={unchecked ? CONFLICT.uncheckedTitle : CONFLICT.title} tone="caution">
-      <p>{unchecked ? CONFLICT.unchecked : body}</p>
+    <Callout title={title} tone="caution">
+      <p>{body}</p>
+      {standing.conflicts.length === 0 && standing.kind !== "unchecked" && <p>{CONFLICT.openSteps}</p>}
       {standing.conflicts.length > 0 && (
         <>
           <p>{CONFLICT.listTitle}:</p>
@@ -140,7 +144,11 @@ export function ClashNotice({ run, body = CONFLICT.body }: { readonly run: Clash
             {standing.conflicts.map((conflict) => (
               // One event can be listed for two reasons: an id two events share, and one of them set aside.
               <li key={`${conflict.eventId}-${conflict.kind}-${conflict.kind === "anomaly" ? conflict.reason : ""}`}>
-                <p>{conflictText(conflict)} <span className="bf-reading">{conflict.eventId}</span></p>
+                {/* With one device's records there is no other device to name: each line then says only that the entry does not follow. */}
+                <p>{incomplete && conflict.kind !== "anomaly" ? CONFLICT.incompleteEntry : conflictText(conflict)} <span className="bf-reading">{conflict.eventId}</span></p>
+                {"stepIds" in conflict && (
+                  <dl className="bf-clash__entry"><Row label={CONFLICT.steps}>{conflict.stepIds.map((stepId) => <span key={stepId}>{stepName(run, stepId)}</span>)}</Row></dl>
+                )}
                 {entriesOf(run, conflict).map((entry) => <Entry event={entry.event} key={`${entry.event.id}-${entry.mark}`} mark={entry.mark} run={run} />)}
               </li>
             ))}

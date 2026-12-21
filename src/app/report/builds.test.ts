@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LoadedRun } from "../store";
 import { driveRun } from "../../engine/testing/realRuns";
+import { getChecklistText } from "../../checklists";
 import { runCellReadings } from "../../engine";
 import { byReadingTime, cellReadingAt, newerUnreadableReading, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
 
@@ -41,7 +42,7 @@ describe("cellReadingAt", () => {
     expect(readings.length).toBeGreaterThan(0);
     expect(readings.every((reading) => reading.cellId === undefined)).toBe(true);
     const latest = [...readings.map((reading) => reading.at)].sort().at(-1);
-    const loaded = { runId: driven.state.runId, events: driven.events, state: { ...driven.state, endedAt: "2030-01-01T00:00:00.000Z" }, content: { definition: driven.definition } } as unknown as LoadedRun;
+    const loaded = { runId: driven.state.runId, events: driven.events, state: { ...driven.state, endedAt: "2030-01-01T00:00:00.000Z" }, content: { definition: driven.definition, text: getChecklistText(driven.definition.id, "original") } } as unknown as LoadedRun;
     expect(cellReadingAt(loaded)).toBe(latest);
   });
 });

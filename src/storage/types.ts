@@ -138,12 +138,18 @@ export interface RunSummary {
 export type ContentLookup = (content: ContentRef) => { readonly definition: ChecklistDefinition; readonly text: ChecklistText } | undefined;
 
 export const EXPORT_FORMAT = "barefoot-choptima-export";
-export const EXPORT_VERSION = 1;
+/**
+ * Version 2 (after 0.1.0) holds the same lists. Its events may say what the state they were
+ * recorded against held (engine.md rules 4.13, 5.16, 5.17, and 7.6), and version 0.1.0 would read
+ * such a run without those rules, taking a build whose work was undone for a finished one. It
+ * refuses version 2 as made by a newer build instead. A version 1 file is still read.
+ */
+export const EXPORT_VERSION = 2;
 
 /** One versioned JSON document of everything stored, except this device's identity. */
 export interface ExportDocument {
   readonly format: typeof EXPORT_FORMAT;
-  readonly version: typeof EXPORT_VERSION;
+  readonly version: 1 | typeof EXPORT_VERSION;
   readonly exportedAt: Instant;
   /** The device that wrote the export, for the record. Importing never adopts it. */
   readonly sourceDeviceId: string;

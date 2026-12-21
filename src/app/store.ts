@@ -5,7 +5,7 @@
  * Nothing here builds an event or decides whether an action is allowed: the engine does.
  */
 import { create } from "zustand";
-import { DEFAULT_LINEARITY_THRESHOLDS, foldCells, foldRun, spareCell } from "../engine";
+import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges } from "../platform/changes";
 import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
@@ -564,6 +564,9 @@ export async function issue(make: (context: CommandContext) => CommandResult, ba
       await reloadRun(runId);
       return { ok: false, changed: true };
     }
+    // A device whose id could not be read when the app opened learns it from its own stamp.
+    const deviceId = useApp.getState().deviceId ?? deviceOf(result.value.hlc);
+    if (deviceId !== undefined && useApp.getState().deviceId === undefined) useApp.setState({ deviceId });
     await reloadRun(result.value.runId);
     announceChange();
     return { ok: true, event: result.value };

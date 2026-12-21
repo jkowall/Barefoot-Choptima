@@ -12,7 +12,7 @@ import { startList, type PendingAcknowledgement } from "./start";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
 import { newerUnresolvedFinish } from "./omitted";
-import { countedStates, standingOf } from "./standing";
+import { countedStates, isUnresolved, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, CONFLICT, GENERATION_SHORT, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
@@ -64,13 +64,18 @@ export function Today() {
     .flatMap((state) => (state.status === "completed" && state.endedAt !== undefined ? [state.endedAt] : []))
     .sort((a, b) => compareInstants(b, a))[0];
   const unresolved = newerUnresolvedFinish(runs, KINDS, latestCounted);
-  const unresolvedUnchecked = unresolved !== undefined && standingOf(unresolved).kind === "unchecked";
+  const unresolvedKind = unresolved === undefined ? "clear" : standingOf(unresolved).kind;
+  const [unresolvedTitle, unresolvedBody] = unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
+    : unresolvedKind === "incomplete" ? [CONFLICT.todayIncompleteTitle, CONFLICT.todayIncompleteBody]
+    : [CONFLICT.todayTitle, CONFLICT.todayBody];
   const suggestion = suggestNext(states, now, staleSeconds);
   const today = localCalendarDate(now);
   const due = dueCells(cells, today);
   const active = runs
     .filter((run) => run.state.status === "active")
     .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
+  // Rule 5.17: the runs that can go on. One whose records are unresolved cannot be finished.
+  const going = active.filter((run) => !isUnresolved(run));
 
   if (generation === undefined) return null;
   const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0 || reminders.length > 0);
@@ -149,7 +154,7 @@ export function Today() {
         <section aria-labelledby="today-progress" className="bf-panel">
           <h2 className="bf-panel__title" id="today-progress">{TODAY.inProgress}</h2>
           <ul className="bf-run-cards">
-            {active.map((run, index) => <InProgress key={run.runId} now={now} primary={index === 0} run={run} />)}
+            {active.map((run) => <InProgress key={run.runId} now={now} primary={going[0] === run} run={run} />)}
           </ul>
         </section>
       )}
@@ -160,12 +165,12 @@ export function Today() {
           <p className="bf-suggestion__list">{choiceTitle(suggestion.primary, generation)}</p>
           <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
           {unresolved !== undefined && (
-            <Callout title={unresolvedUnchecked ? CONFLICT.todayUncheckedTitle : CONFLICT.todayTitle} tone="caution">
-              {(unresolvedUnchecked ? CONFLICT.todayUncheckedBody : CONFLICT.todayBody)(unresolved.content ? runTitle(unresolved.content.text, unresolved.state.sectionIds) : unresolved.state.content.checklistId, formatDateTime(unresolved.state.endedAt ?? ""))}
+            <Callout title={unresolvedTitle} tone="caution">
+              {unresolvedBody(unresolved.content ? runTitle(unresolved.content.text, unresolved.state.sectionIds) : unresolved.state.content.checklistId, formatDateTime(unresolved.state.endedAt ?? ""))}
             </Callout>
           )}
           <div className="bf-suggestion__actions">
-            <Button disabled={busy} icon={<PlusIcon />} onClick={() => requestStart(suggestion.primary)} size="large" variant={active.length === 0 && openedFromTag !== true ? "primary" : "secondary"}>
+            <Button disabled={busy} icon={<PlusIcon />} onClick={() => requestStart(suggestion.primary)} size="large" variant={going.length === 0 && openedFromTag !== true ? "primary" : "secondary"}>
               {TODAY.start(choiceTitle(suggestion.primary, generation))}
             </Button>
             {suggestion.alternatives.map((choice) => (
@@ -290,6 +295,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
   const next = content ? nextStep(content.definition, run.state) : undefined;
   const nextText = next && content ? content.text.steps[next.stepId]?.action : undefined;
   const nextAdded = next && content ? addedMarkFor(content, next.stepId) : undefined;
+  const unresolved = isUnresolved(run);
   const idle = idleGapSeconds(run.state, new Date(now).toISOString()) ?? 0;
   const open = () => {
     selectRun(run.runId);
@@ -300,7 +306,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
       <div className="bf-run-card__body">
         <p className="bf-run-card__title"><RunIcon />{title}</p>
         <p className="bf-run-card__step">
-          {next ? (
+          {unresolved ? CONFLICT.activeNote : next ? (
             <>
               <span className="bf-run-card__label">{TODAY.atStep}</span>
               {next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}
@@ -315,7 +321,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
           <div><dt>{TODAY.started}</dt><dd>{formatDateTime(run.state.startedAt)}</dd></div>
         </dl>
       </div>
-      <Button icon={<ChevronRightIcon />} onClick={open} size="large" variant={primary ? "primary" : "secondary"}>{TODAY.continue}</Button>
+      <Button icon={<ChevronRightIcon />} onClick={open} size="large" variant={primary ? "primary" : "secondary"}>{unresolved ? CONFLICT.activeOpen : TODAY.continue}</Button>
     </li>
   );
 }
@@ -352,11 +358,13 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
  * Preflight in progress or to start one through Today's own start path and acknowledgements.
  */
 function TagPrompt({ active, busy, onStart }: { readonly active: readonly LoadedRun[]; readonly busy: boolean; readonly onStart: () => void }) {
-  const preflight = active.find((run) => run.state.kind === "preflight");
+  // One whose records are unresolved cannot be finished (rule 5.17), so a new one is offered instead.
+  const inProgress = active.filter((run) => run.state.kind === "preflight");
+  const preflight = inProgress.find((run) => !isUnresolved(run));
   return (
     <section aria-labelledby="today-tag" className="bf-panel bf-tag-prompt">
       <h2 className="bf-panel__title" id="today-tag">{TAG.promptTitle}</h2>
-      <p>{preflight === undefined ? TAG.promptBody : TAG.promptBodyActive}</p>
+      <p>{preflight !== undefined ? TAG.promptBodyActive : inProgress.length > 0 ? TAG.promptBodyUnresolved : TAG.promptBody}</p>
       <div className="bf-suggestion__actions">
         {preflight === undefined ? (
           <Button disabled={busy} icon={<PlusIcon />} onClick={onStart} size="large" variant="primary">{TAG.start}</Button>

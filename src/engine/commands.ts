@@ -12,7 +12,7 @@ import { deviceOf, parseHlc } from "./hlc";
 import { isUuidV7 } from "./ids";
 import { isInstant } from "./instant";
 import { stepApplies } from "./values";
-import { idleGapSeconds, mustRunAgain, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
+import { idleGapSeconds, mustRunAgain, orderedSteps, outstandingSteps, staleSteps, stepsToReverify, timerStatus, valuesForCompletion } from "./views";
 import type { CompletionValuesInput, ValueError } from "./views";
 
 /**
@@ -195,7 +195,7 @@ function knownResets(definition: ChecklistDefinition, state: RunState, stepId: s
  * before now as spent. A completed or skipped later step is named only while it applies. Reopening
  * the last step of the sequence, or a step outside it, takes none.
  */
-function alsoReopenedBy(definition: ChecklistDefinition, state: RunState, stepId: string): readonly string[] {
+export function alsoReopenedBy(definition: ChecklistDefinition, state: RunState, stepId: string): readonly string[] {
   const sequence = definition.redoSequence ?? [];
   const index = sequence.indexOf(stepId);
   if (index === -1 || index === sequence.length - 1) return [];
@@ -301,7 +301,9 @@ export function completeStep(
   const values = valuesForCompletion(definition, state, input);
   if (!values.ok) return fail(values.error);
 
-  let timer: { readonly timer?: TimerRecord } = {};
+  let timer: { readonly timer?: TimerRecord; readonly timerStartedHlc?: Hlc } = {};
+  // Rule 7.6: which start this ends. The instant alone could be another device's start too.
+  const started = stepState?.timerStartedHlc === undefined ? {} : { timerStartedHlc: stepState.timerStartedHlc };
   if (step.timer !== undefined) {
     // Rule 7.5: a start read from another device's clock never shows the minimum as met here.
     const status = timerStatus(step, stepState, context.now, deviceOf(context.hlc));
@@ -311,7 +313,7 @@ export function completeStep(
     const met = status.kind === "running" && status.minimumMet;
     const record: TimerRecord = { startedAt: status.startedAt, endedAt: context.now, minimumSeconds: status.minimumSeconds };
     if (met) {
-      timer = { timer: record };
+      timer = { timer: record, ...started };
     } else {
       const reason = input.overrideReason;
       if (reason === undefined || !reasonIsSufficient(reason)) {
@@ -319,7 +321,7 @@ export function completeStep(
         const secondsRemaining = status.kind === "running" ? status.remainingSeconds : status.minimumSeconds;
         return fail({ code: "timer-minimum-not-met", stepId: step.id, secondsRemaining });
       }
-      timer = { timer: { ...record, override: { reason } } };
+      timer = { timer: { ...record, override: { reason } }, ...started };
     }
   }
   return ok({ ...base(state, context), type: "step.completed", stepId: step.id, values: values.value, ...timer, ...knownResets(definition, state, step.id) });
@@ -449,7 +451,9 @@ export function resumeRun(
   const bad = guard(definition, state, context, { allowIdle: true });
   if (bad !== undefined) return fail(bad);
   const gapSeconds = idleGapSeconds(state, context.now) ?? 0;
-  return ok({ ...base(state, context), type: "run.resumed", gapSeconds });
+  // Rule 5.17: the rechecks this return calls for, as this device sees them.
+  const awaitingRecheck = stepsToReverify(definition, { ...state, resumedHlc: context.hlc });
+  return ok({ ...base(state, context), type: "run.resumed", gapSeconds, awaitingRecheck });
 }
 
 /** Rule 5.2: the one command accepted after the run has ended. */
@@ -498,7 +502,13 @@ export function completeRun(
   if (outstanding.length > 0) return fail({ code: "steps-outstanding", stepIds: outstanding });
   const stale = staleSteps(definition, input.text, state);
   if (stale.length > 0) return fail({ code: "steps-stale", stepIds: stale });
-  return ok({ ...base(state, context), type: "run.completed", linearityThresholds: copyThresholds(input.linearityThresholds) });
+  // Rule 5.17: the completions and skips this end closes, so a merged copy can tell it closed others.
+  const closedSteps: Record<string, Hlc> = {};
+  for (const { stepId } of orderedSteps(definition, state)) {
+    const changed = state.steps[stepId]?.changedHlc;
+    if (changed !== undefined) closedSteps[stepId] = changed;
+  }
+  return ok({ ...base(state, context), type: "run.completed", linearityThresholds: copyThresholds(input.linearityThresholds), closedSteps });
 }
 
 /** Ends the run without completing it (rule 4.3). Accepted after an idle gap (rule 8.2). */

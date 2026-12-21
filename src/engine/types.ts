@@ -81,6 +81,12 @@ export type RunEvent = EventBase &
         readonly values: Readonly<Record<string, RecordedValue>>;
         readonly timer?: TimerRecord;
         /**
+         * Rule 7.6: the stamp of the `timer.started` whose start `timer` records, set with it. It
+         * names the start exactly, and the device whose clock gave it, where the instant alone can
+         * match starts on two devices. Absent on events of version 0.1.0.
+         */
+        readonly timerStartedHlc?: Hlc;
+        /**
          * Rules 4.13 and 5.16: on a step a reset can reach (the content's `redoSequence`, and the
          * steps after it when `redoReopensLaterSteps` is set), the ids of the resets of this step
          * that the state held when the command was checked against it (`StepState.resetIds`),
@@ -130,9 +136,29 @@ export type RunEvent = EventBase &
         /** What was acknowledged, for the record: ids, dates, ages, thresholds. */
         readonly detail: Readonly<Record<string, string | number>>;
       }
-    | { readonly type: "run.resumed"; readonly gapSeconds: number }
+    | {
+        readonly type: "run.resumed";
+        readonly gapSeconds: number;
+        /**
+         * Rules 8.3 and 5.17: the steps this return left awaiting re-verification in the state the
+         * command checked (`stepsToReverify`), an empty list included, so a merged copy can tell
+         * when work this device had not received takes a recheck off the list. Absent on events of
+         * version 0.1.0.
+         */
+        readonly awaitingRecheck?: readonly string[];
+      }
     | { readonly type: "note.added"; readonly text: string; readonly stepId?: string }
-    | { readonly type: "run.completed"; readonly linearityThresholds?: LinearityThresholds }
+    | {
+        readonly type: "run.completed";
+        readonly linearityThresholds?: LinearityThresholds;
+        /**
+         * Rules 5.8 and 5.17: what this end closed. For every step that applied, the stamp of the
+         * completion or skip that stood in the state the command checked (`changedHlc`), by step id,
+         * so a merged copy can tell an end made without having seen a step done again from one that
+         * had. Absent on events of version 0.1.0.
+         */
+        readonly closedSteps?: Readonly<Record<string, Hlc>>;
+      }
     | { readonly type: "run.abandoned"; readonly reason?: string; readonly linearityThresholds?: LinearityThresholds }
   );
 
@@ -176,8 +202,8 @@ export interface StepState {
   readonly timer?: TimerRecord;
   /**
    * Rule 7.6: set with `timer`, and cleared with it, when this log does not show that one clock
-   * gave the record's start and its end: it holds no `timer.started` of the step by the device that
-   * completed it at the start the record names. The time between the two is then no measurement.
+   * gave the record's start and its end: it does not hold the `timer.started` the completion names,
+   * or another device made that start. The time between the two is then no measurement.
    */
   readonly timerUnmeasured?: true;
   /** Set while a timer is running and the step is not completed. */

@@ -129,7 +129,7 @@ describe("rule 7.5 in the app: a timer started on another device never signals h
     expect(copy.state.steps["prebreathe"]?.timerStartedAt).toBeDefined();
     expect(runningTimers([copy], "devicea")).toHaveLength(1);
     expect(runningTimers([copy], "deviceb")).toEqual([]);
-    // Without the device's id, as before it is read, the timer is listed.
-    expect(runningTimers([copy])).toHaveLength(1);
+    // Without the device's id none can be shown to be its own.
+    expect(runningTimers([copy])).toEqual([]);
   });
 });

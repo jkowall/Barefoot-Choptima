@@ -6,7 +6,7 @@
 export type * from "./types";
 export type { Result } from "./result";
 
-export { formatHlc, nextHlc, observeHlc, parseHlc } from "./hlc";
+export { deviceOf, formatHlc, nextHlc, observeHlc, parseHlc } from "./hlc";
 export type { HlcError, HlcParts } from "./hlc";
 
 export { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES, isDeviceId, isUuidV7, newDeviceId, systemIdSource, uuidv7 } from "./ids";
@@ -19,8 +19,8 @@ export { conditionHolds, fieldVisible, parseDecimal, sectionInScope, stepApplies
 export type { CurrentInput, FieldInput } from "./values";
 
 export { canonicalJson, foldRun } from "./fold";
-export { runConflicts } from "./conflicts";
-export type { ConflictContent, RunConflict } from "./conflicts";
+export { runConflicts, runStanding } from "./conflicts";
+export type { ConflictContent, RunConflict, RunStanding } from "./conflicts";
 export { compareInstants, isInstant } from "./instant";
 
 export {

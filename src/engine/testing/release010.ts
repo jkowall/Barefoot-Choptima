@@ -1,7 +1,8 @@
 /**
  * Test helper: Assembly runs in the shape version 0.1.0, the first release, recorded them. Its
- * commands wrote the same events as today's, `alsoReopened` included, without `knownResets` and
- * `confirmedHlc` (engine.md rules 4.13, 5.16, and 5.17), and its fold had no rule 4.13. Never
+ * commands wrote the same events as today's, `alsoReopened` included, without `knownResets`,
+ * `confirmedHlc`, `timerStartedHlc`, `awaitingRecheck`, and `closedSteps` (engine.md rules 4.13,
+ * 5.16, 5.17, and 7.6), and its fold had no rule 4.13. Never
  * imported by application code.
  */
 import type { UnitGeneration } from "../../checklists/types";
@@ -17,7 +18,7 @@ import { reverificationKind, stepsToReverify } from "../views";
 import { DEFAULT_THRESHOLDS, continueRun, driveRun } from "./realRuns";
 import type { DrivenRun } from "./realRuns";
 
-const ADDED_AFTER_010: ReadonlySet<string> = new Set(["knownResets", "confirmedHlc"]);
+const ADDED_AFTER_010: ReadonlySet<string> = new Set(["knownResets", "confirmedHlc", "timerStartedHlc", "awaitingRecheck", "closedSteps"]);
 
 /** The event as 0.1.0 recorded it: without the fields its commands did not write. */
 export function as010(event: RunEvent): RunEvent {

@@ -11,9 +11,12 @@ import { HISTORY } from "../words";
  */
 export function runStatus(run: Pick<LoadedRun, "content" | "state" | "events">): { readonly label: string; readonly tone: "neutral" | "caution" } {
   const standing = standingOf(run).kind;
-  if (standing !== "clear") return { label: standing === "unchecked" ? HISTORY.unchecked : HISTORY.clash, tone: "caution" };
+  if (standing === "conflict") return { label: HISTORY.clash, tone: "caution" };
+  if (standing === "unchecked") return { label: HISTORY.unchecked, tone: "caution" };
+  // One device's run that ended with steps open names that, which says more than incomplete does.
   if (run.content !== undefined && runOutcome(run.content.definition, run.content.text, run.state).kind === "completed-with-open-steps") {
     return { label: HISTORY.openSteps, tone: "caution" };
   }
+  if (standing === "incomplete") return { label: HISTORY.incomplete, tone: "caution" };
   return { label: HISTORY.status[run.state.status], tone: "neutral" };
 }

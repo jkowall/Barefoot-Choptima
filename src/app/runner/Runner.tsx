@@ -6,7 +6,7 @@ import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, revisionOf, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, revisionOf, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
@@ -47,7 +47,16 @@ export function Runner() {
     );
   }
   if (run.content === undefined) {
-    return <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>;
+    // Its record, and the way to delete it, are in History: no command can be asked without the list.
+    return (
+      <div className="bf-runner">
+        <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>
+        <ClashNotice run={run} />
+        <div className="bf-runner__footer">
+          <Button onClick={() => { selectSheet(run.runId); navigate("history"); }} variant="secondary">{CONFLICT.toHistory}</Button>
+        </div>
+      </div>
+    );
   }
   const shown = message?.runId === run.runId ? message.message : undefined;
   const runId = run.runId;
@@ -237,17 +246,32 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     </header>
   );
 
-  // Rule 5.17: records merged from more than one device that clash. The run is never finished: the
+  // Rule 5.17: records that clash, are incomplete, or could not be checked. The run is never finished: the
   // diver abandons it and starts the list again, so it never stands as a finished list.
-  const standing = standingOf(run);
-  const clash = <ClashNotice body={CONFLICT.runnerBody} run={run} />;
+  // Nothing more is done in it either: the steps offer nothing, and what was recorded stays in reach.
+  if (standingOf(run).kind !== "clear") {
+    return (
+      <div className="bf-runner">
+        {header}
+        <ClashNotice inRunner run={run} />
+        <OutcomeCallout message={error} />
+        <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
+          <RunDetails key={run.runId} run={run} />
+          <Overview content={content} recheck={stepsToReverify(definition, state)} stale={stale} state={state} />
+          <div className="bf-runner__footer">
+            <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
+          </div>
+        </div>
+        {abandonDialog}
+      </div>
+    );
+  }
 
   const gap = idleGapSeconds(state, new Date(now).toISOString()) ?? 0;
   if (gap > idleThreshold(settings)) {
     return (
       <div className="bf-runner">
         {header}
-        {clash}
         <OutcomeCallout message={error} />
         <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
@@ -270,7 +294,6 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     return (
       <div className="bf-runner">
         {header}
-        {clash}
         <OutcomeCallout message={error} />
         <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
         {abandonDialog}
@@ -374,10 +397,10 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     body = (
       <section aria-labelledby="finish-title" className="bf-pause">
         <h2 id="finish-title">{RUNNER.finishTitle}</h2>
-        <p>{standing.kind === "clear" ? RUNNER.finishBody : CONFLICT.runnerBody}</p>
+        <p>{RUNNER.finishBody}</p>
         <div className="bf-pause__actions">
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
-          {standing.kind === "clear" && <Button disabled={busy} onClick={() => void finish()} size="large" variant="primary">{RUNNER.finish(title)}</Button>}
+          <Button disabled={busy} onClick={() => void finish()} size="large" variant="primary">{RUNNER.finish(title)}</Button>
         </div>
       </section>
     );
@@ -408,7 +431,6 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     <div className="bf-runner">
       {header}
       {toolbar}
-      {clash}
       <OutcomeCallout message={error} />
       {unsaved.size > 0 && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.draftNotSavedBody}</Callout>}
       <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>{body}</div>

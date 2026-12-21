@@ -152,6 +152,35 @@ describe("foldRun: rules", () => {
     expect(fromSkip?.steps["s"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_003_000), completions: 0 });
   });
 
+  it("4.5 and 8.7 step.reopened applies the same rule to every step in alsoReopened", () => {
+    const state = foldRun([
+      ev(1, started),
+      ev(2, { type: "step.completed", stepId: "a", values: { x: mv("1") } }),
+      ev(3, { type: "step.completed", stepId: "b", values: { x: mv("2") } }),
+      ev(4, { type: "step.skipped", stepId: "c", reason: "n/a" }),
+      ev(5, { type: "run.resumed", gapSeconds: 4000 }),
+      ev(6, { type: "step.reverified", stepId: "b" }),
+      ev(7, { type: "step.reopened", stepId: "b", reason: "recalibrate", alsoReopened: ["a", "c", "unknown"] }),
+    ]);
+    const reopened = { status: "pending", values: {}, changedHlc: testHlc(1_007_000) };
+    expect(state?.steps["a"]).toEqual({ ...reopened, completions: 1 });
+    expect(state?.steps["b"]).toEqual({ ...reopened, completions: 1 });
+    expect(state?.steps["c"]).toEqual({ ...reopened, completions: 0 });
+    // Rule 4.11: an id the fold does not know is accepted, as for the event's own step.
+    expect(state?.steps["unknown"]).toEqual({ ...reopened, completions: 0 });
+    expect(state?.anomalies).toEqual([]);
+  });
+
+  it("4.5 and 8.7 a step.reopened without alsoReopened, as every older event is, folds exactly as before", () => {
+    const log = [ev(1, started), ev(2, { type: "step.completed", stepId: "a", values: { x: mv("1") } }), ev(3, { type: "step.completed", stepId: "b", values: { x: mv("2") } })];
+    const state = foldRun([...log, ev(4, { type: "step.reopened", stepId: "b" })]);
+    expect(state?.steps["a"]).toMatchObject({ status: "completed", completions: 1 });
+    expect(state?.steps["b"]).toEqual({ status: "pending", values: {}, changedHlc: testHlc(1_004_000), completions: 1 });
+    // A running timer on a step named in alsoReopened is cleared, as rule 4.5 says for the step itself.
+    const timed = foldRun([ev(1, started), ev(2, { type: "timer.started", stepId: "a" }), ev(3, { type: "step.reopened", stepId: "b", alsoReopened: ["a"] })]);
+    expect(timed?.steps["a"]?.timerStartedAt).toBeUndefined();
+  });
+
   it("4.6 step.skipped records the reason and clears values, timer, and completion fields", () => {
     const state = foldRun([
       ev(1, started),
@@ -318,12 +347,15 @@ function eventArbitrary(): fc.Arbitrary<RunEvent[]> {
         return { type: "run.resumed", gapSeconds: variant };
       case 10:
         return { type: "run.completed" };
-      default:
+      case 11:
         return { type: "run.abandoned" };
+      default:
+        // Rule 8.7: a reopening that takes other steps along.
+        return { type: "step.reopened", stepId, alsoReopened: ["a", "b", "c"].filter((other) => other !== stepId).slice(variant) };
     }
   };
   const body = fc
-    .tuple(fc.nat(11), fc.constantFrom("a", "b", "c"), fc.nat(1))
+    .tuple(fc.nat(13), fc.constantFrom("a", "b", "c"), fc.nat(1))
     .map(([kind, stepId, variant]) => makeBody(kind, stepId, variant));
   return fc
     .array(fc.tuple(body, fc.nat(6), fc.nat(3)), { maxLength: 25 })

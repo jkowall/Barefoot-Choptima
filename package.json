@@ -62,5 +62,13 @@
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2",
     "wrangler": "4.176.0"
+  },
+  "overrides": {
+    "vitepress": {
+      "vite": "^6.4.6"
+    },
+    "workbox-build": {
+      "glob": "^14.0.6"
+    }
   }
 }

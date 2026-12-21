@@ -167,6 +167,15 @@ function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "
     case "run.resumed":
       // Rule 4.9.
       return { ...state, resumedHlc: event.hlc };
+    case "step.reopened": {
+      // Rules 4.5 and 4.12: the named step and every step in `alsoReopened`, each by the same rule.
+      // An id named twice is reopened once; the result is the same either way.
+      const steps: Record<string, StepState> = { ...state.steps };
+      for (const stepId of [event.stepId, ...(event.alsoReopened ?? [])]) {
+        steps[stepId] = applyStepEvent(steps[stepId] ?? EMPTY_STEP, { ...event, stepId });
+      }
+      return { ...state, steps };
+    }
     default: {
       const step = state.steps[event.stepId] ?? EMPTY_STEP;
       const next = applyStepEvent(step, event);

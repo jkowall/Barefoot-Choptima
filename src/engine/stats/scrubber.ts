@@ -1,6 +1,7 @@
 /**
- * Scrubber facts for the Status dashboard: what the latest completed build recorded, and the dive
- * time recorded in Post Dive since it ended. Facts only: no limit, no time remaining, no judgment.
+ * Scrubber facts for the Status dashboard: what the latest completed Assembly recorded, and the
+ * dive time recorded in Post Dive since it ended. Facts only: no limit, no time remaining, no
+ * judgment.
  */
 import type { UnitGeneration } from "../../checklists/types";
 import { valueByRole } from "../cells/readings";

@@ -9,12 +9,15 @@
  *
  * How the corpus is built: one key per export of src/engine/cells/messages.ts,
  * src/engine/rangeMessages.ts, src/engine/stats/messages.ts, and
- * src/engine/cells/divergenceMessages.ts, plus the four marks. A constant is taken as it is. A function is
+ * src/engine/cells/divergenceMessages.ts, plus the four marks and the alert for used granular
+ * absorbent (`USED_SORB_ALERT`). A constant is taken as it is. A function is
  * called over a fixed set of inputs that reaches every branch: every expiry level, cell status,
- * clock, estimated or not, with and without missing dates; every linearity flag kind and
+ * clock, estimated or not, with and without missing dates, and (the fourth argument) with the
+ * label date as typed, blank, or absent; every linearity flag kind and
  * direction (and none), for one to four measured cells, on oxygen analyzed or assumed, at full
  * and reduced fractions; results with nothing measured, cells not measured, no flag, one flag,
- * two flags, and coarse or fine readings; every range direction, origin, unit, and shape; for
+ * two flags, and coarse or fine readings, with one cell's line for each position; every range direction, origin (with and without
+ * `appliedFromAssembly`), condition (none, and the two the content carries), unit, and shape; for
  * the Status notes, oxygen fractions on both sides of each bound of the lower-oxygen caption
  * (with values that are not usable fractions), the battery minimum the content carries and two
  * others, and the ratio chart notes at full and reduced oxygen with two sets of thresholds. Each
@@ -28,7 +31,7 @@
  */
 import { describe, expect, test } from "vitest";
 import { contentHash } from "../checklists/canonical";
-import { ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ADDED_STEP_MARK, ALL_FIELDS_ADDED_NOTE } from "../checklists/text/sharedText";
+import { ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ADDED_STEP_MARK, ALL_FIELDS_ADDED_NOTE, USED_SORB_ALERT } from "../checklists/text/sharedText";
 import type { CellPosition, ExpectedRange } from "../checklists/types";
 import checklistTypesSource from "../checklists/types.ts?raw";
 import { ALERT_WORDING_MANIFEST, ALERT_WORDING_VERSION } from "./alertWording";
@@ -138,7 +141,7 @@ function everyExpiry(): CellExpiry[] {
 const OUTLIER_LOW: LinearityFlag = { kind: "ratio-outlier", positions: ["2"], direction: "low", deviation: 0.0412, threshold: 0.03 };
 const WHOLE_SET_HIGH: LinearityFlag = { kind: "all-cells-off-expected", positions: [], direction: "high", deviation: 0.061, threshold: 0.05 };
 
-/** The corpus the hash is taken over: one key per export, and the four marks. */
+/** The corpus the hash is taken over: one key per export, and the marks. */
 function buildCorpus() {
   const cells = {
     CAUSES_TITLE: cellMessages.CAUSES_TITLE,
@@ -150,17 +153,29 @@ function buildCorpus() {
     SUSPECT_CELL_NOTE: cellMessages.SUSPECT_CELL_NOTE,
     THRESHOLD_NOTES: cellMessages.THRESHOLD_NOTES,
     cellLabel: POSITIONS.map((position) => ({ input: position, output: cellMessages.cellLabel(position) })),
-    checkReachBar: [1, 0.95, 0.949, 0.6, 0.21, 0].map((input) => ({ input, output: cellMessages.checkReachBar(input) })),
+    checkReachBar: [1, 0.999, 0.985, 0.95, 0.949, 0.7, 0.6, 0.21, 0].map((input) => ({ input, output: cellMessages.checkReachBar(input) })),
     formatPercent: [0, 0.025, 0.03, 0.05, 0.12345, 0.985, 1].map((input) => ({ input, output: cellMessages.formatPercent(input) })),
     formatDeviation: [0, 0.0301, 0.05, 0.143925].map((input) => ({ input, output: cellMessages.formatDeviation(input) })),
+    formatPercentBelowFull: [0, 0.21, 0.7, 0.9, 0.95, 0.985, 0.99999, 1].map((input) => ({ input, output: cellMessages.formatPercentBelowFull(input) })),
     formatCalendarDate: ["2026-03-10", "2026-12-01", "2026-13-01", "not a date"].map((input) => ({ input, output: cellMessages.formatCalendarDate(input) })),
     formatYearMonth: ["2026-03", "2026-00", "not a month"].map((input) => ({ input, output: cellMessages.formatYearMonth(input) })),
     describeDateCodeSuggestion: ["2026-03", "2026-13"].map((input) => ({ input, output: cellMessages.describeDateCodeSuggestion(input) })),
-    describeExpiry: everyExpiry().flatMap((expiry) =>
-      LEVELS.flatMap((level) =>
-        STATUSES.map((status) => ({ input: { expiry, level, status }, output: cellMessages.describeExpiry(expiry, level, status) })),
+    describeExpiry: [
+      ...everyExpiry().flatMap((expiry) =>
+        LEVELS.flatMap((level) =>
+          STATUSES.map((status) => ({ input: { expiry, level, status }, output: cellMessages.describeExpiry(expiry, level, status) })),
+        ),
       ),
-    ),
+      // The expiry basis with a label date: the label as typed, padded, blank, and empty, on every clock.
+      ...everyExpiry().flatMap((expiry) =>
+        ["Mar 2026", "  03/2026  ", "   ", ""].flatMap((labelDate) =>
+          LEVELS.map((level) => ({
+            input: { expiry, level, status: "in-service", labelDate },
+            output: cellMessages.describeExpiry(expiry, level, "in-service", labelDate),
+          })),
+        ),
+      ),
+    ],
     describeLinearityFlag: everyFlag().flatMap((flag) =>
       [1, 2, 3, 4].flatMap((measured) =>
         OXYGENS.map((oxygen) => ({
@@ -182,17 +197,37 @@ function buildCorpus() {
         ),
       ),
     ),
+    describeCellCheck: [0, 1, 2, 3, 4].flatMap((measured) =>
+      [[], ["3H"] as const].flatMap((notMeasured) =>
+        [[], [OUTLIER_LOW], [OUTLIER_LOW, WHOLE_SET_HIGH]].flatMap((flags) =>
+          OXYGENS.flatMap((oxygen) =>
+            POSITIONS.map((position) => ({
+              input: { measured, notMeasured, flags, oxygen, position },
+              output: cellMessages.describeCellCheck(linearityResult(measured, oxygen, flags, notMeasured), position),
+            })),
+          ),
+        ),
+      ),
+    ),
     describeRatioBand: [1, 0.985, 0.21].flatMap((oxygen) =>
       [THRESHOLDS, OTHER_THRESHOLDS].map((thresholds) => ({ input: { oxygen, thresholds }, output: cellMessages.describeRatioBand(oxygen, thresholds) })),
     ),
   };
 
-  const ranges: readonly ExpectedRange[] = RANGE_ORIGINS.flatMap((origin) => [
-    { min: 9, max: 13, origin },
-    { min: 7.6, origin },
-    { max: 62, origin },
-    { origin },
-  ]);
+  // The marks a range carries: the manufacturer's, the app's applied from the Assembly checklist, and the app's own.
+  const marks: readonly Pick<ExpectedRange, "origin" | "appliedFromAssembly">[] = [
+    { origin: "manufacturer" },
+    { origin: "app", appliedFromAssembly: true },
+    { origin: "app", appliedFromAssembly: false },
+    { origin: "app" },
+  ];
+  // The conditions the content carries, and none.
+  const conditions: readonly (string | undefined)[] = [undefined, "for Analytical Industries cells", "while the solenoid fires at Assembly step 5"];
+  const ranges: readonly ExpectedRange[] = marks.flatMap((mark) =>
+    conditions.flatMap((condition) =>
+      [{ min: 9, max: 13 }, { min: 7.6 }, { max: 62 }, {}].map((bounds) => ({ ...bounds, ...mark, ...(condition === undefined ? {} : { condition }) })),
+    ),
+  );
   const range = {
     describeRange: ranges.flatMap((expected) => UNITS.map((unit) => ({ input: { range: expected, unit }, output: rangeMessages.describeRange(expected, unit) }))),
     describeRangeFlag: RANGE_DIRECTIONS.flatMap((direction) =>
@@ -223,7 +258,7 @@ function buildCorpus() {
       [THRESHOLDS, OTHER_THRESHOLDS].map((thresholds) => ({ input: { oxygen, thresholds }, output: statsMessages.ratioChartNotes(oxygen, thresholds) })),
     ),
     // NaN has no JSON form, so the fraction is listed as text. An unusable fraction gives no caption.
-    describeLowerOxygenPoint: [-0.1, 0, 0.21, 0.5, 0.985, 1, 1.2, Number.NaN].map((fraction) => ({
+    describeLowerOxygenPoint: [-0.1, 0, 0.21, 0.5, 0.9, 0.985, 1, 1.2, Number.NaN].map((fraction) => ({
       input: String(fraction),
       output: statsMessages.describeLowerOxygenPoint(fraction) ?? "none",
     })),
@@ -269,8 +304,8 @@ function buildCorpus() {
     describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells, input.skipped ?? 0) })),
   };
 
-  const marks = { ADDED_STEP_MARK, ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE };
-  return { cells, range, stats, divergence, marks };
+  const addedMarks = { ADDED_STEP_MARK, ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE, USED_SORB_ALERT };
+  return { cells, range, stats, divergence, marks: addedMarks };
 }
 
 // Reading the declarations, so a member added to a union fails a test as well as the type check.

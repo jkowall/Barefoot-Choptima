@@ -2,10 +2,10 @@ import { useState, type ReactNode } from "react";
 import { activity, compareInstants, orderedSteps, runLinearity, staleSteps, stepsToReverify } from "../../engine";
 import type { StatsRun } from "../../engine";
 import { describeLinearityResult } from "../../engine/cells/messages";
-import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, StatusBadge, UnofficialNotice } from "../../ui";
+import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, severityTone, StatusBadge, UnofficialNotice } from "../../ui";
 import { acknowledgementText } from "../acknowledgements";
 import { CellCheckReport } from "../cellCheck";
-import { addedMark, addedMarkFor, allFieldsAddedNote, runTitle, stepsOf, type RunContent } from "../content";
+import { addedMark, addedMarkFor, allFieldsAddedNote, runTitle, stepsOf, usedSorbAlert, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
@@ -215,6 +215,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
             const timer = stepState?.timer;
             const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
             const entries = stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : [];
+            const sorbAlert = stepState?.status === "completed" ? usedSorbAlert(step, stepState.values) : undefined;
             const added = addedMark(step, text);
             const section = text.sections[sectionId]?.title;
             const previous = steps[index - 1];
@@ -242,6 +243,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
                       ))}
                     </dl>
                   )}
+                  {sorbAlert !== undefined && <Callout title={sorbAlert.text} tone={severityTone(sorbAlert.severity)} />}
                   {timer !== undefined && (
                     <p className="bf-sheet__line">
                       <span className="bf-sheet__label">{SHEET.timerTitle}</span>{" "}

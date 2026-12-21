@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cellExpiry, cellSeries, expiryLevel, runCellReadings, runLinearity } from "../../engine";
-import { describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
+import { describeCellCheck, describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
 import { Button, Callout, ChevronLeftIcon, DocumentIcon, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
 import { CellCheckReport } from "../cellCheck";
 import { cellHistoryLine } from "../cells/historyLine";
@@ -184,20 +184,19 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const { runs, settings } = useApp();
   const { record, state } = entry;
   const expiry = cellExpiry(record);
-  const message = describeExpiry(expiry, expiryLevel(expiry, today), state.status);
+  const message = describeExpiry(expiry, expiryLevel(expiry, today), state.status, record.doNotUseAfter);
   const points = cellSeries(statsRuns(runs), record.id, thresholds(settings));
   const latest = points.at(-1);
-  // A flag shows in the severity its own run's report gives it; this screen picks no tone.
-  const flagTone = (runId: string) => {
-    const run = runs.find((candidate) => candidate.runId === runId);
-    if (run?.content === undefined) return undefined;
-    const flag = describeLinearityResult(runLinearity(run.content.definition, run.state, thresholds(settings))).flags[0];
-    return flag === undefined ? undefined : severityTone(flag.severity);
-  };
+  // This cell's own line in its latest run's check (`describeCellCheck`), as its page shows it: each
+  // flag on its position by headline in that flag's severity, or the reach of a check with no flag.
+  const latestRun = latest === undefined ? undefined : runs.find((candidate) => candidate.runId === latest.runId);
+  const line = latest === undefined || latest.ratio === undefined || latestRun?.content === undefined ? undefined
+    : describeCellCheck(runLinearity(latestRun.content.definition, latestRun.state, thresholds(settings)), latest.position);
   const latestCheck = latest === undefined ? undefined
-    : latest.ratio === undefined ? <StatusBadge tone={severityTone(POSITION_NOT_CHECKED.severity)}>{POSITION_NOT_CHECKED.text}</StatusBadge>
-    : latest.flags.length > 0 ? <StatusBadge tone={flagTone(latest.runId) ?? "neutral"}>{CELLS.flagged}</StatusBadge>
-    : <span>{CELLS.noFlag}</span>;
+    : latest.ratio === undefined || line?.kind === "not-checked" ? <StatusBadge tone={severityTone(POSITION_NOT_CHECKED.severity)}>{POSITION_NOT_CHECKED.text}</StatusBadge>
+    : line === undefined ? undefined
+    : line.kind === "flags" ? line.flags.map((flag, index) => <StatusBadge key={`${String(index)} ${flag.headline}`} tone={severityTone(flag.severity)}>{flag.headline}</StatusBadge>)
+    : <span>{line.notice.text}</span>;
   // When this cell's latest check is not the one the report shows in full, its own run's full check
   // is shown here, so a flag or a "No flag" never stands without its thresholds, action, and limits.
   const ownRun = latest?.ratio === undefined || latest.runId === shownRunId ? undefined : runs.find((run) => run.runId === latest.runId);

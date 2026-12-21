@@ -34,7 +34,7 @@ export function dueCells(cells: readonly CellEntry[], today: string): readonly D
     due.push({
       entry,
       ...(state.position === undefined ? {} : { position: state.position }),
-      ...(expiryDue ? { expiry: describeExpiry(expiry, level, state.status) } : {}),
+      ...(expiryDue ? { expiry: describeExpiry(expiry, level, state.status, record.doNotUseAfter) } : {}),
       ...(state.suspect ? { suspect: SUSPECT_CELL_NOTE } : {}),
     });
   }

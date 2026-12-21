@@ -12,6 +12,9 @@ import { Callout, InfoIcon, LineChart, severityTone, type ChartSeriesInput, type
 import { cellReadingRangeWords, ratioPoints, readingPoints } from "../stats";
 import { STATUS } from "../words";
 
+/** The oxygen fraction a chart over many runs draws its ratio band for. */
+const PURE_OXYGEN = 1;
+
 /** Standing notes: a note reads as information; a caution or an alert takes its callout. */
 export function NoticeLines({ notices }: { readonly notices: readonly Notice[] }) {
   return (
@@ -84,8 +87,10 @@ export function CellCharts({ lines, runs, current, emptyText, initialView }: {
     lines.map((line) => ({ id: line.id, label: line.label, slot: line.slot, points: make(line) }));
   const all = lines.flatMap((line) => line.points);
   const latest = [...all].sort((a, b) => compareInstants(a.at, b.at)).at(-1);
-  // The band is drawn for the latest point's run: its oxygen fraction and the thresholds its check used.
-  const fraction = latest?.oxygenFraction.value ?? 1;
+  // The band and the expected ratio are drawn for 100% oxygen (documentation/cells.md, section 3.8),
+  // with the thresholds the latest point's check used. A point from a run on weaker oxygen sits
+  // below the band by design; it carries the stats module's caption, and the band caption says so.
+  const fraction = PURE_OXYGEN;
   const bandThresholds = latest?.thresholds ?? current;
   const band = ratioBand(fraction, bandThresholds);
   const expected = fraction / AIR_OXYGEN_FRACTION;
@@ -108,7 +113,7 @@ export function CellCharts({ lines, runs, current, emptyText, initialView }: {
           axisLabel={STATUS.ratioAxis}
           band={{ from: band.low, to: band.high, label: STATUS.band(formatPercent(bandThresholds.absolute)) }}
           emptyText={emptyText}
-          reference={{ value: expected, label: STATUS.expectedRatio(expected.toFixed(2)) }}
+          reference={{ value: expected, label: STATUS.expectedRatio(expected.toFixed(2), formatPercent(fraction)) }}
           series={series((line) => ratioPoints(line.points, ratioFlag, (point) => pointNote(point, true)))}
           title={STATUS.ratioChart}
           {...view}

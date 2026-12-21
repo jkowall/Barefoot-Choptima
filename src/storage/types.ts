@@ -166,4 +166,17 @@ export interface ImportOptions {
 }
 
 /** What an append did: stored the event, found it already stored, or skipped it because its run or cell is deleted. */
-export type AppendOutcome = "added" | "present" | "skipped-deleted";
+/**
+ * `stale`: the caller named the run's latest stamp it built the event from, and the stored log has
+ * moved on since (another tab or window appended first), so nothing was stored.
+ */
+export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale";
+
+/**
+ * Which version of a run's log a command was checked against: its latest stamp and how many events
+ * it held. An import can add an event stamped before the latest one, so the count is compared too.
+ */
+export interface RunRevision {
+  readonly lastHlc: Hlc;
+  readonly eventCount: number;
+}

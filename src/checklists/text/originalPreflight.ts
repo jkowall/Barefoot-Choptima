@@ -21,8 +21,8 @@ const PREFLIGHT_STEPS: Readonly<Record<string, StepText>> = {
     reverify: "Test the ADV and the manual add valves again now. Confirm only if each one works.",
   },
   "handsets-and-hud": {
-    action: "Check each handset and the HUD.",
-    reverify: "Check each handset and the HUD again now. Confirm once you have checked each one.",
+    action: "Confirm each handset and the HUD are on and operating.",
+    reverify: "Check each handset and the HUD again now. Confirm only if each one is on and operating.",
   },
   prebreathe: {
     action: "Prebreathe the loop.",
@@ -30,8 +30,8 @@ const PREFLIGHT_STEPS: Readonly<Record<string, StepText>> = {
     reverify: "Prebreathe the loop again now. Verify the setpoint. Confirm the PO2. Then confirm this step.",
   },
   "bcd-and-drysuit": {
-    action: "Test that the BCD and dry suit work.",
-    reverify: "Test the BCD and the dry suit again now. Confirm only if both work.",
+    action: "Test each BCD or dry suit system you wear and confirm its functions work.",
+    reverify: "Test each BCD or dry suit system you wear again now. Confirm only if its functions work.",
   },
   bailout: {
     action: "Don the bailout and verify it works.",
@@ -48,7 +48,7 @@ const REMINDERS: Readonly<Record<UnitGeneration, readonly string[]>> = {
 function preflightText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `preflight.${generation}`,
-    textVersion: 1,
+    textVersion: 3,
     title: "Preflight",
     purpose: "Geared up and about to enter the water. Run it before every dive.",
     sections: { entry: { title: "Before entry" } },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CellPosition } from "../../checklists/types";
 import { parseDecimal } from "../values";
-import { DEFAULT_LINEARITY_THRESHOLDS, checkLinearity, ratioBand, readingResolution } from "./linearity";
+import { DEFAULT_LINEARITY_THRESHOLDS, checkLinearity, flagsForPosition, ratioBand, readingResolution } from "./linearity";
 import type { CellReading, LinearityFlag, LinearityResult, LinearityThresholds } from "./types";
 
 // Vectors copied from documentation/cells.md section 6. The document names cells c1 to c4 at
@@ -379,5 +379,36 @@ describe("linearity rules", () => {
   it("never mutates its input", () => {
     const input = Object.freeze(readings(L2).map((r) => Object.freeze(r)));
     expect(() => checkLinearity({ readings: input, thresholds: Object.freeze({ ...DEFAULT_LINEARITY_THRESHOLDS }) })).not.toThrow();
+  });
+});
+
+describe("flagsForPosition (cells.md section 7)", () => {
+  const vector = (id: string): Vector => {
+    const found = VECTORS.find((candidate) => candidate.id === id);
+    if (found === undefined) throw new Error(`no vector ${id}`);
+    return found;
+  };
+
+  it("L7 keeps both flags on position 2, in the result's order, and gives none to the other measured positions", () => {
+    for (const withIds of [true, false]) {
+      const result = run(vector("L7"), withIds);
+      expect(flagsForPosition(result, "2").map((flag) => [flag.kind, flag.threshold])).toEqual([
+        ["ratio-outlier", 0.03],
+        ["ratio-off-expected", 0.05],
+      ]);
+      expect(flagsForPosition(result, "1")).toEqual([]);
+      expect(flagsForPosition(result, "3C")).toEqual([]);
+    }
+  });
+
+  it("L3 gives the whole-set flag to every measured position and nothing to the position it did not measure", () => {
+    const result = run(vector("L3"), true);
+    for (const position of ["1", "2", "3C"] as const) expect(flagsForPosition(result, position)).toEqual(result.flags);
+    expect(flagsForPosition(result, "3H")).toEqual([]);
+  });
+
+  it("L18 measured nothing, so no position has a flag", () => {
+    const result = run(vector("L18"), false);
+    for (const position of ["1", "2", "3C", "3H"] as const) expect(flagsForPosition(result, position)).toEqual([]);
   });
 });

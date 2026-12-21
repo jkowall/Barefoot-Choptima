@@ -72,18 +72,30 @@ export interface ExpectedRange {
   readonly min?: number;
   readonly max?: number;
   /**
-   * Who states this range for this reading. The words of a flag follow it
-   * (src/engine/rangeMessages.ts), so it has to be true of the reading the field records.
+   * Who states this range on the governing checklist. The words of a flag follow this field and
+   * `appliedFromAssembly` (src/engine/rangeMessages.ts), so it has to be true of the list and
+   * reading the field belongs to.
    *
-   * "manufacturer": the manufacturer's Assembly checklist prints this range for this reading:
-   * this cell position in this gas, or this battery. It is the only one of the four official
-   * lists that prints a range, so the words name it, on every list.
+   * "manufacturer": the governing checklist itself prints this range for this reading. Among the
+   * four official lists, only Assembly prints ranges (for cells 1, 2, and 3C in air and oxygen,
+   * and for the external battery).
    *
-   * "app": no checklist of the manufacturer's prints a range for this reading, and this project
-   * applies this one. The numbers can still be ones the Assembly checklist prints for another
-   * reading, as on cell 3H, which that list does not record.
+   * "app": the governing checklist prints no range for this reading, and this project applies one.
+   * When `appliedFromAssembly` is true, the range is printed on the manufacturer's Assembly
+   * checklist for that reading and applied to another list (Survival) by this app. When absent,
+   * no official list prints a range for this reading (cell 3H).
    */
   readonly origin: "manufacturer" | "app";
+  /**
+   * True when `origin` is "app" because the governing list (Survival) prints no range, and this
+   * app applies the range printed for the same reading on the manufacturer's Assembly checklist.
+   */
+  readonly appliedFromAssembly?: boolean;
+  /**
+   * Applicability or measurement condition stated beside the range on the Assembly checklist,
+   * for example "for Analytical Industries cells" or "while the solenoid fires at Assembly step 5".
+   */
+  readonly condition?: string;
 }
 
 interface FieldBase {
@@ -160,6 +172,14 @@ export interface StepDefinition {
    * matters only until the oxygen readings are recorded.
    */
   readonly reverifyUntil?: string;
+  /**
+   * Narrows `reverifyOnResume` the other way: after an idle gap the step is never confirmed. It
+   * stays listed until it is reopened and done again, or completed again after the latest resume,
+   * because what it recorded (cell readings, a calibration check) shows only what held when it was
+   * done (documentation/engine.md, rules 8.4 and 8.5). A step with a timer is always treated so;
+   * this flag is for a step without one. Sits only on a marked step.
+   */
+  readonly reverifyRequiresRedo?: boolean;
   /** When set, the step applies only while the condition holds; otherwise it is not required. */
   readonly appliesWhen?: Condition;
   /**
@@ -187,6 +207,27 @@ export interface ChecklistDefinition {
   readonly structureVersion: number;
   readonly source: SourceDocument;
   readonly sections: readonly SectionDefinition[];
+  /**
+   * Step ids, in checklist order, of steps that are done as one sequence: each depends on a fresh
+   * result of the one before (documentation/engine.md, rule 8.7). Reopening any step of it but the
+   * last names every other step of it in one `step.reopened` event: a completed or skipped one
+   * returns to pending, and a pending one loses a running timer and what was typed for it. A step
+   * of it cannot be completed while an earlier one applies and is pending. Reopening the last step
+   * reopens only that step. Assembly: oxygen flush, calibration, cells in oxygen.
+   */
+  readonly redoSequence?: readonly string[];
+  /**
+   * True when redoing the `redoSequence` undoes what the list did after it, so a reopening of any
+   * step of the sequence but the last also names, in the same one `step.reopened` event
+   * (documentation/engine.md, rule 8.7), the steps after the sequence's last step in checklist
+   * order: every one that applies and is completed or skipped, which returns to pending, and every
+   * one that is pending, which loses a running timer and what was typed for it. A completed or
+   * skipped later step that does not apply is left as it is. Reopening the last step of the
+   * sequence, or a step outside it, is unaffected. Only valid with a `redoSequence`. Assembly: calibration needs the
+   * canister set up with the calibration caps (step 13), which step 17 has fastened to the
+   * counterlungs, so calibrating again takes the assembled unit apart.
+   */
+  readonly redoReopensLaterSteps?: boolean;
 }
 
 /** "original": this project's wording. "official": the manufacturer's text, only once authorized. */

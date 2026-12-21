@@ -60,13 +60,13 @@ import {
  * says and says that the manual is silent.
  */
 const HELD_OVERPRESSURE =
-  "A paper on rebreather safety lists a held overpressure among its checks before a dive, beside the held negative pressure it uses to test the circuit for leaks. The manual states no purpose for this test.";
+  "The manual states no purpose for this test. Separately, a paper on another eCCR prototype includes a held overpressure in its pre-dive sequence, though it states a leak-test purpose only for its negative test.";
 
 const PRESSURE_CHECKS = '"Rebreather safety", page 39; "Software", page 42';
 
 const POSITIVE_TEST: Readonly<Record<UnitGeneration, string>> = {
-  gen1: `${HELD_OVERPRESSURE} The overpressure valve on the exhale counterlung is adjustable and normally runs open.`,
-  gen2: `${HELD_OVERPRESSURE} The overpressure valve on the exhale counterlung is a pull dump that vents expanding gas on its own.`,
+  gen1: `${HELD_OVERPRESSURE} On this unit, the exhale counterlung OPV is adjustable and normally runs open.`,
+  gen2: `${HELD_OVERPRESSURE} On this unit, the exhale counterlung OPV is a pull dump that vents expanding gas.`,
 };
 
 export function assemblyNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
@@ -87,7 +87,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "cells-in-air": {
-      why: "The millivolt figure is a cell's raw output, before calibration turns it into a PPO2. A cell that is used up or wet on its face puts out less, and a damaged one can put out less or more. A cell can read inside the range in air and still fall short at higher oxygen pressures.",
+      why: "Millivolts are raw cell output before calibration maps them to PPO2. Depletion lowers output and damage can lower or raise it; in the sensor maker's moisture example, full face coverage lowered output while the partial-coverage case showed no change. A cell in range in air can still limit at higher PPO2.",
       sources: [
         controllerManual('Section 4, "Info Screens": "Millivolts", page 19; section 10.2.2, "Calibration", page 53'),
         sensorMaker(generation, "Normal Operation", "Shock", "Higher than Expected Oxygen Readings", "Liquid/Moisture"),
@@ -118,7 +118,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, CARTRIDGE_INSTALL, PACKING_END), prebreatheStudy('"Abstract", page 16')],
     },
     "bore-plug": {
-      why: "The plug is reversible and does a different job with each kind of media. With a cartridge its tapered end seals the cartridge's center bore, and the manual says the plug is what prevents CO2 channeling. With loose absorbent it keeps the pressure on the plate over the packed bed even.",
+      why: "The bore plug nut is reversible, one way for each kind of scrubber media. With an ExtendAir cartridge, its tapered end seals the center bore, which the manual says prevents CO2 channeling. With loose absorbent, the nut and wave spring together hold even pressure on the top plate; movement can cause channeling.",
       sources: [manual(generation, SCRUBBER_CANISTER, CARTRIDGE_OVERVIEW, CARTRIDGE_BORE_PLUG, PACKING_END)],
     },
     "install-head": {
@@ -126,29 +126,29 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, ELECTRONICS_HEAD, CARTRIDGE_INSTALL, HEAD_INSTALL)],
     },
     "install-lid": {
-      why: "The lid holds a cone-shaped water trap, shaped to keep water from running into the canister in whatever position the diver is in. The cone also helps blend exhaled gas with the added oxygen. The manual counts this water trap among the things that make a caustic cocktail less likely.",
+      why: "The lid holds a cone-shaped water trap to limit excess water reaching the canister across diver positions and help blend exhaled gas and added oxygen. The manual states that the end-cap and counterlung water traps, combined with an ExtendAir cartridge, reduce caustic-cocktail risk.",
       sources: [manual(generation, DESIGN, END_CAP)],
     },
     "oxygen-flush": {
-      why: "Calibration takes whatever gas is at the cells to be the calibration gas. Air still mixed in makes that false, and an error made at calibration is carried into every dive.",
+      why: "Calibration treats whatever gas is at the cells as the calibration gas, unless the controller rejects an out-of-range reading. Air left in the canister skews an accepted calibration, and that input error carries into dives made on it.",
       sources: [
         controllerManual('Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),
       ],
     },
     calibrate: {
-      why: "Calibration takes each cell's millivolt output in a known oxygen pressure as its baseline, and every PPO2 reading afterwards is worked out from that baseline as a straight line. An error made at calibration is carried into every dive. The manual has calibration confirmed before every dive and gives no reason for that.",
+      why: "An accepted calibration sets a baseline on an ideal linear model; input errors or later sensitivity changes shift readings proportionally. Output is broadly stable over most of expected life, while ageing can cause nonlinearity at higher PPO2. The manual has calibration confirmed before each dive without stating why.",
       sources: [
-        controllerManual('Section 10.2.2, "Calibration", page 53'),
+        controllerManual('Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),
         sensorValidationPaper('"O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41'),
         calibrationGasArticle("The list of reasons for calibrating in oxygen, first item"),
-        sensorMaker(generation, "Principles of the Galvanic Oxygen Sensor"),
-        manual(generation, CALIBRATION),
+        sensorMaker(generation, "Principles of the Galvanic Oxygen Sensor", "Normal Operation"),
+        manual(generation, CALIBRATION, SENSOR_CARE),
       ],
     },
     "cells-in-oxygen": {
-      why: "A cell's output should rise in proportion to the oxygen pressure, so the oxygen reading set against the air reading shows whether it still does up to here. An ageing cell also responds more slowly. Surface readings cannot rule out a current-limited cell, which falls short at higher pressures.",
+      why: "An ideal cell's output rises proportionally with oxygen pressure, so comparing air and oxygen readings is only a two-point surface plausibility check, not proof of linearity across the range. Ageing cells can also respond more slowly. Surface readings cannot rule out current limiting at higher pressures.",
       sources: [
         sensorMaker(generation, "Principles of the Galvanic Oxygen Sensor"),
         calibrationGasArticle('The paragraph that begins "It is worth expanding upon"'),
@@ -157,7 +157,7 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "water-trap-tubes": {
-      why: "The trap tubes, with the O-ring in each fitting, hold water that gets into the loop inside the counterlungs, where it can be cleared. The manual counts the water traps among the things that make a caustic cocktail less likely.",
+      why: "The trap tubes, sealed with O-rings, retain water that enters the loop inside the counterlungs where it can be cleared. The manual states that the counterlung and end-cap water traps, combined with an ExtendAir cartridge, reduce caustic-cocktail risk.",
       sources: [manual(generation, DESIGN, COUNTERLUNGS, WATER_TRAP_TUBES)],
     },
     "mount-canister": {
@@ -177,18 +177,18 @@ export function assemblyNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, HOSE_FITTINGS)],
     },
     "route-cables": {
-      why: "The cables link the electronics in the two canisters to the controller and the HUD. The controller's manual names an unplugged or damaged cable or connector as a cause of every cell failing calibration.",
+      why: "The cables link the two electronics canisters to the controller and the HUD, which reads cell 3H independently. The controller's manual names an unplugged or damaged cable or connector as a cause of all of the controller's cells failing calibration.",
       sources: [
-        manual(generation, CANISTER_CONNECTORS, CABLE_ROUTING),
+        manual(generation, OXYGEN_SENSORS, CANISTER_CONNECTORS, CABLE_ROUTING),
         controllerManual('Section 10.2.3, "Calibration Problems", page 54'),
       ],
     },
     "oxygen-supply": {
-      why: "Oxygen reaches the loop two ways: through the solenoid, which the controller fires, and through the manual add valve, which the diver can press if the solenoid or the electronics fail. The manual's stated purpose for the lock clip is to keep the oxygen shutoff from being closed by accident.",
+      why: "Oxygen enters the loop either automatically through the controller-driven solenoid or manually through the oxygen manual add valve for monitored manual PPO2 control. The manual's stated purpose for the lock clip is to keep the oxygen shutoff from being closed by accident.",
       sources: [manual(generation, ELECTRONICS_HEAD, OXYGEN_SHUTOFF, ELECTRONIC_MANUAL)],
     },
     "negative-test": {
-      why: "A paper on rebreather safety uses a held negative pressure to test the breathing circuit for leaks, and counts water leaking into the circuit among the failures most often found in rebreather deaths. The ADV is a demand valve that opens on negative loop pressure and adds diluent.",
+      why: "The manual states no reason for this test; it describes the ADV as a demand valve that opens on negative loop pressure to add diluent. Separately, a paper on another eCCR prototype uses a held negative pressure to check its circuit for leaks, and lists water leakage among common failures in rebreather deaths.",
       sources: [sensorValidationPaper(PRESSURE_CHECKS), manual(generation, ADV, DILUENT_INJECTION)],
     },
     "positive-test": {

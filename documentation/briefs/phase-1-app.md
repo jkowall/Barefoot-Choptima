@@ -262,11 +262,12 @@ Pass B, the eleven findings from Pass A, and the run-again recheck are reviewed 
 
 Start after the safety designer's Part 8 of the content brief and the implementer's B1 and B3 engine work land, since both change strings and steps your browser tests check.
 
-1. **M3, the check column on a cell's page.** `src/app/cells/Cells.tsx` shows a bare "Flagged" or "No flag" badge per run (`CELLS.flagged`, `CELLS.noFlag`). A clean result always carries its reach, so the column shows the governed result headline from `describeLinearityResult` (for example "No flag up to 1.0 bar"), and a flagged run shows its flag headline. Delete the two words once nothing uses them.
+1. **M3, the check column on a cell's page.** `src/app/cells/Cells.tsx` shows a bare "Flagged" or "No flag" badge per run (`CELLS.flagged`, `CELLS.noFlag`). A clean result always carries its reach, so the column shows the governed result headline from `describeLinearityResult` (for example "No flag up to 1.0 bar"), and a flagged run shows its flag headline. A reading the run could not measure keeps the "Not checked" caution it shows today (`POSITION_NOT_CHECKED` from the cell wording module). Delete the two words once nothing uses them.
 2. **M7, the ratio chart's band on Status.** Check how the chart treats a run made with weaker oxygen: the band and reference line are for pure oxygen, so such a point sits outside the band by design. Show the captions the safety designer writes for this, and add a browser test with one run at 70% oxygen.
 3. **B2, sorb recorded as used.** Show the safety designer's new alert where Part 8 specifies (at least the step card of Assembly step 8, the summary, and the build sheet), with its severity from the wording module. Add a browser test.
 4. **B7, cell expiry on the printed date.** After the implementer's change, check every expiry badge and date on Cells, Status, Today, and the cell form, and recapture them.
 5. **Strings changed by Part 8.** Update every browser test and screenshot that quotes a changed string, and recapture the affected screens at the three sizes.
+6. **B3, calibration after a gap.** After the implementer's Part 7 of the engine brief lands: (a) after a gap, the recheck card offers Survival's calibration step only a redo (reopen it and run it again), never a confirmation, and shows the step's `reverify` text; (b) reopening Assembly step 13 or 14 shows steps 13 to 15 back at pending together; (c) completing a later step of that sequence while an earlier one is pending shows the engine's new rejection in the caution treatment, naming the earlier step. Its words go in `src/app/words.ts` for the safety review. Add a browser test for each.
 
 ## Documentation
 

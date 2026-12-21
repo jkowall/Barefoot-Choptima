@@ -1,21 +1,40 @@
 import { useMemo, useState } from "react";
-import { foldRun, nextHlc, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
+import { foldRun, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify } from "../../engine";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
 import { AddedBadge, Button, OriginNote, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
 import { addedMarkFor, allFieldsAddedNote, findStep, type RunContent } from "../content";
 import { formatSpan, formatTime } from "../format";
-import { issue, useApp, type LoadedRun } from "../store";
+import { draftsSettled, issue, useApp, type IssueOutcome, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { RESUME, RUNNER } from "../words";
 import { REASON_MAX_LENGTH } from "../limits";
+import { previewContext, reopenDescription } from "./preview";
 import { recordedEntries } from "./values";
 
 function latestState(runId: string, fallback: RunState): RunState {
   return useApp.getState().runs.find((candidate) => candidate.runId === runId)?.state ?? fallback;
 }
 
-async function send(runId: string, fallback: RunState, make: (context: CommandContext, current: RunState) => CommandResult): Promise<ScreenMessage | undefined> {
-  return outcomeMessage(await issue((context) => make(context, latestState(runId, fallback))));
+/**
+ * The message for a command's outcome. When another tab changed the run first, the run is read
+ * again, which can take this panel off the screen, so that message goes to the runner instead.
+ */
+function routed(outcome: IssueOutcome, onRunChanged: ((message: ScreenMessage) => void) | undefined): ScreenMessage | undefined {
+  const message = outcomeMessage(outcome);
+  if (!outcome.ok && "changed" in outcome && message !== undefined && onRunChanged !== undefined) {
+    onRunChanged(message);
+    return undefined;
+  }
+  return message;
+}
+
+async function send(
+  runId: string,
+  fallback: RunState,
+  make: (context: CommandContext, current: RunState) => CommandResult,
+  onRunChanged?: (message: ScreenMessage) => void,
+): Promise<ScreenMessage | undefined> {
+  return routed(await issue((context) => make(context, latestState(runId, fallback))), onRunChanged);
 }
 
 /**
@@ -26,18 +45,23 @@ async function send(runId: string, fallback: RunState, make: (context: CommandCo
  * is worked out once per change of the run's events, with no clock and no random draw.
  */
 function previewRecheck(content: RunContent, run: LoadedRun): number {
-  const atMs = Date.parse(run.state.lastEventAt) + 1000;
-  const hlc = nextHlc(run.state.lastHlc, atMs, "preview");
-  const id = uuidv7(atMs, new Uint8Array(UUID_RANDOM_BYTES));
-  if (!hlc.ok || !id.ok) return 0;
-  const event = resumeRun(content.definition, run.state, {}, { now: new Date(atMs).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: Number.MAX_SAFE_INTEGER });
+  const context = previewContext(run.state);
+  if (context === undefined) return 0;
+  const event = resumeRun(content.definition, run.state, {}, context);
   if (!event.ok) return 0;
   const state = foldRun([...run.events, event.value]);
   return state === null ? 0 : stepsToReverify(content.definition, state).length;
 }
 
 /** The run sat idle past the diver's threshold: the engine refuses everything until the return is recorded. */
-export function ReturnGate({ run, content, gapSeconds, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly gapSeconds: number; readonly onAbandon: () => void }) {
+export function ReturnGate({ run, content, gapSeconds, onAbandon, onRunChanged }: {
+  readonly run: LoadedRun;
+  readonly content: RunContent;
+  readonly gapSeconds: number;
+  readonly onAbandon: () => void;
+  /** When another tab changed the run first and nothing was recorded. */
+  readonly onRunChanged?: (message: ScreenMessage) => void;
+}) {
   const { busy } = useApp();
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const awaiting = useMemo(() => previewRecheck(content, run), [content, run]);
@@ -47,7 +71,7 @@ export function ReturnGate({ run, content, gapSeconds, onAbandon }: { readonly r
       <ResumePanel
         actions={(
           <>
-            <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => resumeRun(content.definition, current, {}, context)).then(setError)} size="large" variant="primary">{RESUME.record}</Button>
+            <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => resumeRun(content.definition, current, {}, context), onRunChanged).then(setError)} size="large" variant="primary">{RESUME.record}</Button>
             <Button disabled={busy} onClick={onAbandon} variant="secondary">{RUNNER.abandon}</Button>
           </>
         )}
@@ -74,7 +98,16 @@ function lastResumeGap(events: readonly RunEvent[]): number | undefined {
  * recent first (the engine's order). The first is in focus; confirming records a confirmation
  * only and never replaces a recorded value or a timer record.
  */
-export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: LoadedRun; readonly content: RunContent; readonly awaiting: readonly string[]; readonly onAbandon: () => void }) {
+export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith, onRunChanged }: {
+  readonly run: LoadedRun;
+  readonly content: RunContent;
+  readonly awaiting: readonly string[];
+  readonly onAbandon: () => void;
+  /** Called with the reopened step and every step reopened with it, once the reopening is recorded. */
+  readonly onReopenedWith?: (stepIds: readonly string[]) => void;
+  /** When another tab changed the run first and nothing was recorded. */
+  readonly onRunChanged?: (message: ScreenMessage) => void;
+}) {
   const { busy } = useApp();
   const { definition, text } = content;
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
@@ -89,7 +122,8 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
   const gap = lastResumeGap(run.events);
   const index = orderedSteps(definition, run.state).findIndex((view) => view.stepId === first) + 1;
   const label = located ? RUNNER.stepLabel(located.step.officialNumber, index) : "";
-  // A step with a timer is never confirmed after a gap: its one action is the reopen, and the diver runs it again.
+  // A step with a timer, or one the content marks to be redone (Survival's flush and calibration), is
+  // never confirmed after a gap: its one action is the reopen, and the diver runs it again.
   const runAgain = first !== undefined && reverificationKind(definition, first) === "run-again";
   const reopenButton = (variant: "primary" | "secondary") => (
     <Button disabled={busy} icon={<RedoIcon />} onClick={() => setReopening(true)} size={variant === "primary" ? "large" : "default"} variant={variant}>
@@ -128,7 +162,7 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
           officialNumber={located.step.officialNumber}
           primaryAction={runAgain
             ? reopenButton("primary")
-            : <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => reverifyStep(definition, current, { stepId: first }, context)).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
+            : <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => reverifyStep(definition, current, { stepId: first }, context), onRunChanged).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
           recorded={stepState ? recordedEntries(located.step, stepState.values, text) : undefined}
           {...(allFieldsAddedNote(located.step) === undefined ? {} : { recordedNote: allFieldsAddedNote(located.step) })}
           reverifyLabel={RESUME.recheckNow}
@@ -150,12 +184,18 @@ export function Recheck({ run, content, awaiting, onAbandon }: { readonly run: L
       )}
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
-        description={RUNNER.reopenDescription}
+        description={reopening && first !== undefined ? reopenDescription(definition, latestState(run.runId, run.state), first) : RUNNER.reopenDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setReopening(false)}
         onConfirm={(reason) => {
           setReopening(false);
-          if (first !== undefined) void send(run.runId, run.state, (context, current) => reopenStep(definition, current, { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then(setError);
+          if (first === undefined) return;
+          // As in the runner: queued draft writes are stamped before the reopening, never after it.
+          void draftsSettled().then(() => issue((context) => reopenStep(definition, latestState(run.runId, run.state), { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then((outcome) => {
+            setError(routed(outcome, onRunChanged));
+            // The runner focuses the earliest reopened step, as a reopening from the step itself does.
+            if (outcome.ok && outcome.event.type === "step.reopened") onReopenedWith?.([outcome.event.stepId, ...(outcome.event.alsoReopened ?? [])]);
+          }));
         }}
         open={reopening}
         required={false}

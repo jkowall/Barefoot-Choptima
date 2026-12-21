@@ -28,16 +28,17 @@ const CABLE_STOWAGE: Readonly<Record<UnitGeneration, string>> = {
 function assemblySteps(generation: UnitGeneration): Readonly<Record<string, StepText>> {
   return {
     "disinfect-loop": {
-      action: "Disinfect the loop parts, unless you did it before storage.",
-      detail: "Use Steramine, then rinse. Parts: canister, lid, loop hoses, DSV, counterlungs. Let them dry.",
+      action: "Sanitize and rinse the breathing loop components if skipped before storage.",
+      detail: "Use Steramine on the canister and its lid, along with the DSV, loop hoses, and counterlungs, then rinse each piece and wait for it to dry.",
     },
     "fill-cylinders": {
       action: "Fill any cylinder that needs it.",
       detail: "Oxygen. Bailout and diluent.",
     },
     "analyze-gas": {
-      action: "Analyze the oxygen and each bailout gas, and record the results.",
-      detail: "Measure oxygen and helium content. A carbon monoxide check is also recommended.",
+      action: "Analyze the oxygen, diluent, and bailout gases, and record the results.",
+      detail:
+        "Analyze the oxygen, diluent, and any bailout gases carried. The record holds O2 for the oxygen cylinder, and O2 and He for diluent and a second bailout gas. A carbon monoxide check is also recommended.",
       fields: {
         "oxygen-o2": { label: "Oxygen cylinder: O2 %" },
         "diluent-o2": { label: "Bailout 1 (diluent): O2 %" },
@@ -47,13 +48,13 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       },
     },
     "cells-in-air": {
-      action: "Turn on the handset and record each cell in air.",
+      action: "Turn on the handset, check each cell in air, and record the readings.",
       detail:
         "Check the oxygen cell display with the cells in ambient air. Expected for Analytical Industries cells: 10 to 14 mV.",
       fields: cellMillivoltText("air"),
     },
     "battery-voltages": {
-      action: "Fire the solenoid and record both battery voltages.",
+      action: "Fire the solenoid, check both battery voltages, and record them.",
       detail:
         "Switch to the low setpoint so the oxygen solenoid fires. External minimum: 7.6 V. Internal minimum: depends on the battery type. Then return the setpoint to 0.19.",
       fields: { "external-volts": EXTERNAL_BATTERY_TEXT, "internal-volts": INTERNAL_BATTERY_TEXT },
@@ -82,7 +83,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       variants: [
         {
           when: { stepId: "scrubber-record", fieldId: "kind", equals: "eac" },
-          action: "Check the EAC, mark its direction, and install it.",
+          action: "Check the EAC, mark or note its direction, and install it.",
           detail: "Look for damage on the cartridge. Mark or note which way it goes in.",
         },
         {
@@ -108,15 +109,15 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       detail:
         "Setup: calibration caps fitted, oxygen hose connected, controller on. Keep flushing until the PPO2 readings stop moving.",
       reverify:
-        "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted.",
+        "Flush with oxygen again until the PPO2 readings stop moving. Confirm once they are steady with the calibration caps still fitted. To record a new flush, reopen step 13; reopening step 13 or step 14 returns steps 13 to 15 and any finished step after step 15 to pending.",
     },
     calibrate: {
       action: "Run the calibration on the controller and on the HUD.",
       reverify:
-        "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if both read the PPO2 you expect for that oxygen. If either is off, or you cannot check now, reopen this step and calibrate again.",
+        "Check the PPO2 on the controller and on the HUD with oxygen at the cells. Confirm only if each reads the PPO2 expected for that device and gas; confirming step 14 keeps the calibration made before the gap and reopens nothing. Otherwise, or if you cannot check now, reopen step 13 for a new flush or reopen step 14; reopening step 13 or step 14 returns steps 13 to 15 and any finished step after step 15 to pending.",
     },
     "cells-in-oxygen": {
-      action: "Record each cell in oxygen.",
+      action: "Check and record each cell in oxygen.",
       detail:
         "Read the millivolts while the canister is full of oxygen. Expected for Analytical Industries cells: 50 to 62 mV. Check that the readings hold steady.",
       fields: { ...cellMillivoltText("oxygen"), ...CELL_SLOW_RESPONSE_TEXT },
@@ -129,8 +130,8 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Put the assembled canister in position, then fasten it to the counterlungs.",
     },
     "inspect-loop-parts": {
-      action: "Inspect the breathing loop parts.",
-      detail: "DSV. Mushroom valves. Mouthpiece. Loop hoses. Fittings. O-rings.",
+      action: "Examine the breathing loop components before assembling the loop.",
+      detail: "Check the loop hoses along with their fittings and O-rings, as well as the DSV, its mouthpiece, and the mushroom valves.",
     },
     "dsv-stereo-check": {
       action: "Join the DSV and the loop hoses, then do a stereo check.",
@@ -169,7 +170,12 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     },
     "oxygen-on": {
       action: "Open the oxygen cylinder and record its pressure.",
-      fields: { "oxygen-pressure": { label: "Oxygen cylinder pressure" } },
+      fields: {
+        "oxygen-pressure": {
+          label: "Oxygen cylinder pressure",
+          hint: "The manufacturer's Assembly checklist prints bar for this blank. This app records the pressure in the unit chosen in Settings, exactly as typed.",
+        },
+      },
     },
     "leak-down": {
       action: "Close the oxygen cylinder, then do a leak-down check.",
@@ -198,7 +204,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 3,
+    textVersion: 6,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

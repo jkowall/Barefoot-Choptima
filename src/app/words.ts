@@ -46,17 +46,17 @@ export const FIRST_RUN = {
   accept: "I have read this and accept it",
   diverNameLabel: "Diver name",
   unitSerialLabel: "Unit serial",
-  personalHint: "Optional. Kept on this device and in your own exports, and sent nowhere.",
+  personalHint: "Optional. Kept on this device and in your own exports; this app sends it nowhere.",
   restoreTitle: "Restoring records?",
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
   setupEyebrow: "Setup",
   setupTitle: "Your unit",
-  setupIntro: "These choices are stored on this device and sent nowhere.",
+  setupIntro: "These choices are stored on this device; this app sends them nowhere.",
   generationLabel: "Unit generation",
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
   pressureLabel: "Pressure unit",
-  pressureHint: "Pressures are recorded in this unit, exactly as typed. A recorded value is never converted.",
+  pressureHint: "Pressures you type are stored in this unit, exactly as typed. Changing the unit later applies to values typed from then on, open runs included; a value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   finish: "Save and continue",
   back: "Back",
   required: "Choose one to continue.",
@@ -83,7 +83,7 @@ export const TODAY = {
   prebreathe: "Prebreathe step",
   ago: (text: string) => `${text} ago`,
   staleTitle: "The last build is older than your stale-build setting",
-  staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This setting is your own choice: no published validity window exists.`,
+  staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This limit is an app setting you choose: the manufacturer's manuals and checklists state no validity window.`,
   dueTitle: "Cells due",
   dueNone: "No registered cell is expired, within 60 days of expiry, marked suspect, or missing its dates.",
   dueNoCells: "No cells are registered on this device. The lists record readings by position without them.",
@@ -103,16 +103,16 @@ export const TODAY = {
 export const SUGGESTION_REASONS = {
   "no-build": "No build is recorded on this device.",
   "build-stale": "The last build is older than your stale-build setting.",
-  "after-build": "A build was completed. Preflight comes before every entry.",
-  "after-preflight": "A Preflight was completed. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival as the short form.",
-  "after-dive": "The after-dive items were completed. Before the next dive, run Survival and then Preflight. Once the day's diving is over, run the end-of-day items.",
-  "after-dive-stale": "The after-dive items were completed. The last build is older than your stale-build setting, so a build comes before the next dive. Once the day's diving is over, the end-of-day items close the day.",
-  "after-day": "The end-of-day items were completed. The next diving day starts with a build.",
+  "after-build": "A build run was finished. Preflight comes before every water entry.",
+  "after-preflight": "A Preflight run was finished. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival for divers thoroughly familiar with the unit and actively diving it, followed by Preflight before every entry.",
+  "after-dive": "The after-dive run was finished. Before the next dive, run Survival (for divers thoroughly familiar with the unit and actively diving it) or Assembly, and then Preflight before entry. Once the day's diving is over, run the end-of-day items.",
+  "after-dive-stale": "The after-dive run was finished. The last build is older than your stale-build setting, so a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
+  "after-day": "The end-of-day run was finished. The next diving day starts with a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight before every entry.",
 } as const;
 
 export const ACKNOWLEDGE = {
   expiredTitle: "Start a build with an expired cell?",
-  expiredBody: "A cell in service is past its expiry date. Starting records this acknowledgement in the run, with the time and the cell.",
+  expiredBody: "A cell in service has reached its expiry date. The manufacturer's manual states that expired cells are replaced before diving. Starting records this acknowledgement in the run, with the time and the cell; acknowledging does not replace the cell.",
   staleTitle: "Start Preflight with no recent build?",
   staleNone: "No build is recorded on this device.",
   staleOld: (age: string, limit: string) => `The last build was completed ${age} ago. Your stale-build setting is ${limit}.`,
@@ -126,6 +126,8 @@ export const RUNNER = {
   progress: (done: number, total: number) => `${done} of ${total} done or skipped`,
   complete: (number: number | null) => (number === null ? "Complete this step" : `Complete step ${number}`),
   completeAgain: (number: number | null) => (number === null ? "Complete this step again" : `Complete step ${number} again`),
+  /** Rule 8.7: a step held back by a pending earlier step of the redo takes no values until that step is done. */
+  heldEntry: (label: string) => `${label.charAt(0).toUpperCase()}${label.slice(1)} comes before this step and is still pending. Do it first, then enter what this step asks for.`,
   skip: "Skip",
   reopen: "Reopen to correct",
   reopenToRedo: "Reopen to redo",
@@ -143,7 +145,7 @@ export const RUNNER = {
   timerWaiting: "Available when the minimum is reached. To finish before it, use Finish early.",
   timerNotStarted: "Start the timer to begin this step.",
   missingValues: (labels: string) => `Type a value for ${labels} to complete this step.`,
-  invalidNumber: "Type the number as the display shows it: digits, and one decimal point or comma.",
+  invalidNumber: "Type the number as the display shows it: digits, with at most one decimal point or comma.",
   noLongerApplies: "No longer applies",
   recordedTitle: "Recorded",
   noValues: "No values to record at this step.",
@@ -153,6 +155,17 @@ export const RUNNER = {
   reopenTitle: (label: string) => `Reopen ${label}`,
   reopenDescription: "The step returns to pending. Its earlier completion stays in the run log. A reason is optional.",
   reopenConfirm: "Reopen the step",
+  /**
+   * Added to the reopen dialog when the engine reopens other steps with this one. `labels` names the
+   * other steps of the sequence, "step 13 and step 15", or is empty. `laterCount` is how many steps
+   * after the sequence come back too, and `laterFrom` the label of the first of them, "step 16".
+   */
+  reopenAlso: (labels: string, laterCount = 0, laterFrom = "") => {
+    if (laterCount === 0) return `Reopening this step also returns ${labels} to pending.`;
+    const steps = laterCount === 1 ? `1 later step, ${laterFrom}` : `${String(laterCount)} later steps from ${laterFrom} on`;
+    if (labels !== "") return `Reopening this step also returns ${labels} to pending, along with ${steps}.`;
+    return `Reopening this step also returns ${steps}${laterCount === 1 ? "," : ""} to pending.`;
+  },
   overrideTitle: "Finish the timer early",
   overrideDescription: (ran: string, minimum: string) => `The minimum is ${minimum} and ${ran} has run. Finishing now writes an override, with your reason, to the run log.`,
   overrideConfirm: "Record the override and complete",
@@ -195,10 +208,10 @@ export const RESUME = {
   title: "This run sat idle",
   gapLabel: "Sat idle",
   awaitingLabel: "Steps to recheck",
-  body: "Nothing can be recorded until you record your return. Then each step listed is confirmed again or reopened, before the run continues.",
+  body: "Record your return before continuing the run, or abandon the run. Before the run continues, each listed step that allows confirmation is confirmed again or reopened, and any step that must be redone (including listed timed steps and Survival's oxygen flush and calibration) is reopened and run again.",
   record: "Record the return",
   recheckTitle: "Recheck before you continue",
-  recheckBody: "Confirm each step again, or reopen it to redo it. A step with a timer is reopened and run again. Confirming records a confirmation only: what was recorded stays as it was.",
+  recheckBody: "For each untimed step that allows confirmation, confirm it again or reopen it to redo it. A listed timed step (or a step that requires redoing its readings) is never confirmed: reopen it and run it again. Confirming an untimed step records a confirmation only; earlier recorded values stay as they were.",
   /** The one action for a step with a timer after a gap: it is never confirmed. `label` is "step 25" or "item 4". */
   reopenToRunAgain: (label: string) => `Reopen ${label} to run it again`,
   heldAt: "Held at",
@@ -263,7 +276,7 @@ export const SUMMARY = {
 export const STATUS = {
   /** The legend's one neutral name for the flag marker; each point's own words come from the wording modules. */
   flagLegend: "Flagged reading",
-  intro: "What your records show over time. Every value is shown as typed.",
+  intro: "What your records show over time. Tables and labels keep each value as typed; pressure charts convert mixed units only to place points on one axis.",
   rangeLabel: "Showing",
   rangeHint: "Runs started in this period.",
   ranges: { "30d": "30 days", "90d": "90 days", "1y": "1 year", all: "All" },
@@ -282,20 +295,21 @@ export const STATUS = {
   ratioChart: "Oxygen-to-air ratio",
   millivolts: "Millivolts (mV)",
   ratioAxis: "Ratio",
-  expectedRatio: (value: string) => `Expected ratio ${value}`,
+  /** The ratio chart's reference line, drawn for 100% oxygen. `percent` is "100%". */
+  expectedRatio: (value: string, percent: string) => `Expected ratio ${value} for ${percent} oxygen`,
   band: (percent: string) => `Plus or minus ${percent}`,
   positionLine: (position: string) => `Position ${position}`,
-  moreLines: (count: number) => `The charts show the four cells or positions read most recently. ${String(count)} more ${count === 1 ? "has" : "have"} readings in this period; each cell's page has its full history.`,
+  moreLines: (count: number) => `The charts show the four cells or positions read most recently. ${String(count)} more ${count === 1 ? "has" : "have"} readings in this period; each registered cell's page holds the readings recorded under it on this device.`,
   cellsEmpty: "Cell readings appear here once Assembly or Survival records them.",
   everyCellTitle: "Every cell",
-  everyCellNote: "Each cell, retired ones included, opens to its full history as a chart and a table.",
+  everyCellNote: "Each registered cell, retired ones included, opens to the readings recorded for it on this device as a chart and a table.",
   noCells: "No cells are registered. The charts follow each position.",
   electronicsTitle: "Electronics",
   externalChart: "External battery",
   internalChart: "Internal battery",
   volts: "Volts (V)",
   minimumLine: (value: string) => `Minimum ${value} V`,
-  batteryEmpty: "Battery voltages appear here once Assembly or Survival records them.",
+  batteryEmpty: "Battery voltages appear here once Assembly, Survival, or Post Dive records them.",
   gasTitle: "Gas",
   cylinderChart: "Oxygen cylinder pressure",
   atBuild: "At the build",
@@ -323,7 +337,7 @@ export const STATUS = {
   scrubberCondition: "Condition",
   scrubberMinutes: "Minutes entered",
   notRecorded: "Not recorded",
-  diveTimeSince: "Dive time recorded since",
+  diveTimeSince: "Dive time recorded since latest Assembly",
   diveCount: (count: number) => `${String(count)} ${count === 1 ? "dive" : "dives"}`,
   activityTitle: "Activity",
   completedRuns: "Completed",
@@ -341,7 +355,7 @@ export const STATUS = {
 } as const;
 
 export const HISTORY = {
-  intro: "Every run on this device, newest first. A run opens as its build sheet.",
+  intro: "Every run kept on this device, newest first. Runs whose list version this build holds open as a build sheet.",
   emptyTitle: "No runs yet",
   empty: "Runs appear here once you start a list from Today.",
   columnSkipped: "Skipped",
@@ -379,13 +393,13 @@ export const SHEET = {
   timerStartedAt: (when: string) => `started ${when}`,
   timerOverride: "Finished early",
   reason: "Reason",
-  corrected: (count: number) => `Completed ${String(count)} times; the last completion stands.`,
-  reverified: "Confirmed again after a gap",
+  corrected: (count: number) => `Completed ${String(count)} times; the most recent recorded completion is shown.`,
+  reverified: "Recorded as confirmed again after a gap",
   delete: "Delete the run",
   deleteTitle: "Delete this run?",
   deleteBody: [
-    "The run's record, its events, and its readings are removed from this device permanently, and this cannot be undone.",
-    "Status, History, Today, and each cell's page stop showing it.",
+    "The run's events, drafts, and readings are removed from this device and cannot be recovered here. A deletion record (tombstone) stays on this device and travels in future JSON exports so importing an older export will not bring the run back, and importing this export elsewhere deletes the run there too.",
+    "Status, History, Today, and each cell's page stop showing this run. Copies already saved in earlier exports are not affected.",
   ],
   deleteConfirm: "Delete the run",
 } as const;
@@ -453,7 +467,7 @@ export const RUN_DETAILS = {
   unitSerial: SHEET.unitSerial,
   location: "Location",
   buddy: "Buddy",
-  optionalHint: "Optional. Kept on this device and in your exports, and sent nowhere.",
+  optionalHint: "Optional. Kept on this device and in your exports; this app sends them nowhere.",
 } as const;
 
 export const CELLS = {
@@ -489,20 +503,20 @@ export const CELLS = {
   remove: "Take out of service",
   markSuspect: "Mark suspect",
   suspectTitle: "Mark this cell suspect",
-  suspectDescription: "The cell shows as suspect here and on Today until you clear the mark. The reason is kept in the cell's history exactly as written.",
+  suspectDescription: "The cell shows as suspect here and on Today until the mark is cleared in this record. The manufacturer's manual requires replacing a cell suspected of current limiting before diving and recommends replacing suspect sensors immediately; this app applies the replace-before-diving rule to every suspect cell. Clearing the mark changes only this record, not the cell itself. The reason is kept in the cell's history exactly as written.",
   suspectConfirm: "Mark suspect",
-  clearSuspect: "Clear the suspect mark",
+  clearSuspect: "Clear the suspect mark in this record",
   retire: "Retire",
   retireTitle: "Retire this cell",
   retireDescription: "A retired cell leaves service and cannot be installed again. Its record, history, and readings stay. The reason is kept exactly as written.",
   retireConfirm: "Retire the cell",
-  retiredNote: "This cell is retired. It cannot be installed again.",
+  retiredNote: "This cell is marked retired in this record and cannot be installed again in the app.",
   edit: "Edit details",
   delete: "Delete the cell",
   deleteTitle: "Delete this cell?",
   deleteBody: [
-    "The cell's record and history are removed from this device permanently, and this cannot be undone.",
-    "The readings it took stay in their runs, and Status shows them by position.",
+    "The cell's details and history are removed from this device and cannot be recovered here. A deletion record (tombstone) stays on this device and travels in future JSON exports so importing an older export will not bring the cell back, and importing this export elsewhere deletes it there too.",
+    "Readings already recorded in runs stay in those runs (runs never edit past events), and Status groups them by position instead of by cell. Copies already saved in earlier exports are not affected.",
   ],
   deleteRestoresTitle: (count: number) => (count === 1 ? "Another cell goes back in service" : "Other cells go back in service"),
   deleteRestores: (serial: string, position: string) =>
@@ -530,8 +544,6 @@ export const CELLS = {
   columnAir: "Air",
   columnOxygen: "Oxygen",
   columnCheck: "Cell check",
-  flagged: "Flagged",
-  noFlag: "No flag",
   noReading: "No reading",
   latestCheckTitle: "Latest cell check",
   latestCheckFrom: (list: string, when: string, position: string) => `From ${list}, ${when}, with this cell at position ${position}.`,
@@ -551,7 +563,7 @@ export const CELL_FORM = {
   monthHint: "Year and month, for example 2026-03. Optional.",
   monthInvalid: "Type the month as year and month, for example 2026-03.",
   labelLabel: "Do not use after (label)",
-  labelHint: "As the label prints it: a month, for example 2027-09, or a full date, for example 2027-09-30. Optional.",
+  labelHint: "As the label prints it: a month, for example 2027-09 (counted from the first day of that month), or a full date, for example 2027-09-30. Optional.",
   labelInvalid: "Type the date as the label prints it: a month, for example 2027-09, or a full date, for example 2027-09-30.",
   unpackagedLabel: "Left its packaging",
   unpackagedHint: "The day the sealed package was opened, for example 2026-11-02. Optional.",
@@ -565,7 +577,7 @@ export const CELL_FORM = {
 export const SETTINGS = {
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
-  pressureHint: "Pressures you type from now on are recorded in this unit, exactly as typed. A recorded value is never converted.",
+  pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   /** A change of generation asks first. `which` is "first" or "second". */
   generationTitle: (which: string) => `Use the ${which} generation lists?`,
   generationBody: (which: string) => `Lists you start from now on are the ${which} generation lists. Runs already started keep theirs. Choose the generation of the unit you dive.`,
@@ -574,7 +586,7 @@ export const SETTINGS = {
   save: "Save",
   saved: "Saved.",
   timesTitle: "Time limits",
-  ownChoice: "This is your own choice: no published validity window exists.",
+  ownChoice: "This limit is an app setting you choose: the manufacturer's manuals and checklists state no validity window.",
   idleLabel: "Idle gap before a recheck",
   idleHint: (min: string, max: string, fallback: string) => `From ${min} to ${max} minutes (24 hours). Default ${fallback} minutes. A run that sits idle longer than this is held until you record your return and recheck its steps.`,
   idleRefused: (min: string, max: string) => `Not saved. Type a whole number of minutes from ${min} to ${max}.`,
@@ -590,7 +602,7 @@ export const SETTINGS = {
   thresholdRefused: (min: string, max: string) => `Not saved. Type a percentage from ${min} to ${max}, for example 3 or 3.5.`,
   useDefaults: "Use the defaults",
   signalsTitle: "Timer signals",
-  signalsIntro: "When a timer reaches its minimum. They play only while the app is showing: a web page cannot signal from a locked phone.",
+  signalsIntro: "When a timer reaches its minimum. In this build, sound and vibration run only while the app is open and active; this build does not send background or lock-screen notifications.",
   sound: "Sound",
   vibration: "Vibration",
   vibrationHint: "Where the device can vibrate.",
@@ -689,8 +701,8 @@ export const STORAGE = {
   persisted: { yes: "Granted by the browser", no: "Not granted", unknown: "Not known: this browser does not say" } satisfies Record<BrowserAnswer, string>,
   statement: [
     "A browser can remove what a site saves, for example when the site has not been opened for a while or the device is short of space.",
-    "Installing the app and persistent storage make that less likely.",
-    "An exported file is the only copy outside this browser.",
+    "Installing the app and requesting persistent storage can make eviction less likely, depending on the browser.",
+    "This app keeps no copy outside this browser until you export a file.",
   ],
   request: "Ask the browser to keep this data",
   answerTitle: "The browser's answer",
@@ -703,9 +715,9 @@ export const STORAGE = {
 
 export const EXPORT = {
   title: "Export",
-  statement: "The browser's storage is not a backup. Clearing the site's data or removing the app removes the records. An exported file is the only copy outside this browser.",
+  statement: "The browser's storage is not a backup. Clearing site data, or uninstalling the app on platforms that clear its storage, removes the records stored here. This app keeps no copy outside this browser until you export one.",
   json: "Export everything (JSON)",
-  jsonHint: "Every run, cell, and setting, exactly as stored. This is the file you can import.",
+  jsonHint: "Every run, cell, draft, deletion record, and setting kept on this device, as stored. This is the file you can import.",
   csv: "Export runs (CSV)",
   csvHint: "One row per recorded value, as typed, for a spreadsheet. It cannot be imported.",
   lastExport: "Last export of everything on this device",
@@ -718,12 +730,12 @@ export const EXPORT = {
 
 export const IMPORT = {
   title: "Import",
-  intro: "Import a JSON export of this app. An import is all or nothing. It adds what this device does not hold, keeps the newer copy of anything held in both, and deletes here a run or cell the file records as deleted.",
+  intro: "Import a JSON export of this app. An import is all or nothing: any damaged record or conflicting event id aborts it without changing this device. For runs and cells, it merges the union of their events, keeps the newer header, details, draft, or settings record by clock stamp, and applies any deletion record (tombstone) from either side permanently.",
   choose: "Import a file",
   reading: "Reading the file",
   refusedTitle: "Not imported",
   nothingChanged: "Nothing on this device was changed.",
-  tooLarge: (limit: string) => `The file is larger than ${limit}, so it was not read. Years of records are a few megabytes.`,
+  tooLarge: (limit: string) => `The file is larger than the ${limit} import limit, so it was not read.`,
   notExport: "The file is not an export of this app.",
   unreadable: "The file could not be read.",
   newer: "The file was made by a newer version of this app. Update the app, then import it again.",
@@ -741,8 +753,8 @@ export const IMPORT = {
   reportEventsAdded: "Events added",
   reportEventsPresent: "Events already on this device",
   reportRecordsWritten: "Records written",
-  reportRecordsKept: "Records kept because this device held the newer copy",
-  reportSkipped: "Skipped because their run or cell is deleted",
+  reportRecordsKept: "Records kept because this device held the newer stamp or a deletion record",
+  reportSkipped: "Events and drafts skipped because their run or cell has a deletion record",
   reportFuture: "Times ahead of this device's clock, accepted",
 } as const;
 
@@ -758,6 +770,12 @@ export const ERRORS = {
   /** Another tab or window deleted the run or the cell first, so storage kept nothing (title: commandTitle). */
   runDeletedBody: "This run was deleted in another tab or window of the app, so nothing was recorded.",
   cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
+  /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
+  runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",
+  /** Storage dropped typed values: the step was completed or reset elsewhere since they were typed. */
+  draftDroppedBody: "This step changed in another tab or window of the app, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
+  /** Storage kept a draft typed later in another tab or window over this one. */
+  draftReplacedBody: "Values typed for this step later in another tab or window of the app were saved instead of yours. The screen now shows those values.",
   /** A draft of typed values could not be written; the values stay on screen. */
   draftNotSavedBody: "What you typed is still on screen but was not saved on this device, so closing or reloading the page would lose it.",
   /** A run whose content version this build does not hold. */
@@ -765,8 +783,12 @@ export const ERRORS = {
   unknownVersionBody: "This run was made with a list version this build does not hold, so it cannot be shown here. Its records are kept on this device and are in the export.",
 } as const;
 
-/** What a command error means, in the app's words. The engine has already decided; nothing changed. */
-export function commandErrorText(error: CommandError | { readonly code: string }): string {
+/**
+ * What a command error means, in the app's words. The engine has already decided; nothing changed.
+ * `stepLabel` names a step the error points to ("step 13", "item 4"), where the caller knows the
+ * run's content; without it the text names no step.
+ */
+export function commandErrorText(error: CommandError | { readonly code: string }, stepLabel?: (stepId: string) => string): string {
   switch (error.code) {
     case "missing-value":
       return "A required field has no value.";
@@ -799,10 +821,16 @@ export function commandErrorText(error: CommandError | { readonly code: string }
     case "already-completed":
     case "not-pending":
     case "not-reopenable":
-    case "not-awaiting-reverification":
       return "This step changed state. The screen now shows its current state.";
+    case "not-awaiting-reverification":
+      return "This step is not waiting to be confirmed again. The screen shows its current state.";
     case "must-run-again":
-      return "This step has a timer. Reopen it and run it again.";
+      return "After an idle gap this step is not confirmed again. Reopen it and run it again.";
+    case "earlier-step-pending": {
+      const label = "earlierStepId" in error && typeof error.earlierStepId === "string" ? stepLabel?.(error.earlierStepId) : undefined;
+      if (label === undefined) return "A step that comes before this one is still pending, so this step cannot be done yet.";
+      return `${label.charAt(0).toUpperCase()}${label.slice(1)} comes before this step and is still pending, so this step cannot be done yet.`;
+    }
     case "stamp-not-later":
       return "The device clock could not stamp this action after the last one. Try again.";
     default:

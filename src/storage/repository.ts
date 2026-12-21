@@ -29,7 +29,7 @@ import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./expor
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import type { AppendOutcome, ContentLookup, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
+import type { AppendOutcome, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -118,22 +118,43 @@ async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
   await deleteByIndex(tx, "cellEvents", "cellId", cellId);
 }
 
-/** The latest completion stamp of each step in a run's events. */
-function latestCompletions(events: readonly RunEvent[]): ReadonlyMap<string, Hlc> {
-  const latest = new Map<string, Hlc>();
+/**
+ * How many events of a run spend what was typed for a step: its completions, and the reopenings
+ * that name it in `alsoReopened` (rule 8.7). The log only grows, so this count tells whether a
+ * writer has seen every such event, whatever their stamps.
+ */
+function spendCount(events: readonly RunEvent[], stepId: string): number {
+  let count = 0;
   for (const event of events) {
-    if (event.type !== "step.completed") continue;
-    const seen = latest.get(event.stepId);
-    if (seen === undefined || event.hlc > seen) latest.set(event.stepId, event.hlc);
+    if (event.type === "step.completed" && event.stepId === stepId) count += 1;
+    else if (event.type === "step.reopened" && (event.alsoReopened ?? []).includes(stepId)) count += 1;
+  }
+  return count;
+}
+
+/**
+ * The stamp of the latest event that spends what was typed for each step of a run: the step's own
+ * completion, or a reopening that names the step in `alsoReopened` (rule 8.7).
+ */
+function latestSpends(events: readonly RunEvent[]): ReadonlyMap<string, Hlc> {
+  const latest = new Map<string, Hlc>();
+  const note = (stepId: string, hlc: Hlc) => {
+    const seen = latest.get(stepId);
+    if (seen === undefined || hlc > seen) latest.set(stepId, hlc);
+  };
+  for (const event of events) {
+    if (event.type === "step.completed") note(event.stepId, event.hlc);
+    else if (event.type === "step.reopened") for (const stepId of event.alsoReopened ?? []) note(stepId, event.hlc);
   }
   return latest;
 }
 
 /**
- * A draft typed before its step's latest completion. The completion recorded the values, and the
- * runner deletes the draft then (`deleteSupersededDrafts`), so such a draft is spent: reopening the
- * step asks for fresh values. A draft typed after the completion, once the step was reopened, is
- * newer and stays.
+ * A draft typed before its step's latest completion, or before a reopening of an earlier step
+ * that named it (rule 8.7: recalibrating takes the unit apart, so what was typed for a later step
+ * no longer describes it). The completion recorded the values, and the runner deletes the draft
+ * then (`deleteSupersededDrafts`), so such a draft is spent: the step asks for fresh values. A
+ * draft typed after that event is newer and stays.
  */
 function supersededDraft(draft: StepDraft, completions: ReadonlyMap<string, Hlc>): boolean {
   const completed = completions.get(draft.stepId);
@@ -274,6 +295,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     problems: readonly string[],
     decode: Decoder<T>,
     deleted: (tx: IDBTransaction) => Promise<R<boolean>>,
+    moved?: (tx: IDBTransaction) => Promise<R<boolean>>,
   ): Promise<R<AppendOutcome>> {
     const bad = invalidInput<AppendOutcome>(store, problems);
     if (bad !== undefined) return bad;
@@ -282,6 +304,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       const gone = await deleted(tx);
       if (!gone.ok) return gone;
       if (gone.value) return ok("skipped-deleted" as const);
+      // Checked in the same transaction as the write, so no other tab can append in between.
+      if (moved !== undefined) {
+        const changed = await moved(tx);
+        if (!changed.ok) return changed;
+        if (changed.value) return ok("stale" as const);
+      }
       const put = await putEventIn(tx, store, event, decode);
       if (!put.ok) return put;
       const observed = await observeIn(tx, event.hlc);
@@ -346,8 +374,30 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     },
 
     /** Stores one run event. An event of a deleted run is not stored (engine.md 1.3). */
-    appendEvent: (event: RunEvent): Promise<R<AppendOutcome>> =>
-      appendEventTo("runEvents", event, runEventProblems(event), asRunEvent, (tx) => runDeletedIn(tx, event.runId)),
+    /**
+     * Appends a run event. With `basedOn`, the revision of the run's log the event was built from
+     * (its latest stamp and event count, or null for a run with no events yet), the event is stored
+     * only if the stored log is still at that revision; otherwise nothing is stored and the outcome
+     * is `stale`. The count catches an import that added an event stamped before the latest one. A command checked against a tab's copy of the run is so never appended after another
+     * tab changed the run, such as completing step 15 with readings from before a recalibration.
+     */
+    appendEvent: (event: RunEvent, basedOn?: RunRevision | null): Promise<R<AppendOutcome>> =>
+      appendEventTo(
+        "runEvents",
+        event,
+        runEventProblems(event),
+        asRunEvent,
+        (tx) => runDeletedIn(tx, event.runId),
+        basedOn === undefined
+          ? undefined
+          : async (tx) => {
+              const stored = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: event.runId });
+              if (!stored.ok) return stored;
+              if (stored.value.length === 0) return ok(basedOn !== null);
+              const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), stored.value[0]?.hlc ?? "");
+              return ok(basedOn === null || latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount);
+            },
+      ),
 
     listEvents: (runId: string): Promise<R<RunEvent[]>> => read(["runEvents"], (tx) => getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId })),
 
@@ -451,17 +501,30 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (!drafts.ok) return drafts;
         const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
         if (!events.ok) return events;
-        const completions = latestCompletions(events.value);
+        const completions = latestSpends(events.value);
         return ok(drafts.value.filter((draft) => !supersededDraft(draft, completions)));
       }),
 
-    writeDraft: async (draft: StepDraft): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
+    /**
+     * Writes a draft, last write wins by its stamp. With `seenSpends`, the number of events that
+     * spend the step's typed values (`spendCount`) in the run's log as the tab held it when the
+     * values were typed, a draft whose step has been spent since (a completion of it, or a
+     * reopening that names it, that the tab had not seen, from this device or imported) is not
+     * stored: it was typed before that event, even if its own stamp, taken when the write ran, is
+     * later, and whatever that event's stamp.
+     */
+    writeDraft: async (draft: StepDraft, seenSpends?: number): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
       invalidInput<{ readonly written: boolean; readonly record: StepDraft }>("drafts", draftProblems(draft)) ??
-      await write(["drafts", "runRecords", "device"], async (tx) => {
+      await write(["drafts", "runRecords", "runEvents", "device"], async (tx) => {
         // A draft of a deleted run is not stored.
         const gone = await runDeletedIn(tx, draft.runId);
         if (!gone.ok) return gone;
         if (gone.value) return ok({ written: false, record: draft });
+        if (seenSpends !== undefined) {
+          const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: draft.runId });
+          if (!events.ok) return events;
+          if (spendCount(events.value, draft.stepId) > seenSpends) return ok({ written: false, record: draft });
+        }
         return putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
       }),
 
@@ -482,7 +545,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       write(["drafts", "runEvents"], async (tx) => {
         const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
         if (!events.ok) return events;
-        const completions = latestCompletions(events.value);
+        const completions = latestSpends(events.value);
         const kept: StepDraft[] = [];
         for (const stepId of new Set(stepIds)) {
           const draft = await getOne(tx, "drafts", [runId, stepId], asDraft);
@@ -585,6 +648,13 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!result.ok) return result;
         }
 
+        // Steps that an event new to this device spends (a completion, or a reopening that names
+        // them). No tab here had heard of that event, so a draft stored here before the import was
+        // typed before it, whatever the two stamps say: an event from another device may carry an
+        // earlier stamp than a draft typed here later.
+        const newlySpent = new Set<string>();
+        const draftKey = (runId: string, stepId: string) => JSON.stringify([runId, stepId]);
+        const fileDrafts = new Map<string, StepDraft>();
         const conflicts: string[] = [];
         const count = (put: R<"added" | "present">, id: string): R<void> => {
           if (put.ok) {
@@ -603,7 +673,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             eventsSkippedDeleted += 1;
             continue;
           }
-          const result = count(await putEventIn(tx, "runEvents", event, asRunEvent), event.id);
+          const put = await putEventIn(tx, "runEvents", event, asRunEvent);
+          if (put.ok && put.value === "added") {
+            const named = event.type === "step.completed" ? [event.stepId] : event.type === "step.reopened" ? [...(event.alsoReopened ?? [])] : [];
+            for (const stepId of named) newlySpent.add(draftKey(event.runId, stepId));
+          }
+          const result = count(put, event.id);
           if (!result.ok) return result;
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "runEvents", ids: conflicts.sort() });
@@ -621,12 +696,21 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
         // Read after the events are merged, so a completion from either side spends a draft.
         const completionsByRun = new Map<string, ReadonlyMap<string, Hlc>>();
-        const completionsOf = async (runId: string): Promise<R<ReadonlyMap<string, Hlc>>> => {
-          const known = completionsByRun.get(runId);
+        const eventsByRun = new Map<string, readonly RunEvent[]>();
+        const eventsOf = async (runId: string): Promise<R<readonly RunEvent[]>> => {
+          const known = eventsByRun.get(runId);
           if (known !== undefined) return ok(known);
           const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: runId });
           if (!events.ok) return events;
-          const latest = latestCompletions(events.value);
+          eventsByRun.set(runId, events.value);
+          return ok(events.value);
+        };
+        const completionsOf = async (runId: string): Promise<R<ReadonlyMap<string, Hlc>>> => {
+          const known = completionsByRun.get(runId);
+          if (known !== undefined) return ok(known);
+          const events = await eventsOf(runId);
+          if (!events.ok) return events;
+          const latest = latestSpends(events.value);
           completionsByRun.set(runId, latest);
           return ok(latest);
         };
@@ -643,7 +727,21 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
             draftsSuperseded += 1;
             continue;
           }
-          const result = tally(await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft));
+          // The file's device had seen only the events the file holds. A draft whose step is spent
+          // by an event the file lacks was typed before that event, whatever its stamp: the file is
+          // older than a reset stored here, or was exported before it reached that device.
+          const merged = await eventsOf(draft.runId);
+          if (!merged.ok) return merged;
+          const known = doc.runEvents.filter((event) => event.runId === draft.runId);
+          if (spendCount(merged.value, draft.stepId) > spendCount(known, draft.stepId)) {
+            draftsSuperseded += 1;
+            continue;
+          }
+          // The file's draft is judged against the merged events, not against this device's tabs.
+          fileDrafts.set(draftKey(draft.runId, draft.stepId), draft);
+          const put = await putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
+          if (put.ok && put.value.written) newlySpent.delete(draftKey(draft.runId, draft.stepId));
+          const result = tally(put);
           if (!result.ok) return result;
         }
         // A completion this file brings in also spends a draft already stored here.
@@ -654,9 +752,15 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           const completions = await completionsOf(runId);
           if (!completions.ok) return completions;
           for (const draft of stored.value) {
-            if (!supersededDraft(draft, completions.value)) continue;
+            const key = draftKey(draft.runId, draft.stepId);
+            if (!supersededDraft(draft, completions.value) && !newlySpent.has(key)) continue;
             await request(tx.objectStore("drafts").delete([draft.runId, draft.stepId]));
             draftsSuperseded += 1;
+            // The file's own draft of the step, typed on its device after that event, takes its place.
+            const fromFile = fileDrafts.get(key);
+            if (fromFile !== undefined && fromFile !== draft && newlySpent.has(key) && !supersededDraft(fromFile, completions.value)) {
+              await request(tx.objectStore("drafts").put(wrap(fromFile)));
+            }
           }
         }
         if (doc.settings !== undefined) {

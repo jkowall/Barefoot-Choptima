@@ -2,7 +2,7 @@
 
 Role: docs-writer. Start only when the lead says the phase 1 screens are finished and committed. Read `AGENTS.md` from disk first.
 
-Status: implemented by the docs writer and reviewed by the lead (the commit that follows the screens). The pull request that merges phase 1 deletes this brief.
+Status: Part 1 implemented by the docs writer and reviewed by the lead (the commit that follows the screens). Part 2, the accuracy pass after the third wording review, implemented by the docs writer and reconciled by the lead. The pull request that completes phase 1 deletes this brief.
 
 ## Outcome
 
@@ -54,3 +54,13 @@ git diff --check
 ```
 
 Report what you changed, each command you ran with its result, every claim you could not confirm in the code, and every place this brief was wrong.
+
+## Part 2: accuracy pass after the third wording review
+
+Role: docs-writer. Start when the lead says the engine and wording fixes of 20 December 2026 are merged.
+
+The third independent wording review read the user guide, the feature list, and the README for the first time, and found claims that say more than the app does or say it differently. The lead gives the docs writer the list. The reference for every sentence is the code and its specifications (`src/app/words.ts`, the message modules, the content, `documentation/engine.md`, `cells.md`, `storage.md`, `flows.md`), never the guide. The documents also describe two owner decisions of 20 December 2026: reopening Assembly step 13 or 14 returns every completed later step to pending, and Today offers no Preflight shortcut right after a dive. Until the first release, the site says what the release will include and does not offer the app link as live.
+
+Paths for this part: `README.md`, `documentation/index.md`, `documentation/features.md`, `documentation/guide/**`, `documentation/flows.md`, `documentation/engine.md` (section 8 wording), `documentation/checklist-content.md` (the recheck, units, and duration descriptions only), `documentation/releasing.md`, `documentation/.vitepress/config.mts`.
+
+Acceptance: `npm run docs:build`, `npx vitest run src/checklists`, and `git diff --check`.

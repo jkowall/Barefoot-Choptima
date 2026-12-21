@@ -123,6 +123,7 @@ export const CANISTER_CONNECTORS: ManualPlace = ["Electronics/Battery Canisters"
 export const HUD: ManualPlace = ["HUD", both("14")];
 export const OXYGEN_REGULATOR: ManualPlace = ["Regulator, Hoses, & Gauge", both("14")];
 export const OXYGEN_SHUTOFF: ManualPlace = ["Regulator, Hoses, & Gauge", both("15")];
+export const OXYGEN_SUPPLY: ManualPlace = ["Regulator, Hoses, & Gauge", both("14 to 15")];
 export const CARTRIDGE_OVERVIEW: ManualPlace = ["Micropore ExtendAir Cartridge Overview", both("17")];
 export const GAS_ANALYSIS: ManualPlace = ["Gas Analyzation", { gen1: "18", gen2: "17" }];
 export const WATER_TRAP_TUBES: ManualPlace = ["Installing the Water Trap Tubes", both("18")];

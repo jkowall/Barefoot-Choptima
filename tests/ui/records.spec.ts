@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { acceptAndSetUp, expectFixedRoute, openFresh, runToFinish, SURVIVAL_VALUES, type StepValues } from "./app";
+import { acceptAndSetUp, ASSEMBLY_VALUES, expectFixedRoute, openFresh, runToFinish, runUntil, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /**
  * Status and History: what the records show over time, and a run's build sheet. Each list is run
@@ -297,7 +297,7 @@ test("time in service reads in days, and the build sheet carries the unofficial 
   await expect(page.locator(".bf-sheet__header .bf-notice")).toBeVisible();
   await page.emulateMedia({ media: "screen" });
   await page.getByRole("button", { name: "Delete the run" }).click();
-  await expect(page.getByRole("dialog", { name: "Delete this run?" })).toContainText("Status, History, Today, and each cell's page stop showing it.");
+  await expect(page.getByRole("dialog", { name: "Delete this run?" })).toContainText("Status, History, Today, and each cell's page stop showing this run.");
 });
 
 test("a run keeps the details recorded with it: a later change in Settings does not rewrite its build sheet", async ({ page }) => {
@@ -391,4 +391,37 @@ test("the unit report lists each cell with its dates, latest reading as typed, a
   await page.getByRole("button", { name: "All runs" }).click();
   await expect(page.getByRole("button", { name: "Unit report" })).toBeVisible();
   expectFixedRoute(page);
+});
+
+/** An Assembly whose check used 70% oxygen: oxygen readings about 0.7 of a pure oxygen reading. */
+const SEVENTY: StepValues = {
+  ...ASSEMBLY_VALUES,
+  "3": { "oxygen-o2": "70", "diluent-o2": "21" },
+  "15": { "cell-1-mv": "39.5", "cell-2-mv": "38.6", "cell-3c-mv": "40.6" },
+};
+
+test("a run on 70% oxygen sits below the ratio band drawn for 100% oxygen, with the wording modules' captions", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "S-70");
+  await install(page, "S-70", "1");
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(page, "16", SEVENTY);
+  await page.goto("/#/status");
+  const chart = page.locator("figure.bf-chart").filter({ has: page.getByRole("heading", { name: "Oxygen-to-air ratio", exact: true }) }).first();
+  // The band and the reference line are for 100% oxygen, whatever oxygen the latest run used.
+  await expect(chart.locator(".bf-chart__legend")).toContainText(`Expected ratio ${(1 / 0.2095).toFixed(2)} for 100% oxygen`);
+  const notes = page.locator(".bf-cell-charts__chart").filter({ has: chart });
+  await expect(notes).toContainText("The reference line and band are drawn for 100% oxygen: expected ratio 4.77, plus or minus 5%. A run on weaker oxygen is expected lower");
+  // The 70% point is below the band, is not flagged by its own check, and carries its caption.
+  const ratio = await chartTable(page, "Oxygen-to-air ratio");
+  await expect(ratio).toContainText((39.5 / 12.1).toFixed(2));
+  await expect(ratio).toContainText("This run's check used 70% oxygen from its recorded analysis.");
+  await expect(ratio).not.toContainText(/Possible|Out of range/);
+  // The cell's page states the reach of that run's check, rounded down to 0.7 bar.
+  await openCell(page, "S-70");
+  await expect(page.getByRole("region", { name: "Readings" }).locator("tbody tr").first().locator(".bf-badge")).toHaveText("No flag for Cell 1 up to 0.7 bar");
+  await expect(page.getByRole("region", { name: "Latest cell check" })).toContainText("The check used 70% oxygen (below 95%), so its nominal sea-level figure is shown rounded down to 0.7 bar.");
 });

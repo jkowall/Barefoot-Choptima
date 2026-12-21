@@ -30,7 +30,7 @@ import {
 export function survivalNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
   return {
     "scrubber-installed": {
-      why: "The media is what removes CO2 from the loop gas. The bore plug guards against gas channeling past the media, and the premix tube O-ring seals the oxygen injection tube to the canister. In a controlled trial, most divers did not notice a partly failed scrubber at the surface.",
+      why: "Scrubber media removes CO2; the premix tube O-ring seals the oxygen path to the canister. The reversible plug seals an ExtendAir bore against channeling, or with the wave spring holds even plate pressure on loose media where movement can cause channeling. In a trial, most divers missed a partly failed scrubber.",
       sources: [
         prebreatheStudy('"Abstract" and "Introduction", page 16'),
         manual(generation, CARTRIDGE_OVERVIEW, CARTRIDGE_BORE_PLUG, PACKING_END, HEAD_INSTALL),
@@ -41,11 +41,11 @@ export function survivalNotes(generation: UnitGeneration): Readonly<Record<strin
       sources: [manual(generation, GAS_ANALYSIS)],
     },
     "valves-and-pressure-checks": {
-      why: "Two one-way mushroom valves keep loop gas moving one way, and the manual warns that a failing one can bring on hypercapnia, then serious injury or death. A paper on rebreather safety tests for leaks with a held negative pressure, and counts water leaking in among the failures most often found in rebreather deaths.",
+      why: "Two one-way mushroom valves keep gas moving one way, and the manual warns a failing valve can cause hypercapnia, injury, or death. The manual gives no reason for the pressure checks. Separately, a paper on another eCCR uses held negative pressure for leak checks and notes water leakage in rebreather deaths.",
       sources: [manual(generation, DSV_VALVES, DSV_OPERATION), sensorValidationPaper('"Rebreather safety", page 39; "Software", page 42')],
     },
     "voltages-and-cells-air": {
-      why: "The external battery powers the oxygen injection electronics and the solenoid, and the controller measures it only while the solenoid fires. A cell's millivolt figure is its raw output: a cell that is used up or wet on its face puts out less. A cell can read in range and still fall short at higher oxygen pressures.",
+      why: "The external battery powers oxygen injection and the solenoid, sampled only when firing. Millivolts are raw cell output: depletion lowers it; in the sensor maker's example, full face moisture lowered output while the partial-coverage case showed no change. A cell in range in air can still limit at higher PPO2.",
       sources: [
         manual(generation, BATTERY_CANISTERS, SENSOR_CARE, BATTERY_REPLACEMENT),
         controllerManual('Section 4, "Info Screens": "Millivolts", page 19, and "External Battery (EXT V)", page 23'),
@@ -53,12 +53,12 @@ export function survivalNotes(generation: UnitGeneration): Readonly<Record<strin
       ],
     },
     "oxygen-flush-and-calibration": {
-      why: "Calibration took each cell's output in a known oxygen pressure as its baseline, and every PPO2 reading is worked out from it as a straight line. The manual has calibration confirmed before every dive and gives no reason for that. Surface readings cannot rule out a current-limited cell.",
+      why: "An accepted calibration uses an ideal linear model; later sensitivity changes shift readings in proportion. Output is broadly stable over most of expected life, yet ageing can cause nonlinearity at higher PPO2. The manual has calibration confirmed without stating why; surface readings cannot rule out current limiting.",
       sources: [
-        controllerManual('Section 10.2.2, "Calibration", page 53'),
+        controllerManual('Section 10.2.2, "Calibration", page 53; section 10.2.3, "Calibration Problems", page 54'),
         calibrationArticle('"Overview"; "How calibration is stored (Analog vs. DiveCAN)"'),
         sensorValidationPaper('"O2 sensors", page 39; "O2 sensor failures", page 40; "Oxygen sensor signal validation", page 41'),
-        sensorMaker(generation, "Principles of the Galvanic Oxygen Sensor"),
+        sensorMaker(generation, "Principles of the Galvanic Oxygen Sensor", "Normal Operation"),
         manual(generation, CALIBRATION, SENSOR_CARE),
       ],
     },

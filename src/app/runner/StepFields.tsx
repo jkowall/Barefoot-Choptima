@@ -35,7 +35,8 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
         const marked = mark === undefined ? {} : { mark };
         switch (field.kind) {
           case "number": {
-            const unit = input?.kind === "number" ? input.unit : fieldUnit(field, pressureUnit);
+            // A value typed keeps the unit it was typed in; an empty field takes the unit set now.
+            const unit = input?.kind === "number" && input.raw !== "" ? input.unit : fieldUnit(field, pressureUnit);
             const raw = input?.kind === "number" ? input.raw : "";
             const unreadable = raw.trim() !== "" && !parseDecimal(raw.trim()).ok;
             const flag = flags.find((candidate) => candidate.fieldId === field.id);

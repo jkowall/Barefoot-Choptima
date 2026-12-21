@@ -178,7 +178,7 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
   const oxygen = latestWith(points, "oxygen")?.oxygen;
   const since = entry === undefined ? undefined : installedAt(entry);
   const span = since === undefined ? undefined : secondsBetween(since, now);
-  const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status);
+  const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status, entry.record.doNotUseAfter);
   return (
     <li className="bf-status__position" id={"status-cell-" + position}>
       <p className="bf-cell-grid__position">{STATUS.position(position)}</p>

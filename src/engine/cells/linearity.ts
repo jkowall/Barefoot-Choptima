@@ -163,6 +163,17 @@ export function checkLinearity(input: LinearityInput): LinearityResult {
   };
 }
 
+/**
+ * The flags that concern one position, for that cell's own page (documentation/cells.md, section
+ * 7): each flag that names the position and each flag about the whole set, in the result's order.
+ * None for a position the check did not measure. Two flags on one position stay two flags,
+ * whatever their wording.
+ */
+export function flagsForPosition(result: LinearityResult, position: CellPosition): readonly LinearityFlag[] {
+  if (!result.ratios.some((ratio) => ratio.position === position)) return [];
+  return result.flags.filter((flag) => flag.positions.length === 0 || flag.positions.includes(position));
+}
+
 /** 3.8: the band a ratio chart draws for a run. */
 export function ratioBand(fraction: number, thresholds: LinearityThresholds): { readonly low: number; readonly high: number } {
   const expected = fraction / AIR_OXYGEN_FRACTION;

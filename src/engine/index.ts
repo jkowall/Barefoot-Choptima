@@ -62,7 +62,7 @@ export { cellsByPosition, foldCells, spareCell } from "./cells/fold";
 export { cellExpiry, daysLeft, expiryLevel } from "./cells/expiry";
 export type { ExpiryInput } from "./cells/expiry";
 export { suggestManufactureMonth } from "./cells/dateCode";
-export { AIR_OXYGEN_FRACTION, CELL_POSITIONS, DEFAULT_LINEARITY_THRESHOLDS, ratioBand } from "./cells/linearity";
+export { AIR_OXYGEN_FRACTION, CELL_POSITIONS, DEFAULT_LINEARITY_THRESHOLDS, flagsForPosition, ratioBand } from "./cells/linearity";
 export { runCellReadings, runLinearity, runThresholds, valueByRole } from "./cells/readings";
 export type * from "./cells/types";
 

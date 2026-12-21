@@ -63,13 +63,29 @@ test("names four installed cells in a build, shows each one's readings as typed,
     await expect(readings.locator("tbody tr").first()).toContainText(`${air}\u00a0mV`);
     await expect(readings.locator("tbody tr").first()).toContainText(`${oxygen}\u00a0mV`);
   }
-  // The low cell carries its flag's own headline from the cell wording module, in the alert
-  // treatment, on its own page; the earlier clean run carries the cell's own line with the check's reach.
+  // The low cell carries both of its flags on its own page, in the alert treatment: 6% below the
+  // median and 8% below the expected ratio. Each keeps its own threshold, possible causes, and
+  // action with the replacement rule, though the two share a headline. The earlier clean run
+  // carries the cell's own line with the check's reach.
   await openCell(page, "C-103");
-  const flaggedRows = page.getByRole("region", { name: "Readings" }).locator("tbody tr");
-  await expect(flaggedRows.first().locator('.bf-badge[data-tone="alert"]')).toHaveText("Possible cell problem: Cell 3C");
+  const readingsRegion = page.getByRole("region", { name: "Readings" });
+  const flaggedRows = readingsRegion.locator("tbody tr");
+  const flags = flaggedRows.first().locator(".bf-readings__flag");
+  await expect(flags).toHaveCount(2);
+  await expect(flags.locator('.bf-badge[data-tone="alert"]')).toHaveText(["Possible cell problem: Cell 3C", "Possible cell problem: Cell 3C"]);
+  await expect(flags.nth(0)).toContainText("below the median");
+  await expect(flags.nth(0)).toContainText("Threshold: 3%");
+  await expect(flags.nth(1)).toContainText("below the expected ratio");
+  await expect(flags.nth(1)).toContainText("Threshold: 5%");
+  for (const index of [0, 1]) {
+    await expect(flags.nth(index)).toContainText("Possible causes, in order to check");
+    await expect(flags.nth(index).locator("ol li").first()).toBeVisible();
+    await expect(flags.nth(index)).toContainText("Replace a suspect cell before diving.");
+  }
   await expect(flaggedRows.nth(1).locator(".bf-badge")).toHaveText("No flag for Cell 3C up to 1.0 bar");
   await expect(flaggedRows.nth(1).locator('.bf-badge[data-tone="alert"]')).toHaveCount(0);
+  // The readings are surface checks, and the standing note says what they cannot show.
+  await expect(readingsRegion).toContainText("Surface readings cannot rule out");
   const latest = page.getByRole("region", { name: "Latest cell check" });
   await expect(latest).toContainText(/Possible/);
   await expect(latest).toContainText("3%");

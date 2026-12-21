@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
-import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
+import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, flagsForPosition, runLinearity } from "../../engine";
 import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
-import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type Notice } from "../../engine/cells/messages";
+import { describeCellCheck, describeExpiry, describeLinearityFlag, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellMessage, type Notice } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
-import { CellCheckReport } from "../cellCheck";
+import { CellCheckReport, CellFlagBody } from "../cellCheck";
 import { runTitle } from "../content";
 import { formatDateTime, localCalendarDate } from "../format";
 import { useNow } from "../hooks";
@@ -351,30 +351,52 @@ function LatestCheck({ points, runs }: { readonly points: readonly CellPoint[]; 
   );
 }
 
+/** What the check column shows for one reading: every flag on its position in full, or one line. */
+interface CheckLines {
+  readonly flags: readonly CellMessage[];
+  readonly notices: readonly Notice[];
+}
+
 /**
- * What the check column shows for one reading: the cell wording module's line for this cell's
- * position in that run's check (`describeCellCheck`), every word and severity from
- * src/engine/cells/messages.ts. A reading with no usable pair is "Not checked" even when its run
- * cannot be loaded.
+ * The check column for one reading, every word and severity from src/engine/cells/messages.ts:
+ * each flag that concerns this cell's position in that run's check (`flagsForPosition`), in full,
+ * with its threshold, possible causes, and action; two flags with the same headline stay two.
+ * With no flag, the cell's own line (`describeCellCheck`). A reading with no usable pair is "Not
+ * checked" even when its run cannot be loaded.
  */
-function checkMessages(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): readonly Notice[] {
-  if (point.ratio === undefined) return [POSITION_NOT_CHECKED];
-  if (run?.content === undefined) return [];
-  return describeCellCheck(runLinearity(run.content.definition, run.state, current), point.position);
+function checkLines(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): CheckLines {
+  if (point.ratio === undefined) return { flags: [], notices: [POSITION_NOT_CHECKED] };
+  if (run?.content === undefined) return { flags: [], notices: [] };
+  const result = runLinearity(run.content.definition, run.state, current);
+  const flags = flagsForPosition(result, point.position).map((flag) => describeLinearityFlag(flag, result));
+  return flags.length > 0 ? { flags, notices: [] } : { flags: [], notices: describeCellCheck(result, point.position) };
 }
 
 /** Every reading of this cell, newest first, exactly as typed, with its run's check in the cell wording module's words. */
 function Readings({ points, runs }: { readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const newestFirst = [...points].reverse();
-  const checkCell = (point: CellPoint) => {
-    const messages = checkMessages(point, runs.find((candidate) => candidate.runId === point.runId), thresholds(settings));
+  const linesFor = (point: CellPoint) => checkLines(point, runs.find((candidate) => candidate.runId === point.runId), thresholds(settings));
+  const checkCell = (lines: CheckLines) => {
+    if (lines.flags.length > 0) {
+      return (
+        <div className="bf-readings__flags">
+          {lines.flags.map((flag, index) => (
+            <div className="bf-readings__flag" key={`${String(index)} ${flag.headline}`}>
+              <StatusBadge tone={severityTone(flag.severity)}>{flag.headline}</StatusBadge>
+              <CellFlagBody flag={flag} />
+            </div>
+          ))}
+        </div>
+      );
+    }
     return (
       <span className="bf-readings__check">
-        {messages.map((message) => <StatusBadge key={message.text} tone={severityTone(message.severity)}>{message.text}</StatusBadge>)}
+        {lines.notices.map((notice) => <StatusBadge key={notice.text} tone={severityTone(notice.severity)}>{notice.text}</StatusBadge>)}
       </span>
     );
   };
+  const anyChecked = newestFirst.some((point) => point.ratio !== undefined);
   return (
     <section aria-labelledby="cell-readings" className="bf-panel">
       <h2 className="bf-panel__title" id="cell-readings">{CELLS.readingsTitle}</h2>
@@ -395,20 +417,24 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
                 </tr>
               </thead>
               <tbody>
-                {newestFirst.map((point) => (
+                {newestFirst.map((point) => {
+                  const lines = linesFor(point);
+                  return (
                   <tr key={`${point.runId}-${point.position}`}>
                     <td className="bf-table__lead">{formatDateTime(point.at)}</td>
                     <td className="bf-table__lead">{listName(runs, point.runId)}</td>
                     <td className="bf-reading" data-label={CELLS.columnPosition}>{point.position}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnAir}>{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnOxygen}>{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
-                    <td data-label={CELLS.columnCheck}>{checkCell(point)}</td>
+                    <td className={lines.flags.length > 0 ? "bf-readings__flagged" : undefined} data-label={CELLS.columnCheck}>{checkCell(lines)}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             </div>
           </div>
+          {anyChecked && <Callout title={SURFACE_CHECK_NOTE.text} tone={severityTone(SURFACE_CHECK_NOTE.severity)} />}
         </>
       )}
     </section>

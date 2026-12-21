@@ -285,6 +285,9 @@ test("what a tab typed for a step that another tab completes is dropped, so reop
   // What is typed after the reopen stays when another step's completion in the other tab reloads the run.
   await fillValues(first, { "oxygen-o2": "99.6" });
   await expectDraftsSaved(first, { "oxygen-o2": "99.6" });
+  // The second tab acts once it has read the reopening: an action checked against the run as it
+  // was before that would be refused, since the run changed in another tab.
+  await expect(second.locator(".bf-runner__count")).toContainText(/^2 of/);
   await second.getByRole("button", { name: "All steps" }).click();
   await overviewRow(second, 4).locator(".bf-step-row__hit").click();
   await completeActive(second);
@@ -400,7 +403,7 @@ test("after a Preflight on a stale build, the summary and Today both suggest the
   await page.getByRole("dialog", { name: "Start Preflight with no recent build?" }).getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await runToFinish(page);
   await page.getByRole("button", { name: "Finish Preflight" }).click();
-  const reason = "A Preflight was completed. After the dive, run the after-dive items.";
+  const reason = "A Preflight run was finished. After the dive, run the after-dive items.";
   const summaryNext = page.getByRole("region", { name: "Suggested next" });
   await expect(summaryNext).toContainText(reason);
   const suggested = (await summaryNext.locator(".bf-suggestion__list, .bf-summary__next-list").first().textContent()) ?? "";
@@ -408,4 +411,109 @@ test("after a Preflight on a stale build, the summary and Today both suggest the
   const todayNext = page.getByRole("region", { name: "Suggested next" });
   await expect(todayNext).toContainText(reason);
   await expect(todayNext.locator(".bf-suggestion__list")).toHaveText(suggested);
+});
+
+test("a reopening of step 14 in another tab moves this tab's focus to step 13, away from the step it had chosen", async ({ context }) => {
+  test.setTimeout(90_000);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "18");
+  // This tab picks step 20, still pending, from the list.
+  await first.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(first, 20).locator(".bf-step-row__hit").click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 20:/);
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 14).locator(".bf-step-row__hit").click();
+  await second.getByRole("button", { name: "Reopen to correct" }).click();
+  await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
+});
+
+test("a tab that has not yet heard of a recalibration in another tab cannot complete step 15 with the readings it held", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "15");
+  await fillValues(first, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
+  await expectDraftsSaved(first, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 15:/);
+  // The first tab hears nothing of what the second writes, as a tab in the background can.
+  await holdChanges(first);
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 14).locator(".bf-step-row__hit").click();
+  await second.getByRole("button", { name: "Reopen to correct" }).click();
+  await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
+  // The first tab still shows step 15 with its readings. Completing it is refused, and nothing is stored.
+  await activeCard(first).getByRole("button", { name: "Complete step 15" }).click();
+  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
+  await deliverChanges(first);
+  await second.reload();
+  await second.getByRole("button", { name: "All steps" }).click();
+  for (const number of [13, 14, 15]) await expect(overviewRow(second, number)).not.toContainText("Done");
+});
+
+test("readings a tab types for step 15 before it hears of a recalibration in another tab are not saved, and it says so", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await runUntil(first, "15");
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 15:/);
+  await holdChanges(first);
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 14).locator(".bf-step-row__hit").click();
+  await second.getByRole("button", { name: "Reopen to correct" }).click();
+  await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
+  // The first tab still shows step 15. What it types now was typed before it heard of the reset.
+  await fillValues(first, { "cell-1-mv": "56.4" });
+  await expect(first.getByText("This step changed in another tab or window of the app, so what you typed was not saved.")).toBeVisible();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
+  await deliverChanges(first);
+  await second.reload();
+  await second.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(second, 15).locator(".bf-step-row__hit").click();
+  await expect(activeCard(second)).toContainText("Step 13 comes before this step and is still pending.");
+  await first.reload();
+  await first.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(first, 13).locator(".bf-step-row__hit").click();
+  await runUntil(first, "15");
+  await expect(activeCard(first).locator('input[name="cell-1-mv"]')).toHaveValue("");
+});
+
+test("an action refused because another tab abandoned the run still says so on the run's summary", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 1:/);
+  const second = await context.newPage();
+  await second.goto("/#/run");
+  await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 1:/);
+  await holdChanges(first);
+  await second.getByRole("button", { name: "All steps" }).click();
+  await second.getByRole("button", { name: "Abandon the run" }).click();
+  await second.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(second.getByRole("region", { name: "Flags" })).toBeVisible();
+  // The first tab still shows step 1. Its completion is refused, and the summary that replaces the
+  // active run says that nothing was recorded.
+  await activeCard(first).getByRole("button", { name: "Complete step 1" }).click();
+  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(activeCard(first)).toHaveCount(0);
+  await deliverChanges(first);
 });

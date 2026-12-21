@@ -338,7 +338,19 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
 .bf-cell-page .bf-facts dd { overflow-wrap: anywhere; white-space: pre-wrap; }
 .bf-table__number { text-align: right; }
 .bf-table th.bf-table__number, .bf-table td.bf-table__number { text-align: right; }
-.bf-readings__none { color: var(--bf-text-muted); }
+.bf-readings__check { display: inline-flex; flex-wrap: wrap; gap: var(--bf-space-1); }
+.bf-readings__check .bf-badge { max-width: 100%; white-space: normal; text-align: start; }
+/* The run's coarse-readings caution beside a reading's check: violet, and its words say what it is. */
+.bf-readings__caution { margin: 0; max-width: 38rem; padding-inline-start: var(--bf-space-2); border-inline-start: 3px solid var(--bf-caution); font-size: var(--bf-text-sm); white-space: normal; text-align: start; }
+/* Each flag on a reading, in full: its headline as a badge, then its threshold, possible causes,
+   and action in body text, so the cell page never shows a flag without them. */
+.bf-table td.bf-readings__flagged { min-width: 22rem; white-space: normal; }
+.bf-readings__flags { display: grid; gap: var(--bf-space-3); max-width: 38rem; text-align: start; }
+.bf-readings__flag { display: grid; gap: var(--bf-space-1); justify-items: start; font-size: var(--bf-text-sm); }
+.bf-readings__flag .bf-badge { max-width: 100%; white-space: normal; text-align: start; }
+.bf-readings__flag p { margin: 0; }
+.bf-readings__flag .bf-summary__causes-label { margin-top: 0; }
+.bf-readings__flag .bf-summary__causes { margin: 0; }
 .bf-cell-history { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .bf-cell-history__item { display: grid; grid-template-columns: minmax(9rem, auto) minmax(0, 1fr); gap: var(--bf-space-1) var(--bf-space-4); padding: var(--bf-space-3) 0; border-bottom: 1px solid var(--bf-line); }
 .bf-cell-history__when { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-sm); font-variant-numeric: tabular-nums; }
@@ -385,6 +397,8 @@ button.bf-cell-card:hover { border-color: var(--bf-line-strong); background: var
   .bf-table.bf-table--stack td[data-label]::before { content: attr(data-label); flex: none; color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
   .bf-table.bf-table--stack .bf-table__lead { justify-content: flex-start; color: var(--bf-text); font-weight: 600; text-align: left; }
   .bf-table--stack tbody th:first-child { position: static; border-right: 0; background: transparent; }
+  /* A reading's flags take the row's full width under their column's name. */
+  .bf-table.bf-table--stack td.bf-readings__flagged { flex-direction: column; align-items: stretch; gap: var(--bf-space-2); min-width: 0; text-align: start; }
 }
 
 /* Settings on wide screens: text fields and two-option choices stop at a readable width, as the

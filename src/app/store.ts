@@ -9,7 +9,7 @@ import { DEFAULT_LINEARITY_THRESHOLDS, foldCells, foldRun, spareCell } from "../
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges } from "../platform/changes";
 import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
-import type { ImportReport, Repository, Settings, StepDraft, StorageError } from "../storage";
+import type { ImportReport, Repository, RunRevision, Settings, StepDraft, StorageError } from "../storage";
 import { contentFor, type RunContent } from "./content";
 import { NOTICE_VERSION } from "./words";
 
@@ -44,7 +44,9 @@ export type IssueOutcome =
   /** The run was deleted, in another tab or window, before the event was written: nothing was stored. */
   | { readonly ok: false; readonly deleted: true }
   /** Another command is still being written; this one was not sent. */
-  | { readonly ok: false; readonly busy: true };
+  | { readonly ok: false; readonly busy: true }
+  /** Another tab or window changed the run after this tab checked the command: nothing was stored. */
+  | { readonly ok: false; readonly changed: true };
 
 /** Every way a command can end without an event. */
 export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
@@ -444,7 +446,17 @@ export async function importDocument(document: unknown, allowFutureStamps: boole
  * When the engine refuses, nothing is written and the error is returned for the screen to show.
  * When another tab deleted the run first, storage skips the event and the outcome says so.
  */
-export async function issue(make: (context: CommandContext) => CommandResult): Promise<IssueOutcome> {
+/**
+ * `basedOn`: the revision of the run the command's input was taken from, when the caller captured
+ * it before waiting (a completion waits for queued draft writes). Left out, it is the run as this
+ * tab holds it when the command is built.
+ */
+/** The revision of a run as this tab holds it: its latest stamp and how many events it has. */
+export function revisionOf(run: LoadedRun): RunRevision {
+  return { lastHlc: run.state.lastHlc, eventCount: run.events.length };
+}
+
+export async function issue(make: (context: CommandContext) => CommandResult, basedOn?: RunRevision): Promise<IssueOutcome> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
@@ -453,10 +465,19 @@ export async function issue(make: (context: CommandContext) => CommandResult): P
     if (!context.ok) return { ok: false, storage: context.error };
     const result = make(context.value);
     if (!result.ok) return { ok: false, error: result.error };
-    const appended = await repo().appendEvent(result.value);
+    // The run as this tab knew it when the command was checked: callers build commands from the
+    // run held here. Storage appends only if no other tab added to the run's log since.
+    const runId = result.value.runId;
+    const held = useApp.getState().runs.find((run) => run.runId === runId);
+    const known = basedOn ?? (held === undefined ? undefined : revisionOf(held));
+    const appended = await repo().appendEvent(result.value, result.value.type === "run.started" ? null : known);
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a run deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
+    if (appended.value === "stale") {
+      await reloadRun(runId);
+      return { ok: false, changed: true };
+    }
     await reloadRun(result.value.runId);
     announceChange();
     return { ok: true, event: result.value };
@@ -513,13 +534,32 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Writes what was typed for a step. The error says the draft is not stored, so a reload would lose it. */
-export function writeDraft(draft: Omit<StepDraft, "updated">): Promise<StorageError | undefined> {
+/** A draft write storage did not store, though nothing failed. */
+export interface DraftDropped {
+  readonly dropped: true;
+  /**
+   * The draft storage holds instead, when one typed later in another tab stands: last write wins.
+   * Absent when the step was spent (completed, or reopened along with an earlier step) since the
+   * values were typed, or the run was deleted: then storage holds nothing for it from this write.
+   */
+  readonly stored?: StepDraft;
+}
+
+/**
+ * Writes what was typed for a step. An error says the draft is not stored, so a reload would lose
+ * it. `seenSpends` is how many events spending the step's typed values the run's log held in this
+ * tab when the values were typed (`spendCount`): storage drops the draft if the log holds more by
+ * the time the queued write runs, here or from another tab or an import, and says so.
+ */
+export function writeDraft(draft: Omit<StepDraft, "updated">, seenSpends?: number): Promise<StorageError | DraftDropped | undefined> {
   return enqueue(async () => {
     const stamp = await repo().nextStamp();
     if (!stamp.ok) return stamp.error;
-    const written = await repo().writeDraft({ ...draft, updated: stamp.value });
-    return written.ok ? undefined : written.error;
+    const written = await repo().writeDraft({ ...draft, updated: stamp.value }, seenSpends);
+    if (!written.ok) return written.error;
+    if (written.value.written) return undefined;
+    const stored = written.value.record;
+    return stored.updated === stamp.value ? { dropped: true } : { dropped: true, stored };
   });
 }
 

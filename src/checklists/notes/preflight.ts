@@ -13,8 +13,8 @@ import {
   ELECTRONIC_MANUAL,
   ELECTRONICS_HEAD,
   ON_THE_LOOP,
-  OXYGEN_REGULATOR,
   OXYGEN_SENSORS,
+  OXYGEN_SUPPLY,
   SAFETY,
   controllerManual,
   forumFour,
@@ -27,11 +27,11 @@ const PRE_ENTRY = '"Pre-entry checklists", page 143';
 export function preflightNotes(generation: UnitGeneration): Readonly<Record<string, StepNote>> {
   return {
     "gas-on": {
-      why: "With the oxygen supply shut, neither the solenoid nor the manual add valve has oxygen to add. With the diluent shutoff closed, the ADV is disabled and so is the diluent manual add. Rebreather Forum 4 listed both cylinders being on among the critical items for a check made immediately before entry.",
-      sources: [manual(generation, ADV, ELECTRONICS_HEAD, OXYGEN_REGULATOR, ELECTRONIC_MANUAL), forumFour(PRE_ENTRY)],
+      why: "A closed oxygen cylinder stops oxygen to the solenoid and oxygen MAV; the oxygen inline shutoff isolates the solenoid. Off-board diluent is diver-configured, so closing it stops what it feeds; the ADV shutoff disables the ADV and diluent MAV. Rebreather Forum 4 listed both cylinders on as critical pre-entry checks.",
+      sources: [manual(generation, ADV, ELECTRONICS_HEAD, OXYGEN_SUPPLY, ELECTRONIC_MANUAL), forumFour(PRE_ENTRY)],
     },
     "adv-and-mavs": {
-      why: "On descent the loop volume shrinks, and the ADV adds diluent when the counterlungs collapse, so that a full breath is still there. The oxygen manual add valve is how the diver adds oxygen if the solenoid or part of the electronics fails.",
+      why: "When supplied with diluent, a functioning ADV opens on negative pressure if the counterlungs collapse (such as during descent as loop volume shrinks), allowing a full inhalation. The oxygen manual add valve provides the manual oxygen injection path for monitored manual PPO2 control.",
       sources: [manual(generation, ELECTRONIC_MANUAL, DILUENT_INJECTION)],
     },
     "handsets-and-hud": {

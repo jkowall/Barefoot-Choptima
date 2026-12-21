@@ -103,7 +103,8 @@ export function noLongerApplying(definition: ChecklistDefinition, state: RunStat
  * Rule 8.4: after a resume, the steps awaiting re-verification: they apply, are completed, are
  * marked `reverifyOnResume`, were completed before the latest resume, and have not been re-verified
  * since. A step with `reverifyUntil` is listed only while that later step applies and is pending.
- * A step with a timer ignores `reverifiedHlc`: it stays listed until it is reopened or completed
+ * A step whose re-verification kind is `"run-again"` (a step with a timer, or one the content marks
+ * `reverifyRequiresRedo`) ignores `reverifiedHlc`: it stays listed until it is reopened or completed
  * again after the latest resume, so a `step.reverified` event from any source never clears it.
  * Most recently completed first.
  */
@@ -125,8 +126,8 @@ export function stepsToReverify(definition: ChecklistDefinition, state: RunState
       }
       const completed = own.completedHlc ?? "";
       if (!(completed < resumed)) return false;
-      // Rule 8.4: a timed step is run again, never confirmed, so a re-verification does not count.
-      if (step.timer !== undefined) return true;
+      // Rule 8.4: a step that is run again is never confirmed, so a re-verification does not count.
+      if (mustRunAgain(step)) return true;
       return own.reverifiedHlc === undefined || own.reverifiedHlc < resumed;
     })
     .map(({ step }) => ({ id: step.id, hlc: state.steps[step.id]?.completedHlc ?? "" }))
@@ -134,16 +135,22 @@ export function stepsToReverify(definition: ChecklistDefinition, state: RunState
     .map((entry) => entry.id);
 }
 
+/** Rules 8.4 and 8.5: a step with a timer, or one the content marks `reverifyRequiresRedo`. */
+export function mustRunAgain(step: StepDefinition): boolean {
+  return step.timer !== undefined || step.reverifyRequiresRedo === true;
+}
+
 /**
- * Rule 8.5: how a step on the `stepsToReverify` list is dealt with. A step with a timer is
- * `"run-again"` (reopened and run again; `reverifyStep` refuses it with `must-run-again`); any
- * other step is `"confirm"` (`reverifyStep` accepts it). It does not say whether the step is
- * listed. For a step id the definition does not hold it returns `"run-again"`, the reading that
- * never offers a confirmation; `reverifyStep` refuses such an id with `unknown-step`.
+ * Rule 8.5: how a step on the `stepsToReverify` list is dealt with. A step with a timer, or one the
+ * content marks `reverifyRequiresRedo` (Survival's flush and calibration), is `"run-again"`
+ * (reopened and done again; `reverifyStep` refuses it with `must-run-again`); any other step is
+ * `"confirm"` (`reverifyStep` accepts it). It does not say whether the step is listed. For a step
+ * id the definition does not hold it returns `"run-again"`, the reading that never offers a
+ * confirmation; `reverifyStep` refuses such an id with `unknown-step`.
  */
 export function reverificationKind(definition: ChecklistDefinition, stepId: string): "confirm" | "run-again" {
   const located = findStep(definition, stepId);
-  if (located === undefined || located.step.timer !== undefined) return "run-again";
+  if (located === undefined || mustRunAgain(located.step)) return "run-again";
   return "confirm";
 }
 

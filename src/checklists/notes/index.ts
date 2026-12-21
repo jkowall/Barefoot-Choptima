@@ -24,7 +24,7 @@ function deepFreeze<T>(value: T): T {
  * together in the wording review of 19 December 2026, so they share one number today; a later
  * change to one list gives that list its own.
  */
-const NOTES_VERSION = 2;
+const NOTES_VERSION = 4;
 
 const notes = (checklistId: string, steps: Readonly<Record<string, StepNote>>, notesVersion = NOTES_VERSION): ChecklistNotes => ({
   checklistId,

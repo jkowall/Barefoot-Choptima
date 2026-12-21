@@ -3,7 +3,12 @@ import { CHECKLISTS, UNIT_GENERATIONS, getChecklist, getChecklistText } from "..
 import type { UnitGeneration } from "../checklists/types";
 import { checkDefinition } from "./content";
 import { runLinearity } from "./cells/readings";
-import { DEFAULT_THRESHOLDS, driveRun } from "./testing/realRuns";
+import { completeStep, reopenStep, reverifyStep, startTimer } from "./commands";
+import { foldRun } from "./fold";
+import type { RunEvent } from "./types";
+import type { FieldInput } from "./values";
+import { DEFAULT_THRESHOLDS, continueRun, driveRun } from "./testing/realRuns";
+import type { RunContinuation } from "./testing/realRuns";
 import { outstandingSteps, progress, reverificationKind, runOutcome, stepsToReverify } from "./views";
 
 describe("real content: a full Assembly run through the commands", () => {
@@ -70,6 +75,260 @@ describe("real content: which completed steps a return after a gap lists in Asse
       const definition = getChecklist("assembly", generation);
       expect(reverificationKind(definition, "negative-test")).toBe("run-again");
       expect(reverificationKind(definition, "positive-test")).toBe("run-again");
+    });
+  }
+});
+
+/** Completes one step of a continued run with its default values, or the values given. */
+function completeIn(run: RunContinuation, stepId: string, values?: Readonly<Record<string, FieldInput>>) {
+  return run.run((c) => completeStep(run.definition, run.state(), { stepId, values: values ?? run.defaults(stepId), cellsByPosition: {} }, c));
+}
+
+function reopenIn(run: RunContinuation, stepId: string): RunEvent {
+  const result = run.run((c) => reopenStep(run.definition, run.state(), { stepId }, c));
+  if (!result.ok) throw new Error(`reopen rejected: ${result.error.code}`);
+  return result.value;
+}
+
+const SEQUENCE = ["oxygen-flush", "calibrate", "cells-in-oxygen"];
+
+/** Every Assembly step after step 15, in list order: the steps a reopening of step 13 or 14 can take along. */
+function stepIdsAfterSequence(generation: UnitGeneration): readonly string[] {
+  const ids = getChecklist("assembly", generation).sections.flatMap((section) => section.steps.map((step) => step.id));
+  return ids.slice(ids.indexOf("cells-in-oxygen") + 1);
+}
+
+describe("real content: Assembly's calibration sequence, steps 13 to 15 (rule 8.7)", () => {
+  for (const generation of UNIT_GENERATIONS) {
+    it(`assembly.${generation}: a reopen of step 14 after a gap reopens 13 and 15 too, in one event`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 10, startSeconds: 0, pauseBefore: "water-trap-tubes" }), 10);
+      expect(stepsToReverify(run.definition, run.state())).toEqual(["calibrate"]);
+      expect(reverificationKind(run.definition, "calibrate")).toBe("confirm");
+      const before = run.events().length;
+      const event = reopenIn(run, "calibrate");
+      expect(run.events()).toHaveLength(before + 1);
+      const after = stepIdsAfterSequence(generation);
+      expect(event).toMatchObject({ type: "step.reopened", stepId: "calibrate", alsoReopened: ["oxygen-flush", "cells-in-oxygen", ...after] });
+      const state = run.state();
+      for (const stepId of SEQUENCE) {
+        expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 1 });
+      }
+      // The later steps were pending: they are named too, and stay pending with nothing recorded.
+      for (const stepId of after) expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0 });
+      expect(stepsToReverify(run.definition, state)).toEqual([]);
+    });
+
+    it(`assembly.${generation}: step 14 cannot complete before 13, nor step 15 before 14`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 11, startSeconds: 0, pauseBefore: "water-trap-tubes" }), 11);
+      reopenIn(run, "calibrate");
+      expect(completeIn(run, "calibrate")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "calibrate", earlierStepId: "oxygen-flush" } });
+      expect(completeIn(run, "cells-in-oxygen")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "cells-in-oxygen", earlierStepId: "oxygen-flush" } });
+      expect(completeIn(run, "oxygen-flush").ok).toBe(true);
+      expect(completeIn(run, "cells-in-oxygen")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "cells-in-oxygen", earlierStepId: "calibrate" } });
+      expect(completeIn(run, "calibrate").ok).toBe(true);
+      expect(completeIn(run, "cells-in-oxygen").ok).toBe(true);
+      expect(SEQUENCE.map((stepId) => run.state().steps[stepId]?.completions)).toEqual([2, 2, 2]);
+
+      // The same order holds on the first pass, with no gap.
+      const fresh = continueRun(driveRun({ kind: "assembly", generation, seed: 12, startSeconds: 0, stopBefore: "oxygen-flush" }), 12);
+      expect(completeIn(fresh, "cells-in-oxygen")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "cells-in-oxygen", earlierStepId: "oxygen-flush" } });
+      expect(completeIn(fresh, "oxygen-flush").ok).toBe(true);
+      expect(completeIn(fresh, "cells-in-oxygen")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "cells-in-oxygen", earlierStepId: "calibrate" } });
+    });
+
+    it(`assembly.${generation}: a reopen of step 13 takes 14 and 15 along, done or pending`, () => {
+      // Paused before step 15: steps 13 and 14 are listed, 15 is pending.
+      const after = stepIdsAfterSequence(generation);
+      const paused = continueRun(driveRun({ kind: "assembly", generation, seed: 13, startSeconds: 0, pauseBefore: "cells-in-oxygen" }), 13);
+      expect(stepsToReverify(paused.definition, paused.state())).toEqual(["calibrate", "oxygen-flush"]);
+      expect(reopenIn(paused, "oxygen-flush")).toMatchObject({ stepId: "oxygen-flush", alsoReopened: ["calibrate", "cells-in-oxygen", ...after] });
+      expect(stepsToReverify(paused.definition, paused.state())).toEqual([]);
+      // With all three done, reopening step 13 reopens all three.
+      const done = continueRun(driveRun({ kind: "assembly", generation, seed: 14, startSeconds: 0, stopBefore: "water-trap-tubes" }), 14);
+      expect(reopenIn(done, "oxygen-flush")).toMatchObject({ stepId: "oxygen-flush", alsoReopened: ["calibrate", "cells-in-oxygen", ...after] });
+    });
+
+    it(`assembly.${generation}: reopening step 15 alone reopens only it, with the event shape from before`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 15, startSeconds: 0, stopBefore: "water-trap-tubes" }), 15);
+      const event = reopenIn(run, "cells-in-oxygen");
+      expect(event).not.toHaveProperty("alsoReopened");
+      expect(run.state().steps["calibrate"]?.status).toBe("completed");
+      expect(run.state().steps["oxygen-flush"]?.status).toBe("completed");
+      expect(completeIn(run, "cells-in-oxygen").ok).toBe(true);
+    });
+  }
+});
+
+/** Assembly's step ids in list order, from the official number `from` to `to`. */
+function stepIdsBetween(generation: UnitGeneration, from: number, to: number): readonly string[] {
+  return getChecklist("assembly", generation)
+    .sections.flatMap((section) => section.steps)
+    .filter((step) => step.officialNumber !== null && step.officialNumber >= from && step.officialNumber <= to)
+    .map((step) => step.id);
+}
+
+describe("real content: reopening calibration late reopens the later steps too (rule 8.7, owner's decision of 20 December 2026)", () => {
+  for (const generation of UNIT_GENERATIONS) {
+    it(`assembly.${generation}: declares it, so the engine names no step itself`, () => {
+      const definition = getChecklist("assembly", generation);
+      expect(definition.redoReopensLaterSteps).toBe(true);
+      expect(definition.structureVersion).toBe(6);
+    });
+
+    it(`assembly.${generation}: a reopening of step 14 with steps 16 to 28 done returns them all to pending in one event, in list order`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 30, startSeconds: 0, stopBefore: "computer-gases" }), 30);
+      const later = stepIdsBetween(generation, 16, 28);
+      expect(later).toHaveLength(13);
+      for (const stepId of later) expect(run.state().steps[stepId]?.status).toBe("completed");
+      const before = run.events().length;
+      const event = reopenIn(run, "calibrate");
+      expect(run.events()).toHaveLength(before + 1);
+      expect(event).toMatchObject({ type: "step.reopened", stepId: "calibrate", alsoReopened: ["oxygen-flush", "cells-in-oxygen", ...stepIdsAfterSequence(generation)] });
+      const state = run.state();
+      for (const stepId of [...SEQUENCE, ...later]) {
+        expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 1 });
+      }
+      // Steps 29 and 30 were never done: named, and still pending with nothing recorded. Steps 1 to
+      // 12 come before the sequence: untouched.
+      for (const stepId of stepIdsBetween(generation, 29, 30)) expect(state.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0 });
+      for (const stepId of stepIdsBetween(generation, 1, 12)) expect(state.steps[stepId]?.status).toBe("completed");
+      // The run then goes on from step 13, in order.
+      expect(completeIn(run, "calibrate")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "calibrate", earlierStepId: "oxygen-flush" } });
+    });
+
+    it(`assembly.${generation}: a reopening of step 13 with every step done takes 14, 15, and 16 to 30 along; a skipped later step is named too`, () => {
+      const run = continueRun(
+        driveRun({ kind: "assembly", generation, seed: 31, startSeconds: 0, skip: { "leak-down": "no second gauge today" }, end: "none" }),
+        31,
+      );
+      expect(run.state().steps["leak-down"]?.status).toBe("skipped");
+      const event = reopenIn(run, "oxygen-flush");
+      expect(event).toMatchObject({ stepId: "oxygen-flush", alsoReopened: ["calibrate", "cells-in-oxygen", ...stepIdsBetween(generation, 16, 30)] });
+      expect(run.state().steps["leak-down"]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0 });
+    });
+
+    it(`assembly.${generation}: a pending later step is named too, done steps and pending ones in one list order`, () => {
+      // Steps 16 and 17 done, 18 onwards pending.
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 32, startSeconds: 0, stopBefore: "inspect-loop-parts" }), 32);
+      const after = stepIdsAfterSequence(generation);
+      expect(after.slice(0, 2)).toEqual(["water-trap-tubes", "mount-canister"]);
+      expect(reopenIn(run, "calibrate")).toMatchObject({ alsoReopened: ["oxygen-flush", "cells-in-oxygen", ...after] });
+    });
+
+    it(`assembly.${generation}: a prebreathe timer running when step 14 is reopened stops, so the prebreathe starts again after reassembly`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 33, startSeconds: 0, stopBefore: "prebreathe" }), 33);
+      const started = run.run((c) => startTimer(run.definition, run.state(), { stepId: "prebreathe" }, c));
+      expect(started.ok).toBe(true);
+      expect(run.state().steps["prebreathe"]?.timerStartedAt).toBeDefined();
+      const event = reopenIn(run, "calibrate");
+      expect(event.type === "step.reopened" ? event.alsoReopened : undefined).toContain("prebreathe");
+      expect(run.state().steps["prebreathe"]).toEqual({ status: "pending", values: {}, changedHlc: event.hlc, completions: 0 });
+    });
+
+    it(`assembly.${generation}: after a reopening of step 14, step 16 and the prebreathe wait for steps 13 to 15`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 38, startSeconds: 0, stopBefore: "prebreathe" }), 38);
+      reopenIn(run, "calibrate");
+      expect(completeIn(run, "water-trap-tubes")).toEqual({ ok: false, error: { code: "earlier-step-pending", stepId: "water-trap-tubes", earlierStepId: "oxygen-flush" } });
+      expect(run.run((c) => startTimer(run.definition, run.state(), { stepId: "prebreathe" }, c))).toEqual({
+        ok: false,
+        error: { code: "earlier-step-pending", stepId: "prebreathe", earlierStepId: "oxygen-flush" },
+      });
+      for (const stepId of SEQUENCE) expect(completeIn(run, stepId).ok).toBe(true);
+      expect(completeIn(run, "water-trap-tubes").ok).toBe(true);
+    });
+
+    it(`assembly.${generation}: step 15 reopens alone, whatever is done after it`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 34, startSeconds: 0, end: "none" }), 34);
+      const event = reopenIn(run, "cells-in-oxygen");
+      expect(event).not.toHaveProperty("alsoReopened");
+      for (const stepId of [...stepIdsBetween(generation, 13, 14), ...stepIdsBetween(generation, 16, 30)]) {
+        expect(run.state().steps[stepId]?.status).toBe("completed");
+      }
+      // A step after the sequence reopens alone too.
+      expect(reopenIn(run, "mount-canister")).not.toHaveProperty("alsoReopened");
+    });
+
+    it(`assembly.${generation}: confirming step 14 in the recheck after a gap reopens nothing`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 35, startSeconds: 0, pauseBefore: "computer-gases" }), 35);
+      expect(stepsToReverify(run.definition, run.state())).toEqual(["oxygen-supply", "calibrate"]);
+      const result = run.run((c) => reverifyStep(run.definition, run.state(), { stepId: "calibrate" }, c));
+      expect(result.ok && result.value.type).toBe("step.reverified");
+      expect(result.ok ? result.value : undefined).not.toHaveProperty("alsoReopened");
+      for (const stepId of stepIdsBetween(generation, 1, 28)) expect(run.state().steps[stepId]?.status).toBe("completed");
+      expect(stepsToReverify(run.definition, run.state())).toEqual(["oxygen-supply"]);
+    });
+
+    it(`assembly.${generation}: after a gap, reopening step 14 instead takes the later steps along and clears the recheck`, () => {
+      const run = continueRun(driveRun({ kind: "assembly", generation, seed: 36, startSeconds: 0, pauseBefore: "computer-gases" }), 36);
+      expect(reopenIn(run, "calibrate")).toMatchObject({ alsoReopened: ["oxygen-flush", "cells-in-oxygen", ...stepIdsAfterSequence(generation)] });
+      expect(stepsToReverify(run.definition, run.state())).toEqual([]);
+    });
+
+    it(`assembly.${generation}: an older event that named only steps 13 and 15 folds to the same state as before`, () => {
+      const driven = driveRun({ kind: "assembly", generation, seed: 37, startSeconds: 0, stopBefore: "computer-gases" });
+      const run = continueRun(driven, 37);
+      const fresh = reopenIn(run, "calibrate");
+      if (fresh.type !== "step.reopened") throw new Error("type");
+      // The same event as an older build wrote it: the sequence only.
+      const older: RunEvent = { ...fresh, alsoReopened: ["oxygen-flush", "cells-in-oxygen"] };
+      const state = foldRun([...driven.events, older]);
+      for (const stepId of SEQUENCE) expect(state?.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: fresh.hlc, completions: 1 });
+      for (const stepId of stepIdsBetween(generation, 16, 28)) {
+        expect(state?.steps[stepId]).toEqual(driven.state.steps[stepId]);
+        expect(state?.steps[stepId]?.status).toBe("completed");
+      }
+    });
+  }
+});
+
+describe("real content: Survival's flush and calibration is redone after a gap, never confirmed (rules 8.4 and 8.5)", () => {
+  for (const generation of UNIT_GENERATIONS) {
+    it(`survival.${generation}: listed after a gap, refused a confirmation, and kept listed by a step.reverified event from another device`, () => {
+      const run = continueRun(driveRun({ kind: "survival", generation, seed: 20, startSeconds: 0, pauseBefore: "preflight-next" }), 20);
+      const definition = run.definition;
+      expect(reverificationKind(definition, "oxygen-flush-and-calibration")).toBe("run-again");
+      expect(reverificationKind(definition, "cylinder-contents")).toBe("confirm");
+      expect(reverificationKind(definition, "valves-and-pressure-checks")).toBe("confirm");
+      expect(stepsToReverify(definition, run.state())).toEqual(["oxygen-flush-and-calibration", "valves-and-pressure-checks", "cylinder-contents"]);
+      expect(run.run((c) => reverifyStep(definition, run.state(), { stepId: "oxygen-flush-and-calibration" }, c))).toEqual({
+        ok: false,
+        error: { code: "must-run-again", stepId: "oxygen-flush-and-calibration" },
+      });
+      for (const stepId of ["valves-and-pressure-checks", "cylinder-contents"]) {
+        expect(run.run((c) => reverifyStep(definition, run.state(), { stepId }, c)).ok).toBe(true);
+      }
+      expect(stepsToReverify(definition, run.state())).toEqual(["oxygen-flush-and-calibration"]);
+      expect(completeIn(run, "preflight-next")).toEqual({ ok: false, error: { code: "reverification-outstanding", stepIds: ["oxygen-flush-and-calibration"] } });
+
+      // Another device, or an older build, confirmed it. The event folds in, and changes nothing.
+      const c = run.context();
+      const forged: RunEvent = { id: c.newId, runId: run.state().runId, hlc: c.hlc.replace("device1", "otherdevice"), at: c.now, type: "step.reverified", stepId: "oxygen-flush-and-calibration" };
+      const merged = foldRun([...run.events(), forged]);
+      const reversed = foldRun([forged, ...[...run.events()].reverse()]);
+      if (merged === null || reversed === null) throw new Error("fold");
+      expect(merged.steps["oxygen-flush-and-calibration"]?.reverifiedHlc).toBe(forged.hlc);
+      expect(stepsToReverify(definition, merged)).toEqual(["oxygen-flush-and-calibration"]);
+      expect(reversed).toEqual(merged);
+    });
+
+    it(`survival.${generation}: reopened and done again with fresh readings, it leaves the list`, () => {
+      const run = continueRun(driveRun({ kind: "survival", generation, seed: 21, startSeconds: 0, pauseBefore: "preflight-next" }), 21);
+      const definition = run.definition;
+      // Reopening is not blocked while the other two steps still await re-verification.
+      expect(reopenIn(run, "oxygen-flush-and-calibration")).not.toHaveProperty("alsoReopened");
+      expect(run.state().steps["oxygen-flush-and-calibration"]?.values).toEqual({});
+      expect(stepsToReverify(definition, run.state())).toEqual(["valves-and-pressure-checks", "cylinder-contents"]);
+      for (const stepId of ["valves-and-pressure-checks", "cylinder-contents"]) {
+        expect(run.run((c) => reverifyStep(definition, run.state(), { stepId }, c)).ok).toBe(true);
+      }
+      const fresh = Object.fromEntries(
+        Object.entries(run.defaults("oxygen-flush-and-calibration")).map(([fieldId, value]): [string, FieldInput] => [fieldId, value.kind === "number" ? { ...value, raw: "54.0" } : value]),
+      );
+      expect(completeIn(run, "oxygen-flush-and-calibration", fresh).ok).toBe(true);
+      expect(stepsToReverify(definition, run.state())).toEqual([]);
+      const redone = run.state().steps["oxygen-flush-and-calibration"];
+      expect(redone).toMatchObject({ status: "completed", completions: 2 });
+      expect(Object.values(redone?.values ?? {}).some((value) => value.kind === "number" && value.raw === "54.0")).toBe(true);
     });
   }
 });

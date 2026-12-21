@@ -111,6 +111,23 @@ function stringList(o: Fields, key: string, path: string, problems: Problems, op
   if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) problems.push(`${path}.${key} is not a list of strings`);
 }
 
+/**
+ * The optional `alsoReopened` of a `step.reopened` event (engine.md 8.7): when present, a non-empty
+ * list of step ids, each a non-empty string, none repeated, and none equal to the event's `stepId`.
+ * The command writes it only in that form, so any other form did not come from the engine. An event
+ * without it is checked as before.
+ */
+function alsoReopened(o: Fields, path: string, problems: Problems): void {
+  const value = o.alsoReopened;
+  if (value === undefined) return;
+  if (!Array.isArray(value) || value.length === 0 || !value.every((item) => typeof item === "string" && item !== "")) {
+    problems.push(`${path}.alsoReopened is not a non-empty list of step ids`);
+    return;
+  }
+  if (new Set(value).size !== value.length) problems.push(`${path}.alsoReopened names a step twice`);
+  if (value.includes(o.stepId)) problems.push(`${path}.alsoReopened names the event's own step`);
+}
+
 function recordedValue(value: unknown, path: string, problems: Problems): void {
   if (!isObject(value)) {
     problems.push(`${path} is not an object`);
@@ -194,6 +211,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
     case "step.reopened":
       string(value, "stepId", path, problems);
       string(value, "reason", path, problems, true);
+      alsoReopened(value, path, problems);
       break;
     case "step.skipped":
       string(value, "stepId", path, problems);

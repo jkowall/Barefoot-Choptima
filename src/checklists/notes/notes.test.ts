@@ -296,7 +296,7 @@ describe("the words around a note", () => {
       control: "Why",
       heading: "Why this matters",
       provenance:
-        "This note is this app's explanation, not the manufacturer's text. It says why the step matters, not how to do it. The procedure is in the manufacturer's manual, which is authoritative.",
+        "This note is this app's explanation, not the manufacturer's text. It says why the step matters, not how to do it. Refer to your training and the manufacturer's current manual and checklist, which are authoritative.",
       sources: "Sources",
       newTab: "opens in a new tab",
     });

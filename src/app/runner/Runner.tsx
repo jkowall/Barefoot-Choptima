@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { abandonRun, compareInstants, completeRun, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
+import { abandonRun, compareInstants, completeRun, heldBy, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { deleteSpentDrafts, idleThreshold, issue, listDrafts, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { completedSince, latestCompletions } from "./completions";
+import { spendCount, spendCounts, spentSince } from "./completions";
 import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
@@ -32,6 +32,10 @@ function pickRun(runs: readonly LoadedRun[], currentRunId: string | undefined): 
 export function Runner() {
   const { runs, currentRunId, settings } = useApp();
   const run = pickRun(runs, currentRunId);
+  // The runner's message lives here, above the active run and its summary: an action refused
+  // because another tab finished or abandoned the run reloads it as ended, and the summary that
+  // replaces the active run must still say that nothing was recorded.
+  const [message, setMessage] = useState<{ readonly runId: string; readonly message: ScreenMessage | undefined } | undefined>(undefined);
   if (settings === undefined) return null;
   if (run === undefined) {
     return (
@@ -43,13 +47,30 @@ export function Runner() {
   if (run.content === undefined) {
     return <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>;
   }
-  if (run.state.status !== "active") return <Summary content={run.content} run={run} />;
-  return <ActiveRun content={run.content} key={run.runId} run={run} />;
+  const shown = message?.runId === run.runId ? message.message : undefined;
+  const runId = run.runId;
+  if (run.state.status !== "active") {
+    return (
+      <>
+        <OutcomeCallout message={shown} />
+        <Summary content={run.content} run={run} />
+      </>
+    );
+  }
+  return <ActiveRun content={run.content} error={shown} key={run.runId} run={run} setError={(next) => setMessage({ runId, message: next })} />;
 }
 
 type Drafts = Readonly<Record<string, Readonly<Record<string, FieldInput>>>>;
 
-function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content: RunContent }) {
+interface ActiveRunProps {
+  readonly run: LoadedRun;
+  readonly content: RunContent;
+  /** The runner's message, kept by `Runner` so it outlives this run's end. */
+  readonly error: ScreenMessage | undefined;
+  readonly setError: (message: ScreenMessage | undefined) => void;
+}
+
+function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const { settings, busy, cells } = useApp();
   const now = useNow();
   const { definition, text } = content;
@@ -60,7 +81,6 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   const [pause, setPause] = useState<string | undefined>(undefined);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [abandoning, setAbandoning] = useState(false);
-  const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   // The steps whose latest draft write failed: what was typed for them is kept only in this tab, so
   // a reload would lose it. Writes are queued in order, so each step's last result stands. A step
   // leaves once its draft is saved, or its values are recorded or spent by a completion.
@@ -98,8 +118,10 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   // run's events: a draft typed after the completion, once the step was reopened, here or in
   // another tab, is newer and stays, however late this tab learns of the completion. A draft that
   // stays comes back on screen, as a reload would show it, unless this tab typed for the step, or
-  // saw it completed again, while storage was deciding.
-  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, string> } | undefined>(undefined);
+  // saw it completed again, while storage was deciding. A reopening of Assembly's step 13 or 14
+  // spends the same way what was typed for every step it names (rule 8.7): calibrating again takes
+  // the unit apart, so readings typed for step 15 or later before it no longer describe the unit.
+  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, number> } | undefined>(undefined);
   const draftTurns = useRef(new Map<string, number>());
   const nextTurn = (stepId: string): number => {
     const turn = (draftTurns.current.get(stepId) ?? 0) + 1;
@@ -107,11 +129,12 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     return turn;
   };
   useEffect(() => {
-    const stamps = latestCompletions(run.events);
+    // Counted, not stamped: an imported reset may carry an earlier stamp than the latest seen.
+    const stamps = spendCounts(run.events);
     const seen = completionsSeen.current;
     completionsSeen.current = { runId: run.runId, stamps };
     if (seen?.runId !== run.runId) return;
-    const spent = completedSince(seen.stamps, stamps);
+    const spent = spentSince(seen.stamps, stamps);
     if (spent.length === 0) return;
     setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([stepId]) => !spent.includes(stepId))));
     markUnsaved(spent, false);
@@ -123,13 +146,49 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     });
   }, [run.events, run.runId]);
 
+  // A reopening that takes other steps along (Assembly's step 13 or 14), recorded in another tab,
+  // reaches this one with a reload of the run. The step this tab had chosen may now come after
+  // pending steps of the redo, so the choice goes and the run continues from its next step, as it
+  // does in the tab that reopened.
+  const coupledSeen = useRef<{ readonly runId: string; readonly ids: ReadonlySet<string> } | undefined>(undefined);
+  useEffect(() => {
+    const ids = new Set(run.events.filter((event) => event.type === "step.reopened" && (event.alsoReopened?.length ?? 0) > 0).map((event) => event.id));
+    const seen = coupledSeen.current;
+    coupledSeen.current = { runId: run.runId, ids };
+    if (seen?.runId !== run.runId) return;
+    if ([...ids].some((id) => !seen.ids.has(id))) {
+      setFocus(undefined);
+      setPause(undefined);
+    }
+  }, [run.events, run.runId]);
+
   const onInput = (stepId: string, fieldId: string, value: FieldInput) => {
+    // A step held back by a pending earlier step of the redo takes no values (rule 8.7).
+    if (heldBy(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, stepId) !== undefined) return;
     const turn = nextTurn(stepId);
     const values = { ...(drafts[stepId] ?? {}), [fieldId]: value };
     setDrafts((current) => ({ ...current, [stepId]: values }));
     // A later keystroke or a completion since makes this result stale: the later one's stands.
-    void writeDraft({ runId: run.runId, stepId, values }).then((failure) => {
-      if (draftTurns.current.get(stepId) === turn) markUnsaved([stepId], failure !== undefined);
+    // The run as this tab knows it now: a draft typed before a completion or reopening it has not
+    // heard of yet is then dropped by storage, not stamped as if typed after it.
+    const known = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.events ?? run.events;
+    void writeDraft({ runId: run.runId, stepId, values }, spendCount(known, stepId)).then((result) => {
+      if (draftTurns.current.get(stepId) !== turn) return;
+      if (result !== undefined && "dropped" in result) {
+        // Storage kept nothing of this write, though nothing failed: the step was spent, or
+        // another tab's later values stand. The screen shows what storage holds, and the run
+        // as it stands is read again, so this tab hears of whatever changed it.
+        markUnsaved([stepId], false);
+        const stored = result.stored;
+        setDrafts((current) => {
+          const rest = Object.fromEntries(Object.entries(current).filter(([id]) => id !== stepId));
+          return stored === undefined ? rest : { ...rest, [stepId]: { ...stored.values } };
+        });
+        setError({ title: ERRORS.notSavedTitle, body: stored === undefined ? ERRORS.draftDroppedBody : ERRORS.draftReplacedBody, tone: "caution" });
+        void reloadRun(run.runId);
+        return;
+      }
+      markUnsaved([stepId], result !== undefined);
     });
   };
 
@@ -181,18 +240,30 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     return (
       <div className="bf-runner">
         {header}
-        <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} run={run} />
+        <OutcomeCallout message={error} />
+        <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
     );
   }
+
+  // The steps reopened together are run again in order: the earliest of them takes the focus, and
+  // any pause point goes. A reopening from the recheck after a gap does the same, so a step chosen
+  // before the gap, such as the prebreathe, does not stay in focus while steps before it are pending.
+  const onReopenedWith = (stepIds: readonly string[]) => {
+    setError(undefined);
+    const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state;
+    setFocus(orderedSteps(definition, latest).find((candidate) => stepIds.includes(candidate.stepId))?.stepId);
+    setPause(undefined);
+  };
 
   const recheck = stepsToReverify(definition, state);
   if (recheck.length > 0) {
     return (
       <div className="bf-runner">
         {header}
-        <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} run={run} />
+        <OutcomeCallout message={error} />
+        <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
     );
@@ -206,6 +277,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
   // the list stays open, with the next step or the pause point behind it.
   const onCompleted = (stepId: string, how: "completed" | "skipped") => {
     flushSync(() => {
+      // A message about an earlier action that was not recorded no longer applies.
+      setError(undefined);
       if (how === "completed") {
         // The values are recorded in the run and the stored draft is deleted, so what was typed goes
         // too: reopening the step asks for fresh values, as it does after a reload.
@@ -308,6 +381,8 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
         now={now}
         onCompleted={onCompleted}
         onInput={onInput}
+        onReopenedWith={onReopenedWith}
+        onRunChanged={setError}
         position={{ index: index + 1, total: views.length }}
         run={run}
         stale={stale.includes(focusedId)}

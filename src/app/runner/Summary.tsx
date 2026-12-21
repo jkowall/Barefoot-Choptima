@@ -4,7 +4,7 @@ import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
 import { headerLines } from "../runHeader";
-import { addedMark, addedMarkFor, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, type RunContent } from "../content";
+import { addedMark, addedMarkFor, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, usedSorbAlert, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
 import { issue, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
@@ -57,6 +57,11 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const slow = withValues.flatMap(({ step }) =>
     step.fields.filter((field) => field.role === "cell-slow-response" && state.steps[step.id]?.values[field.id]?.kind === "toggle" && (state.steps[step.id]?.values[field.id] as { on: boolean }).on).map((field) => ({ step, field })),
   );
+  // The content's alert for used granular absorbent, on each completed step that recorded it.
+  const sorb = withValues.flatMap(({ step }) => {
+    const alert = usedSorbAlert(step, state.steps[step.id]?.values ?? {});
+    return alert === undefined ? [] : [{ step, alert }];
+  });
   const hasCellFields = stepsOf(definition).some(({ step }) => step.fields.some((field) => field.role === "cell-mv"));
   const current: LinearityThresholds = thresholds(settings);
   const report = hasCellFields ? describeLinearityResult(runLinearity(definition, state, current)) : undefined;
@@ -102,8 +107,14 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
 
       <section aria-labelledby="summary-flags" className="bf-panel">
         <h3 className="bf-panel__title" id="summary-flags">{SUMMARY.flagsTitle}</h3>
-        {flags.length === 0 && slow.length === 0 ? <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
+        {flags.length === 0 && slow.length === 0 && sorb.length === 0 ? <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
           <ul className="bf-summary__list">
+            {sorb.map(({ step, alert }) => (
+              <li key={`${step.id}-sorb`}>
+                <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
+                <Callout title={alert.text} tone={severityTone(alert.severity)} />
+              </li>
+            ))}
             {flags.map(({ step, flag, value }) => {
               const field = step.fields.find((candidate) => candidate.id === flag.fieldId);
               return (

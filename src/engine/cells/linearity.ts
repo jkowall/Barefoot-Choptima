@@ -46,11 +46,22 @@ export function readingResolution(airRaw: string, airMv: number, oxygenRaw: stri
   return (1 + hOxygen / oxygenMv) / (1 - hAir / airMv) - 1;
 }
 
+/**
+ * A percentage as a fraction, divided by 100 in decimal before it is read as a number: 94.99 gives
+ * the number written 0.9499. Binary division can land just below it (0.35 / 100 is
+ * 0.0034999999999999996), which would show a typed analysis one hundredth low once display
+ * rounding works on written digits.
+ */
+function percentToFraction(percent: number): number {
+  const [mantissa = "0", exponent = "0"] = percent.toExponential().split("e");
+  return Number(`${mantissa}e${Number(exponent) - 2}`);
+}
+
 /** 3.4.2: the analyzed fraction when the percentage parses and is above zero, else 1 by default. */
 export function oxygenFraction(percent: string | undefined): LinearityResult["oxygenFraction"] {
   const parsed = percent === undefined ? undefined : parseDecimal(percent.trim());
   if (parsed === undefined || !parsed.ok || !(parsed.value > 0)) return { value: 1, origin: "default" };
-  return { value: Math.min(parsed.value, 100) / 100, origin: "analyzed" };
+  return { value: percentToFraction(Math.min(parsed.value, 100)), origin: "analyzed" };
 }
 
 /** 3.4.4: the median; with an even count, the mean of the two middle values. */
@@ -161,6 +172,17 @@ export function checkLinearity(input: LinearityInput): LinearityResult {
     flags,
     betweenCellsChecked: n >= 3,
   };
+}
+
+/**
+ * The flags that concern one position, for that cell's own page (documentation/cells.md, section
+ * 7): each flag that names the position and each flag about the whole set, in the result's order.
+ * None for a position the check did not measure. Two flags on one position stay two flags,
+ * whatever their wording.
+ */
+export function flagsForPosition(result: LinearityResult, position: CellPosition): readonly LinearityFlag[] {
+  if (!result.ratios.some((ratio) => ratio.position === position)) return [];
+  return result.flags.filter((flag) => flag.positions.length === 0 || flag.positions.includes(position));
 }
 
 /** 3.8: the band a ratio chart draws for a run. */

@@ -1,6 +1,6 @@
 # History and build sheets
 
-History lists every run on this device, newest first. A run opens as a build sheet, the record of what you entered, which you can print.
+History lists the runs this device holds, newest first. A run opens as a build sheet, the record of what you entered, which you can print. Everything on this page, the counts and the printed sheet included, covers only the records this device holds. A cell's history covers only the readings this device holds that can be linked to that cell.
 
 ## The run summary
 
@@ -17,7 +17,7 @@ When you finish or abandon a list, the runner shows a summary, in this order:
 
 The summary has no verdict and no green. It shows completion time and what was recorded.
 
-A run that ended with steps still open, which can happen when records from two devices are merged, is shown as "finished with open steps", never as plainly finished.
+A run that ended with steps still open, which can happen when records from two devices are merged, is shown as "finished with open steps", never as plainly finished. A finished list can therefore still hold open steps. The build sheet also shows stale steps (marked "Redo"), steps awaiting a recheck after an idle gap, and an earlier confirmation after a gap, as recorded.
 
 ## The History list
 
@@ -30,7 +30,7 @@ A run made with a list version this build does not hold says "Content version no
 Selecting a run opens its build sheet. At the top it says that the sheet records what the diver entered in Barefoot Choptima, an unofficial app, and states nothing about whether the unit is fit to dive. It shows:
 
 - **Header.** Diver, unit serial, location, and buddy as recorded with the run, never from your current Settings. Then the generation, status, start and end, duration, why it was abandoned if it was, the list version and text version, and the official document and revision.
-- **Steps.** Every step that applies, in official order under its section: the official number, wording, state ("Done", "Skipped", or "Not done"), the time it was done, its recorded values as typed with their range flags, its timer record (how long it had run against its minimum, and when it started), an early finish with its reason, a skip reason, how many times it was completed, and a confirmation after an idle gap. A step the app added carries its mark.
+- **Steps.** Every step that applies, in official order under its section: the official number, wording, state ("Done", "Skipped", "Not done", "Redo", or "Recheck"), the time it was done, its recorded values as typed with their range flags, its timer record (how long it had run against its minimum, and when it started), an early finish with its reason, a skip reason, how many times it was completed, and a confirmation after an idle gap. A step the app added carries its mark.
 - **Cell check, Notes, Acknowledgements, and Anomalies**, as on the summary.
 
 A build sheet shows the list version and wording the run used. Known gap: the app holds one version of each list today, so a run made with a version this build no longer holds cannot be shown step by step. Keeping every released version is planned before the first content change after release, see the [roadmap](../../ROADMAP.md).
@@ -41,6 +41,6 @@ A build sheet shows the list version and wording the run used. Known gap: the ap
 
 ## Deleting a run
 
-"Delete the run" opens a confirmation with a neutral confirm button and focus on Cancel. Deleting removes the run's record, events, and readings from this device permanently, and this cannot be undone. Status, History, Today, and each cell's page stop showing it. A deletion leaves a marker, so importing an older export does not bring the run back. Export first if you want a copy.
+"Delete the run" opens a confirmation with a neutral confirm button and focus on Cancel. Deleting removes the run's record, events, and readings from this device permanently, and this cannot be undone. Importing a file applies a deletion record from either side, so a run deleted on one side is deleted on the other. Status, History, Today, and each cell's page stop showing it. A deletion leaves a marker, so importing an older export does not bring the run back. Export first if you want a copy.
 
 See also [Settings and your records](settings.md) for exports, and [Run engine](../engine.md) for how a run is recorded.

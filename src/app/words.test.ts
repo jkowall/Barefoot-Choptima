@@ -28,4 +28,21 @@ describe("the app's own words", () => {
   it("never say nothing leaves the device: the claim is about the diver's choices and records", () => {
     expect(all.filter((text) => /nothing leaves/i.test(text))).toEqual([]);
   });
+
+  it("keep resume, expiry, number, pressure, suspect, and refusal wording aligned with engine and manual rules", () => {
+    expect(words.RESUME.body).not.toContain("Nothing can be recorded");
+    expect(words.RESUME.body).toContain("abandon the run");
+    expect(words.RESUME.body).toContain("Survival's oxygen flush and calibration");
+    expect(words.commandErrorText({ code: "not-awaiting-reverification" })).toBe(
+      "This step is not waiting to be confirmed again. The screen shows its current state.",
+    );
+    expect(words.ACKNOWLEDGE.expiredBody).toContain("has reached its expiry date");
+    expect(words.ACKNOWLEDGE.expiredBody).not.toContain("past its expiry date");
+    expect(words.RUNNER.invalidNumber).toContain("at most one decimal point or comma");
+    expect(words.FIRST_RUN.pressureHint).toContain("open runs included");
+    expect(words.SETTINGS.pressureHint).toContain("open runs included");
+    expect(words.CELLS.suspectDescription).toContain("this app applies the replace-before-diving rule to every suspect cell");
+    expect(words.CELLS.suspectDescription).not.toContain("The manufacturer's rule is to replace a suspect cell before diving");
+    expect(words.CELLS.suspectDescription).toContain("Clearing the mark changes only this record");
+  });
 });

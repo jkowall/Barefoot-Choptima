@@ -3,8 +3,10 @@
  * other devices pushed after the device's cursor.
  *
  * The server stores every pushed record version as it arrived and resolves nothing. Choosing between
- * versions is the job of the sync merge rules, which are designed once the phase 2 record types are
- * fixed (documentation/sync.md). A push is idempotent: the same version pushed twice is stored once.
+ * versions is the job of the sync merge rules, which run on the device and are specified in
+ * documentation/sync.md; no sync client exists yet, and the transport changes that page lists
+ * (section 10) are not made here yet. A push is idempotent: the same version pushed twice is stored
+ * once. Every response, a push's included, is a page the client applies (sync.md, section 9.2).
  *
  * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body }] }, body a string or null
  * Response: { accepted, cursor, changes: [{ seq, kind, id, hlc, deviceId, deleted, body }], more }

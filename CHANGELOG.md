@@ -17,6 +17,10 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 - An Account group in Settings for signing in with Google or Apple, linking the other, seeing and ending sessions, signing out, and deleting the account. Accounts are not switched on yet, so it says they are not available. Signing in syncs nothing.
 - A theme setting: Dark, Sunlight (high-contrast light), or Match device. Every main screen is checked against WCAG 2.2 AA in both themes.
 
+### Changed
+
+- When an import brings records from more than one device into one run and they do not fit together, for example a step completed on both devices, or entries made on one device after a recalibration on the other, the run now reads "Records clash" in History, on its summary, and on its build sheet, with a caution that lists each clash. Such a run counts as no finished list anywhere in the app, an active one cannot be finished, and every entry is kept: abandon it and start the list again. A timed step completed against a timer started on another device needs a restart or a logged override.
+
 ## [0.1.0] - 2026-12-21
 
 The first public web release.

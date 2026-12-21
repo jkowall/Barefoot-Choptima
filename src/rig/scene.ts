@@ -5,7 +5,7 @@ import type { UnitGeneration } from "../checklists/types";
 import type { Media, Rig, UnitOptions } from "./config";
 import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Selection } from "./parts";
 import { controlsFor } from "./controls";
-import { coverAngle, fit, focusAngle, projectedBounds, shadowFrame, transition, type Pose } from "./framing";
+import { coverAngle, diverAngle, fit, focusAngle, projectedBounds, rigRotation, shadowFrame, transition, type Pose } from "./framing";
 import type { Cue } from "./guide";
 import { bindClip, playback, type Playback } from "./playback";
 import { buildUnit } from "./unit";
@@ -163,14 +163,14 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const ambient = new T.HemisphereLight(0xffffff, 0xc2b8a6, .53);
-  const key = new T.DirectionalLight(0xfff9ef, 2.85);
-  const keyOffset = new T.Vector3(3, 4.4, 4.6);
+  const key = new T.DirectionalLight(0xfff9ef, 2.44);
+  const keyOffset = new T.Vector3(3.6, 4.4, 4.1);
   key.position.copy(keyOffset);
   key.castShadow = !compact;
   key.shadow.mapSize.setScalar(1024);
   key.shadow.camera = new T.OrthographicCamera(-1, 1, 1, -1, 4, 10);
   key.shadow.radius = 2.4;
-  const rim = new T.DirectionalLight(0xdceafa, 3.45);
+  const rim = new T.DirectionalLight(0xdceafa, 4.05);
   rim.position.set(-4, 2, -3);
   scene.add(world, ambient, key, key.target, rim);
   const room = new RoomEnvironment();
@@ -329,7 +329,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       : inspectCover ? coverAngle()
       : mode === "focus" && nearEye ? new T.Vector3(selection.part === "hud" ? .36 : -.36, .16, -1)
       : mode === "focus" && selection ? focusAngle(selection, last.step).applyQuaternion(world.quaternion)
-      : last.layers.diver && !last.isolated ? new T.Vector3(.4, -.12, 1)
+      : last.layers.diver && !last.isolated ? diverAngle()
       : last.spread > 0 && !last.isolated ? new T.Vector3(.09, .05, 1)
       : new T.Vector3(-.26, .12, 1);
     const bounds = new T.Box3();
@@ -415,9 +415,10 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       else if (cutaway) obj.material = selection.part === "bag" && (selected?.part === "counterlungs" || view.step === "mount-canister") ? ghost : shell;
       else obj.material = lit ? (Array.isArray(normal) ? normal.map(highlight) : highlight(normal)) : normal;
     }
+    const connected = layers.tanks && rig.regulators !== false;
     for (const id of partIds) unit[id].traverse(node => {
       if (node.userData.worn !== undefined) {
-        const pose = id === "mounts" ? onDiver : (id === "gasLines" ? layers.tanks : layers.diver) && !isolated && spread === 0;
+        const pose = id === "mounts" ? onDiver : (id === "gasLines" ? connected : layers.diver) && !isolated && spread === 0;
         node.visible = node.userData.worn === pose && (!(node instanceof T.Mesh) || node.visible);
       }
     });
@@ -452,7 +453,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       lightTanks(!!view.tanksLit && !isolated);
     }
     const swimming = !isolated && layers.diver && canvas.clientWidth > canvas.clientHeight * 1.06;
-    world.rotation.set(0, swimming ? .79 : 0, swimming ? -1.42 : 0, "ZYX");
+    world.rotation.copy(rigRotation(swimming, layers.tanks && !!rig.stages?.length));
     const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
     if (generation === "gen2") {
       // Pivot the resting loop around the shoulder sockets.

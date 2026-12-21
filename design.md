@@ -96,7 +96,7 @@ In the light theme the gold fill (`#e0a530`) is too light to be a boundary on cr
 
 ## Themes
 
-A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) follows the theme's background. Every screen was checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. Components use tokens only, so a theme changes nothing but `tokens.css`. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
+A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) follows the theme's background. Every screen was checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. When the palette changes, `applyTheme` finishes color transitions before the next paint so labels stay readable against the new background. Timer progress and ordinary interactions keep their usual timing. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
 
 ## Type
 

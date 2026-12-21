@@ -9,6 +9,52 @@ import { acceptAndSetUp, openFresh } from "./app";
 
 const SCREENS = ["today", "maintenance", "cells", "status", "history", "settings"] as const;
 
+for (const width of [375, 1440]) {
+  test(`navigation keeps its contrast from the first frame of a theme change at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openFresh(page);
+    await acceptAndSetUp(page, "Second generation");
+    await page.goto("/#/settings");
+    const appearance = page.getByRole("region", { name: "Appearance" });
+    await appearance.getByRole("radio", { name: "Match device" }).click({ force: true });
+    await expect(appearance.getByRole("radio", { name: "Match device" })).toBeChecked();
+    await page.goto("/#/today");
+    await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+
+    // Sample at the attribute mutation. Waiting for a color assertion to pass
+    // would miss light text fading out on an already white background.
+    const navigation = page.getByRole("navigation", { name: "Primary" });
+    await expect(navigation.locator(".bf-nav__label")).toHaveCount(5);
+    const samples = await navigation.evaluateHandle(nav => {
+      const surface = nav.closest(".bf-rail") ?? nav;
+      const luminance = (rgb: string) => {
+        const [r, g, b] = rgb.match(/[\d.]+/g)!.map(value => {
+          const c = Number(value) / 255;
+          return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+        });
+        return .2126 * r + .7152 * g + .0722 * b;
+      };
+      const ratios: number[] = [];
+      new MutationObserver(() => {
+        const bg = luminance(getComputedStyle(surface).backgroundColor);
+        const labels = Array.from(nav.querySelectorAll(".bf-nav__label"));
+        ratios.push(Math.min(...labels.map(label => {
+          const fg = luminance(getComputedStyle(label).color);
+          return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05);
+        })));
+      }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+      return ratios;
+    });
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light-hc");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+    const ratios = await samples.jsonValue();
+    expect(ratios).toHaveLength(2);
+    for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
 async function check(page: Page, label: string): Promise<void> {
   // The 3D explorer's canvas is an illustration with its own text alternative; its WebGL frame is left out.
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).exclude("canvas").analyze();

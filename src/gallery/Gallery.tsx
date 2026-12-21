@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import "../styles/gallery.css";
+import { applyTheme, type AppliedTheme } from "../platform/theme";
 import {
   AddedBadge,
   AppShell,
@@ -61,19 +62,15 @@ const SECTIONS = [
   ["icons", "Icons"],
 ] as const;
 
-type Theme = "dark" | "light-hc";
-
 /**
  * The component gallery: every primitive in every state, with mock data. Loaded lazily at
  * #/gallery. It is a review surface for the owner, not a screen of the app.
  */
 export default function Gallery() {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<AppliedTheme>("dark");
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "dark") delete root.dataset.theme;
-    else root.dataset.theme = theme;
-    return () => { delete root.dataset.theme; };
+    applyTheme(theme);
+    return () => applyTheme("dark");
   }, [theme]);
 
   return (

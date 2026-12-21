@@ -25,7 +25,7 @@ Workers Builds is **not connected yet**. Nothing in this repository deploys the 
 | Deploy command | `npx wrangler deploy` |
 | Non-production branch command | `npx wrangler versions upload` |
 
-Once connected, a successful build from `main` promotes the Worker version to production, so work happens on branches. Other branches create preview versions only. `preview_urls` is on in `wrangler.jsonc`, so each preview version gets its own address on the account's workers.dev subdomain, shown on the build and the version in the Cloudflare dashboard. Cloudflare serves those addresses only on workers.dev, so `workers_dev` is on as well, and the live app is also reachable at its workers.dev address.
+Once connected, a successful build from `main` promotes the Worker version to production, so work happens on branches. Other branches create preview versions only. `preview_urls` is on in `wrangler.jsonc`, so each preview version gets its own address on the account's workers.dev subdomain, shown on the build and the version in the Cloudflare dashboard. `workers_dev` stays off, so the live app has no workers.dev address of its own. A second address would be a separate origin in the browser: records kept there would not show at the custom domain, and a tag printed there would hold that address. Records kept on a preview address are likewise separate, so use previews only to look at a change.
 
 **Before sign-in is turned on.** The schema in `migrations/` has to be applied first, and from then on the deploy command becomes:
 

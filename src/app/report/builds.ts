@@ -76,3 +76,25 @@ export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: strin
     && (after === undefined || (step.completedAt !== undefined && compareInstants(step.completedAt, after) > 0))
     && Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId === cellId)));
 }
+
+/**
+ * When a run's cell readings were taken: the latest completion of a step holding a value recorded
+ * with a cell in its position. A run with none falls back to when it ended or started. Read from
+ * the run's own record, so it works for a run whose content version is not held too.
+ */
+export function cellReadingAt(run: LoadedRun): string {
+  let latest: string | undefined;
+  for (const step of Object.values(run.state.steps)) {
+    if (step.status !== "completed" || step.completedAt === undefined) continue;
+    if (!Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId !== undefined)) continue;
+    if (latest === undefined || compareInstants(step.completedAt, latest) > 0) latest = step.completedAt;
+  }
+  return latest ?? run.state.endedAt ?? run.state.startedAt;
+}
+
+/** Runs newest first by when their cell readings were taken, not by when they were finished. */
+export function byReadingTime<T extends LoadedRun>(runs: readonly T[]): readonly T[] {
+  return runs.map((run) => ({ run, at: cellReadingAt(run) }))
+    .sort((a, b) => compareInstants(b.at, a.at) || (a.run.runId < b.run.runId ? 1 : -1))
+    .map((item) => item.run);
+}

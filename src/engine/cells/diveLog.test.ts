@@ -130,6 +130,12 @@ describe("dive log CSV", () => {
     expect(readDiveLog(rows, mapping).samples.map((sample) => sample.seconds)).toEqual([0, 30]);
   });
 
+  it("leaves out a negative time into the dive as unreadable", () => {
+    const log = readDiveLog(parseCsv("Time (sec),Sensor 1 PPO2,Sensor 2 PPO2\n-600,1,1\n0,1,1\n10,1,1"), { headerRow: 0, time: 0, timeUnit: "seconds", cells: [1, 2], unit: "ppo2" });
+    expect(log.samples.map((sample) => sample.seconds)).toEqual([0, 10]);
+    expect(log.skippedRows).toBe(1);
+  });
+
   it("keeps fractions of a second in a clock time", () => {
     const rows = parseCsv("Time,Sensor 1 PPO2,Sensor 2 PPO2\n0:00.90,1,1\n0:30.10,1,1\n0:31,5,1,1");
     const log = readDiveLog(rows, { headerRow: 0, time: 0, timeUnit: "clock", cells: [1, 2], unit: "ppo2" });

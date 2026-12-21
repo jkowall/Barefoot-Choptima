@@ -10,7 +10,7 @@ import { useNow } from "../hooks";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
+import { byReadingTime, firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -154,9 +154,14 @@ function buildCheck(run: Build, current: ReturnType<typeof thresholds>): BuildCh
   return hasCells ? { kind: "checked", report: describeLinearityResult(runLinearity(run.content.definition, run.state, current)) } : { kind: "none" };
 }
 
-/** The newest build whose check is recorded or not known, worked out one build at a time from the newest. */
+/**
+ * The build whose cell readings were taken last, among those whose check is recorded or not known,
+ * worked out one build at a time from the newest readings. Ordered by reading time, not by when a
+ * build was finished, so an older build finished late never stands above a newer check; a build
+ * this app cannot read is ordered by its own record and shown as not known.
+ */
 function latestCheck(builds: readonly Build[], current: ReturnType<typeof thresholds>): { readonly run: Build; readonly check: BuildCheck } | undefined {
-  for (const run of builds) {
+  for (const run of byReadingTime(builds)) {
     const check = buildCheck(run, current);
     if (check.kind !== "none") return { run, check };
   }

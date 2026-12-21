@@ -230,7 +230,8 @@ function timeSeconds(raw: string | undefined, unit: DiveLogMapping["timeUnit"]):
   // In a clock column a plain number is ambiguous, so its row is left out like any unreadable time.
   if (unit === "clock" || unit === "timeOfDay") return undefined;
   const value = logNumber(raw);
-  if (value === undefined) return undefined;
+  // A time into the dive is never negative: such a row is left out as unreadable, not compared.
+  if (value === undefined || value < 0) return undefined;
   return unit === "minutes" ? value * 60 : unit === "milliseconds" ? value / 1000 : value;
 }
 

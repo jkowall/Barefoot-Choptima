@@ -10,7 +10,7 @@ import { useNow } from "../hooks";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { firstRunAt, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
+import { firstRunAt, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -230,13 +230,16 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
             {formatDateTime(latest.at)}, {CELLS.position(latest.position)}.{" "}
             <span className="bf-reading">{REPORT.latestValues(latest.air === undefined ? CELLS.noReading : `${latest.air.raw}\u00a0mV`, latest.oxygen === undefined ? CELLS.noReading : `${latest.oxygen.raw}\u00a0mV`)}</span>{" "}
             {latestCheck}{" "}
-            {latest.ratio !== undefined && <CheckFrom run={runs.find((run) => run.runId === latest.runId)} />}
+            {latest.ratio !== undefined && <CheckFrom run={latestRun} />}
+            {/* A reading recorded for another unit says so, since this report is headed with this unit's serial. */}
+            {latestRun !== undefined && otherUnit(latestRun, settings?.unitSerial) && <span className="bf-report__check-from">{REPORT.readingOtherUnit(latestRun.header?.unitSerial.trim() ?? "")}</span>}
           </Fact>
         )}
       </dl>
       {ownReport !== undefined && (
         <div className="bf-report__cell-check">
           <p className="bf-sheet__label">{REPORT.cellOwnCheck}</p>
+          {ownRun !== undefined && otherUnit(ownRun, settings?.unitSerial) && <p className="bf-panel__note">{REPORT.readingOtherUnit(ownRun.header?.unitSerial.trim() ?? "")}</p>}
           <CellCheckReport report={ownReport} />
         </div>
       )}

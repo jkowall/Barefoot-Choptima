@@ -444,6 +444,7 @@ export const REPORT = {
   columnCells: "Cell check",
   columnUnit: "Unit serial",
   unitNotRecorded: "Not recorded",
+  readingOtherUnit: (serial: string) => `Recorded for unit serial ${serial}, not this unit.`,
   otherUnits: (count: number) => `${String(count)} completed ${count === 1 ? "build was" : "builds were"} recorded for another unit serial and ${count === 1 ? "is" : "are"} left out of this report.`,
   noCellCheck: "No cell readings",
   latestCheckTitle: "Latest cell check",

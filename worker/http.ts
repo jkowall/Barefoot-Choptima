@@ -20,7 +20,7 @@ export function error(status: number, code: string, extraHeaders: HeadersInit = 
   return json({ error: code }, status, extraHeaders);
 }
 
-/** A 303 redirect back into the app, carrying any cookies to set or clear. */
+/** A 303 redirect back into the app, carrying any cookies to set. */
 export function redirect(location: string, cookies: readonly string[] = []): Response {
   const headers = new Headers(API_HEADERS);
   headers.set("location", location);
@@ -50,10 +50,6 @@ export interface CookieOptions {
  */
 export function hostCookie(name: string, value: string, options: CookieOptions): string {
   return `${name}=${value}; Max-Age=${options.maxAgeSeconds}; Path=/; Secure; HttpOnly; SameSite=${options.sameSite}`;
-}
-
-export function clearCookie(name: string, sameSite: CookieOptions["sameSite"]): string {
-  return hostCookie(name, "", { maxAgeSeconds: 0, sameSite });
 }
 
 /**

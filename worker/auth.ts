@@ -22,12 +22,18 @@
  *
  * The start endpoint is a full-page navigation, so it never answers with JSON: a start that cannot
  * go to the provider sends the browser back to the app with an outcome, as a callback does.
+ *
+ * No response here clears a cookie. The browser's tabs share both cookies, and a response can arrive
+ * after another tab has replaced the one its request carried: clearing would then drop the newer
+ * sign-in. A cookie can only be set or cleared by name, never "if it still holds this value". So
+ * ending a session or using up a transaction deletes the row instead. The cookie left behind names
+ * nothing and authenticates nothing; it goes when a sign-in replaces it or it expires.
  */
 import type { Env, RateLimit } from "./env";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
-import { clearCookie, error, hostCookie, isSameOrigin, json, readCookie, readLimitedText, redirect } from "./http";
+import { error, hostCookie, isSameOrigin, json, readCookie, readLimitedText, redirect } from "./http";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
-import { clearSessionCookie, createSession, currentSession, type Session } from "./sessions";
+import { createSession, currentSession, type Session } from "./sessions";
 
 export interface Deps {
   readonly now: () => number;
@@ -65,9 +71,13 @@ function clientKey(request: Request): string {
   return request.headers.get("cf-connecting-ip") ?? "unknown";
 }
 
-/** Where the browser lands after a sign-in, with a short outcome code the app can show. */
+/**
+ * Where the browser lands after a sign-in, with a short outcome code the app can show. The
+ * transaction cookie is left alone whatever the outcome, also once its transaction is used up: a
+ * sign-in started in another tab may have replaced it, also while the provider was being asked.
+ */
 function backToApp(env: Env, outcome: string, cookies: string[]): Response {
-  return redirect(`${env.APP_ORIGIN}/?account=${encodeURIComponent(outcome)}`, [...cookies, clearCookie(OAUTH_COOKIE, "None")]);
+  return redirect(`${env.APP_ORIGIN}/?account=${encodeURIComponent(outcome)}`, cookies);
 }
 
 /**
@@ -123,19 +133,36 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
   return new Response(null, { status: 302, headers });
 }
 
-/** Reads and consumes the transaction this browser started. Single use whatever the outcome. */
-async function takeTransaction(env: Env, request: Request, provider: ProviderName, now: number): Promise<TransactionRow | null> {
+/**
+ * Consumes the transaction this callback belongs to: the one the browser's cookie names, when the
+ * callback carries its state. Single use whatever happens next. Otherwise the outcome to send back.
+ *
+ * The state is checked before anything is consumed. A callback without it is not this transaction's:
+ * the cookie may name a newer sign-in that another tab started, which must still complete.
+ */
+async function takeTransaction(
+  env: Env,
+  request: Request,
+  provider: ProviderName,
+  state: string,
+  now: number,
+): Promise<TransactionRow | "expired" | "failed"> {
   const binding = readCookie(request, OAUTH_COOKIE);
-  if (binding === null || !/^[A-Za-z0-9_-]{43}$/.test(binding)) return null;
+  if (binding === null || !/^[A-Za-z0-9_-]{43}$/.test(binding)) return "expired";
+  const idHash = await sha256Base64Url(binding);
+  const named = await env.DB.prepare("SELECT provider, state FROM oauth_transactions WHERE id_hash = ?")
+    .bind(idHash)
+    .first<Pick<TransactionRow, "provider" | "state">>();
+  if (named === null) return "expired";
+  if (named.provider !== provider || !timingSafeEqual(state, named.state)) return "failed";
   // DELETE ... RETURNING reads and consumes the row in one statement, so of two callbacks racing
   // with the same cookie, only one gets the transaction.
   const row = await env.DB.prepare(
     "DELETE FROM oauth_transactions WHERE id_hash = ? RETURNING provider, state, nonce, code_verifier, link_session_id, created_at",
   )
-    .bind(await sha256Base64Url(binding))
+    .bind(idHash)
     .first<TransactionRow>();
-  if (row === null) return null;
-  if (row.provider !== provider || now - row.created_at > TRANSACTION_TTL_MS) return null;
+  if (row === null || now - row.created_at > TRANSACTION_TTL_MS) return "expired";
   return row;
 }
 
@@ -190,10 +217,10 @@ async function finish(env: Env, provider: ProviderName, subject: string, linkSes
 async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
   if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return backToApp(env, "rate-limited", []);
   const now = deps.now();
-  const transaction = await takeTransaction(env, request, "google", now);
   const query = new URL(request.url).searchParams;
-  if (transaction === null || transaction.code_verifier === null) return backToApp(env, "expired", []);
-  if (!timingSafeEqual(query.get("state") ?? "", transaction.state)) return backToApp(env, "failed", []);
+  const transaction = await takeTransaction(env, request, "google", query.get("state") ?? "", now);
+  if (typeof transaction === "string") return backToApp(env, transaction, []);
+  if (transaction.code_verifier === null) return backToApp(env, "failed", []);
   const code = query.get("code");
   if (code === null) return backToApp(env, query.get("error") === "access_denied" ? "cancelled" : "failed", []);
   const result = await googleIdentity(env, code, transaction.code_verifier, transaction.nonce, deps.fetch, now);
@@ -204,15 +231,15 @@ async function googleCallback(request: Request, env: Env, deps: Deps): Promise<R
 async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
   if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return backToApp(env, "rate-limited", []);
   const now = deps.now();
-  const transaction = await takeTransaction(env, request, "apple", now);
-  if (transaction === null) return backToApp(env, "expired", []);
+  // The state is in the body, so the body is read before any transaction is touched.
   const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (contentType !== "application/x-www-form-urlencoded") return backToApp(env, "failed", []);
   const text = await readLimitedText(request, MAX_APPLE_FORM_BYTES);
   if (text === null) return backToApp(env, "failed", []);
   const form = new URLSearchParams(text);
   const field = (name: string): string => form.get(name) ?? "";
-  if (!timingSafeEqual(field("state"), transaction.state)) return backToApp(env, "failed", []);
+  const transaction = await takeTransaction(env, request, "apple", field("state"), now);
+  if (typeof transaction === "string") return backToApp(env, transaction, []);
   if (field("error") !== "") return backToApp(env, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed", []);
   const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
@@ -242,7 +269,7 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
     env.DB.prepare("DELETE FROM identities WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
-  return json({ deleted: true }, 200, { "set-cookie": clearSessionCookie() });
+  return json({ deleted: true });
 }
 
 /** Routes /api/auth/* and /api/account*. Returns null for a path it does not own. */
@@ -272,7 +299,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
     // With no session there is nothing to end, so the header is not needed.
     if (session !== null && !meantFor(request, session)) return error(409, "session-changed");
     if (session !== null) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(session.id).run();
-    return json({ signedIn: false }, 200, { "set-cookie": clearSessionCookie() });
+    return json({ signedIn: false });
   }
   if (area === "auth") return error(404, "not-found");
 
@@ -300,7 +327,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
   if (first === "sessions" && second !== undefined && method === "DELETE") {
     const { meta } = await env.DB.prepare("DELETE FROM sessions WHERE id = ? AND user_id = ?").bind(second, session.userId).run();
     if (meta.changes === 0) return error(404, "not-found");
-    return json({ revoked: true }, 200, second === session.id ? { "set-cookie": clearSessionCookie() } : {});
+    return json({ revoked: true });
   }
   if (first === "identities" && second !== undefined && isProviderName(second) && method === "DELETE") {
     // The last sign-in method cannot be removed; deleting the account is the way out. The count is

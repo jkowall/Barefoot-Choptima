@@ -56,20 +56,30 @@ class Browser {
   }
 
   async request(path: string, init: RequestInit & { origin?: string | null } = {}): Promise<Response> {
+    const response = await this.send(path, init);
+    this.receive(response);
+    return response;
+  }
+
+  /** Sends a request with the cookies held now. Its answer changes none until `receive`, as when it is delayed. */
+  async send(path: string, init: RequestInit & { origin?: string | null } = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
     if (cookie) headers.set("cookie", cookie);
     const method = init.method ?? "GET";
     const origin = init.origin === undefined ? (method === "GET" ? null : ORIGIN) : init.origin;
     if (origin !== null) headers.set("origin", origin);
-    const response = await handle(new Request(`${ORIGIN}${path}`, { ...init, headers }), this.env, { now: () => clock, fetch: fakeFetch });
+    return handle(new Request(`${ORIGIN}${path}`, { ...init, headers }), this.env, { now: () => clock, fetch: fakeFetch });
+  }
+
+  /** The answer arrives: applies the cookies it sets or clears, to whatever the browser holds by now. */
+  receive(response: Response): void {
     for (const setCookie of response.headers.getSetCookie()) {
       const [pair] = setCookie.split(";");
       const [name, value] = pair!.split("=") as [string, string];
       if (/Max-Age=0/.test(setCookie)) this.cookies.delete(name);
       else this.cookies.set(name, value);
     }
-    return response;
   }
 
   /** The session this browser's cookie carries now, as `GET /api/auth/session` reports it. */
@@ -515,7 +525,171 @@ describe("sessions and account deletion", () => {
     for (const table of ["users", "identities", "sessions", "record_versions", "oauth_transactions"]) {
       expect(db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
     }
-    expect(browser.cookies.has("__Host-choptima_session")).toBe(false);
+    // The cookie stays, and names nothing.
+    expect(await (await browser.request("/api/auth/session")).json()).toEqual({ signedIn: false });
+  });
+});
+
+describe("a response that arrives after another tab replaced the cookie", () => {
+  const OAUTH = "__Host-choptima_oauth";
+  const SESSION = "__Host-choptima_session";
+  const LIMITED = { limit: async () => ({ success: false }) };
+
+  /** Starts a sign-in and returns what the provider would send back for it. */
+  async function begin(browser: Browser, provider: "google" | "apple", subject: string) {
+    const start = await browser.request(`/api/auth/${provider}/start`);
+    const params = new URL(start.headers.get("location")!).searchParams;
+    const state = params.get("state")!;
+    const token =
+      provider === "google"
+        ? await google.sign(idClaims("https://accounts.google.com", "google-client", subject, params.get("nonce")!))
+        : await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", subject, params.get("nonce")!));
+    /** Sends the provider's return; the answer is not applied until `receive`. */
+    const send = (): Promise<Response> => {
+      nextGoogleToken = async () => token;
+      if (provider === "google") return browser.send(`/api/auth/google/callback?state=${state}&code=c`);
+      return postApple(browser, new URLSearchParams({ state, id_token: token }));
+    };
+    const finish = async (): Promise<Response> => {
+      const response = await send();
+      browser.receive(response);
+      return response;
+    };
+    return { state, send, finish };
+  }
+
+  function postApple(browser: Browser, body: BodyInit, type?: string): Promise<Response> {
+    return browser.send("/api/auth/apple/callback", {
+      method: "POST",
+      body,
+      origin: "https://appleid.apple.com",
+      ...(type === undefined ? {} : { headers: { "content-type": type } }),
+    });
+  }
+
+  describe.each(["google", "apple"] as const)("a refused callback, with a newer %s sign-in under way", (newer) => {
+    it.each<[string, (browser: Browser, older: Record<"google" | "apple", Awaited<ReturnType<typeof begin>>>) => Promise<Response>, string]>([
+      ["an older Google callback past the limit", async (b, older) => { b.setEnv(makeEnv({ AUTH_LIMITER: LIMITED })); return older.google.send(); }, "rate-limited"],
+      ["an older Apple callback past the limit", async (b, older) => { b.setEnv(makeEnv({ AUTH_LIMITER: LIMITED })); return older.apple.send(); }, "rate-limited"],
+      ["an older Google callback", (_b, older) => older.google.send(), "failed"],
+      ["an older Apple callback", (_b, older) => older.apple.send(), "failed"],
+      ["an older Google sign-in cancelled", (b, older) => b.send(`/api/auth/google/callback?state=${older.google.state}&error=access_denied`), "failed"],
+      ["an older Apple sign-in cancelled", (b, older) => postApple(b, new URLSearchParams({ state: older.apple.state, error: "user_cancelled_authorize" })), "failed"],
+      ["a Google callback with no state", (b) => b.send("/api/auth/google/callback?code=c"), "failed"],
+      ["an Apple callback with no state", (b) => postApple(b, new URLSearchParams({ id_token: "t" })), "failed"],
+      ["an Apple callback that is not a form", (b) => postApple(b, "{}", "application/json"), "failed"],
+      ["an Apple callback that is too large", (b) => postApple(b, "a".repeat(20_000), "application/x-www-form-urlencoded"), "failed"],
+    ])("%s leaves it to complete", async (_name, refused, expected) => {
+      const browser = new Browser();
+      const older = { google: await begin(browser, "google", "old-g"), apple: await begin(browser, "apple", "old-a") };
+      const current = await begin(browser, newer, "new-sub");
+      const cookie = browser.cookies.get(OAUTH);
+
+      const response = await refused(browser, older);
+      browser.receive(response);
+      expect(outcome(response)).toBe(expected);
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(browser.cookies.get(OAUTH)).toBe(cookie);
+
+      browser.setEnv(makeEnv());
+      expect(outcome(await current.finish())).toBe("signed-in");
+      expect(db.raw.prepare("SELECT subject FROM identities").all()).toEqual([{ subject: "new-sub" }]);
+    });
+  });
+
+  it.each(["google", "apple"] as const)("refuses a %s callback that carries the other provider's state, and uses nothing up", async (provider) => {
+    const browser = new Browser();
+    const current = await begin(browser, provider, "sub");
+    const wrong =
+      provider === "google"
+        ? await postApple(browser, new URLSearchParams({ state: current.state, id_token: "t" }))
+        : await browser.send(`/api/auth/google/callback?state=${current.state}&code=c`);
+    expect(outcome(wrong)).toBe("failed");
+    expect(outcome(await current.finish())).toBe("signed-in");
+  });
+
+  it("a callback that used up its own sign-in leaves one that started while the provider was asked", async () => {
+    for (const provider of ["google", "apple"] as const) {
+      const browser = new Browser();
+      const first = await begin(browser, provider, "first");
+      const answer = await first.send();
+      expect(outcome(answer)).toBe("signed-in");
+      const second = await begin(browser, provider, "second");
+      browser.receive(answer);
+      expect(outcome(await second.finish())).toBe("signed-in");
+    }
+  });
+
+  it("a used-up sign-in stays used up though its cookie remains", async () => {
+    for (const provider of ["google", "apple"] as const) {
+      const browser = new Browser();
+      const only = await begin(browser, provider, "sub");
+      expect(outcome(await only.finish())).toBe("signed-in");
+      expect(browser.cookies.has(OAUTH)).toBe(true);
+      expect(outcome(await only.finish())).toBe("expired");
+      // Two callbacks at once with one cookie: one gets it.
+      const raced = await begin(browser, provider, "sub");
+      expect((await Promise.all([raced.send(), raced.send()])).map(outcome).sort()).toEqual(["expired", "signed-in"]);
+    }
+  });
+
+  it.each([
+    ["sign-out", () => "/api/auth/signout", "POST"],
+    ["account deletion", () => "/api/account", "DELETE"],
+    ["ending this session", (id: string) => `/api/account/sessions/${id}`, "DELETE"],
+  ] as const)("a delayed answer to %s leaves the session another tab signed in to", async (_name, path, method) => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const a = await browser.sessionId();
+    const answer = await browser.send(path(a), { method, headers: { [SESSION_HEADER]: a } });
+    expect(answer.status).toBe(200);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+
+    await browser.signInWithGoogle("account-b");
+    const b = await browser.sessionId();
+    browser.receive(answer);
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    expect(b).not.toBe("");
+    expect(await browser.sessionId()).toBe(b);
+  });
+
+  it.each([
+    ["signed out", async (browser: Browser) => { await browser.write("/api/auth/signout", "POST"); }],
+    ["revoked", async (browser: Browser) => { const id = await browser.sessionId(); await browser.write(`/api/account/sessions/${id}`, "DELETE", id); }],
+    ["deleted with its account", async (browser: Browser) => { await browser.write("/api/account", "DELETE"); }],
+    ["expired", async () => { clock += 90 * 86_400_000; }],
+  ])("the cookie of a session that was %s is signed out everywhere, is never cleared, and is replaced by a sign-in", async (_name, end) => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const id = await browser.sessionId();
+    const dead = browser.cookies.get(SESSION)!;
+    await end(browser);
+    expect(browser.cookies.get(SESSION)).toBe(dead);
+
+    // Each names the dead session too, as a tab that still shows it would.
+    const headers = { [SESSION_HEADER]: id };
+    const answers: [Response, number][] = [
+      [await browser.request("/api/auth/session"), 200],
+      [await browser.request("/api/auth/signout", { method: "POST", headers }), 200],
+      [await browser.request("/api/account/sessions"), 401],
+      [await browser.request(`/api/account/sessions/${id}`, { method: "DELETE", headers }), 401],
+      [await browser.request("/api/account/identities/google", { method: "DELETE", headers }), 401],
+      [await browser.request("/api/account", { method: "DELETE", headers }), 401],
+      [await browser.request("/api/sync", { method: "POST", body: JSON.stringify({ deviceId: "d", cursor: 0 }) }), 401],
+    ];
+    for (const [response, status] of answers) {
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual(status === 200 ? { signedIn: false } : { error: "signed-out" });
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
+    const link = await browser.request(`/api/auth/apple/start?link=1&session=${id}`);
+    expect(outcome(link)).toBe("signed-out");
+    expect(link.headers.getSetCookie()).toEqual([]);
+
+    expect(outcome(await browser.signInWithGoogle("g-sub"))).toBe("signed-in");
+    expect(browser.cookies.get(SESSION)).not.toBe(dead);
+    expect(await browser.sessionId()).not.toBe(id);
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ signedIn: true, providers: ["google"] });
   });
 });
 

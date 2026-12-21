@@ -490,13 +490,25 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         return ok(drafts.value.filter((draft) => !supersededDraft(draft, completions)));
       }),
 
-    writeDraft: async (draft: StepDraft): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
+    /**
+     * Writes a draft, last write wins by its stamp. With `basedOn`, the latest stamp of the run's log
+     * the tab held when the values were typed, a draft whose step has been spent since (a completion
+     * of it, or a reopening that names it, stamped after `basedOn`) is not stored: it was typed
+     * before that event, even if its own stamp, taken when the write ran, is later.
+     */
+    writeDraft: async (draft: StepDraft, basedOn?: Hlc): Promise<R<{ readonly written: boolean; readonly record: StepDraft }>> =>
       invalidInput<{ readonly written: boolean; readonly record: StepDraft }>("drafts", draftProblems(draft)) ??
-      await write(["drafts", "runRecords", "device"], async (tx) => {
+      await write(["drafts", "runRecords", "runEvents", "device"], async (tx) => {
         // A draft of a deleted run is not stored.
         const gone = await runDeletedIn(tx, draft.runId);
         if (!gone.ok) return gone;
         if (gone.value) return ok({ written: false, record: draft });
+        if (basedOn !== undefined) {
+          const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: draft.runId });
+          if (!events.ok) return events;
+          const spent = latestSpends(events.value).get(draft.stepId);
+          if (spent !== undefined && spent > basedOn) return ok({ written: false, record: draft });
+        }
         return putLatestIn(tx, "drafts", [draft.runId, draft.stepId], draft, asDraft);
       }),
 

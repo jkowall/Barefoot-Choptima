@@ -146,7 +146,9 @@ function ActiveRun({ run, content }: { readonly run: LoadedRun; readonly content
     const values = { ...(drafts[stepId] ?? {}), [fieldId]: value };
     setDrafts((current) => ({ ...current, [stepId]: values }));
     // A later keystroke or a completion since makes this result stale: the later one's stands.
-    void writeDraft({ runId: run.runId, stepId, values }).then((failure) => {
+    // The run as this tab knows it now: a draft typed before a completion or reopening it has not
+    // heard of yet is then dropped by storage, not stamped as if typed after it.
+    void writeDraft({ runId: run.runId, stepId, values }, state.lastHlc).then((failure) => {
       if (draftTurns.current.get(stepId) === turn) markUnsaved([stepId], failure !== undefined);
     });
   };

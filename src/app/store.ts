@@ -524,12 +524,17 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Writes what was typed for a step. The error says the draft is not stored, so a reload would lose it. */
-export function writeDraft(draft: Omit<StepDraft, "updated">): Promise<StorageError | undefined> {
+/**
+ * Writes what was typed for a step. The error says the draft is not stored, so a reload would lose
+ * it. `basedOn` is the run's latest stamp as this tab held it when the values were typed: storage
+ * drops the draft if the step was completed or reopened along with an earlier step after that, here
+ * or in another tab, since the draft's own stamp is taken only when the queued write runs.
+ */
+export function writeDraft(draft: Omit<StepDraft, "updated">, basedOn?: string): Promise<StorageError | undefined> {
   return enqueue(async () => {
     const stamp = await repo().nextStamp();
     if (!stamp.ok) return stamp.error;
-    const written = await repo().writeDraft({ ...draft, updated: stamp.value });
+    const written = await repo().writeDraft({ ...draft, updated: stamp.value }, basedOn);
     return written.ok ? undefined : written.error;
   });
 }

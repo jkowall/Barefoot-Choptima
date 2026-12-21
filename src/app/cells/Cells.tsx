@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
 import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
 import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
-import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellCheckLine } from "../../engine/cells/messages";
+import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellCheckLine, type Notice } from "../../engine/cells/messages";
 import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport, CellFlagBody } from "../cellCheck";
@@ -358,10 +358,23 @@ function LatestCheck({ points, runs }: { readonly points: readonly CellPoint[]; 
  * A reading with no usable pair is "Not checked" even when its run cannot be loaded; nothing shows
  * when its run cannot be loaded otherwise.
  */
-function checkLine(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): CellCheckLine | undefined {
-  if (point.ratio === undefined) return { kind: "not-checked", notice: POSITION_NOT_CHECKED };
+interface CheckColumn {
+  readonly line: CellCheckLine;
+  /**
+   * The cautions from that run's own report (`describeLinearityResult`): coarse readings, where
+   * rounding alone could raise or hide a flag, and a check on oxygen below 95%. The page's full
+   * report covers only the latest run, so an older run's line carries its own.
+   */
+  readonly cautions: readonly Notice[];
+}
+
+function checkLine(point: CellPoint, run: LoadedRun | undefined, current: LinearityThresholds): CheckColumn | undefined {
+  if (point.ratio === undefined) return { line: { kind: "not-checked", notice: POSITION_NOT_CHECKED }, cautions: [] };
   if (run?.content === undefined) return undefined;
-  return describeCellCheck(runLinearity(run.content.definition, run.state, current), point.position);
+  const result = runLinearity(run.content.definition, run.state, current);
+  const line = describeCellCheck(result, point.position);
+  const cautions = describeLinearityResult(result).notes.filter((note) => note !== SURFACE_CHECK_NOTE && note.severity === "caution");
+  return { line, cautions: line.kind === "not-checked" ? [] : cautions };
 }
 
 /** Every reading of this cell, newest first, exactly as typed, with its run's check in the cell wording module's words. */
@@ -369,8 +382,12 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
   const settings = useApp((state) => state.settings);
   const newestFirst = [...points].reverse();
   const lineFor = (point: CellPoint) => checkLine(point, runs.find((candidate) => candidate.runId === point.runId), thresholds(settings));
-  const checkCell = (line: CellCheckLine | undefined) => {
-    if (line === undefined) return null;
+  const checkCell = (column: CheckColumn | undefined) => {
+    if (column === undefined) return null;
+    const cautions = column.cautions.map((caution) => (
+      <p className="bf-readings__caution" key={caution.text}>{caution.text}</p>
+    ));
+    const { line } = column;
     if (line.kind === "flags") {
       return (
         <div className="bf-readings__flags">
@@ -380,16 +397,17 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
               <CellFlagBody flag={flag} />
             </div>
           ))}
+          {cautions}
         </div>
       );
     }
     return (
       <span className="bf-readings__check">
         <StatusBadge tone={severityTone(line.notice.severity)}>{line.notice.text}</StatusBadge>
+        {cautions}
       </span>
     );
   };
-  const anyChecked = newestFirst.some((point) => point.ratio !== undefined);
   return (
     <section aria-labelledby="cell-readings" className="bf-panel">
       <h2 className="bf-panel__title" id="cell-readings">{CELLS.readingsTitle}</h2>
@@ -411,7 +429,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
               </thead>
               <tbody>
                 {newestFirst.map((point) => {
-                  const line = lineFor(point);
+                  const column = lineFor(point);
                   return (
                   <tr key={`${point.runId}-${point.position}`}>
                     <td className="bf-table__lead">{formatDateTime(point.at)}</td>
@@ -419,7 +437,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
                     <td className="bf-reading" data-label={CELLS.columnPosition}>{point.position}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnAir}>{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
                     <td className="bf-table__number bf-reading" data-label={CELLS.columnOxygen}>{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
-                    <td className={line?.kind === "flags" ? "bf-readings__flagged" : undefined} data-label={CELLS.columnCheck}>{checkCell(line)}</td>
+                    <td className={column?.line.kind === "flags" ? "bf-readings__flagged" : undefined} data-label={CELLS.columnCheck}>{checkCell(column)}</td>
                   </tr>
                   );
                 })}
@@ -427,7 +445,8 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
             </table>
             </div>
           </div>
-          {anyChecked && <Callout title={SURFACE_CHECK_NOTE.text} tone={severityTone(SURFACE_CHECK_NOTE.severity)} />}
+          {/* Every reading here is a surface reading, checked or not, so the standing note always shows. */}
+          <Callout title={SURFACE_CHECK_NOTE.text} tone={severityTone(SURFACE_CHECK_NOTE.severity)} />
         </>
       )}
     </section>

@@ -224,6 +224,24 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.listEvents(RUN_ID))).toHaveLength(count + 1);
   });
 
+  it("8.7 a draft typed before a reopening that names its step, and written after it, is not stored", async () => {
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const repo = await testEnvironment("draft-based-on").open();
+    await startedRun(repo);
+    await doCells(repo);
+    // Another tab typed for `pressure` while the run ended here; its write is still queued.
+    const seen = (await state(repo)).lastHlc;
+    const s = await state(repo);
+    await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
+    // The queued write runs now, so its own stamp is later than the reopening.
+    const late: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft(late, seen))).toEqual({ written: false, record: late });
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    // Typed once the tab knew of the reopening, it is stored.
+    const fresh: StepDraft = { ...late, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft(fresh, (await state(repo)).lastHlc))).toMatchObject({ written: true });
+  });
+
   it("8.7 a reopening that names a pending step spends the draft typed for it before, and keeps one typed after", async () => {
     // The fixture with a redo sequence, as Assembly declares one: reopening `cells` names `pressure`.
     const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };

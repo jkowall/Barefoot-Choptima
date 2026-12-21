@@ -118,6 +118,8 @@ test("a reading the run could not measure reads Not checked on the cell's page, 
   await expect(unchecked).toContainText("12.1\u00a0mV");
   await expect(unchecked.locator('.bf-badge[data-tone="caution"]')).toHaveText("Not checked");
   await expect(unchecked).not.toContainText("No flag");
+  // Unchecked readings are surface readings too: the standing note shows under them.
+  await expect(page.getByRole("region", { name: "Readings" })).toContainText("Surface readings cannot rule out");
   // A cell the same run measured, with no flag, reads its own line with the check's reach, as a
   // note: the unchecked reading shows on its own cell's page, not on this one.
   await openCell(page, "N-1");
@@ -307,4 +309,25 @@ test("a cell card is named by its content: status, expiry headline, and suspect 
   await expect(card).toHaveAccessibleName(/Expired/);
   await expect(card).toHaveAccessibleName(/Suspect/);
   expect(name).toContain("K-77");
+});
+
+test("an older run's coarse readings carry that run's rounding caution on the cell's page", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "R-1", { label: "2028-06", unpackaged: "2026-10-01" });
+  await install(page, "R-1", "1");
+  // The first run's readings are typed in whole millivolts; the second, later run's in tenths.
+  await survival(page, {
+    ...SURVIVAL_VALUES,
+    "#4": { ...SURVIVAL_VALUES["#4"], "cell-1-mv": "12", "cell-2-mv": "12", "cell-3c-mv": "12" },
+    "#5": { "cell-1-mv": "56", "cell-2-mv": "56", "cell-3c-mv": "57" },
+  });
+  await survival(page);
+  await openCell(page, "R-1");
+  const rows = page.getByRole("region", { name: "Readings" }).locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  // Newest first: the later run has no caution, the older one carries its own.
+  await expect(rows.nth(0).locator(".bf-readings__caution")).toHaveCount(0);
+  await expect(rows.nth(1).locator(".bf-readings__caution")).toContainText("The readings as typed are coarse.");
 });

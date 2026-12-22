@@ -9,7 +9,11 @@ Settings is a list. Each row shows its current value and opens a screen of its o
 
 ## Rig setup
 
-What the pictures and the 3D model of your unit show. It changes no list, limit, or reading. **Unit setup** holds the bag color, oxygen cylinder, diluent fitting, controller, secondary display, scrubber, skid plate, and scooter ring. **Tanks & BCD** holds the tank mount, cylinders, BCD, regulators, and stage cylinders. Each change is saved when you make it, and one setup is kept. **Show 3D** shows the model above the fields. It is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
+What the pictures and the 3D model of your unit show. It changes no list, limit, or reading. **Unit setup** holds the bag color, oxygen cylinder, diluent fitting, controller, secondary display, scrubber, skid plate, and scooter ring. **Tanks & BCD** holds the tank mount, cylinders, BCD, regulators, and stage cylinders. Each change is saved to the setup in use when you make it.
+
+**Setup in use**, at the top, switches between your saved setups. **New setup** copies the one in use under a name you type, **Rename** changes its name, and **Delete** removes it after asking and puts another in use. You can keep up to ten, and the last one cannot be deleted. Switching never changes your unit's generation, its serial, or a list.
+
+**Show 3D** shows the model above the fields. It is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
 
 ## Appearance
 

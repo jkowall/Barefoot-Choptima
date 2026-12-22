@@ -44,7 +44,18 @@ export interface Rig {
   readonly regulators?: boolean;
   /** Slung bailout or stage cylinders on the diver's left, at most `MAX_STAGES`. Absent means none. */
   readonly stages?: readonly Stage[];
+  /** What the diver calls this setup. Absent until they name it or save a second one. */
+  readonly name?: string;
+  /** The diver's other setups, kept whole beside the one in use, so all of them merge as one value. */
+  readonly others?: readonly SavedRig[];
 }
+
+/** A setup that is kept but not in use. */
+export type SavedRig = Omit<Rig, "name" | "others"> & { readonly name: string };
+export const MAX_SETUPS = 10;
+export const SETUP_NAME_MAX = 30;
+/** What an unnamed setup is called. */
+export const DEFAULT_SETUP_NAME = "My rig";
 
 /** A slung bailout or stage cylinder: an aluminum size and the gas label the diver types. */
 export interface Stage {
@@ -103,7 +114,20 @@ function isCylinder(c: unknown): c is Cylinder {
     (c.material === "steel" || c.material === "aluminum") && (c.size === 50 || c.size === 80 || c.size === 100);
 }
 
+function isSetupName(value: unknown): value is string {
+  return typeof value === "string" && value !== "" && value === value.trim() && value.length <= SETUP_NAME_MAX;
+}
+
+/** The rig in use with every setup beside it. A setup beside it holds none of its own. */
 export function isRig(value: unknown): value is Rig {
+  if (!isOneRig(value)) return false;
+  const { name, others } = value;
+  return (name === undefined || isSetupName(name)) &&
+    (others === undefined || (Array.isArray(others) && others.length < MAX_SETUPS &&
+      others.every(other => isOneRig(other) && isSetupName(other.name) && other.others === undefined)));
+}
+
+function isOneRig(value: unknown): value is Rig {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Partial<Rig>;
   return (v.mount === "single" || v.mount === "doubles" || v.mount === "sidemount") &&

@@ -598,3 +598,59 @@ test("regulators can be hidden, and stage cylinders are added, labeled, and kept
   await rig.getByRole("button", { name: "Remove stage 1", exact: true }).click();
   await expect(rig.getByLabel("Stage 1 label")).toHaveValue("O2");
 });
+
+test("saved setups are named, switched, renamed, and deleted, each keeping its own rig", async ({ page }) => {
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  await setUpRig(page, "Tanks & BCD");
+  const rig = setup(page);
+  const press = (name: string) => rig.getByRole("button", { name, exact: true }).click();
+  const picker = rig.getByRole("combobox", { name: "Setup in use" });
+  const name = rig.getByRole("textbox", { name: "Name of the new setup" });
+  await expect(picker).toHaveValue("My rig");
+  await expect(rig.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+
+  await press("New setup");
+  await expect(name).toBeFocused();
+  await press("Create");
+  await expect(rig.getByRole("alert")).toContainText("Type a name first.");
+  await name.fill("my RIG");
+  await name.press("Enter");
+  await expect(rig.getByRole("alert")).toContainText("Another setup has that name.");
+  await name.fill(" Travel ");
+  await name.press("Enter");
+  await expect(picker).toHaveValue("Travel");
+  await expect(picker).toBeFocused();
+  await press("Single");
+  // A label typed and left by choosing another setup stays with the setup it was typed for.
+  await press("Add a stage");
+  await rig.getByLabel("Stage 1 label").fill("EAN50");
+  // selectOption alone leaves the focus in the label; a diver's tap or Tab moves it.
+  await picker.focus();
+  await picker.selectOption("My rig");
+  await expect(rig.getByRole("button", { name: "Doubles", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByLabel("Stage 1 label")).toHaveCount(0);
+  await picker.selectOption("Travel");
+  await expect(rig.getByRole("button", { name: "Single", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByLabel("Stage 1 label")).toHaveValue("EAN50");
+
+  await press("Rename");
+  await rig.getByRole("textbox", { name: "Name of this setup" }).fill("Boat");
+  await press("Save");
+  await expect(picker).toHaveValue("Boat");
+  await page.reload();
+  await page.goto("/#/settings");
+  await expect(page.getByRole("button", { name: "Rig setup Boat" })).toBeVisible();
+  await openExplorer(page);
+  await expect(equipment(page)).toContainText("Single · LP50");
+
+  await setUpRig(page, "Tanks & BCD");
+  await expect(picker.getByRole("option")).toHaveText(["Boat", "My rig"]);
+  await press("Delete");
+  const dialog = page.getByRole("dialog", { name: "Delete Boat?" });
+  await expect(dialog.getByRole("button", { name: "Cancel" }).last()).toBeFocused();
+  await dialog.getByRole("button", { name: "Delete the setup" }).click();
+  await expect(picker).toHaveValue("My rig");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await expect(rig.getByRole("button", { name: "Doubles", exact: true })).toHaveAttribute("aria-pressed", "true");
+});

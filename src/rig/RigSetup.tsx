@@ -6,6 +6,8 @@ import { Button, ModelIcon } from "../ui";
 import { initialRig } from "./config";
 import { Choices, Equipment } from "./Equipment";
 import type { View } from "./scene";
+import { SetupPicker } from "./SetupPicker";
+import { setupName } from "./setups";
 import { Viewport } from "./Viewport";
 import "./viewer.css";
 
@@ -26,6 +28,7 @@ export function RigSetup({ generation }: { generation: UnitGeneration }) {
   const view = useMemo<View>(() => ({ rig, layers: previewLayers[part], isolated: false, spread: 0, tray: [] }), [rig, part]);
   return (
     <div className="rig-setup">
+      <SetupPicker rig={rig} />
       <Choices label="Rig setup" options={partNames} value={part} choose={setPart} />
       <div><Button icon={<ModelIcon />} onClick={() => setShown(!shown)} variant="secondary">{shown ? STAGE.hide3d : STAGE.show3d}</Button></div>
       {shown && (
@@ -34,7 +37,7 @@ export function RigSetup({ generation }: { generation: UnitGeneration }) {
           <p className="rig-note">Illustration only. The model cannot verify installation.</p>
         </section>
       )}
-      <Equipment rig={rig} unitSetup={part === "unit"} />
+      <Equipment key={setupName(rig)} rig={rig} unitSetup={part === "unit"} />
     </div>
   );
 }

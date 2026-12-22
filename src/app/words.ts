@@ -1075,6 +1075,27 @@ export const SETTINGS = {
   newTab: "opens in a new tab",
 } as const;
 
+/** The saved rig setups, at the top of Rig setup. */
+export const RIG_SETUPS = {
+  group: "Saved setups",
+  label: "Setup in use",
+  add: "New setup",
+  rename: "Rename",
+  delete: "Delete",
+  newName: "Name of the new setup",
+  changedName: "Name of this setup",
+  example: "Sidemount",
+  copies: (name: string) => `It starts as a copy of ${name}. Change what differs after you create it.`,
+  create: "Create",
+  save: "Save",
+  cancel: "Cancel",
+  refused: { empty: "Type a name first.", taken: "Another setup has that name. Type a different one." },
+  full: (max: number) => `You have ${max.toString()} setups, the most the app keeps. Delete one to add another.`,
+  deleteTitle: (name: string) => `Delete ${name}?`,
+  deleteBody: "This cannot be undone. Your other setups and all your lists stay as they are.",
+  deleteConfirm: "Delete the setup",
+} as const;
+
 /** The Preflight tag: a printed QR code whose address opens this app with a prompt to start Preflight. */
 export const TAG = {
   title: "Preflight tag",

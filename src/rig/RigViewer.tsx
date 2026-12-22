@@ -199,7 +199,7 @@ export function RigViewer({ generation, back }: { generation: UnitGeneration; ba
     if (mediaSave === "writing" || media === (rig.media ?? "cartridge")) return;
     setMediaSave("writing");
     try {
-      const failed = await updateSettings({ rig: { ...rig, media } });
+      const failed = await updateSettings(stored => ({ rig: { ...(stored?.rig ?? initialRig), media } }));
       setMediaSave(failed ? "error" : "idle");
       if (!failed) {
         setSelected(item => item?.part === "scrubber" ? { part: "scrubber" } : item);

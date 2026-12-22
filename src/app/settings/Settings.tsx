@@ -281,7 +281,7 @@ function SettingsList({ settings, account }: { readonly settings: Settings; read
   return (
     <ul className="bf-rows bf-settings__list">
       {row("unit", settings.generation === undefined ? "" : SETTINGS.values.unit(FIRST_RUN.generationOptions[settings.generation], settings.pressureUnit))}
-      {row("rig", rigLabel(settings.rig ?? initialRig))}
+      {row("rig", settings.rig?.name ?? rigLabel(settings.rig ?? initialRig))}
       {row("appearance", APPEARANCE.themes[settings.theme ?? "dark"])}
       {row("people", people.length === 0 ? SETTINGS.values.notEntered : people.join(", "))}
       {row("times", `${formatSpan(idleThreshold(settings))}, ${formatSpan(staleThreshold(settings))}`)}

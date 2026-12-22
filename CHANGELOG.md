@@ -6,6 +6,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Added
 
+- Save up to ten rig setups under your own names and switch between them in Settings > Rig setup. Each keeps its own unit parts, tanks, BCD, and stage cylinders. Switching changes the pictures and the 3D model, and never your lists, your unit's generation, or its serial.
 - In the rig explorer, choose Diver and select Prone or Upright on any screen. Auto keeps the existing layout based on the shape of the view.
 - A printable QR tag that opens the app with a prompt to start or continue Preflight. Scanning starts nothing on its own.
 - A unit history report in History: the unit, every cell with its dates, latest reading, and history, and the last ten completed builds, printable or saved as a PDF.

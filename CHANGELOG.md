@@ -12,7 +12,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 - Compare cells from a dive log on Status: a CSV file from the controller's software, read on the device and not saved, with each cell charted against the others and a stretch where one sits apart flagged as possible.
 - The rig explorer shows diver-facing back cylinder outlets, a second stage on a necklace and another clipped off with a coiled seven-foot hose. Up to three stage cylinders clip to the shoulder and hip D-rings below the left arm, each with hose bands, a regulator and the diver's own label. Only the onboard oxygen cylinder shows a pressure gauge.
 - More detailed regulator fittings, vented purge covers, suit seams and mask lenses, with distinct textures for fabric, rubber and brushed metal.
-- Links to Barefoot Blender and Barefoot Dive in Settings and on Status. Nothing is passed between the apps.
+- Links to Barefoot Blender and Barefoot Planner in Settings and on Status. Nothing is passed between the apps.
 - Your own maintenance reminders on a new Maintenance screen: name the job, set its interval in days or months, and record when it was last done. Due and upcoming reminders show on Today. The app supplies no maintenance schedule.
 - A cell order lead time that lists a cell on Today before it expires, and a calendar file with each reminder's next due date and each cell's expiry and order-by dates.
 - A trend on each cell's page: how its oxygen reading has moved across builds, normalized to 1013 mbar when each build recorded the optional surface pressure now in a run's details. It is an estimate, never a verdict or a forecast.

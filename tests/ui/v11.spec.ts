@@ -47,7 +47,7 @@ test("Settings shows the tag's address and its QR code, and links to the other B
   await expect(tag.getByRole("button", { name: "Print the tag" })).toBeVisible();
   const siblings = page.getByRole("region", { name: "Other Barefoot apps" });
   await expect(siblings.getByRole("link", { name: /Barefoot Blender/ })).toHaveAttribute("href", "https://trimix-blender.com/");
-  await expect(siblings.getByRole("link", { name: /Barefoot Dive/ })).toHaveAttribute("href", "https://barefootdive.app/");
+  await expect(siblings.getByRole("link", { name: /Barefoot Planner/ })).toHaveAttribute("href", "https://planner.barefootdive.app/");
 });
 
 /** A Shearwater-style export: a preamble, then a header and one sample every 10 seconds for 10 minutes. */

@@ -37,7 +37,7 @@ Every cell message carries a severity from `src/engine/cells/messages.ts` (`aler
 
 Caution is violet, not amber, because amber would sit too close to gold, which already means "active". Simulated for protanopia, deuteranopia, and tritanopia, violet stays at least 12 OKLab units (x100) from gold, red, and green. The closest state pairs under simulation (gold and red, gold and green, red and green, all near 8 to 10) are always also told apart by icon and word.
 
-`--bf-warning` is an alias of `--bf-caution`, kept so the token names match Barefoot Dive.
+`--bf-warning` is an alias of `--bf-caution`, kept so the token names match Barefoot Planner.
 
 ### Never color alone
 

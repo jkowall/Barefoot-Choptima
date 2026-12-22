@@ -148,7 +148,7 @@ What the records show over time, from `src/engine/stats/`. It reports and never 
 - **Scrubber.** From `scrubberFacts` over every run: the latest completed Assembly, the scrubber, sorb, condition, and minutes it recorded, and the dive time recorded in Post Dive since, with the stats module's note and its caution. When an unresolved run holds a dive time recorded after that Assembly, whatever the period shown, the total is marked as not full and a caution says so (`newerUnresolvedDiveTime` in `src/app/omitted.ts`). No limit and no time remaining.
 - **Activity.** From `activity` over the range: each list's completed runs, dives and dive time logged, time since the last Assembly that counts (over every run, with a caution when a newer finished one is unresolved), and for the latest five completed builds the counts of skipped steps, timers finished early, and values outside their range, with the note that the counts are not a score.
 
-- **Gas, sibling links.** Under the gas charts, one line links to Barefoot Blender and one to Barefoot Dive (new tab, `src/app/siblings.ts`). Nothing is sent to them.
+- **Gas, sibling links.** Under the gas charts, one line links to Barefoot Blender and one to Barefoot Planner (new tab, `src/app/siblings.ts`). Nothing is sent to them.
 - **Compare cells from a dive log.** A file picker reads a CSV export from the controller's software on the device (`src/app/status/DiveLogPanel.tsx`). The engine finds the header and the time and cell columns (`detectColumns` in `src/engine/cells/diveLog.ts`); when it cannot, the diver picks the header row, the time column and how it counts, up to three cell columns, and whether they hold PPO2 or millivolts. The cells are drawn against each other in minutes into the dive, thinned to at most 720 points a line for drawing only. For PPO2, `compareCells` (`src/engine/cells/divergence.ts`) finds stretches apart and `describeComparison` (`src/engine/cells/divergenceMessages.ts`) gives the words and severities, shown as the surface check's report is; each stretch is shaded in the alert treatment on the chart. The two thresholds are inputs for this view, refused in the caution treatment outside their bounds. Millivolt logs are charted and not compared. The file lives in the panel's state only: closing it, leaving Status, or reloading forgets it, and nothing is written. See cells.md, section 11.
 
 Every chart has a table view, and every empty chart says what will appear there and which list records it. A run whose content version this build does not hold is left out.
@@ -201,7 +201,7 @@ Groups, in order. Every write goes through `updateSettings()`, which reads the s
 9. **Preflight tag.** The tag's address (this app's own origin and path with `#/preflight`), the QR code drawn as one SVG path from `qrcode-generator` on the device, and **Print the tag**, which marks the document root so the print styles show the code and its caption alone.
 10. **Export** and **Import** (below).
 11. **Account** (below).
-12. **Other Barefoot apps.** Links to Barefoot Blender and Barefoot Dive (new tab), each with a line on what it is for.
+12. **Other Barefoot apps.** Links to Barefoot Blender and Barefoot Planner (new tab), each with a line on what it is for.
 13. **About.** The version, the unofficial notice, the license, the project links (new tab), and the legal pages.
 
 A number outside its bounds is refused at its field, with the bounds in the message, in the caution treatment (violet, dashed): nothing failed, and nothing is written. A failed write reads "Not saved".

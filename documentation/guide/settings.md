@@ -44,7 +44,7 @@ Shows a QR code that holds this app's own address and nothing else: no name, ser
 
 ## Other Barefoot apps
 
-Links to Barefoot Blender and Barefoot Dive, separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.
+Links to Barefoot Blender and Barefoot Planner, separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.
 
 ## Storage
 

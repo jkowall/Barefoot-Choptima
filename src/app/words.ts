@@ -917,10 +917,10 @@ export const SIBLINGS = {
   intro: "Separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.",
   blenderName: "Barefoot Blender",
   blenderPurpose: "Gas blending and analysis calculations for your oxygen, diluent, and bailout fills.",
-  diveName: "Barefoot Dive",
-  divePurpose: "Dive planning, including the bailout gases a plan uses.",
+  plannerName: "Barefoot Planner",
+  plannerPurpose: "Dive planning, including the bailout gases a plan uses.",
   mixPointer: "Blending the next fill? Open Barefoot Blender",
-  bailoutPointer: "Planning with this bailout? Open Barefoot Dive",
+  bailoutPointer: "Planning with this bailout? Open Barefoot Planner",
   newTab: "opens in a new tab",
 } as const;
 

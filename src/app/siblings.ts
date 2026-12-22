@@ -5,9 +5,9 @@
 import { SIBLINGS } from "./words";
 
 export const BLENDER_URL = "https://trimix-blender.com/";
-export const DIVE_URL = "https://barefootdive.app/";
+export const PLANNER_URL = "https://planner.barefootdive.app/";
 
 export const SIBLING_APPS = [
   { name: SIBLINGS.blenderName, purpose: SIBLINGS.blenderPurpose, href: BLENDER_URL },
-  { name: SIBLINGS.diveName, purpose: SIBLINGS.divePurpose, href: DIVE_URL },
+  { name: SIBLINGS.plannerName, purpose: SIBLINGS.plannerPurpose, href: PLANNER_URL },
 ] as const;

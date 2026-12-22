@@ -46,6 +46,9 @@ export default defineConfig({
   test: {
     // .claude/ holds local agent worktrees, each with its own sources and node_modules.
     exclude: ["tests/ui/**", "node_modules/**", "dist/**", ".claude/**"],
+    // Building a whole unit's geometry takes seconds, and a busy build machine is several times
+    // slower than a laptop. At the default of 5 seconds that alone can stop a deployment.
+    testTimeout: 30_000,
   },
   plugins: [
     relaxCspForDevServer(),

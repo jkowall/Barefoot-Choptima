@@ -807,7 +807,7 @@ describe("runs of version 0.1.0 and runs in part", () => {
     let calls = 0;
     tablet.network = (send) => {
       calls += 1;
-      return calls > 1 ? offline() : send();
+      return calls > 2 ? offline() : send();
     };
     await tablet.sync();
     const { hold } = await standing(tablet);
@@ -855,7 +855,7 @@ describe("what one account sent, on a device that goes on with another", () => {
     let calls = 0;
     tablet.network = (send) => {
       calls += 1;
-      return calls > 1 ? offline() : send();
+      return calls > 2 ? offline() : send();
     };
     await tablet.sync();
     tablet.network = (send) => send();
@@ -944,7 +944,7 @@ describe("an answer that comes late", () => {
     let calls = 0;
     tablet.network = (send) => {
       calls += 1;
-      return calls > 1 ? offline() : send();
+      return calls > 2 ? offline() : send();
     };
     await tablet.sync();
     const { state } = await overview(tablet);
@@ -967,7 +967,7 @@ describe("an answer that comes late", () => {
     world.server.setPage(1);
     const other = await world.device("other");
     let calls = 0;
-    other.network = (send) => { calls += 1; return calls > 1 ? offline() : send(); };
+    other.network = (send) => { calls += 1; return calls > 2 ? offline() : send(); };
     await other.sync();
     const midway: unknown = JSON.parse(JSON.stringify(value(await other.repo.exportAll())));
     world.server.setPage(100);

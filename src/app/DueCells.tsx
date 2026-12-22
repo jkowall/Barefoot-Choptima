@@ -4,17 +4,22 @@
  * top of its list of steps). Every word and severity comes from the cell wording module through
  * `dueCells`; an empty action line is not shown.
  */
+import { Fragment } from "react";
 import { Callout, severityTone } from "../ui";
+import { SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import { cellsWithoutDetails, type DueCell } from "./due";
 import { useApp } from "./store";
 import { CELLS, TODAY } from "./words";
 
-/** A cell in service whose details have not come here: it can be past its date, and no other line would say so. */
+/** A cell in service whose details have not come here: it can be past its date, and no other line would say so, nor that it is marked suspect. */
 export function MissingCellDetails() {
   const cells = useApp((state) => state.cells);
   const events = useApp((state) => state.cellEvents);
-  return cellsWithoutDetails(cells, events).map((position) => (
-    <Callout key={position} title={CELLS.noDetailsTitle(position)} tone="caution">{CELLS.noDetailsBody}</Callout>
+  return cellsWithoutDetails(cells, events).map(({ cellId, position, suspect, suspectReason }) => (
+    <Fragment key={cellId}>
+      {suspect && <Callout title={`${CELLS.position(position)}: ${SUSPECT_CELL_NOTE.text}`} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>{suspectReason}</Callout>}
+      <Callout title={CELLS.noDetailsTitle(position)} tone="caution">{CELLS.noDetailsBody}</Callout>
+    </Fragment>
   ));
 }
 

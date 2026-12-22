@@ -195,7 +195,7 @@ function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[])
 }
 
 /** What a list's start is judged by (startBasis.ts): the runs, the cells, and the settings. */
-export type StartRecords = Pick<AppState, "runs" | "cells" | "settings">;
+export type StartRecords = Pick<AppState, "runs" | "cells" | "cellEvents" | "settings">;
 
 /** Everything stored, as app state holds it after a full read. */
 function recordsFrom(stored: StoredRecords): StartRecords {
@@ -208,7 +208,7 @@ function recordsFrom(stored: StoredRecords): StartRecords {
   const records = new Map(stored.runRecords.map((record) => [record.id, record]));
   const holds = new Map(stored.holds.map((hold) => [hold.runId, hold]));
   const runs = [...byRun].flatMap(([runId, events]) => runFrom(runId, events, records.get(runId), holds.get(runId)) ?? []);
-  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
+  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), cellEvents: stored.cellEvents, ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
 }
 
 function isStorageError(value: unknown): value is StorageError {

@@ -160,6 +160,9 @@ function currentMap(record: { readonly updated: Hlc; readonly fieldStamps?: Fiel
   return record.fieldStamps?.at === record.updated ? record.fieldStamps : undefined;
 }
 
+/** A stamp before any a device gives. */
+const BEFORE_ANY = "0000000000000-0000-0000000000000000";
+
 /**
  * The stamp of every field a version sets or removes (sync.md 4.2): its current map's entries, or
  * without one the migration stamps, under which a value stands as of the version's own stamp and
@@ -170,6 +173,10 @@ export function fieldStampsOf<K extends MutableKind>(kind: K, record: MutableRec
   const stamps = new Map(Object.entries(record.fieldStamps?.stamps ?? {}));
   const current = currentMap(record) !== undefined;
   const kept = deviceOnlyNames(kind, record);
+  // A run's record from before the maps was made with its run, so its empty serial says that the run
+  // names no unit, though not since when: any version that names one is later. A record that this
+  // build gives a run that had none always has a map, and says nothing.
+  if (kind === "runRecord" && record.fieldStamps === undefined && !isDeleted(kind, record) && (record as RunRecord).header.unitSerial === "") stamps.set("header.unitSerial", BEFORE_ANY);
   for (const name of fieldValues(kind, record).keys()) {
     if (local.includes(name) || kept.has(name)) continue;
     if (!current || (late.includes(name) && !stamps.has(name))) stamps.set(name, record.updated);
@@ -368,17 +375,22 @@ export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K],
 }
 
 /**
- * Whether two versions of a record that one device made are of one installation (sync.md 9.5). They
- * are not when a field has one stamp of that device's in both and two values, or when, both under
- * one stamp, only one of them says that the write of that stamp set a field.
+ * Whether a version that this device made, as it `came` back, is of this installation, which holds
+ * `stored` (sync.md 9.5). `isOwn`: whether a stamp is of this device's id. An installation keeps
+ * every field it wrote under the stamp it wrote it at, or a later one, whatever was written since.
+ * So it is not when a field that came has a stamp of this device's that is later than the stored
+ * one, or the same with another value, or when it lacks what a write here set, though it has
+ * something else of that very write.
  */
-export function sameWrites<K extends MutableKind>(kind: K, a: MutableRecords[K], b: MutableRecords[K], isOwn: (stamp: Hlc) => boolean): boolean {
-  const [x, y] = [fieldValues(kind, a), fieldValues(kind, b)];
-  const [s, t] = [fieldStampsOf(kind, a), fieldStampsOf(kind, b)];
+export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecords[K], came: MutableRecords[K], isOwn: (stamp: Hlc) => boolean): boolean {
+  const [x, y] = [fieldValues(kind, stored), fieldValues(kind, came)];
+  const [s, t] = [fieldStampsOf(kind, stored), fieldStampsOf(kind, came)];
+  const writes = new Set([came.updated, ...t.values()]);
   for (const name of new Set([...s.keys(), ...t.keys()])) {
     const [mine, theirs] = [s.get(name), t.get(name)];
     if (mine !== theirs) {
-      if (a.updated === b.updated && (mine === a.updated || theirs === a.updated)) return false;
+      if (theirs !== undefined && isOwn(theirs) && (mine === undefined || mine < theirs)) return false;
+      if (mine !== undefined && isOwn(mine) && writes.has(mine) && (theirs === undefined || theirs < mine)) return false;
     } else if (mine !== undefined && isOwn(mine) && canonicalJson([x.get(name) ?? null, x.has(name)]) !== canonicalJson([y.get(name) ?? null, y.has(name)])) return false;
   }
   return true;

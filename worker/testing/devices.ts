@@ -8,6 +8,7 @@ import type { CommandContext, CommandResult, RunEvent } from "../../src/engine";
 import { completeStep, foldRun, formatHlc, startRun } from "../../src/engine";
 import type { CellEvent } from "../../src/engine/cells/types";
 import { definition, textPack } from "../../src/engine/testing/fixtures";
+import { DATABASE_VERSION } from "../../src/storage";
 import type { ExportDocument, Repository } from "../../src/storage";
 import { forSending } from "../../src/storage/merge";
 import { BASE_MS, issue, testEnvironment } from "../../src/storage/testing";
@@ -145,7 +146,7 @@ export type World = ReturnType<typeof createWorld>;
 async function copyStorage(from: Device, factory: IDBFactory, name: string): Promise<void> {
   const open = (source: IDBFactory, database: string, upgrade?: (db: IDBDatabase) => void) =>
     new Promise<IDBDatabase>((resolve, reject) => {
-      const request = source.open(database, 4);
+      const request = source.open(database, DATABASE_VERSION);
       request.onupgradeneeded = () => upgrade?.(request.result);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

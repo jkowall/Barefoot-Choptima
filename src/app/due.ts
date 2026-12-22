@@ -5,7 +5,7 @@
  */
 import { CELL_POSITIONS, cellExpiry, expiryLevel, foldCells } from "../engine";
 import type { CellPosition } from "../checklists/types";
-import type { CellEvent, ExpiryLevel } from "../engine";
+import type { CellEvent, CellState, ExpiryLevel } from "../engine";
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import type { ExpiryMessage, Notice } from "../engine/cells/messages";
 import type { CellEntry } from "./store";
@@ -42,13 +42,14 @@ export function dueCells(cells: readonly CellEntry[], today: string): readonly D
 }
 
 /**
- * The positions of cells in service whose record is not here, as when only a cell's entries have
- * come from another device: nothing here says when such a cell expires.
+ * The cells in service whose record is not here, by position, as when only a cell's entries have
+ * come from another device: nothing here says when such a cell expires. Its entries still say
+ * whether it is marked suspect.
  */
-export function cellsWithoutDetails(cells: readonly CellEntry[], events: readonly CellEvent[]): readonly CellPosition[] {
+export function cellsWithoutDetails(cells: readonly CellEntry[], events: readonly CellEvent[]): readonly (CellState & { readonly position: CellPosition })[] {
   const known = new Set(cells.map(({ record }) => record.id));
-  const missing = Object.values(foldCells(events)).filter(({ cellId, status }) => status === "in-service" && !known.has(cellId)).map(({ position }) => position);
-  return CELL_POSITIONS.filter((position) => missing.includes(position));
+  const missing = Object.values(foldCells(events)).filter(({ cellId, status }) => status === "in-service" && !known.has(cellId));
+  return CELL_POSITIONS.flatMap((position) => missing.filter((state) => state.position === position).map((state) => ({ ...state, position })));
 }
 
 /** In-service cells past their expiry date: starting a build with one needs an acknowledgement. */

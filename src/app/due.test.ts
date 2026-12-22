@@ -39,7 +39,9 @@ describe("cells whose details are missing here", () => {
     const at = "2026-12-19T12:00:00.000Z";
     const install = (cellId: string, position: "1" | "2" | "3C", hlc: string) => ({ id: `e-${hlc}`, cellId, hlc, at, type: "cell.installed" as const, position });
     const events = [install("id-A", "1", "1"), install("x", "3C", "2"), install("y", "2", "3"), install("z", "2", "4"), install("w", "1", "0")];
-    expect(cellsWithoutDetails([cell("A", undefined)], events)).toEqual(["2", "3C"]);
+    expect(cellsWithoutDetails([cell("A", undefined)], events).map(({ position, suspect }) => [position, suspect])).toEqual([["2", false], ["3C", false]]);
+    const marked = [...events, { id: "e-5", cellId: "x", hlc: "5", at, type: "cell.marked-suspect" as const, reason: "slow" }];
+    expect(cellsWithoutDetails([cell("A", undefined)], marked)[1]).toMatchObject({ position: "3C", suspect: true, suspectReason: "slow" });
     expect(cellsWithoutDetails([cell("A", undefined)], events.slice(0, 1))).toEqual([]);
   });
 });

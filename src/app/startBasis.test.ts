@@ -135,6 +135,22 @@ for (const generation of ["gen1", "gen2"] as const) {
       expect(running()?.state.status).toBe("abandoned");
     });
 
+    it("does not start a build when a cell in service came to be without details, or suspect, since it was shown", async () => {
+      const repo = useApp.getState().repo;
+      if (repo === undefined) throw new Error("not open");
+      const id = "0193e1a0-0000-7000-8000-00000000000c";
+      let before = shown("assembly");
+      for (const more of [{ type: "cell.installed", position: "2" }, { type: "cell.marked-suspect", reason: "slow" }] as const) {
+        const context = await repo.commandContext();
+        if (!context.ok) throw new Error("no context");
+        const { newId, hlc, now } = context.value;
+        expect(await repo.appendCellEvent({ id: newId, cellId: id, hlc, at: now, ...more })).toMatchObject({ ok: true });
+        expect(await startList({ kind: "assembly" }, generation, before)).toEqual(CHANGED);
+        before = shown("assembly");
+      }
+      expect(await startList({ kind: "assembly" }, generation, before)).toMatchObject({ ok: true });
+    });
+
     it("does not start for a unit that Settings no longer names", async () => {
       const before = shown();
       expect(await updateSettings({ unitSerial: "Z" })).toBeUndefined();

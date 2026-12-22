@@ -1,12 +1,12 @@
 /**
  * What a list's start is judged by: the unit it is for, and, for a build, the expired cells in
- * service, or, for Preflight, the last build and its age. Today shows it and asks for the
+ * service and the ones whose details are not here, or, for Preflight, the last build and its age. Today shows it and asks for the
  * acknowledgements it calls for; storage asks for it again in the transaction that stores the start
  * (`issueStart`), and the start goes through only while the two agree. So nothing that changed since
  * the diver read Today, or since a confirmation opened, is ever passed over or acknowledged. Pure.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { expiredInService } from "./due";
+import { cellsWithoutDetails, expiredInService } from "./due";
 import { localCalendarDate } from "./format";
 import { otherUnit } from "./report/builds";
 import { countedStates, isUnresolved } from "./standing";
@@ -60,7 +60,9 @@ export function startBasis(choice: ListChoice, records: StartRecords, nowMs: num
   if (BUILD_KINDS.has(choice.kind)) {
     const today = localCalendarDate(nowMs);
     const expired = expiredInService(records.cells, today).map(({ entry, expiresOn }) => ({ cellId: entry.record.id, serial: entry.record.serial, position: entry.state.position ?? "", expiresOn, today }));
-    return { key: JSON.stringify([...unit, expired]), acknowledgements: expired.map((detail) => ({ kind: "expired-cell", detail })) };
+    // Whether such a cell has expired is not known, so the diver is to have read that before the start.
+    const unknown = cellsWithoutDetails(records.cells, records.cellEvents).map(({ cellId, position, suspect, suspectReason }) => [cellId, position, suspect, suspectReason ?? ""]);
+    return { key: JSON.stringify([...unit, expired, unknown]), acknowledgements: expired.map((detail) => ({ kind: "expired-cell", detail })) };
   }
   if (choice.kind !== "preflight") return { key: JSON.stringify(unit), acknowledgements: [] };
   const staleBuildSeconds = staleThreshold(settings);

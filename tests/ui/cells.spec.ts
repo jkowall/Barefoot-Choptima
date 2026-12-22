@@ -395,17 +395,23 @@ test("an installed cell whose details have not come here is named on Today, on C
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   const installed = { id: "0194a000-0000-7000-8000-000000000001", cellId: "0194a000-0000-7000-8000-000000000002", hlc: "1766000000000-0000-other1", at: "2025-12-17T19:33:20.000Z", type: "cell.installed", position: "2" };
-  const file = { format: "barefoot-choptima-export", version: 3, exportedAt: "2026-12-19T12:00:00.000Z", sourceDeviceId: "other1", runRecords: [], runEvents: [], cellRecords: [], cellEvents: [installed], drafts: [], reminders: [] };
+  const marked = { ...installed, id: "0194a000-0000-7000-8000-000000000003", hlc: "1766000000001-0000-other1", type: "cell.marked-suspect", position: undefined, reason: "Slow to settle" };
+  const file = { format: "barefoot-choptima-export", version: 3, exportedAt: "2026-12-19T12:00:00.000Z", sourceDeviceId: "other1", runRecords: [], runEvents: [], cellRecords: [], cellEvents: [installed, marked], drafts: [], reminders: [] };
   await openSetting(page, "Export and import");
   const region = page.getByRole("region", { name: "Import" });
   await region.locator('input[type="file"]').setInputFiles({ name: "records.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await expect(region).toContainText("Imported");
   const caution = page.getByText("The details of the cell at position 2 are missing here");
+  const suspect = page.getByText("Position 2: This cell is marked suspect. Replace a suspect cell before diving.");
   await page.goto("/#/today");
   await expect(caution).toBeVisible();
+  await expect(suspect).toBeVisible();
+  await expect(page.getByText("Slow to settle")).toBeVisible();
   await expect(page.getByText("No cells are registered on this device.")).toHaveCount(0);
   await openCells(page);
   await expect(caution).toBeVisible();
+  await expect(suspect).toBeVisible();
+  await expect(page.getByRole("button", { name: /Position 2/ })).toContainText("Suspect");
   await expect(page.getByRole("button", { name: /Position 2/ })).toContainText("Details missing");
   // A theme that changes at once: a color halfway between two themes is not one the diver reads.
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -413,9 +419,9 @@ test("an installed cell whose details have not come here is named on Today, on C
     await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.target.join(" ")} ${node.failureSummary ?? ""}`))).toEqual([]);
-    await page.screenshot({ path: `/tmp/cells-${theme}.png` });
   }
   await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
   await expect(caution).toBeVisible();
+  await expect(suspect).toBeVisible();
 });

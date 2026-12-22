@@ -56,9 +56,10 @@ export interface SyncState {
   readonly answers: number;
   /**
    * Cell entries sent since the pull was last at its end. The server keeps none of a cell that is
-   * deleted there, so until the rest is here nothing says that it took them (section 5.4).
+   * deleted there, so until the rest is here nothing says that it took them (section 5.4). By the
+   * account they were sent to, and kept when this device goes on with another.
    */
-  readonly sentCells?: readonly string[];
+  readonly sentCells?: Readonly<Record<string, readonly string[]>>;
   /** When everything the server had was last here, and everything that waited was there. */
   readonly syncedAt?: Instant;
 }

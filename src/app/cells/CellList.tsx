@@ -34,7 +34,7 @@ export function CellList({ chosen, onChoose, onAdd }: {
   const counted = statsRuns(runs);
   const byPosition = positionSeries(counted, current, new Set(cells.map((entry) => entry.record.id)));
   const due = dueCells(cells, today);
-  const withoutDetails = cellsWithoutDetails(cells, cellEvents);
+  const withoutDetails = new Map(cellsWithoutDetails(cells, cellEvents).map((state) => [state.position, state]));
   const positions = CELL_POSITIONS.map((position) => {
     const entry = cells.find((candidate) => candidate.state.status === "in-service" && candidate.state.position === position);
     const points = entry === undefined ? byPosition[position] ?? [] : cellSeries(counted, entry.record.id, current);
@@ -60,8 +60,8 @@ export function CellList({ chosen, onChoose, onAdd }: {
                 <span className="bf-positions__name">
                   <span className="bf-sr-only">{CELLS.position("")}</span>{position}
                 </span>
-                {entry !== undefined && picture !== undefined ? <img alt="" className="bf-positions__picture" decoding="async" src={picture.src} /> : <span className="bf-positions__empty">{withoutDetails.includes(position) ? CELLS.noDetails : CELLS.noCell}</span>}
-                <span className="bf-positions__mark">{item && <Mark alert={item.suspect?.severity === "alert" || item.expiry?.severity === "alert"} words={[item.suspect ? CELLS.suspect : undefined, item.expiry?.headline].filter((word) => word !== undefined).join(". ")} />}</span>
+                {entry !== undefined && picture !== undefined ? <img alt="" className="bf-positions__picture" decoding="async" src={picture.src} /> : <span className="bf-positions__empty">{withoutDetails.has(position) ? CELLS.noDetails : CELLS.noCell}</span>}
+                <span className="bf-positions__mark">{item === undefined && withoutDetails.get(position)?.suspect === true && <Mark alert={SUSPECT_CELL_NOTE.severity === "alert"} words={CELLS.suspect} />}{item && <Mark alert={item.suspect?.severity === "alert" || item.expiry?.severity === "alert"} words={[item.suspect ? CELLS.suspect : undefined, item.expiry?.headline].filter((word) => word !== undefined).join(". ")} />}</span>
               </button>
             </li>
           ))}
@@ -79,7 +79,7 @@ export function CellList({ chosen, onChoose, onAdd }: {
           <div className="bf-position-rows__row">
             <p className="bf-position-rows__label">{CELLS.expires}</p>
             <ul className="bf-position-rows__values bf-position-rows__values--dates">
-              {positions.map(({ position, entry }) => <li key={position}><span className="bf-sr-only">{CELLS.position(position)}: </span>{withoutDetails.includes(position) ? CELLS.noDetails : <ExpiryDate entry={entry} today={today} />}</li>)}
+              {positions.map(({ position, entry }) => <li key={position}><span className="bf-sr-only">{CELLS.position(position)}: </span>{withoutDetails.has(position) ? CELLS.noDetails : <ExpiryDate entry={entry} today={today} />}</li>)}
             </ul>
           </div>
         </div>
@@ -90,7 +90,7 @@ export function CellList({ chosen, onChoose, onAdd }: {
               <h2 className="bf-panel__title bf-cells__position" id="cells-position">{CELLS.position(shown.position)}</h2>
               {shown.entry !== undefined && <p className="bf-cells__cell"><span className="bf-reading">{shown.entry.record.serial}</span>, {shown.entry.record.sensorType === "" ? CELLS.noType : shown.entry.record.sensorType}</p>}
             </div>
-            {shown.entry === undefined ? <p className="bf-panel__empty">{withoutDetails.includes(shown.position) ? CELLS.noDetails : CELLS.emptyPosition}</p> : (
+            {shown.entry === undefined ? <p className="bf-panel__empty">{withoutDetails.has(shown.position) ? CELLS.noDetails : CELLS.emptyPosition}</p> : (
               <>
                 {shown.due === undefined ? <ExpiryLine entry={shown.entry} today={today} /> : <DueCellNotices brief due={shown.due} />}
                 <OpenCell entry={shown.entry} />

@@ -1,13 +1,13 @@
 /**
- * Database schema, version 4 (version 2 adds the reminders store; version 3 changes no store, see its
- * entry; version 4 adds what sync keeps). Every record is stored in an envelope `{ v, value }`: `v` is the
+ * Database schema, version 5 (version 2 adds the reminders store; version 3 changes no store, see its
+ * entry; version 4 adds what sync keeps; version 5 mends what an early preview of 4 made). Every record is stored in an envelope `{ v, value }`: `v` is the
  * record format version, so a record written by a newer app is recognized and reported rather than
  * misread. See documentation/storage.md.
  */
 import type { StoreName } from "./types";
 
 export const DATABASE_NAME = "barefoot-choptima";
-export const DATABASE_VERSION = 4;
+export const DATABASE_VERSION = 5;
 /** The record format this build reads and writes. */
 export const RECORD_VERSION = 1;
 
@@ -21,6 +21,14 @@ export const SYNC_STATE_KEY = "state";
 export interface Envelope {
   readonly v: number;
   readonly value: unknown;
+}
+
+/** What a stored version of a record is found by. */
+const VERSION_KEY = ["value.kind", "value.id", "value.hlc"] as const;
+function indexVersions(store: IDBObjectStore): void {
+  store.createIndex("record", ["value.kind", "value.id"]);
+  // A version with no parent, as of the settings, is not in this index.
+  store.createIndex("parent", "value.parent");
 }
 
 /**
@@ -51,15 +59,36 @@ export const MIGRATIONS: readonly ((db: IDBDatabase, tx: IDBTransaction) => void
   (db) => {
     // Two different versions can come under one id, stamp, and device: `nth` tells them apart.
     for (const [name, key] of [["outbox", []], ["unsent", []], ["held", ["value.deviceId", "value.nth"]], ["secondVersions", ["value.deviceId", "value.nth"]]] as const) {
-      const store = db.createObjectStore(name, { keyPath: ["value.kind", "value.id", "value.hlc", ...key] });
-      store.createIndex("record", ["value.kind", "value.id"]);
-      // A version with no parent, as of the settings, is not in this index.
-      store.createIndex("parent", "value.parent");
+      const store = db.createObjectStore(name, { keyPath: [...VERSION_KEY, ...key] });
+      indexVersions(store);
       if (name === "outbox") store.createIndex("hlc", "value.hlc");
     }
     db.createObjectStore("exchanged", { keyPath: ["value.accountId", "value.kind", "value.id"] }).createIndex("accountId", "value.accountId");
     db.createObjectStore("runMarks", { keyPath: "value.runId" });
     db.createObjectStore("sync");
+  },
+  // No released build made version 4, but previews of it did, and the first of them gave these two
+  // stores a key without `nth`, and kept the cell entries sent as one list. Such a database could not
+  // hold two changes under one id, stamp, and device.
+  (db, tx) => {
+    for (const name of ["held", "secondVersions"] as const) {
+      const old = tx.objectStore(name);
+      if ((old.keyPath as readonly string[]).includes("value.nth")) continue;
+      const reading = old.getAll() as IDBRequest<Envelope[]>;
+      reading.onsuccess = () => {
+        db.deleteObjectStore(name);
+        const store = db.createObjectStore(name, { keyPath: [...VERSION_KEY, "value.deviceId", "value.nth"] });
+        indexVersions(store);
+        for (const { v, value } of reading.result) store.put({ v, value: { nth: 0, ...(value as object) } });
+      };
+    }
+    const sync = tx.objectStore("sync");
+    const state = sync.get(SYNC_STATE_KEY) as IDBRequest<Envelope | undefined>;
+    state.onsuccess = () => {
+      if (state.result === undefined) return;
+      const { sentCells, ...rest } = state.result.value as { readonly accountId: string; readonly sentCells?: unknown };
+      if (Array.isArray(sentCells)) sync.put({ v: state.result.v, value: { ...rest, sentCells: { [rest.accountId]: sentCells } } }, SYNC_STATE_KEY);
+    };
   },
 ];
 

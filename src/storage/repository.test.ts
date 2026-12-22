@@ -214,6 +214,38 @@ describe("validation on read", () => {
   });
 });
 
+describe("a database that a preview of version 4 made", () => {
+  it("keeps what it held, and can hold two changes under one id, stamp, and device", async () => {
+    const env = testEnvironment("preview");
+    const key = ["value.kind", "value.id", "value.hlc", "value.deviceId"];
+    await new Promise<void>((resolve, reject) => {
+      const req = env.factory.open(env.name, 4);
+      req.onupgradeneeded = () => {
+        const tx = req.transaction;
+        if (tx === null) throw new Error("no upgrade transaction");
+        for (const step of MIGRATIONS.slice(0, 4)) step(req.result, tx);
+        for (const name of ["held", "secondVersions"]) {
+          req.result.deleteObjectStore(name);
+          const store = req.result.createObjectStore(name, { keyPath: key });
+          store.createIndex("record", ["value.kind", "value.id"]);
+          store.createIndex("parent", "value.parent");
+        }
+      };
+      req.onsuccess = () => { req.result.close(); resolve(); };
+      req.onerror = () => reject(req.error ?? new Error("refused"));
+    });
+    const hlc = formatStamp(BASE_MS + 10 * 86_400_000);
+    const held = { kind: "cellRecord", id: CELL_A, hlc, deviceId: "elsewhere", deleted: false, body: "{}", reason: "clock-far-ahead", heldAt: new Date(BASE_MS).toISOString(), accounts: ["a"] };
+    await putRaw(env.factory, env.name, "held", { v: 1, value: held });
+    await putRaw(env.factory, env.name, "sync", { v: 1, value: { accountId: "a", cursor: 3, step: "push", answers: 2, sentCells: ["e1"] } }, "state");
+    const repo = await env.open();
+    expect(value(await repo.sync.overview())).toMatchObject({ held: [{ ...held, nth: 0 }], state: { accountId: "a", cursor: 3, sentCells: { a: ["e1"] } } });
+    const doc = value(await repo.exportAll());
+    value(await repo.importAll({ ...doc, held: [{ ...held, body: "{\"v\":1}" }] }));
+    expect(value(await repo.sync.overview()).held.map(({ nth, body }) => [nth, body])).toEqual([[0, "{}"], [1, "{\"v\":1}"]]);
+  });
+});
+
 describe("records, drafts, settings, cells", () => {
   it("run records merge last write wins by their stamp", async () => {
     const repo = await testEnvironment().open();

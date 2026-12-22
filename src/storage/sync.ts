@@ -380,14 +380,15 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
    * this device holds, and nothing there says that there is more. Returns the runs whose marks changed.
    */
   async function markArrivalsIn(tx: IDBTransaction, accountId: string, brought: ReadonlySet<string>, more: boolean, ended: boolean): Promise<R<readonly string[]>> {
-    if (more) {
+    if (!ended) {
       for (const runId of brought) {
         const marks = await marksIn(tx, runId);
         if (!marks.ok) return marks;
         const mine = marks.value.arriving.filter((arriving) => arriving.accountId === accountId);
-        // One that a file told of can be said to have ended by a device that had the run as it was
-        // then. What has come since is not covered by that, so the mark goes on under a new id.
-        if (mine.some((arriving) => arriving.exported !== true)) continue;
+        if (!more && mine.length === 0) continue;
+        // A device that had the run as it was under the last id can say that that one ended. What has
+        // come since is not covered by that, so the mark goes on under a new id. Always: a copy of
+        // this installation can have put the last one in a file, and nothing here would show it.
         const id = uuidv7(nowMs(), randomBytes(UUID_RANDOM_BYTES));
         if (!id.ok) return fail({ code: "clock", message: id.error.code });
         const was = [...new Set(mine.flatMap((arriving) => [arriving.id, ...(arriving.was ?? [])]))];
@@ -395,7 +396,6 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       }
       return ok([]);
     }
-    if (!ended) return ok([]);
     const all = await getAll(tx, "runMarks", asOwn<RunMarks>);
     if (!all.ok) return all;
     const cleared: string[] = [];
@@ -426,26 +426,34 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     return ok(waiting);
   }
 
-  /** What `noteDeletedCellsIn` compares with, when these changes can delete a cell. */
-  async function cellsBeforeIn(tx: IDBTransaction, changes: readonly Pick<PulledChange, "kind" | "id" | "deleted">[], accountId: string | undefined): Promise<R<CellsBefore | undefined>> {
-    const ids = new Set(changes.filter((change) => change.kind === "cellRecord" && change.deleted).map((change) => change.id));
+  /**
+   * What `noteDeletedCellsIn` compares with, when these changes can delete a cell. `accounts`: the
+   * ones a deletion came from. The device that made it can have known what one of them has, and not
+   * what this device has sent only to another since (section 5.4).
+   */
+  async function cellsBeforeIn(tx: IDBTransaction, changes: readonly Pick<HeldChange, "kind" | "id" | "deleted" | "accounts">[]): Promise<R<CellsBefore | undefined>> {
+    const ids = new Map<string, Set<string>>();
+    for (const { kind, id, deleted, accounts } of changes) if (kind === "cellRecord" && deleted) ids.set(id, new Set([...(ids.get(id) ?? []), ...accounts]));
     if (ids.size === 0) return ok(undefined);
     const events = await allCellEventsIn(tx);
     if (!events.ok) return events;
     const state = await stateIn(tx);
     if (!state.ok) return state;
-    const unsure = new Set(state.value?.sentCells ?? []);
     const cells: { cellId: string; serial: string; lost: number }[] = [];
-    for (const cellId of ids) {
+    for (const [cellId, accounts] of ids) {
       const record = await getOne(tx, "cellRecords", cellId, asCellRecord);
       if (!record.ok) return record;
       if (isTombstone(record.value)) continue;
       let lost = 0;
       for (const event of events.value) {
         if (event.cellId !== cellId) continue;
-        const known = accountId === undefined ? ok(undefined) : await getOne(tx, "exchanged", [accountId, "cellEvent", event.id], asOwn<Exchanged>);
-        if (!known.ok) return known;
-        if (known.value === undefined || unsure.has(event.id)) lost += 1;
+        let known = false;
+        for (const accountId of accounts) {
+          const exchanged = await getOne(tx, "exchanged", [accountId, "cellEvent", event.id], asOwn<Exchanged>);
+          if (!exchanged.ok) return exchanged;
+          known ||= exchanged.value !== undefined && state.value?.sentCells?.[accountId]?.includes(event.id) !== true;
+        }
+        if (!known) lost += 1;
       }
       cells.push({ cellId, serial: record.value?.serial ?? "", lost });
     }
@@ -623,7 +631,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     const meta = await deviceIn(tx);
     if (!meta.ok) return meta;
     const accountId = state.value?.accountId;
-    const cells = await cellsBeforeIn(tx, tried, accountId);
+    const cells = await cellsBeforeIn(tx, tried);
     if (!cells.ok) return cells;
     const intake: Intake = { deviceId: meta.value.deviceId, accountId, acceptAhead, copy: false, runs: new Set() };
     const left: Outcome[] = [];
@@ -695,7 +703,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         await request(tx.objectStore("outbox").clear());
         await request(tx.objectStore("unsent").clear());
         // Counted on, so that an answer to a call made before says nothing here if the account comes back.
-        await putStateIn(tx, { accountId, cursor: 0, step: "pull", answers: (state.value?.answers ?? -1) + 1 });
+        // What is not known to have reached the last account stays so: a deletion from it can still be held here.
+        const sentCells = state.value?.sentCells;
+        await putStateIn(tx, { accountId, cursor: 0, step: "pull", answers: (state.value?.answers ?? -1) + 1, ...(sentCells === undefined ? {} : { sentCells }) });
         return ok("started" as const);
       }),
 
@@ -710,9 +720,22 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         const changes: PushedChange[] = [];
         let bytes = REQUEST_SPARE_BYTES;
         if (state.value.step === "push") {
-          const index = tx.objectStore("outbox").index("hlc");
-          // By stamp, so a device that pulls part of it holds each device's earlier entries first.
-          for (const key of (await request(index.getAllKeys(null, MAX_CHANGES_PER_PUSH)))) {
+          const outbox = tx.objectStore("outbox");
+          // By stamp, so a device that pulls part of it holds each device's earlier entries first. But
+          // a run's record goes before its entries, whatever its stamp: a device that has these, and
+          // an older record from a file, could not tell that a later one, of another unit, is to come.
+          const order = new Map<string, IDBValidKey>();
+          for (const key of await request(outbox.index("hlc").getAllKeys(null, MAX_CHANGES_PER_PUSH))) {
+            const [kind, id] = key as readonly string[];
+            if (kind === "runEvent" && id !== undefined) {
+              const entry = await getOne(tx, "outbox", key, asOwn<OutboxEntry>);
+              if (!entry.ok) return entry;
+              const runId = entry.value?.parent?.slice("runRecord:".length) ?? "";
+              for (const header of await request(outbox.index("record").getAllKeys(["runRecord", runId]))) order.set(JSON.stringify(header), header);
+            }
+            order.set(JSON.stringify(key), key);
+          }
+          for (const key of [...order.values()].slice(0, MAX_CHANGES_PER_PUSH)) {
             const entry = await getOne(tx, "outbox", key, asOwn<OutboxEntry>);
             if (!entry.ok) return entry;
             if (entry.value === undefined) continue;
@@ -750,7 +773,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         const meta = await deviceIn(tx);
         if (!meta.ok) return meta;
         // Before what was sent is marked: the server keeps nothing of a cell it knows to be deleted.
-        const cells = await cellsBeforeIn(tx, page.changes, accountId);
+        const cells = await cellsBeforeIn(tx, page.changes.map((change) => ({ ...change, accounts: [accountId] })));
         if (!cells.ok) return cells;
         for (const { kind, id, hlc } of sent) {
           const entry = await getOne(tx, "outbox", [kind, id, hlc], asOwn<OutboxEntry>);
@@ -791,11 +814,12 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         const again = await republishAgainIn(tx, collisions.value);
         if (!again.ok) return again;
         const finished = ended && state.value.step === "push" && (await request(tx.objectStore("outbox").count())) === 0;
-        const { sentCells = [], ...rest } = state.value;
-        const sentNow = [...new Set([...sentCells, ...sent.filter(({ kind }) => kind === "cellEvent").map(({ id }) => id)])];
+        const { sentCells = {}, ...rest } = state.value;
+        const sentNow = [...new Set([...(sentCells[accountId] ?? []), ...sent.filter(({ kind }) => kind === "cellEvent").map(({ id }) => id)])];
         const unsure = ended ? await deletionHeldIn(tx, sentNow) : ok(sentNow);
         if (!unsure.ok) return unsure;
-        await putStateIn(tx, { ...rest, ...(unsure.value.length === 0 ? {} : { sentCells: unsure.value }), cursor: Math.max(state.value.cursor, page.cursor), answers: state.value.answers + 1, ...(finished ? { syncedAt: new Date(nowMs()).toISOString() } : {}) });
+        const sentTo = Object.entries({ ...sentCells, [accountId]: unsure.value }).filter(([, ids]) => ids.length > 0);
+        await putStateIn(tx, { ...rest, ...(sentTo.length === 0 ? {} : { sentCells: Object.fromEntries(sentTo) }), cursor: Math.max(state.value.cursor, page.cursor), answers: state.value.answers + 1, ...(finished ? { syncedAt: new Date(nowMs()).toISOString() } : {}) });
         return ok<PageOutcome>({ kind: page.changes.length > 0 || marks > 0 ? "applied" : "unchanged", ended });
       }),
 

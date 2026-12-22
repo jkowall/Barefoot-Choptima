@@ -55,11 +55,13 @@ function plug(threadTilt: number): Cue {
 }
 const granularPlug = plug(-.62);
 
+// Start with the long premix tube just clear of the canister rim.
+const headTravel = .251;
 const closeCanister: Cue = {
   bench: ["scrubber", "head", "cells", "solenoid", "lid"],
   tracks: [
-    { targets: head, offset: [.092, 0, 0], during: [0, .72] },
-    { targets: [{ part: "lid" }], offset: [-.092, 0, 0], during: [0, .72] },
+    { targets: head, offset: [headTravel, 0, 0], during: [0, .72] },
+    { targets: [{ part: "lid" }], offset: [-headTravel, 0, 0], during: [0, .72] },
     seat(["headLock", "lidLock"], [.72, 1]),
   ],
   extremes: [.86],
@@ -68,19 +70,21 @@ const closeCanister: Cue = {
 // The canister taken apart in two rows: the canister and the head above, what goes in or on them
 // below. Each part clears the canister along its axis before it moves down to its place.
 function canisterApart(more: Pick<Cue, "lit" | "hidden"> = {}): Cue {
+  // Leave room to pull the tube out of the head before it drops beside the cartridge.
+  const pull = .055;
   const inside = (detail: string, x: number, exit: number, during: Window): Track =>
     ({ targets: [{ part: "scrubber", detail }], offset: [x, -.178, 0], lead: [exit, 0, 0], during });
   return {
     apart: true, label: "Parts", duration: 3200, extremes: [.2, .35, .5, .6, .8],
     bench: ["scrubber", "head", "cells", "solenoid", "lid"],
     tracks: [
-      { targets: head, offset: [.075, 0, 0], during: [0, .3] },
+      { targets: head, offset: [headTravel + pull + .02, 0, 0], during: [0, .3] },
       { targets: [{ part: "lid" }], offset: [-.09, -.178, 0], lead: [-.11, 0, 0], during: [0, .4] },
       inside("Bore plug nut", -.036, -.06, [.25, .6]),
       inside("Wave spring", -.002, -.05, [.35, .7]),
       inside("Top plate", .036, -.04, [.45, .8]),
       inside("Absorbent cartridge", .008, -.235, [.45, .95]),
-      { targets: [{ part: "head", detail: "Premix tube" }], offset: [0, -.178, 0], lead: [-.04, 0, 0], during: [.5, .95] },
+      { targets: [{ part: "head", detail: "Premix tube" }], offset: [-pull, -.178, 0], lead: [-pull, 0, 0], during: [.5, .95] },
     ],
     ...more,
   };

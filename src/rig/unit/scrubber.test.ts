@@ -21,6 +21,29 @@ function profile(part: Object3D, y: number) {
 }
 
 describe.each(["cartridge", "granular"] as const)("%s retainer", media => {
+  it.each(["gen1", "gen2"] as const)("shows the hollow %s premix tip just beyond the threaded center tube", generation => {
+    const { head, scrubber, lid } = buildUnit(generation, media);
+    const tube = head.getObjectByName("Premix tube")!;
+    const y = generation === "gen1" ? -218 : -65;
+    const points = profile(tube, y);
+    const tip = Math.min(...points.map(v => v.x));
+    // Sight along the steel rim itself, independent of the nut's orientation.
+    const rim = new Raycaster(new Vector3(-.2, y / 1000, .0067), new Vector3(1, 0, 0));
+    const end = rim.intersectObject(scrubber)[0].point.x * 1000;
+    expect(end - tip).toBeCloseTo(6);
+    const nut = scrubber.getObjectByName("Bore plug nut")!;
+    expect(tip).toBeLessThan(new Box3().setFromObject(nut).min.x * 1000);
+    const alongShaft = new Raycaster(new Vector3(0, y / 1000, .0055), new Vector3(-1, 0, 0));
+    expect(alongShaft.intersectObject(nut)).toHaveLength(0);
+    expect(tip).toBeGreaterThan(alongShaft.intersectObject(lid)[0].point.x * 1000);
+    expect(points.some(v => v.x > 140)).toBe(true);
+    // The shaft clears the steel bore. Only the captive O-ring projects beyond it.
+    expect(points.every(v => v.x >= 102 || v.r < 6)).toBe(true);
+    expect(points.some(v => v.x > 102 && v.r > 7)).toBe(true);
+    const axis = new Raycaster(new Vector3(-.2, y / 1000, 0), new Vector3(1, 0, 0));
+    expect(axis.intersectObject(tube)).toHaveLength(0);
+  });
+
   it("has six broad flats, shallow recesses and continuous wall normals up to the bevel", () => {
     const { scrubber } = buildUnit("gen2", media);
     const nut = scrubber.getObjectByName("Bore plug nut")!;

@@ -48,6 +48,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Fixed
 
+- In both generations, the illustrated premix tube now runs through the scrubber and projects slightly past the threaded center tube.
 - A recorded oxygen cylinder analysis of zero, above 100% or otherwise invalid no longer counts as pure oxygen in cell checks. Earlier readings stay in the record. The app shows when it can only compare cells with one another.
 - A run started in a version of the app before 0.1.0 no longer leaves you stuck: its screen says why it cannot go on and lets you abandon it, with its records kept. The Run screen no longer opens such a run by itself.
 - Messages about runs the app has to leave out say so in plain words, and the one on Status opens each run it means.

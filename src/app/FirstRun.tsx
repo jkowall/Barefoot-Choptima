@@ -5,6 +5,7 @@ import { DIVER_NAME_MAX_LENGTH, UNIT_SERIAL_MAX_LENGTH } from "../storage";
 import type { Settings } from "../storage";
 import { Button, Callout, CheckIcon, ChevronLeftIcon, ChevronRightIcon, InlineFlag, SegmentedChoice, Stage, TextField, UnofficialNotice } from "../ui";
 import { FirstRunAccount } from "./FirstRunAccount";
+import { clearHeldFirstRun, holdFirstRun, readHeldFirstRun } from "./firstRunHeld";
 import { navigate } from "./hooks";
 import { ImportPanel } from "./settings/ImportPanel";
 import { unitStill } from "./stills";
@@ -16,7 +17,7 @@ import { ERRORS, FIRST_RUN, NOTICE_VERSION, STAGE } from "./words";
 type Acknowledgement = NonNullable<Settings["acknowledgement"]>;
 
 /** What setup asks for, as chosen and typed so far. */
-interface Choices {
+export interface Choices {
   readonly generation: UnitGeneration | undefined;
   readonly pressureUnit: PressureUnit | undefined;
   readonly diverName: string;
@@ -28,17 +29,19 @@ interface Choices {
  * the settings record holds an acknowledgement of the current notice version and a unit
  * generation (`firstRunComplete`). A record without an acknowledgement, from an older build or an
  * import, shows the acknowledgement again and keeps the diver's choices; a record without a
- * generation opens setup. No screen picks a generation for the diver.
+ * generation opens setup. No screen picks a generation for the diver. A sign-in from setup leaves the
+ * page, so what was accepted and chosen is held for the way back (`firstRunHeld.ts`).
  */
 export function FirstRun() {
   const settings = useApp((state) => state.settings);
   const acknowledged = settings?.acknowledgement?.noticeVersion === NOTICE_VERSION;
-  const [step, setStep] = useState<"acknowledge" | "setup">(acknowledged ? "setup" : "acknowledge");
-  const [accepted, setAccepted] = useState<Acknowledgement | undefined>(acknowledged ? settings?.acknowledgement : undefined);
+  const [held] = useState(readHeldFirstRun);
+  const [step, setStep] = useState<"acknowledge" | "setup">(acknowledged || held !== undefined ? "setup" : "acknowledge");
+  const [accepted, setAccepted] = useState<Acknowledgement | undefined>(acknowledged ? settings?.acknowledgement : held?.acknowledgement);
   const [failed, setFailed] = useState(false);
-  // What setup held when the diver went back to the notice, with the record it was filled in over: a
+  // What setup held when the diver went back to the notice or left to sign in, with the record it was filled in over: a
   // record that arrives since then (an import) replaces it.
-  const [kept, setKept] = useState<{ readonly over: string | undefined; readonly choices: Choices } | undefined>(undefined);
+  const [kept, setKept] = useState<{ readonly over: string | undefined; readonly choices: Choices } | undefined>(held);
 
   const accept = async () => {
     const acknowledgement: Acknowledgement = { at: new Date(Date.now()).toISOString(), noticeVersion: NOTICE_VERSION };
@@ -61,7 +64,8 @@ export function FirstRun() {
           accepted={accepted}
           key={settings?.updated ?? "none"}
           kept={kept?.over === settings?.updated ? kept?.choices : undefined}
-          onBack={(choices) => { setKept({ over: settings?.updated, choices }); setStep("acknowledge"); }}
+          onBack={(choices) => { clearHeldFirstRun(); setKept({ over: settings?.updated, choices }); setStep("acknowledge"); }}
+          onLeave={(choices) => { if (accepted !== undefined) holdFirstRun({ acknowledgement: accepted, over: settings?.updated, choices }); }}
           settings={settings}
         />
       );
@@ -97,12 +101,14 @@ function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => voi
 interface SetupProps {
   /** Back to the notice, with what was chosen and typed so far. */
   readonly onBack: (choices: Choices) => void;
+  /** The page is about to be left for a sign-in, with what was chosen and typed so far. */
+  readonly onLeave: (choices: Choices) => void;
   readonly kept: Choices | undefined;
   readonly settings: Settings | undefined;
   readonly accepted: Acknowledgement | undefined;
 }
 
-function Setup({ onBack, kept, settings, accepted }: SetupProps) {
+function Setup({ onBack, onLeave, kept, settings, accepted }: SetupProps) {
   const first = kept ?? settings;
   const syncs = useSyncs();
   const [generation, setGeneration] = useState<UnitGeneration | undefined>(first?.generation);
@@ -147,7 +153,7 @@ function Setup({ onBack, kept, settings, accepted }: SetupProps) {
       />
       <section aria-label={FIRST_RUN.setupTitle} className="bf-screen bf-first-run">
         <p className="bf-first-run__intro">{syncs ? FIRST_RUN.setupIntroSyncs : FIRST_RUN.setupIntro}</p>
-        <FirstRunAccount />
+        <FirstRunAccount onLeave={() => onLeave({ generation, pressureUnit, diverName, unitSerial })} />
         <div className="bf-first-run__fields">
           <div ref={generationRef}>
             <SegmentedChoice

@@ -100,6 +100,69 @@ test("nothing is sent until the diver starts syncing, and a second device brings
   await expect(tablet.page.getByRole("button", { name: /A100/ })).toBeVisible();
 });
 
+/** Signs in from first run as the Worker does: the start leaves the page, and the provider's answer comes back to `/?account=<outcome>`. */
+async function signInFromFirstRun(made: Device, outcome: "signed-in" | "cancelled", cookie = ""): Promise<void> {
+  await made.page.route("**/api/auth/google/start", (route) => {
+    made.cookie = cookie;
+    return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Provider</title><a href="/?account=${outcome}">Continue</a>` });
+  });
+  await made.page.getByRole("button", { name: "Sign in with Google" }).click();
+  await made.page.getByRole("link", { name: "Continue" }).click();
+}
+
+test("signing in from first run comes back to setup with what was chosen, not to the notice", async ({ browser }) => {
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
+  await addCell(phone.page, "A100");
+  await startSyncing(phone.page);
+
+  const tablet = await device(browser, server, undefined);
+  const { page } = tablet;
+  const notice = page.getByRole("heading", { level: 1, name: "Read this first" });
+  const setup = page.getByRole("heading", { level: 1, name: "Your unit" });
+  const offer = page.getByRole("region", { name: "Already use this app on another device?" });
+  // The notice still comes first: nothing offers sign-in before it is accepted.
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Sign in with/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "I have read this and accept it" }).click();
+  await expect(offer).toBeVisible();
+  await page.getByRole("radio", { name: "First generation" }).check({ force: true });
+  await page.getByRole("textbox", { name: /^Diver name/ }).fill("Sam");
+
+  await signInFromFirstRun(tablet, "cancelled");
+  await expect(setup).toBeVisible();
+  await expect(offer).toContainText("Sign-in cancelled. Nothing changed.");
+  await expect(page.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: /^Diver name/ })).toHaveValue("Sam");
+
+  await page.unroute("**/api/auth/google/start");
+  await signInFromFirstRun(tablet, "signed-in", await server.signIn("account-1"));
+  await expect(setup).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(offer).toContainText("Signed in.");
+  await expect(offer).not.toContainText("Sign in to the account");
+  // Signing in alone brings and stores nothing.
+  expect(tablet.calls).not.toContain("POST /api/sync");
+  await offer.getByRole("button", { name: "Bring my records here" }).click();
+  await expect(page.getByRole("navigation").first()).toBeVisible();
+  await page.goto("/#/cells");
+  await expect(page.getByRole("button", { name: /A100/ })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test("going back to the notice after a sign-in asks for the acceptance again", async ({ browser }) => {
+  const phone = await device(browser, createServer(), undefined);
+  const { page } = phone;
+  const notice = page.getByRole("heading", { level: 1, name: "Read this first" });
+  await page.getByRole("button", { name: "I have read this and accept it" }).click();
+  await signInFromFirstRun(phone, "cancelled");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(notice).toBeVisible();
+  await page.reload();
+  await expect(notice).toBeVisible();
+});
+
 test("first run offers no account while the server takes no records", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");

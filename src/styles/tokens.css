@@ -18,13 +18,19 @@
            re-verification, a check that could not run
    Every state also carries an icon, a shape, or a label. Contrast figures live in design.md and
    are enforced by src/ui/contrast.test.ts. */
-/* Physical colors for the 3D equipment only. Never applied to controls or states. */
+/* Physical colors for the 3D equipment, and for the disc behind the diver's initials, which takes their
+   bag's color. Never applied to another control or to a state. */
 :root {
   --bf-rig-red: #a42c22;
   --bf-rig-blue: #265799;
   --bf-rig-olive: #626442;
   --bf-rig-pink: #cf5f8f;
   --bf-rig-white: #deddda;
+  /* The initials on it, and its edge, in every theme. */
+  --bf-avatar-black: #2c3230;
+  --bf-avatar-light: #ffffff;
+  --bf-avatar-dark: #12100b;
+  --bf-avatar-edge: #8a8f8b;
   /* The Preflight tag's QR code: dark on light in every theme, so a camera reads it. Never a state. */
   --bf-tag-paper: #ffffff;
   --bf-tag-ink: #000000;

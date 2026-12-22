@@ -60,6 +60,26 @@ export function SettingsIcon(props: IconProps) {
   return <Icon {...props}><path d="M4 6h3M11 6h9M4 12h9M17 12h3M4 18h2M10 18h10" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="8" cy="18" r="2" /></Icon>;
 }
 
+/** The other apps: a grid of nine dots. */
+export function AppsIcon(props: IconProps) {
+  return <Icon {...props}><g fill="currentColor" stroke="none">{[5, 12, 19].flatMap((y) => [5, 12, 19].map((x) => <circle cx={x} cy={y} key={`${String(x)}-${String(y)}`} r="2" />))}</g></Icon>;
+}
+
+/** A diver with no name given: head and shoulders. */
+export function PersonIcon(props: IconProps) {
+  return <Icon {...props}><circle cx="12" cy="8.5" r="3.75" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></Icon>;
+}
+
+/** Sync between devices: two arrows, one each way. */
+export function SyncIcon(props: IconProps) {
+  return <Icon {...props}><path d="M4 9h15M15.5 5.5 19 9l-3.5 3.5" /><path d="M20 16H5M8.5 12.5 5 16l3.5 3.5" /></Icon>;
+}
+
+/** The user guide: an open book. */
+export function GuideIcon(props: IconProps) {
+  return <Icon {...props}><path d="M12 6.5C10 5 7 4.5 3.5 4.75v13.5C7 18 10 18.5 12 20c2-1.5 5-2 8.5-1.75V4.75C17 4.5 14 5 12 6.5z" /><path d="M12 6.5V20" /></Icon>;
+}
+
 /** Every step of a list: rows with their marks. */
 export function ListIcon(props: IconProps) {
   return <Icon {...props}><path d="M10 6h10M10 12h10M10 18h10" /><path d="M4 6h1.5M4 12h1.5M4 18h1.5" strokeWidth="2.5" /></Icon>;

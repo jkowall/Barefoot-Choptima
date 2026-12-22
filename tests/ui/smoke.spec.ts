@@ -11,7 +11,8 @@ test("shows the unofficial notice on first run and in Settings, with the version
   await expect(page.getByRole("note").first()).toContainText("Not affiliated with or endorsed by Dive Rite");
   await expect(page.getByRole("note").first()).toContainText("The manufacturer’s current checklist is authoritative");
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("link", { name: "Settings" }).first().click();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await openSetting(page, "About");
   const about = page.getByRole("region", { name: "About" });

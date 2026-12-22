@@ -139,7 +139,8 @@ test("a row of Settings opens as its own screen, and going back returns to the l
   await expect(page.getByRole("button", { name: /^Time limits / })).toBeFocused();
   await page.getByRole("button", { name: /^Appearance / }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeFocused();
-  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 });
 

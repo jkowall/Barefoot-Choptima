@@ -6,6 +6,8 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Added
 
+- A menu under your initials, at the top of every screen except during a run: sign in and sync, Unit and rig, export, Settings, the user guide, and a quick switch between Dark and Sunlight. The initials come from the name in Settings, which stays on your device, on the color of your own bag. It replaces the Settings link.
+- A switcher for the Barefoot apps beside it, or in the menu on a phone. Nothing is passed between the apps.
 - Save up to ten rig setups under your own names and switch between them in Settings > Unit and rig. Each keeps its own unit parts, tanks, BCD, and stage cylinders. Switching changes the pictures and the 3D model, and never your lists, your unit's generation, or its serial.
 - Settings > Unit and rig shows the 3D model all the time, beside the choices on a wide screen and above them on a phone, so each change shows as you make it.
 - On a wide screen, Settings shows your rig in 3D beside the list, with your unit, its serial, the tanks, BCD, stage cylinders, and unit parts.

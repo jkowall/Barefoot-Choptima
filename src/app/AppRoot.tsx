@@ -1,7 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import "../styles/screens.css";
 import "../styles/account.css";
+import "../styles/menu.css";
 import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui";
+import { MenuButtons, Menus, type MenuKind } from "./AppMenu";
 import { FirstRun } from "./FirstRun";
 import { navigate, replaceRoute, useRoute } from "./hooks";
 import { Cells } from "./cells/Cells";
@@ -14,7 +16,7 @@ import { Maintenance } from "./maintenance/Maintenance";
 import { RigViewer } from "../rig/RigViewer";
 import { BackLink } from "./StageLink";
 import { useTheme } from "./theme";
-import { firstRunComplete, noteOpenedFromTag, openApp, openSettingsSection, openStatusRecords, useApp } from "./store";
+import { firstRunComplete, noteOpenedFromTag, openApp, openStatusRecords, useApp } from "./store";
 import { useReturnsDue } from "./returnGap";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
@@ -55,6 +57,9 @@ export function AppRoot() {
     if (subscriptionGates()) void refreshSubscription();
   }, []);
 
+  // Held with the screen it was opened on, so going to another, also with the browser's Back, closes it.
+  const [menu, setMenu] = useState<{ readonly kind: MenuKind; readonly route: typeof route } | undefined>(undefined);
+
   const store = useApp((state) => state.repo)?.sync;
   useEffect(() => (store === undefined ? undefined : startSync(store)), [store]);
 
@@ -83,24 +88,28 @@ export function AppRoot() {
   }
   // First run cannot be bypassed: whatever the address, nothing else shows until the settings record
   // holds an acceptance of the current notice and a unit generation.
-  if (!firstRunComplete(settings)) return <div className="bf-shell" data-focused="" data-stage="side"><main className="bf-shell__main"><FirstRun /></main></div>;
+  if (settings === undefined || !firstRunComplete(settings)) return <div className="bf-shell" data-focused="" data-stage="side"><main className="bf-shell__main"><FirstRun /></main></div>;
 
   const active = route === "gallery" || route === "preflight" ? "today" : route;
   // Maintenance is a row of Settings, so Settings stays marked in the navigation while it shows.
   const marked = active === "maintenance" ? "settings" : active === "explorer" ? undefined : active;
+  const focused = active === "explorer" || (active === "run" && runInFocus(runs, currentRunId));
   return (
+    <>
+    {/* Before the shell: a panel that closes gives the focus back first, and the screen it led to then takes it. */}
+    <Menus onClose={() => setMenu(undefined)} open={!focused && menu?.route === route ? menu.kind : undefined} settings={settings} />
     <AppShell
       {...(marked === undefined ? {} : { active: marked })}
-      focused={active === "explorer" || (active === "run" && runInFocus(runs, currentRunId))}
+      focused={focused}
       footer={<UnofficialNotice variant="compact" />}
       navigation={NAVIGATION}
       onNavigate={(key, event) => {
         event.preventDefault();
-        if (key === "settings") openSettingsSection(undefined);
         if (key === "status") openStatusRecords(undefined);
         navigate(key);
       }}
       stage={active === "today" || active === "run" ? "side" : active === "explorer" ? "none" : "top"}
+      tools={<MenuButtons active={marked === "settings"} onOpen={(kind) => setMenu({ kind, route })} settings={settings} />}
     >
       <ReturnsDue />
       {active === "today" && <Today />}
@@ -112,5 +121,6 @@ export function AppRoot() {
       {active === "maintenance" && <Maintenance />}
       {active === "explorer" && settings?.generation !== undefined && <RigViewer back={<BackLink to={explorerFrom} />} generation={settings.generation} key={settings.generation} />}
     </AppShell>
+    </>
   );
 }

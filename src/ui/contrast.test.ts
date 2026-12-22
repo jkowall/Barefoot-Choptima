@@ -129,3 +129,18 @@ describe.each([
     expect(contrastRatio(theme["danger-ink"], theme.danger)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe("the diver's initials", () => {
+  const value = (name: string) => new RegExp(`--bf-${name}: (#[0-9a-f]{6});`).exec(tokens)?.[1] ?? "";
+
+  it.each([
+    ["avatar-light", "avatar-black"],
+    ["avatar-light", "rig-red"],
+    ["avatar-light", "rig-blue"],
+    ["avatar-light", "rig-olive"],
+    ["avatar-dark", "rig-pink"],
+    ["avatar-dark", "rig-white"],
+  ])("%s reads on %s", (ink, fill) => {
+    expect(contrastRatio(value(ink), value(fill))).toBeGreaterThanOrEqual(4.5);
+  });
+});

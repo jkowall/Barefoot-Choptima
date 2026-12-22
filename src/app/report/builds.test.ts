@@ -19,12 +19,14 @@ function run(cellId: string, completedAt: string, readable: boolean, completedHl
   } as unknown as LoadedRun;
 }
 
+const moment = (hlc: string) => ({ at: hlc, hlc });
+
 describe("newerUnreadableReading", () => {
   it("finds a newer reading of the cell only in a run whose content version is not held", () => {
-    expect(newerUnreadableReading([run("A", "2026-12-02T10:00:00Z", false)], "A", "2026-12-01T10:00:00Z")).toBe(true);
-    expect(newerUnreadableReading([run("A", "2026-11-30T10:00:00Z", false)], "A", "2026-12-01T10:00:00Z")).toBe(false);
-    expect(newerUnreadableReading([run("A", "2026-12-02T10:00:00Z", true)], "A", "2026-12-01T10:00:00Z")).toBe(false);
-    expect(newerUnreadableReading([run("B", "2026-12-02T10:00:00Z", false)], "A", "2026-12-01T10:00:00Z")).toBe(false);
+    expect(newerUnreadableReading([run("A", "2026-12-02T10:00:00Z", false)], "A", moment("2026-12-01T10:00:00Z"))).toBe(true);
+    expect(newerUnreadableReading([run("A", "2026-11-30T10:00:00Z", false)], "A", moment("2026-12-01T10:00:00Z"))).toBe(false);
+    expect(newerUnreadableReading([run("A", "2026-12-02T10:00:00Z", true)], "A", moment("2026-12-01T10:00:00Z"))).toBe(false);
+    expect(newerUnreadableReading([run("B", "2026-12-02T10:00:00Z", false)], "A", moment("2026-12-01T10:00:00Z"))).toBe(false);
     // With no readable reading at all, any unreadable one counts.
     expect(newerUnreadableReading([run("A", "2026-11-30T10:00:00Z", false)], "A")).toBe(true);
   });
@@ -98,8 +100,16 @@ describe("the builds a unit report lists", () => {
     expect(unitBuilds(later).map((item) => item.runId)).toEqual(["right", "ahead"]);
     const [ahead, right] = [run("A", "2027-12-01T10:00:00Z", false, "1"), run("A", "2026-12-01T10:00:00Z", false, "2")];
     expect(byReadingTime([ahead, right])).toEqual([right, ahead]);
-    expect(newerUnreadableReading([right], "A", "1")).toBe(true);
-    expect(newerUnreadableReading([ahead], "A", "2")).toBe(false);
+    expect(newerUnreadableReading([right], "A", moment("1"))).toBe(true);
+    expect(newerUnreadableReading([ahead], "A", moment("2"))).toBe(false);
+  });
+
+  it("counts an unreadable reading that another device's clock puts after the one shown", () => {
+    const stamp = (at: string, device: string) => `${String(Date.parse(at))}-0000-${device}`;
+    const unreadable = run("A", "2026-12-01T11:00:00Z", false, stamp("2026-12-01T11:00:00Z", "device2"));
+    const shown = (at: string) => ({ at, hlc: stamp("2026-12-01T14:00:00Z", "device1") });
+    expect(newerUnreadableReading([unreadable], "A", shown("2026-12-01T09:00:00Z"))).toBe(true);
+    expect(newerUnreadableReading([unreadable], "A", shown("2026-12-01T12:00:00Z"))).toBe(false);
   });
 
   it("lists at most ten builds", () => {

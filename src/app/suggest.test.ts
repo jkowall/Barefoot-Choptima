@@ -199,6 +199,9 @@ describe("build facts", () => {
     expect(suggestNext([build, dive], NOW, DAY)).toEqual({ reason: "order-unknown", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }] });
     // Nor when the run of that dive does not count.
     expect(suggestNext([build], NOW, DAY, [dive]).primary.kind).toBe("survival");
+    // One that closed the day leads to a full build, as it does when the order is known.
+    const day = run("postDive", "2026-12-19T11:00:00.000Z", { stamp: stamp("2026-12-19T11:00:00.000Z", "device2") });
+    expect(suggestNext([build, day], NOW, DAY)).toEqual({ reason: "order-unknown", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] });
     // The same device cannot be in doubt, and neither are two whose clocks say what the stamps do.
     const own = run("postDive", "2026-12-19T11:00:00.000Z", { stamp: stamp("2026-12-19T11:00:00.000Z", "device1") });
     expect(suggestNext([build, own], NOW, DAY).reason).toBe("after-build");

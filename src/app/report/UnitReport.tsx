@@ -11,7 +11,7 @@ import { useNow } from "../hooks";
 import { MissingCellDetails } from "../DueCells";
 import { latestReadings } from "../cells/latest";
 import { cellsUncertain } from "../due";
-import { lastReadingStamp, lastRunUnknown } from "../omitted";
+import { lastReading, latestUnknown } from "../omitted";
 import { isUnresolved } from "../standing";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
@@ -97,7 +97,7 @@ export function UnitReport() {
 
         <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
-          {lastRunUnknown([...allBuilds, ...leftOut]) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
+          {latestUnknown([...allBuilds, ...leftOut]) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {latestChecked === undefined ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noLatestCheckThisUnit : REPORT.noLatestCheck}</p>
             : latestChecked.check.kind === "unresolved" ? <Callout title={REPORT.latestUnresolved(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" />
             : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
@@ -164,7 +164,7 @@ type BuildCheck = { readonly kind: "unknown" } | { readonly kind: "unresolved" }
 
 /** A build's cell check: unresolved when its merged records clash or could not be checked, not known when this build holds no copy of its list, none when it recorded no cell reading. */
 function buildCheck(run: Build, current: ReturnType<typeof thresholds>): BuildCheck {
-  if (isUnresolved(run)) return { kind: lastReadingStamp(run) === undefined ? "none" : "unresolved" };
+  if (isUnresolved(run)) return { kind: lastReading(run) === undefined ? "none" : "unresolved" };
   if (run.content === undefined) return { kind: "unknown" };
   // Readings the run recorded, not fields its list offers: a build that skipped every cell step took no check.
   const hasCells = runCellReadings(run.content.definition, run.state).length > 0;
@@ -237,7 +237,7 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   });
   // A reading in a run this app cannot read is never silently passed over for an older one. It does
   // not say in which gas, so the older of the two shown counts.
-  const unreadable = newerUnreadableReading(runs, record.id, air === undefined || oxygen === undefined ? undefined : air.hlc < oxygen.hlc ? air.hlc : oxygen.hlc);
+  const unreadable = newerUnreadableReading(runs, record.id, air === undefined || oxygen === undefined ? undefined : air.hlc < oxygen.hlc ? air : oxygen);
   const unresolved = !unreadable && newerLeftOut;
   return (
     <li className="bf-report__cell">

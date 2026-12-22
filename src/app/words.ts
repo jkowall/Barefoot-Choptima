@@ -121,7 +121,7 @@ export const MAINTENANCE = {
   calendarButton: "Download calendar file",
   calendarEmpty: "Nothing has a date yet: no reminder has a last-done date, and no cell in service or spare has an expiry date.",
   /** While something about the cells is missing here. */
-  calendarEmptyHere: "No reminder and no cell on this device has a date yet.",
+  calendarEmptyHere: "Nothing here has a date yet: no reminder has a last-done date, and no cell in service or spare on this device has an expiry date.",
   calendarName: "Barefoot Choptima",
   dueTitle: "Maintenance due",
   dueNone: "No reminder is due or coming up, and no cell is inside your order lead time.",

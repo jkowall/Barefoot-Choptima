@@ -606,6 +606,33 @@ describe("a copy of an installation", () => {
     expect(await holdOf(third)).toBeUndefined();
   });
 
+  it("waits for them also when the record that names them is held", async () => {
+    await start(phone, RUN);
+    for (let count = 0; count < MAX_CHANGES_PER_PUSH; count += 1) await command(phone, RUN, (state, c) => addNote(definition, state, { text: "n" }, c));
+    value(await tablet.repo.importAll(await fileOf(phone)));
+    await command(phone, RUN, (state, c) => resumeRun(definition, state, {}, c));
+    await battery(phone, RUN);
+    // Its clock is two days ahead when it first syncs, and only the first of two requests gets through.
+    world.setSkew(phone, 2 * 86_400);
+    let pushes = 0;
+    phone.network = (send, request) => {
+      if (request.changes.length > 0) pushes += 1;
+      return pushes > 1 ? offline() : send();
+    };
+    await phone.sync();
+    await tablet.settle();
+    expect((await overview(tablet)).held).toMatchObject([{ kind: "runRecord", reason: "clock-ahead" }]);
+    // The tablet has every entry that came, and names the same unit. Only the held record says that more is to come.
+    expect(await standing(tablet)).toBe("clear");
+    expect(await holdOf(tablet)).toMatchObject({ arriving: true });
+    const third = await world.device("third", "account-3");
+    value(await third.repo.importAll(await fileOf(tablet)));
+    expect(await holdOf(third)).toMatchObject({ arriving: true });
+    phone.network = (send) => send();
+    await settleAll([phone, tablet]);
+    expect(await holdOf(tablet)).not.toMatchObject({ arriving: true });
+  });
+
   it("is found when it set a field alone at a time when the other still wrote records whole", async () => {
     const id = "device1";
     const cellId = "0193e1a0-0000-7000-8000-0000000000c7";

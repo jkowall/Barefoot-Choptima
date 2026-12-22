@@ -4,7 +4,7 @@
  * count. Pure.
  */
 import type { ReadingGas } from "../../checklists/types";
-import { orderUnknown, type CellPoint } from "../../engine";
+import { orderUnknown, type CellPoint, type Moment } from "../../engine";
 import { newerUnresolvedReading, type ReadingOf } from "../omitted";
 import type { LoadedRun } from "../store";
 
@@ -39,18 +39,18 @@ export function newestReading(points: readonly CellPoint[], gas: ReadingGas): Ce
 export function latestReadings(points: readonly CellPoint[], runs: readonly LoadedRun[], sought: ReadingOf): LatestReadings {
   const [airFrom, oxygenFrom] = [newestPoint(points, "air"), newestPoint(points, "oxygen")];
   const ratioFrom = points.filter((point) => point.ratio !== undefined).at(-1);
-  const leftOutSince = (air?: string, oxygen?: string) => newerUnresolvedReading(runs, sought, "air", air) || newerUnresolvedReading(runs, sought, "oxygen", oxygen);
+  const leftOutSince = (air?: Moment, oxygen?: Moment) => newerUnresolvedReading(runs, sought, "air", air) || newerUnresolvedReading(runs, sought, "oxygen", oxygen);
   return {
     air: airFrom?.air,
     oxygen: oxygenFrom?.oxygen,
     airFrom,
     oxygenFrom,
     ratioFrom,
-    newerLeftOut: leftOutSince(airFrom?.air?.hlc, oxygenFrom?.oxygen?.hlc),
-    newerPairLeftOut: ratioFrom !== undefined && leftOutSince(ratioFrom.hlc, ratioFrom.hlc),
+    newerLeftOut: leftOutSince(airFrom?.air, oxygenFrom?.oxygen),
+    newerPairLeftOut: ratioFrom !== undefined && leftOutSince(ratioFrom, ratioFrom),
     orderUnknown: ([airFrom?.air, oxygenFrom?.oxygen] as const).some((shown, index) => shown !== undefined && points.some((point) => {
       const other = index === 0 ? point.air : point.oxygen;
       return other !== undefined && orderUnknown(other, shown);
-    })),
+    })) || (ratioFrom !== undefined && points.some((point) => point.ratio !== undefined && orderUnknown(point, ratioFrom))),
   };
 }

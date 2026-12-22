@@ -414,7 +414,8 @@ export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecord
   const [x, y] = [fieldValues(kind, stored), fieldValues(kind, came)];
   const [s, t] = [fieldStampsOf(kind, stored), fieldStampsOf(kind, came)];
   const writes = new Set([came.updated, ...t.values()]);
-  const newest = [stored.updated, ...s.values()].reduce((last, stamp) => (stamp > last ? stamp : last));
+  // By the fields alone: the record's own stamp can be of a version that only passed them on.
+  const newest = [...s.values()].reduce((last, stamp) => (stamp > last ? stamp : last), "");
   const wasWhole = (stamp: Hlc) => wholeUntil !== undefined && stamp <= wholeUntil;
   const { known, late } = RULES[kind];
   const wroteAlone = (stamp: Hlc) => known.some((name) => !late.includes(name) && (t.get(name) ?? "") < stamp);

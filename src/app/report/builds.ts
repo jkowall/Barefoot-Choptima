@@ -3,11 +3,11 @@
  * with the counts History shows for each. Pure: it reads loaded runs and computes nothing new.
  */
 import type { ChecklistKind } from "../../checklists/types";
-import { activity, compareInstants, laterFirst, runCellReadings } from "../../engine";
-import type { Hlc, LinearityThresholds, StatsRun } from "../../engine";
+import { activity, compareInstants, laterFirst, mayFollow, runCellReadings } from "../../engine";
+import type { Hlc, LinearityThresholds, Moment, StatsRun } from "../../engine";
 import type { Settings } from "../../storage";
 import { cellFlagCount } from "../stats";
-import { lastReadingStamp } from "../omitted";
+import { lastOf, lastReading } from "../omitted";
 import { isUnresolved } from "../standing";
 import type { LoadedRun } from "../store";
 import { otherUnit } from "../unit";
@@ -77,14 +77,14 @@ export function firstRunAt(runs: readonly LoadedRun[]): string | undefined {
 
 /**
  * Whether a run whose content version this app does not have holds a reading of `cellId` (a value
- * recorded with that cell in its position) completed after `after`, or at all when `after` is
- * absent. Such a run cannot be read into points, so the report's latest reading may not be the
+ * recorded with that cell in its position) that may have been completed after `after`, or any at all
+ * when `after` is absent. Such a run cannot be read into points, so the report's latest reading may not be the
  * cell's latest.
  */
-export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: string, after?: Hlc): boolean {
+export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: string, after?: Moment): boolean {
   return runs.some((run) => run.content === undefined && Object.values(run.state.steps).some((step) =>
     step.status === "completed"
-    && (after === undefined || (step.completedHlc !== undefined && step.completedHlc > after))
+    && (after === undefined || (step.completedAt !== undefined && step.completedHlc !== undefined && mayFollow({ at: step.completedAt, hlc: step.completedHlc }, after)))
     && Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId === cellId)));
 }
 
@@ -95,21 +95,15 @@ export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: strin
  * applied or not. A run with none falls back to its last work.
  */
 export function cellReadingStamp(run: LoadedRun): Hlc {
-  let latest: Hlc | undefined;
-  const later = (stamp: Hlc) => { if (latest === undefined || stamp > latest) latest = stamp; };
   // An unresolved run: its folded state may lack a reading the diver took, so its events are read.
-  if (isUnresolved(run)) return lastReadingStamp(run) ?? run.state.lastWorkHlc;
+  if (isUnresolved(run)) return lastReading(run)?.hlc ?? run.state.lastWorkHlc;
   // A run this app can read: every cell reading its list records, registered cell or not.
-  if (run.content !== undefined) {
-    for (const reading of runCellReadings(run.content.definition, run.state)) later(reading.hlc);
-    return latest ?? run.state.lastWorkHlc;
-  }
-  for (const step of Object.values(run.state.steps)) {
-    if (step.status !== "completed" || step.completedHlc === undefined) continue;
-    if (!Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId !== undefined)) continue;
-    later(step.completedHlc);
-  }
-  return latest ?? run.state.lastWorkHlc;
+  if (run.content !== undefined) return lastOf(runCellReadings(run.content.definition, run.state))?.hlc ?? run.state.lastWorkHlc;
+  const read = Object.values(run.state.steps).flatMap((step) =>
+    step.status === "completed" && step.completedAt !== undefined && step.completedHlc !== undefined
+    && Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId !== undefined)
+      ? [{ at: step.completedAt, hlc: step.completedHlc }] : []);
+  return lastOf(read)?.hlc ?? run.state.lastWorkHlc;
 }
 
 /** Runs newest first by when their cell readings were taken, not by when they were finished. */

@@ -66,6 +66,11 @@ export function orderUnknown(a: Moment, b: Moment): boolean {
   return first < second !== a.hlc < b.hlc;
 }
 
+/** Whether the first thing may have come after the second: its stamp says so, or nobody can say (`orderUnknown`). */
+export function mayFollow(a: Moment, b: Moment): boolean {
+  return a.hlc > b.hlc || orderUnknown(a, b);
+}
+
 /** The moment of a run's last work. */
 export function lastWork(state: Pick<RunState, "lastWorkAt" | "lastWorkHlc">): Moment {
   return { at: state.lastWorkAt, hlc: state.lastWorkHlc };

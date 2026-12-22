@@ -124,6 +124,14 @@ describe("whether a version of this device's own is of this installation", () =>
     expect(same(cell("6"), cell("3", { doNotUseAfter: "2027-01-01" }), "6")).toBe(true);
   });
 
+  it("is judged by the fields, not by who passed the record on last", () => {
+    // The copy wrote the record whole at 2. Another device sends each version on under a stamp of its own.
+    const came = republished("cellRecord", cell("2", { doNotUseAfter: "2027-01-01" }), "7");
+    expect(same(cell("1"), came, "3")).toBe(false);
+    expect(same(republished("cellRecord", cell("1"), "6"), came, "3")).toBe(false);
+    expect(same(republished("cellRecord", cell("3"), "6"), came, "3")).toBe(true);
+  });
+
   it("is refused when it holds a field set after something that is still here", () => {
     const stored = applyChange("cellRecord", cell("1"), new Map([["notes", "n"]]), "3");
     expect(same(stored, applyChange("cellRecord", cell("1"), new Map([["doNotUseAfter", "2027-01-01"]]), "2"))).toBe(false);

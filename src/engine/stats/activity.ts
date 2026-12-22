@@ -4,11 +4,11 @@
  */
 import type { ChecklistKind, UnitGeneration } from "../../checklists/types";
 import { allSteps } from "../content";
-import type { Hlc, Instant, RunStatus } from "../types";
+import type { Instant, RunStatus } from "../types";
 import { rangeFlags } from "../views";
 import { roleSeries } from "./series";
-import { laterFirst, liveRuns } from "./types";
-import type { StatsRun } from "./types";
+import { lastWork, laterFirst, liveRuns } from "./types";
+import type { Moment, StatsRun } from "./types";
 
 export interface RunCounts {
   readonly runId: string;
@@ -28,8 +28,8 @@ export interface LatestRun {
   readonly runId: string;
   readonly generation: UnitGeneration;
   readonly endedAt: Instant;
-  /** The stamp of its last work. */
-  readonly hlc: Hlc;
+  /** When its last work was recorded. */
+  readonly worked: Moment;
 }
 
 export interface Activity {
@@ -80,7 +80,7 @@ export function activity(runs: readonly StatsRun[]): Activity {
   for (const { state } of [...live].sort((a, b) => laterFirst(a.state, b.state))) {
     byList[state.kind][state.status] += 1;
     if (state.status !== "completed" || state.endedAt === undefined) continue;
-    latestCompleted[state.kind] ??= { runId: state.runId, generation: state.generation, endedAt: state.endedAt, hlc: state.lastWorkHlc };
+    latestCompleted[state.kind] ??= { runId: state.runId, generation: state.generation, endedAt: state.endedAt, worked: lastWork(state) };
   }
   const diveTimes = roleSeries(live, "dive-time-minutes").filter((point) => point.kind === "postDive");
   return {

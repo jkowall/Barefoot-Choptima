@@ -51,6 +51,7 @@ const EXPECTED_EXPORTS = [
   "foldCells",
   "lastWork",
   "laterFirst",
+  "mayFollow",
   "orderUnknown",
   "liveRuns",
   "positionSeries",

@@ -6,8 +6,8 @@
  * apply still holds a reading the diver took. Pure.
  */
 import type { CellPosition, ChecklistKind, ReadingGas } from "../checklists/types";
-import { lastWork, laterFirst, orderUnknown } from "../engine";
-import type { Hlc, Moment, RunEvent } from "../engine";
+import { lastWork, laterFirst, mayFollow, orderUnknown } from "../engine";
+import type { Moment, RunEvent } from "../engine";
 import { findStep } from "./content";
 import { isLeftOut } from "./standing";
 import type { LoadedRun } from "./store";
@@ -35,30 +35,27 @@ function holdsReading(run: LoadedRun, event: Completion, sought?: ReadingOf, gas
   });
 }
 
-/** The stamp of the run's last completion holding a cell reading, applied or not; undefined when it has none. */
-export function lastReadingStamp(run: LoadedRun, sought?: ReadingOf, gas?: ReadingGas): Hlc | undefined {
-  let latest: Hlc | undefined;
-  for (const event of run.events) {
-    if (event.type !== "step.completed" || !holdsReading(run, event, sought, gas)) continue;
-    if (latest === undefined || event.hlc > latest) latest = event.hlc;
-  }
-  return latest;
+/** The one stamped last. */
+export function lastOf<T extends Moment>(moments: readonly T[]): T | undefined {
+  return moments.reduce<T | undefined>((last, moment) => (last === undefined || moment.hlc > last.hlc ? moment : last), undefined);
 }
 
-/** True when an unresolved run holds a reading of `sought` in this gas stamped after `after`, or any at all when `after` is absent. */
-export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: ReadingOf, gas: ReadingGas, after?: Hlc): boolean {
-  return runs.some((run) => {
-    if (!isLeftOut(run)) return false;
-    const stamp = lastReadingStamp(run, sought, gas);
-    return stamp !== undefined && (after === undefined || stamp > after);
-  });
+/** The run's last completion holding a cell reading, applied or not; undefined when it has none. */
+export function lastReading(run: LoadedRun): Moment | undefined {
+  return lastOf(run.events.filter((event) => event.type === "step.completed" && holdsReading(run, event)));
 }
 
-/** The latest unresolved run of these lists whose last work is stamped after `after`, or at all when `after` is absent. */
-export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonly ChecklistKind[], after?: Hlc): LoadedRun | undefined {
+/** True when an unresolved run holds a reading of `sought` in this gas that may be from after `after`, or any at all when `after` is absent. */
+export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: ReadingOf, gas: ReadingGas, after?: Moment): boolean {
+  return runs.some((run) => isLeftOut(run) && run.events.some((event) =>
+    event.type === "step.completed" && (after === undefined || mayFollow(event, after)) && holdsReading(run, event, sought, gas)));
+}
+
+/** The latest unresolved run of these lists whose last work may be from after `after`, or at all when `after` is absent. */
+export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonly ChecklistKind[], after?: Moment): LoadedRun | undefined {
   return runs
     .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && kinds.includes(run.state.kind)
-      && (after === undefined || run.state.lastWorkHlc > after) && isLeftOut(run))
+      && (after === undefined || mayFollow(lastWork(run.state), after)) && isLeftOut(run))
     .sort((a, b) => laterFirst(a.state, b.state))[0];
 }
 
@@ -69,12 +66,12 @@ export function unresolvedLast(runs: readonly LoadedRun[]): LoadedRun | undefine
 }
 
 /**
- * True when an unresolved run holds a dive time stamped after `after`, whatever became of the run,
+ * True when an unresolved run holds a dive time that may be from after `after`, whatever became of the run,
  * applied or not. "After" is the total's own rule (`scrubberFacts`).
  */
 export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: Moment): boolean {
   return runs.some((run) => run.state.kind === "postDive" && isLeftOut(run) && run.events.some((event) => {
-    if (event.type !== "step.completed" || (event.hlc <= after.hlc && !orderUnknown(event, after))) return false;
+    if (event.type !== "step.completed" || !mayFollow(event, after)) return false;
     const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
     // Without the list's content only a number in minutes may be the dive time.
     return Object.entries(event.values).some(([fieldId, value]) => value.kind === "number" && (fields === undefined ? value.unit === "min" : fields.some((field) => field.id === fieldId && field.role === "dive-time-minutes")));
@@ -87,15 +84,35 @@ export function hidesRecords(run: LoadedRun): boolean {
 }
 
 /**
- * True when the last run of one of the lists may not be the last: the clocks of two devices do not
- * agree on whether another run came after it. What the screens show as the latest is of such a run.
+ * True when the last run of one of the lists, or the last value recorded for one of its number
+ * fields, may not be the last: the clocks of two devices do not agree on whether another came after
+ * it. What the screens show as the latest is one of these. A run can have been finished last and hold
+ * the older reading, so the values are looked at apart from the runs.
  */
-export function lastRunUnknown(runs: readonly LoadedRun[]): boolean {
-  // Assembly and Survival are both builds, and hold the same readings.
-  const lists: readonly (readonly ChecklistKind[])[] = [["assembly", "survival"], ["preflight"], ["postDive"]];
-  return lists.some((kinds) => {
-    const listed = runs.filter((run) => kinds.includes(run.state.kind)).sort((a, b) => laterFirst(a.state, b.state));
-    const last = listed[0];
-    return last !== undefined && listed.some((run) => orderUnknown(lastWork(run.state), lastWork(last.state)));
+export function latestUnknown(runs: readonly LoadedRun[]): boolean {
+  const moments = new Map<string, Moment[]>();
+  const add = (key: string, moment: Moment) => {
+    const known = moments.get(key);
+    if (known === undefined) moments.set(key, [moment]);
+    else known.push(moment);
+  };
+  for (const run of runs) {
+    // Assembly and Survival are both builds, and hold the same readings.
+    const list = run.state.kind === "survival" ? "assembly" : run.state.kind;
+    add(list, lastWork(run.state));
+    for (const event of run.events) {
+      if (event.type !== "step.completed") continue;
+      const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
+      const names = Object.entries(event.values).flatMap(([fieldId, value]) => {
+        if (value.kind !== "number") return [];
+        // Without the list's content, a number recorded with a cell is a reading.
+        return fields?.find((field) => field.id === fieldId)?.role ?? (value.cellId === undefined ? fieldId : "cell-mv");
+      });
+      for (const name of new Set(names)) add(`${list}/${name}`, event);
+    }
+  }
+  return [...moments.values()].some((of) => {
+    const last = lastOf(of);
+    return last !== undefined && of.some((moment) => orderUnknown(moment, last));
   });
 }

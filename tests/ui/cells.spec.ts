@@ -561,7 +561,7 @@ test("a cell whose details are missing shows no reading of the position from bef
   await expect(page.getByText("Reads low")).toBeVisible();
   await page.goto("/#/maintenance");
   await expect(named).toBeVisible();
-  await expect(page.getByText("No reminder and no cell on this device has a date yet.")).toBeVisible();
+  await expect(page.getByText("Nothing here has a date yet: no reminder has a last-done date, and no cell in service or spare on this device has an expiry date.")).toBeVisible();
   await page.goto("/#/history");
   await page.getByRole("button", { name: "Unit report" }).click();
   await expect(named).toBeVisible();

@@ -3,7 +3,7 @@ import { foldRun, type RunEvent, lastWork } from "../engine";
 import { as010, finish, handOf } from "../engine/testing/release010";
 import { driveRun, type DrivenRun } from "../engine/testing/realRuns";
 import { contentFor } from "./content";
-import { newerUnresolvedDiveTime } from "./omitted";
+import { latestUnknown, newerUnresolvedDiveTime } from "./omitted";
 import { isUnresolved } from "./standing";
 import { nextList } from "./startBasis";
 import type { LoadedRun } from "./store";
@@ -56,5 +56,29 @@ describe.each(["gen1", "gen2"] as const)("a Post Dive whose records do not count
     expect(newerUnresolvedDiveTime([{ ...postDive, events: postDive.events.map((event) => ({ ...event, at: "2020-01-01T00:00:00.000Z" })) }], built)).toBe(true);
     expect(newerUnresolvedDiveTime([assembly, postDive], lastWork(postDive.state))).toBe(false);
     expect(newerUnresolvedDiveTime([loaded(driveRun({ kind: "postDive", generation, seed: 202, startSeconds: 20_000 }).events)], built)).toBe(false);
+  });
+});
+
+describe("whether the latest run or value may not be the latest", () => {
+  const moment = (at: string, stamped: string, device: string) => ({ at: `2026-12-19T${at}:00.000Z`, hlc: `${String(Date.parse(`2026-12-19T${stamped}:00.000Z`))}-0000-${device}` });
+  /** A run with one number recorded at `read`, last worked on at `worked`. */
+  const of = (kind: string, read: ReturnType<typeof moment>, worked: ReturnType<typeof moment>, value: object = { kind: "number", raw: "10", unit: "mV" }) =>
+    ({ runId: `${kind}-${read.hlc}`, state: { kind, lastWorkAt: worked.at, lastWorkHlc: worked.hlc }, events: [{ type: "step.completed", stepId: "s", ...read, values: { f: value } }] }) as unknown as LoadedRun;
+  // One device's clock ran five hours ahead at 08:00 and was then set right, so it stamps late.
+  const [late, later] = [moment("09:00", "14:00", "device1"), moment("09:18", "14:05", "device1")];
+  const [other, otherEnd] = [moment("09:05", "09:05", "device2"), moment("09:12", "09:12", "device2")];
+
+  it("is so when two devices' clocks disagree on the runs", () => {
+    expect(latestUnknown([of("assembly", late, late), of("survival", other, other)])).toBe(true);
+    expect(latestUnknown([of("assembly", late, late), of("preflight", other, other)])).toBe(false);
+    expect(latestUnknown([of("assembly", late, later)])).toBe(false);
+    expect(latestUnknown([])).toBe(false);
+  });
+
+  it("is so when they agree on the runs, and not on what was read last in them", () => {
+    expect(latestUnknown([of("assembly", late, later), of("assembly", other, otherEnd)])).toBe(true);
+    // Only a number is shown as the latest of its kind.
+    const mark = { kind: "toggle", on: true };
+    expect(latestUnknown([of("assembly", late, later, mark), of("assembly", other, otherEnd, mark)])).toBe(false);
   });
 });

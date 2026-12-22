@@ -8,7 +8,7 @@ import { valueByRole } from "../cells/readings";
 import type { Instant, RecordedValue } from "../types";
 import { roleSeries } from "./series";
 import type { SeriesPoint } from "./series";
-import { lastWork, laterFirst, liveRuns, orderUnknown } from "./types";
+import { lastWork, laterFirst, liveRuns, mayFollow, orderUnknown } from "./types";
 import type { Moment, StatsRun } from "./types";
 
 export interface ScrubberBuild {
@@ -57,6 +57,6 @@ export function scrubberFacts(runs: readonly StatsRun[]): ScrubberFacts {
     ...optional("condition", valueByRole(definition, state, "scrubber-condition")),
     ...optional("minutesUsed", valueByRole(definition, state, "scrubber-minutes-used")),
   };
-  const diveTimesSince = roleSeries(live, "dive-time-minutes").filter((point) => point.kind === "postDive" && (point.hlc > state.lastWorkHlc || orderUnknown(point, build.worked)));
+  const diveTimesSince = roleSeries(live, "dive-time-minutes").filter((point) => point.kind === "postDive" && mayFollow(point, build.worked));
   return { build, diveTimesSince, diveMinutesSince: diveTimesSince.reduce((sum, point) => sum + (point.value ?? 0), 0), orderUnknown: diveTimesSince.some((point) => orderUnknown(point, build.worked)) };
 }

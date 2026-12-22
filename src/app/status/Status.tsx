@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CellPosition, ChecklistKind, FieldRole } from "../../checklists/types";
 import { activity, CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, positionSeries, pressureSeries, roleSeries, scrubberFacts } from "../../engine";
-import type { CellEvent, CellPoint, LinearityThresholds, RecordedValue, SeriesPoint, StatsRun } from "../../engine";
+import type { CellEvent, CellPoint, LinearityThresholds, Moment, RecordedValue, SeriesPoint, StatsRun } from "../../engine";
 import { describeExpiry } from "../../engine/cells/messages";
 import {
   ACTIVITY_COUNTS_NOTE,
@@ -21,7 +21,7 @@ import { Mark } from "../Mark";
 import { NoticeLines } from "../NoticeLines";
 import { MissingCellDetails } from "../DueCells";
 import { cellsUncertain, cellsWithoutDetails, existingCells, othersWithoutDetails } from "../due";
-import { hidesRecords, lastRunUnknown, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
+import { hidesRecords, lastOf, latestUnknown, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
 import { exploreFrom, selectCell, selectSheet, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
@@ -119,7 +119,7 @@ export function Status() {
             </div>
           )}
           {leftOut.length > 0 && <LeftOut runs={leftOut} />}
-          {lastRunUnknown(runs) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
+          {latestUnknown(runs) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {(view === "oxygen" || view === "air" || view === "ratio") && (
             <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
               {cells.length === 0 && !uncertain && <p className="bf-panel__note">{STATUS.noCells}</p>}
@@ -183,16 +183,16 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
     );
   };
   const outside = rangeWords(inRange);
-  const newerBuild = (after: string | undefined) => newerUnresolvedFinish(runs, ["assembly"], after) !== undefined && <Mark alert={false} words={`${STATUS.newerUnresolvedBuild} `} />;
+  const newerBuild = (after: Moment | undefined) => newerUnresolvedFinish(runs, ["assembly"], after) !== undefined && <Mark alert={false} words={`${STATUS.newerUnresolvedBuild} `} />;
   switch (view) {
     case "oxygen": case "air": case "ratio": {
       return latest(cellSeriesFor(view, lines, inRange, current), (view === "ratio" ? (["air", "oxygen"] as const) : [view]).some((gas) => {
-        // The stamp of what a line shows: the ratio's when it is one.
-        const shown = (line: CellLine) => (view === "ratio" ? line.points.filter((point) => point.ratio !== undefined).at(-1)?.hlc : newestReading(line.points, gas)?.hlc);
-        const newestShown = lines.flatMap((line) => shown(line) ?? []).sort().at(-1);
+        // When what a line shows was read: its ratio when it is one.
+        const shown = (line: CellLine): Moment | undefined => (view === "ratio" ? line.points.filter((point) => point.ratio !== undefined).at(-1) : newestReading(line.points, gas));
+        const newestShown = lastOf(lines.flatMap((line) => shown(line) ?? []));
         return lines.some((line) => {
-          const [stamp, position] = [shown(line), line.points[0]?.position];
-          return stamp !== undefined && position !== undefined && newerUnresolvedReading(runs, line.byPosition ? { position } : { cellId: line.id }, gas, stamp);
+          const [last, position] = [shown(line), line.points[0]?.position];
+          return last !== undefined && position !== undefined && newerUnresolvedReading(runs, line.byPosition ? { position } : { cellId: line.id }, gas, last);
         }) || CELL_POSITIONS.some((position) => newerUnresolvedReading(runs, { position }, gas, newestShown));
       }));
     }
@@ -202,9 +202,9 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
     case "cylinder": case "leak": case "mixes": case "bailout": return latest(gasSeries(view, inRange, pressureUnit));
     case "scrubber": {
       const build = scrubberFacts(all).build;
-      return <>{newerBuild(build?.worked.hlc)}{build === undefined ? STATUS.noReading : formatDay(build.endedAt, now)}</>;
+      return <>{newerBuild(build?.worked)}{build === undefined ? STATUS.noReading : formatDay(build.endedAt, now)}</>;
     }
-    case "activity": return <>{newerBuild(activity(all).latestCompleted.assembly?.hlc)}{STATUS.diveCount(activity(inRange).dives)}</>;
+    case "activity": return <>{newerBuild(activity(all).latestCompleted.assembly?.worked)}{STATUS.diveCount(activity(inRange).dives)}</>;
   }
 }
 
@@ -459,7 +459,7 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
   const runs = useApp((state) => state.runs);
   const facts = scrubberFacts(all);
   const build = facts.build;
-  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.worked.hlc);
+  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.worked);
   // The total runs from the build on, whatever the period shown, so it says itself what it leaves out.
   const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.worked);
   const run = build === undefined ? undefined : all.find((candidate) => candidate.state.runId === build.runId);
@@ -537,7 +537,7 @@ function ActivitySection({ all, inRange, now, generation }: { readonly all: read
   const counts = activity(inRange);
   const lastBuild = activity(all).latestCompleted.assembly;
   // Over every run, whatever the period shown, like the time since it.
-  const newerBuild = newerUnresolvedFinish(runs, ["assembly"], lastBuild?.hlc);
+  const newerBuild = newerUnresolvedFinish(runs, ["assembly"], lastBuild?.worked);
   const since = lastBuild === undefined ? undefined : secondsBetween(lastBuild.endedAt, now);
   const recent = counts.runs.filter((run) => run.kind === "assembly" && run.status === "completed").slice(-5).reverse();
   const title = (runId: string) => {

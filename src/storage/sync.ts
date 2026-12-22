@@ -198,6 +198,16 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     return ok(undefined);
   }
 
+  /** Notes the entries that a run's record names, so that the run waits for them (section 9.2). */
+  async function awaitIn(tx: IDBTransaction, runId: string, heads: readonly string[], intake: Intake, accounts: readonly string[]): Promise<R<void>> {
+    if (heads.length === 0) return ok(undefined);
+    const marks = await marksIn(tx, runId);
+    if (!marks.ok) return marks;
+    intake.runs.add(runId);
+    await putMarksIn(tx, { ...marks.value, awaited: joined(marks.value.awaited, accounts.map((accountId) => ({ accountId, ids: heads }))) });
+    return ok(undefined);
+  }
+
   /**
    * Takes in one change by the steps of section 6, in their order. `accounts`: the ones it came
    * from. One held while this device synced with another account, and applied now, is new to this
@@ -213,7 +223,13 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       if (gone.value) return ok("deleted");
       const { kind, id, hlc, deviceId, deleted } = change;
       const held = await holdIn(tx, { kind, id, hlc, deviceId, deleted, body: change.body, reason, heldAt: heldAt ?? new Date(nowMs()).toISOString(), accounts, ...(parent === undefined ? {} : { parent }) });
-      return held.ok ? ok("held") : held;
+      if (!held.ok) return held;
+      // The entries that a run's record names are missing here whether or not the record can be applied.
+      if (kind === "runRecord" && !deleted) {
+        const awaited = await awaitIn(tx, id, headsIn(body), intake, accounts);
+        if (!awaited.ok) return awaited;
+      }
+      return ok("held");
     };
     if (gone.value && !(change.deleted && isTombstoneKind(change.kind))) {
       // Section 9.5: a version with this device's id, under the very stamp it deleted the record with.
@@ -251,12 +267,12 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     const merged = elsewhere ? await mergeIn(tx, version.kind, fromPull(version.kind, version.record), "import") : await mergeIn(tx, version.kind, version.record as never, "pull");
     if (merged.ok) {
       if (version.kind === "runRecord") {
+        const awaited = await awaitIn(tx, change.id, change.deleted ? [] : headsIn(body), intake, accounts);
+        if (!awaited.ok) return awaited;
         const marks = await marksIn(tx, change.id);
         if (!marks.ok) return marks;
         const { headerless, ...rest } = marks.value;
-        const heads = change.deleted ? [] : headsIn(body);
-        if (heads.length > 0) intake.runs.add(change.id);
-        if (headerless === true || heads.length > 0) await putMarksIn(tx, { ...rest, awaited: joined(rest.awaited, heads.length === 0 ? [] : accounts.map((accountId) => ({ accountId, ids: heads }))) });
+        if (headerless === true) await putMarksIn(tx, rest);
       }
       return ok(merged.value.written ? "merged" : "kept");
     }

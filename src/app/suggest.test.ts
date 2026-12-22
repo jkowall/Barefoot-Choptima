@@ -242,6 +242,31 @@ describe("build facts", () => {
     expect(suggestNext([rebuilt, heard], NOW, DAY, [closed])).toEqual({ reason: "after-dive", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }] });
   });
 
+  it("takes the more careful list when a clock was changed later, whichever of its dates was wrong", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const since = (time: string, stamped: string) => run("preflight", at(time), { status: "abandoned", stamp: stamped });
+    // The other device's clock was set back for a while after its dive.
+    const build = run("assembly", at("09:00"), { stamp: stamp("14:00", 1, "device1") });
+    const dive = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2") });
+    expect(suggestNext([build, dive], NOW, DAY, [], [since("08:00", stamp("11:00", 1, "device2"))])).toEqual({ reason: "order-unknown", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }] });
+    // Or it was set back before the dive, which is then dated before the build.
+    const misdated = run("postDive", at("08:30"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("10:30", 1, "device2") });
+    expect(suggestNext([build, misdated], NOW, DAY).reason).toBe("after-build");
+    expect(suggestNext([build, misdated], NOW, DAY, [], [since("10:30", stamp("10:30", 0, "device2"))])).toMatchObject({ reason: "order-unknown", primary: { kind: "survival" } });
+    // A date still to come says only that the clock was wrong then.
+    expect(suggestNext([build, misdated], NOW, DAY, [], [since("23:00", stamp("10:30", 0, "device2"))]).reason).toBe("after-build");
+    // A Survival that does not count, and an end of day after it whose device's clock was then set back.
+    const early = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device1") });
+    const survival = run("survival", at("11:00"), { stamp: stamp("11:00", 0, "device2") });
+    const day = run("postDive", at("14:00"), { stamp: stamp("14:00", 0, "device1") });
+    expect(suggestNext([early, day], NOW, DAY, [survival], [since("09:00", stamp("14:00", 1, "device1"))])).toMatchObject({ reason: "after-day", primary: { kind: "assembly" } });
+    // An end of day that does not count, before a build on its own device, closes nothing after it.
+    const closed = run("postDive", at("08:00"), { stamp: stamp("08:00", 0, "device1") });
+    const next = run("assembly", at("09:00"), { stamp: stamp("09:00", 0, "device1") });
+    expect(suggestNext([next, dive], NOW, DAY, [closed], [since("07:00", stamp("11:00", 1, "device2"))])).toMatchObject({ reason: "after-dive", primary: { kind: "survival" } });
+  });
+
   it("keeps a build where it was when a note is added to it later", () => {
     const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
     const [noted, ahead] = [run("assembly", at(-600), { stamp: "1" }), run("assembly", at(3 * 3600), { stamp: "2" })];

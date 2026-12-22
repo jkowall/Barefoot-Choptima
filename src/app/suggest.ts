@@ -10,8 +10,8 @@
  * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { CLOCK_SLACK_SECONDS, deviceOf, lastWork, laterFirst, orderUnknown } from "../engine";
-import type { Moment, RunState } from "../engine";
+import { CLOCK_SLACK_SECONDS, deviceOf, laterFirst } from "../engine";
+import type { RunState } from "../engine";
 
 /** Post Dive's two sections, as the content names them. Each is run as its own scoped run. */
 export const AFTER_DIVE_SECTION = "after-dive";
@@ -71,89 +71,113 @@ const AFTER_DIVE: ListChoice = { kind: "postDive", sectionId: AFTER_DIVE_SECTION
 const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION };
 
 /**
- * When each run was last worked on, with what its device showed later: of one device the stamps are
- * always right, so a date later than that of work done after it is from a clock that ran ahead. The
- * earliest date from then on stands in for it. Without this, such a date could settle an order that
- * nobody can tell.
+ * Whether one run is known to have come after another, for each pair of these runs. Of one device the
+ * stamps are always right. Of two, the stamps and the dates have to agree, as in `orderUnknown`, and
+ * more is known of a date when the same device recorded something later under an earlier one: its
+ * clock was changed, and nothing says which of the two dates is wrong. So the later run is taken to be
+ * no later than the earliest date its device gave from then on, and the earlier run no earlier than
+ * the latest date its device had given by then. A date still to come says nothing: that clock was
+ * wrong, and it would leave every later run of the device in doubt until that date.
  */
-function correctedWork(runs: readonly RunState[]): (state: RunState) => Moment {
-  const earliest = new Map<string | undefined, Moment>();
-  const corrected = new Map<string, Moment>();
-  for (const run of [...runs].sort(laterFirst)) {
-    const [work, device] = [lastWork(run), deviceOf(run.lastWorkHlc)];
-    const after = earliest.get(device);
-    const at = after !== undefined && Date.parse(after.at) < Date.parse(work.at) ? after.at : work.at;
-    const moment = { at, hlc: work.hlc };
-    earliest.set(device, moment);
-    corrected.set(run.runId, moment);
-  }
-  return (state) => corrected.get(state.runId) ?? lastWork(state);
+function knownOrder(runs: readonly RunState[], nowMs: number): (later: RunState, earlier: RunState) => boolean {
+  const slack = CLOCK_SLACK_SECONDS * 1000;
+  const inOrder = [...runs].sort((a, b) => laterFirst(b, a));
+  /** For each run, the date that `pick` chooses of its own and those of its device's runs before it in `list`. */
+  const datesOver = (list: readonly RunState[], pick: (a: number, b: number) => number): ReadonlyMap<string, number> => {
+    const byDevice = new Map<string | undefined, number>();
+    return new Map(list.map((run) => {
+      const [device, own] = [deviceOf(run.lastWorkHlc), Date.parse(run.lastWorkAt)];
+      const known = byDevice.get(device);
+      const date = known === undefined ? own : pick(known, own);
+      if (own <= nowMs + slack) byDevice.set(device, date);
+      return [run.runId, date];
+    }));
+  };
+  const latest = datesOver(inOrder, Math.max);
+  const earliest = datesOver([...inOrder].reverse(), Math.min);
+  return (later, earlier) => {
+    if (laterFirst(later, earlier) >= 0) return false;
+    if (deviceOf(later.lastWorkHlc) === deviceOf(earlier.lastWorkHlc)) return true;
+    return (latest.get(earlier.runId) ?? Number.NaN) <= (earliest.get(later.runId) ?? Number.NaN) + slack;
+  };
 }
 
+/** The more careful list first: a full build, then Survival, then Preflight. */
+const CARE: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
+
 /**
- * The latest completed run decides where the diver is in the day. The age of the last build
+ * The completed run that came last decides where the diver is in the day. The age of the last build
  * changes only which list comes before the next dive: never the after-dive items that follow a
  * Preflight, and never the end-of-day items that close the day.
  *
- * | Latest completed run                               | Suggested | Alternatives                  |
+ * | Last completed run                                 | Suggested | Alternatives                  |
  * | -------------------------------------------------- | --------- | ----------------------------- |
- * | none, or no build and no row below applies         | Assembly  | Survival                      |
+ * | none                                               | Assembly  | Survival                      |
  * | Preflight (whatever the build's age, or none)      | after-dive| Assembly, Survival            |
  * | Post Dive with the end-of-day items                | Assembly  | Survival                      |
  * | Post Dive, after-dive items only, build not stale  | Survival  | Assembly, end-of-day          |
  * | Post Dive, after-dive items only, build stale/none | Assembly  | Survival, end-of-day          |
  * | a build, not stale                                 | Preflight |                               |
  * | a build, stale                                     | Assembly  | Survival                      |
- * | a build, and after-dive items perhaps after it     | Survival  | Assembly                      |
- * | a build, and end-of-day items perhaps after it     | Assembly  | Survival                      |
+ *
+ * Two devices' clocks can leave open which run that is. Then every run that may have come last is
+ * asked, and the most careful of their answers is given: a doubt never leads to a lesser list. A run
+ * that another is known to have followed did not come last. A Preflight that counts leads on to the
+ * after-dive items unless its stamp is not the last, and then it says nothing here.
  *
  * `unresolved` holds the finished runs that do not count (engine.md 5.17). Such a run never leads on
  * to anything, but one that finished after every run that counts must not leave Preflight suggested
- * on an earlier build: a dive, or another build, came between. So a later Post Dive decides the day
- * as one that counts would, and a later build is suggested again, Survival only while a build that
- * counts is not stale. A later Preflight decides nothing, and the lists before it do.
+ * on an earlier build: a dive, or another build, came between. So a Post Dive among them decides the
+ * day as one that counts would, and a build is suggested again, Survival only while a build that
+ * counts is not stale. A Preflight among them decides nothing, and the lists before it do.
  *
  * `others` are runs that say nothing of the day, such as active ones, and still show that their
- * device's clock was set right.
+ * device's clock was changed.
  */
 export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = [], others: readonly RunState[] = []): Suggestion {
   const facts = buildFacts(states, nowMs, staleBuildSeconds);
-  const work = correctedWork([...states, ...unresolved, ...others]);
-  const inDoubt = (a: RunState, b: RunState) => orderUnknown(work(a), work(b));
-  /** True when `state` may have come after `other`, in the order of `laterFirst` or by the clocks of two devices. */
-  const mayFollow = (state: RunState, other: RunState) => laterFirst(state, other) < 0 || inDoubt(state, other);
+  const known = knownOrder([...states, ...unresolved, ...others], nowMs);
+  const uncounted = new Set(unresolved.map((state) => state.runId));
   const counted = completedRuns(states)[0];
-  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || mayFollow(state, counted)));
-  if (later !== undefined && BUILD_KINDS.has(later.kind)) {
-    return later.kind === "survival" && !facts.stale
-      ? { reason: "build-unresolved", primary: SURVIVAL, alternatives: [ASSEMBLY] }
-      : { reason: "build-unresolved", primary: ASSEMBLY, alternatives: [SURVIVAL] };
-  }
-  const lastDone = later ?? counted;
-  // A build known to have followed a Post Dive began a new day after it, whatever else is in doubt.
-  const everyRun = completedRuns([...states, ...unresolved]);
-  const mayBeSinceBuilds = (state: RunState) => everyRun.every((other) => !BUILD_KINDS.has(other.kind) || mayFollow(state, other));
-  // The end-of-day items close the day, also when it is only possible that they came last.
-  const closing = lastDone?.kind !== "postDive" ? undefined : everyRun.find((state) => state.kind === "postDive" && covers(state, END_OF_DAY_SECTION) && mayFollow(state, lastDone) && mayBeSinceBuilds(state));
-  const latest = closing ?? lastDone;
+  // Last first, by stamp, so of two answers that are as careful the one of the later run is given.
+  const deciding = completedRuns([...states, ...unresolved]).filter((state) => state.kind !== "preflight");
+  const maybeLast = deciding.filter((state) => !deciding.some((other) => known(other, state)));
+
+  /** What comes next if this run came last. */
+  const after = (state: RunState): Suggestion => {
+    if (state.kind === "postDive") {
+      // The end-of-day items close the diving day, alone or with the after-dive items.
+      if (covers(state, END_OF_DAY_SECTION)) return { reason: "after-day", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+      // The after-dive items only. Survival holds the critical checks before each further dive of
+      // the day, whichever list did the build (its purpose line). A stale build needs a new build first.
+      // Preflight is not offered here: the manuals put Survival, or Assembly, before the next
+      // Preflight (owner's decision, 20 December 2026).
+      if (facts.stale) return { reason: facts.latest === undefined ? "after-dive-no-build" : facts.latest.ageSeconds === undefined ? "after-dive-ahead" : "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
+      return { reason: "after-dive", primary: SURVIVAL, alternatives: [ASSEMBLY, END_OF_DAY] };
+    }
+    if (uncounted.has(state.runId)) {
+      return state.kind === "survival" && !facts.stale
+        ? { reason: "build-unresolved", primary: SURVIVAL, alternatives: [ASSEMBLY] }
+        : { reason: "build-unresolved", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+    }
+    if (facts.stale) return { reason: facts.latest?.ageSeconds === undefined ? "build-ahead" : "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+    return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
+  };
+
   // A Preflight is followed by a dive, so its after-dive items come next. A new diving day starts
   // with a build, so both builds are offered beside them, with no time window to choose between.
-  if (latest?.kind === "preflight") return { reason: "after-preflight", primary: AFTER_DIVE, alternatives: [ASSEMBLY, SURVIVAL] };
-  if (latest?.kind === "postDive") {
-    // The end-of-day items close the diving day, alone or with the after-dive items.
-    if (covers(latest, END_OF_DAY_SECTION)) return { reason: "after-day", primary: ASSEMBLY, alternatives: [SURVIVAL] };
-    // The after-dive items only. Survival holds the critical checks before each further dive of
-    // the day, whichever list did the build (its purpose line). A stale build needs a new build first.
-    // Preflight is not offered here: the manuals put Survival, or Assembly, before the next
-    // Preflight (owner's decision, 20 December 2026).
-    if (facts.stale) return { reason: facts.latest === undefined ? "after-dive-no-build" : facts.latest.ageSeconds === undefined ? "after-dive-ahead" : "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
-    return { reason: "after-dive", primary: SURVIVAL, alternatives: [ASSEMBLY, END_OF_DAY] };
+  const preflight = counted?.kind === "preflight" ? counted : undefined;
+  const candidates = preflight === undefined ? maybeLast : maybeLast.filter((state) => uncounted.has(state.runId) && !known(preflight, state));
+  const answers = candidates.map((state) => ({ state, suggestion: after(state) }));
+  const care = ({ suggestion }: (typeof answers)[number]) => CARE.indexOf(suggestion.primary.kind);
+  const chosen = [...answers].sort((a, b) => care(a) - care(b))[0];
+  if (chosen === undefined) {
+    return preflight === undefined ? { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] } : { reason: "after-preflight", primary: AFTER_DIVE, alternatives: [ASSEMBLY, SURVIVAL] };
   }
-  if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
-  if (facts.stale) return { reason: facts.latest.ageSeconds === undefined ? "build-ahead" : "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
-  // Preflight only when no dive can have come between: two devices' clocks can leave that open.
-  const doubtful = completedRuns(states).filter((state) => state.kind === "postDive" && latest !== undefined && inDoubt(state, latest) && mayBeSinceBuilds(state));
-  if (doubtful.some((state) => covers(state, END_OF_DAY_SECTION))) return { reason: "order-unknown", primary: ASSEMBLY, alternatives: [SURVIVAL] };
-  if (doubtful.length > 0) return { reason: "order-unknown", primary: SURVIVAL, alternatives: [ASSEMBLY] };
-  return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
+  // The stamps put a build that counts last, and a dive may have come after it all the same.
+  const last = answers[0]?.state;
+  if (chosen.state.kind === "postDive" && last !== undefined && BUILD_KINDS.has(last.kind) && last === counted && !uncounted.has(chosen.state.runId)) {
+    return { reason: "order-unknown", primary: chosen.suggestion.primary, alternatives: [chosen.suggestion.primary === ASSEMBLY ? SURVIVAL : ASSEMBLY] };
+  }
+  return chosen.suggestion;
 }

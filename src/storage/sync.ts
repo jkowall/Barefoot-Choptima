@@ -477,6 +477,13 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         return ok({ accountId, deviceId: meta.value.deviceId, cursor: state.value.cursor, changes });
       }),
 
+    /** Whether any of these versions still waits to be sent. */
+    waiting: (keys: readonly VersionKey[]): Promise<R<boolean>> =>
+      read(["outbox"], async (tx) => {
+        for (const { kind, id, hlc } of keys) if ((await request(tx.objectStore("outbox").getKey([kind, id, hlc]))) !== undefined) return ok(true);
+        return ok(false);
+      }),
+
     /**
      * Takes in one answer, a push's included, whole or not at all (section 9.2): the entries the
      * request sent leave the outbox, every change goes through section 6, and the cursor moves.

@@ -40,6 +40,8 @@ import { createSession, currentSession, type Session } from "./sessions";
 export interface Deps {
   readonly now: () => number;
   readonly fetch: typeof fetch;
+  /** Versions in one page of a pull; PULL_PAGE when absent. Tests ask for smaller ones. */
+  readonly pullPage?: number;
 }
 
 export const OAUTH_COOKIE = "__Host-choptima_oauth";

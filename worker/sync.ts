@@ -193,6 +193,7 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
     .bind(session.userId)
     .first<{ seq: number | null }>();
   const ceiling = latest?.seq ?? 0;
+  const size = deps.pullPage ?? PULL_PAGE;
   // Only what this very request carries is left out, never every version of the asking device's id:
   // two installations can share one, and each needs the other's work (sync.md, section 9.5).
   const { results } = await env.DB.prepare(
@@ -200,10 +201,10 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
       WHERE user_id = ? AND seq > ? AND seq <= ? AND NOT (device_id = ? AND json_array(kind, record_id, hlc) IN (SELECT value FROM json_each(?)))
       ORDER BY seq LIMIT ?`,
   )
-    .bind(session.userId, parsed.cursor, ceiling, parsed.deviceId, JSON.stringify(parsed.changes.map(({ kind, id, hlc }) => JSON.stringify([kind, id, hlc]))), PULL_PAGE + 1)
+    .bind(session.userId, parsed.cursor, ceiling, parsed.deviceId, JSON.stringify(parsed.changes.map(({ kind, id, hlc }) => JSON.stringify([kind, id, hlc]))), size + 1)
     .all<VersionRow>();
-  const more = results.length > PULL_PAGE;
-  const page = more ? results.slice(0, PULL_PAGE) : results;
+  const more = results.length > size;
+  const page = more ? results.slice(0, size) : results;
   const cursor = more ? page[page.length - 1]!.seq : Math.max(parsed.cursor, ceiling);
 
   return json({

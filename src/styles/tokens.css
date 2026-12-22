@@ -31,6 +31,10 @@
   --bf-avatar-light: #ffffff;
   --bf-avatar-dark: #12100b;
   --bf-avatar-edge: #8a8f8b;
+  /* Fixed HUD lens pigments. No readings, blinking, or checklist state. */
+  --bf-rig-led-red: #c64338;
+  --bf-rig-led-yellow: #d8b83f;
+  --bf-rig-led-green: #399a5c;
   /* The Preflight tag's QR code: dark on light in every theme, so a camera reads it. Never a state. */
   --bf-tag-paper: #ffffff;
   --bf-tag-ink: #000000;

@@ -7,16 +7,25 @@ import { entry, nearEye } from "./instruments";
 const drum: Point = [0, 340, 92];
 
 function bite(mouth: Piece, worn: boolean) {
-  mouth.turn("rubber", [0, 340, 0], Z, [
+  const neck = [
     [40, 10], [40, 14], [48, 16], [57, 15], [60, 18], [74, 18], [74, 10], [40, 10],
-  ]);
-  mouth.box("rubber", [0, 340, 43], [43, 22, 8], 4);
+  ];
+  mouth.add("rubber", new T.LatheGeometry(neck.map(([s, r]) => new T.Vector2(r, s)), 40)
+    .scale(1.4, 1, .85), [0, 340, 0], Z);
+  // A broad silicone flange surrounds an open airway, with separate bite tabs.
+  const lip = new T.Shape();
+  lip.absellipse(0, 0, 30, 16, 0, tau, false, 0);
+  const opening = new T.Path();
+  opening.absellipse(0, 0, 19, 9, 0, tau, true, 0);
+  lip.holes.push(opening);
+  mouth.add("rubber", new T.ExtrudeGeometry(lip, { depth: 5, bevelEnabled: true,
+    bevelSize: 1, bevelThickness: 1, bevelSegments: 2, steps: 1, curveSegments: 32 }), [0, 340, 40]);
   for (const side of [-1, 1]) {
-    mouth.box("rubber", [side * 17, 340, 34], [9, 12, 22], 3);
-    mouth.box("rubber", [side * 13, 340, 28], [6, 17, 13], 2);
-    for (let i = 0; i < 4; i++) mouth.cylinder("polymer", [side * 13, 340, 23 + 3 * i], [0, 1, 0], 1, 18, 8);
+    mouth.box("rubber", [side * 23, 340, 28], [13, 8, 30], 3);
+    mouth.box("rubber", [side * 30, 340, 29], [4, 23, 30], 2);
+    for (let i = 0; i < 5; i++) mouth.box("polymer", [side * 23, 344, 17 + 5 * i], [9, 1.5, 1.5], .6);
   }
-  mouth.ring("polymer", [0, 340, 64], Z, 18, 1.7);
+  mouth.add("polymer", new T.TorusGeometry(18, 1.7, 7, 32).scale(1.4, .85, 1), [0, 340, 64]);
   if (!worn) {
     const pivot = new T.Matrix4().makeTranslation(...drum);
     mouth.transform(pivot.clone().multiply(new T.Matrix4().makeRotationX(1.85)).multiply(pivot.invert()));
@@ -27,16 +36,33 @@ export function mouthpiece(dsv: Piece) {
   const mouth = dsv.detail("Mouthpiece");
   bite(mouth.pose(true), true);
   bite(mouth.pose(false), false);
-  dsv.turn("polymer", drum, X, [
-    [-49, 14], [-49, 19], [-47, 20], [-35, 20], [-34, 25], [-29, 27],
-    [29, 27], [34, 25], [35, 20], [47, 20], [49, 19], [49, 14], [-49, 14],
+  // The housing leaves a narrow track for the lever from below the barrel
+  // (-Y) to the front (+Z). The dark inner barrel is visible in the track.
+  const halfSlot = 5.5;
+  for (const side of [-1, 1]) {
+    dsv.turn("polymer", drum, [side, 0, 0], [
+      [halfSlot, 14], [halfSlot, 26.5], [halfSlot + .5, 27], [29, 27], [34, 25],
+      [35, 20], [47, 20], [49, 19], [49, 14], [halfSlot, 14],
+    ]);
+  }
+  dsv.turn("rubber", drum, X, [
+    [-halfSlot, 14], [-halfSlot, 23], [halfSlot, 23], [halfSlot, 14], [-halfSlot, 14],
   ]);
-  const lever = dsv.motion("dsv", [0, 0, 0], drum, [1.28, 0, 0]);
-  lever.box("graphite", [0, 361, 105], [53, 18, 27], 6);
-  for (let i = -3; i <= 3; ++i) lever.box("rubber", [i * 6, 369, 107], [3, 5, 18], 1);
-  dsv.box("rubber", [0, 314, 97], [27, 8, 14], 3);
-  dsv.hose("steel", [[-10, 315, 98], [-10, 304, 98], [-7, 301, 98],
-    [7, 301, 98], [10, 304, 98], [10, 315, 98]], 1.8);
+  const bridge = new T.Shape();
+  const start = -Math.PI / 2 + .22, end = Math.PI - .22;
+  bridge.absarc(0, 0, 27, start, end, false);
+  bridge.absarc(0, 0, 22, end, start, true);
+  bridge.closePath();
+  dsv.add("polymer", new T.ExtrudeGeometry(bridge, {
+    depth: halfSlot * 2, curveSegments: 24, bevelEnabled: false,
+  }).translate(0, 0, -halfSlot).rotateY(Math.PI / 2), drum);
+
+  const lever = dsv.motion("dsv", [0, 0, 0], drum, [-Math.PI / 2, 0, 0]);
+  lever.turn("steel", drum, [0, -1, 0], [
+    [22, 0], [22, 4.4], [27, 4.4], [28, 4.8], [40, 4.8], [41, 4.5],
+    [44, 3.6], [47, 3.2], [49, 3.2], [51, 3.6], [53, 4.3], [54, 4.3],
+    [55, 3.7], [55.5, 2.5], [55.5, 0],
+  ]);
 }
 
 // Closely spaced axial flutes on the moving portion of each coupling.
@@ -107,17 +133,25 @@ function couplings(hose: Piece, port: Point, s: number) {
 function ledDisplay(hud: Piece) {
   const bracket = hud.detail("Display bracket");
   bracket.ring("polymer", [37, 340, 92], X, 22, 3);
-  bracket.box("polymer", [37, 364, 88], [9, 24, 13], 3);
-  bracket.cylinder("steel", [37, 366, 88], X, 3, 11, 12);
-  hud.box("graphite", [37, 377, 85], [33, 16, 24], 4);
-  hud.box("rubber", [37, 377, 74], [31, 15, 6], 2);
-  for (const x of [46, 37, 28]) {
-    hud.ring("graphite", [x, 377, 71], Z, 3.4, .7, 12);
-    hud.cylinder("glass", [x, 377, 71], Z, 2.9, 2, 12);
+  bracket.box("polymer", [37, 365, 85], [8, 18, 9], 2);
+  bracket.cylinder("steel", [37, 366, 85], X, 2.5, 10, 12);
+  // Slim clear capsule and a recessed board. These nine colored lenses are
+  // fixed equipment pigments, never a simulated PPO2 reading or blink pattern.
+  hud.turn("clear", [37, 377, 82], X, [
+    [-20, 0], [-20, 3], [-18, 5.5], [-15, 6.5], [12, 6.5], [14, 5.5], [14, 0],
+  ]);
+  hud.box("rubber", [37, 377, 80], [25, 11, 1.5], 1);
+  for (const [row, finish] of (["hudRed", "hudYellow", "hudGreen"] as const).entries()) {
+    for (const x of [44.2, 37, 29.8]) {
+      const y = 380.5 - row * 3.5;
+      hud.ring("alloy", [x, y, 78.7], Z, 1.55, .25, 16);
+      hud.cylinder(finish, [x, y, 78.4], Z, 1.25, 1.2, 20);
+    }
   }
-  hud.ring("rubber", [37, 377, 97], Z, 5.5, 1.4);
-  hud.motion("hudButton", [0, 0, -3]).cylinder("polymer", [37, 377, 98], Z, 4.4, 5);
-  hud.cylinder("rubber", [56, 377, 86], X, 4, 10, 14);
+  hud.ring("rubber", [23, 377, 82], X, 6, .6);
+  hud.motion("hudButton", [2, 0, 0]).cylinder("steel", [16, 377, 82], X, 1.8, 4, 16);
+  hud.cylinder("rubber", [54, 377, 82], X, 5, 9, 20);
+  hud.ring("alloy", [58, 377, 82], X, 4.7, .8);
 }
 
 export function loopDisplay(unit: Unit, side: number, hose: Piece, path: T.CatmullRomCurve3, options: UnitOptions, first: boolean) {
@@ -126,7 +160,7 @@ export function loopDisplay(unit: Unit, side: number, hose: Piece, path: T.Catmu
   const nerd = side < 0 || options.display === "nerd2";
   if (nerd) nearEye(display, side);
   else ledDisplay(display);
-  const cable: Point[] = nerd ? [[side * 66, 379, 105], [side * 79, 376, 102]] : [[60, 377, 86], [72, 376, 90]];
+  const cable: Point[] = nerd ? [[side * 66, 379, 105], [side * 79, 376, 102]] : [[58, 377, 82], [72, 376, 85]];
   const radius = first ? 19.3 : 24.5;
   // Follow the corresponding bellows to the shoulder, then pass inside.
   const outside = (t: number, distance: number) =>

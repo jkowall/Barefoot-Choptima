@@ -143,6 +143,8 @@ test("asks to acknowledge an expired cell before a build, and the summary shows 
   const confirm = page.getByRole("dialog", { name: "Install at position 1?" });
   await expect(confirm).toContainText("Cell X-901 is in service at position 1 now. Installing this cell there makes cell X-901 a spare.");
   await confirm.getByRole("button", { name: "Install at position 1" }).click();
+  // Until the install is stored, the list still has X-901 at position 1, and its button turns into X-900's.
+  await expect(page.locator(".bf-cell-page__status")).toContainText("In service at position 1");
   await openCell(page, "X-901");
   await expect(page.getByRole("region", { name: "History" })).toContainText("cell X-900 was installed at position 1");
 

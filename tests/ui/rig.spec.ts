@@ -214,6 +214,11 @@ test("the unit, pockets, and valves open on their corresponding faces", async ({
   await expect(face).toHaveText("Diver’s right");
   await press("Focus part");
   await expect(face).toHaveText("Diver’s left");
+  await choose("dsv");
+  await press("Focus part");
+  await expect(face).toHaveText("Rear");
+  await press("Reset camera");
+  await expect(face).toHaveText("Front");
   await choose("electronics");
   await press("Open cover");
   await expect(face).toHaveText("Rear");

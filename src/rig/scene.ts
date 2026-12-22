@@ -5,7 +5,7 @@ import type { UnitGeneration } from "../checklists/types";
 import type { Media, Rig, UnitOptions } from "./config";
 import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Selection } from "./parts";
 import { controlsFor } from "./controls";
-import { coverAngle, diverAngle, fit, focusAngle, gearAngle, projectedBounds, rigRotation, shadowFrame, transition, type DiverPose, type Pose } from "./framing";
+import { coverAngle, diverAngle, fit, focusAngle, gearAngle, projectedBounds, rigRotation, shadowFrame, transition, wearerAngle, type DiverPose, type Pose } from "./framing";
 import { markingFor } from "./marking";
 import { benchFor, canisterStep, hiddenForLoading, type Cue } from "./guide";
 import { bindClip, playback, type Playback } from "./playback";
@@ -367,8 +367,11 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     if (last?.step === "oxygen-supply") return item.motions.some(id => id === "solenoidEnd" || id === "mavEnd");
     if (last?.cue?.breath) return !!last.cue.uses?.includes(item.selection.part);
     const own = item.selection.part;
-    if (own !== part && (detail || !last?.alsoParts?.includes(own))) return false;
-    if (detail) return item.selection.detail === detail;
+    // Leave room above the bite for the optics on the same barrel.
+    if (detail) return own === part && item.selection.detail === detail;
+    const besideBite = part === "dsv" && !last?.step && !last?.spread &&
+      (own === "hud" || (own === "controller" && options.controller === "nerd2"));
+    if (own !== part && !besideBite && !last?.alsoParts?.includes(own)) return false;
     // Do not let a display lead or the internal cable slack dwarf the instrument.
     if (own === "controller" || own === "hud") return [item.normal].flat().some(m => m.name === "Display glass");
     if (own === "power" && !last?.isolated) return !item.selection.detail?.startsWith("Controller");
@@ -383,12 +386,12 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     const selection = focused && last.selected;
     const inspectCover = mode === "cover" || (mode === "focus" && last.actions?.includes("cover")
       && !last.isolated && !last.spread && (selection && (selection.part === "bag" || selection.part === "electronics")));
-    const nearEye = selection && !selection.detail && !last.layers.diver &&
-      (selection.part === "hud" || (selection.part === "controller" && options.controller === "nerd2"));
+    // The diver's head would hide the bite and lenses from behind.
+    const wearer = selection && (!last.layers.diver || last.isolated) && wearerAngle(selection, options, last.step);
     const angle = mode === "current" ? direction()
       : mode === "rear" ? new T.Vector3(0, 0, -1).applyQuaternion(world.quaternion)
       : inspectCover ? coverAngle()
-      : mode === "focus" && nearEye ? new T.Vector3(selection.part === "hud" ? .36 : -.36, .16, -1)
+      : mode === "focus" && wearer ? wearer.applyQuaternion(unit.dsv.quaternion)
       : mode === "focus" && selection ? focusAngle(selection, last.step).applyQuaternion(world.quaternion)
       : last.layers.diver && !last.isolated ? diverAngle(last.diverPose)
       : last.step && (last.tanksLit || last.bcdLit) && !last.selected ? gearAngle(!!last.tanksLit)

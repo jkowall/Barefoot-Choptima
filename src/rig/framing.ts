@@ -1,4 +1,5 @@
 import { Box3, Euler, InstancedMesh, Matrix4, Mesh, Quaternion, Spherical, Vector3, type Object3D } from "three";
+import type { UnitOptions } from "./config";
 import type { PartId, Selection } from "./parts";
 
 export interface Pose {
@@ -52,6 +53,14 @@ const stepAngles: Partial<Record<string, [number, number, number]>> = {
   // From the side enough for the front of the bag to show as it swells and draws in.
   ...Object.fromEntries(["negative-test", "positive-test", "valves-and-pressure-checks"].map(step => [step, [-1.25, .22, 1]])),
 };
+
+/** In the loop's own frame, so the camera follows the resting Gen 2 tilt. */
+export function wearerAngle({ part, detail }: Selection, options: UnitOptions, step?: string) {
+  if (part === "dsv" && (!detail || detail === "Mouthpiece") && !(step && stepAngles[step])) return new Vector3(.54, .12, -1);
+  if (detail) return;
+  if (part === "controller" && options.controller === "nerd2") return new Vector3(-.64, .16, -1);
+  if (part === "hud") return new Vector3(options.display === "nerd2" ? .64 : .36, .16, -1);
+}
 
 export function focusAngle({ part, detail }: Selection, step?: string) {
   const named = step === undefined ? undefined : stepAngles[step];

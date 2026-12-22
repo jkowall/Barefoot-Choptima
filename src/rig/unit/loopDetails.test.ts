@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { defaultUnit } from "../config";
+import { diver } from "../worn/diver";
 import { poseMotion, type HudLensColors } from "./geometry";
 import { buildUnit } from "./index";
 
@@ -11,21 +12,18 @@ const colors = Object.fromEntries(["red", "yellow", "green"].map(color =>
   [color, new RegExp(`--bf-rig-led-${color}:\\s*(#[0-9a-f]{6});`).exec(tokens)![1]])) as HudLensColors;
 
 describe.each(["gen1", "gen2"] as const)("%s DSV and HUD details", generation => {
-  it("keeps a broad mouthpiece open through the flange in both poses", () => {
+  it("keeps the same open bite facing the wearer with or without the diver", () => {
     const mouth = buildUnit(generation).dsv.getObjectByName("Mouthpiece")!;
-    const worn = mouth.children.find(child => child.userData.worn === true)!;
-    const resting = mouth.children.find(child => child.userData.worn === false)!;
-    expect(new Box3().setFromObject(worn).getSize(new Vector3()).x).toBeGreaterThan(.06);
-    expect(new Box3().setFromObject(resting).getSize(new Vector3()).x).toBeGreaterThan(.06);
-    // A ray down the airway must not hit a solid lip plate or bite tab.
-    const ray = new Raycaster(new Vector3(0, .340, 0), new Vector3(0, 0, 1), 0, .065);
-    expect(ray.intersectObject(worn)).toHaveLength(0);
-    expect(new Raycaster(new Vector3(.025, .340, 0), new Vector3(0, 0, 1), 0, .065)
-      .intersectObject(worn).length).toBeGreaterThan(0);
-    const pivot = new Vector3(0, .340, .092);
-    ray.ray.origin.sub(pivot).applyAxisAngle(new Vector3(1, 0, 0), 1.85).add(pivot);
-    ray.ray.direction.applyAxisAngle(new Vector3(1, 0, 0), 1.85);
-    expect(ray.intersectObject(resting)).toHaveLength(0);
+    const box = new Box3().setFromObject(mouth);
+    expect(box.getSize(new Vector3()).x).toBeGreaterThan(.06);
+    expect(box.max.z).toBeLessThan(.092); // Entire bite behind the DSV axis.
+    expect(mouth.children.every(child => child.userData.worn === undefined)).toBe(true);
+    // From the wearer, both tabs must be closer than the flange around the open center.
+    const hits = (x: number) => new Raycaster(new Vector3(x, .340, 0), new Vector3(0, 0, 1)).intersectObject(mouth);
+    expect(hits(0)).toHaveLength(0);
+    for (const side of [-1, 1]) {
+      expect(hits(side * .025)[0].distance).toBeLessThan(hits(side * .015)[0].distance);
+    }
   });
 
   it("swings a single steel lever from the underside to the front and back", () => {
@@ -81,15 +79,30 @@ describe.each(["gen1", "gen2"] as const)("%s DSV and HUD details", generation =>
     expect(hud.children.filter(child => child.userData.detail).map(child => child.name)).toEqual(["Display bracket"]);
   });
 
-  it("leaves the NERD option without LED lens geometry", () => {
-    const hud = buildUnit(generation, "cartridge", { ...defaultUnit, display: "nerd2" }).hud;
-    let glass = 0;
-    hud.traverse(object => {
-      if (!(object instanceof Mesh)) return;
-      const material = object.material as MeshStandardMaterial;
+  it("puts both unlit NERD lenses in front of the mask, facing the wearer", () => {
+    const unit = buildUnit(generation, "cartridge", { ...defaultUnit, controller: "nerd2", display: "nerd2" });
+    const wearer = diver();
+    wearer.updateMatrixWorld(true);
+    for (const [part, side] of [["controller", -1], ["hud", 1]] as const) {
+      const display = unit[part];
+      display.updateMatrixWorld(true);
+      const ray = new Raycaster(new Vector3(side * .0375, .401, .25), new Vector3(0, 0, -1));
+      const mask = ray.intersectObject(wearer)[0];
+      expect(mask.object.name).toBe("Diver · lens");
+      const back = ray.intersectObject(display)[0];
+      ray.set(mask.point, new Vector3(0, 0, 1));
+      const lens = ray.intersectObject(display)[0];
+      const material = (lens.object as Mesh).material as MeshStandardMaterial;
+      expect(material.name).toBe("Display glass");
       expect(material.userData.hudLens).toBeUndefined();
-      if (material.name === "Display glass") glass++;
-    });
-    expect(glass).toBeGreaterThan(0);
+      expect(material.emissive.getHex()).toBe(0);
+      expect(lens.distance).toBeGreaterThan(.01);
+      expect(back.point.z - lens.point.z).toBeGreaterThan(.07);
+      expect(display.getObjectByName("Display bracket")?.userData.detail).toBe("Display bracket");
+      const buttons = display.children.filter(child => child.userData.motion?.id === part + "Button");
+      expect(buttons).toHaveLength(2);
+      for (const button of buttons) poseMotion(button, 1);
+      expect(buttons[0].position.x * buttons[1].position.x).toBeLessThan(0);
+    }
   });
 });

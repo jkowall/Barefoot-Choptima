@@ -48,6 +48,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Fixed
 
+- In both generations, the illustrated mouthpiece now faces the wearer alongside the HUD or NERD 2, even with the diver hidden. Focus part shows the bite from behind the unit. The NERD 2 has a ribbed barrel, a recessed lens, side buttons and a hinged mount.
 - In both generations, the illustrated premix tube now runs through the scrubber and projects slightly past the threaded center tube.
 - A recorded oxygen cylinder analysis of zero, above 100% or otherwise invalid no longer counts as pure oxygen in cell checks. Earlier readings stay in the record. The app shows when it can only compare cells with one another.
 - A run started in a version of the app before 0.1.0 no longer leaves you stuck: its screen says why it cannot go on and lets you abandon it, with its records kept. The Run screen no longer opens such a run by itself.

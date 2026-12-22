@@ -8,21 +8,17 @@
 import type { ChecklistKind } from "../checklists/types";
 import { cellsWithoutDetails, expiredInService } from "./due";
 import { localCalendarDate } from "./format";
-import { otherUnit } from "./report/builds";
 import { countedStates, isUnresolved } from "./standing";
 import { revisionOf, staleThreshold, type LoadedRun, type StartRecords } from "./store";
 import { buildFacts, suggestNext, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
 import type { PendingAcknowledgement } from "./start";
+import { otherUnit, unitSerialOf } from "./unit";
 
 export const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
 
-/**
- * The runs recorded for the unit in Settings: of its generation, and not for another serial. A run
- * with no serial recorded stays, and so does every serial while Settings holds none, as in the unit
- * report: nothing there says it was another unit.
- */
+/** The runs recorded for the unit in Settings, as the unit report counts them too (`otherUnit`). */
 export function currentUnitRuns({ runs, settings }: Pick<StartRecords, "runs" | "settings">): readonly LoadedRun[] {
-  return runs.filter((run) => run.state.generation === settings?.generation && !otherUnit(run, settings.unitSerial));
+  return runs.filter((run) => !otherUnit(run, settings));
 }
 
 /** The next list for the unit in Settings, as Today and a finished list's summary suggest it. */
@@ -56,7 +52,7 @@ export interface StartBasis {
 
 export function startBasis(choice: ListChoice, records: StartRecords, nowMs: number): StartBasis {
   const { settings } = records;
-  const unit = [choice.kind, choice.sectionId ?? "", settings?.generation ?? "", settings?.unitSerial?.trim() ?? ""];
+  const unit = [choice.kind, choice.sectionId ?? "", settings?.generation ?? "", unitSerialOf(settings)?.trim() ?? ""];
   if (BUILD_KINDS.has(choice.kind)) {
     const today = localCalendarDate(nowMs);
     const expired = expiredInService(records.cells, today).map(({ entry, expiresOn }) => ({ cellId: entry.record.id, serial: entry.record.serial, position: entry.state.position ?? "", expiresOn, today }));

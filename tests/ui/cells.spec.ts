@@ -536,7 +536,7 @@ test("Today names a spare with no dates, and says nothing of when it expires", a
   await acceptAndSetUp(page, "Second generation");
   await addCell(page, "U-1");
   await page.goto("/#/today");
-  await expect(page.getByText("No cell with a date is expired or within 60 days of expiry, and none is marked suspect. 1 spare has no dates.")).toBeVisible();
+  await expect(page.getByText("No cell in service or spare with a date is expired or within 60 days of expiry, and none is marked suspect. 1 spare has no dates.")).toBeVisible();
   await expect(page.getByText("No reminder is due or coming up.", { exact: true })).toBeVisible();
 });
 

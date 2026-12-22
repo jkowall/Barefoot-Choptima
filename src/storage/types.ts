@@ -75,6 +75,8 @@ export interface Settings {
   readonly diverName?: string;
   /** For the printed build sheet. Trimmed, at most 40 characters. */
   readonly unitSerial?: string;
+  /** The generation of the unit the serial is of, set with it. Readers take the serial from `unitSerialOf` (app/unit.ts), which leaves out one of another generation than `generation`. */
+  readonly unitSerialGeneration?: UnitGeneration;
   /** When a completed build counts as stale. A whole number from STALE_BUILD_MIN_SECONDS to STALE_BUILD_MAX_SECONDS. */
   readonly staleBuildThresholdSeconds?: number;
   /** Timer and reminder signals. */
@@ -99,7 +101,7 @@ export interface Settings {
 }
 
 /** A change of settings: the fields to set, and those to remove (undefined). A threshold or signal not named stays as it is. */
-export type SettingsChange = { readonly [K in keyof Omit<Settings, "updated" | "fieldStamps">]?: Settings[K] | undefined };
+export type SettingsChange = { readonly [K in keyof Omit<Settings, "updated" | "fieldStamps" | "unitSerialGeneration">]?: Settings[K] | undefined };
 
 export type ThemeSetting = "dark" | "light-hc" | "system";
 export const THEME_SETTINGS: readonly ThemeSetting[] = ["dark", "light-hc", "system"];

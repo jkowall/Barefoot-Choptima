@@ -40,7 +40,8 @@ function secondProblems(second: unknown, path: string): readonly string[] {
 function partialRunProblems(doc: Record<string, unknown>): string[] {
   const isIds = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string" && isUuidV7(id)));
   const isPulls = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((pull) => isObject(pull) && isIds([pull.id]) && isText(pull.accountId)));
-  const known = new Set(["runId", "arriving", "arrived", "uncovered", "headerless"]);
+  const isAwaited = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((entries) => isObject(entries) && entries.ids !== undefined && isIds(entries.ids) && isText(entries.accountId)));
+  const known = new Set(["runId", "arriving", "awaited", "arrived", "uncovered", "headerless"]);
   const runs = new Set<unknown>();
   return listProblems(doc, "partialRuns", (run, path) => {
     if (!isObject(run)) return [`${path} is not an object`];
@@ -49,6 +50,7 @@ function partialRunProblems(doc: Record<string, unknown>): string[] {
     problems.push(...Object.keys(run).filter((key) => !known.has(key)).map((key) => `${path}.${key} is not known`));
     if (run.headerless !== undefined && run.headerless !== true) problems.push(`${path}.headerless is not true`);
     if (!isPulls(run.arriving)) problems.push(`${path}.arriving is not a list of pulls`);
+    if (!isAwaited(run.awaited)) problems.push(`${path}.awaited is not a list of entries`);
     if (typeof run.runId !== "string" || !isUuidV7(run.runId)) problems.push(`${path}.runId is not an id`);
     if (runs.has(run.runId)) problems.push(`${path}.runId is listed twice`);
     runs.add(run.runId);

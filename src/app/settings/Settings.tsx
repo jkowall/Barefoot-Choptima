@@ -31,7 +31,8 @@ import { useStorageFacts } from "../storageFacts";
 import { useSyncs } from "../sync";
 import { SubscriptionPanel } from "../subscription/Paywall";
 import { TagPanel } from "../tag/TagPanel";
-import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, NAV, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, SYNC, TAG } from "../words";
+import { unitSerialOf } from "../unit";
+import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, GENERATION_SHORT, IMPORT, MAINTENANCE, NAV, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, SYNC, TAG } from "../words";
 import { AccountPanel, accountValue, showHeading, useAccount, type Account } from "./Account";
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
@@ -263,7 +264,7 @@ function SettingsList({ settings, account }: { readonly settings: Settings; read
   const facts = useStorageFacts();
   const limits = thresholds(settings);
   const signals = signalSettings(settings);
-  const people = [settings.diverName, settings.unitSerial].filter((value) => value !== undefined);
+  const people = [settings.diverName, unitSerialOf(settings)].filter((value) => value !== undefined);
   const on = [...(signals.sound ? [SETTINGS.sound] : []), ...(signals.vibration ? [SETTINGS.vibration] : [])];
   const row = (section: SettingsSection, value: string) => (
     <li key={section}><Row id={rowId(section)} onOpen={() => openSettingsSection(section)} title={SECTION_TITLES[section]} value={value} /></li>
@@ -409,7 +410,7 @@ function AppearancePanel({ settings }: { readonly settings: Settings }) {
 function PeoplePanel({ settings }: { readonly settings: Settings }) {
   // As in NumberSetting: a draft over the stored values, which shows them again once they change.
   const storedName = settings.diverName ?? "";
-  const storedSerial = settings.unitSerial ?? "";
+  const storedSerial = unitSerialOf(settings) ?? "";
   const [draft, setDraft] = useState<{ readonly name: string; readonly serial: string; readonly base: string } | undefined>(undefined);
   const base = `${storedName}\u0000${storedSerial}`;
   const current = draft !== undefined && draft.base === base ? draft : { name: storedName, serial: storedSerial };
@@ -433,6 +434,9 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
     <Panel>
       <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" onChange={(value) => { setDiverName(value); setOutcome(undefined); }} value={diverName} />
       <TextField hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" onChange={(value) => { setUnitSerial(value); setOutcome(undefined); }} value={unitSerial} />
+      {settings.unitSerial !== undefined && storedSerial === "" && settings.unitSerialGeneration !== undefined && settings.generation !== undefined && (
+        <p className="bf-field__hint">{SETTINGS.serialOfOther(settings.unitSerial, GENERATION_SHORT[settings.unitSerialGeneration], GENERATION_SHORT[settings.generation])}</p>
+      )}
       <div className="bf-setting__actions">
         <Button onClick={() => void submit()} variant="secondary">{SETTINGS.save}</Button>
         <OutcomeLine outcome={outcome} refused="" />

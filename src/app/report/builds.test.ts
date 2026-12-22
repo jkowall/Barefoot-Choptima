@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Settings } from "../../storage";
 import type { LoadedRun } from "../store";
 import { driveRun } from "../../engine/testing/realRuns";
 import { getChecklistText } from "../../checklists";
@@ -50,6 +51,9 @@ describe("cellReadingStamp", () => {
   });
 });
 
+/** Settings that name the unit's serial, and its generation when one is given. */
+const unit = (unitSerial: string | undefined, generation?: "gen1" | "gen2"): Settings => ({ pressureUnit: "bar", updated: "1", ...(unitSerial === undefined ? {} : { unitSerial }), ...(generation === undefined ? {} : { generation }) });
+
 /** A completed build, optionally recorded for a unit serial. */
 function build(runId: string, endedAt: string, unitSerial?: string, kind = "assembly", lastWorkHlc = endedAt): LoadedRun {
   return {
@@ -70,14 +74,23 @@ describe("the builds a unit report lists", () => {
   ];
 
   it("keeps this serial's builds and builds with no recorded serial, newest first, and counts the others", () => {
-    expect(unitBuilds(runs, "SN-1").map((run) => run.runId)).toEqual(["d", "c", "a"]);
-    expect(otherUnitBuildCount(runs, "SN-1")).toBe(1);
+    expect(unitBuilds(runs, unit("SN-1")).map((run) => run.runId)).toEqual(["d", "c", "a"]);
+    expect(otherUnitBuildCount(runs, unit("SN-1"))).toBe(1);
   });
 
   it("keeps every build when Settings holds no serial or a blank one", () => {
     expect(unitBuilds(runs).map((run) => run.runId)).toEqual(["d", "b", "c", "a"]);
-    expect(unitBuilds(runs, "  ").map((run) => run.runId)).toEqual(["d", "b", "c", "a"]);
-    expect(otherUnitBuildCount(runs, "  ")).toBe(0);
+    expect(unitBuilds(runs, unit("  ")).map((run) => run.runId)).toEqual(["d", "b", "c", "a"]);
+    expect(otherUnitBuildCount(runs, unit("  "))).toBe(0);
+  });
+
+  it("leaves out the other generation's builds, and a serial entered for a unit of that one", () => {
+    const of = (item: LoadedRun, generation: "gen1" | "gen2") => ({ ...item, state: { ...item.state, generation } });
+    const both = [of(build("a", "2026-12-01T10:00:00Z"), "gen1"), of(build("b", "2026-12-03T10:00:00Z", "SN-2"), "gen2")];
+    expect(unitBuilds(both, unit("SN-1", "gen2"))).toEqual([]);
+    expect(otherUnitBuildCount(both, unit("SN-1", "gen2"))).toBe(2);
+    expect(unitBuilds(both, unit(undefined, "gen2")).map((item) => item.runId)).toEqual(["b"]);
+    expect(unitBuilds(both, { ...unit("SN-1", "gen2"), unitSerialGeneration: "gen1" }).map((item) => item.runId)).toEqual(["b"]);
   });
 
   it("puts a build made after the clock was set right before one dated ahead", () => {

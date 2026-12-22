@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldRun, type RunEvent } from "../engine";
+import { foldRun, type RunEvent, lastWork } from "../engine";
 import { as010, finish, handOf } from "../engine/testing/release010";
 import { driveRun, type DrivenRun } from "../engine/testing/realRuns";
 import { contentFor } from "./content";
@@ -25,7 +25,7 @@ function handedOver(driven: DrivenRun): LoadedRun {
 describe.each(["gen1", "gen2"] as const)("a Post Dive whose records do not count, %s", (generation) => {
   const assembly = loaded(driveRun({ kind: "assembly", generation, seed: 201, startSeconds: 0 }).events);
   const postDive = handedOver(driveRun({ kind: "postDive", generation, seed: 202, startSeconds: 20_000, end: "none" }));
-  const builtAt = assembly.state.lastWorkHlc;
+  const built = lastWork(assembly.state);
   const settings = { generation, pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: "" } as const;
 
   it("still says that a dive came after the build, so Preflight is not suggested on it", () => {
@@ -40,21 +40,21 @@ describe.each(["gen1", "gen2"] as const)("a Post Dive whose records do not count
   });
 
   it("holds a dive time that a total since the build leaves out", () => {
-    expect(newerUnresolvedDiveTime([assembly, postDive], builtAt)).toBe(true);
+    expect(newerUnresolvedDiveTime([assembly, postDive], built)).toBe(true);
     // Without the content version a number in minutes may be one, and no other number is.
     const { content, ...unknown } = postDive;
     expect(content).toBeDefined();
-    expect(newerUnresolvedDiveTime([unknown], builtAt)).toBe(true);
+    expect(newerUnresolvedDiveTime([unknown], built)).toBe(true);
     const inVolts = unknown.events.map((event) => (event.type !== "step.completed" ? event : {
       ...event,
       values: Object.fromEntries(Object.entries(event.values).map(([id, value]) => [id, value.kind === "number" ? { ...value, unit: "V" as const } : value])),
     }));
-    expect(newerUnresolvedDiveTime([{ ...unknown, events: inVolts }], builtAt)).toBe(false);
+    expect(newerUnresolvedDiveTime([{ ...unknown, events: inVolts }], built)).toBe(false);
     const diveAt = postDive.events.find((event) => event.type === "step.completed" && Object.values(event.values).some((value) => value.kind === "number" && value.unit === "min"))?.hlc ?? "";
-    expect(newerUnresolvedDiveTime([postDive], diveAt)).toBe(false);
+    expect(newerUnresolvedDiveTime([postDive], { at: postDive.state.lastWorkAt, hlc: diveAt })).toBe(false);
     // By the stamps, whatever the clock said.
-    expect(newerUnresolvedDiveTime([{ ...postDive, events: postDive.events.map((event) => ({ ...event, at: "2020-01-01T00:00:00.000Z" })) }], builtAt)).toBe(true);
-    expect(newerUnresolvedDiveTime([assembly, postDive], postDive.state.lastWorkHlc)).toBe(false);
-    expect(newerUnresolvedDiveTime([loaded(driveRun({ kind: "postDive", generation, seed: 202, startSeconds: 20_000 }).events)], builtAt)).toBe(false);
+    expect(newerUnresolvedDiveTime([{ ...postDive, events: postDive.events.map((event) => ({ ...event, at: "2020-01-01T00:00:00.000Z" })) }], built)).toBe(true);
+    expect(newerUnresolvedDiveTime([assembly, postDive], lastWork(postDive.state))).toBe(false);
+    expect(newerUnresolvedDiveTime([loaded(driveRun({ kind: "postDive", generation, seed: 202, startSeconds: 20_000 }).events)], built)).toBe(false);
   });
 });

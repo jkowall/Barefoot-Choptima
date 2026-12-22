@@ -547,7 +547,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           next[key] = { ...stored.value?.[key], ...members };
           for (const [member, value] of Object.entries(members)) if (value === undefined) removed.push([`${key}.${member}`, undefined]);
         }
-        return changeIn(tx, "settings", SETTINGS_KEY, stored.value, new Map([...changeBetween("settings", stored.value, next as unknown as Omit<Settings, "updated">), ...removed]));
+        // A serial of another generation is not shown, so the same one can be entered for this one.
+        const serial = change.unitSerial === undefined ? [] : [["unitSerial", change.unitSerial] as const];
+        return changeIn(tx, "settings", SETTINGS_KEY, stored.value, new Map<string, unknown>([...changeBetween("settings", stored.value, next as unknown as Omit<Settings, "updated">), ...removed, ...serial]));
       }),
 
     writeSettings: async (settings: Settings): Promise<R<{ readonly written: boolean; readonly record: Settings }>> =>

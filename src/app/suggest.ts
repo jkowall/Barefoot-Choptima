@@ -10,7 +10,7 @@
  * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { CLOCK_SLACK_SECONDS, laterFirst } from "../engine";
+import { CLOCK_SLACK_SECONDS, lastWork, laterFirst, orderUnknown } from "../engine";
 import type { RunState } from "../engine";
 
 /** Post Dive's two sections, as the content names them. Each is run as its own scoped run. */
@@ -23,7 +23,7 @@ export interface ListChoice {
   readonly sectionId?: string;
 }
 
-export type SuggestionReason = "no-build" | "build-stale" | "build-ahead" | "build-unresolved" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-dive-ahead" | "after-dive-no-build" | "after-day";
+export type SuggestionReason = "no-build" | "build-stale" | "build-ahead" | "build-unresolved" | "order-unknown" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-dive-ahead" | "after-dive-no-build" | "after-day";
 
 export interface Suggestion {
   readonly reason: SuggestionReason;
@@ -70,6 +70,11 @@ const PREFLIGHT: ListChoice = { kind: "preflight" };
 const AFTER_DIVE: ListChoice = { kind: "postDive", sectionId: AFTER_DIVE_SECTION };
 const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION };
 
+/** True when `state` may have come after `other`: its stamps say so, or the clocks of their two devices do. */
+function mayFollow(state: RunState, other: RunState): boolean {
+  return laterFirst(state, other) < 0 || orderUnknown(lastWork(state), lastWork(other));
+}
+
 /**
  * The latest completed run decides where the diver is in the day. The age of the last build
  * changes only which list comes before the next dive: never the after-dive items that follow a
@@ -84,6 +89,7 @@ const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION
  * | Post Dive, after-dive items only, build stale/none | Assembly  | Survival, end-of-day          |
  * | a build, not stale                                 | Preflight |                               |
  * | a build, stale                                     | Assembly  | Survival                      |
+ * | a build, and a Post Dive that may have followed it | Survival  | Assembly                      |
  *
  * `unresolved` holds the finished runs that do not count (engine.md 5.17). Such a run never leads on
  * to anything, but one that finished after every run that counts must not leave Preflight suggested
@@ -94,7 +100,7 @@ const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION
 export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = []): Suggestion {
   const facts = buildFacts(states, nowMs, staleBuildSeconds);
   const counted = completedRuns(states)[0];
-  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || laterFirst(state, counted) < 0));
+  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || mayFollow(state, counted)));
   if (later !== undefined && BUILD_KINDS.has(later.kind)) {
     return later.kind === "survival" && !facts.stale
       ? { reason: "build-unresolved", primary: SURVIVAL, alternatives: [ASSEMBLY] }
@@ -116,5 +122,7 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
   }
   if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   if (facts.stale) return { reason: facts.latest.ageSeconds === undefined ? "build-ahead" : "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+  // Preflight only when no dive can have come between: two devices' clocks can leave that open.
+  if (completedRuns(states).some((state) => state.kind === "postDive" && latest !== undefined && orderUnknown(lastWork(state), lastWork(latest)))) return { reason: "order-unknown", primary: SURVIVAL, alternatives: [ASSEMBLY] };
   return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
 }

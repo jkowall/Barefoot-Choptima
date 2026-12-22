@@ -19,7 +19,7 @@ import { DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, SYNC_STATE_KEY } from "./sche
 import { DEFAULT_IDLE_GAP_SECONDS } from "./types";
 import type { RepositoryOptions } from "./repository";
 import { cellsRevision, isAt } from "./revision";
-import type { CellsRevision, DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, StoredCells, SyncState, UnsentEntry } from "./types";
+import type { AwaitedEntries, CellsRevision, DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, StoredCells, SyncState, UnsentEntry } from "./types";
 
 export function parentKey(kind: TombstoneKind, id: string): ParentKey {
   return `${kind}:${id}`;
@@ -56,6 +56,8 @@ interface RunParts {
   /** Held versions of its record. */
   readonly headers: readonly HeldChange[];
   readonly arriving: RunMarks["arriving"];
+  /** Entries a version of its record named that are neither stored nor held here. */
+  readonly awaited: readonly AwaitedEntries[];
   readonly uncovered: readonly string[];
   readonly headerless: boolean;
   /** The second versions of its entries. Its entries show these themselves. */
@@ -136,12 +138,12 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
    * 9.1), in the transaction that stores it. One that is too large for the server is listed as not
    * sent instead, so it never holds back what comes after it.
    */
-  async function queueIn(tx: IDBTransaction, version: { readonly kind: SyncKind; readonly id: string; readonly hlc: Hlc; readonly parent?: ParentKey; readonly value?: unknown }): Promise<R<void>> {
+  async function queueIn(tx: IDBTransaction, version: { readonly kind: SyncKind; readonly id: string; readonly hlc: Hlc; readonly parent?: ParentKey; readonly value?: unknown; readonly heads?: readonly string[] }): Promise<R<void>> {
     const queueing = await queueingIn(tx);
     if (!queueing.ok) return queueing;
     if (!queueing.value) return ok(undefined);
-    const { value, ...rest } = version;
-    const body = value === undefined ? null : JSON.stringify(wrap(value));
+    const { value, heads, ...rest } = version;
+    const body = value === undefined ? null : JSON.stringify({ ...wrap(value), ...(heads === undefined ? {} : { heads }) });
     const bytes = body === null ? 0 : new TextEncoder().encode(body).length;
     // A later version of a record says all an earlier one did.
     if (version.kind !== "runEvent" && version.kind !== "cellEvent") await deleteByIndex(tx, "unsent", "record", [version.kind, version.id]);
@@ -153,10 +155,13 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return ok(undefined);
   }
 
-  /** Queues a version of a record. A run's goes where the run's entries wait. */
-  async function queueRecordIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, record: MutableRecords[K]): Promise<R<void>> {
+  /**
+   * Queues a version of a record. A run's goes where the run's entries wait. `heads`: the run's last
+   * entries here, named beside the record when they do not all fit in its request (section 9.2).
+   */
+  async function queueRecordIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, record: MutableRecords[K], heads?: readonly string[]): Promise<R<void>> {
     const parent = kind === "settings" ? {} : { parent: parentKey(kind, id) };
-    const queued = await queueIn(tx, { kind, id, hlc: record.updated, ...parent, ...(isDeleted(kind, record) ? {} : { value: forSending(kind, record) }) });
+    const queued = await queueIn(tx, { kind, id, hlc: record.updated, ...parent, ...(isDeleted(kind, record) ? {} : { value: forSending(kind, record) }), ...(heads === undefined ? {} : { heads }) });
     return !queued.ok || kind !== "runRecord" || isDeleted(kind, record) ? queued : placeRunIn(tx, id);
   }
   /** Queues an entry of a run. The caller then settles where the run's entries wait (`placeRunIn`). */
@@ -171,7 +176,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
    * Stores a version this device makes of a record as it stands, under a fresh stamp, and queues it
    * (sync.md 9.1 and 9.4). It sets and removes no field, so no merge anywhere comes out differently.
    */
-  async function republishIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, record: MutableRecords[K]): Promise<R<MutableRecords[K]>> {
+  async function republishIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, record: MutableRecords[K], heads?: readonly string[]): Promise<R<MutableRecords[K]>> {
     const stamp = await stampIn(tx, nowMs());
     if (!stamp.ok) return stamp;
     const next = republished(kind, record, stamp.value);
@@ -179,7 +184,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const bad = problems(next);
     if (bad.length > 0) return fail({ code: "invalid-input", store, problems: bad });
     await putRecordIn(tx, kind, next);
-    const queued = await queueRecordIn(tx, kind, id, next);
+    const queued = await queueRecordIn(tx, kind, id, next, heads);
     return queued.ok ? ok(next) : queued;
   }
 
@@ -390,7 +395,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return marks.ok ? ok(marks.value ?? { runId, arriving: [], arrived: [], foreign: [] }) : marks;
   }
   function saysNothing(marks: RunMarks): boolean {
-    return marks.headerless !== true && marks.headerTold !== true && [marks.arriving, marks.arrived, marks.foreign].every((list) => list.length === 0);
+    return marks.headerless !== true && marks.headerTold !== true && (marks.awaited ?? []).length === 0 && [marks.arriving, marks.arrived, marks.foreign].every((list) => list.length === 0);
   }
   async function putMarksIn(tx: IDBTransaction, marks: RunMarks): Promise<void> {
     const store = tx.objectStore("runMarks");
@@ -407,8 +412,19 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const parts = await partsIn(tx, runId);
     if (!parts.ok) return parts;
     // A deletion that is held says that the run is gone, though it cannot be applied yet.
-    const holds = parts.value.map(({ runId: id, held, headers, arriving, uncovered, headerless }): RunHold => ({ runId: id, held: [...new Set([...held, ...headers.filter(({ deleted }) => deleted)].map((change) => change.id))], arriving: arriving.length > 0, uncovered, headerless }));
+    const holds = parts.value.map(({ runId: id, held, headers, arriving, awaited, uncovered, headerless }): RunHold => ({ runId: id, held: [...new Set([...held, ...headers.filter(({ deleted }) => deleted)].map((change) => change.id))], arriving: arriving.length > 0 || awaited.length > 0, uncovered, headerless }));
     return ok(holds.filter((hold) => hold.arriving || hold.headerless || hold.held.length > 0 || hold.uncovered.length > 0));
+  }
+
+  /** Of the entries that records named, those that have not come here. One that is held says so itself. */
+  async function missingIn(tx: IDBTransaction, awaited: readonly AwaitedEntries[], held: readonly HeldChange[] = []): Promise<readonly AwaitedEntries[]> {
+    const missing: AwaitedEntries[] = [];
+    for (const { accountId, ids } of awaited) {
+      const left: string[] = [];
+      for (const id of ids) if (!held.some((change) => change.id === id) && (await request(tx.objectStore("runEvents").getKey(id))) === undefined) left.push(id);
+      if (left.length > 0) missing.push({ accountId, ids: left });
+    }
+    return missing;
   }
 
   /** What this device has word of for each run and does not hold in it, whichever store says so, and from which accounts. */
@@ -454,6 +470,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
         held: heldHere.filter((change) => change.kind === "runEvent"),
         headers,
         arriving: mark?.arriving ?? [],
+        awaited: await missingIn(tx, mark?.awaited ?? [], heldHere),
         uncovered: uncoveredEntries(events.value).filter((event) => foreign.has(event)),
         headerless,
         seconds: seconds.get(id) ?? [],
@@ -478,7 +495,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const parts = await partsIn(tx, runId);
     if (!parts.ok) return parts;
     const elsewhere = (entries: readonly { readonly accounts: readonly string[] }[]) => entries.some(({ accounts }) => !accounts.includes(accountId));
-    const isPart = parts.value.some((part) => part.arriving.some((pull) => pull.accountId !== accountId) || elsewhere(part.held) || elsewhere(part.headers) || elsewhere(part.seconds));
+    const isPart = parts.value.some((part) => [...part.arriving, ...part.awaited].some((more) => more.accountId !== accountId) || elsewhere(part.held) || elsewhere(part.headers) || elsewhere(part.seconds));
     const [from, to] = [tx.objectStore(isPart ? "outbox" : "unsent"), tx.objectStore(isPart ? "unsent" : "outbox")];
     for (const key of await request(from.index("parent").getAllKeys(parentKey("runRecord", runId)))) {
       const entry = asOwn<{ readonly value: OutboxEntry | UnsentEntry }>(await request(from.get(key)))?.value;
@@ -672,6 +689,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     putMarksIn,
     holdsIn,
     partsIn,
+    missingIn,
     placeRunIn,
     linkRunIn,
     dropSpentDraftsIn,

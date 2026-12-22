@@ -86,8 +86,8 @@ export { activity } from "./stats/activity";
 export type { Activity, LatestRun, RunCounts } from "./stats/activity";
 export { scrubberFacts } from "./stats/scrubber";
 export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
-export { laterFirst, liveRuns } from "./stats/types";
-export type { StatsRun } from "./stats/types";
+export { lastWork, laterFirst, liveRuns, orderUnknown } from "./stats/types";
+export type { Moment, StatsRun } from "./stats/types";
 
 // Cell trends.
 export { cellDrift, DRIFT_MIN_READINGS, DRIFT_MIN_SPAN_DAYS, DRIFT_PER_DAYS, STANDARD_PRESSURE_MBAR, SURFACE_PRESSURE_MAX_MBAR, SURFACE_PRESSURE_MIN_MBAR, usableSurfacePressure } from "./cells/drift";

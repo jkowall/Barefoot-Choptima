@@ -14,7 +14,7 @@ import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellE
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { HeldNotice } from "../SyncNotices";
 import { useSyncs } from "../sync";
-import { CELLS, REPORT, STAGE, SYNC } from "../words";
+import { CELLS, REPORT, STAGE, STATUS, SYNC } from "../words";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
 import { NoticeLines } from "../NoticeLines";
@@ -307,7 +307,7 @@ function listName(runs: readonly LoadedRun[], runId: string): string {
 function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const latest = points.at(-1);
-  const { newerLeftOut, newerPairLeftOut } = latestReadings(points, runs, { cellId });
+  const { newerLeftOut, newerPairLeftOut, orderUnknown } = latestReadings(points, runs, { cellId });
   const run = latest === undefined ? undefined : runs.find((candidate) => candidate.runId === latest.runId);
   const report = run?.content === undefined ? undefined : describeLinearityResult(runLinearity(run.content.definition, run.state, thresholds(settings)));
   return (
@@ -315,6 +315,7 @@ function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readon
       <h2 className="bf-panel__title" id="cell-latest-check">{CELLS.latestCheckTitle}</h2>
       {/* Rule 5.17: a reading in a run whose merged records clash is never silently passed over for an older one. */}
       {(newerLeftOut || newerPairLeftOut) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
+      {orderUnknown && <Callout title={STATUS.readingOrder} tone="caution" />}
       {latest === undefined || report === undefined ? (
         <>
           <p className="bf-panel__empty">{CELLS.noCheck}</p>

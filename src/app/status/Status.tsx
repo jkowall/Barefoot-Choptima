@@ -21,7 +21,7 @@ import { Mark } from "../Mark";
 import { NoticeLines } from "../NoticeLines";
 import { MissingCellDetails } from "../DueCells";
 import { cellsUncertain, cellsWithoutDetails, existingCells, othersWithoutDetails } from "../due";
-import { hidesRecords, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
+import { hidesRecords, lastRunUnknown, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
 import { exploreFrom, selectCell, selectSheet, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
@@ -119,6 +119,7 @@ export function Status() {
             </div>
           )}
           {leftOut.length > 0 && <LeftOut runs={leftOut} />}
+          {lastRunUnknown(runs) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {(view === "oxygen" || view === "air" || view === "ratio") && (
             <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
               {cells.length === 0 && !uncertain && <p className="bf-panel__note">{STATUS.noCells}</p>}
@@ -201,7 +202,7 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
     case "cylinder": case "leak": case "mixes": case "bailout": return latest(gasSeries(view, inRange, pressureUnit));
     case "scrubber": {
       const build = scrubberFacts(all).build;
-      return <>{newerBuild(build?.hlc)}{build === undefined ? STATUS.noReading : formatDay(build.endedAt, now)}</>;
+      return <>{newerBuild(build?.worked.hlc)}{build === undefined ? STATUS.noReading : formatDay(build.endedAt, now)}</>;
     }
     case "activity": return <>{newerBuild(activity(all).latestCompleted.assembly?.hlc)}{STATUS.diveCount(activity(inRange).dives)}</>;
   }
@@ -324,7 +325,7 @@ function PositionFacts({ position, entry, missing, all, current, positionPoints,
   // A cell whose details are missing is in service all the same: what was read here without it is not of it.
   const cellId = entry?.record.id ?? missing;
   const points = cellId === undefined ? positionPoints : cellSeries(all, cellId, current);
-  const { air, oxygen, newerLeftOut } = latestReadings(points, runs, cellId === undefined ? { position } : { cellId });
+  const { air, oxygen, newerLeftOut, orderUnknown } = latestReadings(points, runs, cellId === undefined ? { position } : { cellId });
   const since = entry === undefined ? undefined : installedAt(entry);
   const span = since === undefined ? undefined : secondsBetween(since, now);
   const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status, entry.record.doNotUseAfter);
@@ -358,6 +359,7 @@ function PositionFacts({ position, entry, missing, all, current, positionPoints,
         </div>
       </dl>
       {newerLeftOut && <Callout title={STATUS.newerUnresolved} tone="caution" />}
+      {orderUnknown && <Callout title={STATUS.readingOrder} tone="caution" />}
     </li>
   );
 }
@@ -457,9 +459,9 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
   const runs = useApp((state) => state.runs);
   const facts = scrubberFacts(all);
   const build = facts.build;
-  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.hlc);
+  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.worked.hlc);
   // The total runs from the build on, whatever the period shown, so it says itself what it leaves out.
-  const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.hlc);
+  const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.worked);
   const run = build === undefined ? undefined : all.find((candidate) => candidate.state.runId === build.runId);
   const text = build === undefined ? undefined : runs.find((candidate) => candidate.runId === build.runId)?.content?.text;
   const fact = (label: string, role: FieldRole, value: RecordedValue | undefined) => {
@@ -496,6 +498,7 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
             </div>
           </dl>
           {missingTime && <Callout title={STATUS.diveTimeUnresolved} tone="caution" />}
+          {facts.orderUnknown && <Callout title={STATUS.diveTimeOrder} tone="caution" />}
         </>
       )}
       <NoticeLines quiet notices={build === undefined ? [SCRUBBER_NOTE] : [SCRUBBER_NOTE, SCRUBBER_TIME_NOTE]} />

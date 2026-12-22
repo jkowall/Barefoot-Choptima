@@ -191,6 +191,24 @@ describe("build facts", () => {
     expect(suggestNext(states, NOW, DAY, [run("assembly", at(7200), { stamp: "0" })]).reason).toBe("after-dive");
   });
 
+  it("does not suggest Preflight while a dive on another device may have come after the build", () => {
+    // This device's clock ran six hours ahead at 08:00 and was then set right, so it stamps late.
+    const stamp = (at: string, device: string) => `${String(Date.parse(at))}-0000-${device}`;
+    const build = run("assembly", "2026-12-19T09:00:00.000Z", { stamp: stamp("2026-12-19T14:00:00.000Z", "device1") });
+    const dive = run("postDive", "2026-12-19T11:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("2026-12-19T11:00:00.000Z", "device2") });
+    expect(suggestNext([build, dive], NOW, DAY)).toEqual({ reason: "order-unknown", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }] });
+    // Nor when the run of that dive does not count.
+    expect(suggestNext([build], NOW, DAY, [dive]).primary.kind).toBe("survival");
+    // The same device cannot be in doubt, and neither are two whose clocks say what the stamps do.
+    const own = run("postDive", "2026-12-19T11:00:00.000Z", { stamp: stamp("2026-12-19T11:00:00.000Z", "device1") });
+    expect(suggestNext([build, own], NOW, DAY).reason).toBe("after-build");
+    const before = run("postDive", "2026-12-19T08:30:00.000Z", { stamp: stamp("2026-12-19T08:30:00.000Z", "device2") });
+    expect(suggestNext([build, before], NOW, DAY).reason).toBe("after-build");
+    // A few seconds between two clocks say nothing.
+    const close = run("postDive", "2026-12-19T09:00:30.000Z", { stamp: stamp("2026-12-19T09:00:30.000Z", "device2") });
+    expect(suggestNext([build, close], NOW, DAY).reason).toBe("after-build");
+  });
+
   it("keeps a build where it was when a note is added to it later", () => {
     const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
     const [noted, ahead] = [run("assembly", at(-600), { stamp: "1" }), run("assembly", at(3 * 3600), { stamp: "2" })];

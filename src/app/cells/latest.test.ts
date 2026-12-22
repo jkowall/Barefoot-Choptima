@@ -52,7 +52,15 @@ describe("a cell's latest readings", () => {
     expect(latestReadings([point("a", { air: right }), point("b", { air: ahead })], [], { cellId: "cell-1" }).air?.raw).toBe("12.1");
   });
 
+  it("say so when another device may have read the cell later", () => {
+    const reading = (raw: string, at: string, stamped: string, device: string) => ({ raw, millivolts: Number(raw), at, hlc: `${String(Date.parse(stamped))}-0000-${device}` });
+    const here = point("a", { air: reading("11.0", "2026-12-19T09:00:00.000Z", "2026-12-19T14:00:00.000Z", "device1") });
+    const there = point("b", { air: reading("9.0", "2026-12-19T11:00:00.000Z", "2026-12-19T11:00:00.000Z", "device2") });
+    expect(latestReadings([there, here], [], { cellId: "cell-1" })).toMatchObject({ air: { raw: "11.0" }, orderUnknown: true });
+    expect(latestReadings([here], [], { cellId: "cell-1" }).orderUnknown).toBe(false);
+  });
+
   it("are absent when nothing was read", () => {
-    expect(latestReadings([], [], { position: "2" })).toEqual({ air: undefined, oxygen: undefined, airFrom: undefined, oxygenFrom: undefined, ratioFrom: undefined, newerLeftOut: false, newerPairLeftOut: false });
+    expect(latestReadings([], [], { position: "2" })).toEqual({ air: undefined, oxygen: undefined, airFrom: undefined, oxygenFrom: undefined, ratioFrom: undefined, newerLeftOut: false, newerPairLeftOut: false, orderUnknown: false });
   });
 });

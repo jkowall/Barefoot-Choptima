@@ -29,7 +29,7 @@ const FIRST: { readonly [K in MutableKind]: Omit<MutableRecords[K], "updated"> }
   runRecord: { id: ID, header: { diver: "", buddy: "", location: "", unitSerial: "" }, deleted: false },
   cellRecord: { id: ID, serial: "A-1", sensorType: "R22D", notes: "", deleted: false },
   reminder: { id: ID, title: "Service", interval: { count: 12, unit: "months" }, noticeDays: 30, notes: "", deleted: false },
-  settings: { pressureUnit: "bar" },
+  settings: { pressureUnit: "bar", generation: "gen1" },
 };
 const CHANGES: { readonly [K in MutableKind]: readonly (readonly [string, readonly unknown[]])[] } = {
   runRecord: [["header.surfacePressure", ["1013", "1020", undefined]], ["header.depth", ["30", undefined]], ["mood", [1, 2, undefined]], ["header.diver", ["Ana", ""]], ["header.unitSerial", ["OC-7", "", "OC-8"]]],
@@ -45,7 +45,8 @@ const CHANGES: { readonly [K in MutableKind]: readonly (readonly [string, readon
     ["signals\\.sound", [3, undefined]],
     ["rig", [initialRig, undefined]],
     ["diverName", ["Ana", undefined]],
-    ["unitSerial", ["OC-7", undefined]],
+    ["unitSerial", ["OC-7", undefined, "OC-8"]],
+    ["generation", ["gen1", "gen2"]],
     ["id", ["x", undefined]],
     ["deleted", [true, undefined]],
   ],
@@ -111,7 +112,16 @@ describe("whether a version of this device's own is of this installation", () =>
     expect(same(cell("2"), cell("3", { doNotUseAfter: "2027-01-01" }), "3")).toBe(false);
     // What it writes since goes by its fields.
     expect(same(cell("3"), applyChange("cellRecord", cell("1"), new Map([["doNotUseAfter", "2027-01-01"]]), "4"), "3")).toBe(false);
-    expect(same(cell("3"), dated)).toBe(false);
+    // Written whole after it, without the date: it was removed here.
+    expect(same(cell("3"), dated)).toBe(true);
+  });
+
+  it("is refused when it holds a field that was set alone while this one still wrote records whole", () => {
+    // The copy set the date, and another device sent it on. This one wrote the record whole, before or after.
+    const set = applyChange("cellRecord", cell("1"), new Map([["doNotUseAfter", "2027-01-01"]]), "3");
+    expect(same(applyChange("cellRecord", cell("1"), new Map([["notes", "n"]]), "6"), set, "5")).toBe(false);
+    expect(same(cell("4"), set, "5")).toBe(false);
+    expect(same(cell("6"), cell("3", { doNotUseAfter: "2027-01-01" }), "6")).toBe(true);
   });
 
   it("is refused when it holds a field set after something that is still here", () => {
@@ -169,6 +179,20 @@ describe.each(KINDS)("merging versions of a %s, whichever way they arrive", (kin
   });
 });
 
+describe("the unit that merged settings name", () => {
+  it("is only ever one that a version named", () => {
+    fc.assert(
+      fc.property(writes, (list) => {
+        const all = versions("settings", list.map((write) => ({ ...write, stamps: write.stamps === "older" ? "kept" : write.stamps })));
+        const unitOf = ({ generation, unitSerial, unitSerialGeneration = generation }: Settings) => (unitSerial === undefined || unitSerialGeneration !== generation ? undefined : `${String(generation)} ${unitSerial}`);
+        const unit = unitOf(all.reduce((held, next) => mergeRecords("settings", held, next, "pull")));
+        if (unit !== undefined) expect(all.map(unitOf)).toContain(unit);
+      }),
+      { numRuns: 1500 },
+    );
+  });
+});
+
 const cell = (at: number, fields: Partial<CellRecord> = {}): CellRecord => ({ id: ID, serial: "A-1", sensorType: "R22D", notes: "", deleted: false, ...fields, updated: stamp(at) });
 const edit = <K extends MutableKind>(kind: K, record: MutableRecords[K], fields: Partial<MutableRecords[K]>, at: number, device?: string) =>
   applyChange(kind, record, changeBetween(kind, record, { ...record, ...fields }), stamp(at, device));
@@ -179,8 +203,39 @@ describe("what two devices each changed", () => {
     const dated = edit("cellRecord", start, { doNotUseAfter: "2027-06" }, 2, "device2");
     const noted = edit("cellRecord", start, { notes: "spare" }, 3);
     expect(mergeRecords("cellRecord", noted, dated, "pull")).toMatchObject({ doNotUseAfter: "2027-06", notes: "spare", updated: noted.updated });
-    // The same for a later edit that carries no field stamps, as version 0.1.0 wrote it.
-    expect(mergeRecords("cellRecord", cell(3, { notes: "spare" }), dated, "pull")).toMatchObject({ doNotUseAfter: "2027-06", notes: "spare" });
+  });
+
+  it("takes a version from before field stamps whole, as the app that wrote it did", () => {
+    const dated = cell(2, { doNotUseAfter: "2027-06", manufactureMonth: "2025-01" });
+    const cleared = cell(3, { manufactureMonth: "2025-01" });
+    for (const [a, b] of [[dated, cleared], [cleared, dated]] as const) {
+      expect(mergeRecords("cellRecord", a, b, "import")).toMatchObject({ manufactureMonth: "2025-01", updated: stamp(3) });
+      expect(mergeRecords("cellRecord", a, b, "import")).not.toHaveProperty("doNotUseAfter");
+    }
+    // Also once this build has written the record again, and for one that was edited without the date.
+    expect(mergeRecords("cellRecord", edit("cellRecord", cleared, { notes: "spare" }, 4), dated, "import")).not.toHaveProperty("doNotUseAfter");
+    // A date that is set later stands.
+    expect(mergeRecords("cellRecord", cleared, edit("cellRecord", dated, { doNotUseAfter: "2028-01" }, 4, "device2"), "pull").doNotUseAfter).toBe("2028-01");
+    const reminder: ReminderRecord = { ...FIRST.reminder, updated: stamp(3) };
+    expect(mergeRecords("reminder", reminder, { ...reminder, lastDoneOn: "2026-12-01", updated: stamp(2) }, "import")).not.toHaveProperty("lastDoneOn");
+    const settings: Settings = { pressureUnit: "bar", idleGapThresholdSeconds: 900, updated: stamp(3) };
+    expect(mergeRecords("settings", settings, { ...settings, diverName: "Ana", theme: "system", linearityThresholds: { betweenCells: 0.04, absolute: 0.06 }, updated: stamp(2) }, "import")).toMatchObject({ idleGapThresholdSeconds: 900 });
+    for (const name of ["diverName", "theme", "linearityThresholds"]) expect(mergeRecords("settings", settings, { ...settings, diverName: "Ana", theme: "system", linearityThresholds: { betweenCells: 0.04, absolute: 0.06 }, updated: stamp(2) }, "import")).not.toHaveProperty(name);
+    const run = { ...FIRST.runRecord, updated: stamp(3) };
+    expect(mergeRecords("runRecord", run, { ...run, header: { diver: "Ana", buddy: "Sam", location: "Reef", unitSerial: "OC-7", surfacePressure: "1013" }, updated: stamp(2) }, "import").header).toEqual(run.header);
+  });
+
+  it("never pairs one device's generation with a serial that another entered for the other", () => {
+    const start: Settings = { pressureUnit: "bar", generation: "gen1", unitSerial: "A", updated: stamp(1) };
+    const moved = edit("settings", edit("settings", start, { generation: "gen2" }, 2), { unitSerial: "B" }, 3);
+    const other = edit("settings", start, { unitSerial: "C" }, 4, "device2");
+    for (const [a, b] of [[moved, other], [other, moved]] as const) expect(mergeRecords("settings", a, b, "import")).toMatchObject({ generation: "gen1", unitSerial: "C", unitSerialGeneration: "gen1" });
+    // A serial goes along when its own device changes the generation.
+    expect(edit("settings", start, { generation: "gen2" }, 2)).toMatchObject({ generation: "gen2", unitSerial: "A", unitSerialGeneration: "gen2" });
+    // A device that has no serial takes one, for the generation it was entered for only.
+    const fresh = (generation: "gen1" | "gen2") => applyChange("settings", undefined, new Map([["pressureUnit", "bar"], ["generation", generation]]), stamp(5, "device3"));
+    expect(mergeRecords("settings", fresh("gen1"), other, "pull")).toMatchObject({ generation: "gen1", unitSerial: "C", unitSerialGeneration: "gen1" });
+    expect(mergeRecords("settings", fresh("gen2"), other, "pull")).toMatchObject({ generation: "gen2", unitSerial: "C", unitSerialGeneration: "gen1" });
   });
 
   it("keeps a removal against the value removed, and a value set after it", () => {
@@ -299,7 +354,7 @@ describe("settings that hold keys named like a record's own", () => {
     expect(recordId("settings", odd)).toBe("settings");
     expect(isDeleted("settings", odd)).toBe(false);
     const merged = mergeRecords("settings", { pressureUnit: "bar", theme: "system", updated: stamp(1) }, odd, "pull");
-    expect(merged).toMatchObject({ pressureUnit: "psi", theme: "system", id: "extra", deleted: true });
+    expect(merged).toMatchObject({ pressureUnit: "psi", id: "extra", deleted: true });
     expect(forSending("settings", merged)).toMatchObject({ id: "extra", deleted: true });
   });
 });
@@ -318,7 +373,7 @@ describe("a write", () => {
     const quiet = edit("settings", start, { signals: undefined } as never, 2);
     expect(quiet).toMatchObject({ "signals.sound": "own" });
     expect(quiet).not.toHaveProperty(["signals"]);
-    expect(Object.keys(quiet.fieldStamps?.stamps ?? {}).sort()).toEqual(["pressureUnit", "signals.sound", "signals\\.sound"]);
+    expect(quiet.fieldStamps?.stamps).toMatchObject({ "signals.sound": stamp(2), "signals\\.sound": stamp(1) });
   });
 });
 

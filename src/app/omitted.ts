@@ -6,8 +6,8 @@
  * apply still holds a reading the diver took. Pure.
  */
 import type { CellPosition, ChecklistKind, ReadingGas } from "../checklists/types";
-import { laterFirst } from "../engine";
-import type { Hlc, RunEvent } from "../engine";
+import { lastWork, laterFirst, orderUnknown } from "../engine";
+import type { Hlc, Moment, RunEvent } from "../engine";
 import { findStep } from "./content";
 import { isLeftOut } from "./standing";
 import type { LoadedRun } from "./store";
@@ -72,9 +72,9 @@ export function unresolvedLast(runs: readonly LoadedRun[]): LoadedRun | undefine
  * True when an unresolved run holds a dive time stamped after `after`, whatever became of the run,
  * applied or not. "After" is the total's own rule (`scrubberFacts`).
  */
-export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: Hlc): boolean {
+export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: Moment): boolean {
   return runs.some((run) => run.state.kind === "postDive" && isLeftOut(run) && run.events.some((event) => {
-    if (event.type !== "step.completed" || event.hlc <= after) return false;
+    if (event.type !== "step.completed" || (event.hlc <= after.hlc && !orderUnknown(event, after))) return false;
     const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
     // Without the list's content only a number in minutes may be the dive time.
     return Object.entries(event.values).some(([fieldId, value]) => value.kind === "number" && (fields === undefined ? value.unit === "min" : fields.some((field) => field.id === fieldId && field.role === "dive-time-minutes")));
@@ -84,4 +84,18 @@ export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: Hlc):
 /** True when leaving the run out can hide something: it recorded a step, or it was finished. */
 export function hidesRecords(run: LoadedRun): boolean {
   return isLeftOut(run) && (run.state.status === "completed" || run.events.some((event) => event.type === "step.completed"));
+}
+
+/**
+ * True when the last run of one of the lists may not be the last: the clocks of two devices do not
+ * agree on whether another run came after it. What the screens show as the latest is of such a run.
+ */
+export function lastRunUnknown(runs: readonly LoadedRun[]): boolean {
+  // Assembly and Survival are both builds, and hold the same readings.
+  const lists: readonly (readonly ChecklistKind[])[] = [["assembly", "survival"], ["preflight"], ["postDive"]];
+  return lists.some((kinds) => {
+    const listed = runs.filter((run) => kinds.includes(run.state.kind)).sort((a, b) => laterFirst(a.state, b.state));
+    const last = listed[0];
+    return last !== undefined && listed.some((run) => orderUnknown(lastWork(run.state), lastWork(last.state)));
+  });
 }

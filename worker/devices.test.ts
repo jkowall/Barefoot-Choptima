@@ -609,8 +609,9 @@ describe("a run whose record has not come", () => {
     await pushRaw(world, "account-1", "elsewhere", [recordAt(stampAt(3, "elsewhere"), 2)]);
     await phone.settle();
     expect((await standing(phone)).hold).toMatchObject({ headerless: true, held: [] });
-    await pushRaw(world, "account-1", "elsewhere", [recordAt(stampAt(4, "elsewhere"), 1, "")]);
+    await pushRaw(world, "account-1", "elsewhere", [recordAt(stampAt(2, "elsewhere"), 1, "")]);
     await phone.settle();
+    // One that names no unit, and is older than the one that cannot be read, settles nothing.
     expect((await standing(phone)).hold).toMatchObject({ headerless: true });
     await pushRaw(world, "account-1", "elsewhere", [recordAt(stampAt(5, "elsewhere"))]);
     await phone.settle();

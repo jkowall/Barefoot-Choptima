@@ -10,6 +10,7 @@ import { ImportPanel } from "./settings/ImportPanel";
 import { unitStill } from "./stills";
 import { trimmedOrAbsent, updateSettings, useApp } from "./store";
 import { useSyncs } from "./sync";
+import { unitSerialOf } from "./unit";
 import { ERRORS, FIRST_RUN, NOTICE_VERSION, STAGE } from "./words";
 
 type Acknowledgement = NonNullable<Settings["acknowledgement"]>;
@@ -107,7 +108,7 @@ function Setup({ onBack, kept, settings, accepted }: SetupProps) {
   const [generation, setGeneration] = useState<UnitGeneration | undefined>(first?.generation);
   const [pressureUnit, setPressureUnit] = useState<PressureUnit | undefined>(first?.pressureUnit);
   const [diverName, setDiverName] = useState(first?.diverName ?? "");
-  const [unitSerial, setUnitSerial] = useState(first?.unitSerial ?? "");
+  const [unitSerial, setUnitSerial] = useState((kept === undefined ? unitSerialOf(settings) : kept.unitSerial) ?? "");
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);

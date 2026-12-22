@@ -9,6 +9,7 @@ import type { CellEvent } from "../engine/cells/types";
 import { CELL_POSITIONS } from "../engine/cells/linearity";
 import { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES, canonicalJson, deviceOf, isUuidV7, newDeviceId, parseHlc, uuidv7 } from "../engine";
 import type { RunEvent } from "../engine";
+import { canonicalOrder, headsOf } from "../engine/fold";
 import { MAX_CHANGES_PER_PUSH, MAX_REQUEST_BYTES, SYNC_KINDS, TOMBSTONE_KINDS } from "../sync/transport";
 import type { PulledChange, PushedChange, SyncKind, SyncPage, TombstoneKind, VersionKey } from "../sync/transport";
 import { asCellEvent, asCellRecord, asReminder, asRunEvent, asRunRecord, isObject } from "./codec";
@@ -22,7 +23,7 @@ import { MUTABLE, fail, getAll, getOne, isTombstone, ok, wrap } from "./records"
 import type { R } from "./records";
 import type { RepositoryOptions } from "./repository";
 import { DEVICE_KEY, RECORD_VERSION, STORES, SYNC_STATE_KEY } from "./schema";
-import type { CellNotice, Exchanged, ExportDocument, HeldChange, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
+import type { AwaitedEntries, CellNotice, Exchanged, ExportDocument, HeldChange, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
 
 type Transact = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => Promise<R<T>>;
 
@@ -86,6 +87,18 @@ function place(position: CellPosition | undefined): number {
   return position === undefined ? CELL_POSITIONS.length : CELL_POSITIONS.indexOf(position);
 }
 
+/** The entries a run's record went out ahead of, as its body names them (section 9.2). */
+function headsIn(body: Record<string, unknown> | undefined): readonly string[] {
+  return Array.isArray(body?.heads) ? body.heads.filter((id): id is string => typeof id === "string" && isUuidV7(id)) : [];
+}
+
+/** Two lists of awaited entries as one, each account once. */
+function joined(...lists: readonly (readonly AwaitedEntries[] | undefined)[]): readonly AwaitedEntries[] {
+  const byAccount = new Map<string, Set<string>>();
+  for (const { accountId, ids } of lists.flatMap((list) => list ?? [])) byAccount.set(accountId, new Set([...(byAccount.get(accountId) ?? []), ...ids]));
+  return [...byAccount].map(([accountId, ids]) => ({ accountId, ids: [...ids] }));
+}
+
 /** Whether two changes are one, whatever is known of where they came from. */
 function sameChange(a: Taken, b: Taken): boolean {
   return a.kind === b.kind && a.id === b.id && a.hlc === b.hlc && a.deviceId === b.deviceId && a.deleted === b.deleted && a.body === b.body;
@@ -109,7 +122,7 @@ function parentOf(change: Pick<PulledChange, "kind" | "id">, body: Record<string
 
 export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "randomBytes">, core: Core, read: Transact, write: Transact) {
   const { nowMs, randomBytes } = options;
-  const { stateIn, queueingIn, queueRunEventIn, queueCellEventIn, republishIn, deleteAgainIn, mergeIn, deviceIn, observeIn, secondsIn, changeIn, eventsIn, allCellEventsIn, marksIn, putMarksIn, partsIn, placeRunIn, linkRunIn, dropSpentDraftsIn, runDeletedIn } = core;
+  const { stateIn, queueingIn, queueRunEventIn, queueCellEventIn, republishIn, deleteAgainIn, mergeIn, deviceIn, observeIn, secondsIn, changeIn, eventsIn, allCellEventsIn, marksIn, putMarksIn, partsIn, missingIn, placeRunIn, linkRunIn, dropSpentDraftsIn, runDeletedIn } = core;
 
   async function putStateIn(tx: IDBTransaction, state: SyncState): Promise<void> {
     await request(tx.objectStore("sync").put(wrap(state), SYNC_STATE_KEY));
@@ -241,7 +254,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         const marks = await marksIn(tx, change.id);
         if (!marks.ok) return marks;
         const { headerless, ...rest } = marks.value;
-        if (headerless === true) await putMarksIn(tx, rest);
+        const heads = change.deleted ? [] : headsIn(body);
+        if (heads.length > 0) intake.runs.add(change.id);
+        if (headerless === true || heads.length > 0) await putMarksIn(tx, { ...rest, awaited: joined(rest.awaited, heads.length === 0 ? [] : accounts.map((accountId) => ({ accountId, ids: heads }))) });
       }
       return ok(merged.value.written ? "merged" : "kept");
     }
@@ -319,6 +334,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       if (!events.ok) return events;
       const dropped = await dropSpentDraftsIn(tx, runId, events.value);
       if (!dropped.ok) return dropped;
+      const marks = await marksIn(tx, runId);
+      if (!marks.ok) return marks;
+      if (marks.value.awaited !== undefined) await putMarksIn(tx, { ...marks.value, awaited: await missingIn(tx, marks.value.awaited) });
       const placed = await placeRunIn(tx, runId);
       if (!placed.ok) return placed;
     }
@@ -517,13 +535,14 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     const parts = await partsIn(tx);
     if (!parts.ok) return parts;
     const partial: PartialRun[] = [];
-    for (const { runId, arriving, uncovered, headerless } of parts.value) {
+    for (const { runId, arriving, awaited, uncovered, headerless } of parts.value) {
       // A run that only a held change names, by an id no run has, is nothing a file can tell of.
       if (!isUuidV7(runId)) continue;
       const mark = await marksIn(tx, runId);
       if (!mark.ok) return mark;
       const lists = {
         arriving: arriving.map(({ id, accountId }) => ({ id, accountId })),
+        awaited,
         arrived: mark.value.arrived,
         uncovered,
       };
@@ -573,6 +592,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       await putMarksIn(tx, {
         runId,
         arriving: [...marks.value.arriving.filter(({ id }) => !arrived.includes(id)), ...arriving],
+        awaited: await missingIn(tx, joined(marks.value.awaited, run?.awaited)),
         arrived,
         foreign: union(marks.value.foreign.filter((id) => !unmarked.has(id)), [...marked].filter((id) => added.has(id))),
         ...(record.value === undefined && marks.value.headerless === true ? { headerless: true } : {}),
@@ -683,6 +703,39 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     return ok({ ...(state.value === undefined ? {} : { state: state.value }), waiting, held: held.value, seconds: seconds.value, unsent: unsent.value, notices });
   }
 
+  /** All of a run that waits to be sent: its record, then its entries by stamp. */
+  async function waitingIn(tx: IDBTransaction, run: ParentKey): Promise<R<readonly OutboxEntry[]>> {
+    const waiting = await getAll(tx, "outbox", asOwn<OutboxEntry>, { name: "parent", key: run });
+    return waiting.ok ? ok(waiting.value.sort((a, b) => Number(a.kind === "runEvent") - Number(b.kind === "runEvent") || (a.hlc < b.hlc ? -1 : 1))) : waiting;
+  }
+
+  /** Entries as a request holds them, and the room each takes. */
+  function sized(entries: readonly OutboxEntry[]): readonly { readonly change: PushedChange; readonly size: number }[] {
+    return entries.map(({ kind, id, hlc, deleted, body, parent }) => {
+      const event = kind === "runEvent" || kind === "cellEvent";
+      const change: PushedChange = { kind, id, hlc, deleted, body, ...(event && parent !== undefined ? { parent: parent.slice(parent.indexOf(":") + 1) } : {}) };
+      return { change, size: new TextEncoder().encode(JSON.stringify(change)).length + 1 };
+    });
+  }
+
+  /**
+   * Has the record of a run that waits name the run's last entries here, under a fresh stamp: the one
+   * it waits under can have been sent already, in a request whose answer was lost.
+   */
+  async function nameHeadsIn(tx: IDBTransaction, runId: string, waiting: readonly OutboxEntry[]): Promise<R<void>> {
+    const headers = waiting.filter((entry) => entry.kind === "runRecord");
+    const record = await getOne(tx, "runRecords", runId, asRunRecord);
+    if (!record.ok) return record;
+    if (record.value === undefined || isTombstone(record.value)) return ok(undefined);
+    const events = await eventsIn(tx, runId);
+    if (!events.ok) return events;
+    const heads = headsOf(canonicalOrder(events.value).ordered);
+    if (headers.length === 1 && canonicalJson(headsIn(parseBody(headers[0]?.body ?? null))) === canonicalJson(heads)) return ok(undefined);
+    for (const { kind, id, hlc } of headers) await request(tx.objectStore("outbox").delete([kind, id, hlc]));
+    const named = await republishIn(tx, "runRecord", runId, record.value, heads);
+    return named.ok ? ok(undefined) : named;
+  }
+
   const api = {
     state: (): Promise<R<SyncState | undefined>> => read(["sync"], (tx) => stateIn(tx)),
 
@@ -719,7 +772,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
 
     /** The next call: the stored cursor and the oldest entries that wait, as many as one request takes (section 9.2). */
     nextBatch: (accountId: string): Promise<R<Batch | undefined>> =>
-      write(["sync", "outbox", "device"], async (tx) => {
+      write([...STORES], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
         if (state.value?.accountId !== accountId) return ok(undefined);
@@ -742,20 +795,21 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
             if (first.value === undefined) continue;
             const { parent: run } = first.value;
             const headers = run?.startsWith("runRecord:") !== true ? [] : await request(outbox.index("record").getAllKeys(["runRecord", run.slice("runRecord:".length)]));
-            const together = [first.value];
-            if (run !== undefined && headers.length > 0) {
-              const waiting = await getAll(tx, "outbox", asOwn<OutboxEntry>, { name: "parent", key: run });
-              if (!waiting.ok) return waiting;
-              together.splice(0, 1, ...waiting.value.sort((a, b) => Number(a.kind === "runEvent") - Number(b.kind === "runEvent") || (a.hlc < b.hlc ? -1 : 1)));
-            }
-            const group = together.map(({ kind, id, hlc, deleted, body, parent }) => {
-              const event = kind === "runEvent" || kind === "cellEvent";
-              const change: PushedChange = { kind, id, hlc, deleted, body, ...(event && parent !== undefined ? { parent: parent.slice(parent.indexOf(":") + 1) } : {}) };
-              return { change, size: new TextEncoder().encode(JSON.stringify(change)).length + 1 };
-            });
-            const total = group.reduce((sum, { size }) => sum + size, 0);
+            const together = run === undefined || headers.length === 0 ? ok([first.value]) : await waitingIn(tx, run);
+            if (!together.ok) return together;
+            let group = sized(together.value);
+            const tooLarge = () => changes.length + group.length > MAX_CHANGES_PER_PUSH || bytes + group.reduce((sum, { size }) => sum + size, 0) > MAX_REQUEST_BYTES;
             // A run with more than one request holds goes in several, from the start of one.
-            if (changes.length > 0 && (changes.length + group.length > MAX_CHANGES_PER_PUSH || bytes + total > MAX_REQUEST_BYTES)) break;
+            if (changes.length > 0 && tooLarge()) break;
+            // Then its record names the last entries there are, so that a device that has the first
+            // request alone knows that more is to come.
+            if (tooLarge() && run !== undefined && headers.length > 0) {
+              const named = await nameHeadsIn(tx, run.slice("runRecord:".length), together.value);
+              if (!named.ok) return named;
+              const again = await waitingIn(tx, run);
+              if (!again.ok) return again;
+              group = sized(again.value);
+            }
             let full = false;
             for (const { change, size } of group) {
               full = changes.length === MAX_CHANGES_PER_PUSH || (changes.length > 0 && bytes + size > MAX_REQUEST_BYTES);

@@ -3,7 +3,7 @@
  * what its files say of them (documentation/sync.md sections 3.2, 5.4, 6, 7.6, 8.6, and 9).
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { addNote, foldRun, runStanding, startRun } from "../src/engine";
+import { addNote, foldRun, resumeRun, runStanding, startRun } from "../src/engine";
 import type { CommandContext, RunEvent } from "../src/engine";
 import { foldCells } from "../src/engine/cells/fold";
 import { checklistText, definition, textPack } from "../src/engine/testing/fixtures";
@@ -286,9 +286,10 @@ describe("the unit a run is of", () => {
     value(await to.repo.importAll(told));
     await to.settle();
     expect(await holdOf(to)).toBeUndefined();
-    // And a serial that an earlier version names is not lost to it.
-    const named = { ...whole, runRecords: [record("A", stampAt(-100, "elsewhere"))] };
-    value(await direct.repo.importAll(named));
+    // It was written whole, so a serial that an earlier version names was gone by then, and a later one stands.
+    value(await direct.repo.importAll({ ...whole, runRecords: [record("A", stampAt(-100, "elsewhere"))] }));
+    expect(value(await direct.repo.readRunRecord(RUN))?.header.unitSerial).toBe("");
+    value(await direct.repo.importAll({ ...whole, runRecords: [record("A", stampAt(1, "elsewhere"))] }));
     expect(value(await direct.repo.readRunRecord(RUN))?.header.unitSerial).toBe("A");
   });
 
@@ -313,6 +314,42 @@ describe("the unit a run is of", () => {
     phone.network = (send) => send();
     await settleAll([phone, tablet]);
     expect(await shared(phone)).toEqual(await shared(tablet));
+  });
+
+  it("says which entries are still to come when the run takes more than one request, here and in a file", async () => {
+    await start(phone, RUN);
+    value(await phone.repo.changeRunHeader(RUN, { unitSerial: "Y" }));
+    for (let count = 0; count < MAX_CHANGES_PER_PUSH; count += 1) await command(phone, RUN, (state, c) => addNote(definition, state, { text: "n" }, c));
+    value(await tablet.repo.importAll(await fileOf(phone)));
+    const back = async (device: Device) => {
+      await command(device, RUN, (state, c) => resumeRun(definition, state, {}, c));
+      await battery(device, RUN);
+    };
+    // The tablet goes on with the run for Y. The phone puts it down to X, and does something else in it.
+    await back(tablet);
+    value(await phone.repo.changeRunHeader(RUN, { unitSerial: "X" }));
+    await back(phone);
+    let pushes = 0;
+    phone.network = (send, request) => {
+      if (request.changes.length > 0) pushes += 1;
+      return pushes > 1 ? offline() : send();
+    };
+    await phone.sync();
+    await tablet.settle();
+    expect(value(await tablet.repo.readRunRecord(RUN))?.header.unitSerial).toBe("X");
+    // Every entry that came is one it had: only the record says that there is more.
+    expect(await standing(tablet)).toBe("clear");
+    expect(await holdOf(tablet)).toMatchObject({ arriving: true });
+    const third = await world.device("third", "account-3");
+    value(await third.repo.importAll(await fileOf(tablet)));
+    expect(await holdOf(third)).toMatchObject({ arriving: true });
+    phone.network = (send) => send();
+    await settleAll([phone, tablet]);
+    expect(await holdOf(tablet)).toBeUndefined();
+    expect(await standing(tablet)).toBe("conflict");
+    expect(await shared(phone)).toEqual(await shared(tablet));
+    value(await third.repo.importAll(await fileOf(tablet)));
+    expect(await holdOf(third)).toBeUndefined();
   });
 
   it("does not go to another account by an edit of the run's details while the run is a part there", async () => {
@@ -567,6 +604,24 @@ describe("a copy of an installation", () => {
     await tablet.settle();
     value(await third.repo.importAll(await fileOf(tablet)));
     expect(await holdOf(third)).toBeUndefined();
+  });
+
+  it("is found when it set a field alone at a time when the other still wrote records whole", async () => {
+    const id = "device1";
+    const cellId = "0193e1a0-0000-7000-8000-0000000000c7";
+    const spare = { id: cellId, serial: "S-1", sensorType: "R22D", notes: "", updated: stampAt(-20, id), deleted: false };
+    // One database, copied before either was updated. The first copy was updated, and set a date.
+    const first = await world.device("first", "account-3", undefined, { deviceId: id, lastHlc: stampAt(-20, id), cellRecords: [spare] });
+    value(await first.repo.saveCellRecord(cellId, { serial: "S-1", sensorType: "R22D", notes: "", doNotUseAfter: "2027-06" }, spare));
+    value(await tablet.repo.importAll(await fileOf(first)));
+    await tablet.settle();
+    // The second went on in the old version, was updated after that, and then changed the notes.
+    const second = await world.device("second", "account-1", undefined, { deviceId: id, lastHlc: stampAt(50, id), cellRecords: [spare] });
+    value(await second.repo.saveCellRecord(cellId, { serial: "S-1", sensorType: "R22D", notes: "n" }, spare));
+    await second.settle();
+    expect(value(await second.repo.deviceId())).not.toBe(id);
+    await settleAll([second, tablet]);
+    expect(await shared(second)).toEqual(await shared(tablet));
   });
 
   it("is not suspected over what 0.1.0 removed, however many older versions of it come back", async () => {

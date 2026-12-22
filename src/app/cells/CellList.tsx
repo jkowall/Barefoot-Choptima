@@ -86,6 +86,7 @@ export function CellList({ chosen, onChoose, onAdd }: {
           </div>
         </div>
         {positions.filter(({ latest }) => latest.newerLeftOut).map(({ position }) => <Callout key={position} title={`${CELLS.position(position)}. ${STATUS.newerUnresolved}`} tone="caution" />)}
+        {positions.filter(({ latest }) => latest.orderUnknown).map(({ position }) => <Callout key={position} title={`${CELLS.position(position)}. ${STATUS.readingOrder}`} tone="caution" />)}
         {shown !== undefined && (
           <section aria-labelledby="cells-position" className="bf-panel">
             <div className="bf-cells__head">

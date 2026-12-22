@@ -11,12 +11,13 @@ import { useNow } from "../hooks";
 import { MissingCellDetails } from "../DueCells";
 import { latestReadings } from "../cells/latest";
 import { cellsUncertain } from "../due";
-import { lastReadingStamp } from "../omitted";
+import { lastReadingStamp, lastRunUnknown } from "../omitted";
 import { isUnresolved } from "../standing";
 import { statsRuns } from "../stats";
-import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
-import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { byReadingTime, firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds, unresolvedBuilds } from "./builds";
+import { showUnitReport, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
+import { otherSerial, otherUnit, unitSerialOf } from "../unit";
+import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET, STATUS } from "../words";
+import { byReadingTime, firstRunAt, newerUnreadableReading, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds, unresolvedBuilds } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -38,18 +39,17 @@ export function UnitReport() {
   const { runs, cells, settings } = useApp();
   const now = useNow(60_000);
   const current = thresholds(settings);
-  const serialSetting = settings?.unitSerial;
   // Every build for this unit is searched for the latest cell check; only the newest ten, which the
   // table lists, have their counts worked out.
-  const allBuilds = useMemo(() => unitBuilds(runs, serialSetting), [runs, serialSetting]);
-  const builds = useMemo(() => recentBuilds(runs, current, REPORT_BUILD_COUNT, serialSetting), [runs, current, serialSetting]);
+  const allBuilds = useMemo(() => unitBuilds(runs, settings), [runs, settings]);
+  const builds = useMemo(() => recentBuilds(runs, current, REPORT_BUILD_COUNT, settings), [runs, current, settings]);
   // Finished builds whose records from more than one device clash or could not be checked: left out
   // of the list, and never passed over for an older check.
-  const leftOut = useMemo(() => unresolvedBuilds(runs, serialSetting), [runs, serialSetting]);
-  const otherUnitBuilds = otherUnitBuildCount(runs, serialSetting);
+  const leftOut = useMemo(() => unresolvedBuilds(runs, settings), [runs, settings]);
+  const otherUnitBuilds = otherUnitBuildCount(runs, settings);
   const first = firstRunAt(runs);
   const uncertain = useApp(cellsUncertain);
-  const serial = settings?.unitSerial;
+  const serial = unitSerialOf(settings);
   // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.
   const checked = useMemo(() => builds.map((build) => ({ ...build, check: buildCheck(build.run, current) })), [builds, current]);
   // The newest build that recorded, or may have recorded, cell readings: one whose list this build
@@ -97,6 +97,7 @@ export function UnitReport() {
 
         <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
+          {lastRunUnknown([...allBuilds, ...leftOut]) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {latestChecked === undefined ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noLatestCheckThisUnit : REPORT.noLatestCheck}</p>
             : latestChecked.check.kind === "unresolved" ? <Callout title={REPORT.latestUnresolved(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" />
             : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
@@ -221,7 +222,8 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
   // The last reading in each gas, which can be of two runs: the check is of the run read last.
-  const { air, oxygen, airFrom, oxygenFrom, newerLeftOut } = latestReadings(points, runs, { cellId: record.id });
+  const { air, oxygen, airFrom, oxygenFrom, newerLeftOut, orderUnknown } = latestReadings(points, runs, { cellId: record.id });
+  const unitWords = (run: LoadedRun) => (otherSerial(run, unitSerialOf(settings)) ? REPORT.unitOfSerial(run.header?.unitSerial.trim() ?? "") : REPORT.unitOfGeneration(GENERATION_SHORT[run.state.generation]));
   // One that is not of that run, or that was read at another position in it, says where it is from,
   // and each is of a unit of its own.
   const sources = ([["air", air, airFrom], ["oxygen", oxygen, oxygenFrom]] as const).flatMap(([gas, reading, from]) => {
@@ -230,7 +232,7 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
     const when = formatDateTime(reading.at);
     return [
       from.runId === latest?.runId ? REPORT.otherPosition(gas, from.position, when) : REPORT.otherRun(gas, from.position, when),
-      ...(run !== undefined && otherUnit(run, settings?.unitSerial) ? [REPORT.gasOtherUnit(gas, run.header?.unitSerial.trim() ?? "")] : []),
+      ...(run !== undefined && otherUnit(run, settings) ? [REPORT.gasOtherUnit(gas, unitWords(run))] : []),
     ];
   });
   // A reading in a run this app cannot read is never silently passed over for an older one. It does
@@ -268,16 +270,17 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
             {latestCheck}{" "}
             {latest.ratio !== undefined && <CheckFrom run={latestRun} />}
             {/* A reading recorded for another unit says so, since this report is headed with this unit's serial. */}
-            {latestRun !== undefined && otherUnit(latestRun, settings?.unitSerial) && <span className="bf-report__check-from">{sources.length === 0 ? REPORT.readingOtherUnit(latestRun.header?.unitSerial.trim() ?? "") : REPORT.gasOtherUnit(latest.air !== undefined && latest === airFrom ? "air" : "oxygen", latestRun.header?.unitSerial.trim() ?? "")}</span>}
+            {latestRun !== undefined && otherUnit(latestRun, settings) && <span className="bf-report__check-from">{sources.length === 0 ? REPORT.readingOtherUnit(unitWords(latestRun)) : REPORT.gasOtherUnit(latest.air !== undefined && latest === airFrom ? "air" : "oxygen", unitWords(latestRun))}</span>}
           </Fact>
         )}
       </dl>
       {unresolved && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
+      {orderUnknown && <Callout title={STATUS.readingOrder} tone="caution" />}
       {unreadable && <Callout title={latest === undefined ? REPORT.noReadableReading : REPORT.newerUnreadable} tone="caution" />}
       {ownReport !== undefined && (
         <div className="bf-report__cell-check">
           <p className="bf-sheet__label">{REPORT.cellOwnCheck}</p>
-          {ownRun !== undefined && otherUnit(ownRun, settings?.unitSerial) && <p className="bf-panel__note">{REPORT.readingOtherUnit(ownRun.header?.unitSerial.trim() ?? "")}</p>}
+          {ownRun !== undefined && otherUnit(ownRun, settings) && <p className="bf-panel__note">{REPORT.readingOtherUnit(unitWords(ownRun))}</p>}
           <CellCheckReport report={ownReport} />
         </div>
       )}

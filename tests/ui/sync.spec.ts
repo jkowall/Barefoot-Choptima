@@ -249,7 +249,7 @@ test("a cell whose details, or whose changes, could not come here is said to be 
     await accessible(phone.page);
   }
   await phone.page.goto("/#/today");
-  await expect(phone.page.getByText("No registered cell is expired")).toHaveCount(0);
+  await expect(phone.page.getByText("No cell in service or spare is expired")).toHaveCount(0);
   await phone.page.goto("/#/today");
   await phone.page.getByRole("button", { name: /^Start Survival/ }).first().click();
   await expect(activeCard(phone.page)).toBeVisible();

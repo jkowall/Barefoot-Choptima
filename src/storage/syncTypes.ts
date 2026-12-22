@@ -79,6 +79,12 @@ export interface ArrivingPull {
   readonly accountId: string;
 }
 
+/** Entries of a run that a version of its record named, by the account it came from (section 9.2). */
+export interface AwaitedEntries {
+  readonly accountId: string;
+  readonly ids: readonly string[];
+}
+
 /** Why a run can read as whole here and not be (section 8.6). Kept beside the run, one for each. */
 export interface RunMarks {
   readonly runId: string;
@@ -87,6 +93,11 @@ export interface RunMarks {
     /** The ids it had in earlier files, before it brought more of the run: they end with it, and word that one of them ended says nothing of it. */
     readonly was?: readonly string[];
   })[];
+  /**
+   * The last entries of the run on a device whose record of it went out before all of them. Until
+   * they are here, the record can say more of the run than its entries do.
+   */
+  readonly awaited?: readonly AwaitedEntries[];
   /** Pulls known to have reached their end, passed on so that a file made during one stops counting. */
   readonly arrived: readonly string[];
   /** Entries of version 0.1.0 that only a pull, or a file that marked them, brought: this device must not link them. */
@@ -104,6 +115,7 @@ export interface RunMarks {
 export interface PartialRun {
   readonly runId: string;
   readonly arriving?: readonly ArrivingPull[];
+  readonly awaited?: readonly AwaitedEntries[];
   readonly arrived?: readonly string[];
   readonly uncovered?: readonly string[];
   readonly headerless?: true;
@@ -114,7 +126,7 @@ export interface RunHold {
   readonly runId: string;
   /** Entries of the run that are not applied here. */
   readonly held: readonly string[];
-  /** The pull that brings the run has not reached its end. */
+  /** The pull that brings the run has not reached its end, or entries that its record named have not come. */
   readonly arriving: boolean;
   /** Entries of version 0.1.0 that nothing vouches for. */
   readonly uncovered: readonly string[];

@@ -4,7 +4,7 @@
  * count. Pure.
  */
 import type { ReadingGas } from "../../checklists/types";
-import type { CellPoint } from "../../engine";
+import { orderUnknown, type CellPoint } from "../../engine";
 import { newerUnresolvedReading, type ReadingOf } from "../omitted";
 import type { LoadedRun } from "../store";
 
@@ -20,6 +20,8 @@ export interface LatestReadings {
   readonly ratioFrom: CellPoint | undefined;
   /** As `newerLeftOut`, for a reading newer than that ratio. */
   readonly newerPairLeftOut: boolean;
+  /** Another device read it at a time that its clock puts after one of these, and the stamps before (`orderUnknown`). */
+  readonly orderUnknown: boolean;
 }
 
 /** The point with the last reading in this gas. Each gas apart: two runs open at once can take their air and oxygen in turns. */
@@ -46,5 +48,9 @@ export function latestReadings(points: readonly CellPoint[], runs: readonly Load
     ratioFrom,
     newerLeftOut: leftOutSince(airFrom?.air?.hlc, oxygenFrom?.oxygen?.hlc),
     newerPairLeftOut: ratioFrom !== undefined && leftOutSince(ratioFrom.hlc, ratioFrom.hlc),
+    orderUnknown: ([airFrom?.air, oxygenFrom?.oxygen] as const).some((shown, index) => shown !== undefined && points.some((point) => {
+      const other = index === 0 ? point.air : point.oxygen;
+      return other !== undefined && orderUnknown(other, shown);
+    })),
   };
 }

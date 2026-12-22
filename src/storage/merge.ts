@@ -83,9 +83,10 @@ const RULES: Readonly<Record<MutableKind, KindRules>> = {
       "signals.sound",
       "signals.vibration",
       "unitSerial",
+      "unitSerialGeneration",
     ],
     local: ["diverName"],
-    late: ["unitSerial"],
+    late: ["unitSerial", "unitSerialGeneration"],
   },
 };
 
@@ -131,6 +132,8 @@ function fieldValues(kind: MutableKind, record: object): Map<string, unknown> {
       }
     } else values.set(escapePart(key), value);
   }
+  // Written before the serial said which generation it is of: it is of the one beside it.
+  if (kind === "settings" && values.has("unitSerial") && !values.has("unitSerialGeneration") && values.has("generation")) values.set("unitSerialGeneration", values.get("generation"));
   return values;
 }
 
@@ -160,26 +163,29 @@ function currentMap(record: { readonly updated: Hlc; readonly fieldStamps?: Fiel
   return record.fieldStamps?.at === record.updated ? record.fieldStamps : undefined;
 }
 
-/** A stamp before any a device gives. */
-const BEFORE_ANY = "0000000000000-0000-0000000000000000";
+/**
+ * Whether a version is of a build before field stamps. Such a build wrote and took over records
+ * whole, so what one lacks was not there as of its stamp (sync.md 4.2).
+ */
+function isWhole<K extends MutableKind>(kind: K, record: MutableRecords[K]): boolean {
+  return record.fieldStamps === undefined && !isDeleted(kind, record);
+}
 
 /**
  * The stamp of every field a version sets or removes (sync.md 4.2): its current map's entries, or
- * without one the migration stamps, under which a value stands as of the version's own stamp and
- * only an older map says what was removed. A field with no stamp takes no part in a merge.
+ * without one the migration stamps. In a version with no map at all every field this build knows
+ * stands, or is removed, as of the version's own stamp; beside an older map only the values do, and
+ * the map says what was removed. A field with no stamp takes no part in a merge.
  */
 export function fieldStampsOf<K extends MutableKind>(kind: K, record: MutableRecords[K]): ReadonlyMap<string, Hlc> {
-  const { local, late } = RULES[kind];
+  const { local, late, known } = RULES[kind];
   const stamps = new Map(Object.entries(record.fieldStamps?.stamps ?? {}));
   const current = currentMap(record) !== undefined;
   const kept = deviceOnlyNames(kind, record);
-  // A run's record from before the maps was made with its run, so its empty serial says that the run
-  // names no unit, though not since when: any version that names one is later. A record that this
-  // build gives a run that had none always has a map, and says nothing.
-  if (kind === "runRecord" && record.fieldStamps === undefined && !isDeleted(kind, record) && (record as RunRecord).header.unitSerial === "") stamps.set("header.unitSerial", BEFORE_ANY);
+  if (isWhole(kind, record)) for (const name of known) stamps.set(name, record.updated);
   for (const name of fieldValues(kind, record).keys()) {
     if (local.includes(name) || kept.has(name)) continue;
-    if (!current || (late.includes(name) && !stamps.has(name))) stamps.set(name, record.updated);
+    if (!current || (late.includes(name) && !stamps.has(name))) stamps.set(name, (current && name === "unitSerialGeneration" ? stamps.get("unitSerial") : undefined) ?? record.updated);
   }
   return stamps;
 }
@@ -189,6 +195,7 @@ export function deviceStampsOf<K extends MutableKind>(kind: K, record: MutableRe
   const stamps = new Map(Object.entries(record.fieldStamps?.deviceOnly ?? {}));
   const current = currentMap(record) !== undefined;
   const kept = deviceOnlyNames(kind, record);
+  if (isWhole(kind, record)) for (const name of RULES[kind].local) stamps.set(name, record.updated);
   for (const name of fieldValues(kind, record).keys()) if (kept.has(name) && !(current && stamps.has(name))) stamps.set(name, record.updated);
   return stamps;
 }
@@ -343,8 +350,8 @@ export function formChange<K extends MutableKind>(kind: K, base: MutableRecords[
 /**
  * A stored record with a change made to it under a fresh stamp (sync.md 4.3). Only a field whose
  * value the change alters takes the stamp; every other keeps its value and its own. A field the
- * change removes takes it even when it has no value here: another copy may hold one. `id` names
- * the record when none is stored.
+ * change removes takes it even when it has no value here: another copy may hold one. The unit's
+ * generation and serial are set as one choice (`nameUnit`). `id` names the record when none is stored.
  */
 export function applyChange<K extends MutableKind>(kind: K, stored: MutableRecords[K] | undefined, change: FieldChange, stamp: Hlc, id?: string): MutableRecords[K] {
   const values = stored === undefined ? new Map<string, unknown>() : fieldValues(kind, stored);
@@ -358,8 +365,25 @@ export function applyChange<K extends MutableKind>(kind: K, stored: MutableRecor
     else values.set(name, value);
     (RULES[kind].local.includes(name) || device.has(name) ? device : stamps).set(name, stamp);
   }
+  if (kind === "settings") nameUnit(stored === undefined ? new Map() : fieldValues(kind, stored), change, values, stamps, stamp);
   const from = stored ?? ((id === undefined ? { updated: stamp } : { id, updated: stamp }) as MutableRecords[K]);
   return build(kind, from, stamp, values, stamps, device);
+}
+
+/**
+ * What a change of the settings says of the unit (sync.md 4.9). A serial is of the generation it was
+ * entered for, so it is stored with that one and confirms it, and a serial in use goes along to
+ * another generation. So a merge never makes a unit of one device's generation and another's serial.
+ */
+function nameUnit(before: ReadonlyMap<string, unknown>, change: FieldChange, values: Map<string, unknown>, stamps: Map<string, Hlc>, stamp: Hlc): void {
+  const [generation, serial] = [values.get("generation"), values.get("unitSerial")];
+  const entered = change.has("unitSerial") && (stamps.get("unitSerial") === stamp || values.get("unitSerialGeneration") !== generation);
+  const moved = stamps.get("generation") === stamp && serial !== undefined && before.get("unitSerialGeneration") === before.get("generation");
+  if (!entered && !moved) return;
+  if (serial === undefined || generation === undefined) values.delete("unitSerialGeneration");
+  else values.set("unitSerialGeneration", generation);
+  stamps.set("unitSerial", stamp).set("unitSerialGeneration", stamp);
+  if (generation !== undefined) stamps.set("generation", stamp);
 }
 
 /** The same record under a fresh stamp: it sets and removes nothing, so no merge comes out differently (sync.md 9.4). */
@@ -382,7 +406,9 @@ export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K],
  * one, or the same with another value, or when it lacks what a write here set, though it has
  * something else of that very write. `wholeUntil`: the last stamp this device gave in a build that
  * wrote records whole. Such a build kept nothing of a field it removed, and an older version can have
- * brought that field back since, so a field under such a stamp shows it only when nothing here is as late.
+ * brought that field back since, so a field under such a stamp shows it only when nothing here is as
+ * late. But a whole write gave every field its stamp, so a field that came with an older one beside it
+ * was written alone, which this installation did not do until then.
  */
 export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecords[K], came: MutableRecords[K], isOwn: (stamp: Hlc) => boolean, wholeUntil?: Hlc): boolean {
   const [x, y] = [fieldValues(kind, stored), fieldValues(kind, came)];
@@ -390,10 +416,12 @@ export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecord
   const writes = new Set([came.updated, ...t.values()]);
   const newest = [stored.updated, ...s.values()].reduce((last, stamp) => (stamp > last ? stamp : last));
   const wasWhole = (stamp: Hlc) => wholeUntil !== undefined && stamp <= wholeUntil;
+  const { known, late } = RULES[kind];
+  const wroteAlone = (stamp: Hlc) => known.some((name) => !late.includes(name) && (t.get(name) ?? "") < stamp);
   for (const name of new Set([...s.keys(), ...t.keys()])) {
     const [mine, theirs] = [s.get(name), t.get(name)];
     if (mine !== theirs) {
-      if (theirs !== undefined && isOwn(theirs) && (wasWhole(theirs) ? newest < theirs : mine === undefined || mine < theirs)) return false;
+      if (theirs !== undefined && isOwn(theirs) && (wasWhole(theirs) ? newest < theirs || wroteAlone(theirs) : mine === undefined || mine < theirs)) return false;
       if (mine !== undefined && isOwn(mine) && writes.has(mine) && (theirs === undefined || theirs < mine)) return false;
     } else if (mine !== undefined && isOwn(mine) && canonicalJson([x.get(name) ?? null, x.has(name)]) !== canonicalJson([y.get(name) ?? null, y.has(name)])) return false;
   }

@@ -936,9 +936,9 @@ describe("export and import", () => {
     value(await target.appendEvent(first));
     const newer = { ...doc.runRecords[0], header: { diver: "Newer", buddy: "", location: "", unitSerial: "" }, updated: value(await repo.nextStamp()) } as RunRecord;
     value(await target.writeRunRecord(newer));
-    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 3, recordsKept: 0, futureStampsAccepted: 0 });
-    // Field by field: the later name stands, and the buddy that version does not hold comes back.
-    expect(value(await target.readRunRecord(RUN_ID))).toMatchObject({ header: { ...doc.runRecords[0]?.header, diver: "Newer" }, updated: newer.updated });
+    expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 2, recordsKept: 1, futureStampsAccepted: 0 });
+    // The later version was written whole, so what it does not hold was removed.
+    expect(value(await target.readRunRecord(RUN_ID))).toMatchObject({ header: newer.header, updated: newer.updated });
     expect(await state(target)).toEqual(foldRun(doc.runEvents));
     // Importing again changes nothing.
     expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 0, recordsKept: 3, futureStampsAccepted: 0 });

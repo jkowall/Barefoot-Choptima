@@ -5,10 +5,12 @@
 import type { ChecklistKind } from "../../checklists/types";
 import { activity, compareInstants, laterFirst, runCellReadings } from "../../engine";
 import type { Hlc, LinearityThresholds, StatsRun } from "../../engine";
+import type { Settings } from "../../storage";
 import { cellFlagCount } from "../stats";
 import { lastReadingStamp } from "../omitted";
 import { isUnresolved } from "../standing";
 import type { LoadedRun } from "../store";
+import { otherUnit } from "../unit";
 
 /** How many builds the report lists. */
 export const REPORT_BUILD_COUNT = 10;
@@ -19,13 +21,6 @@ export interface ReportBuild {
   readonly run: LoadedRun;
   /** Undefined when this app does not hold the run's content version. */
   readonly counts?: { readonly skipped: number; readonly early: number; readonly flags: number };
-}
-
-/** True when a run was recorded for a different unit than `serial`: both serials known and not the same. */
-export function otherUnit(run: LoadedRun, serial: string | undefined): boolean {
-  const recorded = run.header?.unitSerial.trim() ?? "";
-  const current = serial?.trim() ?? "";
-  return recorded !== "" && current !== "" && recorded !== current;
 }
 
 function finishedBuild(run: LoadedRun): boolean {
@@ -44,28 +39,27 @@ function isBuild(run: LoadedRun): boolean {
  * This unit's finished builds whose merged records clash or could not be checked. The report never
  * lists them, but says how many it left out, and never shows an older check as the latest past one.
  */
-export function unresolvedBuilds(runs: readonly LoadedRun[], serial?: string): readonly LoadedRun[] {
-  return runs.filter((run) => finishedBuild(run) && !otherUnit(run, serial) && isUnresolved(run));
+export function unresolvedBuilds(runs: readonly LoadedRun[], settings?: Settings): readonly LoadedRun[] {
+  return runs.filter((run) => finishedBuild(run) && !otherUnit(run, settings) && isUnresolved(run));
 }
 
-/** How many builds were left out of the report because they were recorded for another unit serial. */
-export function otherUnitBuildCount(runs: readonly LoadedRun[], serial: string | undefined): number {
-  return runs.filter((run) => isBuild(run) && otherUnit(run, serial)).length;
+/** How many builds were left out of the report because they are of another unit: another serial, or the other generation. */
+export function otherUnitBuildCount(runs: readonly LoadedRun[], settings: Settings | undefined): number {
+  return runs.filter((run) => isBuild(run) && otherUnit(run, settings)).length;
 }
 
 /**
- * Every build for this unit, newest first, with nothing worked out for it. With a unit serial,
- * builds recorded for another serial are left out, so one unit's report never shows another's
- * builds; a build with no recorded serial stays.
+ * Every build of the unit in Settings, newest first, with nothing worked out for it: the ones Today
+ * goes by (`otherUnit`), so one unit's report never shows another's builds.
  */
-export function unitBuilds(runs: readonly LoadedRun[], serial?: string): readonly LoadedRun[] {
+export function unitBuilds(runs: readonly LoadedRun[], settings?: Settings): readonly LoadedRun[] {
   return runs
-    .filter((run) => isBuild(run) && !otherUnit(run, serial))
+    .filter((run) => isBuild(run) && !otherUnit(run, settings))
     .sort((a, b) => laterFirst(a.state, b.state));
 }
 
-export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT, serial?: string): readonly ReportBuild[] {
-  return unitBuilds(runs, serial)
+export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT, settings?: Settings): readonly ReportBuild[] {
+  return unitBuilds(runs, settings)
     .slice(0, count)
     .map((run) => {
       if (run.content === undefined) return { run };

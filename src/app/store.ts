@@ -14,6 +14,7 @@ import type { AppendOutcome, CellFields, CellsRevision, HeldChange, ImportReport
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { RecordGroup } from "../rig/parts";
 import { contentFor, type RunContent } from "./content";
+import { unitSerialOf } from "./unit";
 import { NOTICE_VERSION } from "./words";
 
 export interface LoadedRun {
@@ -774,7 +775,7 @@ async function issue(
  * and buddy empty. Copied into the run's record, so a later change in Settings never rewrites it.
  */
 export function headerFromSettings(settings: Settings | undefined): RunHeader {
-  return { diver: settings?.diverName ?? "", unitSerial: settings?.unitSerial ?? "", location: "", buddy: "" };
+  return { diver: settings?.diverName ?? "", unitSerial: unitSerialOf(settings) ?? "", location: "", buddy: "" };
 }
 
 /**

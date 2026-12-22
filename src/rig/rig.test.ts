@@ -157,7 +157,7 @@ describe("offline rig preference", () => {
     const changed = value(await repo.changeSettings(() => ({ pressureUnit: "psi", generation: "gen2" })));
     repo.close();
     const reopened = await env.open();
-    const expected = { ...legacy, generation: "gen2", pressureUnit: "psi", rig, updated: changed.updated, fieldStamps: changed.fieldStamps };
+    const expected = { ...legacy, generation: "gen2", unitSerialGeneration: "gen2", pressureUnit: "psi", rig, updated: changed.updated, fieldStamps: changed.fieldStamps };
     expect(value(await reopened.readSettings())).toStrictEqual(expected);
     const doc = value(await reopened.exportAll());
     expect(doc.settings).toStrictEqual(expected);

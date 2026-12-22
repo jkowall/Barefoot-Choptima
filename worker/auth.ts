@@ -337,7 +337,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
 
   if (area === "auth" && first === "session" && method === "GET") {
     if (session === null) return json({ signedIn: false });
-    return json({ signedIn: true, sessionId: session.id, providers: await providersOf(env, session.userId) });
+    return json({ signedIn: true, sessionId: session.id, accountId: session.userId, providers: await providersOf(env, session.userId) });
   }
   if (area === "auth" && first === "signout" && method === "POST") {
     // With no session there is nothing to end, so the header is not needed.

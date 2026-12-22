@@ -1,84 +1,71 @@
 /**
- * POST /api/sync: the sync transport skeleton. One call pushes a device's outbox and pulls what
- * other devices pushed after the device's cursor.
+ * POST /api/sync: the sync transport. One call pushes a device's outbox and pulls what other
+ * devices pushed after the device's cursor.
  *
  * The server stores every pushed record version as it arrived and resolves nothing. Choosing between
- * versions is the job of the sync merge rules, which run on the device and are specified in
- * documentation/sync.md; no sync client exists yet, and the transport changes that page lists
- * (section 10) are not made here yet. A push is idempotent: the same version pushed twice is stored
- * once. Every response, a push's included, is a page the client applies (sync.md, section 9.2).
+ * versions is the job of the sync merge rules, which run on the device (documentation/sync.md). A
+ * push is idempotent: the same version pushed twice is stored once. Every response, a push's
+ * included, is a page the client applies (sync.md, section 9.2).
  *
- * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body }] }, body a string or null
+ * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body, parent? }] }, body a string or null,
+ *           with the account the call is for in the X-Choptima-Account header
  * Response: { accepted, cursor, changes: [{ seq, kind, id, hlc, deviceId, deleted, body }], more }
  */
 import type { Env } from "./env";
 import { error, isSameOrigin, json, readJson } from "./http";
 import { currentSession } from "./sessions";
 import { authEnabled, withinLimit, type Deps } from "./auth";
-
-/**
- * The record kinds a device may push: the stores of src/storage that hold the diver's records.
- * Drafts and the device record stay on the device. Phase 2 adds its kinds here.
- */
-export const SYNC_KINDS = ["runRecord", "runEvent", "cellRecord", "cellEvent", "settings"] as const;
-export type SyncKind = (typeof SYNC_KINDS)[number];
-
-export const MAX_REQUEST_BYTES = 1_048_576;
-export const MAX_BODY_BYTES = 65_536;
-export const MAX_CHANGES_PER_PUSH = 200;
-export const PULL_PAGE = 100;
+import { ACCOUNT_HEADER, MAX_CHANGES_PER_PUSH, MAX_REQUEST_BYTES, PULL_PAGE, SYNC_KINDS, TOMBSTONE_KINDS, maxBodyBytes } from "../src/sync/transport";
+import type { PushedChange, SyncKind, SyncPage, SyncRequest, VersionKey } from "../src/sync/transport";
 
 const ID_PATTERN = /^[A-Za-z0-9_:.-]{1,128}$/;
 /** Format check only; the server does not interpret the clock. */
 const HLC_PATTERN = /^[0-9A-Za-z:._-]{1,64}$/;
 
-export interface PushedChange {
-  readonly kind: SyncKind;
-  readonly id: string;
-  readonly hlc: string;
-  readonly deleted: boolean;
-  readonly body: string | null;
-}
-
-export interface SyncRequest {
-  readonly deviceId: string;
-  readonly cursor: number;
-  readonly changes: readonly PushedChange[];
-}
+/** What is wrong with a request: a code for its shape, or the one entry that cannot be stored and why (sync.md, section 9.2). */
+export type RequestProblem = string | { readonly entry: VersionKey; readonly reason: "too-large" | "invalid" };
 
 export function syncEnabled(env: Env): boolean {
   return authEnabled(env) && env.SYNC_ENABLED === "true";
 }
 
-/** Validates the request shape; returns an error code for the first problem found. */
-export function parseSyncRequest(value: unknown): SyncRequest | string {
-  if (typeof value !== "object" || value === null) return "invalid-body";
+/** The change as stored, or why it cannot be. */
+function readChange(change: Readonly<Record<string, unknown>>): PushedChange | "too-large" | "invalid" {
+  const { kind, id, hlc, deleted, body, parent } = change;
+  if (typeof kind !== "string" || !(SYNC_KINDS as readonly string[]).includes(kind)) return "invalid";
+  if (typeof id !== "string" || !ID_PATTERN.test(id) || typeof hlc !== "string" || !HLC_PATTERN.test(hlc)) return "invalid";
+  // An event names the run or cell it belongs to, so that a deletion can take it along. Nothing else does.
+  const isEvent = kind === "runEvent" || kind === "cellEvent";
+  if (isEvent ? typeof parent !== "string" || !ID_PATTERN.test(parent) : parent !== undefined) return "invalid";
+  const key = { kind: kind as SyncKind, id, hlc, ...(typeof parent === "string" ? { parent } : {}) };
+  if (deleted === true) {
+    // A tombstone carries no record, and only some kinds have one.
+    return (TOMBSTONE_KINDS as readonly string[]).includes(kind) && (body === undefined || body === null) ? { ...key, deleted, body: null } : "invalid";
+  }
+  // The device serializes its own record. The server stores the string exactly as sent and never
+  // parses it, so no value inside can be rounded or reformatted on the way through.
+  if (deleted !== false || typeof body !== "string") return "invalid";
+  return new TextEncoder().encode(body).length > maxBodyBytes(key.kind) ? "too-large" : { ...key, deleted, body };
+}
+
+/** Validates a request; returns the first problem found. */
+export function parseSyncRequest(value: unknown): SyncRequest | { readonly problem: RequestProblem } {
+  const problem = (code: RequestProblem) => ({ problem: code });
+  if (typeof value !== "object" || value === null) return problem("invalid-body");
   const input = value as Record<string, unknown>;
-  if (typeof input.deviceId !== "string" || !ID_PATTERN.test(input.deviceId)) return "invalid-device";
-  if (typeof input.cursor !== "number" || !Number.isSafeInteger(input.cursor) || input.cursor < 0) return "invalid-cursor";
+  if (typeof input.deviceId !== "string" || !ID_PATTERN.test(input.deviceId)) return problem("invalid-device");
+  if (typeof input.cursor !== "number" || !Number.isSafeInteger(input.cursor) || input.cursor < 0) return problem("invalid-cursor");
   const rawChanges = input.changes ?? [];
-  if (!Array.isArray(rawChanges)) return "invalid-changes";
-  if (rawChanges.length > MAX_CHANGES_PER_PUSH) return "too-many-changes";
+  if (!Array.isArray(rawChanges)) return problem("invalid-changes");
+  if (rawChanges.length > MAX_CHANGES_PER_PUSH) return problem("too-many-changes");
   const changes: PushedChange[] = [];
   for (const raw of rawChanges as unknown[]) {
-    if (typeof raw !== "object" || raw === null) return "invalid-change";
-    const change = raw as Record<string, unknown>;
-    if (typeof change.kind !== "string" || !(SYNC_KINDS as readonly string[]).includes(change.kind)) return "invalid-kind";
-    if (typeof change.id !== "string" || !ID_PATTERN.test(change.id)) return "invalid-id";
-    if (typeof change.hlc !== "string" || !HLC_PATTERN.test(change.hlc)) return "invalid-hlc";
-    if (typeof change.deleted !== "boolean") return "invalid-deleted";
-    let body: string | null = null;
-    if (change.deleted) {
-      // A tombstone carries no record.
-      if (change.body !== undefined && change.body !== null) return "invalid-body";
-    } else {
-      // The device serializes its own record. The server stores the string exactly as sent and never
-      // parses it, so no value inside can be rounded or reformatted on the way through.
-      if (typeof change.body !== "string") return "invalid-body";
-      if (new TextEncoder().encode(change.body).length > MAX_BODY_BYTES) return "body-too-large";
-      body = change.body;
-    }
-    changes.push({ kind: change.kind as SyncKind, id: change.id, hlc: change.hlc, deleted: change.deleted, body });
+    if (typeof raw !== "object" || raw === null) return problem("invalid-change");
+    const { kind, id, hlc } = raw as Record<string, unknown>;
+    if (typeof kind !== "string" || typeof id !== "string" || typeof hlc !== "string") return problem("invalid-change");
+    const change = readChange(raw as Record<string, unknown>);
+    if (typeof change === "string") return problem({ entry: { kind, id, hlc }, reason: change });
+    changes.push(change);
   }
   return { deviceId: input.deviceId, cursor: input.cursor, changes };
 }
@@ -93,33 +80,27 @@ interface VersionRow {
   body: string | null;
 }
 
-interface StoredVersion {
-  deleted: number;
-  body: string | null;
-}
-
 /**
  * Changes whose key (kind, record ID, clock stamp, device) is already stored with other content.
  * A byte-identical retry is not a conflict. A conflict means the device reused a clock stamp, and
  * the push is refused so the device keeps its change.
  */
-async function conflictingVersions(env: Env, userId: string, request: SyncRequest): Promise<{ kind: string; id: string; hlc: string }[]> {
-  const lookup = "SELECT deleted, body FROM record_versions WHERE user_id = ? AND kind = ? AND record_id = ? AND hlc = ? AND device_id = ?";
-  const results = await env.DB.batch(
-    request.changes.map((change) => env.DB.prepare(lookup).bind(userId, change.kind, change.id, change.hlc, request.deviceId)),
-  );
-  return request.changes.flatMap((change, index) => {
-    const stored = (results[index]?.results[0] as StoredVersion | undefined) ?? null;
-    if (stored === null) return [];
-    const same = stored.deleted === (change.deleted ? 1 : 0) && stored.body === change.body;
-    return same ? [] : [{ kind: change.kind, id: change.id, hlc: change.hlc }];
-  });
+async function conflictingVersions(env: Env, userId: string, request: SyncRequest): Promise<VersionKey[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT stored.kind AS kind, stored.record_id AS id, stored.hlc AS hlc FROM json_each(?2) AS sent
+      JOIN record_versions AS stored ON stored.user_id = ?1 AND stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id'
+        AND stored.hlc = sent.value ->> 'hlc' AND stored.device_id = ?3
+      WHERE stored.deleted IS NOT (sent.value ->> 'deleted') OR stored.body IS NOT (sent.value ->> 'body')`,
+  )
+    .bind(userId, JSON.stringify(request.changes), request.deviceId)
+    .all<{ kind: string; id: string; hlc: string }>();
+  return results.map(({ kind, id, hlc }) => ({ kind, id, hlc }));
 }
 
 /** Keys that appear more than once in one push with different content. */
-function repeatedKeys(request: SyncRequest): { kind: string; id: string; hlc: string }[] {
+function repeatedKeys(request: SyncRequest): VersionKey[] {
   const seen = new Map<string, PushedChange>();
-  const conflicts: { kind: string; id: string; hlc: string }[] = [];
+  const conflicts: VersionKey[] = [];
   for (const change of request.changes) {
     const key = JSON.stringify([change.kind, change.id, change.hlc]);
     const earlier = seen.get(key);
@@ -127,6 +108,49 @@ function repeatedKeys(request: SyncRequest): { kind: string; id: string; hlc: st
     else if (earlier.deleted !== change.deleted || earlier.body !== change.body) conflicts.push({ kind: change.kind, id: change.id, hlc: change.hlc });
   }
   return conflicts;
+}
+
+/** The kind of a deleted record's events, by the kind of the record. */
+const EVENTS_OF = `CASE stored.kind WHEN 'runEvent' THEN 'runRecord' WHEN 'cellEvent' THEN 'cellRecord' END`;
+
+/**
+ * Stores a push in one transaction, in three statements whatever its size.
+ *
+ * Deletions first. A version of a deleted record that is not itself a deletion, and an event of a
+ * deleted run or cell, is taken as sent and not stored, whatever its stamp: a device that had not
+ * heard of the deletion would otherwise put the deleted text back here, where every device refuses
+ * it and nothing erases it (sync.md, section 5.5). What was stored of a record before its deletion
+ * arrived is removed.
+ *
+ * A stored key with the same content is left as it is (a retry). A stored key with other content,
+ * written by a request racing this one, sets deleted to 2, which the table's CHECK refuses, so the
+ * whole batch rolls back and nothing from this push is stored.
+ */
+function storing(env: Env, userId: string, request: SyncRequest, now: number) {
+  const insert = (which: string) => `INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at, parent)
+      SELECT ?1, sent.value ->> 'kind', sent.value ->> 'id', sent.value ->> 'hlc', ?3, sent.value ->> 'deleted', sent.value ->> 'body', ?4, sent.value ->> 'parent'
+      FROM json_each(?2) AS sent WHERE ${which} ORDER BY sent.key
+      ON CONFLICT (user_id, kind, record_id, hlc, device_id) DO UPDATE SET
+        deleted = CASE WHEN excluded.deleted = record_versions.deleted AND excluded.body IS record_versions.body THEN record_versions.deleted ELSE 2 END`;
+  const changes = JSON.stringify(request.changes);
+  const live = `sent.value ->> 'deleted' = 0 AND NOT EXISTS (
+        SELECT 1 FROM record_versions AS gone WHERE gone.user_id = ?1 AND gone.deleted = 1 AND (
+          (gone.kind = sent.value ->> 'kind' AND gone.record_id = sent.value ->> 'id')
+          OR (gone.kind = CASE sent.value ->> 'kind' WHEN 'runEvent' THEN 'runRecord' WHEN 'cellEvent' THEN 'cellRecord' END AND gone.record_id = sent.value ->> 'parent')))`;
+  return [
+    env.DB.prepare(insert("sent.value ->> 'deleted' = 1")).bind(userId, changes, request.deviceId, now),
+    env.DB.prepare(insert(live)).bind(userId, changes, request.deviceId, now),
+    ...(request.changes.some((change) => change.deleted)
+      ? [
+          env.DB.prepare(
+            `DELETE FROM record_versions AS stored WHERE stored.user_id = ?1 AND stored.deleted = 0 AND EXISTS (
+              SELECT 1 FROM json_each(?2) AS sent WHERE sent.value ->> 'deleted' = 1 AND (
+                (stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id')
+                OR (${EVENTS_OF} = sent.value ->> 'kind' AND stored.parent = sent.value ->> 'id')))`,
+          ).bind(userId, JSON.stringify(request.changes.filter((change) => change.deleted))),
+        ]
+      : []),
+  ];
 }
 
 export async function routeSync(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
@@ -139,28 +163,24 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
   const now = deps.now();
   const session = await currentSession(env, request, now);
   if (session === null) return error(401, "signed-out");
+  // Another tab can have signed in to another account since the client looked. The records in this
+  // call are for the account it names, so it goes no further under another (sync.md, section 9.2).
+  if (request.headers.get(ACCOUNT_HEADER) !== session.userId) return error(409, "account-changed");
   if (!(await withinLimit(env.SYNC_LIMITER, `sync:${session.userId}`))) return error(429, "rate-limited");
 
   const parsed = parseSyncRequest(await readJson(request, MAX_REQUEST_BYTES));
-  if (typeof parsed === "string") return error(400, parsed);
+  if ("problem" in parsed) {
+    if (typeof parsed.problem === "string") return error(400, parsed.problem);
+    return json({ error: "entry-refused", ...parsed.problem }, 422);
+  }
 
   if (parsed.changes.length > 0) {
     const repeated = repeatedKeys(parsed);
     if (repeated.length > 0) return json({ error: "conflicting-version", conflicts: repeated }, 409);
     const conflicts = await conflictingVersions(env, session.userId, parsed);
     if (conflicts.length > 0) return json({ error: "conflicting-version", conflicts }, 409);
-    // One transaction. A stored key with the same content is left as it is (a retry). A stored key
-    // with other content, written by a request racing this one, sets deleted to 2, which the
-    // table's CHECK refuses, so the whole batch rolls back and nothing from this push is stored.
-    const insert = `INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (user_id, kind, record_id, hlc, device_id) DO UPDATE SET
-        deleted = CASE WHEN excluded.deleted = record_versions.deleted AND excluded.body IS record_versions.body THEN record_versions.deleted ELSE 2 END`;
     try {
-      await env.DB.batch(
-        parsed.changes.map((change) =>
-          env.DB.prepare(insert).bind(session.userId, change.kind, change.id, change.hlc, parsed.deviceId, change.deleted ? 1 : 0, change.body, now),
-        ),
-      );
+      await env.DB.batch(storing(env, session.userId, parsed, now));
     } catch (cause) {
       if (!(cause instanceof Error) || !/CHECK constraint/i.test(cause.message)) throw cause;
       return json({ error: "conflicting-version", conflicts: await conflictingVersions(env, session.userId, parsed) }, 409);
@@ -173,11 +193,14 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
     .bind(session.userId)
     .first<{ seq: number | null }>();
   const ceiling = latest?.seq ?? 0;
-  // Versions this device pushed are not sent back to it.
+  // Only what this very request carries is left out, never every version of the asking device's id:
+  // two installations can share one, and each needs the other's work (sync.md, section 9.5).
   const { results } = await env.DB.prepare(
-    "SELECT seq, kind, record_id, hlc, device_id, deleted, body FROM record_versions WHERE user_id = ? AND seq > ? AND seq <= ? AND device_id != ? ORDER BY seq LIMIT ?",
+    `SELECT seq, kind, record_id, hlc, device_id, deleted, body FROM record_versions
+      WHERE user_id = ? AND seq > ? AND seq <= ? AND NOT (device_id = ? AND json_array(kind, record_id, hlc) IN (SELECT value FROM json_each(?)))
+      ORDER BY seq LIMIT ?`,
   )
-    .bind(session.userId, parsed.cursor, ceiling, parsed.deviceId, PULL_PAGE + 1)
+    .bind(session.userId, parsed.cursor, ceiling, parsed.deviceId, JSON.stringify(parsed.changes.map(({ kind, id, hlc }) => JSON.stringify([kind, id, hlc]))), PULL_PAGE + 1)
     .all<VersionRow>();
   const more = results.length > PULL_PAGE;
   const page = more ? results.slice(0, PULL_PAGE) : results;
@@ -196,5 +219,5 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
       deleted: row.deleted === 1,
       body: row.body,
     })),
-  });
+  } satisfies SyncPage);
 }

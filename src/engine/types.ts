@@ -114,6 +114,11 @@ export type RunEvent = EventBase &
     /** `gapSeconds` is absent when no clock measured the gap (rule 8.1). Version 0.1.0 always wrote it. */
     | { readonly type: "run.resumed"; readonly gapSeconds?: number }
     | { readonly type: "note.added"; readonly text: string; readonly stepId?: string }
+    /**
+     * Names entries of version 0.1.0 in `after` and does nothing else (documentation/sync.md section
+     * 8.4). `last` is on the last link of a chain; a chain without it is part of one.
+     */
+    | { readonly type: "run.linked"; readonly last?: true }
     | { readonly type: "run.completed"; readonly linearityThresholds?: LinearityThresholds }
     | { readonly type: "run.abandoned"; readonly reason?: string; readonly linearityThresholds?: LinearityThresholds }
   );

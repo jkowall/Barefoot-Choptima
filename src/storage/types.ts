@@ -5,10 +5,13 @@
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, ContentRef, UnitGeneration } from "../checklists/types";
 import type { CellEvent, CellRecord, LinearityThresholds } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
+import type { PartialRun, RunHold } from "./syncTypes";
 import type { FieldInput, FieldStamps, Hlc, Instant, PressureUnit, Progress, RunEvent, RunRecord, RunStatus } from "../engine";
 
+export type * from "./syncTypes";
+
 /** The store a record lives in. */
-export type StoreName = "runRecords" | "runEvents" | "cellRecords" | "cellEvents" | "settings" | "drafts" | "device" | "reminders";
+export type StoreName = "runRecords" | "runEvents" | "cellRecords" | "cellEvents" | "settings" | "drafts" | "device" | "reminders" | "outbox" | "unsent" | "held" | "secondVersions" | "exchanged" | "runMarks" | "sync";
 
 /**
  * A typed storage failure. Nothing is dropped, repaired, or overwritten when one occurs: the app
@@ -124,6 +127,8 @@ export interface StoredRecords {
   readonly cellRecords: readonly CellRecord[];
   readonly cellEvents: readonly CellEvent[];
   readonly settings?: Settings;
+  /** Runs that do not count for a reason their events do not show (documentation/sync.md section 7.6). */
+  readonly holds: readonly RunHold[];
 }
 
 /** This installation's identity and the last stamp it issued or observed. */
@@ -165,7 +170,9 @@ export const EXPORT_FORMAT = "barefoot-choptima-export";
  * refuses version 2 as made by a newer build instead.
  *
  * Version 3 merges its records field by field, and its settings may hold one threshold or signal,
- * or no idle-gap threshold, which a build for version 2 refuses to store. Older files are still read.
+ * or no idle-gap threshold, which a build for version 2 refuses to store. It can also hold linking
+ * entries and say which runs are in part (sync.md section 8), which such a build would not know of.
+ * Older files are still read.
  */
 export const EXPORT_VERSION = 3;
 
@@ -187,6 +194,8 @@ export interface ExportDocument {
    * the key imports as having none, and an older build ignores it.
    */
   readonly reminders?: readonly ReminderRecord[];
+  /** Runs the exporting device did not show as whole for a reason their events do not show (documentation/sync.md section 8.6). */
+  readonly partialRuns?: readonly PartialRun[];
 }
 
 export interface ImportReport {

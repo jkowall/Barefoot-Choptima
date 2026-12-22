@@ -21,6 +21,7 @@ export type { CurrentInput, FieldInput } from "./values";
 export { canonicalJson, foldRun } from "./fold";
 export { runConflicts, runStanding } from "./conflicts";
 export type { ConflictContent, RunConflict, RunStanding } from "./conflicts";
+export { LINK_MAX_IDS, linkCount, linkEntries, uncoveredEntries } from "./links";
 export { compareInstants, isInstant } from "./instant";
 
 export {

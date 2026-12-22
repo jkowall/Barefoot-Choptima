@@ -111,17 +111,17 @@ describe("requests", () => {
 describe("answers", () => {
   it("read the session and the session list", async () => {
     const { client } = stand({
-      "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", providers: ["apple", "google"] }),
+      "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] }),
       "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }),
     });
-    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", providers: ["apple", "google"] } });
+    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] } });
     expect(await client.sessions()).toEqual({ ok: true, value: [{ id: "s1", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] });
   });
 
   it("refuse a shape they do not expect", async () => {
     const bad = [
       { signedIn: true, providers: ["google"] },
-      { signedIn: true, sessionId: "s1", providers: ["github"] },
+      { signedIn: true, sessionId: "s1", accountId: "a1", providers: ["github"] },
       { signedIn: "yes" },
       [],
       null,

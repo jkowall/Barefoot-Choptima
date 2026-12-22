@@ -95,9 +95,9 @@ function providersFrom(value: unknown): readonly Provider[] | undefined {
 function sessionStateFrom(body: unknown): SessionState | undefined {
   if (!isRecord(body)) return undefined;
   if (body.signedIn === false) return { signedIn: false };
-  if (body.signedIn !== true || typeof body.sessionId !== "string" || body.sessionId === "") return undefined;
+  if (body.signedIn !== true || typeof body.sessionId !== "string" || body.sessionId === "" || typeof body.accountId !== "string" || body.accountId === "") return undefined;
   const providers = providersFrom(body.providers);
-  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, providers };
+  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, accountId: body.accountId, providers };
 }
 
 function sessionFrom(value: unknown): AccountSession | undefined {

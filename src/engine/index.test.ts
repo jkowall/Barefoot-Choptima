@@ -5,6 +5,10 @@ import { THRESHOLDS, createDriver, checklistText, definition, testId, textPack }
 
 const EXPECTED_EXPORTS = [
   "CALENDAR_UID_DOMAIN",
+  "LINK_MAX_IDS",
+  "linkCount",
+  "linkEntries",
+  "uncoveredEntries",
   "CELL_ORDER_LEAD_MAX_DAYS",
   "CELL_ORDER_LEAD_MIN_DAYS",
   "DEFAULT_REMINDER_NOTICE_DAYS",

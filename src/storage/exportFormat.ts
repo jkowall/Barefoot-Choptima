@@ -2,7 +2,7 @@
  * The export document and the runs CSV. Pure: no IndexedDB here, so both are tested directly.
  */
 import type { RunEvent, RecordedValue } from "../engine";
-import { canonicalJson, foldRun, parseDecimal, parseHlc, runStanding } from "../engine";
+import { canonicalJson, foldRun, isUuidV7, parseDecimal, parseHlc, runStanding } from "../engine";
 import type { Result } from "../engine";
 import { cellEventProblems, cellRecordProblems, draftProblems, isObject, reminderProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
 import type { ContentLookup, ExportDocument, StorageError } from "./types";
@@ -12,6 +12,20 @@ function listProblems(doc: Record<string, unknown>, key: string, check: (value: 
   const list = doc[key];
   if (!Array.isArray(list)) return [`${key} is not a list`];
   return list.flatMap((item, index) => check(item, `${key}[${index}]`));
+}
+
+/** What a file says of runs in part (documentation/sync.md section 8.6): lists of ids, one entry for each run. */
+function partialRunProblems(doc: Record<string, unknown>): string[] {
+  const isIds = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string" && isUuidV7(id)));
+  const runs = new Set<unknown>();
+  return listProblems(doc, "partialRuns", (run, path) => {
+    if (!isObject(run)) return [`${path} is not an object`];
+    const problems = ["arriving", "arrived", "held", "uncovered", "conflicting"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
+    if (typeof run.runId !== "string" || !isUuidV7(run.runId)) problems.push(`${path}.runId is not an id`);
+    if (runs.has(run.runId)) problems.push(`${path}.runId is listed twice`);
+    runs.add(run.runId);
+    return problems;
+  });
 }
 
 /**
@@ -39,6 +53,7 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
     ...(value.settings === undefined ? [] : settingsProblems(value.settings, "settings")),
     // Added after the first release: a document without the key has no reminders.
     ...(value.reminders === undefined ? [] : listProblems(value, "reminders", reminderProblems)),
+    ...(value.partialRuns === undefined ? [] : partialRunProblems(value)),
   ];
   if (problems.length > 0) return { ok: false, error: { code: "invalid-import", problems } };
   const doc = value as unknown as ExportDocument;
@@ -167,10 +182,10 @@ function valueColumns(value: RecordedValue): readonly [string, string, string, s
  * `completion` says whether it is the standing one, was superseded by a reopen or a later
  * completion, or was not applied by the fold (an anomaly). `run_records` says whether the run's
  * records count, by the rule the app uses (engine.md 5.17): `clear`, `conflict`, `unchecked`, or
- * `incomplete`. The status and the completion stay what the events say. Roles and official step numbers come
+ * `incomplete`, which a run in `onHold` is whatever its entries show (sync.md 7.6). The status and the completion stay what the events say. Roles and official step numbers come
  * from the content when this app holds the version the run started with.
  */
-export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): string {
+export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup, onHold: ReadonlySet<string> = new Set()): string {
   const byRun = new Map<string, RunEvent[]>();
   for (const event of events) byRun.set(event.runId, [...(byRun.get(event.runId) ?? []), event]);
   const rows: string[] = [CSV_COLUMNS.join(",")];
@@ -179,7 +194,8 @@ export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): s
     const state = foldRun(runEvents);
     const content = state === null ? undefined : lookup(state.content);
     const steps = content?.definition.sections.flatMap((section) => section.steps) ?? [];
-    const standing = state === null ? "" : runStanding(runEvents, content).kind;
+    const shown = state === null ? "" : runStanding(runEvents, content).kind;
+    const standing = shown === "clear" && onHold.has(runId) ? "incomplete" : shown;
     const notApplied = new Set(state?.anomalies.map((anomaly) => anomaly.eventId) ?? []);
     const completions = runEvents
       .filter((event): event is Extract<RunEvent, { type: "step.completed" }> => event.type === "step.completed")

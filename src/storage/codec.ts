@@ -7,7 +7,7 @@
 import { parseCalendarDate, parseYearMonth } from "../engine/cells/dates";
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { RunEvent, RunRecord } from "../engine";
-import { isDeviceId, isInstant, isUuidV7, parseHlc } from "../engine";
+import { LINK_MAX_IDS, isDeviceId, isInstant, isUuidV7, parseHlc } from "../engine";
 import type { ReminderRecord } from "../engine/reminders/types";
 import {
   CELL_ORDER_LEAD_MAX_DAYS,
@@ -275,6 +275,13 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       string(value, "text", path, problems);
       string(value, "stepId", path, problems, true);
       break;
+    case "run.linked": {
+      // It exists only for what it names (documentation/sync.md section 8.4).
+      const names = Array.isArray(value.after) ? value.after.length : 0;
+      if (names < 1 || names > LINK_MAX_IDS) problems.push(`${path}.after names no entry, or more than ${String(LINK_MAX_IDS)}`);
+      if (value.last !== undefined && value.last !== true) problems.push(`${path}.last is not true`);
+      break;
+    }
     case "run.completed":
       thresholds(value, path, problems);
       break;

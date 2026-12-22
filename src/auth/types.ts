@@ -15,7 +15,7 @@ export function isProvider(value: unknown): value is Provider {
 /** `GET /api/auth/session`. */
 export type SessionState =
   | { readonly signedIn: false }
-  | { readonly signedIn: true; readonly sessionId: string; readonly providers: readonly Provider[] };
+  | { readonly signedIn: true; readonly sessionId: string; readonly accountId: string; readonly providers: readonly Provider[] };
 
 /** One entry of `GET /api/account/sessions`. Times are milliseconds since the epoch, as the Worker stores them. */
 export interface AccountSession {

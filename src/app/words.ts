@@ -523,12 +523,14 @@ export const CONFLICT = {
     "run.resumed": "Run resumed after a gap",
     "acknowledgement.recorded": "Acknowledgement",
     "note.added": "Note",
+    "run.linked": "Records linked for your other devices",
     "run.completed": "Run finished",
     "run.abandoned": "Run abandoned",
   } as Readonly<Record<RunEvent["type"], string>>,
   /** What does not fit about an entry, for each clash rule 5.17 lists. */
   unseen: (count: number) => `This entry was made on a device that had not received ${count === 1 ? "an earlier entry" : `${String(count)} earlier entries`} of this run.`,
   missing: (count: number) => `This entry's device held ${count === 1 ? "an entry" : `${String(count)} entries`} of this run that ${count === 1 ? "is" : "are"} not here.`,
+  chainCut: "This entry lists the run's records together with another one that is not here.",
   startDiffers: "The run's start does not match its list: it names another kind of list or another generation, or only part of a list that is done whole.",
   unstated: "This entry does not say which entries came before it, though earlier ones from the same device do. Part of it is lost.",
   doesNotFollow: "This entry does not follow from the ones before it.",
@@ -557,6 +559,8 @@ export function conflictText(conflict: RunConflict): string {
       return CONFLICT.unseen(conflict.unseenIds.length);
     case "missing":
       return CONFLICT.missing(conflict.missingIds.length);
+    case "chain-cut":
+      return CONFLICT.chainCut;
     case "unstated":
       return CONFLICT.unstated;
     case "start-differs":

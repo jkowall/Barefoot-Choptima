@@ -29,6 +29,7 @@ function signedInAccount(): FakeAccount {
     accounts: true,
     signedIn: true,
     sessionId: "s-this",
+    accountId: "a-this",
     once: new Map(),
     providers: ["google"],
     sessions: [
@@ -310,7 +311,7 @@ test("a sign-in that changes between the two reads shows neither account, and ca
   const fake = signedInAccount();
   // The session read answers for account A; another tab signs in to B before the list is asked for.
   fake.once.set("GET /api/auth/session", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ signedIn: true, sessionId: "s-this", providers: ["google"] }) });
+    await route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ signedIn: true, accountId: "a-this", sessionId: "s-this", providers: ["google"] }) });
     switchToAccountB(fake);
   });
   await fakeApi(page, fake);

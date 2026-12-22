@@ -96,8 +96,8 @@ Sign in with Apple on the web needs no secret: the ID token arrives in Apple's f
 These steps are the owner's. Each changes production.
 
 1. Apply the schema, migrations `0001` and `0002`: `npx wrangler d1 migrations apply barefoot-choptima --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy.
-2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`.
-3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`.
+2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`. Done on December 22, 2026. The Google app can stay in "Testing": the sign-in asks only for `openid`, and Google lets any account sign in to such an app.
+3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`. Done on December 22, 2026.
 4. `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
 5. Update the privacy policy, [permissions.md](permissions.md), and the store privacy labels for what an account holds, before anyone can sign in.
 6. Set `AUTH_ENABLED` to `"true"`. `SYNC_ENABLED` stays `"false"` until everything in Sync, section 11, holds: the tests, the independent review, the owner's proofreading and decisions, and the privacy text for synced records.

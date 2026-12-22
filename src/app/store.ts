@@ -54,7 +54,7 @@ export type IssueOutcome =
 export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
 
 /** The rows of Settings that open as screens of their own. Maintenance is a route. */
-export type SettingsSection = "unit" | "appearance" | "people" | "times" | "thresholds" | "signals" | "account" | "subscription" | "tag" | "storage" | "records" | "about";
+export type SettingsSection = "unit" | "rig" | "appearance" | "people" | "times" | "thresholds" | "signals" | "account" | "subscription" | "tag" | "storage" | "records" | "about";
 
 export interface AppState {
   readonly phase: "loading" | "error" | "ready";

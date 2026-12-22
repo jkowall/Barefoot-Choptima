@@ -21,6 +21,8 @@ import { Button, Callout, ChevronRightIcon, ConfirmDialog, DocumentIcon, InlineF
 import { canPrint } from "../../platform/print";
 import { subscriptionGates } from "../../platform/subscription";
 import { ACCOUNT } from "../../auth";
+import { initialRig, rigLabel } from "../../rig/config";
+import { RigSetup } from "../../rig/RigSetup";
 import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { navigate } from "../hooks";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
@@ -169,6 +171,7 @@ function Group({ id, title, children }: { readonly id: string; readonly title: s
 
 const SECTION_TITLES: Readonly<Record<SettingsSection, string>> = {
   unit: SETTINGS.unitTitle,
+  rig: SETTINGS.rigTitle,
   appearance: APPEARANCE.title,
   people: SETTINGS.peopleTitle,
   times: SETTINGS.timesTitle,
@@ -230,6 +233,12 @@ export function SettingsScreen() {
       />
       <div className="bf-screen bf-settings">
         {section === "unit" && <UnitPanel settings={settings} />}
+        {section === "rig" && (
+          <Panel>
+            <p className="bf-panel__note">{SETTINGS.rigIntro}</p>
+            <RigSetup generation={settings.generation} />
+          </Panel>
+        )}
         {section === "appearance" && <AppearancePanel settings={settings} />}
         {section === "people" && <PeoplePanel settings={settings} />}
         {section === "times" && <TimesPanel settings={settings} />}
@@ -272,6 +281,7 @@ function SettingsList({ settings, account }: { readonly settings: Settings; read
   return (
     <ul className="bf-rows bf-settings__list">
       {row("unit", settings.generation === undefined ? "" : SETTINGS.values.unit(FIRST_RUN.generationOptions[settings.generation], settings.pressureUnit))}
+      {row("rig", rigLabel(settings.rig ?? initialRig))}
       {row("appearance", APPEARANCE.themes[settings.theme ?? "dark"])}
       {row("people", people.length === 0 ? SETTINGS.values.notEntered : people.join(", "))}
       {row("times", `${formatSpan(idleThreshold(settings))}, ${formatSpan(staleThreshold(settings))}`)}

@@ -1,9 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeStepNumber, completeActive, runUntil } from "./app";
+import { acceptAndSetUp, activeStepNumber, completeActive, openSetting, runUntil } from "./app";
 
 const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment" });
 const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });
 const group = (page: Page, name: string) => equipment(page).getByRole("group", { name, exact: true });
+
+/** Settings > Rig setup, the one place the saved rig is changed. */
+const setup = (page: Page) => page.getByRole("region", { name: "Rig setup" });
+async function setUpRig(page: Page, part: "Unit setup" | "Tanks & BCD" = "Unit setup") {
+  await openSetting(page, "Rig setup");
+  await setup(page).getByRole("button", { name: part, exact: true }).click();
+}
+/** Every change is written before a reload: the setup says it is busy while one is waiting. */
+const written = (page: Page) => expect(setup(page).getByRole("group", { name: "Equipment setup" })).toHaveAttribute("aria-busy", "false");
 
 /** The explorer from Status, whose button opens it as a screen of its own. */
 async function openExplorer(page: Page) {
@@ -127,11 +136,7 @@ test("the unit, pockets, and valves open on their corresponding faces", async ({
   const face = rig.locator(".rig-caption span").first();
   const choose = (name: string) => rig.getByRole("combobox", { name: /Component/ }).selectOption(name);
   const press = (name: string) => button(page, name).click();
-  await press("Equipment");
-  await expect(face).toHaveText("Rear");
-  await press("Unit");
   await expect(face).toHaveText("Front");
-  await press("Parts");
   await choose("bag");
   await press("Unzip rear pocket");
   await expect(face).toHaveText("Rear");
@@ -321,117 +326,139 @@ test("integrated assemblies stay attached while their controls and removable det
   await press("Fill granules");
 });
 
+test("the explorer points to the rig setup in Settings and changes none of it", async ({ page }) => {
+  await explore(page);
+  for (const name of ["Equipment", "Unit setup", "Tanks & BCD"]) await expect(button(page, name)).toHaveCount(0);
+  await button(page, "Change the rig setup in Settings").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Rig setup" })).toBeFocused();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(setup(page)).toContainText("It changes no list, limit, or reading.");
+  // The model is loaded only on request, and it says what it is.
+  await expect(setup(page).locator("canvas")).toHaveCount(0);
+  await setup(page).getByRole("button", { name: "Show 3D" }).click();
+  await expect(setup(page).locator("canvas")).toBeVisible();
+  await expect(setup(page)).toContainText("Illustration only. The model cannot verify installation.");
+  await setup(page).getByRole("button", { name: "Hide 3D" }).click();
+  await expect(setup(page).locator("canvas")).toHaveCount(0);
+  await setup(page).getByRole("button", { name: "Granular" }).click();
+  await setup(page).getByRole("button", { name: "Tanks & BCD" }).click();
+  await setup(page).getByRole("button", { name: "Sidemount" }).click();
+  await written(page);
+  await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Rig setup / })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Rig setup Sidemount · 2 × LP50" })).toBeVisible();
+});
+
 test("saves only the selected unit setup, including the display roles and bag color", async ({ page }) => {
   // Each setup change rebuilds the worn layers; software WebGL takes seconds at each one.
   test.slow();
   await explore(page);
   const rig = equipment(page);
-  const field = (name: string) => rig.getByRole("combobox", { name });
-  const press = (name: string) => button(page, name).click();
-  await press("Equipment");
-  await press("Unit setup");
+  const field = (name: string) => setup(page).getByRole("combobox", { name });
+  const press = (name: string) => setup(page).getByRole("button", { name, exact: true }).click();
+  await setUpRig(page);
   await expect(field("Oxygen cylinder")).toHaveValue("AL13");
   await expect(field("Diluent fitting")).toHaveValue("lp");
   await expect(field("Bag color")).toHaveValue("black");
   await expect(field("Controller · right")).toHaveValue("petrel3");
   await expect(field("Secondary display · left")).toHaveValue("hud");
+  await press("Show 3D");
   await field("Controller · right").selectOption("nerd2");
   await field("Bag color").selectOption("blue");
   await field("Diluent fitting").selectOption("qc6");
   await field("Oxygen cylinder").selectOption("LP15");
-  await rig.getByLabel("Skid plate").check();
+  await setup(page).getByLabel("Skid plate").check();
   await press("Tanks & BCD");
   await press("Sidemount");
   await press("Unit setup");
   await field("Oxygen cylinder").selectOption("offboard");
   await press("Tanks & BCD");
   await press("Doubles");
-  await expect(rig).toContainText("Blue · Offboard O₂ · NERD 2 + LED HUD");
+  await written(page);
   await page.reload();
   await openExplorer(page);
   await expect(rig).toContainText("Blue · Offboard O₂ · NERD 2 + LED HUD");
   await expect(rig.locator('option[value="oxygen"]')).toBeDisabled();
   await expect(rig.locator('option[value="regulator"]')).toBeDisabled();
-  await press("Batteries");
-  await expect(field("Individual part")).not.toContainText("Controller battery");
-  await press("Equipment");
-  await press("Unit setup");
+  await button(page, "Batteries").click();
+  await expect(rig.getByRole("combobox", { name: "Individual part" })).not.toContainText("Controller battery");
+  await setUpRig(page);
   await expect(field("Diluent fitting")).toHaveValue("qc6");
-  await expect(rig.getByLabel("Skid plate")).toBeChecked();
+  await expect(setup(page).getByLabel("Skid plate")).toBeChecked();
 });
 
 test("the optional Halcyon BCD survives reload independently of the bag and tanks", async ({ page }) => {
   await explore(page);
   const rig = equipment(page);
-  const bcd = rig.getByRole("combobox", { name: "BCD" });
-  await button(page, "Equipment").click();
+  const bcd = setup(page).getByRole("combobox", { name: "BCD" });
+  await setUpRig(page, "Tanks & BCD");
   await expect(bcd).toHaveValue("wing");
   for (const name of ["Backplate & wing", "Jacket", "Back inflate", "Sidemount harness"]) {
     await expect(bcd.getByRole("option", { name, exact: true })).toHaveCount(1);
   }
   await bcd.selectOption("halcyon");
-  await expect(rig).toContainText("Independent doubles · 2 × LP50 · Halcyon");
-  await expect(rig).toContainText("Blue carbon-fiber backplate with a black Halcyon wing.");
-  await button(page, "View BCD only").click();
-  const layers = group(page, "Visible layers");
-  for (const name of ["Rebreather", "Tanks", "Diver", "BCD"]) {
-    await expect(layers.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", String(name === "BCD"));
-  }
-  await button(page, "Show full rig").click();
-  await expect(button(page, "Rig")).toHaveAttribute("aria-pressed", "true");
+  await expect(setup(page)).toContainText("Blue carbon-fiber backplate with a black Halcyon wing.");
+  await written(page);
   await page.reload();
   await openExplorer(page);
   await expect(rig).toContainText("Independent doubles · 2 × LP50 · Halcyon");
-  await button(page, "Equipment").click();
+  // The visibility controls alone show the BCD by itself.
+  const layers = group(page, "Visible layers");
+  await layers.getByRole("button", { name: "BCD", exact: true }).click();
+  await layers.getByRole("button", { name: "Rebreather", exact: true }).click();
+  await expect(rig.locator(".rig-caption")).toContainText("BCD only");
+  await setUpRig(page, "Tanks & BCD");
   await expect(bcd).toHaveValue("halcyon");
-  await button(page, "Unit setup").click();
-  await expect(rig.getByRole("combobox", { name: "Bag color" })).toHaveValue("black");
+  await setup(page).getByRole("button", { name: "Unit setup" }).click();
+  await expect(setup(page).getByRole("combobox", { name: "Bag color" })).toHaveValue("black");
 });
 
 test("only the last setup persists, with independent cylinders and explicit relinking", async ({ page }) => {
-  // Each setup change rebuilds the worn layers, regulators included; software WebGL is slow at it.
-  // test.slow() triples the configured limit (90 s locally, 360 s on CI); a fixed 90 s cut CI's
-  // own 120 s and timed this test out on a loaded runner.
-  test.slow();
   await explore(page);
-  const rig = equipment(page);
-  const press = (name: string) => button(page, name).click();
-  await press("Equipment");
-  await expect(rig).toContainText("Independent doubles · 2 × LP50");
+  const row = async (value: string) => {
+    await written(page);
+    await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("button", { name: `Rig setup ${value}` })).toBeVisible();
+    await setUpRig(page, "Tanks & BCD");
+  };
+  const control = (name: string) => setup(page).getByRole("button", { name, exact: true });
+  const press = (name: string) => control(name).click();
+  await setUpRig(page, "Tanks & BCD");
+  await row("Independent doubles · 2 × LP50");
   await press("Unlink");
   await press("Right · LP50");
   await press("Aluminum");
   await press("80");
-  await expect(rig).toContainText("L LP50 / R AL80");
+  await expect(control("Right · AL80")).toHaveAttribute("aria-pressed", "true");
   await press("Relink");
   await press("Cancel");
   await press("Manifold");
-  await expect(rig).toContainText("Manifolded doubles · 2 × LP50");
-  await expect(button(page, "Unlink")).toHaveCount(0);
+  await expect(control("Unlink")).toHaveCount(0);
   await press("Sidemount");
-  await expect(rig).toContainText("Sidemount harness");
+  const bcd = setup(page).getByRole("combobox", { name: "BCD" });
+  await expect(bcd).toHaveValue("sidemount");
   await press("Doubles");
-  await expect(button(page, "Manifold")).toHaveAttribute("aria-pressed", "true");
+  await expect(control("Manifold")).toHaveAttribute("aria-pressed", "true");
+  // Each layout keeps its own cylinders for the visit, also while the unit's fields show.
+  await press("Unit setup");
+  await press("Tanks & BCD");
   await press("No manifold");
-  await press("Tanks");
-  await rig.getByRole("combobox", { name: "BCD" }).selectOption("backInflate");
-  await expect(button(page, "Tanks")).toHaveAttribute("aria-pressed", "false");
-  await expect(rig).toContainText("L LP50 / R AL80 · Back inflate");
-  await press("Parts");
-  await press("Equipment");
+  await expect(control("Right · AL80")).toBeVisible();
+  await bcd.selectOption("backInflate");
   await press("Single");
-  await expect(button(page, "Manifold")).toHaveCount(0);
+  await expect(control("Manifold")).toHaveCount(0);
   await press("Doubles");
-  await expect(rig).toContainText("L LP50 / R AL80");
+  await expect(control("Right · AL80")).toBeVisible();
+  await written(page);
   await page.reload();
   await openExplorer(page);
-  await expect(rig).toContainText("Independent doubles · L LP50 / R AL80 · Back inflate");
-  await press("Equipment");
+  await expect(equipment(page)).toContainText("Independent doubles · L LP50 / R AL80 · Back inflate");
+  await setUpRig(page, "Tanks & BCD");
   await press("Relink");
   await press("Use right · AL80");
-  await expect(rig).toContainText("2 × AL80");
+  await row("Independent doubles · 2 × AL80");
   await press("Sidemount");
-  await expect(rig).toContainText("Sidemount · 2 × AL80");
+  await row("Sidemount · 2 × AL80");
 });
 
 test("checklist preview follows the active step and never completes it", async ({ page }) => {
@@ -478,12 +505,16 @@ test("phone without WebGL can still use the parts list and change equipment", as
   await part.selectOption("Wave spring");
   await button(page, "Detach").click();
   await button(page, "Restore all").click();
-  await button(page, "Equipment").click();
-  await button(page, "Sidemount").click();
-  await expect(equipment(page)).toContainText("Sidemount · 2 × LP50");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await setUpRig(page, "Tanks & BCD");
+  await setup(page).getByRole("button", { name: "Show 3D" }).click();
+  await expect(setup(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
+  await setup(page).getByRole("button", { name: "Sidemount" }).click();
+  await written(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.reload();
   await openExplorer(page);
+  await expect(equipment(page)).toContainText("Sidemount · 2 × LP50");
   await button(page, "Scrubber").click();
   await expect(part).toContainText("Granular absorbent");
   await expect(equipment(page).locator(".rig-tray")).toHaveCount(0);
@@ -533,38 +564,37 @@ test("the ADV step in Preflight lights both manual add valves", async ({ page })
 test("regulators can be hidden, and stage cylinders are added, labeled, and kept across a reload", async ({ page }) => {
   test.slow();
   await explore(page);
-  const rig = equipment(page);
-  await button(page, "Equipment").click();
+  await setUpRig(page, "Tanks & BCD");
+  const rig = setup(page);
   const regulators = rig.getByRole("checkbox", { name: "Regulators" });
   await expect(regulators).toBeChecked();
   await regulators.click();
   await expect(regulators).not.toBeChecked();
-  await button(page, "Add a stage").click();
+  await rig.getByRole("button", { name: "Add a stage", exact: true }).click();
   await rig.getByLabel("Stage 1 label").fill("  EAN50 ");
   await rig.getByLabel("Stage 1 label").press("Enter");
   await expect(rig.getByLabel("Stage 1 label")).toHaveValue("EAN50");
-  await button(page, "Add a stage").click();
-  await group(page, "Stage 2 size").getByRole("button", { name: "AL80" }).click();
-  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
+  await rig.getByRole("button", { name: "Add a stage", exact: true }).click();
+  await rig.getByRole("group", { name: "Stage 2 size", exact: true }).getByRole("button", { name: "AL80" }).click();
+  await expect(rig.getByRole("group", { name: "Stage 2 size", exact: true }).getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
   // A label typed and left by clicking a button is kept along with what the button does.
   await rig.getByLabel("Stage 2 label").fill("O2");
-  await group(page, "Stage 2 size").getByRole("button", { name: "AL40" }).click();
-  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL40" })).toHaveAttribute("aria-pressed", "true");
+  await rig.getByRole("group", { name: "Stage 2 size", exact: true }).getByRole("button", { name: "AL40" }).click();
+  await expect(rig.getByRole("group", { name: "Stage 2 size", exact: true }).getByRole("button", { name: "AL40" })).toHaveAttribute("aria-pressed", "true");
   await expect(rig.getByLabel("Stage 2 label")).toHaveValue("O2");
-  await group(page, "Stage 2 size").getByRole("button", { name: "AL80" }).click();
-  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
+  await rig.getByRole("group", { name: "Stage 2 size", exact: true }).getByRole("button", { name: "AL80" }).click();
+  await expect(rig.getByRole("group", { name: "Stage 2 size", exact: true }).getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
   // Every change is written before the reload: the setup says it is busy while one is waiting.
   await expect(rig.getByRole("group", { name: "Equipment setup" })).toHaveAttribute("aria-busy", "false");
   await page.reload();
-  await openExplorer(page);
-  await button(page, "Equipment").click();
+  await setUpRig(page, "Tanks & BCD");
   await expect(rig.getByRole("checkbox", { name: "Regulators" })).not.toBeChecked();
   // The label is stored trimmed, as typed otherwise.
   await expect(rig.getByLabel("Stage 1 label")).toHaveValue("EAN50");
-  await expect(group(page, "Stage 2 size").getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByRole("group", { name: "Stage 2 size", exact: true }).getByRole("button", { name: "AL80" })).toHaveAttribute("aria-pressed", "true");
   await expect(rig.getByLabel("Stage 2 label")).toHaveValue("O2");
-  await button(page, "Add a stage").click();
-  await expect(button(page, "Add a stage")).toHaveCount(0);
-  await button(page, "Remove stage 1").click();
+  await rig.getByRole("button", { name: "Add a stage", exact: true }).click();
+  await expect(rig.getByRole("button", { name: "Add a stage", exact: true })).toHaveCount(0);
+  await rig.getByRole("button", { name: "Remove stage 1", exact: true }).click();
   await expect(rig.getByLabel("Stage 1 label")).toHaveValue("O2");
 });

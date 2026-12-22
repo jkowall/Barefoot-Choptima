@@ -111,8 +111,11 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
     // Assembly and Survival are both builds. A value with a role is shown whichever list recorded it.
     const list = run.state.kind === "survival" ? "assembly" : run.state.kind;
     add(list, lastWork(run.state));
-    // Each is also shown as the last of its own kind, and one kind can hide that two of the other disagree.
-    add(`only/${run.state.kind}`, lastWork(run.state));
+    // The last finished one of each kind is shown too, and a run of the other kind, or one that was
+    // abandoned, can hide that two of these disagree.
+    if (run.state.status === "completed") add(`completed/${run.state.kind}`, lastWork(run.state));
+    // The readings of the run by cell or position, for the ones it read in both gases: a ratio is of these.
+    const pairs = new Map<string, Partial<Record<ReadingGas, Moment>>>();
     for (const { stepId, at, hlc, values } of recorded(run)) {
       const fields = run.content === undefined ? undefined : findStep(run.content.definition, stepId)?.step.fields;
       const names = Object.entries(values).flatMap(([fieldId, value]) => {
@@ -123,9 +126,14 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
         if (field.kind !== "number" || field.cell === undefined) return [field.role ?? `${list}/${fieldId}`];
         // A check is of a run's readings together, and a chart of each cell's or position's in one gas.
         const { gas, position } = field.cell;
+        for (const of of [position, ...(value.cellId === undefined ? [] : [value.cellId])]) pairs.set(of, { ...pairs.get(of), [gas]: { at, hlc } });
         return ["cell-mv", `${gas}/${position}`, ...(value.cellId === undefined ? [] : [`${gas}/${value.cellId}`])];
       });
       for (const name of new Set(names)) add(name, { at, hlc });
+    }
+    for (const [of, { air, oxygen }] of pairs) {
+      const last = air === undefined || oxygen === undefined ? undefined : lastOf([air, oxygen]);
+      if (last !== undefined) add(`pair/${of}`, last);
     }
   }
   return [...moments.values()].some((of) => {

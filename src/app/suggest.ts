@@ -70,6 +70,17 @@ function mayBeLast(runs: readonly RunState[], clocks: ClockOrder): readonly RunS
 }
 
 /**
+ * The Post Dives whose own date and stamp say that they may have come after the last run and after
+ * every build, whatever else is known. They are asked too: another run of the same device can have
+ * come after one of these and be misdated itself, and then this one is all that shows the doubt.
+ */
+function divesInDoubt(runs: readonly RunState[]): readonly RunState[] {
+  const [last] = runs;
+  const mayFollow = (state: RunState, other: RunState) => BY_THEMSELVES.mayFollow(lastWork(state), lastWork(other));
+  return runs.filter((state) => state.kind === "postDive" && last !== undefined && mayFollow(state, last) && runs.every((other) => !BUILD_KINDS.has(other.kind) || mayFollow(state, other)));
+}
+
+/**
  * The completed builds that may be the last one: more than one when two devices' clocks leave it
  * open. One dated later than the clock now is none of them once a build with a date that can be true
  * has a later stamp: its date says nothing, and it would stay in doubt until that date.
@@ -80,19 +91,13 @@ export function possibleLastBuilds(states: readonly RunState[], nowMs: number, c
   return mayBeLast(builds, clocks).filter((state) => !ahead(state) || !builds.some((other) => !ahead(other) && laterFirst(other, state) < 0));
 }
 
-/**
- * The last build. Of several that may be it, the oldest, or one whose age cannot be told, so that a
- * doubt never makes a build look recent. For the same reason a build is as old as the earliest date
- * its device gave from then on: when its clock went back, the build's own date may be the wrong one.
- */
+/** The last build. Of several that may be it, the oldest, or one whose age cannot be told, so that a doubt never makes a build look recent. */
 export function buildFacts(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, clocks: ClockOrder = BY_THEMSELVES): BuildFacts {
   const facts = possibleLastBuilds(states, nowMs, clocks).flatMap((last): readonly BuildFacts[] => {
     if (last.endedAt === undefined) return [];
     const latest = { runId: last.runId, kind: last.kind, endedAt: last.endedAt };
     if (endedMs(last) > nowMs + CLOCK_SLACK_SECONDS * 1000) return [{ latest, stale: true }];
-    const earliest = clocks.earliest(lastWork(last)) ?? endedMs(last);
-    const builtMs = earliest < endedMs(last) - CLOCK_SLACK_SECONDS * 1000 ? earliest : endedMs(last);
-    const ageSeconds = Math.max(0, Math.floor((nowMs - builtMs) / 1000));
+    const ageSeconds = Math.max(0, Math.floor((nowMs - endedMs(last)) / 1000));
     return [{ latest: { ...latest, ageSeconds }, stale: ageSeconds > staleBuildSeconds }];
   });
   const age = ({ latest }: BuildFacts) => latest?.ageSeconds ?? Number.POSITIVE_INFINITY;
@@ -171,7 +176,8 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
     return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
   };
 
-  const answers = mayBeLast(relevant, clocks).map((state) => ({ state, suggestion: after(state) }));
+  const asked = new Set([...mayBeLast(relevant, clocks), ...divesInDoubt(relevant)]);
+  const answers = relevant.filter((state) => asked.has(state)).map((state) => ({ state, suggestion: after(state) }));
   const care = ({ suggestion }: (typeof answers)[number]) => CARE.indexOf(suggestion.primary.kind);
   const chosen = [...answers].sort((a, b) => care(a) - care(b))[0];
   if (chosen === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };

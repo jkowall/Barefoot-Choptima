@@ -62,17 +62,9 @@ describe("what the entries of every run say of the devices' clocks", () => {
     expect(lastBuild({ runs: [first, second], settings }, at)).toMatchObject({ latest: { runId: second.runId }, stale: false });
   });
 
-  it("is worked out again as soon as a date to come is within what two clocks may differ by", () => {
+  it("is worked out again only for other runs, or once a date that was more than a day to come no longer is", () => {
     const runs = [build, dive];
-    const next = Date.parse(dive.events[0]?.at ?? "");
-    const before = clocksOf(runs, next - 61_000);
-    expect(clocksOf(runs, next - 60_500)).toBe(before);
-    expect(clocksOf(runs, next - 60_000)).not.toBe(before);
-  });
-
-  it("is worked out again only for other runs, or once a date that was to come has passed", () => {
-    const runs = [build, dive];
-    const early = Date.parse(dive.state.startedAt) - HOUR;
+    const early = Date.parse(dive.state.startedAt) - 25 * HOUR;
     const first = clocksOf(runs, early);
     expect(clocksOf(runs, early + 1)).toBe(first);
     expect(clocksOf(runs, now)).not.toBe(first);

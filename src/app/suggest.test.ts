@@ -258,8 +258,8 @@ describe("build facts", () => {
     const misdated = run("postDive", at("08:30"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("10:30", 1, "device2") });
     expect(suggestNext([build, misdated], NOW, DAY).reason).toBe("after-build");
     expect(suggestNext([build, misdated], NOW, DAY, [], seenIn(build, misdated, since("10:30", stamp("10:30", 0, "device2"))))).toMatchObject({ reason: "order-unknown", primary: { kind: "survival" } });
-    // A date still to come says only that the clock was wrong then.
-    expect(suggestNext([build, misdated], NOW, DAY, [], seenIn(build, misdated, since("23:00", stamp("10:30", 0, "device2")))).reason).toBe("after-build");
+    // A date far ahead says nothing of what its device recorded later.
+    expect(suggestNext([build, misdated], NOW, DAY, [], seenIn(build, misdated, { ...since("23:00", stamp("10:30", 0, "device2")), lastWorkAt: "2027-12-19T23:00:00.000Z" })).reason).toBe("after-build");
     // A Survival that does not count, and an end of day after it whose device's clock was then set back.
     const early = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device1") });
     const survival = run("survival", at("11:00"), { stamp: stamp("11:00", 0, "device2") });
@@ -316,6 +316,24 @@ describe("build facts", () => {
     expect(suggestNext([build, day, preflight], now, DAY, [dive], clockOrder([build, day, preflight, dive, right].map(lastWork), now))).toMatchObject({ reason: "after-day", primary: { kind: "assembly" } });
   });
 
+  it("does not suggest Preflight while a later dive is dated before the build, by a clock that had run ahead", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const first = run("postDive", at("12:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("12:00", 0, "device1") });
+    const build = run("assembly", at("09:00"), { stamp: stamp("12:00", 5, "device2") });
+    const second = run("postDive", at("08:30"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("12:00", 1, "device1") });
+    for (const time of ["11:00", "12:05"]) {
+      const now = Date.parse(at(time));
+      const clocks = clockOrder([first, build, second].map(lastWork), now);
+      expect(suggestNext([first, build, second], now, DAY, [], clocks)).toMatchObject({ reason: "order-unknown", primary: { kind: "survival" } });
+      expect(clocks.orderUnknown(lastWork(second), lastWork(build))).toBe(true);
+    }
+    // The first dive alone shows the doubt when that clock was a year ahead.
+    const farAhead = { ...first, endedAt: "2027-12-19T12:00:00.000Z", lastWorkAt: "2027-12-19T12:00:00.000Z" };
+    const now = Date.parse(at("11:00"));
+    expect(suggestNext([farAhead, build, second], now, DAY, [], clockOrder([farAhead, build, second].map(lastWork), now)).primary.kind).toBe("survival");
+  });
+
   it("goes by what was done last, on any of three devices with right clocks, whatever they have heard of each other", () => {
     let seed = 1;
     const draw = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
@@ -350,27 +368,12 @@ describe("build facts", () => {
     const other = run("survival", at("13:00"), { stamp: stamp("13:00", 0, "device2") });
     const clocks = seenIn(ahead, right, other);
     expect(buildFacts([ahead, other], NOW, 3600)).toMatchObject({ latest: { runId: ahead.runId }, stale: false });
-    expect(buildFacts([ahead, other], NOW, 3600, clocks)).toMatchObject({ latest: { runId: ahead.runId, ageSeconds: 10_500 }, stale: true });
-    const early = run("survival", at("12:00"), { stamp: stamp("12:00", 0, "device2") });
-    expect(buildFacts([ahead, early], NOW, 3600, seenIn(ahead, right, early))).toMatchObject({ latest: { runId: ahead.runId, ageSeconds: 10_500 }, stale: true });
-    expect(buildFacts([ahead, other], NOW, 3600, seenIn(ahead, other, run("preflight", at("14:00"), { status: "abandoned", stamp: stamp("14:30", 1, "device1") })))).toMatchObject({ latest: { runId: ahead.runId } });
+    expect(buildFacts([ahead, other], NOW, 3600, clocks)).toMatchObject({ latest: { runId: other.runId, ageSeconds: 7200 }, stale: true });
     expect(suggestNext([ahead, other], NOW, 3600, [], clocks)).toMatchObject({ reason: "build-stale", primary: { kind: "assembly" } });
     // One dated later than now is not in doubt with a build that another device made after hearing of it.
     const wrong = run("assembly", "2027-12-19T09:00:00.000Z", { stamp: `${String(Date.parse("2027-12-19T09:00:00.000Z"))}-0000-device1` });
     const heard = run("assembly", at("14:00"), { stamp: `${String(Date.parse("2027-12-19T09:00:00.000Z"))}-0001-device2` });
     expect(buildFacts([wrong, heard], NOW, DAY, seenIn(wrong, heard))).toMatchObject({ latest: { runId: heard.runId }, stale: false });
-  });
-
-  it("takes a build to be as old as the earliest date its device gave afterwards", () => {
-    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
-    const stamp = (counter: number) => `${String(Date.parse(at("14:30")))}-000${String(counter)}-device1`;
-    const build = run("assembly", at("14:30"), { stamp: stamp(0) });
-    const since = (time: string) => seenIn(build, run("preflight", at(time), { status: "abandoned", stamp: stamp(1) }));
-    expect(buildFacts([build], NOW, 3600, since("14:40"))).toMatchObject({ latest: { ageSeconds: 1800 }, stale: false });
-    expect(buildFacts([build], NOW, 3600, since("12:05"))).toMatchObject({ latest: { endedAt: at("14:30"), ageSeconds: 10_500 }, stale: true });
-    expect(suggestNext([build], NOW, 3600, [], since("12:05"))).toMatchObject({ reason: "build-stale", primary: { kind: "assembly" } });
-    // What two clocks may differ by is no change of one.
-    expect(buildFacts([build], NOW, 3600, seenIn(build, run("preflight", "2026-12-19T14:29:30.000Z", { status: "abandoned", stamp: stamp(1) })))).toMatchObject({ latest: { ageSeconds: 1800 } });
   });
 
   it("keeps a build where it was when a note is added to it later", () => {

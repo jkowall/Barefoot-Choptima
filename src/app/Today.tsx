@@ -175,7 +175,7 @@ export function Today() {
 
           {openedFromTag === true && <TagPrompt active={active.filter((run) => unitRuns.includes(run))} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
 
-          <DiveDay generation={generation} lists={dayLists(states, going.filter((run) => unitRuns.includes(run)).map((run) => run.state), facts, suggestion)} now={now} />
+          <DiveDay generation={generation} lists={dayLists(states, going.filter((run) => unitRuns.includes(run)).map((run) => run.state), suggestion)} now={now} />
 
           {active.length > 0 ? (
             <section aria-label={TODAY.inProgress}>

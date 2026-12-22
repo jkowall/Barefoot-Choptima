@@ -102,6 +102,7 @@ const EXPECTED_EXPORTS = [
   "canonicalJson",
   "checkDefinition",
   "clockOrder",
+  "DATE_AHEAD_MS",
   "compareInstants",
   "completeRun",
   "completeStep",

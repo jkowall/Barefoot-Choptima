@@ -64,7 +64,7 @@ describe("whether the latest run or value may not be the latest", () => {
   const moment = (at: string, stamped: string, device: string) => ({ at: `2026-12-19T${at}:00.000Z`, hlc: `${String(Date.parse(`2026-12-19T${stamped}:00.000Z`))}-0000-${device}` });
   /** A run with one number recorded at `read`, last worked on at `worked`. */
   const of = (kind: string, read: ReturnType<typeof moment>, worked: ReturnType<typeof moment>, value: object = { kind: "number", raw: "10", unit: "mV" }) =>
-    ({ runId: `${kind}-${read.hlc}`, state: { kind, lastWorkAt: worked.at, lastWorkHlc: worked.hlc }, events: [{ type: "step.completed", stepId: "s", ...read, values: { f: value } }] }) as unknown as LoadedRun;
+    ({ runId: `${kind}-${read.hlc}`, state: { kind, status: "completed", lastWorkAt: worked.at, lastWorkHlc: worked.hlc }, events: [{ type: "step.completed", stepId: "s", ...read, values: { f: value } }] }) as unknown as LoadedRun;
   // One device's clock ran five hours ahead at 08:00 and was then set right, so it stamps late.
   const [late, later] = [moment("09:00", "14:00", "device1"), moment("09:18", "14:05", "device1")];
   const [other, otherEnd] = [moment("09:05", "09:05", "device2"), moment("09:12", "09:12", "device2")];
@@ -82,6 +82,9 @@ describe("whether the latest run or value may not be the latest", () => {
     const after = moment("11:00", "14:05", "device1");
     expect(latestUnknown([here, there, of("survival", after, after, mark)])).toBe(true);
     expect(latestUnknown([here, of("survival", after, after, mark)])).toBe(false);
+    // Nor does one of the same kind that was abandoned hide it.
+    const abandoned = of("assembly", after, after, mark);
+    expect(latestUnknown([here, there, { ...abandoned, state: { ...abandoned.state, status: "abandoned" } }])).toBe(true);
   });
 
   it("is so when they agree on the runs, and not on what was read last in them", () => {
@@ -111,7 +114,7 @@ describe("whether the latest run or value may not be the latest", () => {
   /** A finished run holding one reading of a gas, read then, and last worked on then. */
   const base = loaded(driveRun({ kind: "survival", generation: "gen1", seed: 1, startSeconds: 0 }).events);
   const gasOf = (stepId: string) => findStep(base.content?.definition as ChecklistDefinition, stepId)?.step.fields.flatMap((field) => (field.kind === "number" && field.cell !== undefined ? [field.cell.gas] : []))[0];
-  const read = (runId: string, times: { readonly air: ReturnType<typeof moment>; readonly oxygen?: ReturnType<typeof moment> }, worked: ReturnType<typeof moment>): LoadedRun => {
+  const read = (runId: string, times: { readonly air?: ReturnType<typeof moment>; readonly oxygen?: ReturnType<typeof moment> }, worked: ReturnType<typeof moment>): LoadedRun => {
     const steps = Object.fromEntries(Object.entries(base.state.steps).flatMap(([id, step]) => {
       const gas = gasOf(id);
       if (gas === undefined) return [];
@@ -129,6 +132,15 @@ describe("whether the latest run or value may not be the latest", () => {
     expect(Object.keys(here.state.steps).length).toBeGreaterThan(1);
     expect(latestUnknown([here, there])).toBe(true);
     expect(latestUnknown([here, read("b", { air: moment("08:55", "08:55", "device2") }, moment("09:20", "09:20", "device2"))])).toBe(false);
+  });
+
+  it("looks at the readings that make a ratio by themselves, as the ratio chart does", () => {
+    const [morning, noon] = [moment("09:00", "14:00", "device1"), moment("10:00", "10:00", "device2")];
+    const [air, oxygen] = [moment("11:00", "14:05", "device1"), moment("11:30", "14:06", "device1")];
+    const pairs = [read("a", { air: morning, oxygen: morning }, morning), read("b", { air: noon, oxygen: noon }, noon)];
+    const halves = [read("c", { air }, air), read("d", { oxygen }, oxygen)];
+    expect(latestUnknown([...pairs, ...halves])).toBe(true);
+    expect(latestUnknown([...pairs.slice(0, 1), ...halves])).toBe(false);
   });
 
   it("is so on Status when the charts' own readings are in doubt, whatever a run outside the range says", () => {

@@ -208,6 +208,7 @@
   --bf-stage: #cfd8d7;
 }
 .bf-stage,
+.rig-studio,
 .rig-preview {
   --bf-bg: #f7f9f8;
   --bf-surface-1: #f7f9f8;

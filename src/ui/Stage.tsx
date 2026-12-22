@@ -47,18 +47,22 @@ export interface StageProps {
  * the diver reads closely or types is on the panel beside it.
  */
 export function Stage({ title, titleHidden = false, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", children }: StageProps) {
-  const bar = back !== undefined || actions !== undefined || heading !== undefined || (title !== undefined && !titleHidden);
+  const titled = title !== undefined && !titleHidden;
+  // A titled screen that was opened from another has the way back in a row of its own.
+  const stacked = titled && back !== undefined;
+  const bar = back !== undefined || actions !== undefined || heading !== undefined || titled;
   return (
     <header className="bf-stage" data-bar={bar ? "" : undefined} data-has={children ? "content" : picture ? "picture" : undefined} data-lead={lead ? "" : undefined} data-size={size}>
       {titleHidden && <h1 className="bf-sr-only">{title}</h1>}
       {bar && (
         <div className="bf-stage__bar">
           {back}
-          {title !== undefined && !titleHidden && <h1 className="bf-stage__title">{title}</h1>}
+          {titled && !stacked && <h1 className="bf-stage__title">{title}</h1>}
           {heading !== undefined && <h2 className="bf-stage__title">{heading}</h2>}
           {actions && <div className="bf-stage__actions">{actions}</div>}
         </div>
       )}
+      {stacked && <h1 className="bf-stage__title">{title}</h1>}
       {note && <p className="bf-stage__note">{note}</p>}
       {lead && <div className="bf-stage__lead">{lead}</div>}
       {children ?? (picture && (

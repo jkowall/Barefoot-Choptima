@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { cellExpiry, cellSeries, expiryLevel, runCellReadings, runLinearity } from "../../engine";
 import { describeCellCheck, describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
-import { Button, Callout, ChevronLeftIcon, DocumentIcon, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
+import { Button, Callout, ChevronLeftIcon, DocumentIcon, Stage, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
 import { canPrint } from "../../platform/print";
 import { CellCheckReport } from "../cellCheck";
 import { cellHistoryLine } from "../cells/historyLine";
@@ -11,8 +11,9 @@ import { useNow } from "../hooks";
 import { lastReadingEventAt, newerUnresolvedReading } from "../omitted";
 import { isUnresolved } from "../standing";
 import { statsRuns } from "../stats";
+import { unitStill } from "../stills";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
-import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
+import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET, STAGE } from "../words";
 import { byReadingTime, firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds, unresolvedBuilds } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
@@ -54,22 +55,23 @@ export function UnitReport() {
   const ordered = [...cells].sort((a, b) => STATUS_ORDER[a.state.status] - STATUS_ORDER[b.state.status] || (a.state.position ?? "").localeCompare(b.state.position ?? "") || a.record.serial.localeCompare(b.record.serial));
 
   return (
-    <div className="bf-screen bf-sheet bf-report">
-      <div className="bf-sheet__top">
-        <Button icon={<ChevronLeftIcon />} onClick={() => showUnitReport(false)} variant="quiet">{REPORT.back}</Button>
-        {canPrint() && (
-          <div className="bf-report__print">
-            <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{REPORT.print}</Button>
-            <p className="bf-field__hint">{REPORT.printHint}</p>
-          </div>
-        )}
-      </div>
+    <>
+      <Stage
+        actions={canPrint() ? <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{REPORT.print}</Button> : undefined}
+        back={<Button icon={<ChevronLeftIcon />} onClick={() => showUnitReport(false)} variant="secondary">{REPORT.back}</Button>}
+        illustration={STAGE.illustration}
+        note={canPrint() ? REPORT.printHint : undefined}
+        picture={settings?.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)}
+        size="band"
+        title={REPORT.kicker}
+      />
+      <div className="bf-screen bf-sheet bf-report">
       <header className="bf-sheet__header">
         <p className="bf-sheet__kicker">{REPORT.kicker}</p>
         <h2 className="bf-sheet__title">{REPORT.title(serial)}</h2>
         <p className="bf-sheet__record-line">{REPORT.recordLine}</p>
         <UnofficialNotice variant="compact" />
-        <dl className="bf-facts bf-sheet__facts">
+        <dl className="bf-facts bf-facts--rows bf-sheet__facts">
           {settings?.diverName !== undefined && <Fact label={SHEET.diver}>{settings.diverName}</Fact>}
           {serial !== undefined && <Fact label={SHEET.unitSerial}><span className="bf-reading">{serial}</span></Fact>}
           {settings?.generation !== undefined && <Fact label={SHEET.generation}>{GENERATION_SHORT[settings.generation]}</Fact>}
@@ -150,6 +152,7 @@ export function UnitReport() {
         )}
       </section>
     </div>
+    </>
   );
 }
 

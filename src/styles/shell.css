@@ -73,8 +73,6 @@
 .bf-stage__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); margin-left: auto; }
 .bf-stage__note { position: relative; z-index: 1; display: flex; max-width: var(--bf-measure); flex-wrap: wrap; gap: 0 var(--bf-space-3); line-height: 1.4; }
 .bf-stage__corner { position: absolute; right: max(var(--bf-space-4), env(safe-area-inset-right)); bottom: 12px; z-index: 2; }
-/* A back control takes the row above the title. */
-.bf-stage[data-size="band"] .bf-stage__back { flex: 0 0 auto; margin-right: 50%; }
 .bf-stage .bf-button,
 .bf-stage .bf-stage__link {
   display: inline-flex;
@@ -226,13 +224,16 @@
   .bf-stage__title { font-size: 2.75rem; }
   .bf-stage__corner { right: var(--bf-space-6); bottom: var(--bf-space-5); }
   .bf-stage__caption { bottom: var(--bf-space-5); left: max(var(--bf-space-8), env(safe-area-inset-left)); font-size: var(--bf-text-sm); }
-  .bf-stage__picture,
-  .bf-stage[data-size="short"]:not([data-lead]) .bf-stage__picture,
-  .bf-stage[data-size="band"] .bf-stage__picture { top: 7rem; right: var(--bf-space-8); bottom: 4.5rem; left: var(--bf-space-8); width: calc(100% - 2 * var(--bf-space-8)); height: calc(100% - 11.5rem); }
-  .bf-stage[data-size="band"] .bf-stage__picture { top: 10.5rem; height: calc(100% - 15rem); }
-  .bf-stage__figure[data-part]:not([data-grounded]) .bf-stage__picture { right: 15%; left: 15%; width: 70%; }
+  /* The picture takes what the title, its controls and its note leave free. */
+  .bf-stage:not([data-lead]) .bf-stage__figure { position: relative; inset: auto; min-height: 0; flex: 1 1 auto; margin-top: var(--bf-space-4); }
+  .bf-stage:not([data-lead]) .bf-stage__picture,
+  .bf-stage[data-size="short"]:not([data-lead]) .bf-stage__picture { inset: 0 0 3.5rem; width: 100%; height: calc(100% - 3.5rem); }
+  .bf-stage:not([data-lead]) .bf-stage__caption { bottom: 0; left: 0; }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-part]:not([data-grounded]) .bf-stage__picture { right: 15%; left: 15%; width: 70%; }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] { margin-bottom: calc(-1 * var(--bf-space-6)); }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] .bf-stage__picture { bottom: 0; height: 100%; }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] .bf-stage__caption { bottom: var(--bf-space-6); }
   .bf-stage[data-lead] .bf-stage__picture { right: var(--bf-space-3); bottom: 2rem; left: 26%; width: calc(74% - var(--bf-space-3)); height: calc(100% - 9rem); }
-  .bf-stage__figure[data-grounded] .bf-stage__picture { bottom: 0; height: calc(100% - 9rem); }
   /* In a narrow column the picture stands under the figures. */
   .bf-shell[data-stage="narrow"] .bf-stage__lead { width: 100%; flex: none; }
   .bf-shell[data-stage="narrow"] .bf-stage[data-lead] .bf-stage__picture { top: 20rem; right: var(--bf-space-8); left: var(--bf-space-8); width: calc(100% - 2 * var(--bf-space-8)); height: calc(100% - 24rem); object-position: center top; }

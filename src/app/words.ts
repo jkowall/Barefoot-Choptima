@@ -498,9 +498,16 @@ export const STATUS = {
 } as const;
 
 export const HISTORY = {
-  intro: "Every run kept on this device, newest first. Runs whose list version this build holds open as a build sheet.",
+  note: "Every run kept on this device, newest first.",
+  openNote: "Runs whose list version this build holds open as a build sheet.",
+  today: "Today",
   emptyTitle: "No runs yet",
   empty: "Runs appear here once you start a list from Today.",
+  /** After a run's status, and only when not zero. */
+  place: (done: number, total: number) => `${String(done)} of ${String(total)}`,
+  skipped: (count: number) => `${String(count)} skipped`,
+  overrides: (count: number) => `${String(count)} ${count === 1 ? "timer" : "timers"} finished early`,
+  flags: (count: number) => `${String(count)} ${count === 1 ? "flag" : "flags"}`,
   columnSkipped: "Skipped",
   columnOverrides: "Overrides",
   columnFlags: "Flags",

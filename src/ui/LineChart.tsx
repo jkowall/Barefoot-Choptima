@@ -179,6 +179,9 @@ export function LineChart({ title, description, axisLabel, series, reference, ba
 }
 
 function Readout({ column, series, model }: { readonly column: ChartColumn; readonly series: readonly ChartSeriesInput[]; readonly model: LineChartModel }) {
+  // A note every reading at this time shares, such as the oxygen its run was checked with, shows once.
+  const recorded = column.entries.flatMap((entry) => entry.points).filter((point) => point.value !== null);
+  const note = recorded.length > 1 && recorded.every((point) => point.note === recorded[0]?.note) ? recorded[0]?.note : undefined;
   return (
     <div className="bf-chart__readout">
       <p className="bf-chart__readout-time">{stamp.format(column.at)}</p>
@@ -192,12 +195,13 @@ function Readout({ column, series, model }: { readonly column: ChartColumn; read
                 <strong className="bf-chart__readout-value">{missing ? "No reading" : point.display}</strong>
                 <span className="bf-chart__readout-series"><SeriesKey slot={slot} />{series[index]?.label}</span>
                 {point?.flagged !== undefined && <span className="bf-chart__readout-flag"><AlertIcon />{point.flagged}</span>}
-                {point?.note && <span className="bf-chart__readout-note">{point.note}</span>}
+                {point?.note && point.note !== note && <span className="bf-chart__readout-note">{point.note}</span>}
               </li>
             );
           });
         })}
       </ul>
+      {note !== undefined && <p className="bf-chart__readout-note">{note}</p>}
     </div>
   );
 }
@@ -295,15 +299,12 @@ function Plot({ model, selected, axisLabel }: { readonly model: LineChartModel; 
   );
 }
 
+/** What the readout above the plot does not name: it already gives every series with its marker. */
 function Legend({ model, flagLegend }: { readonly model: LineChartModel; readonly flagLegend: string }) {
   const flagged = model.series.some((series) => series.points.some((point) => point.flagged !== undefined));
-  const multiple = model.series.length > 1;
-  if (!multiple && !model.reference && !model.band && !flagged) return null;
+  if (!model.reference && !model.band && !flagged) return null;
   return (
     <ul aria-label="Legend" className="bf-chart__legend">
-      {multiple && model.series.map((series) => (
-        <li key={series.id}><SeriesKey slot={series.slot} />{series.label}</li>
-      ))}
       {model.reference && <li><span aria-hidden="true" className="bf-chart__legend-reference" />{model.reference.label}</li>}
       {model.band && <li><span aria-hidden="true" className="bf-chart__legend-band" />{model.band.label}</li>}
       {flagged && <li><AlertRingKey />{flagLegend}</li>}

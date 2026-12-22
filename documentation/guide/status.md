@@ -56,6 +56,6 @@ Per list, the completed runs in the period, the dives and dive time logged, and 
 
 ## Tables, empty charts, and unknown versions
 
-Every chart has a table view. A chart with nothing to show says what will appear there and which list records it, for example "Battery voltages appear here once Assembly or Survival records them." A run made with a list version this build does not hold is left out of Status. Its records are kept and are in your export.
+Every chart has a table view. A chart with nothing to show says what will appear there and which list records it, for example "Battery voltages appear here once Assembly or Survival records them." A run from a version of the app before 0.1.0, or from a newer version than this one, is left out of Status, and a caution opens it. Its records are kept and are in your export.
 
 For how the charts are produced, see [Screens and flows](../flows.md) and [Run engine](../engine.md).

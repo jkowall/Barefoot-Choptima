@@ -7,10 +7,10 @@ import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { useReturnGap } from "../returnGap";
-import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
-import { CONFLICT, ERRORS, GENERATION_SHORT, NAV, RUNNER, STAGE } from "../words";
+import { ERRORS, GENERATION_SHORT, NAV, RUNNER, STAGE } from "../words";
 import { standingOf } from "../standing";
 import { ClashNotice } from "../ClashNotice";
 import { DueCellList } from "../DueCells";
@@ -24,6 +24,7 @@ import { RunDetails } from "./RunDetails";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
 import { Summary } from "./Summary";
+import { UnheldRun } from "./UnheldRun";
 import { recordedMedia } from "../../rig/media";
 import { StepModel } from "../../rig/RigViewer";
 
@@ -48,19 +49,7 @@ export function Runner() {
     );
   }
   if (run.content === undefined) {
-    // Its record, and the way to delete it, are in History: no command can be asked without the list.
-    return (
-      <>
-        <Stage size="band" title={NAV.run} />
-        <div className="bf-screen bf-runner">
-          <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>
-          <ClashNotice run={run} />
-          <div className="bf-runner__footer">
-            <Button onClick={() => { selectSheet(run.runId); navigate("history"); }} variant="secondary">{CONFLICT.toHistory}</Button>
-          </div>
-        </div>
-      </>
-    );
+    return <UnheldRun key={run.runId} run={run} />;
   }
   const shown = message?.runId === run.runId ? message.message : undefined;
   const runId = run.runId;

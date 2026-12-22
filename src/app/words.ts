@@ -200,7 +200,7 @@ export const TODAY = {
 export const SUGGESTION_REASONS = {
   "no-build": "No build is recorded on this device.",
   "build-stale": "The last build is older than your stale-build setting.",
-  "build-unresolved": "The latest finished build does not count, because its records clash, are incomplete, or could not be checked. Run a build again before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
+  "build-unresolved": "The latest finished build does not count, because there is a problem with its records. Run a build again before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
   "after-build": "A build run was finished. Preflight comes before every water entry.",
   "after-preflight": "A Preflight run was finished. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival for divers thoroughly familiar with the unit and actively diving it, followed by Preflight before every entry.",
   "after-dive": "The after-dive run was finished. Before the next dive, run Survival (for divers thoroughly familiar with the unit and actively diving it) or Assembly, and then Preflight before entry. Once the day's diving is over, run the end-of-day items.",
@@ -362,7 +362,7 @@ export const SUMMARY = {
   flagsTitle: "Flags",
   noFlags: "No value outside its expected range was recorded.",
   /** For an unresolved run (rule 5.17), above any flags and in place of the line that there are none. */
-  flagsUnresolved: "This run's records clash, are incomplete, or could not be checked, so this list may not hold every value outside its expected range.",
+  flagsUnresolved: "There is a problem with this run's records, so this list may not hold every value outside its expected range.",
   skippedTitle: "Skipped steps",
   overridesTitle: "Timers finished early",
   reason: "Reason",
@@ -382,7 +382,7 @@ export const SUMMARY = {
   /** The same for a run whose records are incomplete. */
   incompleteTitle: (title: string) => `${title}: records incomplete`,
   unmeasuredTitle: "Timers with no measured time",
-  cellCheckUnresolved: "No result is given, because this run's records clash, are incomplete, or could not be checked. The readings stay on the steps that recorded them.",
+  cellCheckUnresolved: "No result is given, because there is a problem with this run's records. The readings stay on the steps that recorded them.",
   cellCheckTitle: "Cell check",
   thresholdsTitle: "Thresholds this run recorded",
   thresholdBetween: "Between cells",
@@ -411,11 +411,13 @@ export const STATUS = {
   /** The legend's one neutral name for the flag marker; each point's own words come from the wording modules. */
   flagLegend: "Flagged reading",
   intro: "What your records show over time. Tables and labels keep each value as typed; pressure charts convert mixed units only to place points on one axis.",
-  /** Rule 5.17: runs left out of every figure on this screen. */
-  unresolvedLeftOut: (count: number) => `${String(count)} ${count === 1 ? "run" : "runs"} in this period ${count === 1 ? "has" : "have"} records that clash, are incomplete, or could not be checked`,
-  unresolvedLeftOutBody: "Nothing below counts them or shows their values, so a value shown as the latest may not be. They are in History.",
-  newerUnresolved: "A newer reading is in a run whose records clash, are incomplete, or could not be checked, so it is not shown.",
-  newerUnresolvedBuild: "A newer finished build has records that clash, are incomplete, or could not be checked, so it is not shown here. It is in History.",
+  /** Runs left out of every figure on this screen: rule 5.17, or a list this app does not hold. */
+  unresolvedLeftOut: (count: number) => `${String(count)} ${count === 1 ? "run is" : "runs are"} left out here`,
+  unresolvedLeftOutBody: (count: number) => `The app cannot use ${count === 1 ? "its" : "their"} records, so a newer reading may be missing below. Open ${count === 1 ? "it" : "one"} to see why.`,
+  openRun: (list: string, when: string) => `Open ${list}, ${when}`,
+  openHistory: "Open History",
+  newerUnresolved: "A newer reading is in a run that is left out, so this may not be the latest.",
+  newerUnresolvedBuild: "A newer build was finished, but the app cannot use its records, so it is not shown here. It is in History.",
   rangeLabel: "Showing",
   rangeHint: "Runs started in this period.",
   ranges: { "30d": "30 days", "90d": "90 days", "1y": "1 year", all: "All" },
@@ -485,7 +487,7 @@ export const STATUS = {
   scrubberMinutes: "Minutes entered",
   notRecorded: "Not recorded",
   diveTimeSince: "Dive time recorded since latest Assembly",
-  diveTimeUnresolved: "Dive time recorded after this Assembly is in a run whose records clash, are incomplete, or could not be checked, so this total leaves it out. The run is in History.",
+  diveTimeUnresolved: "Some dive time since this Assembly is in a run whose records the app cannot use, so this total leaves it out. The run is in History.",
   diveTimePartial: "Not the full total",
   diveCount: (count: number) => `${String(count)} ${count === 1 ? "dive" : "dives"}`,
   activityTitle: "Activity",
@@ -524,7 +526,11 @@ export const HISTORY = {
   unchecked: "Records not checked",
   /** Rule 5.17: a run one device recorded whose entries do not follow from each other. */
   incomplete: "Records incomplete",
-  unknownVersion: "Content version not held",
+  /** In place of the counts, for a run whose list this app does not hold. */
+  olderVersion: "From an older version of the app",
+  newerVersion: "From a newer version of the app",
+  /** The same in the unit report's cell check column. */
+  notShown: "Cannot be shown",
 } as const;
 
 /**
@@ -532,14 +538,14 @@ export const HISTORY = {
  * caution, never a verdict, and it never counts as a finished list. Drafts for the owner's proofread.
  */
 export const CONFLICT = {
-  title: "Records from more than one device clash in this run",
-  body: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run does not count as a finished list anywhere in the app. Start the list again to record one.",
-  runnerBody: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run cannot be finished. Abandon it and start the list again.",
-  uncheckedTitle: "This run's records could not be checked",
-  unchecked: "This build does not hold the list version this run used, and an earlier version of the app recorded some of its entries without noting what came before them, so they could not be checked against each other. This run does not count as a finished list anywhere in the app.",
-  incompleteTitle: "This run's records are incomplete",
-  incomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run does not count as a finished list anywhere in the app. Import a file that holds all of it, or start the list again.",
-  runnerIncomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run cannot be finished. Import a file that holds all of it, or abandon it and start the list again.",
+  title: "More than one device recorded this run separately",
+  body: "At least one of them did not have the other's entries, so they do not fit together. This run does not count as a finished list. Start the list again to get one that counts.",
+  runnerBody: "At least one of them did not have the other's entries, so they do not fit together. This run cannot be finished. Abandon it and start the list again.",
+  uncheckedTitle: "This run is from an older version of the app",
+  unchecked: "The list has changed since, so the app cannot check this run or show its steps, and it does not count as a finished list. What you recorded is kept on this device and in your exports.",
+  incompleteTitle: "Some of this run's records are missing",
+  incomplete: "They are missing or damaged on this device, for example because an imported file held only part of the run. This run does not count as a finished list. Import a file that holds all of it, or start the list again.",
+  runnerIncomplete: "They are missing or damaged on this device, for example because an imported file held only part of the run. This run cannot be finished. Import a file that holds all of it, or abandon it and start the list again.",
   openSteps: "The run was finished, and steps in it are still open.",
   listTitle: "What does not fit",
   /** Beside each entry listed: whether the run's state holds it. */
@@ -582,16 +588,28 @@ export const CONFLICT = {
   /** The steps such a reopening left out. */
   steps: "Steps",
   /** On Today's card and in the runner, for a run in progress that is unresolved. */
-  activeNote: "Its records clash, are incomplete, or could not be checked, so it cannot be finished.",
+  activeNote: "There is a problem with its records, so it cannot be finished.",
   activeOpen: "Open",
-  toHistory: "Open its record in History",
   /** On Today, when the latest finished run is unresolved. */
-  todayIncompleteTitle: "The latest finished run has incomplete records",
-  todayIncompleteBody: (title: string, when: string) => `${title}, finished ${when}: some of its records are missing or damaged on this device, so it does not count as a finished list. Import a file that holds all of it, or start the list again.`,
-  todayTitle: "The latest finished run has clashing records",
-  todayUncheckedTitle: "The latest finished run could not be checked",
-  todayUncheckedBody: (title: string, when: string) => `${title}, finished ${when}: this build does not hold its list version, and an earlier version of the app recorded some of its entries, so they could not be checked against each other. It does not count as a finished list. Start the list again to record one.`,
-  todayBody: (title: string, when: string) => `${title}, finished ${when}: records from more than one device do not fit together, so it does not count as a finished list. Start the list again to record one.`,
+  todayIncompleteTitle: "The latest finished run does not count",
+  todayIncompleteBody: (title: string, when: string) => `${title}, finished ${when}: some of its records are missing or damaged on this device. Import a file that holds all of it, or start the list again.`,
+  todayTitle: "The latest finished run does not count",
+  todayUncheckedTitle: "The latest finished run does not count",
+  todayUncheckedBody: (title: string, when: string) => `${title}, finished ${when}: it is from an older version of the app, and the list has changed since. Start the list again to get one that counts.`,
+  todayBody: (title: string, when: string) => `${title}, finished ${when}: more than one device recorded it separately, and their entries do not fit together. Start the list again to get one that counts.`,
+} as const;
+
+/** A run whose list this app does not hold: an older one it no longer has, or one from a newer version. */
+export const UNHELD = {
+  olderTitle: "This run is from an older version of the app",
+  olderBody: "The list has changed since, so you cannot go on with this run. Abandon it, then start the list again from Today. What you recorded is kept on this device and in your exports.",
+  olderEndedBody: "The list has changed since, so its steps cannot be shown here. What you recorded is kept on this device and in your exports.",
+  newerTitle: "This run is from a newer version of the app",
+  newerBody: "Update the app to open this run. On the web, close every tab of the app and open it again. What was recorded is kept on this device.",
+  /** On Today's card, for one in progress. */
+  activeOlder: "It is from an older version of the app, so it cannot be finished.",
+  activeNewer: "It is from a newer version of the app. Update this one to go on with it.",
+  toHistory: "Open it in History",
 } as const;
 
 /** One line for each clash rule 5.17 lists. */
@@ -693,12 +711,12 @@ export const REPORT = {
   columnCells: "Cell check",
   columnUnit: "Unit serial",
   unitNotRecorded: "Not recorded",
-  newerUnreadable: "A newer reading of this cell is in a run recorded with a checklist version this app does not have, so it is not shown here. The latest reading above may not be this cell's latest.",
-  newerUnresolved: "A newer reading of this cell is in a run whose records clash, are incomplete, or could not be checked, so it is not shown here. The latest reading above may not be this cell's latest. The run is in History.",
-  onlyUnresolved: "This cell has a reading in a run whose records clash, are incomplete, or could not be checked, so it is not shown here. The run is in History.",
-  unresolvedBuilds: (count: number) => `${String(count)} finished ${count === 1 ? "build has" : "builds have"} records that clash, are incomplete, or could not be checked, and ${count === 1 ? "is" : "are"} left out of this list. ${count === 1 ? "It is" : "They are"} in History.`,
-  latestUnresolved: (list: string, when: string) => `The newest build with cell readings, ${list} finished ${when}, has records that clash, are incomplete, or could not be checked, so its cell check is not shown here. An older check would not be the latest.`,
-  noReadableReading: "This cell has a reading in a run recorded with a checklist version this app does not have, so it is not shown here.",
+  newerUnreadable: "A newer reading of this cell is in a run from another version of the app, so it is not shown here. The latest reading above may not be this cell's latest.",
+  newerUnresolved: "A newer reading of this cell is in a run whose records the app cannot use, so it is not shown here. The latest reading above may not be this cell's latest. The run is in History.",
+  onlyUnresolved: "This cell has a reading in a run whose records the app cannot use, so it is not shown here. The run is in History.",
+  unresolvedBuilds: (count: number) => `${String(count)} finished ${count === 1 ? "build is" : "builds are"} left out of this list, because the app cannot use ${count === 1 ? "its" : "their"} records. ${count === 1 ? "It is" : "They are"} in History.`,
+  latestUnresolved: (list: string, when: string) => `The newest build with cell readings, ${list} finished ${when}, has a problem with its records, so its cell check is not shown here. An older check would not be the latest.`,
+  noReadableReading: "This cell has a reading in a run from another version of the app, so it is not shown here.",
   readingOtherUnit: (serial: string) => `Recorded for unit serial ${serial}, not this unit.`,
   otherUnits: (count: number) => `${String(count)} completed ${count === 1 ? "build was" : "builds were"} recorded for another unit serial and ${count === 1 ? "is" : "are"} left out of this report.`,
   noCellCheck: "No cell readings",
@@ -707,7 +725,7 @@ export const REPORT = {
   noLatestCheck: "No completed build with cell readings is recorded on this device.",
   noLatestCheckThisUnit: "No completed build with cell readings is recorded for this unit serial on this device.",
   noBuildsThisUnit: "No completed build is recorded for this unit serial on this device.",
-  latestUnknown: (list: string, when: string) => `The newest build, ${list} finished ${when}, was made with a list version this build does not hold, so its cell check cannot be shown here. An older check would not be the latest.`,
+  latestUnknown: (list: string, when: string) => `The newest build, ${list} finished ${when}, is from another version of the app, so its cell check cannot be shown here. An older check would not be the latest.`,
   cellCheckFrom: (when: string) => `Checked in the run finished ${when}.`,
   cellOwnCheck: "The full cell check from the run of this cell's latest reading",
   cellCheckOpen: (when: string) => `Checked in a run not yet finished, started ${when}.`,
@@ -913,7 +931,7 @@ export const TAG = {
   printCaption: "Barefoot Choptima: scan to open Preflight",
   promptTitle: "Opened from your Preflight tag",
   promptBody: "Nothing has started. Start Preflight when you are at the unit.",
-  promptBodyUnresolved: "A Preflight in progress has records that clash, are incomplete, or could not be checked, so it cannot be finished. Nothing new has started. Start Preflight when you are at the unit.",
+  promptBodyUnresolved: "There is a problem with the records of the Preflight in progress, so it cannot be finished. Nothing new has started. Start Preflight when you are at the unit.",
   promptBodyActive: "A Preflight is already in progress. Nothing new has started.",
   start: "Start Preflight",
   continue: "Continue Preflight",
@@ -1085,9 +1103,6 @@ export const ERRORS = {
   draftReplacedBody: "Values typed for this step later in another tab or window of the app were saved instead of yours. The screen now shows those values.",
   /** A draft of typed values could not be written; the values stay on screen. */
   draftNotSavedBody: "What you typed is still on screen but was not saved on this device, so closing or reloading the page would lose it.",
-  /** A run whose content version this build does not hold. */
-  unknownVersionTitle: "This run cannot be shown here",
-  unknownVersionBody: "This run was made with a list version this build does not hold, so it cannot be shown here. Its records are kept on this device and are in the export.",
 } as const;
 
 /**

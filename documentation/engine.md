@@ -110,6 +110,7 @@ The commands are `startRun`, `completeStep`, `skipStep`, `reopenStep`, `startTim
     - A device is known only by its id. An installation copied whole to another device, as a restored backup could be, keeps its id (rule 2.5), so the two read as one device wherever a rule asks whose clock or whose entry it was: the timer rules (7.5 and 7.6), the return a device records when it takes a run over (8.1), and which entries of 0.1.0 a device held. Work the two do apart is a clash all the same once each writes `after`, since that goes by the entries named and not by the id.
 
 18. On a copy that holds part of a run (`missing` is not empty), every command is rejected with `records-missing`, except `abandonRun` and `addNote`. An entry names only the last ones its device held, so on such a copy it would seem to have seen the entry that was missing. An abandonment made there does seem so once the rest arrives. That is accepted: the run stays abandoned, and an abandoned run never counts as a finished list.
+19. `abandonRun` alone takes no definition when the app does not hold the content version the run started with. It reads no step, and a run nobody can go on with must still have an end. Every other check on it applies.
 
 ## 6. Values
 

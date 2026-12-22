@@ -5,7 +5,7 @@ import { AddedBadge, Button, Callout, CautionIcon, CheckIcon, ChevronRightIcon, 
 import { dayLists, type DayList } from "./day";
 import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
-import { addedMarkFor, currentContent, runTitle } from "./content";
+import { addedMarkFor, currentContent, isNewerContent, runTitle, titleOfRun } from "./content";
 import { dueCells, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
@@ -17,9 +17,9 @@ import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, openSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, type ListChoice } from "./suggest";
 import { newerUnresolvedFinish } from "./omitted";
-import { countedStates, isUnresolved, standingOf } from "./standing";
+import { canGoOn, countedStates, isUnresolved, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, RESUME, STAGE, SUGGESTION_REASONS, TAG, TODAY } from "./words";
+import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, RESUME, STAGE, SUGGESTION_REASONS, TAG, TODAY, UNHELD } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 import { Paywall } from "./subscription/Paywall";
@@ -82,8 +82,8 @@ export function Today() {
   const active = runs
     .filter((run) => run.state.status === "active")
     .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
-  // Rule 5.17: the runs that can go on. One whose records are unresolved cannot be finished.
-  const going = active.filter((run) => !isUnresolved(run));
+  // The runs that can go on: not one whose records are unresolved (rule 5.17), or whose list is not held.
+  const going = active.filter(canGoOn);
 
   if (generation === undefined) return null;
   const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0 || reminders.length > 0);
@@ -134,7 +134,7 @@ export function Today() {
       <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
       {unresolved !== undefined && (
         <Callout title={unresolvedTitle} tone="caution">
-          {unresolvedBody(unresolved.content ? runTitle(unresolved.content.text, unresolved.state.sectionIds) : unresolved.state.content.checklistId, formatDateTime(unresolved.state.endedAt ?? ""))}
+          {unresolvedBody(titleOfRun(unresolved), formatDateTime(unresolved.state.endedAt ?? ""))}
         </Callout>
       )}
       <div className="bf-suggestion__actions">
@@ -368,7 +368,7 @@ function DiveDay({ lists, generation, now }: { readonly lists: readonly DayList[
 
 function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly now: number; readonly primary: boolean }) {
   const content = run.content;
-  const title = content ? runTitle(content.text, run.state.sectionIds) : run.state.content.checklistId;
+  const title = titleOfRun(run);
   const next = content ? nextStep(content.definition, run.state) : undefined;
   const nextText = next && content ? content.text.steps[next.stepId]?.action : undefined;
   const nextAdded = next && content ? addedMarkFor(content, next.stepId) : undefined;
@@ -384,7 +384,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
       <div className="bf-run-card__body">
         <h2 className="bf-run-card__title">{title}</h2>
         <p className="bf-run-card__step">
-          {unresolved ? CONFLICT.activeNote : next ? (
+          {content === undefined ? (isNewerContent(run.state.content) ? UNHELD.activeNewer : UNHELD.activeOlder) : unresolved ? CONFLICT.activeNote : next ? (
             <>
               <span className="bf-run-card__label">{TODAY.atStep}</span>
               {next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}
@@ -399,7 +399,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
           <div><dt>{TODAY.started}</dt><dd>{formatDateTime(run.state.startedAt)}</dd></div>
         </dl>
       </div>
-      <Button onClick={open} size="large" variant={primary ? "primary" : "secondary"}>{unresolved ? CONFLICT.activeOpen : TODAY.continue}</Button>
+      <Button onClick={open} size="large" variant={primary ? "primary" : "secondary"}>{canGoOn(run) ? TODAY.continue : CONFLICT.activeOpen}</Button>
     </li>
   );
 }
@@ -438,7 +438,7 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
 function TagPrompt({ active, busy, onStart }: { readonly active: readonly LoadedRun[]; readonly busy: boolean; readonly onStart: () => void }) {
   // One whose records are unresolved cannot be finished (rule 5.17), so a new one is offered instead.
   const inProgress = active.filter((run) => run.state.kind === "preflight");
-  const preflight = inProgress.find((run) => !isUnresolved(run));
+  const preflight = inProgress.find(canGoOn);
   return (
     <section aria-labelledby="today-tag" className="bf-panel bf-tag-prompt">
       <h2 className="bf-panel__title" id="today-tag">{TAG.promptTitle}</h2>

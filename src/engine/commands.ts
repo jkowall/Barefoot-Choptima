@@ -114,17 +114,17 @@ interface GuardOptions {
  * Checks shared by every command on an existing run, in this order: a well-formed context and
  * content that matches the run's ContentRef (5.14), a stamp later than `lastHlc` (5.13), the run not
  * ended (5.2), no entry missing (5.18), no return due after an idle gap (8.2), and no re-verification
- * outstanding (8.5).
+ * outstanding (8.5). Only `abandonRun` passes no content (5.19).
  */
 function guard(
-  definition: ChecklistDefinition,
+  definition: ChecklistDefinition | undefined,
   state: RunState,
   context: CommandContext,
   options: GuardOptions = {},
 ): CommandError | undefined {
   const bad = contextError(context);
   if (bad !== undefined) return bad;
-  if (definition.id !== state.content.checklistId || definition.structureVersion !== state.content.structureVersion) {
+  if (definition !== undefined && (definition.id !== state.content.checklistId || definition.structureVersion !== state.content.structureVersion)) {
     return { code: "content-mismatch" };
   }
   // Rule 5.13: the new event must sort after everything in the state it was checked against.
@@ -136,7 +136,7 @@ function guard(
     const { due, gapSeconds } = gapIn(state, context);
     if (due) return { code: "idle-gap", ...(gapSeconds === undefined ? {} : { gapSeconds }) };
   }
-  if (options.blockedByReverification === true) {
+  if (options.blockedByReverification === true && definition !== undefined) {
     const stepIds = stepsToReverify(definition, state);
     if (stepIds.length > 0) return { code: "reverification-outstanding", stepIds };
   }
@@ -502,9 +502,13 @@ export function completeRun(
   return ok({ ...base(state, context), type: "run.completed", linearityThresholds: copyThresholds(input.linearityThresholds) });
 }
 
-/** Ends the run without completing it (rule 4.3). Accepted after an idle gap (rule 8.2). */
+/**
+ * Ends the run without completing it (rule 4.3). Accepted after an idle gap (rule 8.2), and with no
+ * definition when the app does not hold the content version the run started with (rule 5.19): it
+ * reads no step, and a run nobody can go on with must still have an end.
+ */
 export function abandonRun(
-  definition: ChecklistDefinition,
+  definition: ChecklistDefinition | undefined,
   state: RunState,
   input: { readonly reason?: string; readonly linearityThresholds: LinearityThresholds },
   context: CommandContext,

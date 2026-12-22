@@ -1,7 +1,7 @@
 /* Application shell: the stage, the navigation, and the panel, inside the safe areas.
    Under 900 px: the stage on top, the panel under it, and a bottom bar of five glove-size targets.
-   900 px and up: the stage is a column on the left that stays put, the panel scrolls beside it, and
-   the navigation is a row of words over the panel. */
+   900 px and up: the navigation is a row of words along the top, every screen starts at the same left
+   edge, and on Today and in a run the scene is a column on the right that stays put. */
 .bf-shell { min-height: 100svh; background: var(--bf-bg); }
 
 /* The device's status bar sits on the stage's color, also once the stage has scrolled away. */
@@ -71,6 +71,8 @@
 .bf-stage[data-size="fill"] { min-height: clamp(12rem, 34svh, 18rem); flex: 1 1 auto; }
 .bf-stage[data-size="short"] { min-height: 19rem; }
 .bf-stage[data-size="short"][data-lead] { min-height: 22rem; }
+/* The figures and the picture. Under 900 px they are laid out on the stage itself. */
+.bf-stage__scene { display: contents; }
 .bf-stage__bar { position: relative; z-index: 1; display: flex; min-height: var(--bf-target-min); flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bf-space-2) var(--bf-space-3); }
 .bf-stage__title { font-size: var(--bf-text-2xl); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .bf-stage__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); margin-left: auto; }
@@ -224,45 +226,80 @@
 }
 
 @media (min-width: 900px) {
-  .bf-shell[data-stage] { --bf-stage-w: clamp(24rem, 44vw, 44rem); padding-left: var(--bf-stage-w); }
-  .bf-shell[data-stage="narrow"] { --bf-stage-w: clamp(17rem, 28vw, 26rem); }
+  /* Every screen starts at the same left edge: its title row, then its panel. */
+  .bf-shell[data-focused] { --bf-topnav-h: 0px; }
   .bf-shell .bf-stage {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: var(--bf-stage-w);
+    position: static;
+    overflow: visible;
     min-height: 0;
-    padding: calc(20px + env(safe-area-inset-top)) var(--bf-space-6) var(--bf-space-6) max(var(--bf-space-8), env(safe-area-inset-left));
+    padding: calc(var(--bf-space-6) + env(safe-area-inset-top)) max(var(--bf-content-pad), env(safe-area-inset-right)) 0 max(var(--bf-content-pad), env(safe-area-inset-left));
   }
-  .bf-shell .bf-stage[data-has="content"] { overflow-y: auto; }
-  .bf-stage[data-size="band"] .bf-stage__figure { display: block; }
-  .bf-stage__title { font-size: 2.75rem; }
+  .bf-shell .bf-stage, .bf-shell .bf-stage[data-has], .bf-shell .bf-stage[data-has][data-lead] { background: none; }
+  .bf-shell:not([data-focused]) .bf-stage { padding-top: var(--bf-space-6); }
+  .bf-stage__title { font-size: 2.5rem; }
+  .bf-stage__caption { bottom: var(--bf-space-5); left: var(--bf-space-6); font-size: var(--bf-text-sm); }
   .bf-stage__corner { right: var(--bf-space-6); bottom: var(--bf-space-5); }
-  .bf-stage__caption { bottom: var(--bf-space-5); left: max(var(--bf-space-8), env(safe-area-inset-left)); font-size: var(--bf-text-sm); }
-  /* The picture takes what the title, its controls and its note leave free. */
-  .bf-stage:not([data-lead]) .bf-stage__figure { position: relative; inset: auto; min-height: 0; flex: 1 1 auto; margin-top: var(--bf-space-4); }
+
+  /* On Today and in a run the scene is a column on the right that stays put while the panel scrolls. */
+  .bf-shell[data-stage="side"] { --bf-scene-w: clamp(22rem, 42vw, 44rem); padding-right: var(--bf-scene-w); }
+  .bf-shell[data-stage="side"] .bf-topnav { margin-right: calc(-1 * var(--bf-scene-w)); }
+  .bf-shell[data-stage="side"] .bf-stage__scene {
+    position: fixed;
+    top: calc(var(--bf-topnav-h) + env(safe-area-inset-top));
+    right: 0;
+    bottom: 0;
+    display: flex;
+    width: var(--bf-scene-w);
+    flex-direction: column;
+    gap: var(--bf-space-2);
+    padding: var(--bf-space-5) max(var(--bf-space-6), env(safe-area-inset-right)) var(--bf-space-6) var(--bf-space-6);
+    background: var(--bf-stage);
+  }
+  .bf-shell[data-stage="side"] .bf-stage[data-has] .bf-stage__scene { background: radial-gradient(ellipse 62% 58% at 50% 54%, var(--bf-stage-light), var(--bf-stage)) var(--bf-stage); }
+  .bf-shell[data-stage="side"] .bf-stage[data-has][data-lead] .bf-stage__scene { background-image: radial-gradient(ellipse 62% 62% at 66% 54%, var(--bf-stage-light), var(--bf-stage)); }
+  .bf-shell[data-stage="side"] .bf-stage[data-has="content"] .bf-stage__scene { overflow-y: auto; }
+  /* A run's way out and its list of steps stay in reach, in the row the navigation has elsewhere. */
+  .bf-shell[data-stage="side"][data-focused] .bf-stage.bf-stage[data-bar] { position: sticky; top: 0; z-index: 20; padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--bf-line); background: var(--bf-bg); }
+  .bf-shell[data-stage="side"][data-focused] .bf-stage__bar { min-height: 60px; }
+  .bf-shell[data-stage="side"][data-focused] .bf-stage[data-bar] .bf-stage__title { font-size: var(--bf-text-xl); }
+
+  .bf-stage[data-size="band"] .bf-stage__figure { display: block; }
+  /* The picture takes what its caption and control leave free. */
+  .bf-stage:not([data-lead]) .bf-stage__figure { position: relative; inset: auto; min-height: 0; flex: 1 1 auto; }
   .bf-stage:not([data-lead]) .bf-stage__picture,
   .bf-stage[data-size="short"]:not([data-lead]) .bf-stage__picture { inset: 0 0 3.5rem; width: 100%; height: calc(100% - 3.5rem); }
   .bf-stage:not([data-lead]) .bf-stage__caption { bottom: 0; left: 0; }
-  .bf-stage:not([data-lead]) .bf-stage__figure[data-part]:not([data-grounded]) .bf-stage__picture { right: 15%; left: 15%; width: 70%; }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-part]:not([data-grounded]) .bf-stage__picture { right: 10%; left: 10%; width: 80%; }
   .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] { margin-bottom: calc(-1 * var(--bf-space-6)); }
   .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] .bf-stage__picture { bottom: 0; height: 100%; }
   .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] .bf-stage__caption { bottom: var(--bf-space-6); }
   /* The picture starts where the figures end: they are dark type, and the unit is black. */
-  .bf-stage[data-lead] .bf-stage__picture { right: var(--bf-space-3); bottom: 2rem; left: 12.5rem; width: calc(100% - 12.5rem - var(--bf-space-3)); height: calc(100% - 9rem); }
-  /* In a narrow column the picture stands under the figures. */
-  .bf-shell[data-stage="narrow"] .bf-stage__lead { width: 100%; flex: none; }
-  .bf-shell[data-stage="narrow"] .bf-stage[data-lead] .bf-stage__picture { top: 20rem; right: var(--bf-space-8); left: var(--bf-space-8); width: calc(100% - 2 * var(--bf-space-8)); height: calc(100% - 24rem); object-position: center top; }
-  .bf-stage__lead { width: 11rem; align-content: space-evenly; font-size: var(--bf-text-md); }
+  .bf-stage[data-lead] .bf-stage__picture,
+  .bf-stage[data-lead]:not([data-bar]) .bf-stage__picture { top: var(--bf-space-6); right: var(--bf-space-3); bottom: 3rem; left: 11.5rem; width: calc(100% - 11.5rem - var(--bf-space-3)); height: calc(100% - 4.5rem); }
+  .bf-stage__lead { width: 10.5rem; align-content: space-evenly; font-size: var(--bf-text-md); }
   .bf-stage__number { font-size: 4.5rem; }
   .bf-stage__number--rest { font-size: 2.25rem; }
   .bf-stage__figureline { font-size: var(--bf-text-md); }
   .bf-stage__flag { font-size: var(--bf-text-base); padding: var(--bf-space-3) 14px; }
 
+  /* Elsewhere the title row stands alone, and the panel has the whole width. */
+  .bf-shell[data-stage="top"] .bf-stage,
+  .bf-shell[data-stage="top"] .bf-shell__main > .bf-screen { max-width: 80rem; }
+  .bf-shell[data-stage="top"] .bf-stage:not([data-lead]) .bf-stage__figure { display: none; }
+  /* A cell's page: its position, its serial, and the cell beside them. */
+  .bf-shell[data-stage="top"] .bf-stage[data-lead] .bf-stage__scene { display: flex; align-items: center; gap: var(--bf-space-10); }
+  .bf-shell[data-stage="top"] .bf-stage__lead { width: auto; flex: none; padding: 0; }
+  .bf-shell[data-stage="top"] .bf-stage[data-lead] :is(.bf-stage__figure, .bf-stage__picture, .bf-stage__caption) { position: static; }
+  .bf-shell[data-stage="top"] .bf-stage[data-lead] .bf-stage__picture { width: 10rem; height: 8.5rem; }
+
+  /* The rig explorer fills the window. */
+  .bf-shell[data-stage="none"] { display: flex; height: 100svh; min-height: 38rem; flex-direction: column; }
+  .bf-shell[data-stage="none"] .bf-shell__main { min-height: 0; flex: 1 1 auto; }
+  .bf-shell[data-stage="none"] .bf-shell__footer { padding-top: var(--bf-space-2); padding-bottom: var(--bf-space-2); }
+
   .bf-first, .bf-shell[data-focused] .bf-first { display: block; min-height: 0; }
-  .bf-lead { gap: var(--bf-space-6); padding-top: var(--bf-space-8); padding-bottom: var(--bf-space-6); }
-  .bf-shell__main > .bf-screen { padding-top: var(--bf-space-8); }
+  .bf-lead { gap: var(--bf-space-6); padding-top: var(--bf-space-6); padding-bottom: var(--bf-space-6); }
+  .bf-shell__main > .bf-screen { padding-top: var(--bf-space-6); }
   .bf-shell__footer, .bf-shell[data-focused] .bf-shell__footer { padding-bottom: var(--bf-space-6); }
 
   .bf-nav--bottom, .bf-stage .bf-stage__settings { display: none; }

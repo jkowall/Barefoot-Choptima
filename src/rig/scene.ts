@@ -261,7 +261,10 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   let mark: ReturnType<typeof markingFor> | undefined;
   let clip: ReturnType<typeof playback> | undefined;
   let inView = false;
+  // The camera is on the selected part. Only a step, isolating a part, or Focus part moves it there.
   let focused = false;
+  // The covers over the selected part are see-through, so it shows from where the camera already is.
+  let uncovered = false;
   let face: Face | undefined;
   const schedule = () => {
     if (raf || disposed) return;
@@ -388,7 +391,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const { layers, isolated, selected, rig, spread, tray, cue, alsoParts } = view;
     const fittings = new Set(isolated && selected ? controlsFor(selected, rig, generation)
       .map(([id]) => id).filter(id => id.endsWith("End") || id.endsWith("Plug")) : []);
-    const reveal = focused && !isolated && !spread && selected
+    const reveal = uncovered && !isolated && !spread && selected
       ? behindCover[selected.part] : undefined;
     const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
     const bench = benchFor(view.step, cue);
@@ -474,12 +477,19 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const changed = (key: string) => was && !!was.actions?.includes(key) !== !!view.actions?.includes(key);
     const pocket = selected?.part === "bag" && (changed("rearZipper") || changed("zipper"));
     const operate = !view.step && !was?.step && (pocket || changed("cover"));
-    const refit = resize || newSubject || layerChange || poseChange || (showingGear && was?.rig !== rig);
+    // Selecting a part lights it where it stands. The model holds still in every view of the explorer.
+    const picked = !!was && newSubject && !view.step && !was.step && !isolated && !was.isolated && !layerChange;
+    const subjectChange = newSubject && !picked;
+    const refit = resize || subjectChange || layerChange || poseChange || (showingGear && was?.rig !== rig);
     if (operate || poseChange) focused = false;
     else if (newSubject || layerChange) {
-      focused = !!selected && layers.unit && (!spread || !!selected.detail || !isolated)
-        && (newSubject || !!view.step);
+      // With the diver shown, the whole diver stays in the middle, whatever is selected or followed.
+      focused = !!selected && layers.unit
+        && (isolated ? newSubject && (!spread || !!selected.detail) : !!view.step && !layers.diver);
     } else if (was?.spread !== spread) focused = false;
+    if (operate || poseChange || newSubject || layerChange || was?.spread !== spread) {
+      uncovered = focused || (!operate && !poseChange && newSubject && !!selected && layers.unit);
+    }
     showSurfaces(view);
     if (clip && newSubject) {
       clip.restore();
@@ -536,7 +546,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     if (operate) {
       frame(cover ? "cover" : changed("rearZipper") ? "rear" : "home", animate && !layerChange);
     } else if (refit || fitMotion) {
-      const home = newSubject || layerChange || poseChange;
+      const home = subjectChange || layerChange || poseChange;
       const mode = focused ? resize && !flight ? "current" : "focus" : home ? "home" : "current";
       frame(mode, !!was && (!resize || !!flight) && !layerChange && !poseChange);
     }
@@ -559,6 +569,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     if (action === "home" || action === "rear" || action === "focus") {
       if (!last) return;
       focused = action === "focus" && !!last.selected && last.layers.unit;
+      uncovered = focused;
       showSurfaces(last);
       lightSubject();
       return frame(action, focused);

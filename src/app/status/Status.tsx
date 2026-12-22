@@ -23,13 +23,13 @@ import { newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading 
 import { displayValue } from "../runner/values";
 import { isUnresolved } from "../standing";
 import { partsStill } from "../stills";
-import { selectCell, showExplorer, thresholds, useApp, type CellEntry } from "../store";
+import { exploreFrom, selectCell, thresholds, useApp, type CellEntry } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { CELLS, DIVE_LOG, NAV, SIBLINGS, STAGE, STATUS } from "../words";
 import { BLENDER_URL, PLANNER_URL } from "../siblings";
 import { DiveLogPanel } from "./DiveLogPanel";
 import { CELL_MEASURES, CellChart, cellSeriesFor, MEASURE_TITLES, type CellLine, type CellMeasure } from "./charts";
-import { RigViewer } from "../../rig/RigViewer";
+import type { RecordGroup } from "../../rig/parts";
 
 const MAX_LINES = 4;
 const SLOTS: readonly SeriesSlot[] = [0, 1, 2, 3];
@@ -56,6 +56,9 @@ const VIEW_TITLES: Readonly<Record<StatusView, string>> = {
   activity: STATUS.activityTitle,
 };
 
+/** The view the rig explorer's link to a part's records opens. */
+const RECORD_VIEWS: Readonly<Record<RecordGroup, StatusView>> = { cells: "positions", electronics: "batteries", gas: "cylinder", scrubber: "scrubber" };
+
 /** The views that show the latest records whatever the period, or none of them. */
 const WHOLE_RECORD: ReadonlySet<StatusView> = new Set(["positions", "dive-log", "scrubber"]);
 
@@ -65,10 +68,10 @@ const WHOLE_RECORD: ReadonlySet<StatusView> = new Set(["positions", "dive-log", 
  * as typed, and every caption is the stats or cell wording module's.
  */
 export function Status() {
-  const { runs, cells, settings, exploring = false } = useApp();
+  const { runs, cells, settings, statusRecords } = useApp();
   const now = useNow(60_000);
   const [range, setRange] = useState<StatusRange>("90d");
-  const [view, setView] = useState<StatusView>("oxygen");
+  const [view, setView] = useState<StatusView>(statusRecords === undefined ? "oxygen" : RECORD_VIEWS[statusRecords]);
   const panel = useRef<HTMLDivElement>(null);
   // A chart chosen from the list opens above it: the focus and the screen go to it.
   const show = (next: StatusView) => {
@@ -92,14 +95,13 @@ export function Status() {
   return (
     <>
       <Stage
-        actions={<Button icon={<ModelIcon />} onClick={() => showExplorer(!exploring)} variant="secondary">{exploring ? STAGE.hide3d : STAGE.explore}</Button>}
+        actions={<Button icon={<ModelIcon />} onClick={() => { exploreFrom("status"); navigate("explorer"); }} variant="secondary">{STAGE.explore}</Button>}
         illustration={STAGE.illustration}
         picture={partsStill(generation)}
-        size={exploring ? "band" : "short"}
+        size="short"
         title={NAV.status}
       />
       <div className="bf-screen bf-status">
-        {exploring && <RigViewer generation={generation} key={generation} />}
         <div className="bf-status__view" ref={panel}>
           {!WHOLE_RECORD.has(view) && (
             <div className="bf-status__range">
@@ -307,7 +309,7 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
   const span = since === undefined ? undefined : secondsBetween(since, now);
   const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status, entry.record.doNotUseAfter);
   return (
-    <li className="bf-status__position" id={"status-cell-" + position}>
+    <li className="bf-status__position">
       <h3 className="bf-status__position-name">{STATUS.position(position)}</h3>
       <dl className="bf-facts bf-facts--rows">
         <div>

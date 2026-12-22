@@ -44,9 +44,13 @@ const finishes = {
   gasket: ["matte", 0x0c0b09], ceramic: ["matte", 0xf4eee2], trim: ["matte", 0xa39985],
   winding: ["winding", 0xf4eee2], wrap: ["wrap", 0xf4eee2], core: ["core", 0xf4eee2],
   glass: ["glass", 0x0c0b09],
+  clear: ["clear", 0xffffff],
+  hudRed: ["hudRed", 0xffffff], hudYellow: ["hudYellow", 0xffffff], hudGreen: ["hudGreen", 0xffffff],
 } as const;
 
-export function surfaces(gen2 = false, fabric?: string) {
+export type HudLensColors = Record<"red" | "yellow" | "green", string>;
+
+export function surfaces(gen2 = false, fabric?: string, lenses?: HudLensColors) {
   const finish = (roughness: number, metalness = 0) =>
     new T.MeshStandardMaterial({ vertexColors: true, roughness, metalness });
   const materials = {
@@ -63,7 +67,15 @@ export function surfaces(gen2 = false, fabric?: string) {
     get core() { return Object.assign(finish(.34), { transparent: true, opacity: .88, color: new T.Color(.70, .76, .8) }); },
     armor: finish(.63, .05), brushed: finish(.53, .82), hose: finish(.55), cloth: finish(.84),
     resin: finish(.58, .05), metal: finish(.38, .73), matte: finish(.66), glass: finish(.11, .35),
+    clear: finish(.16), hudRed: finish(.25), hudYellow: finish(.25), hudGreen: finish(.25),
   };
+  Object.assign(materials.clear, { transparent: true, opacity: .22, depthWrite: false });
+  for (const color of ["red", "yellow", "green"] as const) {
+    const lens = materials[({ red: "hudRed", yellow: "hudYellow", green: "hudGreen" } as const)[color]];
+    if (lenses) lens.color.set(lenses[color]);
+    lens.name = "Display glass"; // Focus on the lens array, excluding its long cable.
+    lens.userData.hudLens = color;
+  }
   const { armor, brushed, resin, metal, glass, hose, cloth } = materials;
   cloth.normalMap = weave(1, 1);
   cloth.normalScale.setScalar(.72);

@@ -14,7 +14,7 @@ const cover: Control = ["cover", "Open cover", "Close cover"];
 const actions: Partial<Record<PartId, Control[]>> = {
   lid: [["lidLock", "Rotate lid", "Reset lid"]],
   head: [["headLock", "Rotate head", "Reset head"], ...["1", "2", "3C", "3H"].map(id => connection("cell" + id, id))],
-  dsv: [["dsv", "Turn DSV", "Reset DSV"]],
+  dsv: [["dsv", "Push DSV lever", "Pull DSV lever"]],
   oxygen: [screw("oxygenWheel", "handwheel")],
   regulator: [screw("dinWheel", "DIN wheel")],
   oxygenMav: [button("oxygenButton", "MAV"), connection("mavEnd", "hose")],

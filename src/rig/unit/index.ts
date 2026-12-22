@@ -3,7 +3,7 @@ import type { UnitGeneration } from "../../checklists/types";
 import { defaultUnit, type Media, type Rig } from "../config";
 import { partIds, type PartId } from "../parts";
 import { atOnce } from "../turns";
-import { flexHose, Piece, surfaces } from "./geometry";
+import { flexHose, Piece, surfaces, type HudLensColors } from "./geometry";
 import { canister } from "./canister";
 import { displays } from "./instruments";
 import { electronicsHeight } from "./pockets";
@@ -18,7 +18,7 @@ export type Unit = Record<PartId, Piece>;
  * The taller Gen 1 bag lowers the complete canister and oxygen module.
  * It comes in pieces, so that a screen can stay quick while it is built. */
 export function* unitInPieces(generation: UnitGeneration, media: Media = "cartridge", options = defaultUnit,
-  mount: Rig["mount"] = "doubles", fabric?: string): Generator<undefined, Record<PartId, Group>> {
+  mount: Rig["mount"] = "doubles", fabric?: string, lenses?: HudLensColors): Generator<undefined, Record<PartId, Group>> {
   const unit = Object.fromEntries(partIds.map(id => [id, new Piece()])) as Unit;
   const first = generation === "gen1";
   const y = first ? -218 : -65;
@@ -37,7 +37,7 @@ export function* unitInPieces(generation: UnitGeneration, media: Media = "cartri
   }
   oxygenSupply(unit, y, options, mount, first);
   yield;
-  const materials = surfaces(!first, fabric);
+  const materials = surfaces(!first, fabric, lenses);
   const groups: Partial<Record<PartId, Group>> = {};
   for (const id of partIds) {
     yield;

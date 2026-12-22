@@ -57,6 +57,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 - A cell reading typed in version 0.1.0 and not completed yet is asked for again after the update, because that version did not note which cell it was for.
 - Deleting a run or a cell reaches the app's other open tabs even when this tab is closed right after.
 - The builds table of the unit report prints without its columns running into each other.
+- The rig explorer's DSV has a steel lever that swings from below the barrel to the front, replacing the hook. The mouthpiece is wider and open. The smaller tubular HUD shows nine fixed red, yellow, and green lenses in a 3-by-3 array, with no simulated readings.
 - The diver's hands now have correctly oriented thumbs, curled fingers that join the palms smoothly and nails that follow the fingertips.
 - Navigation labels stay readable when switching between Dark and Sunlight in Settings or through Match device. Text, borders and backgrounds now change color together.
 

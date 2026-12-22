@@ -126,8 +126,11 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
   pick: (part: Selection) => void, report: (details: Details) => void, lost: () => void,
   hover?: (label: string) => void, onFace?: (face: Face) => void, onPlayback?: (state: Playback) => void,
   onDrawn?: () => void) {
-  const fabric = getComputedStyle(canvas).getPropertyValue("--bf-rig-" + options.bagColor).trim();
-  const built = await inTurns(unitInPieces(generation, media, options, mount, fabric), wanted);
+  const equipmentStyle = getComputedStyle(canvas);
+  const fabric = equipmentStyle.getPropertyValue("--bf-rig-" + options.bagColor).trim();
+  const lensColor = (color: string) => equipmentStyle.getPropertyValue("--bf-rig-led-" + color).trim();
+  const lenses = { red: lensColor("red"), yellow: lensColor("yellow"), green: lensColor("green") };
+  const built = await inTurns(unitInPieces(generation, media, options, mount, fabric, lenses), wanted);
   if (!built) return;
   const unit = built, scene = new T.Scene(), world = new T.Group();
   const info: Details = {};
@@ -467,7 +470,10 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       const cutaway = context || (reveal?.includes(selection.part) && !covered && !(view.actions?.includes("cover") && motions.includes("cover")))
         || (isolated && selected?.detail === "Granular absorbent" && !active);
       obj.visible = within && !empty && (!detached || active) && !hiddenForLoading(view.step, selection.detail, cue);
-      obj.castShadow = obj.receiveShadow = !detached && !cutaway;
+      obj.receiveShadow = !detached && !cutaway;
+      // The depth pass treats the clear HUD capsule as opaque and would shade the lenses inside.
+      const capsule = selection.part === "hud" && [normal].flat().some(material => material.transparent);
+      obj.castShadow = obj.receiveShadow && !capsule;
       const loadBody = view.step === "load-scrubber" && !selection.detail;
       const named = cue?.lit ? cue.lit.some(item => item.part === selection.part && item.detail === selection.detail) : active;
       const lit = named && !loadBody && (!isolated || !!selected?.detail) && selection.part !== "bag";

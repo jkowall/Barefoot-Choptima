@@ -16,6 +16,11 @@ function seconds(value: string | number | undefined): number | undefined {
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 }
 
+/** What was acknowledged, as a heading. With several builds that may be the last, a recent one can be among them. */
+export function acknowledgementTitle({ kind, detail }: Pick<RunAcknowledgement, "kind" | "detail">): string {
+  return kind === "stale-build" && detail.otherBuilds !== undefined ? SUMMARY.ackUnsureTitle : SUMMARY.acknowledgementKinds[kind];
+}
+
 export function acknowledgementText(item: Pick<RunAcknowledgement, "kind" | "detail">): string {
   const { detail } = item;
   if (item.kind === "expired-cell") {

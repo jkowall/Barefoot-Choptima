@@ -357,6 +357,35 @@ describe("build facts", () => {
     expect(suggestNext([build, preflight, later, day], NOW, DAY, [earlier], seenIn(build, preflight, earlier, later, day)).primary.kind).toBe("assembly");
   });
 
+  it("asks the end-of-day items that may have followed a dive in doubt, also when a build came between", () => {
+    const at = (time: string, day = 19) => `2026-12-${String(day)}T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string, day = 19) => `${String(Date.parse(at(time, day)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device4") });
+    const preflight = run("preflight", at("10:00"), { stamp: stamp("14:00", 9, "device1") });
+    const earlier = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2") });
+    const between = run("survival", at("11:15"), { stamp: stamp("11:15", 0, "device2") });
+    const later = run("postDive", at("11:30"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("14:00", 6, "device2") });
+    const day = run("postDive", at("09:00"), { sectionIds: [END_OF_DAY_SECTION], stamp: stamp("14:00", 4, "device3") });
+    expect(suggestNext([build, preflight, between, later, day], NOW, DAY, [earlier], seenIn(build, preflight, earlier, between, later, day)).primary.kind).toBe("assembly");
+    // Two devices: one stamps three days ahead, and the other's clock was two days ahead for the first dive alone.
+    const first = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device1") });
+    const ahead = run("preflight", at("10:00"), { stamp: stamp("10:00", 1, "device1", 22) });
+    const misdated = run("postDive", at("11:00", 21), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2", 21) });
+    const again = run("survival", at("09:00"), { stamp: stamp("11:00", 1, "device2", 21) });
+    const closing = run("postDive", at("09:30"), { sectionIds: [END_OF_DAY_SECTION], stamp: stamp("11:00", 2, "device2", 21) });
+    expect(suggestNext([first, ahead, again, closing], NOW, DAY, [misdated], seenIn(first, ahead, misdated, again, closing)).primary.kind).toBe("assembly");
+  });
+
+  it("speaks of the clocks only when they leave open whether the dive followed a build", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device2") });
+    const preflight = run("preflight", at("10:00"), { stamp: stamp("14:00", 0, "device1") });
+    const dive = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2") });
+    expect(suggestNext([build, preflight], NOW, DAY, [dive], seenIn(build, preflight, dive)))
+      .toEqual({ reason: "after-dive", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }] });
+  });
+
   it("does not speak of a dive after the last build when there is no build", () => {
     const at = (time: string) => `2026-12-19T${time}:00.000Z`;
     const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;

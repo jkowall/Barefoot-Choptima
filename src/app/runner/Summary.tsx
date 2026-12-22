@@ -14,7 +14,7 @@ import { nextList } from "../startBasis";
 import { standingOf } from "../standing";
 import { ClashNotice } from "../ClashNotice";
 import { HeldNotice } from "../SyncNotices";
-import { acknowledgementText } from "../acknowledgements";
+import { acknowledgementText, acknowledgementTitle } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { NAV, RUNNER, STAGE, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
 import { unitStill } from "../stills";
@@ -248,7 +248,7 @@ export function Summary({ run, content, message }: {
             <ul className="bf-summary__list">
               {state.acknowledgements.map((item) => (
                 <li key={`${item.at}-${item.kind}`}>
-                  <p className="bf-summary__item-title">{SUMMARY.acknowledgementKinds[item.kind]}, {formatDateTime(item.at)}</p>
+                  <p className="bf-summary__item-title">{acknowledgementTitle(item)}, {formatDateTime(item.at)}</p>
                   <p>{acknowledgementText(item)}</p>
                 </li>
               ))}

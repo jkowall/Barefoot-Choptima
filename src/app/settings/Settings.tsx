@@ -359,21 +359,26 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
   const serial = unitSerialOf(settings) ?? "";
   // The generation selects the list content, so a change asks first; the control shows the stored
-  // generation until the diver confirms.
-  const [pending, setPending] = useState<UnitGeneration | undefined>(undefined);
+  // generation until the diver confirms. The question is about the unit as it was then: a serial goes
+  // along to another generation, and one that came in meanwhile was never seen with it.
+  const unit = JSON.stringify([settings.generation, serial]);
+  const [asked, setAsked] = useState<{ readonly generation: UnitGeneration; readonly unit: string } | undefined>(undefined);
+  const pending = asked?.generation;
+  const [changed, setChanged] = useState(false);
   return (
     <>
       <SegmentedChoice
         hint={SETTINGS.generationHint}
         label={FIRST_RUN.generationLabel}
         name="settings-generation"
-        onChange={(generation) => { if (generation !== settings.generation) setPending(generation); }}
+        onChange={(generation) => { setChanged(false); if (generation !== settings.generation) setAsked({ generation, unit }); }}
         options={[
           { value: "gen1", label: FIRST_RUN.generationOptions.gen1 },
           { value: "gen2", label: FIRST_RUN.generationOptions.gen2 },
         ]}
         value={settings.generation}
       />
+      {changed && <div role="alert"><InlineFlag tone="caution">{SETTINGS.unitChanged}</InlineFlag></div>}
       <TextSetting field="unitSerial" generation={settings.generation} hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" stored={serial} />
       {settings.unitSerial !== undefined && serial === "" && settings.unitSerialGeneration !== undefined && settings.generation !== undefined && (
         <p className="bf-field__hint">{SETTINGS.serialOfOther(settings.unitSerial, GENERATION_SHORT[settings.unitSerialGeneration], GENERATION_SHORT[settings.generation])}</p>
@@ -393,11 +398,15 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
       <ConfirmDialog
         body={<p>{pending === undefined ? "" : SETTINGS.generationBody(GENERATION_WORDS[pending])}</p>}
         confirmLabel={pending === undefined ? "" : SETTINGS.generationConfirm(GENERATION_WORDS[pending])}
-        onCancel={() => setPending(undefined)}
+        onCancel={() => setAsked(undefined)}
         onConfirm={() => {
-          const generation = pending;
-          setPending(undefined);
-          if (generation !== undefined) void save({ generation });
+          setAsked(undefined);
+          if (asked === undefined) return;
+          let other = false;
+          void save((stored) => {
+            other = JSON.stringify([stored?.generation, unitSerialOf(stored) ?? ""]) !== asked.unit;
+            return other ? {} : { generation: asked.generation };
+          }).then((error) => setChanged(error === undefined && other));
         }}
         open={pending !== undefined}
         title={pending === undefined ? "" : SETTINGS.generationTitle(GENERATION_WORDS[pending])}

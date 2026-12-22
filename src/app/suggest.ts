@@ -75,12 +75,12 @@ function mayBeLast(runs: readonly RunState[], clocks: ClockOrder): readonly RunS
  * The Post Dives whose own date and stamp say that they may have come after every build and after one
  * of the runs that may be the last (`asked`), whatever else is known. They are asked too: another run
  * of the same device can have come after one of these and be misdated itself, and then this one is all
- * that shows the doubt. So are those that may have come after one of these: a dive that is asked can
- * have been the last but for the end-of-day items that closed its day.
+ * that shows the doubt. So are those that may have come after another Post Dive in such doubt, whether
+ * or not a build came after that one: end-of-day items can have closed the day it was in.
  */
 function divesInDoubt(runs: readonly RunState[], asked: readonly RunState[]): readonly RunState[] {
   const mayFollow = (state: RunState, other: RunState) => BY_THEMSELVES.mayFollow(lastWork(state), lastWork(other));
-  let open = runs.filter((state) => state.kind === "postDive" && runs.every((other) => !BUILD_KINDS.has(other.kind) || mayFollow(state, other)));
+  let open = runs.filter((state) => state.kind === "postDive");
   const found: RunState[] = [];
   for (let from = asked; from.length > 0;) {
     const since = from;
@@ -89,7 +89,7 @@ function divesInDoubt(runs: readonly RunState[], asked: readonly RunState[]): re
     found.push(...next);
     from = next;
   }
-  return found;
+  return found.filter((state) => runs.every((other) => !BUILD_KINDS.has(other.kind) || mayFollow(state, other)));
 }
 
 /**
@@ -198,10 +198,10 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
   const chosen = [...answers].sort((a, b) => care(a) - care(b))[0];
   if (chosen === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   // The stamps put a build that counts last, and a dive may have come after it all the same. Nor is a
-  // dive whose run does not count, and that may not be the last, said to be finished. With no build at
-  // all there is none that the dive may have followed, and what follows it is said as for any other.
+  // dive whose run does not count, and that may not be the last, said to be finished. A dive known to
+  // have followed every build is in doubt with none, and what follows it is said as for any other.
   const last = answers[0]?.state;
-  if (relevant.some((state) => BUILD_KINDS.has(state.kind)) && chosen.state.kind === "postDive" && last !== undefined && chosen.state !== last && (uncounted.has(chosen.state.runId) || (BUILD_KINDS.has(last.kind) && last === counted))) {
+  if (relevant.some((state) => BUILD_KINDS.has(state.kind) && !knownAfter(chosen.state, state, clocks)) && chosen.state.kind === "postDive" && last !== undefined && chosen.state !== last && (uncounted.has(chosen.state.runId) || (BUILD_KINDS.has(last.kind) && last === counted))) {
     return { reason: "order-unknown", primary: chosen.suggestion.primary, alternatives: [chosen.suggestion.primary === ASSEMBLY ? SURVIVAL : ASSEMBLY] };
   }
   return chosen.suggestion;

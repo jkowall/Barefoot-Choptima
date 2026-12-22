@@ -31,9 +31,18 @@ export function SetupPicker({ rig }: { rig: Rig }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (naming === undefined) return;
-    const checked = checkName(rig, naming.raw, naming.kind === "rename" ? name : undefined);
+    // Against the setups as stored too: another tab or device can have taken the name meanwhile.
+    const check = (among: Rig) => checkName(among, naming.raw, naming.kind === "rename" ? name : undefined);
+    let checked = check(rig);
+    if ("name" in checked) {
+      const written = await change(stored => {
+        checked = check(stored);
+        return "refused" in checked ? stored : naming.kind === "new" ? addSetup(stored, checked.name) : renameSetup(stored, checked.name, name);
+      });
+      if (!written) return;
+    }
     if ("refused" in checked) { setNaming({ ...naming, refused: checked.refused }); field.current?.focus(); return; }
-    if (await change(stored => (naming.kind === "new" ? addSetup : renameSetup)(stored, checked.name))) close();
+    close();
   };
   return (
     <div className="rig-stack" role="group" aria-label={WORDS.group}>

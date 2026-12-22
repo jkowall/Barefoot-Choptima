@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeStepNumber, completeActive, openSetting, runUntil } from "./app";
+import { acceptAndSetUp, activeStepNumber, completeActive, holdableChanges, holdChanges, openFresh, openSetting, runUntil } from "./app";
 
 const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment" });
 const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });
@@ -689,4 +689,29 @@ test("saved setups are named, switched, renamed, and deleted, each keeping its o
   await expect(picker).toHaveValue("My rig");
   await expect(picker.getByRole("option")).toHaveCount(1);
   await expect(rig.getByRole("button", { name: "Doubles", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a setup is not given a name that another tab has used meanwhile", async ({ context }) => {
+  // Two tabs, each with the 3D model.
+  test.slow();
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await setUpRig(first);
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  await setUpRig(second);
+  await holdChanges(first);
+  await setup(second).getByRole("button", { name: "New setup", exact: true }).click();
+  await setup(second).getByRole("textbox", { name: "Name of the new setup" }).fill("Travel");
+  await setup(second).getByRole("button", { name: "Create", exact: true }).click();
+  await expect(setup(second).getByRole("combobox", { name: "Setup in use" })).toHaveValue("Travel");
+  // The first tab still shows one setup.
+  await setup(first).getByRole("button", { name: "Rename", exact: true }).click();
+  const name = setup(first).locator('input[type="text"][aria-invalid]');
+  await name.fill("travel");
+  await name.press("Enter");
+  await expect(setup(first).getByRole("alert")).toContainText("Another setup has that name.");
+  await expect(setup(first).getByRole("combobox", { name: "Setup in use" }).getByRole("option")).toHaveText(["My rig", "Travel"]);
 });

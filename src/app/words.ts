@@ -195,7 +195,7 @@ export const TODAY = {
   staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This limit is an app setting you choose: the manufacturer's manuals and checklists state no validity window.`,
   aheadAge: "Later than now",
   aheadTitle: "The last build is dated later than now",
-  aheadBody: "This device's clock was wrong when the build was finished, or it is wrong now, so the app cannot tell how old the build is. Check the date and time on this device. If they are right, run a build before the next Preflight.",
+  aheadBody: "The clock of the device it was finished on was wrong then, or this device's clock is wrong now, so the app cannot tell how old the build is. Check the date and time on this device. If they are right, run a build before the next Preflight.",
   dueTitle: "Cells due",
   dueNone: "No cell in service or spare is expired, within 60 days of expiry, marked suspect, or missing its dates.",
   /** While a spare has no dates: nothing is said of when that one expires. */
@@ -417,6 +417,7 @@ export const SUMMARY = {
   backToday: "Go to Today",
   openSteps: "Merged records left steps open in this run. They are listed in the overview.",
   acknowledgementKinds: { "expired-cell": "Started with an expired cell", "stale-build": "Started with no recent build" },
+  ackUnsureTitle: "Started without knowing which build was last",
   ackPosition: (position: string) => `Position ${position}`,
   ackSerial: (serial: string) => `serial ${serial}`,
   ackExpired: (date: string) => `expired on ${date}`,
@@ -1061,6 +1062,8 @@ export const SETTINGS = {
   },
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
   serialOfOther: (serial: string, of: string, here: string) => `Serial ${serial} was entered on another device for a ${of} unit. This device is set to ${here}, so it is not used here. Type the serial of the unit you dive now.`,
+  /** The same between asking about another generation and confirming it: the question was about the unit as it was. */
+  unitChanged: "The unit was changed in another tab or on another device, so the generation was not changed. Check the generation and the serial, then choose again.",
   /** The unit was changed elsewhere between typing a serial and saving it. */
   serialUnitChanged: "The unit was changed in another tab or on another device, so the serial was not saved. Check the generation, then type the serial again.",
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",

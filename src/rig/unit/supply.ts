@@ -1,4 +1,4 @@
-import { LatheGeometry, Vector2 } from "three";
+import { BoxGeometry, LatheGeometry, Vector2 } from "three";
 import type { Rig, UnitOptions } from "../config";
 import { type Piece, type Point, X, Y, Z, tau } from "./geometry";
 import type { Unit } from "./index";
@@ -127,10 +127,13 @@ export function crimp(part: Piece, point: Point, axis: Point) {
   ], 18);
 }
 
-// Captive ferrules slide back over the straight section of hose. Each
-// coupling carries its own recessed end and seal when it moves.
-function coupling(part: Piece, id: string, seat: Point, axis: Point, fitting?: UnitOptions["fitting"]) {
-  const tip = part.motion(id, along(origin, axis, 18));
+const disconnectTravel = 18;
+
+// Straight ferrules slide over the hose. The angled solenoid fitting
+// takes the end of the hose with it. Both carry their own seal.
+function coupling(part: Piece, id: string, seat: Point, axis: Point,
+  { fitting, elbow }: { fitting?: UnitOptions["fitting"]; elbow?: Point } = {}) {
+  const tip = part.motion(id, along(origin, axis, disconnectTravel));
   const qc = fitting === "qc6";
   const r = qc ? 11 : 8;
   const length = qc ? 24 : 15;
@@ -143,6 +146,12 @@ function coupling(part: Piece, id: string, seat: Point, axis: Point, fitting?: U
   tip.cylinder(qc ? "alloy" : "graphite", along(seat, axis, length / 2), axis, r + 1, length - 6, qc ? 12 : 24);
   for (const d of qc ? [3, 8, 15, 21] : [4, 11]) {
     tip.ring("steel", along(seat, axis, d), axis, r + .7, .6, 18);
+  }
+  if (elbow) {
+    const corner = along(seat, axis, length);
+    tip.cylinder("steel", corner, axis, 8, 13);
+    crimp(tip, along(corner, elbow, 9), elbow);
+    return along(corner, elbow, 26);
   }
   if (fitting) shutoff(tip, along(seat, axis, length), axis, "diluentShutoff");
   const tail = length + (fitting ? 35 : 0);
@@ -160,66 +169,92 @@ function shutoff(piece: Piece, base: Point, axis: Point, id: string) {
   for (const d of [8, 12, 16]) grip.ring("graphite", along(base, axis, d), axis, 10.9, .85, 18);
 }
 
+// A raised section of the fixed rear webbing holds one hose on the
+// solenoid side and two on the supply side, above the moving buckles.
+function keeper(strap: Piece, x: number, y: number, z: number, base: number) {
+  const half = x < 0 ? 16 : 7;
+  const band = new BoxGeometry(25, 2 * (half + 10), 2.5, 1, 24, 1);
+  const { position } = band.attributes;
+  for (let i = 0; i < position.count; ++i) {
+    const dy = Math.abs(position.getY(i));
+    const rise = Math.min(1, Math.max(0, (dy - half) / 9));
+    position.setZ(i, position.getZ(i) + (base - z + 8) * rise * rise * (3 - 2 * rise));
+  }
+  band.computeVertexNormals();
+  strap.add("webbing", band, [x, y, z - 8]);
+  for (const s of [-1, 1]) {
+    const h = y + s * (half + 10);
+    strap.stitches([[x - 11, h, base - 1.3], [x + 11, h, base - 1.3]], -1);
+  }
+}
+
 function splitter(block: Piece, clip: Piece, center: Point) {
   const [x, y, z] = center;
-  block.box("graphite", center, [21, 25, 22], 4);
-  block.cylinder("steel", [x, y, z + 10], Z, 6, 4, 6);
-  block.cylinder("gasket", [x, y, z + 12], Z, 3, 1, 6);
-  shutoff(block, [x, y - 12, z], down, "shutoff");
+  block.box("alloy", center, [18, 37, 18], 5);
+  block.cylinder("steel", [x, y, z - 9], Z, 5, 3, 6);
+  block.cylinder("gasket", [x, y, z - 11], Z, 2.5, 1, 6);
+  shutoff(block, along(center, X, 9), X, "shutoff");
   // Horseshoe clip in the annular gap, with a flat pull tab and lanyard eye.
-  const slot = y - 37;
-  for (const dy of [-1.7, 1.7]) {
+  const slot = x + 34;
+  for (const dx of [-1.7, 1.7]) {
     clip.hose("trim", Array.from({ length: 16 }, (_, i): Point => {
       const a = (i / 15 - .5) * 4.45;
-      return [x + 10 * Math.sin(a), slot + dy, z + 10 * Math.cos(a)];
+      return [slot + dx, y - 10 * Math.cos(a), z + 10 * Math.sin(a)];
     }), 2.2);
   }
-  clip.box("trim", [x, slot, z + 14], [10, 7, 10], 2);
-  clip.ring("steel", [x, slot, z + 21], Y, 5, 1.6, 18);
+  clip.box("trim", [slot, y - 14, z], [7, 10, 10], 2);
+  clip.ring("steel", [slot, y - 21, z], X, 5, 1.6, 18);
 }
 
-function inlet(hose: Piece, seat: Point, start?: Point) {
-  const tip = coupling(hose, "supplyEnd", seat, down);
-  const straight = along(tip, down, 20);
+function inlet(hose: Piece, seat: Point, strap: Point, start?: Point) {
+  const tip = coupling(hose, "supplyEnd", seat, left);
+  const [x, y, z] = strap;
+  const run: Point[] = [tip, along(tip, left, 20), strap, [x - 33, y - 2, z + 4]];
   if (start) {
-    const rise = Math.min(12, (straight[1] - start[1]) / 2);
-    hose.hose("graphite", [tip, straight, along(start, Y, rise), start], 5.1);
+    // The first stage moves with the cylinder size. Stay outside the
+    // cover until the last straight section above its crimp.
+    hose.hose("graphite", [...run, [-179, y - 21, -83], [-203, y - 62, -72],
+      [Math.min(-199, start[0]), start[1] + 55, -56], along(start, Y, 19), start], 5.1);
   } else {
     // Offboard feed ends at a loose connection. No onboard regulator.
-    const end: Point = [-279, straight[1] - 28, -124];
-    hose.hose("graphite", [tip, straight, [-214, straight[1] - 25, -53], end], 5.1);
-    crimp(hose, along(end, back, 16), Z);
+    const end: Point = [-279, y - 105, -124];
+    const axis: Point = [.48, .64, .6];
+    hose.hose("graphite", [...run, [-193, y - 22, -95], along(end, axis, 32), end], 5.1);
+    crimp(hose, along(end, axis, -17), axis);
   }
 }
 
-function outlets(block: Piece, center: Point, y: number, first: boolean) {
+function outlets(block: Piece, center: Point, strap: Point, y: number, first: boolean) {
   const [x, cy, z] = center;
-  crimp(block, [x, cy + 15, z], Y);
+  const [sx, , sz] = strap;
+  crimp(block, [x - 12, cy + 10, z], left);
   const mav = coupling(block, "mavEnd", valveSeat(first, -1), down);
-  const top: Point = [x, cy + 32, z];
-  // Keep the line forward of the OPV, turning only below the grille.
-  const bend: Point = first ? [-189, -63, 30] : [-195, 14, 21];
-  block.hose("graphite", [mav, along(mav, down, 20), bend, [x, cy + 41, z], top], 5);
-  const head = coupling(block, "solenoidEnd", [193, y - 19, 0], X);
-  // Turn back toward the port inside the sling, clear of the moving cover.
-  crimp(block, [x, cy, z - 13], back);
-  if (first) {
-    block.hose("graphite", [
-      [x, cy, z - 31], [-192, -111, -28], [-193, -203, -84], [-167, -268, -93],
-      [0, -277, -90], [159, -268, -93], [210, -227, -75],
-      [230, y - 58, -40], [229, y - 21, -6], head,
-    ], 5);
-  } else {
-    block.hose("graphite", [
-      [x, cy, z - 31], [-194, -56, -71], [-193, -111, -89], [-149, -138, -78],
-      [0, -144, -73], [157, -139, -75], [220, -130, -59],
-      [231, -101, -16], [225, -84, 0], head,
-    ], 5);
-  }
+  // The MAV branch turns around the side above the supply line and
+  // passes forward of the OPV before rising to the valve.
+  const bend: Point[] = first
+    ? [[-165, -42, -86], [-199, -56, -63], [-211, -71, -30], [-203, -75, -2]]
+    : [[-170, 75, -89], [-207, 51, -62], [-234, 25, -35], [-219, 11, 9]];
+  block.hose("graphite", [[x - 29, cy + 10, z], [-sx, cy + 10, sz],
+    [-sx - 32, cy + 10, sz], ...bend, along(mav, down, 20), mav], 5);
+
+  crimp(block, [x + 47, cy, z], X);
+  const elbow: Point = first ? [0, .8, -.6] : [0, .6, -.8];
+  const head = coupling(block, "solenoidEnd", [193, y - 19, 0], X, { elbow });
+  // The elbow withdraws along the head's axis. Only the free length
+  // beyond the keeper follows it, so the hose stays seated at both ends.
+  const run = (travel: number): Point[] => {
+    const end = along(head, X, travel);
+    return [
+      [x + 64, cy, z], [63, cy, z], strap, [sx + 24, cy, sz + 2],
+      [153, cy - 14, -87], [180 + travel * .12, first ? -109 : -7, -75],
+      along(end, elbow, first ? 30 : 36), end,
+    ];
+  };
+  block.cable("solenoidEnd", run(0), run(disconnectTravel), 5, "graphite");
 }
 
 function diluent(hose: Piece, first: boolean, fitting: UnitOptions["fitting"], mount: Rig["mount"]) {
-  const tip = coupling(hose, "diluentEnd", valveSeat(first, 1), down, fitting);
+  const tip = coupling(hose, "diluentEnd", valveSeat(first, 1), down, { fitting });
   const bend = along(tip, down, 21);
   const fork: Point = [217, first ? -95 : -15, -74];
   hose.hose("graphite", [tip, bend, first ? [205, -110, -34] : [202, -24, -28], fork], 5.5);
@@ -239,13 +274,18 @@ function diluent(hose: Piece, first: boolean, fitting: UnitOptions["fitting"], m
   crimp(worn, port, Z);
 }
 
-export function lines({ regulator, gasLines }: Unit, y: number, start: Point | undefined,
+export function lines({ regulator, gasLines, bag, mounts }: Unit, y: number, start: Point | undefined,
   first: boolean, fitting: UnitOptions["fitting"], mount: Rig["mount"]) {
   const block = gasLines.detail("Y-block & hoses");
   const clip = gasLines.detail("Safety clip");
-  const center: Point = first ? [-191, -109, 42] : [-191, -43, -18];
+  // The rear straps sit above the electronics pocket at different
+  // heights. The Y-block spans the zipper between them.
+  const strap: Point = first ? [92, -42, -103] : [102, 78, -107];
+  const [x, cy, z] = strap;
+  const center: Point = [-16, cy, z - 1];
+  for (const side of [-1, 1]) keeper(first ? bag : mounts, x * side, cy, z, first ? -80 : -82);
   splitter(block, clip, center);
-  inlet(start ? regulator : block, along(center, down, 47), start);
-  outlets(block, center, y, first);
+  inlet(start ? regulator : block, along(along(center, left, 9), down, 10), [-x, cy - 10, z], start);
+  outlets(block, center, strap, y, first);
   diluent(gasLines.detail("Diluent hose"), first, fitting, mount);
 }

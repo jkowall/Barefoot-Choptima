@@ -28,6 +28,14 @@ describe("diver pose", () => {
 });
 
 describe("orthographic component focus", () => {
+  it("faces the rear oxygen junction only when the back of the unit is visible", () => {
+    const hoses = { part: "gasLines" } as const;
+    expect(focusAngle(hoses, "oxygen-supply").z).toBeLessThan(0);
+    expect(focusAngle({ ...hoses, detail: "Y-block & hoses" }).z).toBeLessThan(0);
+    expect(focusAngle(hoses, undefined, false).z).toBeGreaterThan(0);
+    expect(focusAngle({ ...hoses, detail: "Diluent hose" }).z).toBeGreaterThan(0);
+  });
+
   it.each([.72, 1.95])("frames only visible selected surfaces on a rotated rig at aspect %s", aspect => {
     const world = new Group();
     world.rotation.set(0, .79, -1.42, "ZYX");

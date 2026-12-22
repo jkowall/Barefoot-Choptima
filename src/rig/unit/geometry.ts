@@ -237,13 +237,15 @@ export class Piece {
     this.bellows = skin.scale(.001, .001, .001);
   }
 
-  // Bend a cable between two known routes without shifting its fixed end.
-  cable(id: string, rest: Point[], extended: Point[], radius: number) {
+  // Bend a cable or hose between two known routes without shifting its fixed end.
+  cable(id: string, rest: Point[], extended: Point[], radius: number, surface: "rubber" | "graphite" = "rubber") {
     const tube = (route: Point[]) => {
       const curve = new T.CatmullRomCurve3(route.map(p => new T.Vector3(...p)));
-      return new T.TubeGeometry(curve, 44, radius, 9);
+      const skin = new T.TubeGeometry(curve, 44, radius, 9);
+      if (surface === "graphite") tubeUV(skin, 12);
+      return skin;
     };
-    this.flex(id, tube(rest), tube(extended), "rubber");
+    this.flex(id, tube(rest), tube(extended), surface);
   }
 
   flex(id: string, rest: T.BufferGeometry, extended: T.BufferGeometry, surface: "rubber" | "graphite") {

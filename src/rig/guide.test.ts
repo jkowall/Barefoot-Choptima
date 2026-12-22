@@ -1,11 +1,12 @@
-import { Box3, Color, Mesh, Vector3, type Object3D } from "three";
+import { Box3, Color, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { CHECKLISTS, UNIT_GENERATIONS } from "../checklists";
 import { defaultUnit, type Media } from "./config";
 import { focusAngle, projectedBounds } from "./framing";
-import { benchFor, cueFor, cueLabel, cues, hiddenForLoading, inTray, seatedAt, sealTiming } from "./guide";
-import { sealReplay } from "./lubrication";
+import { bagTiming, benchFor, cueFor, cueLabel, cues, hiddenForLoading, inTray, seatedAt, sealTiming } from "./guide";
+import { bagSealReplay, sealReplay } from "./lubrication";
 import { flatSeal } from "./unit/canister";
+import { bagPort, lowerSocket } from "./unit/counterlungPorts";
 import { canDetach, keyOf, partIds, stepPart, type Selection } from "./parts";
 import { bindClip, playback, type Playback } from "./playback";
 import { markingFor } from "./marking";
@@ -190,6 +191,60 @@ describe("read-only assembly illustrations", () => {
       expect(tools.visible).toBe(true);
       expect([...replay.meshes].every(mesh => !tagged.has(mesh))).toBe(true);
       seek(1);
+      replay.props.removeFromParent();
+    }
+  });
+
+  it.each(UNIT_GENERATIONS)("touches both stationary %s bag seals before either connection moves", generation => {
+    const { unit, tagged, joints, state } = rigged(generation);
+    const first = generation === "gen1";
+    expect(Object.keys(cues).filter(id => cues[id].bagSeal)).toEqual(["mount-canister", "connect-loop-hoses"]);
+    for (const [step, connection] of [["mount-canister", "canister"], ["connect-loop-hoses", "hoses"]] as const) {
+      const cue = cues[step];
+      expect(cue.bagSeal).toBe(connection);
+      const sample = bindClip(cue, tagged, joints);
+      const replay = bagSealReplay(connection, first, unit.bag);
+      const { tools, finger, film, container } = replay.application;
+      const seek = (t: number) => { sample(t); replay.sample(t); unit.bag.updateMatrixWorld(true); };
+      const wide = { direction: new Vector3(0, 0, 1), target: new Vector3(), zoom: 3 };
+      const frame = replay.frame(wide, wide, .72);
+      const solid = unit.bag.children.filter(obj => obj !== replay.props &&
+        (connection === "hoses" || obj.name === lowerSocket));
+      seek(0);
+      const detached = state();
+      for (const [side, start] of [[-1, 0], [1, bagTiming.second]] as const) {
+        const { center, normal, radius } = bagPort(connection, first, side);
+        center.multiplyScalar(.001);
+        expect(center.x * side).toBeGreaterThan(0);
+        expect(center.y).toBeCloseTo(connection === "canister" ? first ? -.138 : .015 : first ? .122 : .177, 3);
+        for (const t of [.08, .14, .20, .14]) {
+          seek(start + t);
+          expect(state()).toEqual(detached);
+          expect(tools.visible && film.geometry.drawRange.count > 0).toBe(true);
+          expect(container.matrixWorld.determinant()).toBeGreaterThan(0);
+          const { direction } = frame();
+          expect(container.getWorldDirection(new Vector3()).dot(direction)).toBeCloseTo(1, 6);
+          const tip = finger.getWorldPosition(new Vector3());
+          const radial = tip.clone().sub(center);
+          expect(radial.dot(normal)).toBeCloseTo(0, 7);
+          expect(radial.length() * 1000).toBeCloseTo(radius, 5);
+          // In the close-up, neither the bag fabric nor the tube may eclipse the rim.
+          const ray = new Raycaster(tip.clone().addScaledVector(direction, .2), direction.clone().negate());
+          const hit = ray.intersectObjects(solid)[0];
+          expect(hit.point.distanceTo(tip)).toBeLessThan(.0005);
+        }
+        seek(start + bagTiming.wipe);
+        expect(tools.visible).toBe(false);
+      }
+      seek(bagTiming.travel);
+      expect(state()).toEqual(detached);
+      seek(.89);
+      expect(state()).not.toEqual(detached);
+      expect(frame().zoom).toBe(wide.zoom);
+      seek(1);
+      expect(replay.atEnd && !tools.visible).toBe(true);
+      expect(replay.props.parent).toBe(unit.bag);
+      expect([...replay.meshes].every(mesh => !tagged.has(mesh))).toBe(true);
       replay.props.removeFromParent();
     }
   });

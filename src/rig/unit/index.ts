@@ -5,6 +5,7 @@ import { partIds, type PartId } from "../parts";
 import { atOnce } from "../turns";
 import { flexHose, Piece, surfaces, type HudLensColors } from "./geometry";
 import { canister } from "./canister";
+import { addSockets, lowerSocket } from "./counterlungPorts";
 import { displays } from "./instruments";
 import { electronicsHeight } from "./pockets";
 import { firstGenerationLoop, firstGenerationBody } from "./loop";
@@ -36,12 +37,22 @@ export function* unitInPieces(generation: UnitGeneration, media: Media = "cartri
     yield* gen2Shell(unit, options);
   }
   oxygenSupply(unit, y, options, mount, first);
+  addSockets(unit.bag, "hoses", first);
   yield;
   const materials = surfaces(!first, fabric, lenses);
   const groups: Partial<Record<PartId, Group>> = {};
   for (const id of partIds) {
     yield;
     const body = unit[id].build(materials);
+    if (id === "bag") {
+      // Only the lower pair stays opaque in the canister cutaway.
+      const sockets = new Piece();
+      addSockets(sockets, "canister", first);
+      for (const mesh of [...sockets.build(materials).children]) {
+        mesh.name = lowerSocket;
+        body.add(mesh);
+      }
+    }
     if (id === "loopHoses") body.children.forEach(flexHose);
     const lock = id === "lid" ? "lidLock" : id === "head" || id === "solenoid" || id === "cells" ? "headLock" : undefined;
     const group = lock ? new Group() : body;

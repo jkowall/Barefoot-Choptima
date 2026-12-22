@@ -86,8 +86,10 @@ Nineteen steps have short illustrations. The camera frames the full travel of th
 | Build 10 | The bore plug nut turning onto the center tube, with the canister alone. The tapered end goes into a cartridge, and faces out with loose media. |
 | Build 11 | A close-up of the head seal, then the premix tube O-ring highlighted on its own. The head, cells and solenoid move together as the head seats and turns. The lid is out of view. |
 | Build 12 | A close-up of the lid seal, then the water trap highlighted on its own. Only the lid moves and turns. The head stays in place. |
-| Build 16, 17 | Water trap tubes in the bag cutaway, then the assembled canister |
-| Build 19, 20 | Hose ends at the DSV and bag |
+| Build 16 | Water trap tubes in the bag cutaway |
+| Build 17 | Close-ups of the two lower counterlung seals on the bag, then the assembled canister moving into place |
+| Build 19 | Hose ends at the DSV |
+| Build 20 | Close-ups of the two hose connections on the bag, then the loop hoses moving into place |
 | Build 21 | Display plugs and tethered electronics |
 | Build 22 | Oxygen hose couplings |
 | Build 23 | Rear cover and straps, onboard bottle and regulator. Offboard omits this illustration. |
@@ -102,7 +104,11 @@ Each illustration is independent. Hiding the unit or putting a related part in t
 
 ## Model sources and limits
 
-The two seal close-ups show a bottle with “Tribolube 71” in plain lettering and a fingertip tracing a short arc on the flat seal. The caption reads “as needed” even in the small phone view. The motion controls give screen readers the name and caption together. The temporary sheen illustrates contact only. It gives no quantity or coverage target and disappears before the separate part highlight. The props belong to the replay and never appear in the parts tray or a record. The [assembly checklist](https://diverite.com/wp-content/uploads/2024/08/O2ptima-CM-Assembly-Checklist.pdf) and the end cap and electronics head sections of the [Gen 1 manual](https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf#page=23) and [Gen 2 manual](https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf#page=22) informed the illustrations.
+The seal close-ups show a bottle marked “Tribolube 71” and a fingertip tracing a short arc. The motion controls give screen readers the lubricant name and caption together. A temporary sheen shows where the finger touches. It gives no quantity or coverage target. The props belong to the replay and never appear in the parts tray or a record.
+
+Steps 11 and 12 show the flat seals on the head and lid. The caption reads “as needed” even in the small phone view. The [assembly checklist](https://diverite.com/wp-content/uploads/2024/08/O2ptima-CM-Assembly-Checklist.pdf) and the end cap and electronics head sections of the [Gen 1 manual](https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf#page=23) and [Gen 2 manual](https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf#page=22) informed these illustrations.
+
+Steps 17 and 20 show the sealing surfaces on the bag, labeled “Exhale seal” and “Inhale seal”. The camera visits each side before pulling back. Step 17 looks up at the lower fittings through the bag cutaway. Step 20 shows the side ports on Gen 1 and the angled shoulder ports on Gen 2. See Dive Rite’s instructions for the [scrubber assembly](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/installing-the-scrubber-assembly/) and [loop hoses](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/installing-the-loop-hoses/).
 
 The [scrubber canister](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/scrubber-canister/), [cartridge](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-install-a-micropore-extendair-cartridge/) and [packing](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-pack-the-scrubber/) pages of the manual informed the bore plug nut, the wound cartridge, the top plate and the wave spring. The nut's lobes, size, taper, collar and thread, the fold of the plate's wire handle, and the angle of the marker line are estimates.
 

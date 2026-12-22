@@ -6,6 +6,7 @@ import type { UnitOptions } from "../config";
 import { boltSnap, coverClip, frontAccessories, rearCover } from "./mounting";
 import { sideValves } from "./sideValves";
 import { waterTrap } from "./waterTraps";
+import { shoulderHeight } from "./counterlungPorts";
 import { electronicsPocket, pockets } from "./pockets";
 
 const origin: Point = [0, 0, 0];
@@ -31,7 +32,8 @@ function upperShell(bag: Piece) {
     const crease = pucker(width - Math.abs(x), y + .24 * x) * dx ** 4 + .35 * Math.sin(.042 * x + .12 * y);
     const pocket = pucker(Math.abs(y - 95), x) * Math.exp(-((x / 132) ** 8)) * Math.max(0, dz);
     const sag = -3 * Math.cos(x * .025) * Math.exp(-((y - 154) ** 2) / 830);
-    return [x, y + lift + sag, dz * (depth + crease + pocket + .75 * Math.sin(x * .046))];
+    const z = dz * (depth + crease + pocket + .75 * Math.sin(x * .046));
+    return [x, shoulderHeight(x, y + lift + sag, z), z];
   };
   bag.panel(128, 64, upper);
   for (const s of sides) {
@@ -212,14 +214,7 @@ export function* gen2Shell(unit: Unit, options: UnitOptions) {
   for (const s of sides) {
     yield;
     harness(unit.mounts, s);
-    const lung = unit.bag;
-    pillow(lung, [s * 79, 114, -4], [156, 110, 109], false, false);
-    const neck: Point = [s * .56, .8, .23];
-    lung.cylinder("polymer", [s * 70, 165, 0], neck, 30, 26);
-    lung.ring("graphite", [s * 76, 173, 2], neck, 30, 3);
-    lung.cylinder("gasket", [s * 78, 176, 2.8], neck, 20, 1);
-    lung.cylinder("graphite", [s * 140, 34, -14], Y, 22, 42);
-    lung.ring("polymer", [s * 140, 25, -14], Y, 23, 3);
+    pillow(unit.bag, [s * 79, 114, -4], [156, 110, 109], false, false);
     waterTrap(unit.counterlungs, s, false);
   }
 }

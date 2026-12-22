@@ -1,11 +1,12 @@
 import * as T from "three";
-import { type Piece, type Point, X, Y } from "./geometry";
+import { type Piece, type Point, X } from "./geometry";
 import type { Unit } from "./index";
 import type { UnitOptions } from "../config";
 import { mouthpiece, hoseAssembly, loopDisplay } from "./gen2Loop";
 import { boltSnap, coverClip, frontAccessories, rearCover } from "./mounting";
 import { sideValves } from "./sideValves";
 import { waterTrap } from "./waterTraps";
+import { shoulderHeight, sidePortY } from "./counterlungPorts";
 import { electronicsPocket, pockets } from "./pockets";
 
 // Compression at a stitched edge makes a narrow channel with soft diagonal
@@ -33,6 +34,11 @@ export function pillow(piece: Piece, center: Point, [w, h, d]: Point, shell: boo
     const thickness = flat ? 1 : 1 + .12 * Math.cos(2.4 * y) - .05 * Math.sin(6 * x + y);
     const seam = shell ? pucker((1 - Math.abs(x)) * w / 2, y * h / 2 + 13 * x) : 0;
     p.setXYZ(i, x * w * (.5 - offset), y * h * .5, z * (d * .5 * (thickness + ripple) + seam));
+    if (!flat) {
+      // Keep the bladder below the fabric around each Gen 2 socket.
+      const height = shoulderHeight(p.getX(i) + center[0], p.getY(i) + center[1] + 5, p.getZ(i) + center[2]);
+      p.setY(i, height - center[1] - 5);
+    }
   }
   if (shell) {
     // Use one reference circumference and meridian so the weave stays
@@ -144,10 +150,6 @@ function* coat({ bag, mounts }: Unit, y: number, options: UnitOptions) {
   }
 }
 
-// The Gen 1 elbows enter the sides below the shoulder seam. Keep the fixed
-// sockets, hose ends and disconnect pivots on the same estimated centerline.
-const sidePortY = 122;
-
 export function* firstGenerationBody(unit: Unit, y: number, options: UnitOptions) {
   const { counterlungs } = unit;
   const mid = (y + 302) / 2;
@@ -156,13 +158,7 @@ export function* firstGenerationBody(unit: Unit, y: number, options: UnitOptions
   sideValves(unit, true, options);
   for (const s of [-1, 1]) {
     yield;
-    const lung = unit.bag;
-    lung.cylinder("polymer", [s * 166, sidePortY, -11], X, 31, 21);
-    lung.ring("graphite", [s * 174, sidePortY, -11], X, 29, 3);
-    lung.cylinder("gasket", [s * 177, sidePortY, -11], X, 20, 1);
-    pillow(lung, [s * 79, mid, -21], [159, 57 - y, 94], false, true);
-    lung.cylinder("graphite", [s * 140, y + 94, -14], Y, 22, 28);
-    lung.ring("polymer", [s * 140, y + 89, -14], Y, 23, 3);
+    pillow(unit.bag, [s * 79, mid, -21], [159, 57 - y, 94], false, true);
     waterTrap(counterlungs, s, true);
   }
 }

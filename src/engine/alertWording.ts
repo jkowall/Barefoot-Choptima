@@ -63,7 +63,8 @@
  * Version 11: a trend whose builds have no usable surface pressure says "usable", since a typed
  * value out of range is not used either. Version 12: the in-water cell comparison's threshold is a
  * percentage of the middle reading, and a flag gives its largest difference as that percentage with
- * the bar beside it. Versions 10, 11, and 12 are not yet proofread by the owner.
+ * the bar beside it. The owner approved version
+ * 12's flag for one cell apart on 21 December 2026. Versions 10 and 11 are not yet proofread.
  */
 
 export interface AlertWordingEntry {

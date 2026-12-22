@@ -1,0 +1,76 @@
+import type { ReactNode } from "react";
+
+/** A picture of the unit or one of its parts, drawn from the 3D model (scripts/render-rig-stills.mjs). */
+export interface StagePicture {
+  readonly src: string;
+  /** What the picture shows, in the explorer's names, for example "Oxygen cells". */
+  readonly label: string;
+  /** Artwork that runs out of its lower edge, such as an instrument on its cable: it stands on the stage's edge. */
+  readonly grounded?: boolean;
+}
+
+export interface StageProps {
+  /** The screen's title: the page's one level 1 heading. Left out only where the panel holds it. */
+  readonly title?: string;
+  /** Keeps the title for assistive technology alone, where the panel leads with its own heading. */
+  readonly titleHidden?: boolean;
+  /** What the screen is about, for a hidden title: a level 2 heading in the title's place. */
+  readonly heading?: string;
+  /** The way back, before the title. */
+  readonly back?: ReactNode;
+  /** Controls at the end of the title row. */
+  readonly actions?: ReactNode;
+  /** A line under the title. */
+  readonly note?: ReactNode;
+  /** Figures and warnings beside the picture. */
+  readonly lead?: ReactNode;
+  readonly picture?: StagePicture;
+  /** A control on the picture's lower right, such as the one that opens the interactive model. */
+  readonly corner?: ReactNode;
+  /** Says, wherever a picture is shown, that it is an illustration. */
+  readonly illustration?: string;
+  /** Names the part on the stage. Without it, only the illustration line shows. */
+  readonly named?: boolean;
+  /**
+   * How much of a phone's screen the stage takes. "fill": what the panel under it leaves free.
+   * "short": a fixed band with the picture. "band": the title row alone, and the picture only where
+   * the stage is a column.
+   */
+  readonly size?: "fill" | "short" | "band";
+  /** Something in place of the picture, such as the interactive model. */
+  readonly children?: ReactNode;
+}
+
+/**
+ * The stage: the pale bench at the top of every screen, or its left column from 900 px. It carries
+ * the picture of the unit, the screen's title, and the controls that leave the screen. Everything
+ * the diver reads closely or types is on the panel beside it.
+ */
+export function Stage({ title, titleHidden = false, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", children }: StageProps) {
+  const bar = back !== undefined || actions !== undefined || heading !== undefined || (title !== undefined && !titleHidden);
+  return (
+    <header className="bf-stage" data-bar={bar ? "" : undefined} data-has={children ? "content" : picture ? "picture" : undefined} data-lead={lead ? "" : undefined} data-size={size}>
+      {titleHidden && <h1 className="bf-sr-only">{title}</h1>}
+      {bar && (
+        <div className="bf-stage__bar">
+          {back}
+          {title !== undefined && !titleHidden && <h1 className="bf-stage__title">{title}</h1>}
+          {heading !== undefined && <h2 className="bf-stage__title">{heading}</h2>}
+          {actions && <div className="bf-stage__actions">{actions}</div>}
+        </div>
+      )}
+      {note && <p className="bf-stage__note">{note}</p>}
+      {lead && <div className="bf-stage__lead">{lead}</div>}
+      {children ?? (picture && (
+        <figure className="bf-stage__figure" data-grounded={picture.grounded ? "" : undefined} data-part={named ? "" : undefined}>
+          <img alt="" className="bf-stage__picture" decoding="async" src={picture.src} />
+          <figcaption className="bf-stage__caption">
+            {named && <span className="bf-stage__name">{picture.label}</span>}
+            {illustration && <span className="bf-stage__illustration">{illustration}</span>}
+          </figcaption>
+        </figure>
+      ))}
+      {corner && <div className="bf-stage__corner">{corner}</div>}
+    </header>
+  );
+}

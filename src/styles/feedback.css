@@ -12,12 +12,9 @@
   border-radius: var(--bf-radius-pill);
   color: var(--bf-text-muted);
   background: transparent;
-  font-family: var(--bf-font-mono);
-  font-size: var(--bf-text-xs);
+  font-size: var(--bf-text-sm);
   font-weight: 600;
-  letter-spacing: .07em;
   line-height: 1.2;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 .bf-badge .bf-icon { width: 16px; height: 16px; stroke-width: 2.25; }

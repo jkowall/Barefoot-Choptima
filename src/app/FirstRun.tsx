@@ -3,11 +3,12 @@ import type { UnitGeneration } from "../checklists/types";
 import type { PressureUnit } from "../engine";
 import { DIVER_NAME_MAX_LENGTH, UNIT_SERIAL_MAX_LENGTH } from "../storage";
 import type { Settings } from "../storage";
-import { Button, Callout, CheckIcon, ChevronRightIcon, InlineFlag, SegmentedChoice, TextField, UnofficialNotice } from "../ui";
+import { Button, Callout, CheckIcon, ChevronRightIcon, InlineFlag, SegmentedChoice, Stage, TextField, UnofficialNotice } from "../ui";
 import { navigate } from "./hooks";
 import { ImportPanel } from "./settings/ImportPanel";
+import { unitStill } from "./stills";
 import { trimmedOrAbsent, updateSettings, useApp } from "./store";
-import { ERRORS, FIRST_RUN, NOTICE_VERSION } from "./words";
+import { ERRORS, FIRST_RUN, NOTICE_VERSION, STAGE } from "./words";
 
 type Acknowledgement = NonNullable<Settings["acknowledgement"]>;
 
@@ -38,24 +39,22 @@ export function FirstRun() {
     setStep("setup");
   };
 
-  return (
-    <div className="bf-first-run">
-      <header className="bf-first-run__brand">
-        <img alt="" className="bf-first-run__logo" height={96} src="/logo.webp" width={96} />
-        <p className="bf-first-run__name">Barefoot <span>Choptima</span></p>
-      </header>
-      {step === "acknowledge"
-        ? <Acknowledge again={settings !== undefined} failed={failed} onAccept={() => void accept()} />
-        // Keyed by the stored record, so a record that arrives while setup is open (an import) shows its choices.
-        : <Setup accepted={accepted} key={settings?.updated ?? "none"} onBack={() => setStep("acknowledge")} settings={settings} />}
-    </div>
-  );
+  return step === "acknowledge"
+    ? <Acknowledge again={settings !== undefined} failed={failed} onAccept={() => void accept()} />
+    // Keyed by the stored record, so a record that arrives while setup is open (an import) shows its choices.
+    : <Setup accepted={accepted} key={settings?.updated ?? "none"} onBack={() => setStep("acknowledge")} settings={settings} />;
 }
 
 function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => void; readonly again: boolean; readonly failed: boolean }) {
   return (
-    <section aria-labelledby="first-run-title" className="bf-first-run__panel">
-      <p className="bf-eyebrow">{FIRST_RUN.eyebrow}</p>
+    <div className="bf-first">
+      <Stage
+        illustration={STAGE.illustration}
+        lead={<img alt="Barefoot Choptima" className="bf-first-run__logo" height={140} src="/logo.webp" width={140} />}
+        picture={unitStill("gen2")}
+        size="short"
+      />
+      <section aria-labelledby="first-run-title" className="bf-lead bf-first-run">
       <h1 id="first-run-title">{FIRST_RUN.title}</h1>
       <p className="bf-first-run__intro">{again ? FIRST_RUN.againIntro : FIRST_RUN.intro}</p>
       <ol className="bf-first-run__points">
@@ -68,7 +67,8 @@ function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => voi
       <div className="bf-first-run__actions">
         <Button icon={<CheckIcon />} onClick={onAccept} size="large" variant="primary">{FIRST_RUN.accept}</Button>
       </div>
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -106,9 +106,14 @@ function Setup({ onBack, settings, accepted }: { readonly onBack: () => void; re
   };
 
   return (
-    <section aria-labelledby="setup-title" className="bf-first-run__panel">
-      <p className="bf-eyebrow">{FIRST_RUN.setupEyebrow}</p>
-      <h1 id="setup-title">{FIRST_RUN.setupTitle}</h1>
+    <>
+    <Stage
+      illustration={STAGE.illustration}
+      picture={generation === undefined ? undefined : unitStill(generation, settings?.rig?.unit)}
+      size="band"
+      title={FIRST_RUN.setupTitle}
+    />
+    <section aria-label={FIRST_RUN.setupTitle} className="bf-screen bf-first-run">
       <p className="bf-first-run__intro">{FIRST_RUN.setupIntro}</p>
       <div className="bf-first-run__fields">
         <div ref={generationRef}>
@@ -159,5 +164,6 @@ function Setup({ onBack, settings, accepted }: { readonly onBack: () => void; re
         </div>
       </details>
     </section>
+    </>
   );
 }

@@ -10,7 +10,6 @@
 }
 .rig, .rig-step { font-size: var(--bf-text-sm); }
 .rig { overflow: clip; }
-.rig .bf-eyebrow { letter-spacing: .075em; }
 .rig-top, .rig-row, .rig-bottom, .rig-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -64,7 +63,8 @@
 .rig-preview {
   height: 100%;
   min-height: clamp(390px, 53vh, 600px);
-  background: radial-gradient(ellipse at 50% 44%, var(--bf-line), var(--bf-surface-2) 49%, var(--bf-bg) 90%);
+  color: var(--bf-text);
+  background: var(--bf-stage);
 }
 .rig-preview canvas {
   display: block;
@@ -85,12 +85,11 @@
   justify-content: space-between;
   gap: var(--bf-space-3);
   inset: var(--bf-space-3) var(--bf-space-4) auto;
-  font-family: var(--bf-font-mono);
   font-size: var(--bf-text-xs);
   color: var(--bf-text-muted);
   pointer-events: none;
 }
-.rig-caption span:first-child { text-transform: uppercase; letter-spacing: .075em; white-space: nowrap; }
+.rig-caption span:first-child { white-space: nowrap; }
 .rig-caption span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rig-hover {
   position: absolute;
@@ -156,25 +155,33 @@
 .rig-bottom, .rig-tray { padding: var(--bf-space-3) var(--bf-space-4); border-top: 1px solid var(--bf-line); }
 .rig-note, .rig-bottom, .rig-count { color: var(--bf-text-muted); }
 .rig-bottom { font-size: var(--bf-text-xs); }
-.rig-count { font: var(--bf-text-sm) / 1.5 var(--bf-font-mono); }
+.rig-count { font: var(--bf-text-sm) / 1.5 var(--bf-font-sans); }
 .rig-warning { color: var(--bf-caution); }
 .rig-shortcut {
   display: grid;
-  text-align: left;
+  width: 100%;
+  min-height: var(--bf-control-h-primary);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  grid-template-columns: minmax(90px, 22%) 1fr auto;
-  padding: 0 var(--bf-space-4) 0 0;
-  gap: var(--bf-space-4);
+  gap: var(--bf-space-3);
+  padding: var(--bf-space-3) var(--bf-space-4);
+  border-radius: var(--bf-radius-lg);
+  text-align: left;
 }
 .rig-shortcut:hover { border-color: var(--bf-line-strong); }
-.rig-shortcut-copy { padding-block: var(--bf-space-3); display: grid; gap: var(--bf-space-1); }
-.rig-shortcut-copy strong { font: 500 var(--bf-text-lg) / 1.1 var(--bf-font-display); }
+.rig-shortcut-copy { display: grid; gap: 2px; }
+.rig-shortcut-copy strong { font-size: var(--bf-text-md); font-weight: 600; line-height: 1.3; }
 .rig-shortcut-copy .rig-note { font-size: var(--bf-text-sm); }
 .rig-preview--small { min-height: 120px; font-size: var(--bf-text-xs); pointer-events: none; }
 .rig-preview--small canvas { inset: 0; height: 100%; }
 .rig-step .rig-preview { min-height: 290px; height: 34vh; }
 .rig-step .rig-preview canvas { top: 8px; height: calc(100% - 74px); }
 .rig-step .rig-row, .rig-step .rig-note { padding: var(--bf-space-3); }
+/* On the runner's stage the model takes the still picture's place: no box of its own. */
+.bf-stage .rig-step { display: flex; flex: 1; flex-direction: column; border: 0; border-radius: 0; background: none; overflow: visible; }
+.bf-stage .rig-step .rig-preview { flex: 1; margin-inline: calc(-1 * var(--bf-space-4)); }
+.bf-stage .rig-step .rig-row, .bf-stage .rig-step .rig-note { padding: var(--bf-space-1) 0; }
+.bf-stage .rig-step .bf-eyebrow { font-weight: 600; }
 .rig-playback {
   position: absolute;
   inset: auto 0 0;
@@ -187,7 +194,7 @@
   border-top: 1px solid var(--bf-line);
 }
 .rig-playback .rig-action { min-width: 6rem; }
-.rig-playback span { font: var(--bf-text-xs) var(--bf-font-mono); color: var(--bf-text-muted); }
+.rig-playback span { font: var(--bf-text-xs) var(--bf-font-sans); color: var(--bf-text-muted); }
 .rig-playback input[type="range"] { flex: 1; min-width: 0; height: 40px; margin: 0; accent-color: var(--bf-accent); cursor: pointer; }
 .rig-step .rig-preview--guide { height: max(350px, 40vh); }
 .rig-preview--guide .rig-camera { bottom: calc(56px + var(--bf-space-3)); }
@@ -204,12 +211,12 @@
     .rig-studio {
       position: sticky;
       align-self: start;
-      top: calc(var(--bf-topbar-h) + env(safe-area-inset-top) + 3px);
+      top: calc(var(--bf-topnav-h) + env(safe-area-inset-top));
       z-index: 2;
       border-bottom: 1px solid var(--bf-line);
     }
     .rig-panel :is(button, input, select), .rig-layers button {
-      scroll-margin-top: calc(var(--bf-topbar-h) + min(42svh, 440px) + 10px + env(safe-area-inset-top));
+      scroll-margin-top: calc(var(--bf-topnav-h) + min(42svh, 440px) + 10px + env(safe-area-inset-top));
       scroll-margin-bottom: calc(var(--bf-nav-h) + env(safe-area-inset-bottom) + 10px);
     }
   }

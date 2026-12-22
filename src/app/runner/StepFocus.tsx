@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { addNote, cancelTimer, cellsByPosition, completeStep, heldBy, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
 import type { CellState, CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
 import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
@@ -24,6 +24,8 @@ export interface StepFocusProps {
   readonly onInput: (stepId: string, fieldId: string, value: FieldInput) => void;
   readonly stale: boolean;
   readonly position: { readonly index: number; readonly total: number };
+  /** The list's progress, shown at the top of the card. */
+  readonly progress?: ReactNode;
   /** After a completion or a skip. A completion has recorded what was typed, so its draft is gone. */
   readonly onCompleted: (stepId: string, how: "completed" | "skipped") => void;
   /** After a reopening that returned other steps to pending with this one: every step it reopened. */
@@ -64,7 +66,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
   return values;
 }
 
-export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
+export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, progress, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
   const { definition, text } = content;
   const { settings, busy, deviceId } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
@@ -199,7 +201,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       <Timer
         actions={status === "pending" && running ? (
           <>
-            {!timer.minimumMet && <Button disabled={busy} icon={<TimerIcon />} onClick={() => setDialog("override")} variant="secondary">{RUNNER.finishEarly}</Button>}
+            {!timer.minimumMet && <Button disabled={busy} onClick={() => setDialog("override")} variant="secondary">{RUNNER.finishEarly}</Button>}
             <Button disabled={busy} onClick={() => { if (askFirst) setDialog("restart"); else restart(); }} variant="quiet">{RUNNER.restartTimer}</Button>
             <Button disabled={busy} onClick={() => { if (askFirst) setDialog("stop"); else stop(); }} variant="quiet">{RUNNER.stopTimer}</Button>
           </>
@@ -225,8 +227,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
 
   const secondary = (
     <>
-      {status === "pending" && <Button disabled={busy} icon={<SkipIcon />} onClick={() => setDialog("skip")} variant="secondary">{RUNNER.skip}</Button>}
-      {status !== "pending" && !(status === "completed" && stale) && <Button disabled={busy} icon={<RedoIcon />} onClick={() => setDialog("reopen")} variant="secondary">{RUNNER.reopen}</Button>}
+      {status === "pending" && <Button disabled={busy} icon={<SkipIcon />} onClick={() => setDialog("skip")} variant="quiet">{RUNNER.skip}</Button>}
+      {status !== "pending" && !(status === "completed" && stale) && <Button disabled={busy} icon={<RedoIcon />} onClick={() => setDialog("reopen")} variant="quiet">{RUNNER.reopen}</Button>}
       <Button disabled={busy} icon={<NoteIcon />} onClick={() => setDialog("note")} variant="quiet">{RUNNER.addNote}</Button>
     </>
   );
@@ -257,6 +259,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         officialNumber={step.officialNumber}
         position={position}
         primaryAction={primary}
+        progress={progress}
         recorded={stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : undefined}
         {...(allFieldsAddedNote(step) === undefined ? {} : { recordedNote: allFieldsAddedNote(step) })}
         secondaryActions={secondary}

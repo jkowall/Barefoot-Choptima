@@ -2,7 +2,7 @@ import { useState } from "react";
 import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome, staleSteps, stepsToReverify, timerRanSeconds } from "../../engine";
 import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
-import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
+import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, Stage, StatusBadge } from "../../ui";
 import { headerLines } from "../runHeader";
 import { addedMark, addedMarkFor, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, usedSorbAlert, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
@@ -16,7 +16,8 @@ import { countedStates, standingOf } from "../standing";
 import { ClashNotice } from "../ClashNotice";
 import { acknowledgementText } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { RUNNER, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
+import { NAV, RUNNER, STAGE, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
+import { unitStill } from "../stills";
 import { Overview } from "./Overview";
 import { displayValue, flagFor } from "./values";
 
@@ -37,7 +38,12 @@ function ThresholdLine({ label, value, fallback }: { readonly label: string; rea
  * verdict and no green summary: completion means every step was done or skipped, and the record
  * says which.
  */
-export function Summary({ run, content }: { readonly run: LoadedRun; readonly content: RunContent }) {
+export function Summary({ run, content, message }: {
+  readonly run: LoadedRun;
+  readonly content: RunContent;
+  /** The runner's message about the action that ended the run, or was refused as it ended. */
+  readonly message?: ScreenMessage | undefined;
+}) {
   const { settings, runs, busy } = useApp();
   const now = useNow();
   const [noting, setNoting] = useState(false);
@@ -99,10 +105,19 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   );
 
   return (
+    <>
+    <Stage
+      heading={heading}
+      illustration={STAGE.illustration}
+      picture={unitStill(state.generation, settings?.rig?.unit)}
+      size="short"
+      title={NAV.run}
+      titleHidden
+    />
     <div className="bf-screen bf-summary">
+      <OutcomeCallout message={message} />
       <OutcomeCallout message={error} />
       <header className="bf-summary__header">
-        <h2>{heading}</h2>
         <dl className="bf-facts">
           {ended && <div><dt>{state.status === "abandoned" ? SUMMARY.abandonedAt : SUMMARY.finishedAt}</dt><dd><span className="bf-facts__value">{formatDateTime(ended)}</span></dd></div>}
           <div><dt>{SUMMARY.startedAt}</dt><dd><span className="bf-facts__value">{formatDateTime(state.startedAt)}</span></dd></div>
@@ -337,5 +352,6 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         title={RUNNER.noteTitle}
       />
     </div>
+    </>
   );
 }

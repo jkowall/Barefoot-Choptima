@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
-import { compareInstants, nextStep } from "../engine";
-import { AddedBadge, Button, Callout, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, PlusIcon, RunIcon, StatusBadge } from "../ui";
+import { compareInstants, nextStep, progress } from "../engine";
+import { AddedBadge, Button, Callout, CautionIcon, CheckIcon, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, severityTone, Stage, StatusBadge } from "../ui";
+import { dayLists, type DayList } from "./day";
 import { DueCellList } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, runTitle } from "./content";
-import { dueCells } from "./due";
-import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
+import { dueCells, type DueCell } from "./due";
+import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
+import { SettingsLink } from "./StageLink";
 import { startList } from "./start";
+import { unitStill } from "./stills";
 import { BUILD_KINDS, currentUnitRuns, lastBuild, startBasis, type StartBasis } from "./startBasis";
 import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
@@ -16,7 +19,7 @@ import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type L
 import { newerUnresolvedFinish } from "./omitted";
 import { countedStates, isUnresolved, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, CONFLICT, ERRORS, GENERATION_SHORT, RESUME, SUGGESTION_REASONS, TAG, TODAY } from "./words";
+import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, RESUME, STAGE, SUGGESTION_REASONS, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 import { Paywall } from "./subscription/Paywall";
@@ -125,46 +128,65 @@ export function Today() {
 
   const expiredToShow = pending?.basis.acknowledgements.filter((item) => item.kind === "expired-cell") ?? [];
 
-  return (
-    <div className="bf-screen">
-      <OutcomeCallout message={error} />
-
-      {openedFromTag === true && <TagPrompt active={active.filter((run) => unitRuns.includes(run))} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
-
-      {active.length > 0 && (
-        <section aria-labelledby="today-progress" className="bf-panel">
-          <h2 className="bf-panel__title" id="today-progress">{TODAY.inProgress}</h2>
-          <ul className="bf-run-cards">
-            {active.map((run) => <InProgress key={run.runId} now={now} primary={going[0] === run} run={run} />)}
-          </ul>
-        </section>
+  const suggestionPanel = (
+    <section aria-label={TODAY.suggestedTitle} className="bf-suggestion">
+      <h2 className="bf-suggestion__list">{choiceTitle(suggestion.primary, generation)}</h2>
+      <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
+      {unresolved !== undefined && (
+        <Callout title={unresolvedTitle} tone="caution">
+          {unresolvedBody(unresolved.content ? runTitle(unresolved.content.text, unresolved.state.sectionIds) : unresolved.state.content.checklistId, formatDateTime(unresolved.state.endedAt ?? ""))}
+        </Callout>
       )}
-
-      <section aria-labelledby="today-suggested" className="bf-panel">
-        <h2 className="bf-panel__title" id="today-suggested">{TODAY.suggestedTitle}</h2>
-        <div className="bf-suggestion">
-          <p className="bf-suggestion__list">{choiceTitle(suggestion.primary, generation)}</p>
-          <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
-          {unresolved !== undefined && (
-            <Callout title={unresolvedTitle} tone="caution">
-              {unresolvedBody(unresolved.content ? runTitle(unresolved.content.text, unresolved.state.sectionIds) : unresolved.state.content.checklistId, formatDateTime(unresolved.state.endedAt ?? ""))}
-            </Callout>
-          )}
-          <div className="bf-suggestion__actions">
-            <Button disabled={busy} icon={<PlusIcon />} onClick={() => requestStart(suggestion.primary)} size="large" variant={going.length === 0 && openedFromTag !== true ? "primary" : "secondary"}>
-              {TODAY.start(choiceTitle(suggestion.primary, generation))}
+      <div className="bf-suggestion__actions">
+        <Button disabled={busy} onClick={() => requestStart(suggestion.primary)} size="large" variant={going.length === 0 && openedFromTag !== true ? "primary" : "secondary"}>
+          {TODAY.start(choiceTitle(suggestion.primary, generation))}
+        </Button>
+        <div className="bf-suggestion__others">
+          {suggestion.alternatives.map((choice) => (
+            <Button disabled={busy} key={`${choice.kind}-${choice.sectionId ?? ""}`} onClick={() => requestStart(choice)} variant="quiet">
+              {TODAY.start(choiceTitle(choice, generation))}
             </Button>
-            {suggestion.alternatives.map((choice) => (
-              <Button disabled={busy} key={`${choice.kind}-${choice.sectionId ?? ""}`} onClick={() => requestStart(choice)} variant="secondary">
-                {TODAY.start(choiceTitle(choice, generation))}
-              </Button>
-            ))}
-          </div>
-          <p className="bf-panel__note">{TODAY.suggestedNote}</p>
+          ))}
+          <Button onClick={() => showSection("today-lists")} variant="quiet">{TODAY.anotherList}</Button>
         </div>
-      </section>
+      </div>
+    </section>
+  );
 
-      <RigShortcut generation={generation} />
+  return (
+    <>
+      <div className="bf-first">
+        <Stage
+          actions={<SettingsLink />}
+          illustration={STAGE.illustration}
+          lead={<TodayFigures due={due} facts={facts} now={now} run={going[0]} />}
+          picture={unitStill(generation, settings?.rig?.unit)}
+          title={TODAY.title}
+        />
+        <div className="bf-lead">
+          <OutcomeCallout message={error} />
+
+          {openedFromTag === true && <TagPrompt active={active.filter((run) => unitRuns.includes(run))} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
+
+          <DiveDay generation={generation} lists={dayLists(states, going.filter((run) => unitRuns.includes(run)).map((run) => run.state), facts, suggestion)} now={now} />
+
+          {active.length > 0 ? (
+            <section aria-label={TODAY.inProgress}>
+              <ul className="bf-run-cards">
+                {active.map((run) => <InProgress key={run.runId} now={now} primary={going[0] === run} run={run} />)}
+              </ul>
+            </section>
+          ) : suggestionPanel}
+        </div>
+      </div>
+
+    <div className="bf-screen">
+      {active.length > 0 && (
+        <div className="bf-panel">
+          <p aria-hidden="true" className="bf-panel__title">{TODAY.suggestedTitle}</p>
+          {suggestionPanel}
+        </div>
+      )}
 
       <div className="bf-screen__columns">
         <section aria-labelledby="today-build" className="bf-panel">
@@ -173,7 +195,7 @@ export function Today() {
         </section>
 
         <section aria-labelledby="today-due" className="bf-panel">
-          <h2 className="bf-panel__title" id="today-due">{TODAY.dueTitle}</h2>
+          <h2 className="bf-panel__title" id="today-due" tabIndex={-1}>{TODAY.dueTitle}</h2>
           {cells.length === 0 ? (
             <p className="bf-panel__empty">{TODAY.dueNoCells}</p>
           ) : due.length === 0 ? (
@@ -186,8 +208,10 @@ export function Today() {
 
       <MaintenanceDue today={today} />
 
+      <RigShortcut generation={generation} />
+
       <section aria-labelledby="today-lists" className="bf-panel">
-        <h2 className="bf-panel__title" id="today-lists">{TODAY.listsTitle}</h2>
+        <h2 className="bf-panel__title" id="today-lists" tabIndex={-1}>{TODAY.listsTitle}</h2>
         <p className="bf-panel__note">{TODAY.listsNote}</p>
         <ul className="bf-lists">
           {KINDS.map((kind) => {
@@ -267,6 +291,72 @@ export function Today() {
         title={pending?.choice.kind === "preflight" ? ACKNOWLEDGE.staleTitle : ACKNOWLEDGE.expiredTitle}
       />
     </div>
+    </>
+  );
+}
+
+/** Moves to a section further down Today and puts the focus on its heading. */
+function showSection(headingId: string): void {
+  const heading = document.getElementById(headingId);
+  heading?.scrollIntoView({ block: "start" });
+  heading?.focus({ preventScroll: true });
+}
+
+/** Beside the picture: how far the run in progress is, or how long since the last build, and a cell that needs a look. */
+function TodayFigures({ run, facts, due, now }: { readonly run: LoadedRun | undefined; readonly facts: ReturnType<typeof buildFacts>; readonly due: readonly DueCell[]; readonly now: number }) {
+  const [first, ...more] = due;
+  const message = first?.expiry ? { title: first.expiry.headline, severity: first.expiry.severity } : first?.suspect ? { title: first.suspect.text, severity: first.suspect.severity } : undefined;
+  return (
+    <>
+      {run?.content !== undefined ? <RunFigure content={run.content} now={now} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
+      {first !== undefined && message !== undefined && (
+        <button className="bf-stage__flag" data-tone={severityTone(message.severity)} onClick={() => showSection("today-due")} type="button">
+          <strong><CautionIcon />{first.position === undefined ? TODAY.spare : TODAY.position(first.position)}</strong>
+          <span>{message.title}{more.length > 0 && ` ${TODAY.moreDue(more.length)}`}</span>
+        </button>
+      )}
+    </>
+  );
+}
+
+function BuildFigure({ ageSeconds }: { readonly ageSeconds: number }) {
+  const [largest, rest] = splitSpan(ageSeconds);
+  return <p className="bf-stage__figureline"><span className="bf-stage__number">{largest}</span> <span>{rest} {TODAY.sinceBuild}</span></p>;
+}
+
+function RunFigure({ run, content, now }: { readonly run: LoadedRun; readonly content: NonNullable<LoadedRun["content"]>; readonly now: number }) {
+  const counts = progress(content.definition, run.state);
+  const { gapSeconds } = useReturnGap(run, now);
+  return (
+    <p className="bf-stage__figureline">
+      <span className="bf-stage__number">{TODAY.stepsDone(counts.completed + counts.skipped, counts.applicable)}</span>{" "}
+      <span>{TODAY.stepsDoneLabel(gapSeconds === undefined ? RESUME.gapUnknown : formatSpan(gapSeconds))}</span>
+    </p>
+  );
+}
+
+/** A list's name in the strip, where a Post Dive section stands alone. */
+function dayTitle(choice: ListChoice, generation: UnitGeneration): string {
+  if (choice.sectionId === AFTER_DIVE_SECTION) return DAY.afterDive;
+  return choice.sectionId === END_OF_DAY_SECTION ? DAY.endOfDay : choiceTitle(choice, generation);
+}
+
+/** The lists of the day in order. Green marks a list the diver finished: it says nothing about the unit. */
+function DiveDay({ lists, generation, now }: { readonly lists: readonly DayList[]; readonly generation: UnitGeneration; readonly now: number }) {
+  return (
+    <ol aria-label={DAY.label} className="bf-day">
+      {lists.map(({ choice, standing, endedAt }) => (
+        <li className="bf-day__list" data-standing={standing} key={`${choice.kind}-${choice.sectionId ?? ""}`}>
+          <span className="bf-day__name">{dayTitle(choice, generation)}</span>
+          <span className="bf-day__standing">
+            {standing === "done" && <><CheckIcon /><span className="bf-sr-only">{DAY.done} </span>{formatTimeOrDay(endedAt ?? "", now)}</>}
+            {standing === "in-progress" && DAY.inProgress}
+            {standing === "next" && DAY.next}
+            {standing === "not-yet" && DAY.notYet}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -286,7 +376,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
   return (
     <li className="bf-run-card">
       <div className="bf-run-card__body">
-        <p className="bf-run-card__title"><RunIcon />{title}</p>
+        <h2 className="bf-run-card__title">{title}</h2>
         <p className="bf-run-card__step">
           {unresolved ? CONFLICT.activeNote : next ? (
             <>
@@ -303,7 +393,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
           <div><dt>{TODAY.started}</dt><dd>{formatDateTime(run.state.startedAt)}</dd></div>
         </dl>
       </div>
-      <Button icon={<ChevronRightIcon />} onClick={open} size="large" variant={primary ? "primary" : "secondary"}>{unresolved ? CONFLICT.activeOpen : TODAY.continue}</Button>
+      <Button onClick={open} size="large" variant={primary ? "primary" : "secondary"}>{unresolved ? CONFLICT.activeOpen : TODAY.continue}</Button>
     </li>
   );
 }
@@ -349,7 +439,7 @@ function TagPrompt({ active, busy, onStart }: { readonly active: readonly Loaded
       <p>{preflight !== undefined ? TAG.promptBodyActive : inProgress.length > 0 ? TAG.promptBodyUnresolved : TAG.promptBody}</p>
       <div className="bf-suggestion__actions">
         {preflight === undefined ? (
-          <Button disabled={busy} icon={<PlusIcon />} onClick={onStart} size="large" variant="primary">{TAG.start}</Button>
+          <Button disabled={busy} onClick={onStart} size="large" variant="primary">{TAG.start}</Button>
         ) : (
           <Button
             icon={<ChevronRightIcon />}

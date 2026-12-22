@@ -33,7 +33,6 @@ export const NAV = {
 export const NOTICE_VERSION = 1;
 
 export const FIRST_RUN = {
-  eyebrow: "Before you start",
   title: "Read this first",
   intro: "Barefoot Choptima is a checklist for the Dive Rite O2ptima CM chest-mount rebreather. Before you use it, read and accept each point.",
   /** Shown above the points when a settings record exists but holds no acceptance of this notice. */
@@ -50,7 +49,6 @@ export const FIRST_RUN = {
   personalHint: "Optional. Kept on this device and in your own exports; this app sends it nowhere.",
   restoreTitle: "Restoring records?",
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
-  setupEyebrow: "Setup",
   setupTitle: "Your unit",
   setupIntro: "These choices are stored on this device; this app sends them nowhere.",
   generationLabel: "Unit generation",
@@ -133,6 +131,29 @@ export const APPEARANCE = {
   themes: { dark: "Dark", "light-hc": "Sunlight", system: "Match device" },
 } as const;
 
+/** The stage: the picture of the unit that leads each screen. */
+export const STAGE = {
+  /** Said wherever a picture of the unit is shown (AGENTS.md). */
+  illustration: "Illustration only",
+  wholeUnit: "Whole unit",
+  unitParts: "The unit in parts",
+  explore: "Explore in 3D",
+  show3d: "Show 3D",
+  hide3d: "Hide 3D",
+} as const;
+
+/** The lists of a diving day, in order, on Today. */
+export const DAY = {
+  label: "Dive day",
+  afterDive: "After dive",
+  endOfDay: "End of day",
+  /** A list finished today shows its time instead. */
+  next: "Next",
+  inProgress: "In progress",
+  notYet: "Not yet",
+  done: "Done",
+} as const;
+
 export const TODAY = {
   title: "Today",
   inProgress: "In progress",
@@ -144,7 +165,12 @@ export const TODAY = {
   suggestedTitle: "Suggested next",
   suggestedNote: "A suggestion from what this device has recorded. Any list can be started below.",
   start: (title: string) => `Start ${title}`,
-  orStart: "Or",
+  anotherList: "Choose another list",
+  sinceBuild: "since your last build",
+  noBuildYet: "No build recorded yet",
+  stepsDone: (done: number, total: number) => `${String(done)}/${String(total)}`,
+  stepsDoneLabel: (idle: string) => `steps done or skipped, idle ${idle}`,
+  moreDue: (count: number) => `and ${String(count)} more`,
   buildTitle: "Last build",
   buildNone: "No build is recorded on this device.",
   buildCompleted: "Completed",
@@ -192,6 +218,8 @@ export const RUNNER = {
   allSteps: "All steps",
   backToStep: "Back to the step",
   progress: (done: number, total: number) => `${done} of ${total} done or skipped`,
+  /** Beside a section's name in the list of steps. */
+  sectionCount: (done: number, total: number) => `${done} of ${total}`,
   complete: (number: number | null) => (number === null ? "Complete this step" : `Complete step ${number}`),
   completeAgain: (number: number | null) => (number === null ? "Complete this step again" : `Complete step ${number} again`),
   /** Rule 8.7: a step held back by a pending earlier step of the redo takes no values until that step is done. */

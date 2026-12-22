@@ -45,6 +45,8 @@ export interface NumberFieldProps {
   /** The unit in words, for assistive technology, for example "millivolts". */
   readonly unitName?: string;
   readonly hint?: ReactNode;
+  /** The id of a hint shown once for several fields, in place of `hint`. */
+  readonly hintedBy?: string;
   /** The range flag slot: an InlineFlag when the value sits outside its expected range. */
   readonly flag?: ReactNode;
   /**
@@ -60,54 +62,70 @@ export interface NumberFieldProps {
   readonly mark?: FieldMarkView;
   /** The stored length limit, enforced by the input as TextField does: typing stops at it, visibly. */
   readonly maxLength?: number;
+  /**
+   * For a reading in a `ReadingGroup`, whose boxes stand side by side: its hint, mark, and flag go
+   * under the whole group, so they carry the field's label.
+   */
+  readonly grouped?: boolean;
+}
+
+/** Readings side by side, as the instrument shows them, with what each one says of itself beneath. */
+export function ReadingGroup({ count, children }: { readonly count: number; readonly children: ReactNode }) {
+  return <div className="bf-readings-group" data-count={count}>{children}</div>;
 }
 
 /**
  * A reading. A text input with a decimal keypad on phones, so what is typed is what is stored:
  * no number spinner, no locale reformatting, no rounding.
  */
-export function NumberField({ label, value, onChange, unit, unitName, hint, flag, flagTone = "alert", required, disabled, name, mark, maxLength }: NumberFieldProps) {
+export function NumberField({ label, value, onChange, unit, unitName, hint, hintedBy, flag, flagTone = "alert", required, disabled, name, mark, maxLength, grouped = false }: NumberFieldProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const flagId = `${id}-flag`;
   const markId = mark ? `${id}-mark` : undefined;
   return (
-    <div className="bf-field" data-flagged={flag ? flagTone : undefined}>
-      <FieldHead
-        label={(
-          <label className="bf-field__label" htmlFor={id}>
-            <span>{label}</span>
-            <span className="bf-sr-only">, in {unitName ?? unit}</span>
-            {required && <span className="bf-field__required">Required</span>}
-          </label>
-        )}
-        mark={mark}
-        markId={markId}
-      />
-      <div className="bf-number" data-disabled={disabled ? "" : undefined}>
-        <input
-          aria-describedby={describedBy(markId, hintId, flag ? flagId : undefined)}
-          autoCapitalize="off"
-          autoComplete="off"
-          autoCorrect="off"
-          className="bf-number__input"
-          disabled={disabled}
-          enterKeyHint="done"
-          id={id}
-          inputMode="decimal"
-          maxLength={maxLength}
-          name={name}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => onChange?.(event.target.value)}
-          readOnly={!onChange}
-          required={required}
-          spellCheck={false}
-          type="text"
-          value={value}
-        />
-        <span aria-hidden="true" className="bf-number__unit">{unit}</span>
+    <div className="bf-field bf-field--number" data-flagged={flag ? flagTone : undefined}>
+      <div className="bf-number" data-disabled={disabled ? "" : undefined} data-required={required ? "" : undefined}>
+        <label className="bf-field__label" htmlFor={id}>
+          <span>{label}</span>
+          <span className="bf-sr-only">, in {unitName ?? unit}</span>
+          {required && <span className="bf-field__required">Required</span>}
+        </label>
+        <div className="bf-number__entry">
+          <input
+            aria-describedby={describedBy(markId, hintedBy, hintId, flag ? flagId : undefined)}
+            autoCapitalize="off"
+            autoComplete="off"
+            autoCorrect="off"
+            className="bf-number__input"
+            disabled={disabled}
+            enterKeyHint="done"
+            id={id}
+            inputMode="decimal"
+            maxLength={maxLength}
+            name={name}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => onChange?.(event.target.value)}
+            readOnly={!onChange}
+            required={required}
+            spellCheck={false}
+            type="text"
+            value={value}
+          />
+          <span aria-hidden="true" className="bf-number__unit">{unit}</span>
+        </div>
       </div>
-      {hint && <p className="bf-field__hint" id={hintId}>{hint}</p>}
-      <div className="bf-field__flag" id={flagId}>{flag}</div>
+      {(mark || hint || flag) && (
+        <div className="bf-field__about">
+          {(grouped || mark) && (
+            <div className="bf-field__of">
+              {grouped && <span aria-hidden="true">{label}</span>}
+              {mark && <AddedFieldMark id={markId} mark={mark} />}
+            </div>
+          )}
+          {hint && <p className="bf-field__hint" id={hintId}>{hint}</p>}
+          {flag && <div className="bf-field__flag" id={flagId}>{flag}</div>}
+        </div>
+      )}
     </div>
   );
 }

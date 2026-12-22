@@ -34,6 +34,22 @@ export function formatDateTime(instant: string): string {
   return Number.isNaN(ms) ? instant : dateTimeFormat.format(ms);
 }
 
+const shortTimeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+/** The time of an instant on the local day of `nowMs`, and the date of one on another day. */
+export function formatTimeOrDay(instant: string, nowMs: number): string {
+  const ms = Date.parse(instant);
+  if (Number.isNaN(ms)) return instant;
+  return localCalendarDate(ms) === localCalendarDate(nowMs) ? shortTimeFormat.format(ms) : dayFormat.format(ms);
+}
+
+/** A span split at its largest unit, for a figure set large: "2 h 41 min" as "2 h" and "41 min". */
+export function splitSpan(totalSeconds: number): readonly [string, string] {
+  const [value, unit, ...rest] = formatSpan(totalSeconds).split(" ");
+  return [`${value} ${unit}`, rest.join(" ")];
+}
+
 const fullDateTimeFormat = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** "Dec 19, 2026, 09:14" in local time, for a time that may be in another year. */

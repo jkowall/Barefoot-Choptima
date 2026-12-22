@@ -9,7 +9,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 - In the rig explorer, choose Diver and select Prone or Upright on any screen. Auto keeps the existing layout based on the shape of the view.
 - A printable QR tag that opens the app with a prompt to start or continue Preflight. Scanning starts nothing on its own.
 - A unit history report in History: the unit, every cell with its dates, latest reading, and history, and the last ten completed builds, printable or saved as a PDF.
-- Compare cells from a dive log on Status: a CSV file from the controller's software, read on the device and not saved, with each cell charted against the others and a stretch where one sits apart flagged as possible.
+- Compare cells from a dive log on Status: a CSV file from the controller's software, read on the device and not saved, with each cell charted against the others and a stretch where one sits more than 20% from the middle reading for ten minutes or longer, or two sit that far from each other, flagged as possible. You can change both limits.
 - The rig explorer shows diver-facing back cylinder outlets, a second stage on a necklace and another clipped off with a coiled seven-foot hose. Up to three stage cylinders clip to the shoulder and hip D-rings below the left arm, each with hose bands, a regulator and the diver's own label. Only the onboard oxygen cylinder shows a pressure gauge.
 - More detailed regulator fittings, vented purge covers, suit seams and mask lenses, with distinct textures for fabric, rubber and brushed metal.
 - Links to Barefoot Blender and Barefoot Planner in Settings and on Status. Nothing is passed between the apps.

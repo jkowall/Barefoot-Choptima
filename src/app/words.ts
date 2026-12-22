@@ -1034,7 +1034,7 @@ export const TAG = {
 /** Status: comparing cells from a dive log file. Every word about a cell flag comes from the engine's divergence wording. */
 export const DIVE_LOG = {
   title: "Compare cells from a dive log",
-  intro: "Open a dive log your controller's software exported as a CSV file. Each cell's reading is charted against the others through the dive, and a stretch where one cell sits apart is flagged as possible. The file is read on this device and nothing is saved.",
+  intro: "Open a dive log your controller's software exported as a CSV file. Each cell's reading is charted against the others through the dive, and a stretch where one cell sits apart from the middle reading, or two cells sit apart from each other, is flagged as possible. The file is read on this device and nothing is saved.",
   choose: "Open a CSV file",
   close: "Close the log",
   reading: "Reading the file",
@@ -1064,8 +1064,8 @@ export const DIVE_LOG = {
   repeated: "Each cell needs its own column, and no cell can use the time column. A column used twice would count one sensor twice.",
   thresholdsTitle: "Comparison thresholds",
   thresholdsNote: "For this comparison only; nothing is saved. The defaults are this app's starting point, not a published limit.",
-  barLabel: "PPO2 apart by more than",
-  barHint: (min: string, max: string) => `A PPO2 difference from ${min} to ${max} bar, to two decimal places.`,
+  percentLabel: "PPO2 apart by more than",
+  percentHint: (min: string, max: string) => `A share of the middle reading (the average when there are two), from ${min}% to ${max}%, in whole percent.`,
   secondsLabel: "For at least",
   secondsHint: (min: string, max: string) => `From ${min} to ${max} seconds.`,
   refused: "Not used. Type a value inside the bounds.",

@@ -61,7 +61,14 @@
  * normalized reading assumed 100% oxygen, the span of a trend that is not ready is no longer rounded
  * up to the minimum, and the calendar's cell expiry event names the clocks that set the date.
  * Version 11: a trend whose builds have no usable surface pressure says "usable", since a typed
- * value out of range is not used either. Versions 10 and 11 are not yet proofread by the owner.
+ * value out of range is not used either. Version 12: the in-water cell comparison's threshold is a
+ * percentage of the middle reading, and a flag gives its largest difference as that percentage with
+ * the bar beside it. The owner approved version
+ * 12's flag for one cell apart on 21 December 2026. Versions 10 and 11 are not yet proofread.
+ * Version 13 follows review of version 12: a flag whose largest percentage and largest bar fell at
+ * different times states each on its own, and a middle reading of 0 is said to be 0 at least once.
+ * Version 14 says "in another sample" there, since two samples can share a time. The approved flag
+ * is unchanged; the owner approved the sentences new in versions 13 and 14 on 21 December 2026.
  */
 
 export interface AlertWordingEntry {
@@ -71,7 +78,7 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 11;
+export const ALERT_WORDING_VERSION = 14;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
@@ -85,4 +92,7 @@ export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 9, hash: "fa1d629c88ddb858b1d9b8a57f963d5de7ec3452f5efbf852ac47d1ac6b78112" },
   { version: 10, hash: "5ccdcc4271f7e74d32006a12fd5b9d64edd5c6d326dbe0d32ea5a6c2f39e031e" },
   { version: 11, hash: "e0b282d0c184dc5fadbde755e6815fa4c356258237da4a42f4e57dd1aa0dba61" },
+  { version: 12, hash: "0e5d7bdc6dd0ffc0fbc856762280872517ad685c9339b2e5297aae1d8d736095" },
+  { version: 13, hash: "df447fdcec9d9449b2a3f7cfdee097c7c7f34fd202cb1111c2e2cb26fd7128df" },
+  { version: 14, hash: "1b7733c8f283e3cbbb8148cc33ef809cad388a8d98264d1e5e8608012c9529c9" },
 ];

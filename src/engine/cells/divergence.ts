@@ -2,29 +2,32 @@
  * In-water cell comparison from a dive log (documentation/cells.md). Pure.
  *
  * With three or more readings at a sample, a cell is apart when its partial pressure differs from
- * the median of the readings by more than the threshold. With two, the two disagree when they
- * differ by more than the threshold, and nothing shows which one is off. A stretch counts only
+ * the median of the readings by more than the threshold, a percentage of that median. With two,
+ * the two disagree when they differ by more than the threshold, a percentage of their middle (the
+ * mean of the two), and nothing shows which one is off. A stretch counts only
  * when it lasts at least the minimum time, so a single noisy sample raises nothing. Millivolt
  * logs are never compared: each cell's millivolts scale differently.
  */
 import type { DiveLogSample } from "./diveLog";
 
 export interface DivergenceThresholds {
-  /** Bar of partial pressure. */
-  readonly bar: number;
+  /** Percent of the middle reading at each sample: 20 is 20%. */
+  readonly percent: number;
   /** Seconds a stretch must last. */
   readonly seconds: number;
 }
 
 /**
  * Defaults the diver can change for each comparison. They are this app's starting point, not a
- * published limit, and the screen says so. The owner set ten minutes (2026-12-21): cells can
- * briefly differ by more than this in normal diving, so only a lasting difference is flagged. The
- * PPO2 difference awaits an expert's view.
+ * published limit, and the screen says so. On an expert's advice (2026-12-21) the difference is a
+ * percentage of the middle reading, and ten minutes stays, so only a lasting difference is flagged.
+ * 20% is the figure Shearwater's controllers vote with, against either other sensor and
+ * with no time window.
  */
-export const DEFAULT_DIVERGENCE_THRESHOLDS: DivergenceThresholds = { bar: 0.2, seconds: 600 };
-export const DIVERGENCE_BAR_MIN = 0.05;
-export const DIVERGENCE_BAR_MAX = 1;
+export const DEFAULT_DIVERGENCE_THRESHOLDS: DivergenceThresholds = { percent: 20, seconds: 600 };
+/** The percentage is a whole number, so the threshold a report states is the one compared. */
+export const DIVERGENCE_PERCENT_MIN = 5;
+export const DIVERGENCE_PERCENT_MAX = 100;
 export const DIVERGENCE_SECONDS_MIN = 5;
 export const DIVERGENCE_SECONDS_MAX = 3600;
 /**
@@ -42,20 +45,18 @@ export function gapBefore(samples: readonly DiveLogSample[], index: number): boo
 }
 const GAP_TOLERANCE = 1e-9;
 
-/** Decimal places a bar threshold may carry, so the threshold a report states is the one compared. */
-export const DIVERGENCE_BAR_DECIMALS = 2;
-
 /**
- * Differences are computed in binary floating point, so 1.1 - 0.9 is a hair over 0.2. A gap
+ * Differences are computed in binary floating point, so 1.2 - 1 is a hair under 0.2. A gap
  * counts as more than the threshold only past this tolerance, far below any cell's resolution.
  */
 const TOLERANCE = 1e-9;
 
 export interface DivergenceStretch {
   /**
-   * "apart": one cell against the median of three or more readings; largestBar is its distance
-   * from the median. "disagree": two cells apart from each other where no apart stretch of either
-   * covers the time, so nothing shows which one is off; largestBar is their distance from each other.
+   * "apart": one cell against the median of three or more readings; the largest difference is its
+   * distance from the median. "disagree": two cells apart from each other where no apart stretch of
+   * either covers the time, so nothing shows which one is off; the largest difference is their
+   * distance from each other.
    */
   readonly kind: "apart" | "disagree";
   /** Zero-based cell numbers as the log numbers them (0 is cell 1): one for "apart", two for "disagree". */
@@ -65,8 +66,12 @@ export interface DivergenceStretch {
   /** Indexes of the stretch's first and last sample, which tell readings that share a time apart. */
   readonly fromSample: number;
   readonly toSample: number;
-  /** The largest difference in the stretch, in bar. */
+  /** The largest difference in the stretch, in percent of the middle reading. Infinity when that reading was 0. */
+  readonly largestPercent: number;
+  /** The largest difference in the stretch, in bar. The middle reading moves, so it can fall at another sample than the largest percentage. */
   readonly largestBar: number;
+  /** True when the largest percentage and the largest bar are the same sample's. */
+  readonly largestTogether: boolean;
 }
 
 export interface DivergenceResult {
@@ -83,13 +88,35 @@ export interface DivergenceResult {
   readonly coverage: readonly { readonly cell: number; readonly readings: number }[];
 }
 
+interface Gap { readonly percent: number; readonly bar: number }
+
+/**
+ * The difference `bar` as a gap when it is more than the threshold's share of the middle reading.
+ * The comparison is made in bar, so a middle reading of 0 needs no division.
+ */
+function gapOver(bar: number, middle: number, thresholds: DivergenceThresholds): Gap | undefined {
+  if (bar - (middle * thresholds.percent) / 100 <= TOLERANCE) return undefined;
+  return { percent: middle > 0 ? (bar / middle) * 100 : Infinity, bar };
+}
+
+/** The largest percentage and the largest bar so far, kept apart, each with the sample it was at. */
+interface Largest { readonly percent: number; readonly percentAt: number; readonly bar: number; readonly barAt: number }
+
+function larger(largest: Largest, gap: Gap, at: number): Largest {
+  const { percent, percentAt, bar, barAt } = largest;
+  return {
+    ...(gap.percent > percent ? { percent: gap.percent, percentAt: at } : { percent, percentAt }),
+    ...(gap.bar > bar ? { bar: gap.bar, barAt: at } : { bar, barAt }),
+  };
+}
+
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle] ?? 0 : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-interface Open { readonly key: string; readonly kind: DivergenceStretch["kind"]; readonly cells: readonly number[]; readonly from: number; to: number; readonly fromSample: number; toSample: number; largest: number }
+interface Open { readonly key: string; readonly kind: DivergenceStretch["kind"]; readonly cells: readonly number[]; readonly from: number; to: number; readonly fromSample: number; toSample: number; largest: Largest }
 
 /**
  * Compare the cells sample by sample. `cells` names the cell numbers the log maps (0 is cell 1);
@@ -109,7 +136,7 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
   const candidates: DivergenceStretch[] = [];
   const close = (item: Open) => {
     if (item.to - item.from >= thresholds.seconds - TOLERANCE) {
-      candidates.push({ kind: item.kind, cells: item.cells, fromSeconds: item.from, toSeconds: item.to, fromSample: item.fromSample, toSample: item.toSample, largestBar: item.largest });
+      candidates.push({ kind: item.kind, cells: item.cells, fromSeconds: item.from, toSeconds: item.to, fromSample: item.fromSample, toSample: item.toSample, largestPercent: item.largest.percent, largestBar: item.largest.bar, largestTogether: item.largest.percentAt === item.largest.barAt });
     }
   };
   for (const [index, sample] of samples.entries()) {
@@ -121,34 +148,38 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
       open = new Map();
     }
     const present = sample.values.flatMap((value, cell) => (value === undefined ? [] : [{ cell, value }]));
-    const apart = new Map<string, { kind: DivergenceStretch["kind"]; cells: number[]; gap: number }>();
+    const apart = new Map<string, { kind: DivergenceStretch["kind"]; cells: number[]; gap: Gap }>();
+    // The one reference for every comparison at this sample: the median of three or more readings,
+    // or the mean of two. Pairs are measured against it too, so a cell within the threshold of the
+    // median is never reported as disagreeing with the median cell itself.
+    const middle = median(present.map((item) => item.value));
     if (present.length >= 3) {
       compared++;
-      const middle = median(present.map((item) => item.value));
       for (const { cell, value } of present) {
-        const gap = Math.abs(value - middle);
-        if (gap - thresholds.bar > TOLERANCE) apart.set(`apart-${String(cell)}`, { kind: "apart", cells: [cell], gap });
+        const gap = gapOver(Math.abs(value - middle), middle, thresholds);
+        if (gap !== undefined) apart.set(`apart-${String(cell)}`, { kind: "apart", cells: [cell], gap });
       }
     } else if (present.length === 2) {
       compared++;
     }
     // Every pair of readings present is tracked on its own, whatever the number of readings, so a
-    // reading that drops out or returns never breaks a disagreement the other two still show.
+    // reading that drops out or returns does not by itself end a disagreement the other two still
+    // show. It does move the middle reading, and a pair that then falls inside the threshold ends.
     for (const [i, a] of present.entries()) {
       for (const b of present.slice(i + 1)) {
-        const gap = Math.abs(a.value - b.value);
-        if (gap - thresholds.bar > TOLERANCE) apart.set(`pair-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
+        const gap = gapOver(Math.abs(a.value - b.value), middle, thresholds);
+        if (gap !== undefined) apart.set(`pair-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
       }
     }
     longestSpan = Math.max(longestSpan, sample.seconds - spanStart);
     const next = new Map<string, Open>();
     for (const [key, item] of apart) {
       const running = open.get(key);
-      if (running === undefined) next.set(key, { key, kind: item.kind, cells: item.cells, from: sample.seconds, to: sample.seconds, fromSample: index, toSample: index, largest: item.gap });
+      if (running === undefined) next.set(key, { key, kind: item.kind, cells: item.cells, from: sample.seconds, to: sample.seconds, fromSample: index, toSample: index, largest: { percent: item.gap.percent, percentAt: index, bar: item.gap.bar, barAt: index } });
       else {
         running.to = sample.seconds;
         running.toSample = index;
-        running.largest = Math.max(running.largest, item.gap);
+        running.largest = larger(running.largest, item.gap, index);
         next.set(key, running);
       }
     }

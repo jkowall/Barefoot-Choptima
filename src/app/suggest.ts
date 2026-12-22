@@ -10,7 +10,7 @@
  * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { CLOCK_SLACK_SECONDS, lastWork, laterFirst, mayFollow, orderUnknown } from "../engine";
+import { CLOCK_SLACK_SECONDS, lastWork, laterFirst, orderUnknown } from "../engine";
 import type { RunState } from "../engine";
 
 /** Post Dive's two sections, as the content names them. Each is run as its own scoped run. */
@@ -70,6 +70,11 @@ const PREFLIGHT: ListChoice = { kind: "preflight" };
 const AFTER_DIVE: ListChoice = { kind: "postDive", sectionId: AFTER_DIVE_SECTION };
 const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION };
 
+/** True when `state` may have come after `other`, in the order of `laterFirst` or by the clocks of two devices. */
+function mayFollow(state: RunState, other: RunState): boolean {
+  return laterFirst(state, other) < 0 || orderUnknown(lastWork(state), lastWork(other));
+}
+
 /**
  * The latest completed run decides where the diver is in the day. The age of the last build
  * changes only which list comes before the next dive: never the after-dive items that follow a
@@ -96,13 +101,16 @@ const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION
 export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = []): Suggestion {
   const facts = buildFacts(states, nowMs, staleBuildSeconds);
   const counted = completedRuns(states)[0];
-  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || mayFollow(lastWork(state), lastWork(counted))));
+  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || mayFollow(state, counted)));
   if (later !== undefined && BUILD_KINDS.has(later.kind)) {
     return later.kind === "survival" && !facts.stale
       ? { reason: "build-unresolved", primary: SURVIVAL, alternatives: [ASSEMBLY] }
       : { reason: "build-unresolved", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   }
-  const latest = later ?? counted;
+  const lastDone = later ?? counted;
+  // The end-of-day items close the day, also when it is only possible that they came last.
+  const closing = lastDone?.kind !== "postDive" ? undefined : completedRuns([...states, ...unresolved]).find((state) => state.kind === "postDive" && covers(state, END_OF_DAY_SECTION) && mayFollow(state, lastDone));
+  const latest = closing ?? lastDone;
   // A Preflight is followed by a dive, so its after-dive items come next. A new diving day starts
   // with a build, so both builds are offered beside them, with no time window to choose between.
   if (latest?.kind === "preflight") return { reason: "after-preflight", primary: AFTER_DIVE, alternatives: [ASSEMBLY, SURVIVAL] };

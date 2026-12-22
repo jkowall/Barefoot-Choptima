@@ -202,6 +202,12 @@ describe("build facts", () => {
     // One that closed the day leads to a full build, as it does when the order is known.
     const day = run("postDive", "2026-12-19T11:00:00.000Z", { stamp: stamp("2026-12-19T11:00:00.000Z", "device2") });
     expect(suggestNext([build, day], NOW, DAY)).toEqual({ reason: "order-unknown", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] });
+    // Also when a run that does not count, of after-dive items alone, came between.
+    const between = run("postDive", "2026-12-19T10:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("2026-12-19T10:00:00.000Z", "device2") });
+    expect(suggestNext([build, day], NOW, DAY, [between]).primary.kind).toBe("assembly");
+    expect(suggestNext([build], NOW, DAY, [between]).primary.kind).toBe("survival");
+    // Of two runs under one stamp, the order of their ids decides, here as everywhere.
+    expect(suggestNext([{ ...build, runId: "1" }], NOW, DAY, [{ ...dive, runId: "2", lastWorkHlc: build.lastWorkHlc }]).primary.kind).toBe("survival");
     // The same device cannot be in doubt, and neither are two whose clocks say what the stamps do.
     const own = run("postDive", "2026-12-19T11:00:00.000Z", { stamp: stamp("2026-12-19T11:00:00.000Z", "device1") });
     expect(suggestNext([build, own], NOW, DAY).reason).toBe("after-build");

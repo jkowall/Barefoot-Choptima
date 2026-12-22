@@ -130,6 +130,10 @@ describe("whether a version of this device's own is of this installation", () =>
     expect(same(cell("1"), came, "3")).toBe(false);
     expect(same(republished("cellRecord", cell("1"), "6"), came, "3")).toBe(false);
     expect(same(republished("cellRecord", cell("3"), "6"), came, "3")).toBe(true);
+    // Nor by a field that was changed since.
+    const noted = applyChange("cellRecord", cell("1"), new Map([["notes", "n"]]), "6");
+    expect(same(noted, came, "3")).toBe(false);
+    expect(same(applyChange("cellRecord", cell("3"), new Map([["notes", "n"]]), "6"), came, "3")).toBe(true);
   });
 
   it("is refused when it holds a field set after something that is still here", () => {

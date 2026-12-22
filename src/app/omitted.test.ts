@@ -81,4 +81,21 @@ describe("whether the latest run or value may not be the latest", () => {
     const mark = { kind: "toggle", on: true };
     expect(latestUnknown([of("assembly", late, later, mark), of("assembly", other, otherEnd, mark)])).toBe(false);
   });
+
+  it("goes by what stands in a run that counts, not by a reading that was reopened and then skipped", () => {
+    const counts = (device: string, base: number, end: number, skipped: boolean, hlcShift = 0): LoadedRun => {
+      const driven = driveRun({ kind: "survival", generation: "gen1", seed: base, startSeconds: base });
+      const events = driven.events.map((event) => ({ ...event, hlc: `${String(Date.parse(event.at) + hlcShift * 1000).padStart(13, "0")}-0000-${device}` })) as readonly RunEvent[];
+      const run = loaded(events);
+      const steps = Object.fromEntries(Object.entries(run.state.steps).map(([id, step]) => [id, skipped ? { ...step, status: "skipped" as const } : step]));
+      return { ...run, state: { ...run.state, steps, lastWorkAt: new Date(Date.parse(run.state.startedAt) + end * 1000).toISOString(), lastWorkHlc: `${String(Date.parse(run.state.startedAt) + (end + hlcShift) * 1000)}-0000-${device}` } };
+    };
+    // The readings disagree and the ends do not: the first device was finished after the second.
+    const [first, second] = [counts("device1", 1000, 90_000, false, 50_000), counts("device2", 3000, 80_000, false)];
+    expect(isUnresolved(first)).toBe(false);
+    expect(latestUnknown([first, second])).toBe(true);
+    // A later run in which nothing stands hides that no more than it raises it alone.
+    expect(latestUnknown([first, second, counts("device1", 100_000, 90_000, true, 50_000)])).toBe(true);
+    expect(latestUnknown([first, counts("device2", 3000, 80_000, true)])).toBe(false);
+  });
 });

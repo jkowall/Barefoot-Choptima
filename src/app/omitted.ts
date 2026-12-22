@@ -84,6 +84,16 @@ export function hidesRecords(run: LoadedRun): boolean {
 }
 
 /**
+ * What can be the latest of a run: of one that counts, its completed steps as they stand, since a
+ * reading that was reopened and then skipped is shown nowhere; of one left out, all it recorded.
+ */
+function recorded(run: LoadedRun): readonly (Moment & Pick<Completion, "stepId" | "values">)[] {
+  if (isLeftOut(run)) return run.events.filter((event) => event.type === "step.completed");
+  return Object.entries(run.state.steps).flatMap(([stepId, { status, completedAt, completedHlc, values }]) =>
+    status === "completed" && completedAt !== undefined && completedHlc !== undefined ? [{ stepId, at: completedAt, hlc: completedHlc, values }] : []);
+}
+
+/**
  * True when the last run of one of the lists, or the last value recorded for one of its number
  * fields, may not be the last: the clocks of two devices do not agree on whether another came after
  * it. What the screens show as the latest is one of these. A run can have been finished last and hold
@@ -100,15 +110,14 @@ export function latestUnknown(runs: readonly LoadedRun[]): boolean {
     // Assembly and Survival are both builds, and hold the same readings.
     const list = run.state.kind === "survival" ? "assembly" : run.state.kind;
     add(list, lastWork(run.state));
-    for (const event of run.events) {
-      if (event.type !== "step.completed") continue;
-      const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
-      const names = Object.entries(event.values).flatMap(([fieldId, value]) => {
+    for (const { stepId, at, hlc, values } of recorded(run)) {
+      const fields = run.content === undefined ? undefined : findStep(run.content.definition, stepId)?.step.fields;
+      const names = Object.entries(values).flatMap(([fieldId, value]) => {
         if (value.kind !== "number") return [];
         // Without the list's content, a number recorded with a cell is a reading.
         return fields?.find((field) => field.id === fieldId)?.role ?? (value.cellId === undefined ? fieldId : "cell-mv");
       });
-      for (const name of new Set(names)) add(`${list}/${name}`, event);
+      for (const name of new Set(names)) add(`${list}/${name}`, { at, hlc });
     }
   }
   return [...moments.values()].some((of) => {

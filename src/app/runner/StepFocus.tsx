@@ -6,7 +6,7 @@ import type { CellsRevision } from "../../storage";
 import { primeSignal } from "../../platform/signal";
 import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
 import type { StepVisualState } from "../../ui";
-import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, usedSorbAlert, type RunContent } from "../content";
+import { listTitle, addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, usedSorbAlert, type RunContent } from "../content";
 import { formatTime } from "../format";
 import { deleteSpentDrafts, draftsSettled, issueOn, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
@@ -255,7 +255,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         {...(added ? { added } : {})}
         {...(stepState?.completedAt ? { completedAt: formatTime(stepState.completedAt) } : {})}
         detail={wording.detail ? <p>{wording.detail}</p> : undefined}
-        listTitle={text.title}
+        listTitle={listTitle(text)}
         {...(note ? { note } : {})}
         notices={(blocked || slowMarked || sorbAlert) ? (
           <>

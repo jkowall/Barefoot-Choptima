@@ -4,6 +4,7 @@ import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, Stage, StatusBadge } from "../../ui";
 import { headerLines } from "../runHeader";
+import { ManualName } from "../ManualName";
 import { addedMark, addedMarkFor, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, usedSorbAlert, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
@@ -284,6 +285,7 @@ export function Summary({ run, content, message }: {
         <section aria-labelledby="summary-next" className="bf-panel bf-summary__next">
           <h3 className="bf-panel__title" id="summary-next">{SUMMARY.next}</h3>
           <p className="bf-suggestion__list">{runTitle(suggestedText, suggestion.primary.sectionId === undefined ? undefined : [suggestion.primary.sectionId])}</p>
+          <ManualName kind={suggestion.primary.kind} />
           <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
           <div className="bf-suggestion__actions">
             <Button onClick={() => navigate("today")} size="large" variant="primary">{SUMMARY.backToday}</Button>

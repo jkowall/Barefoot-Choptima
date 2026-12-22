@@ -138,6 +138,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - Dive Rite's checklist text is never reproduced verbatim. Step text is original wording keyed to the official step numbers, with identical values (voltages, pressures, times, ranges). A data-file swap to official text happens only after the owner says it is authorized.
 - Any change to step wording, values, or alert wording requires a content version bump in the same change and the owner's proofread before release.
 - A released content version is never edited or removed. The new version is added beside it, so a run made with the old one can still be shown as it was run (`src/checklists/released.ts`, enforced by `released.test.ts`).
+- The app shows Assembly as "Build" and Survival as "Quick check", with the manual's names in small print (`LIST_NAMES` and `MANUAL_NAMES` in `src/app/words.ts`; owner's decision, 22 December 2026). Checklist content, stored ids, and technical documents keep the manual's names. In words the app shows, "Build" is that one list, never either of the two.
 - Use no Dive Rite logo, wordmark, or product photos. Never claim affiliation.
 
 ### Step notes and added steps

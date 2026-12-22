@@ -59,14 +59,14 @@ export interface RangeFlagMessage {
 function originPhrase(range: ExpectedRange): string {
   if (range.origin === "manufacturer") return "from the manufacturer's Assembly checklist";
   if (range.appliedFromAssembly === true) {
-    return "from the manufacturer's Assembly checklist and applied to this Survival reading by this app";
+    return "from the manufacturer's Assembly checklist and applied to this Quick check reading by this app";
   }
   return "applied to this reading by this app, not by the manufacturer";
 }
 
 function shortOriginPhrase(range: ExpectedRange): string {
   if (range.origin === "manufacturer") return "manufacturer's Assembly checklist";
-  if (range.appliedFromAssembly === true) return "manufacturer's Assembly checklist, applied to Survival by this app";
+  if (range.appliedFromAssembly === true) return "manufacturer's Assembly checklist, applied to the Quick check by this app";
   return "applied by this app, not the manufacturer";
 }
 

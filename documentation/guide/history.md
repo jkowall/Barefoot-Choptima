@@ -6,12 +6,12 @@ History lists the runs this device holds, newest first. A run opens as a build s
 
 When you finish or abandon a list, the runner shows a summary, in this order:
 
-1. The title ("Assembly finished", "Assembly abandoned", "finished with open steps", "records clash", "records incomplete", or "records not checked"), when it started and finished, how long it took, the diver, unit serial, location, and buddy where recorded, and a link to the official document.
+1. The title ("Build finished", "Build abandoned", "finished with open steps", "records clash", "records incomplete", or "records not checked"), when it started and finished, how long it took, the diver, unit serial, location, and buddy where recorded, and a link to the official document.
 2. Counts of completed steps, skipped steps, timers finished early, and values outside their range.
 3. Every range flag, and on an older run every cell you marked "slow to respond".
 4. For a list with cell readings, the cell check, with the thresholds the run recorded, each marked "default" or as differing from the default. See [Cells](cells.md#the-cell-check).
 5. Skipped steps with their reasons, and timers finished early with how long each had run against its minimum, and the reason.
-6. Acknowledgements in words: a cell that was expired when the run started, with its position, serial, and expiry date, or a build that was missing or older than your stale-build setting. Then notes and anomalies.
+6. Acknowledgements in words: a cell that was expired when the run started, with its position, serial, and expiry date, or a Build or Quick check that was missing or older than your age limit. Then notes and anomalies.
 7. "Suggested next", with its start button.
 8. "The record": every recorded value as typed, and every step in a disclosure that is closed by default.
 
@@ -41,7 +41,7 @@ A build sheet shows the list version and wording the run used. The app keeps eve
 
 ## Unit report
 
-"Unit report" at the top of History gathers one printable record of your unit: its serial, how many runs this device holds and when the first was recorded, every registered cell (retired cells included) with its expiry, latest reading, and history, and the last ten completed Assembly or Survival runs with each one's recorded unit serial and cell check headline. The newest cell check, by when its readings were taken rather than when its build was finished, is shown in full; a cell whose latest reading came from another run shows that run's full cell check under it, and a reading recorded for another unit serial says so. When Settings holds a unit serial, builds recorded for a different serial are left out, and the report says how many. "Print or save as PDF" opens the print dialog; choose Save as PDF there to keep a file. The report holds only what this device recorded and says nothing about whether the unit is fit to dive.
+"Unit report" at the top of History gathers one printable record of your unit: its serial, how many runs this device holds and when the first was recorded, every registered cell (retired cells included) with its expiry, latest reading, and history, and the last ten completed Builds and Quick checks with each one's recorded unit serial and cell check headline. The newest cell check, by when its readings were taken rather than when its run was finished, is shown in full; a cell whose latest reading came from another run shows that run's full cell check under it, and a reading recorded for another unit serial says so. When Settings holds a unit serial, runs recorded for a different serial are left out, and the report says how many. "Print or save as PDF" opens the print dialog; choose Save as PDF there to keep a file. The report holds only what this device recorded and says nothing about whether the unit is fit to dive.
 
 ## Deleting a run
 

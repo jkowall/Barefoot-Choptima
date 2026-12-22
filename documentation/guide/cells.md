@@ -71,7 +71,7 @@ Every install, removal, suspect mark, clearing, and retirement is kept in the ce
 
 ## The cell check
 
-A build records each cell's millivolts twice, once in air and once in oxygen. When you finish or abandon a run that holds both readings, the app runs a surface check on them. It divides the oxygen reading by the air reading for each cell and compares that ratio with the other cells and with the ratio expected for the oxygen fraction you analyzed.
+A Build or a Quick check records each cell's millivolts twice, once in air and once in oxygen. When you finish or abandon a run that holds both readings, the app runs a surface check on them. It divides the oxygen reading by the air reading for each cell and compares that ratio with the other cells and with the ratio expected for the oxygen fraction you analyzed.
 
 Which readings are compared:
 
@@ -84,7 +84,7 @@ The two comparisons:
 - **Against the expected ratio.** Each measured cell is compared with the ratio its oxygen should give. The whole-set flag needs at least two measured cells, all off past the threshold in the same direction. Otherwise each cell past the threshold is flagged on its own, including a single measured cell. Default threshold: 5%. This is the project's own estimate, not a published figure.
 - Thresholds are strict. A deviation equal to a threshold raises no flag. You can change both in [Settings](settings.md) from 1% to 10%. A finished run keeps the thresholds it recorded, so changing a setting later never removes a flag from an old record.
 
-The expected ratio comes from the oxygen fraction you analyzed. A Survival run records no analysis, so the check assumes 100% oxygen there and says so. An analysis above 100% is capped at 100%. The air pressure is not recorded.
+The expected ratio comes from the oxygen fraction you analyzed. A Quick check run records no analysis, so the check assumes 100% oxygen there and says so. An analysis above 100% is capped at 100%. The air pressure is not recorded.
 
 Humidity matters to the second comparison. Humid air lowers the air reading, so with dry gas at the cells during the oxygen reading every ratio reads higher: about 1.6% at 50% relative humidity, and about 3.2% in saturated air, both at 25 °C and sea-level pressure. Pressure cancels in a ratio only when both readings were taken at the same air pressure. Rounding can hide a flag as well as raise one.
 
@@ -93,7 +93,7 @@ Humidity matters to the second comparison. Humid air lowers the air reading, so 
 - A flag always says **"Possible"**, for example "Possible cell problem" or "Possible flush, gas, or cell problem". It lists possible causes in the order to check them, and repeats the manufacturer's rule: replace a suspect cell before diving. A flag on a new cell is not proof of a fault.
 - A result with no flag reads "No flag up to" a figure in bar. The figure is a nominal reach worked out from the oxygen fraction used for the check, rounded down to a tenth of a bar, so it is 1.0 bar only at 100% oxygen, and a line under it says why when the oxygen was weaker: a note from 95%, a caution below that. It never claims that a cell works up to that pressure, it is never called good, passed, or OK, and nothing turns green.
 - A flag outranks missing pairs. A result with a flag is shown as an alert whether or not positions went unmeasured. Only a result with no flag and some positions not measured is shown as a caution, and the positions not measured are named.
-- Builds started in version 0.1.0 had a box per cell for "slow to respond" at the oxygen step. A cell you marked there still shows an alert with the manufacturer's rule to replace a cell that responds slowly compared with the others. New builds do not have the boxes.
+- A Build or Quick check started in version 0.1.0 had a box per cell for "slow to respond" at the oxygen step. A cell you marked there still shows an alert with the manufacturer's rule to replace a cell that responds slowly compared with the others. New ones do not have the boxes.
 - Every threshold is visible beside its flag.
 - Whole-millivolt readings are too coarse for a 3% comparison. When rounding alone could raise a flag, the result carries a note about coarse readings. The flag stands.
 
@@ -111,7 +111,7 @@ In that table, each flag on a reading shows its headline, what was measured with
 
 ### Trend
 
-The Trend group estimates how the cell's oxygen reading has moved across your builds, in millivolts per 30 days, from a straight line through at least 3 readings spread over at least 14 days. When every build with those readings has a surface pressure in its run details, the readings are first scaled to 1013 mbar and to 100% oxygen, so weather and altitude do not look like a change in the cell. Otherwise the trend uses the readings as typed and says how many builds had a pressure. The chart shows both. A trend is an estimate from what you typed: it does not measure the cell's condition, does not say when it will fail, and cannot rule out a current-limited cell.
+The Trend group estimates how the cell's oxygen reading has moved across your Builds and Quick checks, in millivolts per 30 days, from a straight line through at least 3 readings spread over at least 14 days. When every run with those readings has a surface pressure in its run details, the readings are first scaled to 1013 mbar and to 100% oxygen, so weather and altitude do not look like a change in the cell. Otherwise the trend uses the readings as typed and says how many runs had a pressure. The chart shows both. A trend is an estimate from what you typed: it does not measure the cell's condition, does not say when it will fail, and cannot rule out a current-limited cell.
 
 To record a surface pressure, open **Run details** above a run's list of steps and type it in millibar, as your controller shows it. It is optional.
 

@@ -69,6 +69,9 @@
  * different times states each on its own, and a middle reading of 0 is said to be 0 at least once.
  * Version 14 says "in another sample" there, since two samples can share a time. The approved flag
  * is unchanged; the owner approved the sentences new in versions 13 and 14 on 21 December 2026.
+ * Version 15 follows the owner's decision of 22 December 2026 to call Assembly "Build" and Survival
+ * "Quick check" in the app: the notes use those names, say "run" where "build" meant either list, and
+ * keep "Assembly" for the manufacturer's own list. No value, severity, or cause changed.
  */
 
 export interface AlertWordingEntry {
@@ -78,7 +81,7 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 14;
+export const ALERT_WORDING_VERSION = 15;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
@@ -95,4 +98,5 @@ export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 12, hash: "0e5d7bdc6dd0ffc0fbc856762280872517ad685c9339b2e5297aae1d8d736095" },
   { version: 13, hash: "df447fdcec9d9449b2a3f7cfdee097c7c7f34fd202cb1111c2e2cb26fd7128df" },
   { version: 14, hash: "1b7733c8f283e3cbbb8148cc33ef809cad388a8d98264d1e5e8608012c9529c9" },
+  { version: 15, hash: "1dd341e464e7d757188acc24f9ff2e3b57815b8173bb3768472370b77de7d597" },
 ];

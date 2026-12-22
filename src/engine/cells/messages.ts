@@ -484,7 +484,7 @@ function checkTypedFor(positions: readonly CellPosition[], result: LinearityResu
  * corrective procedure.
  */
 const CALIBRATION_NOTE =
-  "If calibration was done on this flush or with this gas, that calibration can be affected as well; if calibration was only confirmed from an earlier build, its inputs are not recorded here.";
+  "If calibration was done on this flush or with this gas, that calibration can be affected as well; if calibration was only confirmed from an earlier run, its inputs are not recorded here.";
 
 function directionWords(direction: Direction): { ratio: string; side: string } {
   if (direction === "low") return { ratio: "lower than", side: "below" };

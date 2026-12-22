@@ -4,6 +4,8 @@ What each screen of the app shows, what it reads and writes, and how a diving da
 
 Everything here runs on the device. The app makes no network request beyond loading itself, except that first run and the Account group in Settings ask the app's own server whether accounts are available, and, for a diver who uses one, the account requests and sync (see [Account](#account) and [Sync](#sync)). No record is sent until the diver starts syncing the device. Local storage is not a backup.
 
+**Names.** The app shows Assembly as "Build" and Survival as "Quick check" (`LIST_NAMES` in `src/app/words.ts`; owner's decision, 22 December 2026), with the manual's names in small print. The content, the stored records, and this document keep the manual's names, and "a build" here means either of the two.
+
 ## Structure
 
 - `src/App.tsx` keeps the component gallery out of production (development, or `VITE_GALLERY=1`) and otherwise renders `src/app/AppRoot.tsx`.

@@ -8,7 +8,7 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufactu
 
 ## What the app is
 
-- Four lists: Assembly, Survival, Preflight, and Post Dive, for a first or second generation unit.
+- Four lists: Build (Assembly in Dive Rite's manual), Quick check (Survival in the manual), Preflight, and Post Dive, for a first or second generation unit.
 - Each list runs one step at a time. The app records what you typed and when.
 - Every list links to the manufacturer's official document, which stays the authority. The step wording in the app is this project's own, keyed to the official step numbers. It is not the manufacturer's text.
 - Cells, status charts, and a history of runs with a printable build sheet.
@@ -52,7 +52,7 @@ The app is a progressive web app, so a browser can install it to your Home Scree
 
 After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that first run and Settings on the website ask this site's own server whether accounts are available, which carries none of your records, and that a device you sync exchanges its records with that server. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
 
-Timers keep time from the clock and survive a reload. In this build, the sound and vibration at a timer's minimum run only while the app is open and active, and the app sends no background or lock-screen notification. A signal can still be missed, so watch the timer. While a run is active the app asks the browser to keep the screen on, where the browser supports it.
+Timers keep time from the clock and survive a reload. In this version, the sound and vibration at a timer's minimum run only while the app is open and active, and the app sends no background or lock-screen notification. A signal can still be missed, so watch the timer. While a run is active the app asks the browser to keep the screen on, where the browser supports it.
 
 ## What next
 

@@ -11,9 +11,8 @@ import { useNow } from "../hooks";
 import { lastReadingEventAt, newerUnresolvedReading } from "../omitted";
 import { isUnresolved } from "../standing";
 import { statsRuns } from "../stats";
-import { unitStill } from "../stills";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
-import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET, STAGE } from "../words";
+import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
 import { byReadingTime, firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds, unresolvedBuilds } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
@@ -59,9 +58,7 @@ export function UnitReport() {
       <Stage
         actions={canPrint() ? <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{REPORT.print}</Button> : undefined}
         back={<Button icon={<ChevronLeftIcon />} onClick={() => showUnitReport(false)} variant="secondary">{REPORT.back}</Button>}
-        illustration={STAGE.illustration}
         note={canPrint() ? REPORT.printHint : undefined}
-        picture={settings?.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)}
         size="band"
         title={REPORT.kicker}
       />

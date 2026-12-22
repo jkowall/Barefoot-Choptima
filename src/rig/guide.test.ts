@@ -1,15 +1,19 @@
-import { Box3, Mesh, type Object3D } from "three";
+import { Box3, Mesh, Vector3, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
 import { ASSEMBLY_GEN1, ASSEMBLY_GEN2 } from "../checklists/assembly";
 import { defaultUnit } from "./config";
-import { cueFor, cues, inTray } from "./guide";
+import { focusAngle, projectedBounds } from "./framing";
+import { benchFor, cueFor, cues, hiddenForLoading, inTray } from "./guide";
 import { canDetach, keyOf, partIds, stepPart, type Selection } from "./parts";
 import { bindClip, playback, type Playback } from "./playback";
+import { markingFor } from "./marking";
 import { buildUnit } from "./unit";
 
 describe("read-only assembly illustrations", () => {
   it("only offers relevant clips, leaving inspection, readings, loose media and offboard hardware alone", () => {
-    expect(cueFor("bore-plug", "cartridge", true, "gen1")).toBeUndefined();
+    for (const media of ["cartridge", "granular"] as const) {
+      expect(cueFor("bore-plug", media, true, "gen1")?.bench).toEqual(["scrubber"]);
+    }
     expect(cueFor("cells-in-air", "cartridge", true, "gen2")).toBeUndefined();
     expect(cueFor("load-scrubber", "granular", true, "gen1")).toBeUndefined();
     expect(cueFor("cover-and-cylinder", "cartridge", false, "gen2")).toBeUndefined();
@@ -34,7 +38,7 @@ describe("read-only assembly illustrations", () => {
     const state = () => [...tagged.keys(), ...joints].flatMap(node =>
       [...node.position.toArray(), ...node.quaternion.toArray(), ...(node instanceof Mesh ? node.morphTargetInfluences ?? [] : [])]);
     const steps = definition.sections.flatMap(s => s.steps);
-    expect(steps.filter(s => cues[s.id]).map(s => s.officialNumber)).toEqual([9, 11, 12, 16, 17, 19, 20, 21, 22, 23]);
+    expect(steps.filter(s => cues[s.id]).map(s => s.officialNumber)).toEqual([9, 10, 11, 12, 16, 17, 19, 20, 21, 22, 23]);
     for (const id of Object.keys(cues)) {
       const cue = cueFor(id, "cartridge", true, definition.generation)!;
       expect(steps.some(s => s.id === id)).toBe(true);
@@ -53,7 +57,7 @@ describe("read-only assembly illustrations", () => {
       const resting = state();
       sample(0);
       expect(state()).not.toEqual(resting);
-      if (id === "install-head" || id === "mount-canister") {
+      if (id === "install-head" || id === "install-lid" || id === "mount-canister") {
         expect(unit.head.position).toEqual(unit.solenoid.position);
         expect(unit.head.position).toEqual(unit.cells.position);
       }
@@ -65,6 +69,21 @@ describe("read-only assembly illustrations", () => {
           expect(socket - tip).toBeCloseTo(.009, 3);
         }
       }
+      if (id === "install-head" || id === "install-lid") {
+        expect(cue.bench).toEqual(["scrubber", "head", "cells", "solenoid", "lid"]);
+        expect(inTray(cue, [{ part: id === "install-head" ? "lid" : "head" }])).toBe(true);
+        for (const t of [0, .25, .5, .72, .86, 1]) {
+          sample(t);
+          const x = unit.head.position.x;
+          expect(x).toBeCloseTo(-unit.lid.position.x, 10);
+          expect(x > 0).toBe(t < .72);
+          expect(unit.head.position).toEqual(unit.cells.position);
+          expect(unit.head.position).toEqual(unit.solenoid.position);
+          const angle = unit.head.children[0].rotation.x;
+          expect(angle).toBeCloseTo(-unit.lid.children[0].rotation.x, 10);
+          expect(angle).toBeCloseTo(t <= .72 ? .58 : t === 1 ? 0 : .29, 8);
+        }
+      }
       sample(.52);
       const paused = state();
       sample(.14);
@@ -74,6 +93,95 @@ describe("read-only assembly illustrations", () => {
       const final = state();
       expect(final.every((value, i) => Math.abs(value - resting[i]) < 1e-9), id).toBe(true);
     }
+  });
+
+  it("shows the loose fill alone on the bench without a timeline or marking props", () => {
+    const { scrubber } = buildUnit("gen1", "granular");
+    const step = "load-scrubber";
+    const cue = cueFor(step, "granular", true, "gen1");
+    expect(cue).toBeUndefined();
+    expect(benchFor(step, cue)).toEqual(["scrubber"]);
+    expect(markingFor(step, scrubber)).toBeUndefined();
+    expect(scrubber.getObjectByName("Absorbent cartridge")).toBeUndefined();
+    expect(hiddenForLoading(step)).toBe(false);
+    expect(hiddenForLoading(step, "Granular absorbent")).toBe(false);
+    for (const name of ["Bore plug nut", "Top plate", "Wave spring"]) {
+      expect(hiddenForLoading(step, name)).toBe(true);
+      expect(hiddenForLoading("bore-plug", name)).toBe(false);
+    }
+  });
+
+  it.each(["gen1", "gen2"] as const)("keeps the %s felt tip on each growing stroke and the core clear", generation => {
+    const { scrubber } = buildUnit(generation);
+    const cartridge = scrubber.getObjectByName("Absorbent cartridge")!;
+    const before = new Box3().setFromObject(scrubber);
+    for (const step of [undefined, ...Object.keys(cues).filter(key => key !== "load-scrubber")]) {
+      expect(markingFor(step, scrubber)).toBeUndefined();
+    }
+    const cue = cues["load-scrubber"];
+    const sample = bindClip(cue, new Map([[cartridge, { part: "scrubber", detail: cartridge.name }]]), []);
+    const mark = markingFor("load-scrubber", scrubber)!;
+    const { marker, lines, props } = mark;
+    const position = (t: number) => {
+      sample(t);
+      mark.sample(t);
+      scrubber.updateMatrixWorld(true);
+    };
+    for (const t of [.36, .02, .13, .16, .31, .4, .06, .26]) {
+      position(t);
+      const line = lines[t <= .16 ? 0 : 1];
+      const tip = marker.getWorldPosition(new Vector3());
+      expect(line.visible && marker.visible).toBe(true);
+      expect(new Box3().setFromObject(marker, true).max.x).toBeCloseTo(tip.x, 8);
+      expect(tip.distanceTo(line.localToWorld(new Vector3(0, 1, 0)))).toBeLessThan(1e-8);
+      expect(tip.x).toBeCloseTo(cartridge.position.x - .096, 8);
+      expect(cartridge.position.x + .096).toBeLessThan(-.12);
+    }
+    for (const t of [.18, .19, .2, .21, .22]) {
+      position(t);
+      expect(marker.position.x).toBeLessThan(-.004);
+      expect(lines[1].visible).toBe(false);
+      expect(lines[0].position.y + lines[0].scale.y).toBeLessThan(-.014);
+    }
+    // Measure once as the scene does, then seek through the entire stroke,
+    // including the raised pen, from both the camera and the shadow light.
+    const clip = playback(position, () => {}, false, 0, 0, cue);
+    for (const direction of [focusAngle({ part: "scrubber" }, "load-scrubber"), new Vector3(3.6, 4.4, 4.1)]) {
+      const bounds = new Box3();
+      clip.measure(() => bounds.union(projectedBounds(props, direction)));
+      bounds.expandByScalar(1e-7);
+      for (let percent = 0; percent <= 100; percent++) {
+        clip.control(percent, 0);
+        expect(bounds.containsBox(projectedBounds(props, direction)), String(percent)).toBe(true);
+      }
+    }
+    position(.5);
+    expect(marker.position.x).toBeLessThan(-.04);
+    const outside = cartridge.position.x;
+    for (const t of [.52, .75, 1]) {
+      position(t);
+      expect(marker.visible).toBe(false);
+      expect(lines.every(line => line.visible)).toBe(true);
+      expect(lines[1].position.y).toBeGreaterThan(.014);
+      expect(cartridge.position.x > outside).toBe(t > .54);
+      expect(lines[0].getWorldPosition(new Vector3()).x).toBeCloseTo(cartridge.position.x - .096, 8);
+    }
+    expect(cartridge.position.x).toBe(0);
+    props.removeFromParent();
+    expect(new Box3().setFromObject(scrubber)).toEqual(before);
+  });
+
+  it("includes the lifted pen in measurements and restores the custom clock position", () => {
+    let t = 0;
+    const cue = cues["load-scrubber"];
+    const player = playback(value => { t = value; }, () => {}, false, 0, 0, cue);
+    player.tick(2300);
+    const poses: number[] = [];
+    player.measure(() => poses.push(t));
+    expect(poses).toEqual([0, .16, .18, .22, .24, .4, .5, 1]);
+    expect(t).toBe(.5);
+    player.preference(true);
+    expect(t).toBe(1);
   });
 
   it("pauses, samples bounds without changing progress, replays and responds to reduced motion", () => {

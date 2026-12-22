@@ -85,9 +85,7 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
     <>
       <Stage
         actions={report}
-        illustration={STAGE.illustration}
         note={HISTORY.note}
-        picture={settings?.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)}
         size="band"
         title={NAV.history}
       />
@@ -164,8 +162,6 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
       <Stage
         actions={run.content !== undefined && canPrint() ? <Button icon={<DocumentIcon />} onClick={() => window.print()} variant="secondary">{SHEET.print}</Button> : undefined}
         back={<Button icon={<ChevronLeftIcon />} onClick={() => selectSheet(undefined)} variant="secondary">{SHEET.back}</Button>}
-        illustration={STAGE.illustration}
-        picture={unitStill(state.generation)}
         size="band"
         title={SHEET.title}
       />

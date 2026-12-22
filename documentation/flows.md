@@ -13,7 +13,7 @@ Everything here runs on the device. The app makes no network request beyond load
 - `src/app/words.ts` holds the app's own words. Words about a step, a timer, a cell, a reading, or a range flag come from `src/checklists/`, `src/engine/cells/messages.ts`, and `src/engine/rangeMessages.ts`. Text length limits are in `src/app/limits.ts`.
 - Browser facts live under `src/platform/`: `storageFacts.ts` (installed, persistent storage, and the request for it; "unknown" where a browser does not say), `changes.ts` (the message between tabs), `lastExport.ts` (the time of the last export on this device), and `signal.ts`.
 - Screen styles are in `src/styles/screens.css`, loaded with the app root.
-- Every screen starts with a `Stage` (`src/ui/Stage.tsx`): its title, its buttons, and on most screens a still picture of the unit, chosen in `src/app/stills.ts`. The picture is an illustration, says so, and carries no state. See `design.md`.
+- Every screen starts with a `Stage` (`src/ui/Stage.tsx`): its title, its buttons, and on Today, in a run, on Cells, and in setup a still picture, chosen in `src/app/stills.ts`. The picture is an illustration, says so, and carries no state. See `design.md`.
 
 ## More than one tab
 
@@ -61,7 +61,7 @@ The home screen, in this order:
 5. **Last build.** The latest completed Assembly or Survival of the unit in Settings that is not unresolved, how long ago and when, and for an Assembly the time since its prebreathe step. A caution callout when it is older than the stale-build threshold, stating that the threshold is the diver's own choice.
 6. **Cells due.** Registered cells in service or spare that are expired or within 60 days of expiry (the engine warns at 60, 30, and 7 days), cells marked suspect, and in-service cells with no dates. A retired cell is never due. Each message comes from `describeExpiry` and `SUSPECT_CELL_NOTE`.
 7. **Maintenance due.** The diver's reminders that are due, due soon, or have no last-done date (`remindersToShow`), and the cells inside the order lead time (`cellOrderDue`), each with its words and severity from `src/engine/reminders/messages.ts`: a caution, never an alert. An empty panel says nothing is due. A Maintenance button opens the Maintenance screen.
-8. **Explore in 3D.** A shortcut to the 3D explorer on Status: the diver's tank and BCD choice, and the line that the model is an illustration only and cannot verify installation, which a screen reader hears as the shortcut's description.
+8. **Explore in 3D.** A shortcut to the [3D explorer](rig.md): the diver's tank and BCD choice, and the line that the model is an illustration only and cannot verify installation, which a screen reader hears as the shortcut's description.
 9. **All lists.** Each list for the diver's generation: title, generation, purpose, a link to its official document (new tab), and its start action. Post Dive starts for the after-dive items or the end-of-day items, each as its own run.
 10. **Storage line.** One neutral line at the bottom, not dismissable, while all three hold: the device holds at least one run or cell, the app is not running installed, and the browser has not granted persistent storage ("unknown" counts as not). It opens the Storage screen in Settings.
 
@@ -145,7 +145,7 @@ A cell's page (the cell is chosen in app state, never in the address):
 
 What the records show over time, from `src/engine/stats/`. It reports and never judges. Every value is shown as typed; the parsed number only places a point. Every caption beside a chart comes from `src/engine/stats/messages.ts` or `src/engine/cells/messages.ts`, in the treatment its severity names.
 
-The screen shows one view at a time, the oxygen readings first. The other views are listed under it in three groups, Cells, Unit, and Gas, each row with its latest values as typed and a mark when one is flagged or a newer one is left out; pressing a row shows that view and moves the focus to its heading. The view and the range are screen state, not stored. **Explore in 3D** on the stage opens the [3D explorer](rig.md) above the charts, and Hide 3D closes it.
+The screen shows one view at a time, the oxygen readings first. The other views are listed under it in three groups, Cells, Unit, and Gas, each row with its latest values as typed and a mark when one is flagged or a newer one is left out; pressing a row shows that view and moves the focus to its heading. The view and the range are screen state, not stored. **Explore in 3D** on the stage opens the [3D explorer](rig.md). A link to the records of a part in the explorer opens Status on that part's view.
 
 - **Range.** 30 days, 90 days (the default), 1 year, or all: the runs started in the period (`runsInRange` in `src/app/stats.ts`). Views that always show the latest records (cells by position, the scrubber, and the dive log) do not offer it.
 - **Cells.** Cells by position shows, for each position: the cell in service (serial, time since its last install in whole days, which is a different figure from expiry, or "Less than a day", the expiry headline in its severity) and the latest air and oxygen readings as typed, over every run. With no cell at a position, its latest readings by position. The air, oxygen, and oxygen-to-air ratio charts are a view each, one line per cell (`cellSeries`, so a line follows the cell wherever it sat), plus one line per position for readings with no existing cell (`positionSeries`: readings taken with no registered cell, and a deleted cell's readings). At most four lines, the four read most recently in the range; a line says how many more there are. The ratio chart draws the expected ratio and the band for 100% oxygen (`ratioBand`, with the thresholds the latest point's run used; cells.md, section 3.8), and names the reference line for 100% oxygen. A point from a run on weaker oxygen sits below that band by design; the band caption (`describeRatioBand`) says so, and the point carries `describeLowerOxygenPoint`. The chart marks a point in the alert treatment only when that run's own check flagged the cell, with that flag's headline from the cell message module as its words (a between-cell flag can sit inside the band). On the millivolt, battery, and pressure charts a value outside its range carries the range module's short line. The legend names the flag marker with one neutral label from the screen's words, "Flagged reading"; the readout and the table carry each point's own words. The chart writes no flag words of its own. A point from an abandoned run, or a run on oxygen below 100%, carries the stats module's caption. Then every cell, retired ones included, as a link to its page in Cells, which shows its whole history as charts and a table.
@@ -161,6 +161,10 @@ Every chart has a table view, and every empty chart says what will appear there 
 
 - Reads: runs, cells, settings (generation, pressure unit, thresholds).
 - Writes: nothing. Opening a cell sets the open cell in app state and goes to Cells.
+
+## Rig explorer (`#/explorer`)
+
+The interactive model on a screen of its own, opened from Today or Status. It has no navigation and none of what Status shows. Its Back button goes to the screen it was opened from, or to Today when the address was opened directly. See [Rig explorer](rig.md).
 
 ## History (`#/history`)
 

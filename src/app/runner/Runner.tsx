@@ -25,6 +25,7 @@ import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
 import { Summary } from "./Summary";
 import { UnheldRun } from "./UnheldRun";
+import { recordedMedia } from "../../rig/media";
 import { StepModel } from "../../rig/RigViewer";
 
 export function Runner() {
@@ -395,7 +396,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const atStep = pause === undefined && !(focus === undefined && next === undefined && stale.length === 0);
   // Between sections the stage shows what comes next; at a step, the part the step is about.
   const picturedId = pause === undefined ? focusedId : next?.stepId;
-  const picture = stepStill(state.generation, atStep || pause !== undefined ? picturedId : undefined, settings?.rig?.unit);
+  const picture = stepStill(state.generation, atStep || pause !== undefined ? picturedId : undefined, settings?.rig?.unit, recordedMedia(state));
   const strip = <ProgressStrip sections={progressSections(views, stale, atStep ? focusedId : undefined)} />;
   const progressLine = <p className="bf-sr-only bf-runner__count">{count}</p>;
 

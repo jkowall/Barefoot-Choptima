@@ -38,8 +38,8 @@ export interface StageProps {
   readonly named?: boolean;
   /**
    * How much of a phone's screen the stage takes. "fill": what the panel under it leaves free.
-   * "short": a fixed band with the picture. "band": the title row alone, and the picture only where
-   * the stage is a column.
+   * "short": a fixed band with the picture. "band": the title row alone, and the picture only in
+   * the column beside the panel, in a run and in setup.
    */
   readonly size?: "fill" | "short" | "band";
   /** Something in place of the picture, such as the interactive model. */
@@ -47,9 +47,11 @@ export interface StageProps {
 }
 
 /**
- * The stage: the ground at the top of every screen, or its left column from 900 px. It carries
- * the picture of the unit, the screen's title, and the controls that leave the screen. Everything
- * the diver reads closely or types is on the panel beside it.
+ * The stage: the ground at the top of every screen. It carries the picture of the unit, the
+ * screen's title, and the controls that leave the screen. Everything the diver reads closely or
+ * types is on the panel under it. From 900 px the title row stands over the panel, and on Today and
+ * in a run the scene (the figures and the picture) is a column to the right of both (AppShell's
+ * `stage`), so every screen starts at the same edge.
  */
 export function Stage({ title, titleHidden = false, titleId, titleRef, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", children }: StageProps) {
   const titled = title !== undefined && !titleHidden;
@@ -70,18 +72,20 @@ export function Stage({ title, titleHidden = false, titleId, titleRef, heading, 
       )}
       {stacked && heading1}
       {note && <p className="bf-stage__note">{note}</p>}
-      {lead && <div className="bf-stage__lead">{lead}</div>}
-      {children ?? (picture && (
-        <figure className="bf-stage__figure" data-grounded={picture.grounded ? "" : undefined} data-part={named ? "" : undefined}>
-          <img alt="" className="bf-stage__picture" data-theme-only={picture.sunlight && "dark"} decoding="async" src={picture.src} />
-          {picture.sunlight && <img alt="" className="bf-stage__picture" data-theme-only="light-hc" decoding="async" src={picture.sunlight} />}
-          <figcaption className="bf-stage__caption">
-            {named && <span className="bf-stage__name">{picture.label}</span>}
-            {illustration && <span className="bf-stage__illustration">{illustration}</span>}
-          </figcaption>
-        </figure>
-      ))}
-      {corner && <div className="bf-stage__corner">{corner}</div>}
+      <div className="bf-stage__scene">
+        {lead && <div className="bf-stage__lead">{lead}</div>}
+        {children ?? (picture && (
+          <figure className="bf-stage__figure" data-grounded={picture.grounded ? "" : undefined} data-part={named ? "" : undefined}>
+            <img alt="" className="bf-stage__picture" data-theme-only={picture.sunlight && "dark"} decoding="async" src={picture.src} />
+            {picture.sunlight && <img alt="" className="bf-stage__picture" data-theme-only="light-hc" decoding="async" src={picture.sunlight} />}
+            <figcaption className="bf-stage__caption">
+              {named && <span className="bf-stage__name">{picture.label}</span>}
+              {illustration && <span className="bf-stage__illustration">{illustration}</span>}
+            </figcaption>
+          </figure>
+        ))}
+        {corner && <div className="bf-stage__corner">{corner}</div>}
+      </div>
     </header>
   );
 }

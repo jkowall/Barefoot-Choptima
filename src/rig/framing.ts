@@ -35,11 +35,14 @@ export function coverAngle() {
 }
 
 export function focusAngle({ part, detail }: Selection, step?: string) {
-  if (step === "bore-plug" || detail === "Bore plug nut") return new Vector3(-1, .1, .36);
+  if (step === "bore-plug") return new Vector3(-1, .08, .31);
+  if (detail === "Bore plug nut") return new Vector3(-.88, .33, 1);
+  if (detail === "Absorbent cartridge") return new Vector3(-1, .46, .91);
   if (step === "oxygen-supply" || step === "water-trap-tubes") return new Vector3(.04, .04, 1);
   if (step === "cover-and-cylinder") return coverAngle();
-  if (step === "load-scrubber" || step === "install-lid") return new Vector3(-.33, .18, 1);
-  if (step === "install-head") return new Vector3(.33, .18, 1);
+  if (step === "load-scrubber") return new Vector3(-1, .46, 1.04);
+  if (step === "install-lid") return new Vector3(-.32, .24, 1);
+  if (step === "install-head") return new Vector3(.32, .24, 1);
   // The ADV and the oxygen MAV sit on opposite sides, so the front shows both.
   if (step === "adv-and-mavs") return new Vector3(0, .14, 1);
   return new Vector3(...(angles[part] ?? [-.2, .1, 1]));

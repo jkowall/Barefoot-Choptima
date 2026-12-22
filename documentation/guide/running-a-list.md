@@ -1,6 +1,6 @@
 # Running a list
 
-The runner is where you work through a list. It shows one step at a time, records what you type, and keeps a log of everything you do. How a step is done is for the manufacturer's manual and your training, which are the authority. Every list links to the official document. The optional **Show 3D** button shows the step in focus on the [3D model](../rig.md), with a short motion illustration for ten Assembly steps. The model is approximate, cannot verify assembly, and completes nothing.
+The runner is where you work through a list. It shows one step at a time, records what you type, and keeps a log of everything you do. How a step is done is for the manufacturer's manual and your training, which are the authority. Every list links to the official document. The optional **Show 3D** button shows the step in focus on the [3D model](../rig.md), with a short motion illustration for eleven Assembly steps. The model is approximate, cannot verify assembly, and completes nothing.
 
 ## The four lists
 

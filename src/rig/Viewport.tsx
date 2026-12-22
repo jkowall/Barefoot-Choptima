@@ -85,7 +85,7 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
   }, [generation, media, mount, unitKey, retry, interactive]);
   useEffect(() => { scene.current?.update(view); }, [view]);
   const setAspect = useEffectEvent(() => {
-    if (rear || !view.selected) scene.current?.command(rear ? "rear" : "home");
+    scene.current?.command(rear ? "rear" : "home");
   });
   useEffect(() => { setAspect(); }, [rear]);
   const guide = phase === "visible" && view.cue && playback;

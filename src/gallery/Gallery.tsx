@@ -30,6 +30,7 @@ import {
   SettingsIcon,
   severityTone,
   SkipIcon,
+  Stage,
   StatTile,
   StatusBadge,
   StatusIcon,
@@ -43,6 +44,8 @@ import {
   UnofficialNotice,
 } from "../ui";
 import * as icons from "../ui/icons";
+import { unitStill } from "../app/stills";
+import { STAGE } from "../app/words";
 import type { MessageSeverity } from "../engine/cells/messages";
 import { ADDED_FIELD, ADDED_STEP, BATTERY_SERIES, BUILD_TIMES, LONG_NOTE, SHORT_NOTE, GALLERY_NOW, OXYGEN_SERIES, RATIO_SERIES, shortStamp, SINGLE_POINT_SERIES, trend } from "./mockData";
 
@@ -78,12 +81,11 @@ export default function Gallery() {
       active="status"
       footer={<GalleryFooter />}
       onNavigate={(_route, event) => event.preventDefault()}
-      title="Component gallery"
+      stage="narrow"
     >
-      <div className="bf-gallery">
+      <Stage illustration={STAGE.illustration} picture={unitStill("gen2")} size="band" title="Component gallery" />
+      <div className="bf-gallery bf-screen">
         <header className="bf-gallery__intro">
-          <p className="bf-eyebrow">Design system · mock data</p>
-          <h1 className="bf-gallery__title">Component gallery</h1>
           <p className="bf-gallery__lede">
             Every interface primitive in every state. <strong>All values on this page are mock data</strong>: they are not readings, thresholds, or manufacturer values.
           </p>
@@ -159,7 +161,7 @@ const SWATCHES: readonly { readonly group: string; readonly items: readonly (rea
 
 function Foundations() {
   return (
-    <Section description="Warm near-black surfaces beside the logo's black field, cream type from its lettering, gold from its engraving, and the ribbon red kept for chrome. Color meaning is a safety rule; every state also carries a shape and a word." id="foundations" title="Foundations">
+    <Section description="Near-black surfaces with a little of the stage's green, cream type from the logo's lettering, gold from its engraving, and the ribbon red kept for the brand. Color meaning is a safety rule; every state also carries a shape and a word." id="foundations" title="Foundations">
       <div className="bf-gallery__swatches">
         {SWATCHES.map((group) => (
           <div className="bf-gallery__swatch-group" key={group.group}>
@@ -183,8 +185,8 @@ function Foundations() {
         <Specimen label="Body, IBM Plex Sans 400 and 600">
           <p className="bf-gallery__type-body">Detail text sits at 18 px in the step card and 16 px elsewhere, with lines held under about 70 characters. <strong>Semibold marks what matters.</strong></p>
         </Specimen>
-        <Specimen label="Readings and timers, IBM Plex Mono 500 and 600">
-          <p className="bf-gallery__type-mono"><span>10.6 mV</span><span>196 bar</span><span>2:14</span></p>
+        <Specimen label="Readings and timers, IBM Plex Sans 600 with tabular figures">
+          <p className="bf-gallery__type-reading"><span>10.6 mV</span><span>196 bar</span><span>2:14</span></p>
         </Specimen>
       </div>
     </Section>
@@ -197,7 +199,7 @@ function Buttons() {
   return (
     <Section description="Gold is the one action that moves the diver forward. No button is ever red: removal is a neutral outline with the delete icon, and the confirmation that follows carries the weight. Unavailable controls are dashed and faint, so a disabled primary never reads as gold." id="buttons" title="Buttons">
       <div className="bf-gallery__grid">
-        <Specimen label="Primary, large (runner, 56 px)">
+        <Specimen label="Primary, large (60 px)">
           <Button size="large" variant="primary">Complete step 12</Button>
         </Specimen>
         <Specimen label="Primary">

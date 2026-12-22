@@ -37,7 +37,7 @@ function lettering(text: string, r: number, y: number, pose: Matrix4): Mesh | un
   context.fillStyle = BAND;
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = INK;
-  context.font = "600 64px 'IBM Plex Mono', monospace";
+  context.font = "600 64px 'IBM Plex Sans', sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
   for (const x of [171, 512, 853]) context.fillText(text, x, 68, 320);

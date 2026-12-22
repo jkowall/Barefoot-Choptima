@@ -28,6 +28,8 @@ export interface LineChartProps {
   /** Shown in place of the plot when no series has a point. */
   readonly emptyText?: ReactNode;
   readonly initialView?: "chart" | "table";
+  /** The title's heading level: 3 under a section's own heading, 2 where the chart is the section. */
+  readonly level?: 2 | 3;
   /**
    * The legend's name for the flag marker, from the caller's words, for example "Flagged reading".
    * One neutral label for every flag on the chart: the readout and the table carry each point's
@@ -74,7 +76,8 @@ function columnText(column: ChartColumn, series: readonly ChartSeriesInput[]): s
  * readout for the selected time that works by tap, drag, mouse, and keyboard; and a table view of
  * the same data. The model (scales, ticks, paths) lives in lineChartModel.ts.
  */
-export function LineChart({ title, description, axisLabel, series, reference, band, emptyText, initialView = "chart", flagLegend }: LineChartProps) {
+export function LineChart({ title, description, axisLabel, series, reference, band, emptyText, initialView = "chart", level = 3, flagLegend }: LineChartProps) {
+  const Title = `h${level}` as const;
   const titleId = useId();
   const hintId = useId();
   const [view, setView] = useState<"chart" | "table">(initialView);
@@ -120,7 +123,7 @@ export function LineChart({ title, description, axisLabel, series, reference, ba
     <figure aria-labelledby={titleId} className="bf-chart" ref={figureRef}>
       <div className="bf-chart__header">
         <div className="bf-chart__heading">
-          <h3 className="bf-chart__title" id={titleId}>{title}</h3>
+          <Title className="bf-chart__title" id={titleId}>{title}</Title>
           {description && <div className="bf-chart__description">{description}</div>}
         </div>
         {!model.empty && (
@@ -176,6 +179,9 @@ export function LineChart({ title, description, axisLabel, series, reference, ba
 }
 
 function Readout({ column, series, model }: { readonly column: ChartColumn; readonly series: readonly ChartSeriesInput[]; readonly model: LineChartModel }) {
+  // A note every reading at this time shares, such as the oxygen its run was checked with, shows once.
+  const recorded = column.entries.flatMap((entry) => entry.points).filter((point) => point.value !== null);
+  const note = recorded.length > 1 && recorded.every((point) => point.note === recorded[0]?.note) ? recorded[0]?.note : undefined;
   return (
     <div className="bf-chart__readout">
       <p className="bf-chart__readout-time">{stamp.format(column.at)}</p>
@@ -189,17 +195,18 @@ function Readout({ column, series, model }: { readonly column: ChartColumn; read
                 <strong className="bf-chart__readout-value">{missing ? "No reading" : point.display}</strong>
                 <span className="bf-chart__readout-series"><SeriesKey slot={slot} />{series[index]?.label}</span>
                 {point?.flagged !== undefined && <span className="bf-chart__readout-flag"><AlertIcon />{point.flagged}</span>}
-                {point?.note && <span className="bf-chart__readout-note">{point.note}</span>}
+                {point?.note && point.note !== note && <span className="bf-chart__readout-note">{point.note}</span>}
               </li>
             );
           });
         })}
       </ul>
+      {note !== undefined && <p className="bf-chart__readout-note">{note}</p>}
     </div>
   );
 }
 
-/** Monospace 12 px labels run about 7.3 px a character. */
+/** At most: 12 px labels in IBM Plex Sans run under 7.3 px a character. */
 function estimateTextWidth(text: string): number {
   return text.length * 7.3;
 }
@@ -292,15 +299,12 @@ function Plot({ model, selected, axisLabel }: { readonly model: LineChartModel; 
   );
 }
 
+/** What the readout above the plot does not name: it already gives every series with its marker. */
 function Legend({ model, flagLegend }: { readonly model: LineChartModel; readonly flagLegend: string }) {
   const flagged = model.series.some((series) => series.points.some((point) => point.flagged !== undefined));
-  const multiple = model.series.length > 1;
-  if (!multiple && !model.reference && !model.band && !flagged) return null;
+  if (!model.reference && !model.band && !flagged) return null;
   return (
     <ul aria-label="Legend" className="bf-chart__legend">
-      {multiple && model.series.map((series) => (
-        <li key={series.id}><SeriesKey slot={series.slot} />{series.label}</li>
-      ))}
       {model.reference && <li><span aria-hidden="true" className="bf-chart__legend-reference" />{model.reference.label}</li>}
       {model.band && <li><span aria-hidden="true" className="bf-chart__legend-band" />{model.band.label}</li>}
       {flagged && <li><AlertRingKey />{flagLegend}</li>}
@@ -335,50 +339,50 @@ function DataTable({ model, series, title }: { readonly model: LineChartModel; r
   const [scrollRef, more] = useMoreToTheRight<HTMLDivElement>();
   return (
     <div className="bf-table-wrap" data-more={more ? "" : undefined}>
-    <div className="bf-table-scroll" ref={scrollRef} role="region" aria-label={`${title}, as a table`} tabIndex={0}>
-      <table className="bf-table">
-        <caption className="bf-sr-only">{title}, newest first</caption>
-        <thead>
-          <tr>
-            <th scope="col">Recorded</th>
-            {model.series.map((entry, index) => (
-              <th key={entry.id} scope="col"><span className="bf-table__series"><SeriesKey slot={entry.slot} />{series[index]?.label}</span></th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((column) => (
-            <tr key={column.at}>
-              <th scope="row">{rowStamp.format(column.at)}</th>
-              {column.entries.map((entry) => {
-                const shown = shownPoints(entry);
-                const missing = shown.every((point) => !point || point.value === null);
-                return (
-                  <td data-flagged={shown.some((point) => point?.flagged !== undefined) ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
-                    {shown.map((point, order) => {
-                      const absent = !point || point.value === null;
-                      return (
-                        <span className="bf-table__reading" data-missing={absent ? "" : undefined} key={order}>
-                          <span className="bf-table__value">{absent ? "No reading" : point.display}</span>
-                          {point?.flagged !== undefined && <span className="bf-table__flag"><AlertIcon /><span>{point.flagged}</span></span>}
-                          {point?.note && <span className="bf-table__note">{point.note}</span>}
-                        </span>
-                      );
-                    })}
-                  </td>
-                );
-              })}
+      <div className="bf-table-scroll" ref={scrollRef} role="region" aria-label={`${title}, as a table`} tabIndex={0}>
+        <table className="bf-table">
+          <caption className="bf-sr-only">{title}, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">Recorded</th>
+              {model.series.map((entry, index) => (
+                <th key={entry.id} scope="col"><span className="bf-table__series"><SeriesKey slot={entry.slot} />{series[index]?.label}</span></th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-      {more && <p aria-hidden="true" className="bf-table__more">More columns<ChevronRightIcon /></p>}
-      {(model.reference || model.band) && (
-        <p className="bf-table__footnote">
-          {[model.reference?.label, model.band?.label].filter(Boolean).join(". ")}.
-        </p>
-      )}
+          </thead>
+          <tbody>
+            {rows.map((column) => (
+              <tr key={column.at}>
+                <th scope="row">{rowStamp.format(column.at)}</th>
+                {column.entries.map((entry) => {
+                  const shown = shownPoints(entry);
+                  const missing = shown.every((point) => !point || point.value === null);
+                  return (
+                    <td data-flagged={shown.some((point) => point?.flagged !== undefined) ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
+                      {shown.map((point, order) => {
+                        const absent = !point || point.value === null;
+                        return (
+                          <span className="bf-table__reading" data-missing={absent ? "" : undefined} key={order}>
+                            <span className="bf-table__value">{absent ? "No reading" : point.display}</span>
+                            {point?.flagged !== undefined && <span className="bf-table__flag"><AlertIcon /><span>{point.flagged}</span></span>}
+                            {point?.note && <span className="bf-table__note">{point.note}</span>}
+                          </span>
+                        );
+                      })}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+        {more && <p aria-hidden="true" className="bf-table__more">More columns<ChevronRightIcon /></p>}
+        {(model.reference || model.band) && (
+          <p className="bf-table__footnote">
+            {[model.reference?.label, model.band?.label].filter(Boolean).join(". ")}.
+          </p>
+        )}
     </div>
   );
 }

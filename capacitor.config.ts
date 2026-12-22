@@ -6,12 +6,12 @@ const config: CapacitorConfig = {
   appId: "com.trimixblender.barefootchoptima",
   appName: "Barefoot Choptima",
   webDir: "dist",
-  // The app background (#0c0b09), shown behind the web view before the first paint.
-  backgroundColor: "#0c0b09",
+  // The app background (#131615), shown behind the web view before the first paint.
+  backgroundColor: "#131615",
   plugins: {
     SystemBars: {
-      // The default theme is dark, so the system bars use light text and icons on both platforms.
-      // When the light theme lands, a theme switch must update this at run time.
+      // Light text and icons over the dark launch screen. Once the app shows, applySystemBars
+      // (src/platform/systemBars.ts) sets each bar for what is under it.
       style: "DARK",
       initialViewportFitValueHint: "cover",
     },

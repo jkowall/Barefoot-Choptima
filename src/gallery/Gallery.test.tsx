@@ -8,7 +8,6 @@ const html = renderToStaticMarkup(<Gallery />);
 
 describe("component gallery", () => {
   it("says on screen that its values are mock data", () => {
-    expect(html).toContain("Design system · mock data");
     expect(html).toContain("All values on this page are mock data");
   });
 

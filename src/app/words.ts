@@ -33,7 +33,6 @@ export const NAV = {
 export const NOTICE_VERSION = 1;
 
 export const FIRST_RUN = {
-  eyebrow: "Before you start",
   title: "Read this first",
   intro: "Barefoot Choptima is a checklist for the Dive Rite O2ptima CM chest-mount rebreather. Before you use it, read and accept each point.",
   /** Shown above the points when a settings record exists but holds no acceptance of this notice. */
@@ -50,7 +49,6 @@ export const FIRST_RUN = {
   personalHint: "Optional. Kept on this device and in your own exports; this app sends it nowhere.",
   restoreTitle: "Restoring records?",
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
-  setupEyebrow: "Setup",
   setupTitle: "Your unit",
   setupIntro: "These choices are stored on this device; this app sends them nowhere.",
   generationLabel: "Unit generation",
@@ -68,7 +66,6 @@ export const GENERATION_SHORT = { gen1: "Gen 1", gen2: "Gen 2" } as const;
 
 export const MAINTENANCE = {
   title: "Maintenance",
-  back: "Today",
   remindersTitle: "Reminders",
   remindersEmpty: "No reminders yet. Add one for each job you want to track, with the interval you follow.",
   add: "Add a reminder",
@@ -133,6 +130,30 @@ export const APPEARANCE = {
   themes: { dark: "Dark", "light-hc": "Sunlight", system: "Match device" },
 } as const;
 
+/** The stage: the picture of the unit that leads each screen. */
+export const STAGE = {
+  /** Said wherever a picture of the unit is shown (AGENTS.md). */
+  illustration: "Illustration only",
+  wholeUnit: "Whole unit",
+  unitParts: "The unit in parts",
+  oneCell: "Oxygen cell",
+  explore: "Explore in 3D",
+  show3d: "Show 3D",
+  hide3d: "Hide 3D",
+} as const;
+
+/** The lists of a diving day, in order, on Today. */
+export const DAY = {
+  label: "Dive day",
+  afterDive: "After dive",
+  endOfDay: "End of day",
+  /** A list finished today shows its time instead. */
+  next: "Next",
+  inProgress: "In progress",
+  notYet: "Not yet",
+  done: "Done",
+} as const;
+
 export const TODAY = {
   title: "Today",
   inProgress: "In progress",
@@ -142,9 +163,13 @@ export const TODAY = {
   idle: "Idle",
   started: "Started",
   suggestedTitle: "Suggested next",
-  suggestedNote: "A suggestion from what this device has recorded. Any list can be started below.",
   start: (title: string) => `Start ${title}`,
-  orStart: "Or",
+  anotherList: "Choose another list",
+  sinceBuild: "since your last build",
+  noBuildYet: "No build recorded yet",
+  /** After the number of steps done, set large: "12 of 30 steps done or skipped". */
+  stepsDone: (total: number) => `of ${String(total)} steps done or skipped`,
+  moreDue: (count: number) => `and ${String(count)} more`,
   buildTitle: "Last build",
   buildNone: "No build is recorded on this device.",
   buildCompleted: "Completed",
@@ -193,7 +218,13 @@ export const ACKNOWLEDGE = {
 export const RUNNER = {
   allSteps: "All steps",
   backToStep: "Back to the step",
+  /** To the step before the one on screen. `backTo` finishes the button's name for a screen reader. */
+  back: "Back",
+  backTo: (label: string) => `to ${label}`,
+  nextStep: "Next step",
   progress: (done: number, total: number) => `${done} of ${total} done or skipped`,
+  /** Beside a section's name in the list of steps. */
+  sectionCount: (done: number, total: number) => `${done} of ${total}`,
   complete: (number: number | null) => (number === null ? "Complete this step" : `Complete step ${number}`),
   completeAgain: (number: number | null) => (number === null ? "Complete this step again" : `Complete step ${number} again`),
   /** Rule 8.7: a step held back by a pending earlier step of the redo takes no values until that step is done. */
@@ -280,7 +311,6 @@ export const RUNNER = {
   working: "Saving",
   marked: "Marked",
   notMarked: "Not marked",
-  progressLabel: "Progress",
   sectionLabel: "Section",
   /** Above the first step of a build, and at the top of its list of steps: the Today lines for cells in service. */
   dueTitle: "Cells in service that are due",
@@ -398,6 +428,8 @@ export const STATUS = {
   airChart: "Air readings",
   oxygenChart: "Oxygen readings",
   ratioChart: "Oxygen-to-air ratio",
+  measureLabel: "Chart",
+  measures: { oxygen: "Oxygen", air: "Air", ratio: "Ratio" },
   millivolts: "Millivolts (mV)",
   ratioAxis: "Ratio",
   /** The ratio chart's reference line, drawn for 100% oxygen. `percent` is "100%". */
@@ -409,7 +441,13 @@ export const STATUS = {
   everyCellTitle: "Every cell",
   everyCellNote: "Each registered cell, retired ones included, opens to the readings recorded for it on this device as a chart and a table.",
   noCells: "No cells are registered. The charts follow each position.",
-  electronicsTitle: "Electronics",
+  /** Where the list under the open chart leads. */
+  viewsLabel: "What Status shows",
+  showing: "Showing",
+  positionsTitle: "Cells by position",
+  inServiceCount: (count: number) => `${String(count)} in service`,
+  unitTitle: "Unit",
+  batteriesTitle: "Batteries",
   externalChart: "External battery",
   internalChart: "Internal battery",
   volts: "Volts (V)",
@@ -462,12 +500,16 @@ export const STATUS = {
 } as const;
 
 export const HISTORY = {
-  intro: "Every run kept on this device, newest first. Runs whose list version this build holds open as a build sheet.",
+  note: "Every run kept on this device, newest first.",
+  openNote: "Runs whose list version this build holds open as a build sheet.",
+  today: "Today",
   emptyTitle: "No runs yet",
   empty: "Runs appear here once you start a list from Today.",
-  columnSkipped: "Skipped",
-  columnOverrides: "Overrides",
-  columnFlags: "Flags",
+  /** After a run's status, and only when not zero. */
+  place: (done: number, total: number) => `${String(done)} of ${String(total)}`,
+  skipped: (count: number) => `${String(count)} skipped`,
+  overrides: (count: number) => `${String(count)} ${count === 1 ? "timer" : "timers"} finished early`,
+  flags: (count: number) => `${String(count)} ${count === 1 ? "flag" : "flags"}`,
   status: { active: "In progress", completed: "Completed", abandoned: "Abandoned" },
   openSteps: "Finished with open steps",
   /** In place of the counts, for a run whose records clash, are incomplete, or could not be checked. */
@@ -611,7 +653,6 @@ export const SHEET = {
 /** The unit history report: one printable record of the unit, its cells, and its recent builds. */
 export const REPORT = {
   open: "Unit report",
-  openHint: "One printable record of your unit, its cells, and its recent builds, for a service or a sale.",
   back: "All runs",
   print: "Print or save as PDF",
   printHint: "In the print dialog, choose Save as PDF to keep a file.",
@@ -685,7 +726,20 @@ export const RUN_DETAILS = {
 export const CELLS = {
   intro: "Cells you register here are named with the readings each list records, and their dates put them on Today when they are due. The lists work without them: readings are then recorded by position.",
   add: "Add a cell",
-  inServiceTitle: "In service",
+  /** The four positions on the stage, and what each one last read. */
+  positionsLabel: "Positions in the unit",
+  noCell: "No cell",
+  lastAir: "Last air reading, mV",
+  lastOxygen: "Last oxygen reading, mV",
+  lastRatio: "Oxygen-to-air ratio",
+  none: "None",
+  expires: "Expires",
+  expired: "Expired",
+  expiryUnknown: "Unknown",
+  /** After a date worked out from the manufacture month. */
+  estimate: "(estimate)",
+  open: "Open this cell's record",
+  latestReadings: "Latest readings",
   sparesTitle: "Spares",
   retiredTitle: "Retired",
   noSpares: "No spare cell is registered.",
@@ -794,8 +848,16 @@ export const CELL_FORM = {
 } as const;
 
 export const SETTINGS = {
-  maintenanceIntro: "Your own maintenance reminders, the cell order lead time, and a calendar file of their dates.",
-  maintenanceOpen: "Open Maintenance",
+  /** What each row of the list is set to now. */
+  values: {
+    unit: (generation: string, pressureUnit: string) => `${generation}, ${pressureUnit}`,
+    notEntered: "Not entered",
+    off: "Off",
+    reminders: (count: number) => (count === 0 ? "No reminders" : count === 1 ? "1 reminder" : `${count.toString()} reminders`),
+    print: "Print",
+    records: "This device only",
+  },
+  recordsTitle: "Export and import",
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",

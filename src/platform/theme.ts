@@ -9,8 +9,8 @@ export type AppliedTheme = "dark" | "light-hc";
 
 const KEY = "barefoot-choptima.theme";
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
-/** The browser bar colors: the background token of each theme (src/styles/tokens.css). */
-export const THEME_COLORS: Readonly<Record<AppliedTheme, string>> = { dark: "#0c0b09", "light-hc": "#f7f3ea" };
+/** The browser bar's color: the stage under it in each theme (`--bf-stage` in src/styles/tokens.css). */
+export const BAR_COLORS: Readonly<Record<AppliedTheme, string>> = { dark: "#1b2221", "light-hc": "#cfd8d7" };
 
 function store(): Storage | undefined {
   try {
@@ -51,7 +51,7 @@ export function applyTheme(theme: AppliedTheme, root: HTMLElement = document.doc
       if (animation instanceof CSSTransition && animation.transitionProperty.endsWith("color")) animation.finish();
     }
   }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[theme]);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR_COLORS[theme]);
 }
 
 export function cachedThemeChoice(): ThemeChoice | undefined {

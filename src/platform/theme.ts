@@ -9,7 +9,7 @@ export type AppliedTheme = "dark" | "light-hc";
 
 const KEY = "barefoot-choptima.theme";
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
-/** The browser bar's color: the stage under it in each theme (`--bf-stage` in src/styles/tokens.css). */
+/** The browser bar's color: the stage under it in each theme (`--bf-stage` in barefoot-design). */
 export const BAR_COLORS: Readonly<Record<AppliedTheme, string>> = { dark: "#1b2221", "light-hc": "#cfd8d7" };
 
 function store(): Storage | undefined {

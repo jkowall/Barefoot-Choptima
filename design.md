@@ -2,7 +2,7 @@
 
 Barefoot Choptima is a safety checklist used at the bench, on a boat, and at the water's edge, often with gloves and in sunlight. Design serves legibility, certainty about what is done and what is pending, and honest reporting. Decoration comes last.
 
-The design system lives in `src/styles/` (tokens and component styles) and `src/ui/` (React primitives). Every primitive in every state, with mock data, is shown in the component gallery at `#/gallery`. The gallery is a review surface, not a screen of the app: it exists in the development server and in a build made with `VITE_GALLERY=1`, and is left out of every other build, so it is neither in the production bundle nor in the offline cache.
+The colors, type, spacing, buttons, fields, dialogs, icons and message styles are those the three Barefoot apps share: the [`barefoot-design`](https://github.com/jkowall/barefoot-design) package, pinned to an exact version. What only this app has is in `src/styles/` (styles) and `src/ui/` (React primitives), and `src/ui/index.ts` exports both. A shared piece is changed in that package, and reaches this app when its version is raised here. Every primitive in every state, with mock data, is shown in the component gallery at `#/gallery`. The gallery is a review surface, not a screen of the app: it exists in the development server and in a build made with `VITE_GALLERY=1`, and is left out of every other build, so it is neither in the production bundle nor in the offline cache.
 
 ## The idea: the rig up front
 
@@ -26,8 +26,8 @@ A screen shows one thing at a time. A run hides the navigation and offers Today 
 - Derived native files: the iOS app icon (1024 px, no alpha channel) and launch images in `ios/App/App/Assets.xcassets/`, and the Android adaptive icon foreground with legacy square and round icons in `android/app/src/main/res/mipmap-*/`.
 - The badges in the app switcher (`src/app/badges/`, 160 px WebP cutouts) are made from this app's `public/logo.webp` and from the masters in the Barefoot Blender and Barefoot Planner repositories. Replace one when its app changes its logo.
 - Derived files in `documentation/public/`: `logo.png` (a 384 px cutout) for the documentation site's header and home page, and `favicon.png` (a 64 px cutout) for its favicon.
-- The app background is `#131615`. It appears in these places, which must match: `--bf-bg` in `src/styles/tokens.css`, `APP_BACKGROUND` in `scripts/derive-icons.mjs`, the manifest's `background_color` in `vite.config.ts`, `backgroundColor` in `capacitor.config.ts`, `ic_launcher_background` in `android/app/src/main/res/values/ic_launcher_background.xml`, and the launch screen background in `ios/App/App/Base.lproj/LaunchScreen.storyboard`.
-- The stage tops every screen, so the browser bar takes its color, `#1b2221` in the dark theme and `#cfd8d7` in Sunlight: `--bf-stage` in `src/styles/tokens.css`, `BAR_COLORS` in `src/platform/theme.ts`, and `public/theme-boot.js`. The `theme-color` meta tag in `index.html` and the manifest's `theme_color` in `vite.config.ts` hold the dark one.
+- The app background is `#131615`. It appears in these places, which must match: `--bf-bg` in `barefoot-design`, `APP_BACKGROUND` in `scripts/derive-icons.mjs`, the manifest's `background_color` in `vite.config.ts`, `backgroundColor` in `capacitor.config.ts`, `ic_launcher_background` in `android/app/src/main/res/values/ic_launcher_background.xml`, and the launch screen background in `ios/App/App/Base.lproj/LaunchScreen.storyboard`.
+- The stage tops every screen, so the browser bar takes its color, `#1b2221` in the dark theme and `#cfd8d7` in Sunlight: `--bf-stage` in `barefoot-design`, `BAR_COLORS` in `src/platform/theme.ts`, and `public/theme-boot.js`. The `theme-color` meta tag in `index.html` and the manifest's `theme_color` in `vite.config.ts` hold the dark one.
 
 ## Palette principles
 
@@ -77,7 +77,7 @@ Every state reads in grayscale. The gallery was checked with a grayscale filter 
 
 ## Contrast
 
-Every figure below is enforced by `src/ui/contrast.test.ts`, which reads `tokens.css` from disk. Floors: text 4.5:1, control boundaries and chart marks 3:1, on the background and on surfaces 1 to 3.
+Every figure below is enforced by `src/ui/contrast.test.ts`, which reads the tokens of `barefoot-design` and `src/styles/tokens.css` from disk. Floors: text 4.5:1, control boundaries and chart marks 3:1, on the background and on surfaces 1 to 3.
 
 ### Dark theme (the default)
 
@@ -143,7 +143,7 @@ In Sunlight the ground is one flat color.
 
 ## Themes
 
-A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) is the stage's in each theme. In the native apps the system bars follow the theme too (`src/platform/systemBars.ts`). Every screen, each of the Settings screens included, is checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. When the palette changes, `applyTheme` finishes color transitions before the next paint so labels stay readable against the new background. Timer progress and ordinary interactions keep their usual timing. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
+A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) is the stage's in each theme. In the native apps the system bars follow the theme too (`src/platform/systemBars.ts`). Every screen, each of the Settings screens included, is checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. When the palette changes, `applyTheme` finishes color transitions before the next paint so labels stay readable against the new background. Timer progress and ordinary interactions keep their usual timing. The dialog backdrop is set by value per theme in the tokens of `barefoot-design`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
 
 ## Type
 
@@ -165,7 +165,7 @@ A theme is one attribute on the root element: no attribute or `data-theme="dark"
 - The rig explorer is a screen of its own that fills the window: the model, its controls, and the way back. It has no navigation and no stage.
 - The active navigation item has a bar and heavier type, not only a color. A run shows no navigation.
 - The step's primary action spans the panel, within thumb reach on a phone, with Back at the start of its row. From 1400 px Skip, Add a note, and Why share the row. A pause point, the finish panel, and setup have Back in the same place.
-- Keyboard scrolling stops clear of the navigation (`scroll-padding` in `src/styles/base.css`).
+- Keyboard scrolling stops clear of the navigation (`scroll-padding` in the base styles of `barefoot-design`).
 
 ## Charts and stat tiles
 

@@ -1,6 +1,5 @@
+import { CheckIcon, FlagIcon, OverrideIcon, StatusBadge, TimerIcon } from "barefoot-design";
 import type { CSSProperties, ReactNode } from "react";
-import { StatusBadge } from "./feedback";
-import { CheckIcon, FlagIcon, OverrideIcon, TimerIcon } from "./icons";
 import { formatDuration, spokenDuration, timerView, type TimerPhase } from "./timerModel";
 
 export interface TimerProps {

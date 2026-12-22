@@ -1,13 +1,13 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { reasonIsSufficient } from "../engine";
 import { MESSAGE_SEVERITIES } from "../engine/cells/messages";
-import { Button } from "./Button";
-import { Callout, InlineFlag, severityTone } from "./feedback";
-import { ConfirmDialog, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength } from "./ReasonDialog";
-import { SegmentedChoice } from "./fields";
+import { Button, Callout, ConfirmDialog, InlineFlag, SegmentedChoice } from "barefoot-design";
+import { severityTone } from "./feedback";
+import { MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength } from "./ReasonDialog";
 import { OriginNote, StepCard, StepRow, type StepNoteView } from "./steps";
 import { Timer } from "./Timer";
 
@@ -32,9 +32,10 @@ describe("cell message tones", () => {
   });
 });
 
-/** Each CSS rule as [selector, declarations]. Enough for the flat stylesheets in src/styles. */
+/** Each CSS rule as [selector, declarations], from src/styles or, for "shared", barefoot-design. Enough for flat stylesheets. */
 function rules(file: string): [string, string][] {
-  const css = readFileSync(new URL(`../styles/${file}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const path = file === "shared" ? createRequire(import.meta.url).resolve("barefoot-design/components.css") : new URL(`../styles/${file}`, import.meta.url);
+  const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => [match[1].trim(), match[2]]);
 }
 
@@ -45,10 +46,9 @@ describe("buttons", () => {
   });
 
   it("puts red on no button style", () => {
-    expect(rules("controls.css").filter(([selector]) => selector.includes("bf-button--destructive")).length).toBeGreaterThan(0);
-    for (const [selector, body] of rules("controls.css")) {
-      if (/bf-(icon-)?button/.test(selector)) expect(body, selector).not.toMatch(/--bf-danger/);
-    }
+    const buttons = ["shared", "controls.css", "menu.css", "shell.css", "screens.css"].flatMap(rules).filter(([selector]) => /bf-(icon-)?button/.test(selector));
+    expect(buttons.filter(([selector]) => selector.includes("bf-button--destructive")).length).toBeGreaterThan(0);
+    for (const [selector, body] of buttons) expect(body, selector).not.toMatch(/--bf-danger/);
   });
 });
 

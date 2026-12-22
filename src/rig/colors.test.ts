@@ -1,9 +1,8 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { tokens } from "../styles/readTokens";
 
-// Vitest stubs CSS imports, so the token file is read from disk, as in src/ui/contrast.test.ts.
-const tokens = readFileSync(new URL("../styles/tokens.css", import.meta.url), "utf8");
 const scene = readFileSync(new URL("./scene.ts", import.meta.url), "utf8");
 const block = (selector: RegExp) => selector.exec(tokens)?.[1] ?? "";
 const themes = [

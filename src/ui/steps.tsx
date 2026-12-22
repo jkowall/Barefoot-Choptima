@@ -1,7 +1,5 @@
+import { ActiveIcon, AddedFieldMark, CheckIcon, ChevronRightIcon, ExternalIcon, type FieldMarkView, HourglassIcon, InfoIcon, PendingIcon, RedoIcon, SkipIcon, StatusBadge, type StatusTone, TagIcon } from "barefoot-design";
 import { type CSSProperties, type ReactNode, useId, useState } from "react";
-import { StatusBadge, type StatusTone } from "./feedback";
-import { AddedFieldMark, type FieldMarkView } from "./fields";
-import { ActiveIcon, CheckIcon, ChevronRightIcon, ExternalIcon, HourglassIcon, InfoIcon, PendingIcon, RedoIcon, SkipIcon, TagIcon } from "./icons";
 
 /**
  * How a step looks. Pending and active come from the run's position; completed and skipped from

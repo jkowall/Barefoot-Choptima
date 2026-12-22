@@ -53,7 +53,8 @@ Today:
 - Three.js for the 3D model, loaded only by a screen that shows it: a run, the rig explorer, and Settings
 - qrcode-generator for the Preflight tag, rendered locally as SVG
 - Vitest for unit tests, Playwright for browser smoke tests
-- Vanilla CSS: `src/index.css` imports `src/styles/`; IBM Plex Sans and Mono are bundled locally
+- Vanilla CSS: `src/index.css` imports the shared design, `barefoot-design`, then `src/styles/`; its typefaces are bundled locally
+- `barefoot-design` (<https://github.com/jkowall/barefoot-design>): the colors, type, buttons, fields, dialogs, icons and message styles the three Barefoot apps share, pinned to an exact version. Change a shared piece there, never by overriding it here
 - Capacitor 9 with iOS (Swift Package Manager) and Android shells; the plugins are Filesystem, Share, and RevenueCat Purchases (`@revenuecat/purchases-capacitor`)
 - Wrangler for Cloudflare Workers Static Assets, and the Worker script in `worker/` for `/api/*` with D1
 - VitePress for the documentation site, a dev dependency outside the app bundle
@@ -74,12 +75,12 @@ src/
 ├── auth/           # Account client for the Worker's sign-in endpoints, and its words
 ├── platform/       # PWA boundary, wake lock, signals, storage facts, tab messages
 ├── rig/            # 3D rig explorer (Three.js, loaded on demand)
-├── ui/             # Design system components
+├── ui/             # Components: barefoot-design's, re-exported, and those only this app has
 ├── gallery/        # Component gallery (development only)
-├── styles/         # tokens.css, base.css, and the component and screen styles
+├── styles/         # Colors, component and screen styles only this app has
 ├── App.tsx         # Gallery switch and app root
 ├── main.tsx        # Entry point and PWA registration
-└── index.css       # Style entry; imports src/styles/
+└── index.css       # Style entry; imports barefoot-design, then src/styles/
 worker/             # Cloudflare Worker for /api/*: sign-in, sessions, sync transport
 migrations/         # D1 schema migrations
 tests/ui/           # Playwright browser tests
@@ -171,7 +172,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 
 ### Color meaning
 
-Color is a safety signal on this checklist. Take every color from `src/styles/tokens.css`.
+Color is a safety signal on this checklist. Take every color from the tokens of `barefoot-design`, or from `src/styles/tokens.css` for the few only this app has.
 
 - Red is for brand chrome and for failed or out-of-range states only: a value outside its range, an expired cell, a cell flag. Never use red for a button, a delete action included, or for decoration.
 - Gold marks the active step, timers, and the primary action. A timer stays gold when its minimum is reached. Deleting a record and abandoning a run are never gold: each is a neutral button, and its confirmation has no gold button and opens with the focus on Cancel.
@@ -187,7 +188,7 @@ Color is a safety signal on this checklist. Take every color from `src/styles/to
 - Still pictures of the model lead the app's screens (`src/rig/stills/`, drawn by `scripts/render-rig-stills.mjs`, chosen in `src/app/stills.ts`). The same rule covers them: each says it is an illustration, and none shows a state. A step's picture comes from the step-to-part map below. In a run it holds the live model's place until the model is ready.
 - Its motion illustrations are the owner's decision (20 December 2026 for Assembly's steps, 22 December 2026 for the canister in its parts and for the loop in the pressure checks) and the only place the app shows parts going together or coming apart. Each one is approximate and states no value, limit, or interval. The loop's swelling and drawing in names the check it illustrates and never shows a result. The step-note rule is unchanged: a note never says how to perform a step.
 - Adding, changing, or removing a motion illustration, or changing which part a step points to (`src/rig/parts.ts`, `src/rig/guide.ts`), needs the owner's review before release.
-- Highlights in the model follow the color rules above and take their colors from `src/styles/tokens.css`. The model's physical finishes (fabric, metal, rubber, lighting) depict equipment and carry no state meaning; the bag colors a diver can choose are the `--bf-rig-*` tokens. Besides the model they are used in one place, the disc behind the diver's initials on the menu button, and never red there.
+- Highlights in the model follow the color rules above and take their colors from the tokens of `barefoot-design`. The model's physical finishes (fabric, metal, rubber, lighting) depict equipment and carry no state meaning; the bag colors a diver can choose are the `--bf-rig-*` tokens. Besides the model they are used in one place, the disc behind the diver's initials on the menu button, and never red there.
 - Equipment names, such as a controller, BCD, or cylinder model, describe the diver's choices. The model carries no third-party logo, label, or product photo.
 
 ### Unofficial notice

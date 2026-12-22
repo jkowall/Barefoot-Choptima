@@ -1,22 +1,26 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-// Vitest stubs CSS imports, even with ?raw, so the token file is read from disk.
-const tokens = readFileSync(new URL("../styles/tokens.css", import.meta.url), "utf8");
+import { appTokens, sharedTokens, tokens } from "../styles/readTokens";
 
 /**
- * The contrast floors in design.md, enforced against the token file for both themes and
+ * The contrast floors in design.md, enforced against the token files for both themes and
  * their stages: text 4.5:1 on every surface it sits on, interface boundaries and chart marks 3:1.
  */
 
 type Theme = Record<string, string>;
 
-function readTheme(selector: RegExp): Theme {
-  const block = selector.exec(tokens)?.[1] ?? "";
+function readTheme(selector: RegExp, source = tokens): Theme {
+  const block = selector.exec(source)?.[1] ?? "";
   const theme: Theme = {};
-  for (const match of block.matchAll(/--bf-([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/gi)) theme[match[1]] = match[2].toLowerCase();
+  for (const match of block.matchAll(/--bf-([a-z0-9-]+):\s*(#[0-9a-f]{6}|var\(--bf-[a-z0-9-]+\))\s*;/gi)) theme[match[1]] = match[2].toLowerCase();
   return theme;
+}
+
+/** Follows a token that names another one to its color. */
+function resolved(theme: Theme): Theme {
+  const color = (value: string): string => { const name = /^var\(--bf-(.+)\)$/.exec(value)?.[1]; return name === undefined ? value : color(theme[name]); };
+  return Object.fromEntries(Object.entries(theme).map(([name, value]) => [name, color(value)]));
 }
 
 const dark = readTheme(/:root,\s*:root\[data-theme="dark"\]\s*\{([^}]*)\}/);
@@ -39,17 +43,28 @@ const BOUNDARIES = ["line-strong", "accent-edge", "series-1", "series-2", "serie
 
 /** Each theme's values inside the stage. */
 const stages = {
-  dark: {
+  dark: resolved({
     ...dark,
     ...readTheme(/:root\[data-theme="dark"\]\s*\{([^}]*--bf-stage:[^}]*)\}/),
-    ...readTheme(/\n\.bf-stage,[^{]*\{([^}]*)\}/),
-  },
-  light: {
+    ...readTheme(/\n\.bf-stage \{([^}]*)\}/),
+  }),
+  light: resolved({
     ...light,
     ...readTheme(/:root\[data-theme="light-hc"\]\s*\{([^}]*--bf-stage:[^}]*)\}/),
-    ...readTheme(/:root\[data-theme="light-hc"\] \.bf-stage,[^{]*\{([^}]*)\}/),
-  },
+    ...readTheme(/:root\[data-theme="light-hc"\] \.bf-stage \{([^}]*)\}/),
+  }),
 };
+
+describe("the interactive model's ground", () => {
+  it.each([
+    ["dark", /\n\.bf-stage \{([^}]*)\}/, /\n\.rig-studio,\s*\.rig-preview \{([^}]*)\}/],
+    ["light-hc", /\n:root\[data-theme="light-hc"\] \.bf-stage \{([^}]*)\}/, /\n:root\[data-theme="light-hc"\] \.rig-studio,[^{]*\.rig-preview \{([^}]*)\}/],
+  ])("takes the stage's values in the %s theme", (_name, stage, model) => {
+    const values = readTheme(stage, sharedTokens);
+    expect(values).not.toEqual({});
+    expect(readTheme(model, appTokens)).toEqual(values);
+  });
+});
 
 // The ground runs from --bf-stage at its edge to --bf-stage-light behind the picture; controls sit on the surfaces.
 describe.each([

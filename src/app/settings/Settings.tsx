@@ -38,6 +38,7 @@ import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, GENERATION_SHORT, IMPORT, MAINTE
 import { AccountPanel, accountValue, showHeading, useAccount, type Account } from "./Account";
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
+import { RigOverview, useWide } from "./RigOverview";
 
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 
@@ -171,7 +172,7 @@ function Group({ id, title, children }: { readonly id: string; readonly title: s
 
 const SECTION_TITLES: Readonly<Record<SettingsSection, string>> = {
   unit: SETTINGS.unitTitle,
-  rig: SETTINGS.rigTitle,
+  rig: SETTINGS.unitTitle,
   appearance: APPEARANCE.title,
   people: SETTINGS.peopleTitle,
   times: SETTINGS.timesTitle,
@@ -195,6 +196,7 @@ export function SettingsScreen() {
   const section = useApp((state) => state.settingsSection);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const account = useAccount(headingRef);
+  const wide = useWide();
   const { dismiss } = account;
   // The row that was open, so the focus goes back to it with the list.
   const opened = useRef<SettingsSection | undefined>(undefined);
@@ -206,7 +208,7 @@ export function SettingsScreen() {
       return;
     }
     if (opened.current === undefined) return;
-    document.getElementById(rowId(opened.current))?.focus();
+    document.getElementById(rowId(opened.current === "rig" ? "unit" : opened.current))?.focus();
     if (opened.current === "account") dismiss();
     opened.current = undefined;
   }, [section, dismiss]);
@@ -216,7 +218,10 @@ export function SettingsScreen() {
     return (
       <>
         <Stage back={<BackLink to="today" />} size="band" title={NAV.settings} />
-        <div className="bf-screen bf-settings"><SettingsList account={account} settings={settings} /></div>
+        <div className="bf-screen bf-settings bf-settings--list">
+          <SettingsList account={account} settings={settings} />
+          {wide && <RigOverview settings={settings} />}
+        </div>
       </>
     );
   }
@@ -232,15 +237,13 @@ export function SettingsScreen() {
         titleRef={headingRef}
       />
       <div className="bf-screen bf-settings">
-        {section === "unit" && <UnitPanel settings={settings} />}
-        {section === "rig" && (
+        {(section === "unit" || section === "rig") && (
           <Panel>
-            <p className="bf-panel__note">{SETTINGS.rigIntro}</p>
-            <RigSetup generation={settings.generation} />
+            <RigSetup generation={settings.generation} start={section === "unit" ? "unit" : "parts"}><UnitFields settings={settings} /></RigSetup>
           </Panel>
         )}
         {section === "appearance" && <AppearancePanel settings={settings} />}
-        {section === "people" && <PeoplePanel settings={settings} />}
+        {section === "people" && <DiverPanel settings={settings} />}
         {section === "times" && <TimesPanel settings={settings} />}
         {section === "thresholds" && <ThresholdsPanel settings={settings} />}
         {section === "signals" && <SignalsPanel settings={settings} />}
@@ -273,17 +276,15 @@ function SettingsList({ settings, account }: { readonly settings: Settings; read
   const facts = useStorageFacts();
   const limits = thresholds(settings);
   const signals = signalSettings(settings);
-  const people = [settings.diverName, unitSerialOf(settings)].filter((value) => value !== undefined);
   const on = [...(signals.sound ? [SETTINGS.sound] : []), ...(signals.vibration ? [SETTINGS.vibration] : [])];
   const row = (section: SettingsSection, value: string) => (
     <li key={section}><Row id={rowId(section)} onOpen={() => openSettingsSection(section)} title={SECTION_TITLES[section]} value={value} /></li>
   );
   return (
     <ul className="bf-rows bf-settings__list">
-      {row("unit", settings.generation === undefined ? "" : SETTINGS.values.unit(FIRST_RUN.generationOptions[settings.generation], settings.pressureUnit))}
-      {row("rig", rigLabel(settings.rig ?? initialRig))}
+      {row("unit", settings.generation === undefined ? "" : SETTINGS.values.unit(GENERATION_SHORT[settings.generation], settings.rig?.name ?? rigLabel(settings.rig ?? initialRig)))}
       {row("appearance", APPEARANCE.themes[settings.theme ?? "dark"])}
-      {row("people", people.length === 0 ? SETTINGS.values.notEntered : people.join(", "))}
+      {row("people", settings.diverName ?? SETTINGS.values.notEntered)}
       {row("times", `${formatSpan(idleThreshold(settings))}, ${formatSpan(staleThreshold(settings))}`)}
       {row("thresholds", `${formatPercent(limits.betweenCells)}, ${formatPercent(limits.absolute)}`)}
       {row("signals", on.length === 0 ? SETTINGS.values.off : on.join(", "))}
@@ -353,13 +354,15 @@ function NotSaved({ failed }: { readonly failed: boolean }) {
   return failed ? <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout> : null;
 }
 
-function UnitPanel({ settings }: { readonly settings: Settings }) {
+/** The unit itself: what decides the lists, and which builds count as its own. */
+function UnitFields({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
+  const serial = unitSerialOf(settings) ?? "";
   // The generation selects the list content, so a change asks first; the control shows the stored
   // generation until the diver confirms.
   const [pending, setPending] = useState<UnitGeneration | undefined>(undefined);
   return (
-    <Panel>
+    <>
       <SegmentedChoice
         hint={SETTINGS.generationHint}
         label={FIRST_RUN.generationLabel}
@@ -371,6 +374,10 @@ function UnitPanel({ settings }: { readonly settings: Settings }) {
         ]}
         value={settings.generation}
       />
+      <TextSetting field="unitSerial" hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" stored={serial} />
+      {settings.unitSerial !== undefined && serial === "" && settings.unitSerialGeneration !== undefined && settings.generation !== undefined && (
+        <p className="bf-field__hint">{SETTINGS.serialOfOther(settings.unitSerial, GENERATION_SHORT[settings.unitSerialGeneration], GENERATION_SHORT[settings.generation])}</p>
+      )}
       <SegmentedChoice
         hint={SETTINGS.pressureHint}
         label={FIRST_RUN.pressureLabel}
@@ -395,7 +402,7 @@ function UnitPanel({ settings }: { readonly settings: Settings }) {
         open={pending !== undefined}
         title={pending === undefined ? "" : SETTINGS.generationTitle(GENERATION_WORDS[pending])}
       />
-    </Panel>
+    </>
   );
 }
 
@@ -417,40 +424,41 @@ function AppearancePanel({ settings }: { readonly settings: Settings }) {
   );
 }
 
-function PeoplePanel({ settings }: { readonly settings: Settings }) {
-  // As in NumberSetting: a draft over the stored values, which shows them again once they change.
-  const storedName = settings.diverName ?? "";
-  const storedSerial = unitSerialOf(settings) ?? "";
-  const [draft, setDraft] = useState<{ readonly name: string; readonly serial: string; readonly base: string } | undefined>(undefined);
-  const base = `${storedName}\u0000${storedSerial}`;
-  const current = draft !== undefined && draft.base === base ? draft : { name: storedName, serial: storedSerial };
-  const diverName = current.name;
-  const unitSerial = current.serial;
-  const setDiverName = (name: string) => setDraft({ name, serial: unitSerial, base });
-  const setUnitSerial = (serial: string) => setDraft({ name: diverName, serial, base });
+/** The diver's name or the unit's serial: one field with its own Save, trimmed, and removed when nothing is left. */
+function TextSetting({ field, stored, label, hint, maxLength, name }: {
+  readonly field: "diverName" | "unitSerial";
+  readonly stored: string;
+  readonly label: string;
+  readonly hint: ReactNode;
+  readonly maxLength: number;
+  readonly name: string;
+}) {
+  // As in NumberSetting: a draft over the stored value, which shows it again once it changes.
+  const [draft, setDraft] = useState<{ readonly raw: string; readonly base: string } | undefined>(undefined);
+  const raw = draft !== undefined && draft.base === stored ? draft.raw : stored;
   const [outcome, setOutcome] = useState<Outcome>(undefined);
   const submit = async () => {
-    // Only what was typed over: the other field can have changed in another tab, or on another device,
-    // and a serial that is put back makes the builds of another unit count. Storage refuses text with
-    // surrounding space: trim, and remove the field when nothing is left.
-    const error = await updateSettings({
-      ...(diverName.trim() === storedName ? {} : { diverName: trimmedOrAbsent(diverName) }),
-      ...(unitSerial.trim() === storedSerial ? {} : { unitSerial: trimmedOrAbsent(unitSerial) }),
-    });
+    // Only what was typed over: the value can have changed in another tab, or on another device, and
+    // a serial that is put back makes the builds of another unit count.
+    const error = await updateSettings(raw.trim() === stored ? {} : { [field]: trimmedOrAbsent(raw) });
     setOutcome(error === undefined ? "saved" : "not-saved");
     if (error === undefined) setDraft(undefined);
   };
   return (
-    <Panel>
-      <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" onChange={(value) => { setDiverName(value); setOutcome(undefined); }} value={diverName} />
-      <TextField hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" onChange={(value) => { setUnitSerial(value); setOutcome(undefined); }} value={unitSerial} />
-      {settings.unitSerial !== undefined && storedSerial === "" && settings.unitSerialGeneration !== undefined && settings.generation !== undefined && (
-        <p className="bf-field__hint">{SETTINGS.serialOfOther(settings.unitSerial, GENERATION_SHORT[settings.unitSerialGeneration], GENERATION_SHORT[settings.generation])}</p>
-      )}
+    <div className="bf-setting">
+      <TextField hint={hint} label={label} maxLength={maxLength} name={name} onChange={(value) => { setDraft({ raw: value, base: stored }); setOutcome(undefined); }} value={raw} />
       <div className="bf-setting__actions">
         <Button onClick={() => void submit()} variant="secondary">{SETTINGS.save}</Button>
         <OutcomeLine outcome={outcome} refused="" />
       </div>
+    </div>
+  );
+}
+
+function DiverPanel({ settings }: { readonly settings: Settings }) {
+  return (
+    <Panel>
+      <TextSetting field="diverName" hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" stored={settings.diverName ?? ""} />
     </Panel>
   );
 }

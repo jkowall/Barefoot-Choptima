@@ -201,20 +201,21 @@ The diver's own reminders, the cell order lead time, and the calendar file ([Mai
 
 A list of rows, each with its current value. A row opens its own screen, with the way back to the list on the stage; going back puts the focus on the row. Which screen is open is app state, never in the address, and choosing Settings in the navigation shows the list again. Every write goes through `updateSettings()`, which reads the stored record, merges the change, writes it, and updates app state together in the write queue, so a second change made before the first is written never puts the first back. A group stored as one value (the thresholds, the signals) is changed by a function of the stored record, so a quick second edit in the group keeps the first; using the defaults again removes the group. The rows, in order:
 
-1. **Your unit.** Generation and pressure unit. A generation change asks first, in the ordinary confirmation ("Use the first generation lists?"), and the control shows the stored generation until the diver confirms. The pressure unit is written on one tap. A change applies to runs started afterwards.
-2. **Rig setup.** The saved rig (`src/rig/RigSetup.tsx`): the unit's fields, or the tanks and BCD, each written as it changes, with the 3D model on request. It is the one place the explorer's rig is edited; the explorer links here. The scrubber alone can also be switched on its part in the explorer. Nothing in it reaches a run.
-3. **Appearance.** The theme: Dark (the default), Sunlight (the high-contrast light theme), or Match device, which follows the device's light or dark setting and uses Sunlight for light. It applies at once, to every screen and the 3D explorer, and a copy in this browser's localStorage lets the next load paint in it before the records open. Colors keep their meaning in every theme.
-4. **Diver and unit.** Diver name and unit serial, trimmed, left out when empty. The diver name says it is sent nowhere, and the serial that it is sent only once the device syncs.
-5. **Time limits.** The idle gap before a recheck (10 to 1,440 minutes, default 30) and when a build counts as stale (1 to 168 hours, default 24), each labeled as the diver's own choice, since the manufacturer's manuals and checklists state no validity window.
-6. **Cell check thresholds.** Between cells and against the expected ratio, as percentages from 1 to 10, each with its default and source from `THRESHOLD_NOTES`, and "Use the defaults" when either is set.
-7. **Timer signals.** Sound and vibration at a timer's minimum.
-8. **Account** (below).
-9. **Barefoot Choptima Pro.** In the native apps only: the subscription.
-10. **Maintenance.** Opens the Maintenance screen.
-11. **Preflight tag.** The tag's address (this app's own origin and path with `#/preflight`), the QR code drawn as one SVG path from `qrcode-generator` on the device, and **Print the tag**, which marks the document root so the print styles show the code and its caption alone.
-12. **Storage.** Whether the app is running installed and whether the browser has granted persistent storage, the statement that a browser can remove a site's data and that the app keeps no copy outside the browser until an export file is saved, and a button that asks the browser to keep the data and shows its answer.
-13. **Export and import** (below).
-14. **About.** The version, the unofficial notice, the license, the project links (new tab), the legal pages, and the other Barefoot apps: links to Barefoot Blender and Barefoot Planner (new tab), each with a line on what it is for.
+1. **Unit and rig.** One screen (`src/rig/RigSetup.tsx`) with three groups of fields and the 3D model always in view. **Your unit**: generation, unit serial, and pressure unit. A generation change asks first, in the ordinary confirmation ("Use the first generation lists?"), and the control shows the stored generation until the diver confirms. The serial is trimmed, left out when empty, and says that it is sent only once the device syncs. The pressure unit is written on one tap. A change applies to runs started afterwards. **Unit parts** and **Tanks & BCD** are the saved rig: the setup in use, with adding, renaming, and deleting one, then the fields, each written as it changes to the setup it was made on. The setups do not show with Your unit, because switching one never changes the unit itself. It is the one place the explorer's rig is edited; the explorer links to Unit parts. The scrubber alone can also be switched on its part in the explorer. Nothing in the rig reaches a run.
+2. **Appearance.** The theme: Dark (the default), Sunlight (the high-contrast light theme), or Match device, which follows the device's light or dark setting and uses Sunlight for light. It applies at once, to every screen and the 3D explorer, and a copy in this browser's localStorage lets the next load paint in it before the records open. Colors keep their meaning in every theme.
+3. **Diver.** Diver name, trimmed, left out when empty. It says it is sent nowhere.
+4. **Time limits.** The idle gap before a recheck (10 to 1,440 minutes, default 30) and when a build counts as stale (1 to 168 hours, default 24), each labeled as the diver's own choice, since the manufacturer's manuals and checklists state no validity window.
+5. **Cell check thresholds.** Between cells and against the expected ratio, as percentages from 1 to 10, each with its default and source from `THRESHOLD_NOTES`, and "Use the defaults" when either is set.
+6. **Timer signals.** Sound and vibration at a timer's minimum.
+7. **Account** (below).
+8. **Barefoot Choptima Pro.** In the native apps only: the subscription.
+9. **Maintenance.** Opens the Maintenance screen.
+10. **Preflight tag.** The tag's address (this app's own origin and path with `#/preflight`), the QR code drawn as one SVG path from `qrcode-generator` on the device, and **Print the tag**, which marks the document root so the print styles show the code and its caption alone.
+11. **Storage.** Whether the app is running installed and whether the browser has granted persistent storage, the statement that a browser can remove a site's data and that the app keeps no copy outside the browser until an export file is saved, and a button that asks the browser to keep the data and shows its answer.
+12. **Export and import** (below).
+13. **About.** The version, the unofficial notice, the license, the project links (new tab), the legal pages, and the other Barefoot apps: links to Barefoot Blender and Barefoot Planner (new tab), each with a line on what it is for.
+
+From 900 px, the rig stands beside the list (`src/app/settings/RigOverview.tsx`): the setup in use in 3D, its unit, serial, tanks, BCD, stage cylinders, and unit parts, and **Change the rig**, which opens Unit parts. The model loads once the list has been open for a moment, and never on a narrower screen.
 
 A number outside its bounds is refused at its field, with the bounds in the message, in the caution treatment (violet, dashed): nothing failed, and nothing is written. A failed write reads "Not saved".
 

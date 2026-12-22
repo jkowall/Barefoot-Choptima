@@ -39,8 +39,8 @@ async function settingsRecord(page: Page): Promise<Record<string, unknown>> {
 test("keeps every setting across a reload, stores a name trimmed, and refuses a threshold out of bounds at its field", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await openSetting(page, "Your unit");
-  const unit = page.getByRole("region", { name: "Your unit" });
+  await openSetting(page, "Unit and rig");
+  const unit = page.getByRole("region", { name: "Unit and rig" });
   // A change of generation asks first; the stored generation stays until the diver confirms.
   await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
   const confirm = page.getByRole("dialog", { name: "Use the first generation lists?" });
@@ -56,10 +56,12 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   // The pressure unit writes on one tap.
   await unit.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
   await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
-  await openSetting(page, "Diver and unit");
-  const people = page.getByRole("region", { name: "Diver and unit" });
+  await unit.getByLabel("Unit serial").fill(" CM-0042 ");
+  await unit.getByRole("button", { name: "Save" }).click();
+  await expect(unit.getByText("Saved.")).toBeVisible();
+  await openSetting(page, "Diver");
+  const people = page.getByRole("region", { name: "Diver" });
   await people.getByLabel("Diver name").fill("  Ana Diver  ");
-  await people.getByLabel("Unit serial").fill(" CM-0042 ");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByText("Saved.")).toBeVisible();
   await saveNumber(page, "Time limits", "Idle gap before a recheck", "45");
@@ -83,15 +85,15 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await page.reload();
   await openSettings(page);
   // The list says what each row is set to.
-  for (const row of ["Your unit First generation, psi", "Diver and unit Ana Diver, CM-0042", "Time limits 45 min, 12 h", "Cell check thresholds 4%, 6.5%", "Timer signals Off"]) {
+  for (const row of ["Unit and rig Gen 1, Independent doubles · 2 × LP50", "Diver Ana Diver", "Time limits 45 min, 12 h", "Cell check thresholds 4%, 6.5%", "Timer signals Off"]) {
     await expect(page.getByRole("button", { name: row, exact: true })).toBeVisible();
   }
-  await openSetting(page, "Your unit");
+  await openSetting(page, "Unit and rig");
   await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
   await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
-  await openSetting(page, "Diver and unit");
+  await expect(unit.getByLabel("Unit serial")).toHaveValue("CM-0042");
+  await openSetting(page, "Diver");
   await expect(people.getByLabel("Diver name")).toHaveValue("Ana Diver");
-  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0042");
   await openSetting(page, "Time limits");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Idle gap before a recheck")).toHaveValue("45");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("A build counts as stale after")).toHaveValue("12");
@@ -148,9 +150,9 @@ test("goes straight to Today once the notice is accepted, and shows it again for
   await expect(page.getByText("Your unit settings on this device are kept.")).toBeVisible();
   await page.getByRole("button", { name: "I have read this and accept it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-  await openSetting(page, "Your unit");
-  await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "First generation" })).toBeChecked();
-  await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await openSetting(page, "Unit and rig");
+  await expect(page.getByRole("region", { name: "Unit and rig" }).getByRole("radio", { name: "First generation" })).toBeChecked();
+  await expect(page.getByRole("region", { name: "Unit and rig" }).getByRole("radio", { name: "psi", exact: true })).toBeChecked();
 });
 
 test("exports everything, and an import on a cleared device restores the same runs, cells, and settings", async ({ page }) => {
@@ -605,27 +607,30 @@ test("a name saved in a tab that has not heard of a new unit serial leaves the s
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  const people = await openSetting(first, "Diver and unit");
+  const people = await openSetting(first, "Unit and rig");
   await people.getByLabel("Unit serial").fill("CM-0001");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByText("Saved")).toBeVisible();
   const second = await context.newPage();
   await second.goto("/#/settings");
-  const there = await openSetting(second, "Diver and unit");
+  const there = await openSetting(second, "Unit and rig");
   await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0001");
   await holdChanges(first);
   await there.getByLabel("Unit serial").fill("CM-0002");
   await there.getByRole("button", { name: "Save" }).click();
   await expect(there.getByText("Saved")).toBeVisible();
-  // This tab still shows the first serial. It saves the name alone, and then shows what is stored.
+  // This tab still shows the first serial. A space after it is no change to it, so it writes none.
   await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0001");
-  // A space after the serial is no change to it.
-  await people.getByLabel("Diver name").fill("Ana");
   await people.getByLabel("Unit serial").fill("CM-0001 ");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0002");
+  await openSetting(first, "Diver");
+  await people.getByLabel("Diver name").fill("Ana");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("Saved.")).toBeVisible();
   await second.reload();
-  await openSetting(second, "Diver and unit");
+  await openSetting(second, "Unit and rig");
   await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0002");
+  await openSetting(second, "Diver");
   await expect(there.getByLabel("Diver name")).toHaveValue("Ana");
 });

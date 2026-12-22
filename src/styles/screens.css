@@ -391,6 +391,16 @@
 .bf-settings__group > p, .bf-settings__group > .bf-tag > p { max-width: var(--bf-measure); }
 .bf-settings__group + .bf-settings__group { padding-top: var(--bf-space-5); border-top: 1px solid var(--bf-line); }
 .bf-settings__list { margin-top: calc(-1 * var(--bf-space-5)); border-top: 0; }
+/* Beside the list on a wide screen: the rig and what it is made of. */
+@media (min-width: 900px) {
+  .bf-screen.bf-settings--list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--bf-space-12); align-items: start; }
+}
+.bf-rig-overview { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-3); }
+.bf-rig-overview__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bf-space-2) var(--bf-space-4); }
+.bf-rig-overview .rig-step .rig-preview { height: clamp(300px, 46svh, 34rem); }
+.bf-rig-overview__facts { display: grid; margin: 0; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--bf-space-3) var(--bf-space-6); }
+.bf-rig-overview__facts dt { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
+.bf-rig-overview__facts dd { margin: 0; overflow-wrap: anywhere; font-weight: 500; }
 .bf-setting { display: grid; max-width: 36rem; gap: var(--bf-space-2); }
 .bf-setting__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bf-space-3); }
 

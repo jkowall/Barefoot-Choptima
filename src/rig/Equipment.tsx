@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { updateSettings } from "../app/store";
 import { bcdNames, changeLayout, defaultUnit, layout, matchTo, MAX_STAGES, mediaNames, profile, setCylinder, STAGE_LABEL_MAX, stageProfile, unitChoices,
   type Layout, type Rig, type Side, type Stage, type UnitOptions } from "./config";
+import { putSetup } from "./setups";
 
 /** A small segmented group that still works with keyboard or touch. */
 export function Choices<T extends string>({ label, options, value, choose }: {
@@ -43,7 +44,7 @@ export function Equipment({ rig: saved, unitSetup }: { rig: Rig; unitSetup: bool
   const waiting = useRef<Rig>(undefined);
   const write = async (next: Rig): Promise<boolean> => {
     try {
-      const failure = await updateSettings({ rig: next });
+      const failure = await updateSettings(stored => ({ rig: putSetup(stored?.rig, next) }));
       setError(!!failure);
       if (!failure) setConfirm(false);
       return !failure;
@@ -77,7 +78,7 @@ export function Equipment({ rig: saved, unitSetup }: { rig: Rig; unitSetup: bool
     if (rig.mount === "doubles") doubles.current = layout(rig);
     drafts.current[layout(rig)] = rig;
     setEditing("left");
-    void save({ ...(drafts.current[target] ?? changeLayout(rig, target)), media: rig.media, unit: rig.unit, regulators: rig.regulators, stages: rig.stages });
+    void save({ ...(drafts.current[target] ?? changeLayout(rig, target)), name: rig.name, others: rig.others, media: rig.media, unit: rig.unit, regulators: rig.regulators, stages: rig.stages });
   };
   const match = (from: Side) => { void save(matchTo(rig, from)); };
   const short = (s: Side) => profile(rig[s]).name;
@@ -159,7 +160,7 @@ export function Equipment({ rig: saved, unitSetup }: { rig: Rig; unitSetup: bool
         </>
       )}
       </>}
-      <p className="rig-note" role="status">{error ? "Could not save this change. Try again." : "Only the last setup is kept on this device."}</p>
+      <p className="rig-note" role="status">{error ? "Could not save this change. Try again." : "Each change is saved to this setup as you make it."}</p>
     </fieldset>
   );
 }

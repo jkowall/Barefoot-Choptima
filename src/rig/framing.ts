@@ -62,7 +62,10 @@ export function wearerAngle({ part, detail }: Selection, options: UnitOptions, s
   if (part === "hud") return new Vector3(options.display === "nerd2" ? .64 : .36, .16, -1);
 }
 
-export function focusAngle({ part, detail }: Selection, step?: string) {
+export function focusAngle({ part, detail }: Selection, step?: string, rearClear = true) {
+  // The Y-block sits on the wearer side. Retain the outside view
+  // when the diver or back-mounted gear would obscure the fittings.
+  if (rearClear && part === "gasLines" && detail !== "Diluent hose") return new Vector3(.12, .08, -1);
   const named = step === undefined ? undefined : stepAngles[step];
   if (named) return new Vector3(...named);
   if (step === "bore-plug") return new Vector3(-1, .08, .31);

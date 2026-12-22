@@ -17,9 +17,11 @@ The full wording, values, and fields of every step are in the proofread sheet, [
 
 ## One step in focus
 
-The step card shows the list and section, the place in the list, the official step number where there is one, the action in large type, its detail, its fields, and its timer. The header shows progress as "n of m done or skipped".
+A picture at the top shows the part the step is about, or the whole unit when the step is about no single part. It is an illustration only: it shows equipment, never the state of your own. **Show 3D** puts the model you can turn in its place. Under the picture, a strip has one mark for each step of the list, by section: a tall mark for the step in focus, a broken one for a step that was skipped or needs a redo or a recheck, and a thin one for a step still to come.
 
-Each step is completed on its own. There is no way to complete several steps at once, and no "complete all". Buttons read "Complete step 12", "Skip", and "Add a note". "All steps" opens an overview of every step with its state, and "Back to the step" returns.
+The step shows the list and section, the place in the list, the official step number where there is one, the action in large type, its detail, its fields, and its timer. In a wide window the next two steps are named under it.
+
+Each step is completed on its own. There is no way to complete several steps at once, and no "complete all". Buttons read "Complete step 12", "Skip", and "Add a note". "All steps" opens a list of every step with its state, and "Back to the step" returns. "Today" leaves the run open and goes back to Today. A timer that is running keeps running.
 
 Completing or skipping moves you to the next step that applies and is still pending. A step can depend on an earlier answer. If an answer changes after a later step was completed, that step is marked stale: "An earlier answer changed after this step was completed". Reopen it and complete it again so its record matches.
 

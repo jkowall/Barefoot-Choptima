@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const tokens = readFileSync(new URL("../styles/tokens.css", import.meta.url), "utf8");
 
 /**
- * The contrast floors in design.md, enforced against the token file for both themes:
+ * The contrast floors in design.md, enforced against the token file for both themes and the stage:
  * text 4.5:1 on every surface it sits on, interface boundaries and chart marks 3:1.
  */
 
@@ -36,6 +36,27 @@ function contrastRatio(a: string, b: string): number {
 const SURFACES = ["bg", "surface-1", "surface-2", "surface-3"];
 const TEXT = ["text", "text-muted", "text-faint", "accent-text", "safe", "caution", "danger"];
 const BOUNDARIES = ["line-strong", "accent-edge", "series-1", "series-2", "series-3", "series-4"];
+
+/** The stage's own values, over whichever theme is on. Its ground is --bf-stage; its controls sit on the surfaces. */
+const stage = {
+  ...readTheme(/:root\s*\{([^}]*--bf-stage:[^}]*)\}/),
+  ...readTheme(/\.bf-stage,[^{]*\{([^}]*)\}/),
+};
+
+describe("the stage's tokens", () => {
+  const ground = ["stage", ...SURFACES];
+
+  it.each(TEXT)("keeps %s at 4.5:1 or more on the stage and on what sits on it", (token) => {
+    for (const surface of ground) expect(contrastRatio(stage[token], stage[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps control boundaries at 3:1 or more, and ink readable on state fills", () => {
+    for (const token of ["line-strong", "accent-edge"]) {
+      for (const surface of ground) expect(contrastRatio(stage[token], stage[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(3);
+    }
+    for (const state of ["safe", "caution", "danger"]) expect(contrastRatio(stage[`${state}-ink`], stage[state]), state).toBeGreaterThanOrEqual(4.5);
+  });
+});
 
 describe.each([
   ["dark", dark],

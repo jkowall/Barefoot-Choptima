@@ -72,7 +72,7 @@ try {
         // The scene asks for the same context and gets this one, which keeps its pixels to read back.
         canvas.getContext("webgl2", { alpha: true, antialias: true, preserveDrawingBuffer: true });
         const unit = { ...defaultUnit, bagColor: view.bag ?? defaultUnit.bagColor };
-        const scene = createScene(canvas, generation, "cartridge", unit, initialRig.mount, false, () => {}, () => {}, () => {});
+        const scene = createScene(canvas, generation, "cartridge", unit, initialRig.mount, () => {}, () => {}, () => {});
         scene.update({ rig: initialRig, layers, isolated: false, spread: 0, tray: [], ...view });
         if (view.home) scene.command("home");
         await new Promise((resolve) => setTimeout(resolve, 400));

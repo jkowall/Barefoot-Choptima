@@ -21,7 +21,7 @@ Every entry notes which entries of the run its device had. When two devices each
 
 ## The History list
 
-Each row shows the list, start time, status (In progress, Completed, Abandoned, Finished with open steps, Records clash, Records incomplete, or Records not checked), generation, the diver, unit serial, location, and buddy where recorded, and three counts: skipped steps, overrides (timers finished early), and flags (values outside their range, plus the flags the run's own cell check raised).
+The runs are grouped by day. Each row shows the start time, the list, its status (In progress, Completed, Abandoned, Finished with open steps, Records clash, Records incomplete, or Records not checked), and the diver, unit serial, location, and buddy where recorded. It names the generation when it is not the one in Settings. When there were any, it counts skipped steps, timers finished early, and flags (values outside their range, plus the flags the run's own cell check raised).
 
 A run made with a list version this build does not hold says "Content version not held" in place of counts. It cannot be shown step by step here, but its records are kept and are in your export, and it can still be deleted.
 

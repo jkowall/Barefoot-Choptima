@@ -4,6 +4,17 @@ Barefoot Choptima is a safety checklist used at the bench, on a boat, and at the
 
 The design system lives in `src/styles/` (tokens and component styles) and `src/ui/` (React primitives). Every primitive in every state, with mock data, is shown in the component gallery at `#/gallery`. The gallery is a review surface, not a screen of the app: it exists in the development server and in a build made with `VITE_GALLERY=1`, and is left out of every other build, so it is neither in the production bundle nor in the offline cache.
 
+## The idea: the rig up front
+
+Every screen has two parts.
+
+- **The stage** is a pale bench, the same in both themes, that carries the screen's title and a still picture of the unit. On Today it is the whole unit in the diver's own bag color. In a run it is the part the step concerns, or the whole unit when the step concerns no single part. On Cells it is the cell at each position.
+- **The panel** under it, or beside it from 900 px, is where the diver reads, types, and confirms. It is near-black in the dark theme and white in Sunlight.
+
+The pictures are rendered from the 3D explorer's own model by `node scripts/render-rig-stills.mjs` into `src/rig/stills/`, and `src/app/stills.ts` chooses one through the explorer's step-to-part map, so a still and the 3D view never point at different parts. Every stage with a picture says "Illustration only". A still shows equipment and never a state: no glow, color, or mark on it says anything about the diver's unit. The interactive model still opens only on request.
+
+A screen shows one thing at a time. A run hides the navigation and offers Today and All steps instead. Status shows one chart, with the others listed beneath it by their latest values. Settings is a list of rows, each opening its own screen.
+
 ## Brand identity
 
 - Name: Barefoot Choptima. Monogram: BC.
@@ -12,12 +23,13 @@ The design system lives in `src/styles/` (tokens and component styles) and `src/
 - Derived files in `public/`: `logo.webp` for display inside the app, `logo-32.png` and `logo-64.png` for the favicon and header, `logo-180.png` for the Apple touch icon, and `logo-192.png`, `logo-512.png`, and `logo-512-maskable.png` for the web manifest. The three manifest icons are kept out of the offline cache.
 - Derived native files: the iOS app icon (1024 px, no alpha channel) and launch images in `ios/App/App/Assets.xcassets/`, and the Android adaptive icon foreground with legacy square and round icons in `android/app/src/main/res/mipmap-*/`.
 - Derived files in `documentation/public/`: `logo.png` (a 384 px cutout) for the documentation site's header and home page, and `favicon.png` (a 64 px cutout) for its favicon.
-- The app background is `#0c0b09`. It appears in these places, which must match: `--bf-bg` in `src/styles/tokens.css`, `APP_BACKGROUND` in `scripts/derive-icons.mjs`, the `theme-color` meta tag in `index.html`, the manifest's `theme_color` and `background_color` in `vite.config.ts`, `backgroundColor` in `capacitor.config.ts`, `ic_launcher_background` in `android/app/src/main/res/values/ic_launcher_background.xml`, and the launch screen background in `ios/App/App/Base.lproj/LaunchScreen.storyboard`.
+- The app background is `#131615`. It appears in these places, which must match: `--bf-bg` in `src/styles/tokens.css`, `APP_BACKGROUND` in `scripts/derive-icons.mjs`, the manifest's `background_color` in `vite.config.ts`, `backgroundColor` in `capacitor.config.ts`, `ic_launcher_background` in `android/app/src/main/res/values/ic_launcher_background.xml`, and the launch screen background in `ios/App/App/Base.lproj/LaunchScreen.storyboard`.
+- The stage tops every screen in both themes, so the browser bar takes its color, `#cfd8d7`: `--bf-stage` in `src/styles/tokens.css`, the `theme-color` meta tag in `index.html`, and the manifest's `theme_color` in `vite.config.ts`.
 
 ## Palette principles
 
-- Warm near-black flat surfaces taken from the logo's black field, cream type from its lettering, gold from its engraving. Hairline rules. No gradients, glows, or shadows.
-- The ribbon red (`--bf-brand-red`, `#9e2a1f`) is brand chrome only: the 3 px rule along the top of the app bar. It never marks a state.
+- A pale gray-green stage that lets a black unit show, over a near-black panel with a little of the same green. Cream type comes from the logo's lettering, gold from its engraving. Hairline rules, few boxes. No gradients, glows, or shadows.
+- The ribbon red (`--bf-brand-red`, `#9e2a1f`) belongs to the logo and to brand chrome, such as the rule across the top of the documentation site. The app's screens do not use it, and it never marks a state.
 - No button is red. Deleting or removing uses a neutral outlined button with the delete icon, and the confirmation dialog that follows carries the weight.
 - Status colors carry meaning only. They are never decoration.
 
@@ -46,7 +58,7 @@ Every state reads in grayscale. The gallery was checked with a grayscale filter 
 | State | Shape | Word | Rule or edge |
 | --- | --- | --- | --- |
 | Pending | Empty ring | Pending | Solid neutral |
-| Active | Filled disc with a target | Now | Solid gold, plus a 4 px inset bar on the row and a tinted row |
+| Active | Filled disc with a target; the tall segment of the progress strip | Now | Solid gold, plus a 4 px inset bar on the row and a tinted row |
 | Completed | Filled disc with a check | Done, with the time | Solid green |
 | Skipped | Dashed ring with the skip glyph | Skipped | Dashed violet, plus the recorded reason |
 | Stale | Filled disc with the redo glyph | Redo | Dashed violet, plus a note naming what changed |
@@ -62,57 +74,76 @@ Every state reads in grayscale. The gallery was checked with a grayscale filter 
 
 Every figure below is enforced by `src/ui/contrast.test.ts`, which reads `tokens.css` from disk. Floors: text 4.5:1, control boundaries and chart marks 3:1, on the background and on surfaces 1 to 3.
 
-### Dark theme (delivered)
+### Dark theme (the default)
 
 | Token | Value | On bg | On surface 1 | On surface 3 |
 | --- | --- | --- | --- | --- |
-| text | `#f4eee2` | 17.03 | 16.18 | 13.71 |
-| text-muted | `#c2b8a6` | 10.02 | 9.53 | 8.07 |
-| text-faint | `#a39985` | 6.98 | 6.64 | 5.62 |
-| accent (gold) | `#e2b04a` | 9.88 | 9.39 | 7.96 |
-| safe (green) | `#4cc79a` | 9.32 | 8.85 | 7.50 |
-| caution (violet) | `#b89cff` | 8.65 | 8.22 | 6.97 |
-| danger (red) | `#f26b5e` | 6.60 | 6.27 | 5.31 |
-| line-strong | `#7d7566` | 4.32 | 4.10 | 3.48 |
+| text | `#f5f2ea` | 16.28 | 15.05 | 11.69 |
+| text-muted | `#bdbdb4` | 9.63 | 8.90 | 6.91 |
+| text-faint | `#a8a89f` | 7.60 | 7.03 | 5.46 |
+| accent (gold) | `#e9b949` | 9.97 | 9.22 | 7.16 |
+| safe (green) | `#4cc79a` | 8.62 | 7.97 | 6.19 |
+| caution (violet) | `#b89cff` | 8.01 | 7.41 | 5.75 |
+| danger (red) | `#f58073` | 7.13 | 6.59 | 5.12 |
+| line-strong | `#8a8f8b` | 5.53 | 5.12 | 3.97 |
 
-Ink on its fill: gold 9.19, green 8.76, violet 8.20, red 6.23. State text on its own tint: gold 7.87, green 7.25, violet 7.26, red 5.73.
+Ink on its fill: gold 10.23, green 8.76, violet 8.20, red 7.27. State text on its own tint: gold 8.43, green 7.25, violet 7.26, red 6.69.
 
-Surfaces: bg `#0c0b09`, surface 1 `#14120f`, surface 2 `#1c1a16`, surface 3 `#25221d`, line `#36322b`.
+Surfaces: bg `#131615`, surface 1 `#1a1e1d`, surface 2 `#222726`, surface 3 `#2c3230`, field `#0b0d0c`, line `#383d3b`.
 
-### Sunlight theme (`light-hc`, chosen in Settings since phase 2)
+### Sunlight theme (`light-hc`)
 
 | Token | Value | On bg | On surface 1 | On surface 3 |
 | --- | --- | --- | --- | --- |
-| text | `#12100b` | 17.17 | 19.01 | 14.08 |
-| text-muted | `#3b352b` | 10.96 | 12.14 | 8.99 |
-| text-faint | `#574f42` | 7.29 | 8.07 | 5.98 |
-| accent-text | `#6e4c00` | 7.03 | 7.79 | 5.77 |
-| safe | `#0b6a4a` | 5.97 | 6.61 | 4.90 |
-| caution | `#5f37b8` | 6.96 | 7.71 | 5.71 |
-| danger | `#b0261c` | 6.04 | 6.69 | 4.95 |
-| line-strong | `#6b6253` | 5.42 | 6.00 | 4.45 |
+| text | `#12100b` | 19.01 | 17.51 | 14.62 |
+| text-muted | `#46453d` | 9.64 | 8.88 | 7.41 |
+| text-faint | `#535249` | 7.86 | 7.24 | 6.05 |
+| accent-text | `#6e4c00` | 7.79 | 7.17 | 5.99 |
+| safe | `#0b6a4a` | 6.61 | 6.09 | 5.09 |
+| caution | `#5f37b8` | 7.71 | 7.10 | 5.93 |
+| danger | `#b0261c` | 6.69 | 6.16 | 5.14 |
+| line-strong | `#5f6661` | 5.90 | 5.44 | 4.54 |
 
-In the light theme the gold fill (`#e0a530`) is too light to be a boundary on cream, so gold text and the primary button's border use `--bf-accent-edge` (`#6e4c00`). Ink on gold is 8.37.
+Surfaces: bg and field `#ffffff`, surface 1 `#f4f6f5`, surface 2 `#eaeeec`, surface 3 `#dde3e1`, line `#b4bcb8`.
+
+The gold fill is the same in both themes. On white it is too light to be a boundary, so gold text, the active step's marks, and the primary button's border use `--bf-accent-edge` (`#6e4c00`). Ink on gold is 10.23.
+
+### The stage
+
+Inside `.bf-stage`, and around the interactive model, the role tokens take values made for the pale ground, whichever theme is on.
+
+| Token | Value | On the stage (`#cfd8d7`) | On its controls (`#f7f9f8`) |
+| --- | --- | --- | --- |
+| text | `#131615` | 12.54 | 17.22 |
+| text-muted | `#3b4341` | 7.00 | 9.62 |
+| accent-text | `#5e4100` | 6.48 | 8.90 |
+| safe | `#0a5a3f` | 5.68 | 7.80 |
+| caution | `#5227b0` | 6.35 | 8.73 |
+| danger | `#a01d14` | 5.39 | 7.41 |
+| line-strong | `#5d6765` | 4.02 | 5.53 |
 
 ## Themes
 
-A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) follows the theme's background. Every screen was checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. When the palette changes, `applyTheme` finishes color transitions before the next paint so labels stay readable against the new background. Timer progress and ordinary interactions keep their usual timing. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
+A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) is the stage's in both themes. In the native apps the status bar keeps dark text over the stage, and Android's navigation bar follows the theme (`src/platform/systemBars.ts`). Every screen, each of the Settings screens included, is checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. When the palette changes, `applyTheme` finishes color transitions before the next paint so labels stay readable against the new background. Timer progress and ordinary interactions keep their usual timing. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
 
 ## Type
 
-- Display and headings: Jost 500 and 600, bundled locally. Step actions are set in Jost at `--bf-text-step` (26 px on phones, 32 px from 600 px, 36 px from 720 px).
-- Body: IBM Plex Sans 400, 500, and 600. Detail text in the step card is 18 px; elsewhere 16 px. Lines are held near 65 characters (`--bf-measure`, 40 rem).
-- Readings, timers, labels in caps: IBM Plex Mono 400, 500, and 600 with tabular numerals. Timer digits are `--bf-text-timer` (52 px, 60 px from 600 px).
-- Scale (rem): 0.75, 0.875, 1, 1.125, 1.375, 1.75, 2.25, 3.
+- Display and headings: Jost 500 and 600, bundled locally. Step actions are set in Jost at `--bf-text-step` (26 px on phones, 32 px from 600 px, 40 px from 720 px, 48 px from 1200 px).
+- Everything read or typed: IBM Plex Sans 400, 500, and 600, readings and timers included, with tabular numerals so digits line up. There is no second text face and no label in capitals. Lines are held near 65 characters (`--bf-measure`, 40 rem).
+- Timer digits are `--bf-text-timer` (88 px, 104 px from 600 px).
+- Scale (rem): 0.75, 0.875, 1, 1.125, 1.375, 1.75, 2.25, 3.25. Nothing is under 12 px.
 - No font is loaded from a third-party host. The CSP allows same-origin fonts only.
 
 ## Space, size, and layout
 
 - Spacing is a 4 px scale, `--bf-space-1` to `--bf-space-16`.
 - Radii: 4 px and 8 px, and a pill for badges.
-- Controls are 48 px tall (44 px with a fine pointer at 900 px and up). The runner's primary action is 56 px. Nothing interactive is under 44 px.
-- Phones: a top bar and a five-item bottom bar, both clear of the safe areas. 720 px and up: a compact side rail with icon over label. 1200 px and up: a labeled rail with the wordmark. The active item has a bar, a filled icon well, and heavier type, not only a color.
-- The step card keeps the primary action full width at the bottom on phones, within thumb reach, and right-aligned from 600 px.
+- Controls are 48 px tall (44 px with a fine pointer at 900 px and up). The primary action is 60 px. Nothing interactive is under 44 px.
+- Under 900 px the stage tops the screen and a five-item navigation bar sits at the bottom, both clear of the safe areas. Settings opens from the stage on Today. The stage is tall on Today and shorter in a run, so the step and its fields stay in reach.
+- From 900 px the stage is a fixed column on the left (44% of the width on Today and in a run, 28% elsewhere), and the navigation is a row of words over the panel. A run also lists the next two steps when the window is tall enough.
+- The active navigation item has a bar and heavier type, not only a color. A run shows no navigation.
+- The step's primary action is full width on phones, within thumb reach, and shares its row with Skip, Add a note, and Why from 900 px.
+- Keyboard scrolling stops clear of the navigation (`scroll-padding` in `src/styles/base.css`).
 
 ## Charts and stat tiles
 
@@ -125,6 +156,7 @@ Built for the Status dashboard: cell readings, battery, and other recorded value
 - One y-axis only. Ticks use 1, 2, 2.5, or 5 steps and show only the decimals the step needs. Time ticks align to calendar hours, days, or months; a label that would touch its neighbor is left off.
 - Optional reference line (1.5 px, dashed, named in the row above the plot and in the legend) and shaded band.
 - The plot is a focusable `role="slider"`: tap or drag to select a recorded time; arrows, Page Up and Down, Home, and End step through times. A readout above the plot shows every series' value at that time, exactly as recorded, with "No reading" for a gap. Two readings a series holds at one time are both shown, in the readout and in the table.
+- Status shows one chart at a time. The others are listed beneath it with their latest values as typed, and a mark when one of them is flagged.
 - Every chart has a table view of the same data, newest first. On a narrow screen the time column stays in place while the values scroll sideways, and a "More columns" line shows while more remain to the right.
 - Edge cases handled: a single point (centered in a six-day window so its date shows), gaps (the line breaks; isolated points still draw), series of different lengths (lined up by time), and no data (an empty state in a single dashed frame).
 - Sparkline: the muted ink, the latest point marked, out-of-range points ringed in red, and a text label for screen readers.
@@ -164,7 +196,7 @@ Safari and iOS 15.4: no CSS nesting, no dependence on `:has()`, no range-syntax 
 - Dive Rite's logo, wordmark, and product photos.
 - Any "good", "safe", or "pass" summary state.
 - Ads, analytics SDKs, and third-party scripts.
-- Decorative imagery and low-information gauges.
+- Imagery that decorates or stands for a state, and low-information gauges. A picture of the unit is there to show which part a step or a screen is about.
 - Inline style attributes and `<style>` elements; React sets only CSS custom properties through the style prop.
 
 ## Unofficial notice

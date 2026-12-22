@@ -9,7 +9,7 @@
    gold     links, the active page in the navigation, the primary button, the selected search result
    violet   caution: ::: warning, and GitHub's [!CAUTION] alert
    neutral  information: ::: tip, ::: info, ::: details, and everything else, ::: danger included
-   red      brand chrome only: the 3 px ribbon rule across the top, as on the app bar
+   red      brand chrome only: the 3 px ribbon rule across the top
    green    not used
    Every state also has a shape or a word: links are underlined, the active page has a bar and
    heavier type, a warning has a dashed edge and its title. */
@@ -17,33 +17,33 @@
 /* Light appearance: the app's light-hc tokens. */
 :root {
   /* Surfaces. */
-  --vp-c-bg: #f7f3ea; /* --bf-bg */
-  --vp-c-bg-alt: #ffffff; /* --bf-surface-1: sidebar, code blocks */
-  --vp-c-bg-elv: #ffffff; /* --bf-surface-1: menus, search dialog */
-  --vp-c-bg-soft: #efe9dd; /* --bf-surface-2: table rows, feature cards */
+  --vp-c-bg: #ffffff; /* --bf-bg */
+  --vp-c-bg-alt: #f4f6f5; /* --bf-surface-1: sidebar, code blocks */
+  --vp-c-bg-elv: #ffffff; /* --bf-bg: menus, search dialog */
+  --vp-c-bg-soft: #eaeeec; /* --bf-surface-2: table rows, feature cards */
 
   /* Rules and edges. */
-  --vp-c-divider: #c9bfac; /* --bf-line */
-  --vp-c-gutter: #c9bfac; /* --bf-line */
-  --vp-c-border: #6b6253; /* --bf-line-strong: edges of controls, at least 3:1 */
+  --vp-c-divider: #b4bcb8; /* --bf-line */
+  --vp-c-gutter: #b4bcb8; /* --bf-line */
+  --vp-c-border: #5f6661; /* --bf-line-strong: edges of controls, at least 3:1 */
 
   /* Text. */
   --vp-c-text-1: #12100b; /* --bf-text */
-  --vp-c-text-2: #3b352b; /* --bf-text-muted */
-  --vp-c-text-3: #574f42; /* --bf-text-faint */
+  --vp-c-text-2: #46453d; /* --bf-text-muted */
+  --vp-c-text-3: #535249; /* --bf-text-faint */
 
   /* Neutral steps, from strongest to faintest. */
-  --vp-c-gray-1: #c9bfac; /* --bf-line */
-  --vp-c-gray-2: #e5ddcd; /* --bf-surface-3 */
-  --vp-c-gray-3: #efe9dd; /* --bf-surface-2 */
+  --vp-c-gray-1: #b4bcb8; /* --bf-line */
+  --vp-c-gray-2: #dde3e1; /* --bf-surface-3 */
+  --vp-c-gray-3: #eaeeec; /* --bf-surface-2 */
   --vp-c-gray-soft: rgb(18 16 11 / 7%); /* the value of --bf-chart-band: a neutral tint */
 
-  /* Gold. Text in gold uses the dark gold, since the gold fill is too light for text on cream. */
+  /* Gold. Text in gold uses the dark gold, since the gold fill is too light for text on white. */
   --bf-docs-gold-text: #6e4c00; /* --bf-accent-text */
   --bf-docs-gold-edge: #6e4c00; /* --bf-accent-edge */
-  --bf-docs-gold-fill: #e0a530; /* --bf-accent */
-  --bf-docs-gold-hover: #eab452; /* --bf-accent-hover */
-  --bf-docs-gold-ink: #1a1406; /* --bf-accent-ink */
+  --bf-docs-gold-fill: #e9b949; /* --bf-accent */
+  --bf-docs-gold-hover: #f1c866; /* --bf-accent-hover */
+  --bf-docs-gold-ink: #171204; /* --bf-accent-ink */
   --bf-docs-gold-tint: #f8ecd0; /* --bf-accent-bg */
 
   /* Violet: caution. */
@@ -51,8 +51,8 @@
   --bf-docs-caution-tint: #ebe4fa; /* --bf-caution-bg */
 
   /* Inline code and the code inside a warning. */
-  --bf-docs-code-bg: #e5ddcd; /* --bf-surface-3 */
-  --bf-docs-warning-code-bg: #ffffff; /* --bf-surface-1 */
+  --bf-docs-code-bg: #dde3e1; /* --bf-surface-3 */
+  --bf-docs-warning-code-bg: #ffffff; /* --bf-bg */
 
   /* Brand chrome: the ribbon red. Never text, never a state. */
   --bf-docs-brand-red: #9e2a1f; /* --bf-brand-red */
@@ -62,36 +62,36 @@
 
 /* Dark appearance: the app's dark tokens. */
 .dark {
-  --vp-c-bg: #0c0b09; /* --bf-bg */
-  --vp-c-bg-alt: #14120f; /* --bf-surface-1 */
-  --vp-c-bg-elv: #1c1a16; /* --bf-surface-2 */
-  --vp-c-bg-soft: #1c1a16; /* --bf-surface-2 */
+  --vp-c-bg: #131615; /* --bf-bg */
+  --vp-c-bg-alt: #1a1e1d; /* --bf-surface-1 */
+  --vp-c-bg-elv: #222726; /* --bf-surface-2 */
+  --vp-c-bg-soft: #222726; /* --bf-surface-2 */
 
-  --vp-c-divider: #36322b; /* --bf-line */
-  --vp-c-gutter: #36322b; /* --bf-line */
-  --vp-c-border: #7d7566; /* --bf-line-strong */
+  --vp-c-divider: #383d3b; /* --bf-line */
+  --vp-c-gutter: #383d3b; /* --bf-line */
+  --vp-c-border: #8a8f8b; /* --bf-line-strong */
 
-  --vp-c-text-1: #f4eee2; /* --bf-text */
-  --vp-c-text-2: #c2b8a6; /* --bf-text-muted */
-  --vp-c-text-3: #a39985; /* --bf-text-faint */
+  --vp-c-text-1: #f5f2ea; /* --bf-text */
+  --vp-c-text-2: #bdbdb4; /* --bf-text-muted */
+  --vp-c-text-3: #a8a89f; /* --bf-text-faint */
 
-  --vp-c-gray-1: #36322b; /* --bf-line */
-  --vp-c-gray-2: #25221d; /* --bf-surface-3 */
-  --vp-c-gray-3: #1c1a16; /* --bf-surface-2 */
+  --vp-c-gray-1: #383d3b; /* --bf-line */
+  --vp-c-gray-2: #2c3230; /* --bf-surface-3 */
+  --vp-c-gray-3: #222726; /* --bf-surface-2 */
   --vp-c-gray-soft: rgb(244 238 226 / 7%); /* the value of --bf-chart-band */
 
-  --bf-docs-gold-text: #e2b04a; /* --bf-accent-text */
-  --bf-docs-gold-edge: #e2b04a; /* --bf-accent-edge */
-  --bf-docs-gold-fill: #e2b04a; /* --bf-accent */
-  --bf-docs-gold-hover: #ecc068; /* --bf-accent-hover */
-  --bf-docs-gold-ink: #1a1406; /* --bf-accent-ink */
-  --bf-docs-gold-tint: #2b2210; /* --bf-accent-bg */
+  --bf-docs-gold-text: #e9b949; /* --bf-accent-text */
+  --bf-docs-gold-edge: #e9b949; /* --bf-accent-edge */
+  --bf-docs-gold-fill: #e9b949; /* --bf-accent */
+  --bf-docs-gold-hover: #f1c866; /* --bf-accent-hover */
+  --bf-docs-gold-ink: #171204; /* --bf-accent-ink */
+  --bf-docs-gold-tint: #2b2412; /* --bf-accent-bg */
 
   --bf-docs-caution: #b89cff; /* --bf-caution */
   --bf-docs-caution-tint: #221b33; /* --bf-caution-bg */
 
-  --bf-docs-code-bg: #25221d; /* --bf-surface-3 */
-  --bf-docs-warning-code-bg: #0c0b09; /* --bf-bg */
+  --bf-docs-code-bg: #2c3230; /* --bf-surface-3 */
+  --bf-docs-warning-code-bg: #131615; /* --bf-bg */
 
   --bf-docs-brand-red: #9e2a1f; /* --bf-brand-red */
 
@@ -303,7 +303,7 @@
   --vp-home-hero-image-filter: none;
 }
 
-/* Brand chrome: the ribbon red as a 3 px rule across the top of the nav, as on the app bar. */
+/* Brand chrome: the ribbon red as a 3 px rule across the top of the nav. */
 .VPNav::before {
   position: absolute;
   top: 0;
@@ -315,7 +315,7 @@
   content: "";
 }
 
-/* Focus: the app's ring, 3 px in the text color, clear of the control (17:1 on the page). */
+/* Focus: the app's ring, 3 px in the text color, clear of the control (at least 16:1 on the page). */
 :root :focus-visible,
 html:root button:focus-visible,
 html:root .DocSearch-Button:focus-visible {
@@ -382,7 +382,7 @@ html:root .VPLocalSearchBox .search-input {
   text-decoration-thickness: 2px;
 }
 
-/* The active page: gold, heavier type, and a bar, as the app's rail marks its active item. */
+/* The active page: gold, heavier type, and a bar, as the app's navigation marks its active item. */
 :root .VPSidebar .VPSidebarItem.is-active > .item .link > .text {
   font-weight: 600;
 }

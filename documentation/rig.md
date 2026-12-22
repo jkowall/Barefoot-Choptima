@@ -1,6 +1,6 @@
 # Rig explorer
 
-Open **Today > Explore in 3D** or go to **Status**. The Today shortcut, the runner's step preview, and the explorer each say that the model is an illustration only and cannot verify installation. The illustration uses the generation chosen in Settings. The charts below it still use the diver's recorded values. The model cannot assess fit, verify installation or show live instrument readings. The manufacturer's current documentation and training remain authoritative.
+Open **Today > Explore in 3D**, or **Explore in 3D** at the top of **Status**. The Today shortcut, the runner's step preview, and the explorer each say that the model is an illustration only and cannot verify installation. **Hide 3D** closes the explorer. The illustration uses the generation chosen in Settings. The charts still use the diver's recorded values. The model cannot assess fit, verify installation or show live instrument readings. The manufacturer's current documentation and training remain authoritative.
 
 ## Inspect the model
 
@@ -54,6 +54,10 @@ The **BCD** menu keeps four generic choices (backplate and wing, jacket, back in
 **Stage cylinders** adds up to three slung AL40 or AL80 cylinders below the diver's left arm. With the BCD visible you can see the bolt snaps on the shoulder and hip D-rings. The first cylinder angles back toward the thigh. Additional cylinders hang alongside it. Each has two rubber hose bands and a separate label band. The regulator toggle shows or hides the stage regulator and stowed hose. The bands stay in place. Each label holds up to 12 characters of your own text. The app does not check labels against any gas or use them elsewhere.
 
 The optional [settings](storage.md) field `rig` holds one mount, manifold and matching flags, two cylinder profiles, a BCD, optional media, optional unit choices, an optional regulators flag and up to three stage cylinders with labels. Only the active setup is saved to IndexedDB and included in JSON exports. A single cylinder uses the left profile and mirrors it into the right field. Layout drafts during a visit, selected parts, tray, moving controls, stage, layers and camera stay in memory. Older records without `rig` use the defaults. No equipment field goes into run headers, readings, CSV or history.
+
+## Still pictures
+
+The pictures at the top of the app's screens are stills of this model. `node scripts/render-rig-stills.mjs` draws them with the explorer's own scene into `src/rig/stills/`, as WebP files that are part of the offline copy. `src/app/stills.ts` picks the one for a step from the same step-to-part map the explorer uses, and shows the whole unit for a step with no part of its own. Run the script again after any change to the model, and look at every picture before committing it. Each picture is labeled as an illustration and never shows a state.
 
 ## Checklist previews
 

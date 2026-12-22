@@ -202,8 +202,9 @@
   }
 }
 
-/* The stage: the pale bench behind the pictures of the unit and behind the interactive model, the same in both themes. Inside it the
-   role tokens take these values, so a button, a badge or a focus ring reads on the pale ground. */
+/* The stage: the pale bench behind the pictures of the unit and behind the interactive model, the
+   same in both themes. Inside it the role tokens take these values, so a button, a badge or a focus
+   ring reads on the pale ground. */
 :root {
   --bf-stage: #cfd8d7;
 }
@@ -218,10 +219,12 @@
   --bf-line-strong: #5d6765;
   --bf-text: #131615;
   --bf-text-muted: #3b4341;
+  --bf-text-faint: #4b5452;
   --bf-accent-text: #5e4100;
   --bf-accent-edge: #5e4100;
   --bf-accent-bg: #f8ecd0;
   --bf-safe: #0a5a3f;
+  --bf-safe-ink: #ffffff;
   --bf-safe-bg: #dcf0e6;
   --bf-caution: #5227b0;
   --bf-caution-ink: #ffffff;

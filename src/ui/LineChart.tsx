@@ -339,50 +339,50 @@ function DataTable({ model, series, title }: { readonly model: LineChartModel; r
   const [scrollRef, more] = useMoreToTheRight<HTMLDivElement>();
   return (
     <div className="bf-table-wrap" data-more={more ? "" : undefined}>
-    <div className="bf-table-scroll" ref={scrollRef} role="region" aria-label={`${title}, as a table`} tabIndex={0}>
-      <table className="bf-table">
-        <caption className="bf-sr-only">{title}, newest first</caption>
-        <thead>
-          <tr>
-            <th scope="col">Recorded</th>
-            {model.series.map((entry, index) => (
-              <th key={entry.id} scope="col"><span className="bf-table__series"><SeriesKey slot={entry.slot} />{series[index]?.label}</span></th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((column) => (
-            <tr key={column.at}>
-              <th scope="row">{rowStamp.format(column.at)}</th>
-              {column.entries.map((entry) => {
-                const shown = shownPoints(entry);
-                const missing = shown.every((point) => !point || point.value === null);
-                return (
-                  <td data-flagged={shown.some((point) => point?.flagged !== undefined) ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
-                    {shown.map((point, order) => {
-                      const absent = !point || point.value === null;
-                      return (
-                        <span className="bf-table__reading" data-missing={absent ? "" : undefined} key={order}>
-                          <span className="bf-table__value">{absent ? "No reading" : point.display}</span>
-                          {point?.flagged !== undefined && <span className="bf-table__flag"><AlertIcon /><span>{point.flagged}</span></span>}
-                          {point?.note && <span className="bf-table__note">{point.note}</span>}
-                        </span>
-                      );
-                    })}
-                  </td>
-                );
-              })}
+      <div className="bf-table-scroll" ref={scrollRef} role="region" aria-label={`${title}, as a table`} tabIndex={0}>
+        <table className="bf-table">
+          <caption className="bf-sr-only">{title}, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">Recorded</th>
+              {model.series.map((entry, index) => (
+                <th key={entry.id} scope="col"><span className="bf-table__series"><SeriesKey slot={entry.slot} />{series[index]?.label}</span></th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-      {more && <p aria-hidden="true" className="bf-table__more">More columns<ChevronRightIcon /></p>}
-      {(model.reference || model.band) && (
-        <p className="bf-table__footnote">
-          {[model.reference?.label, model.band?.label].filter(Boolean).join(". ")}.
-        </p>
-      )}
+          </thead>
+          <tbody>
+            {rows.map((column) => (
+              <tr key={column.at}>
+                <th scope="row">{rowStamp.format(column.at)}</th>
+                {column.entries.map((entry) => {
+                  const shown = shownPoints(entry);
+                  const missing = shown.every((point) => !point || point.value === null);
+                  return (
+                    <td data-flagged={shown.some((point) => point?.flagged !== undefined) ? "" : undefined} data-missing={missing ? "" : undefined} key={entry.seriesId}>
+                      {shown.map((point, order) => {
+                        const absent = !point || point.value === null;
+                        return (
+                          <span className="bf-table__reading" data-missing={absent ? "" : undefined} key={order}>
+                            <span className="bf-table__value">{absent ? "No reading" : point.display}</span>
+                            {point?.flagged !== undefined && <span className="bf-table__flag"><AlertIcon /><span>{point.flagged}</span></span>}
+                            {point?.note && <span className="bf-table__note">{point.note}</span>}
+                          </span>
+                        );
+                      })}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+        {more && <p aria-hidden="true" className="bf-table__more">More columns<ChevronRightIcon /></p>}
+        {(model.reference || model.band) && (
+          <p className="bf-table__footnote">
+            {[model.reference?.label, model.band?.label].filter(Boolean).join(". ")}.
+          </p>
+        )}
     </div>
   );
 }

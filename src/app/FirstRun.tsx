@@ -55,18 +55,18 @@ function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => voi
         size="short"
       />
       <section aria-labelledby="first-run-title" className="bf-lead bf-first-run">
-      <h1 id="first-run-title">{FIRST_RUN.title}</h1>
-      <p className="bf-first-run__intro">{again ? FIRST_RUN.againIntro : FIRST_RUN.intro}</p>
-      <ol className="bf-first-run__points">
-        {FIRST_RUN.points.map((point) => (
-          <li key={point}>{point}</li>
-        ))}
-      </ol>
-      <UnofficialNotice />
-      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
-      <div className="bf-first-run__actions">
-        <Button icon={<CheckIcon />} onClick={onAccept} size="large" variant="primary">{FIRST_RUN.accept}</Button>
-      </div>
+        <h1 id="first-run-title">{FIRST_RUN.title}</h1>
+        <p className="bf-first-run__intro">{again ? FIRST_RUN.againIntro : FIRST_RUN.intro}</p>
+        <ol className="bf-first-run__points">
+          {FIRST_RUN.points.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ol>
+        <UnofficialNotice />
+        {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+        <div className="bf-first-run__actions">
+          <Button icon={<CheckIcon />} onClick={onAccept} size="large" variant="primary">{FIRST_RUN.accept}</Button>
+        </div>
       </section>
     </div>
   );
@@ -107,63 +107,63 @@ function Setup({ onBack, settings, accepted }: { readonly onBack: () => void; re
 
   return (
     <>
-    <Stage
-      illustration={STAGE.illustration}
-      picture={generation === undefined ? undefined : unitStill(generation, settings?.rig?.unit)}
-      size="band"
-      title={FIRST_RUN.setupTitle}
-    />
-    <section aria-label={FIRST_RUN.setupTitle} className="bf-screen bf-first-run">
-      <p className="bf-first-run__intro">{FIRST_RUN.setupIntro}</p>
-      <div className="bf-first-run__fields">
-        <div ref={generationRef}>
-          <SegmentedChoice
-            hint={FIRST_RUN.generationHint}
-            label={FIRST_RUN.generationLabel}
-            message={tried && generation === undefined ? <InlineFlag tone="caution">{FIRST_RUN.required}</InlineFlag> : undefined}
-            name="generation"
-            onChange={setGeneration}
-            options={[
-              { value: "gen1", label: FIRST_RUN.generationOptions.gen1 },
-              { value: "gen2", label: FIRST_RUN.generationOptions.gen2 },
-            ]}
-            value={generation}
-          />
+      <Stage
+        illustration={STAGE.illustration}
+        picture={generation === undefined ? undefined : unitStill(generation, settings?.rig?.unit)}
+        size="band"
+        title={FIRST_RUN.setupTitle}
+      />
+      <section aria-label={FIRST_RUN.setupTitle} className="bf-screen bf-first-run">
+        <p className="bf-first-run__intro">{FIRST_RUN.setupIntro}</p>
+        <div className="bf-first-run__fields">
+          <div ref={generationRef}>
+            <SegmentedChoice
+              hint={FIRST_RUN.generationHint}
+              label={FIRST_RUN.generationLabel}
+              message={tried && generation === undefined ? <InlineFlag tone="caution">{FIRST_RUN.required}</InlineFlag> : undefined}
+              name="generation"
+              onChange={setGeneration}
+              options={[
+                { value: "gen1", label: FIRST_RUN.generationOptions.gen1 },
+                { value: "gen2", label: FIRST_RUN.generationOptions.gen2 },
+              ]}
+              value={generation}
+            />
+          </div>
+          <div ref={pressureRef}>
+            <SegmentedChoice
+              hint={FIRST_RUN.pressureHint}
+              label={FIRST_RUN.pressureLabel}
+              message={tried && pressureUnit === undefined ? <InlineFlag tone="caution">{FIRST_RUN.required}</InlineFlag> : undefined}
+              name="pressure-unit"
+              onChange={setPressureUnit}
+              options={[
+                { value: "bar", label: "bar" },
+                { value: "psi", label: "psi" },
+              ]}
+              value={pressureUnit}
+            />
+          </div>
+          <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="diver-name" onChange={setDiverName} value={diverName} />
+          <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="unit-serial" onChange={setUnitSerial} value={unitSerial} />
         </div>
-        <div ref={pressureRef}>
-          <SegmentedChoice
-            hint={FIRST_RUN.pressureHint}
-            label={FIRST_RUN.pressureLabel}
-            message={tried && pressureUnit === undefined ? <InlineFlag tone="caution">{FIRST_RUN.required}</InlineFlag> : undefined}
-            name="pressure-unit"
-            onChange={setPressureUnit}
-            options={[
-              { value: "bar", label: "bar" },
-              { value: "psi", label: "psi" },
-            ]}
-            value={pressureUnit}
-          />
+        {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+        <p className="bf-first-run__storage">{FIRST_RUN.storageNote}</p>
+        <div className="bf-first-run__actions">
+          <Button onClick={onBack} variant="secondary">{FIRST_RUN.back}</Button>
+          <Button disabled={saving} onClick={() => void save()} size="large" variant="primary">{FIRST_RUN.finish}</Button>
         </div>
-        <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="diver-name" onChange={setDiverName} value={diverName} />
-        <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="unit-serial" onChange={setUnitSerial} value={unitSerial} />
-      </div>
-      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
-      <p className="bf-first-run__storage">{FIRST_RUN.storageNote}</p>
-      <div className="bf-first-run__actions">
-        <Button onClick={onBack} variant="secondary">{FIRST_RUN.back}</Button>
-        <Button disabled={saving} onClick={() => void save()} size="large" variant="primary">{FIRST_RUN.finish}</Button>
-      </div>
-      <details className="bf-disclosure">
-        <summary className="bf-disclosure__summary">
-          <ChevronRightIcon className="bf-icon bf-disclosure__chevron" />
-          <span>{FIRST_RUN.restoreTitle}</span>
-        </summary>
-        <div className="bf-disclosure__body bf-first-run__restore">
-          <p className="bf-panel__note">{FIRST_RUN.restoreBody}</p>
-          <ImportPanel onImported={() => navigate("today")} />
-        </div>
-      </details>
-    </section>
+        <details className="bf-disclosure">
+          <summary className="bf-disclosure__summary">
+            <ChevronRightIcon className="bf-icon bf-disclosure__chevron" />
+            <span>{FIRST_RUN.restoreTitle}</span>
+          </summary>
+          <div className="bf-disclosure__body bf-first-run__restore">
+            <p className="bf-panel__note">{FIRST_RUN.restoreBody}</p>
+            <ImportPanel onImported={() => navigate("today")} />
+          </div>
+        </details>
+      </section>
     </>
   );
 }

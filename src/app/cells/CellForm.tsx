@@ -80,36 +80,36 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
     <>
       <Stage note={CELL_FORM.intro} picture={generation === undefined ? undefined : cellStill(generation)} illustration={STAGE.illustration} size="band" title={title} />
       <div className="bf-screen">
-      <form
-        aria-label={title}
-        className="bf-cell-form__fields"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <TextField error={tried && problems.serial ? <InlineFlag tone="caution">{CELL_FORM.serialRequired}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.serialHint} label={CELL_FORM.serialLabel} maxLength={CELL_SERIAL_MAX_LENGTH} name="cell-serial" onChange={setSerial} required value={serial} />
-        <TextField hint={CELL_FORM.typeHint} label={CELL_FORM.typeLabel} maxLength={CELL_TYPE_MAX_LENGTH} name="cell-type" onChange={setSensorType} value={sensorType} />
-        <div className="bf-cell-form__month">
-          <TextField error={tried && problems.month ? <InlineFlag tone="caution">{CELL_FORM.monthInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.monthHint} label={CELL_FORM.monthLabel} maxLength={7} name="cell-month" onChange={setMonth} placeholder="YYYY-MM" value={month} />
-          {suggestion !== undefined && suggestionNote !== undefined && (
-            <Callout
-              actions={<Button onClick={() => setMonth(suggestion)} type="button" variant="secondary">{CELL_FORM.suggestionButton(suggestion)}</Button>}
-              title={suggestionNote.text}
-              tone={severityTone(suggestionNote.severity)}
-            />
-          )}
-        </div>
-        <TextField error={tried && problems.label ? <InlineFlag tone="caution">{CELL_FORM.labelInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.labelHint} label={CELL_FORM.labelLabel} maxLength={10} name="cell-label-date" onChange={setLabel} placeholder="YYYY-MM or YYYY-MM-DD" value={label} />
-        <TextField error={tried && problems.unpackaged ? <InlineFlag tone="caution">{CELL_FORM.dateInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.unpackagedHint} label={CELL_FORM.unpackagedLabel} maxLength={10} name="cell-unpackaged" onChange={setUnpackaged} placeholder="YYYY-MM-DD" value={unpackaged} />
-        <TextField label={CELL_FORM.notesLabel} maxLength={NOTE_MAX_LENGTH} multiline name="cell-notes" onChange={setNotes} value={notes} />
-        <OutcomeCallout message={message} />
-        <div className="bf-cell-form__actions">
-          <Button onClick={() => onDone(record?.id)} type="button" variant="secondary">{CELL_FORM.cancel}</Button>
-          <Button disabled={saving} type="submit" variant="primary">{CELL_FORM.save}</Button>
-        </div>
-      </form>
+        <form
+          aria-label={title}
+          className="bf-cell-form__fields"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <TextField error={tried && problems.serial ? <InlineFlag tone="caution">{CELL_FORM.serialRequired}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.serialHint} label={CELL_FORM.serialLabel} maxLength={CELL_SERIAL_MAX_LENGTH} name="cell-serial" onChange={setSerial} required value={serial} />
+          <TextField hint={CELL_FORM.typeHint} label={CELL_FORM.typeLabel} maxLength={CELL_TYPE_MAX_LENGTH} name="cell-type" onChange={setSensorType} value={sensorType} />
+          <div className="bf-cell-form__month">
+            <TextField error={tried && problems.month ? <InlineFlag tone="caution">{CELL_FORM.monthInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.monthHint} label={CELL_FORM.monthLabel} maxLength={7} name="cell-month" onChange={setMonth} placeholder="YYYY-MM" value={month} />
+            {suggestion !== undefined && suggestionNote !== undefined && (
+              <Callout
+                actions={<Button onClick={() => setMonth(suggestion)} type="button" variant="secondary">{CELL_FORM.suggestionButton(suggestion)}</Button>}
+                title={suggestionNote.text}
+                tone={severityTone(suggestionNote.severity)}
+              />
+            )}
+          </div>
+          <TextField error={tried && problems.label ? <InlineFlag tone="caution">{CELL_FORM.labelInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.labelHint} label={CELL_FORM.labelLabel} maxLength={10} name="cell-label-date" onChange={setLabel} placeholder="YYYY-MM or YYYY-MM-DD" value={label} />
+          <TextField error={tried && problems.unpackaged ? <InlineFlag tone="caution">{CELL_FORM.dateInvalid}</InlineFlag> : undefined} errorTone="caution" hint={CELL_FORM.unpackagedHint} label={CELL_FORM.unpackagedLabel} maxLength={10} name="cell-unpackaged" onChange={setUnpackaged} placeholder="YYYY-MM-DD" value={unpackaged} />
+          <TextField label={CELL_FORM.notesLabel} maxLength={NOTE_MAX_LENGTH} multiline name="cell-notes" onChange={setNotes} value={notes} />
+          <OutcomeCallout message={message} />
+          <div className="bf-cell-form__actions">
+            <Button onClick={() => onDone(record?.id)} type="button" variant="secondary">{CELL_FORM.cancel}</Button>
+            <Button disabled={saving} type="submit" variant="primary">{CELL_FORM.save}</Button>
+          </div>
+        </form>
       </div>
     </>
   );

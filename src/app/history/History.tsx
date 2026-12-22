@@ -174,55 +174,55 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
         title={SHEET.title}
       />
       <div className="bf-screen bf-sheet">
-      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
-      <header className="bf-sheet__header">
-        <p className="bf-sheet__kicker">{SHEET.title}</p>
-        <h2 className="bf-sheet__title">{listTitle(run)}</h2>
-        <p className="bf-sheet__record-line">{SHEET.recordLine}</p>
-        <UnofficialNotice variant="compact" />
-        <dl className="bf-facts bf-facts--rows bf-sheet__facts">
-          {headerLines(run.header).map((line) => <Fact key={line.key} label={line.label} text={!line.identifier}>{line.value}</Fact>)}
-          <Fact label={SHEET.generation}>{GENERATION_SHORT[state.generation]}</Fact>
-          <Fact label={SHEET.status}>{runStatus(run).label}</Fact>
-          <Fact label={SHEET.started}>{formatDateTime(state.startedAt)}</Fact>
-          {ended !== undefined && <Fact label={SHEET.ended}>{formatDateTime(ended)}</Fact>}
-          {duration !== undefined && <Fact label={SHEET.duration}>{formatSpan(duration)}</Fact>}
-          {state.status === "abandoned" && state.abandonedReason !== undefined && <Fact label={SHEET.abandonedReason}>{state.abandonedReason}</Fact>}
-          <Fact label={SHEET.version}><span className="bf-reading">{state.content.checklistId} {String(state.content.structureVersion)}.{String(state.content.textVersion)}</span></Fact>
-          <Fact label={SHEET.textPack}><span className="bf-reading">{state.content.textPackId}</span></Fact>
-        </dl>
-        {run.content !== undefined && (
-          <a className="bf-lists__source" href={run.content.definition.source.url} rel="noopener noreferrer" target="_blank">
-            <span>{SHEET.officialDocument}: {run.content.definition.source.title}, {run.content.definition.source.revision}</span>
-            <ExternalIcon />
-            <span className="bf-sr-only"> ({TODAY.opensNewTab})</span>
-          </a>
+        {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+        <header className="bf-sheet__header">
+          <p className="bf-sheet__kicker">{SHEET.title}</p>
+          <h2 className="bf-sheet__title">{listTitle(run)}</h2>
+          <p className="bf-sheet__record-line">{SHEET.recordLine}</p>
+          <UnofficialNotice variant="compact" />
+          <dl className="bf-facts bf-facts--rows bf-sheet__facts">
+            {headerLines(run.header).map((line) => <Fact key={line.key} label={line.label} text={!line.identifier}>{line.value}</Fact>)}
+            <Fact label={SHEET.generation}>{GENERATION_SHORT[state.generation]}</Fact>
+            <Fact label={SHEET.status}>{runStatus(run).label}</Fact>
+            <Fact label={SHEET.started}>{formatDateTime(state.startedAt)}</Fact>
+            {ended !== undefined && <Fact label={SHEET.ended}>{formatDateTime(ended)}</Fact>}
+            {duration !== undefined && <Fact label={SHEET.duration}>{formatSpan(duration)}</Fact>}
+            {state.status === "abandoned" && state.abandonedReason !== undefined && <Fact label={SHEET.abandonedReason}>{state.abandonedReason}</Fact>}
+            <Fact label={SHEET.version}><span className="bf-reading">{state.content.checklistId} {String(state.content.structureVersion)}.{String(state.content.textVersion)}</span></Fact>
+            <Fact label={SHEET.textPack}><span className="bf-reading">{state.content.textPackId}</span></Fact>
+          </dl>
+          {run.content !== undefined && (
+            <a className="bf-lists__source" href={run.content.definition.source.url} rel="noopener noreferrer" target="_blank">
+              <span>{SHEET.officialDocument}: {run.content.definition.source.title}, {run.content.definition.source.revision}</span>
+              <ExternalIcon />
+              <span className="bf-sr-only"> ({TODAY.opensNewTab})</span>
+            </a>
+          )}
+          <ClashNotice run={run} />
+        </header>
+
+        {run.content === undefined ? (
+          <Callout title={ERRORS.unknownVersionTitle} tone="info"><p>{ERRORS.unknownVersionBody}</p></Callout>
+        ) : (
+          <SheetBody content={run.content} run={run} />
         )}
-        <ClashNotice run={run} />
-      </header>
 
-      {run.content === undefined ? (
-        <Callout title={ERRORS.unknownVersionTitle} tone="info"><p>{ERRORS.unknownVersionBody}</p></Callout>
-      ) : (
-        <SheetBody content={run.content} run={run} />
-      )}
-
-      <section aria-label={SHEET.delete} className="bf-cell-page__delete bf-sheet__delete">
-        <Button icon={<DeleteIcon />} onClick={() => setConfirming(true)} variant="destructive">{SHEET.delete}</Button>
-      </section>
-      <ConfirmDialog
-        body={<>{SHEET.deleteBody.map((line) => <p key={line}>{line}</p>)}</>}
-        confirmIcon={<DeleteIcon />}
-        confirmLabel={SHEET.deleteConfirm}
-        confirmTone="irreversible"
-        onCancel={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
-          void deleteRun(run.runId).then((error) => setFailed(error !== undefined));
-        }}
-        open={confirming}
-        title={SHEET.deleteTitle}
-      />
+        <section aria-label={SHEET.delete} className="bf-cell-page__delete bf-sheet__delete">
+          <Button icon={<DeleteIcon />} onClick={() => setConfirming(true)} variant="destructive">{SHEET.delete}</Button>
+        </section>
+        <ConfirmDialog
+          body={<>{SHEET.deleteBody.map((line) => <p key={line}>{line}</p>)}</>}
+          confirmIcon={<DeleteIcon />}
+          confirmLabel={SHEET.deleteConfirm}
+          confirmTone="irreversible"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            void deleteRun(run.runId).then((error) => setFailed(error !== undefined));
+          }}
+          open={confirming}
+          title={SHEET.deleteTitle}
+        />
       </div>
     </>
   );

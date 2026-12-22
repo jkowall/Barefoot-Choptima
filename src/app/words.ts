@@ -163,7 +163,6 @@ export const TODAY = {
   idle: "Idle",
   started: "Started",
   suggestedTitle: "Suggested next",
-  suggestedNote: "A suggestion from what this device has recorded. Any list can be started below.",
   start: (title: string) => `Start ${title}`,
   anotherList: "Choose another list",
   sinceBuild: "since your last build",
@@ -307,7 +306,6 @@ export const RUNNER = {
   working: "Saving",
   marked: "Marked",
   notMarked: "Not marked",
-  progressLabel: "Progress",
   sectionLabel: "Section",
   /** Above the first step of a build, and at the top of its list of steps: the Today lines for cells in service. */
   dueTitle: "Cells in service that are due",
@@ -507,9 +505,6 @@ export const HISTORY = {
   skipped: (count: number) => `${String(count)} skipped`,
   overrides: (count: number) => `${String(count)} ${count === 1 ? "timer" : "timers"} finished early`,
   flags: (count: number) => `${String(count)} ${count === 1 ? "flag" : "flags"}`,
-  columnSkipped: "Skipped",
-  columnOverrides: "Overrides",
-  columnFlags: "Flags",
   status: { active: "In progress", completed: "Completed", abandoned: "Abandoned" },
   openSteps: "Finished with open steps",
   /** In place of the counts, for a run whose records clash, are incomplete, or could not be checked. */
@@ -653,7 +648,6 @@ export const SHEET = {
 /** The unit history report: one printable record of the unit, its cells, and its recent builds. */
 export const REPORT = {
   open: "Unit report",
-  openHint: "One printable record of your unit, its cells, and its recent builds, for a service or a sale.",
   back: "All runs",
   print: "Print or save as PDF",
   printHint: "In the print dialog, choose Save as PDF to keep a file.",

@@ -321,7 +321,14 @@ function TodayFigures({ run, facts, due, now }: { readonly run: LoadedRun | unde
 
 function BuildFigure({ ageSeconds }: { readonly ageSeconds: number }) {
   const [largest, rest] = splitSpan(ageSeconds);
-  return <p className="bf-stage__figureline"><span className="bf-stage__number">{largest}</span> <span>{rest} {TODAY.sinceBuild}</span></p>;
+  // Both parts of the span are set as figures, so "52 min since your last build" is never read on its own.
+  return (
+    <p className="bf-stage__figureline">
+      <span className="bf-stage__number">{largest}</span>{" "}
+      {rest !== "" && <span className="bf-stage__number bf-stage__number--rest">{rest} </span>}
+      <span>{TODAY.sinceBuild}</span>
+    </p>
+  );
 }
 
 function RunFigure({ run, content, now }: { readonly run: LoadedRun; readonly content: NonNullable<LoadedRun["content"]>; readonly now: number }) {

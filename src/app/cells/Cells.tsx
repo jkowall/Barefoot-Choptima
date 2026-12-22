@@ -121,150 +121,150 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         size="short"
       />
       <div className="bf-screen bf-cell-page">
-      <OutcomeCallout message={message} />
-      {suspect && (
-        <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
-          {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
-        </Callout>
-      )}
-
-      <section aria-labelledby="cell-expiry" className="bf-panel">
-        <h2 className="bf-panel__title" id="cell-expiry">{CELLS.expiryTitle}</h2>
-        <Callout title={expiryMessage.headline} tone={severityTone(expiryMessage.severity)}>
-          {[expiryMessage.detail, expiryMessage.basis, ...expiryMessage.missing, expiryMessage.action].filter((line) => line !== "").map((line) => <p key={line}>{line}</p>)}
-        </Callout>
-      </section>
-
-      {points.length > 0 && (
-        <dl aria-label={CELLS.latestReadings} className="bf-counts bf-cell-page__figures">
-          <div><dt>{CELLS.lastAir}</dt><dd>{air?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
-          <div><dt>{CELLS.lastOxygen}</dt><dd>{oxygen?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
-          <div><dt>{CELLS.lastRatio}</dt><dd>{ratio?.toFixed(2) ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
-        </dl>
-      )}
-
-      <LatestCheck cellId={record.id} points={points} runs={runs} />
-
-      <section aria-labelledby="cell-details" className="bf-panel">
-        <h2 className="bf-panel__title" id="cell-details">{CELLS.detailsTitle}</h2>
-        <dl className="bf-facts bf-facts--rows">
-          <Fact label={CELLS.serial} value={record.serial} mono />
-          <Fact label={CELLS.sensorType} value={record.sensorType} />
-          <Fact label={CELLS.manufactureMonth} value={record.manufactureMonth} mono />
-          <Fact label={CELLS.labelDate} value={record.doNotUseAfter} mono />
-          <Fact label={CELLS.unpackagedOn} value={record.unpackagedOn} mono />
-          <Fact label={CELLS.notes} value={record.notes} />
-        </dl>
-        <div className="bf-cell-page__actions">
-          <Button onClick={onEdit} variant="secondary">{CELLS.edit}</Button>
-        </div>
-      </section>
-
-      <section aria-labelledby="cell-actions" className="bf-panel">
-        <h2 className="bf-panel__title" id="cell-actions">{CELLS.actionsTitle}</h2>
-        {state.status === "retired" ? (
-          <>
-            <p className="bf-panel__empty">{CELLS.retiredNote}</p>
-            {state.retiredReason !== undefined && <p className="bf-cell-page__reason">{CELLS.reason}: {state.retiredReason}</p>}
-          </>
-        ) : (
-          <div className="bf-cell-page__actions">
-            {offered.installAt.map((position) => (
-              <Button disabled={busy} key={position} onClick={() => install(position)} variant="secondary">{CELLS.installAt(position)}</Button>
-            ))}
-            {offered.remove && <Button disabled={busy} onClick={() => void act((context) => removeEvent(state, context))} variant="secondary">{CELLS.remove}</Button>}
-            {offered.markSuspect && <Button disabled={busy} onClick={() => setDialog({ kind: "suspect" })} variant="secondary">{CELLS.markSuspect}</Button>}
-            {offered.clearSuspect && <Button disabled={busy} onClick={() => void act((context) => clearSuspectEvent(state, context))} variant="secondary">{CELLS.clearSuspect}</Button>}
-            {offered.retire && <Button disabled={busy} onClick={() => setDialog({ kind: "retire" })} variant="secondary">{CELLS.retire}</Button>}
-          </div>
+        <OutcomeCallout message={message} />
+        {suspect && (
+          <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
+            {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
+          </Callout>
         )}
-      </section>
 
-      <section aria-labelledby="cell-charts" className="bf-panel">
-        <h2 className="bf-panel__title" id="cell-charts">{CELLS.chartsTitle}</h2>
-        <CellCharts current={thresholds(settings)} emptyText={CELLS.noReadings} lines={[{ id: record.id, label: record.serial, slot: 0, points, byPosition: false }]} runs={statsRuns(runs)} />
-      </section>
-      <CellTrend points={points} runs={runs} />
-      <Readings points={points} runs={runs} />
-      <History cells={cells} state={state} />
+        <section aria-labelledby="cell-expiry" className="bf-panel">
+          <h2 className="bf-panel__title" id="cell-expiry">{CELLS.expiryTitle}</h2>
+          <Callout title={expiryMessage.headline} tone={severityTone(expiryMessage.severity)}>
+            {[expiryMessage.detail, expiryMessage.basis, ...expiryMessage.missing, expiryMessage.action].filter((line) => line !== "").map((line) => <p key={line}>{line}</p>)}
+          </Callout>
+        </section>
 
-      <section aria-label={CELLS.delete} className="bf-cell-page__delete">
-        <Button icon={<DeleteIcon />} onClick={() => setDialog({ kind: "delete" })} variant="destructive">{CELLS.delete}</Button>
-      </section>
+        {points.length > 0 && (
+          <dl aria-label={CELLS.latestReadings} className="bf-counts bf-cell-page__figures">
+            <div><dt>{CELLS.lastAir}</dt><dd>{air?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+            <div><dt>{CELLS.lastOxygen}</dt><dd>{oxygen?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+            <div><dt>{CELLS.lastRatio}</dt><dd>{ratio?.toFixed(2) ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+          </dl>
+        )}
 
-      <ConfirmDialog
-        body={dialog?.kind === "install" ? (
-          <div className="bf-install-confirm">
-            {dialog.prompt.expired && (
-              <Callout title={expiryMessage.headline} tone={severityTone(expiryMessage.severity)}>
-                {expiryMessage.action !== "" && <p>{expiryMessage.action}</p>}
-              </Callout>
-            )}
-            {dialog.prompt.suspect && (
-              <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
-                {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
-              </Callout>
-            )}
-            {dialog.displaced !== undefined && <p>{CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p>}
+        <LatestCheck cellId={record.id} points={points} runs={runs} />
+
+        <section aria-labelledby="cell-details" className="bf-panel">
+          <h2 className="bf-panel__title" id="cell-details">{CELLS.detailsTitle}</h2>
+          <dl className="bf-facts bf-facts--rows">
+            <Fact label={CELLS.serial} value={record.serial} mono />
+            <Fact label={CELLS.sensorType} value={record.sensorType} />
+            <Fact label={CELLS.manufactureMonth} value={record.manufactureMonth} mono />
+            <Fact label={CELLS.labelDate} value={record.doNotUseAfter} mono />
+            <Fact label={CELLS.unpackagedOn} value={record.unpackagedOn} mono />
+            <Fact label={CELLS.notes} value={record.notes} />
+          </dl>
+          <div className="bf-cell-page__actions">
+            <Button onClick={onEdit} variant="secondary">{CELLS.edit}</Button>
           </div>
-        ) : ""}
-        confirmTone={dialog?.kind === "install" ? dialog.prompt.tone : "forward"}
-        confirmLabel={dialog?.kind === "install" ? CELLS.installConfirm(dialog.position) : ""}
-        onCancel={() => setDialog(undefined)}
-        onConfirm={() => {
-          if (dialog?.kind === "install") {
-            const position = dialog.position;
-            void act((context) => installEvent(state, position, context));
+        </section>
+
+        <section aria-labelledby="cell-actions" className="bf-panel">
+          <h2 className="bf-panel__title" id="cell-actions">{CELLS.actionsTitle}</h2>
+          {state.status === "retired" ? (
+            <>
+              <p className="bf-panel__empty">{CELLS.retiredNote}</p>
+              {state.retiredReason !== undefined && <p className="bf-cell-page__reason">{CELLS.reason}: {state.retiredReason}</p>}
+            </>
+          ) : (
+            <div className="bf-cell-page__actions">
+              {offered.installAt.map((position) => (
+                <Button disabled={busy} key={position} onClick={() => install(position)} variant="secondary">{CELLS.installAt(position)}</Button>
+              ))}
+              {offered.remove && <Button disabled={busy} onClick={() => void act((context) => removeEvent(state, context))} variant="secondary">{CELLS.remove}</Button>}
+              {offered.markSuspect && <Button disabled={busy} onClick={() => setDialog({ kind: "suspect" })} variant="secondary">{CELLS.markSuspect}</Button>}
+              {offered.clearSuspect && <Button disabled={busy} onClick={() => void act((context) => clearSuspectEvent(state, context))} variant="secondary">{CELLS.clearSuspect}</Button>}
+              {offered.retire && <Button disabled={busy} onClick={() => setDialog({ kind: "retire" })} variant="secondary">{CELLS.retire}</Button>}
+            </div>
+          )}
+        </section>
+
+        <section aria-labelledby="cell-charts" className="bf-panel">
+          <h2 className="bf-panel__title" id="cell-charts">{CELLS.chartsTitle}</h2>
+          <CellCharts current={thresholds(settings)} emptyText={CELLS.noReadings} lines={[{ id: record.id, label: record.serial, slot: 0, points, byPosition: false }]} runs={statsRuns(runs)} />
+        </section>
+        <CellTrend points={points} runs={runs} />
+        <Readings points={points} runs={runs} />
+        <History cells={cells} state={state} />
+
+        <section aria-label={CELLS.delete} className="bf-cell-page__delete">
+          <Button icon={<DeleteIcon />} onClick={() => setDialog({ kind: "delete" })} variant="destructive">{CELLS.delete}</Button>
+        </section>
+
+        <ConfirmDialog
+          body={dialog?.kind === "install" ? (
+            <div className="bf-install-confirm">
+              {dialog.prompt.expired && (
+                <Callout title={expiryMessage.headline} tone={severityTone(expiryMessage.severity)}>
+                  {expiryMessage.action !== "" && <p>{expiryMessage.action}</p>}
+                </Callout>
+              )}
+              {dialog.prompt.suspect && (
+                <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
+                  {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
+                </Callout>
+              )}
+              {dialog.displaced !== undefined && <p>{CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p>}
+            </div>
+          ) : ""}
+          confirmTone={dialog?.kind === "install" ? dialog.prompt.tone : "forward"}
+          confirmLabel={dialog?.kind === "install" ? CELLS.installConfirm(dialog.position) : ""}
+          onCancel={() => setDialog(undefined)}
+          onConfirm={() => {
+            if (dialog?.kind === "install") {
+              const position = dialog.position;
+              void act((context) => installEvent(state, position, context));
+            }
+          }}
+          open={dialog?.kind === "install"}
+          title={dialog?.kind === "install" ? CELLS.installTitle(dialog.position) : ""}
+        />
+        <ReasonDialog
+          confirmLabel={CELLS.suspectConfirm}
+          description={CELLS.suspectDescription}
+          label={CELLS.reason}
+          maxLength={REASON_MAX_LENGTH}
+          onCancel={() => setDialog(undefined)}
+          savedNote={CELLS.savedInHistory}
+          onConfirm={(reason) => void act((context) => markSuspectEvent(state, reason, context))}
+          open={dialog?.kind === "suspect"}
+          title={CELLS.suspectTitle}
+        />
+        <ReasonDialog
+          confirmLabel={CELLS.retireConfirm}
+          confirmTone="irreversible"
+          description={CELLS.retireDescription}
+          label={CELLS.reason}
+          maxLength={REASON_MAX_LENGTH}
+          onCancel={() => setDialog(undefined)}
+          savedNote={CELLS.savedInHistory}
+          onConfirm={(reason) => void act((context) => retireEvent(state, reason, context))}
+          open={dialog?.kind === "retire"}
+          title={CELLS.retireTitle}
+        />
+        <ConfirmDialog
+          body={
+            <>
+              {CELLS.deleteBody.map((line) => <p key={line}>{line}</p>)}
+              {restored.length > 0 && (
+                <Callout title={CELLS.deleteRestoresTitle(restored.length)} tone="caution">
+                  {restored.map((item) => <p key={item.cellId}>{CELLS.deleteRestores(item.serial, item.position)}</p>)}
+                </Callout>
+              )}
+            </>
           }
-        }}
-        open={dialog?.kind === "install"}
-        title={dialog?.kind === "install" ? CELLS.installTitle(dialog.position) : ""}
-      />
-      <ReasonDialog
-        confirmLabel={CELLS.suspectConfirm}
-        description={CELLS.suspectDescription}
-        label={CELLS.reason}
-        maxLength={REASON_MAX_LENGTH}
-        onCancel={() => setDialog(undefined)}
-        savedNote={CELLS.savedInHistory}
-        onConfirm={(reason) => void act((context) => markSuspectEvent(state, reason, context))}
-        open={dialog?.kind === "suspect"}
-        title={CELLS.suspectTitle}
-      />
-      <ReasonDialog
-        confirmLabel={CELLS.retireConfirm}
-        confirmTone="irreversible"
-        description={CELLS.retireDescription}
-        label={CELLS.reason}
-        maxLength={REASON_MAX_LENGTH}
-        onCancel={() => setDialog(undefined)}
-        savedNote={CELLS.savedInHistory}
-        onConfirm={(reason) => void act((context) => retireEvent(state, reason, context))}
-        open={dialog?.kind === "retire"}
-        title={CELLS.retireTitle}
-      />
-      <ConfirmDialog
-        body={
-          <>
-            {CELLS.deleteBody.map((line) => <p key={line}>{line}</p>)}
-            {restored.length > 0 && (
-              <Callout title={CELLS.deleteRestoresTitle(restored.length)} tone="caution">
-                {restored.map((item) => <p key={item.cellId}>{CELLS.deleteRestores(item.serial, item.position)}</p>)}
-              </Callout>
-            )}
-          </>
-        }
-        confirmIcon={<DeleteIcon />}
-        confirmLabel={CELLS.deleteConfirm}
-        confirmTone="irreversible"
-        onCancel={() => setDialog(undefined)}
-        onConfirm={() => {
-          setDialog(undefined);
-          void deleteCell(record.id).then((error) => setMessage(error === undefined ? undefined : cellOutcomeMessage({ ok: false, storage: error })));
-        }}
-        open={dialog?.kind === "delete"}
-        title={CELLS.deleteTitle}
-      />
+          confirmIcon={<DeleteIcon />}
+          confirmLabel={CELLS.deleteConfirm}
+          confirmTone="irreversible"
+          onCancel={() => setDialog(undefined)}
+          onConfirm={() => {
+            setDialog(undefined);
+            void deleteCell(record.id).then((error) => setMessage(error === undefined ? undefined : cellOutcomeMessage({ ok: false, storage: error })));
+          }}
+          open={dialog?.kind === "delete"}
+          title={CELLS.deleteTitle}
+        />
       </div>
     </>
   );
@@ -377,33 +377,33 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
           <p className="bf-panel__note">{CELLS.readingsNote}</p>
           <div className="bf-table-wrap">
             <div className="bf-table-scroll">
-            <table className="bf-table bf-table--stack bf-readings">
-              <thead>
-                <tr>
-                  <th scope="col">{CELLS.columnWhen}</th>
-                  <th scope="col">{CELLS.columnList}</th>
-                  <th scope="col">{CELLS.columnPosition}</th>
-                  <th className="bf-table__number" scope="col">{CELLS.columnAir}</th>
-                  <th className="bf-table__number" scope="col">{CELLS.columnOxygen}</th>
-                  <th scope="col">{CELLS.columnCheck}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {newestFirst.map((point) => {
-                  const column = lineFor(point);
-                  return (
-                  <tr key={`${point.runId}-${point.position}`}>
-                    <td className="bf-table__lead">{formatDateTime(point.at)}</td>
-                    <td className="bf-table__lead">{listName(runs, point.runId)}</td>
-                    <td className="bf-reading" data-label={CELLS.columnPosition}>{point.position}</td>
-                    <td className="bf-table__number bf-reading" data-label={CELLS.columnAir}>{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
-                    <td className="bf-table__number bf-reading" data-label={CELLS.columnOxygen}>{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
-                    <td className={column?.line.kind === "flags" ? "bf-readings__flagged" : undefined} data-label={CELLS.columnCheck}>{checkCell(column)}</td>
+              <table className="bf-table bf-table--stack bf-readings">
+                <thead>
+                  <tr>
+                    <th scope="col">{CELLS.columnWhen}</th>
+                    <th scope="col">{CELLS.columnList}</th>
+                    <th scope="col">{CELLS.columnPosition}</th>
+                    <th className="bf-table__number" scope="col">{CELLS.columnAir}</th>
+                    <th className="bf-table__number" scope="col">{CELLS.columnOxygen}</th>
+                    <th scope="col">{CELLS.columnCheck}</th>
                   </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {newestFirst.map((point) => {
+                    const column = lineFor(point);
+                    return (
+                    <tr key={`${point.runId}-${point.position}`}>
+                      <td className="bf-table__lead">{formatDateTime(point.at)}</td>
+                      <td className="bf-table__lead">{listName(runs, point.runId)}</td>
+                      <td className="bf-reading" data-label={CELLS.columnPosition}>{point.position}</td>
+                      <td className="bf-table__number bf-reading" data-label={CELLS.columnAir}>{point.air === undefined ? CELLS.noReading : `${point.air.raw}\u00a0mV`}</td>
+                      <td className="bf-table__number bf-reading" data-label={CELLS.columnOxygen}>{point.oxygen === undefined ? CELLS.noReading : `${point.oxygen.raw}\u00a0mV`}</td>
+                      <td className={column?.line.kind === "flags" ? "bf-readings__flagged" : undefined} data-label={CELLS.columnCheck}>{checkCell(column)}</td>
+                    </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
           {/* Every reading here is a surface reading, checked or not, so the standing note always shows. */}

@@ -8,7 +8,7 @@
 .bf-gallery__toc a { display: inline-flex; min-height: var(--bf-target-min); align-items: center; color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 500; }
 .bf-gallery__toc a:hover { color: var(--bf-text); }
 
-.bf-gallery__section { display: grid; min-width: 0; gap: var(--bf-space-5); padding-top: var(--bf-space-6); border-top: 1px solid var(--bf-line); scroll-margin-top: calc(var(--bf-topnav-h) + var(--bf-space-4)); }
+.bf-gallery__section { display: grid; min-width: 0; gap: var(--bf-space-5); padding-top: var(--bf-space-6); border-top: 1px solid var(--bf-line); scroll-margin-top: var(--bf-space-4); }
 .bf-gallery__section-header { display: grid; gap: var(--bf-space-2); }
 .bf-gallery__section-header p { max-width: var(--bf-measure); color: var(--bf-text-muted); line-height: 1.5; }
 

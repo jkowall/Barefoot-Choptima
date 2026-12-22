@@ -50,14 +50,14 @@ export function Runner() {
     // Its record, and the way to delete it, are in History: no command can be asked without the list.
     return (
       <>
-      <Stage size="band" title={NAV.run} />
-      <div className="bf-screen bf-runner">
-        <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>
-        <ClashNotice run={run} />
-        <div className="bf-runner__footer">
-          <Button onClick={() => { selectSheet(run.runId); navigate("history"); }} variant="secondary">{CONFLICT.toHistory}</Button>
+        <Stage size="band" title={NAV.run} />
+        <div className="bf-screen bf-runner">
+          <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>
+          <ClashNotice run={run} />
+          <div className="bf-runner__footer">
+            <Button onClick={() => { selectSheet(run.runId); navigate("history"); }} variant="secondary">{CONFLICT.toHistory}</Button>
+          </div>
         </div>
-      </div>
       </>
     );
   }
@@ -259,19 +259,19 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   if (unresolved) {
     return (
       <>
-      {band(<BackLink to="today" />)}
-      <div className="bf-screen bf-runner">
-        <ClashNotice inRunner run={run} />
-        <OutcomeCallout message={error} />
-        <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
-          <div className="bf-runner__footer">
-            <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
+        {band(<BackLink to="today" />)}
+        <div className="bf-screen bf-runner">
+          <ClashNotice inRunner run={run} />
+          <OutcomeCallout message={error} />
+          <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
+            <div className="bf-runner__footer">
+              <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
+            </div>
+            <RunDetails key={run.runId} readOnly run={run} />
+            <Overview content={content} recheck={stepsToReverify(definition, state)} stale={stale} state={state} />
           </div>
-          <RunDetails key={run.runId} readOnly run={run} />
-          <Overview content={content} recheck={stepsToReverify(definition, state)} stale={stale} state={state} />
+          {abandonDialog}
         </div>
-        {abandonDialog}
-      </div>
       </>
     );
   }
@@ -281,12 +281,12 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   if (gap.due) {
     return (
       <>
-      {band(<BackLink to="today" />)}
-      <div className="bf-screen bf-runner">
-        <OutcomeCallout message={error} />
-        <ReturnGate content={content} gapSeconds={gap.gapSeconds} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
-        {abandonDialog}
-      </div>
+        {band(<BackLink to="today" />)}
+        <div className="bf-screen bf-runner">
+          <OutcomeCallout message={error} />
+          <ReturnGate content={content} gapSeconds={gap.gapSeconds} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
+          {abandonDialog}
+        </div>
       </>
     );
   }
@@ -305,12 +305,12 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   if (recheck.length > 0) {
     return (
       <>
-      {band(<BackLink to="today" />)}
-      <div className="bf-screen bf-runner">
-        <OutcomeCallout message={error} />
-        <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
-        {abandonDialog}
-      </div>
+        {band(<BackLink to="today" />)}
+        <div className="bf-screen bf-runner">
+          <OutcomeCallout message={error} />
+          <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
+          {abandonDialog}
+        </div>
       </>
     );
   }
@@ -376,16 +376,16 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       <>
         {band(<Button className="bf-stage__back" icon={<ChevronLeftIcon />} onClick={() => setView("step")} variant="secondary">{RUNNER.backToStep}</Button>)}
         <div className="bf-screen bf-runner">
-        {messages}
-        <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
-        {duePanel}
-        <RunDetails key={run.runId} onRefused={(why) => setError({ title: ERRORS.notSavedTitle, body: why === "ended" ? ERRORS.detailsEndedBody : ERRORS.detailsUnresolvedBody, tone: "caution" })} run={run} />
-        <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
-        <div className="bf-runner__footer">
-          <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
-        </div>
-        </div>
-        {abandonDialog}
+          {messages}
+          <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
+            {duePanel}
+            <RunDetails key={run.runId} onRefused={(why) => setError({ title: ERRORS.notSavedTitle, body: why === "ended" ? ERRORS.detailsEndedBody : ERRORS.detailsUnresolvedBody, tone: "caution" })} run={run} />
+            <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
+            <div className="bf-runner__footer">
+              <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
+            </div>
+          </div>
+          {abandonDialog}
         </div>
       </>
     );
@@ -435,23 +435,23 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     const index = views.findIndex((candidate) => candidate.stepId === focusedId);
     body = (
       <>
-      {!anyCompleted && duePanel}
-      <StepFocus
-        content={content}
-        inputs={drafts[focusedId] ?? {}}
-        key={focusedId}
-        now={now}
-        onCompleted={onCompleted}
-        onInput={onInput}
-        onReopenedWith={onReopenedWith}
-        onRunChanged={setError}
-        position={{ index: index + 1, total: views.length }}
-        progress={strip}
-        run={run}
-        stale={stale.includes(focusedId)}
-        stepId={focusedId}
-      />
-      <NextSteps content={content} steps={views.slice(index + 1).filter((candidate) => candidate.status === "pending").slice(0, 2)} />
+        {!anyCompleted && duePanel}
+        <StepFocus
+          content={content}
+          inputs={drafts[focusedId] ?? {}}
+          key={focusedId}
+          now={now}
+          onCompleted={onCompleted}
+          onInput={onInput}
+          onReopenedWith={onReopenedWith}
+          onRunChanged={setError}
+          position={{ index: index + 1, total: views.length }}
+          progress={strip}
+          run={run}
+          stale={stale.includes(focusedId)}
+          stepId={focusedId}
+        />
+        <NextSteps content={content} steps={views.slice(index + 1).filter((candidate) => candidate.status === "pending").slice(0, 2)} />
       </>
     );
   }

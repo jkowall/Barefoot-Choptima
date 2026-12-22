@@ -279,6 +279,7 @@
   --bf-stage-w: 0px;
   /* The navigation row over the panel, from 900 px. Headings scrolled to stay clear of it. */
   --bf-topnav-h: 0px;
+  --bf-bottomnav-h: var(--bf-nav-h);
   /* Longest comfortable line of running text. */
   --bf-measure: 40rem;
   --bf-content-max: 72rem;
@@ -306,7 +307,7 @@
 }
 
 @media (min-width: 900px) {
-  :root { --bf-content-pad: 40px; --bf-topnav-h: 61px; }
+  :root { --bf-content-pad: 40px; --bf-topnav-h: 61px; --bf-bottomnav-h: 0px; }
 }
 
 @media (min-width: 1200px) {

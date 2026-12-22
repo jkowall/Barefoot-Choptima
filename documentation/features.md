@@ -1,10 +1,10 @@
 # Features
 
-What the first release of Barefoot Choptima will include, then what is planned. Nothing is released or deployed yet, and the web app is not live until the first release. For the details, see the [user guide](guide/getting-started.md).
+What Barefoot Choptima does today at [choptima.barefootdive.app](https://choptima.barefootdive.app/), then what is planned. The [changelog](../CHANGELOG.md) says what came when. For the details, see the [user guide](guide/getting-started.md).
 
 Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-mount rebreather, for the web. It is unofficial: it is not affiliated with or endorsed by Dive Rite, and the manufacturer's current checklist and manual are authoritative. It never says a unit is safe to dive.
 
-## In the first release
+## What it does today
 
 ### Checklists
 
@@ -13,7 +13,9 @@ Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-moun
 - Readings you type, stored exactly as typed and never rounded, converted, or reformatted. A required reading must be typed. An optional one may be left blank.
 - Pressures recorded in the unit chosen in Settings. The official list's blank at step 26 is in bar. A change of unit applies to values typed from then on, and a change of generation applies to runs started afterwards.
 - Range flags that record the value and keep the range's condition and where it comes from, for example for Analytical Industries cells, from the manufacturer's Assembly list, or applied from it to a Quick check or by this app.
+- Gas analyses checked by cylinder in Build step 3, with cautions for calibration, low oxygen, and oxygen enrichment, also on the summary and the build sheet. Impossible percentages, or helium without an oxygen reading, keep the step from being recorded.
 - Timers for the two Build pressure tests and the prebreathe. The official list gives minimum durations for the pressure tests and a 5-minute prebreathe, and the app's 300-second prebreathe minimum is its own completion rule. A tone and vibration at the minimum run only while the app is open and active in this version, and finishing early takes an override with a written reason.
+- Back and Next step to look through the list. Looking back records nothing and keeps what you typed.
 - Skip with a reason, reopen to correct, and notes on the run.
 - Pause points between sections.
 - A hold after an idle gap, with a recheck of the steps that need it. A timed step, and the Quick check's oxygen flush and calibration, are reopened and done again, never confirmed. In a Build the pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched.
@@ -53,7 +55,7 @@ See [Status](guide/status.md).
 ### 3D rig explorer
 
 - An illustrative 3D model of both generations on a screen of its own, opened from Today or Status, and the same model live at every step of a run, centered on the parts the step is about.
-- 20 component groups to inspect, space out, and set aside, a diver, and a choice of tanks, BCD, bag color, oxygen source, and instruments. You can save up to ten setups and switch between them in Settings.
+- 20 component groups to inspect, space out, and set aside, a diver shown prone or upright, and a choice of tanks, BCD, bag color, oxygen source, and instruments. You can save up to ten setups and switch between them in Settings.
 - Regulators on the back-gas or sidemount cylinders, which you can hide, and up to three slung AL40 or AL80 bailout or stage cylinders on the diver's left, each with its own regulator and a label band showing your own text.
 - Short motion illustrations for 19 steps, with play, pause, and a position slider: the canister in its parts, joins in Build, and the loop swelling and drawing in at the pressure checks. They are approximate, and the model cannot verify fit or installation.
 
@@ -70,9 +72,10 @@ See [History and build sheets](guide/history.md).
 
 ### Settings and records
 
-- Unit generation, pressure unit, diver name and unit serial, idle gap, stale-build age, cell check thresholds, and timer signals.
+- Unit and rig: the generation, serial, and pressure unit, with your rig setups beside the 3D model.
+- Diver name, theme, idle gap, the age limit for a Build or Quick check, cell check thresholds, and timer signals.
 - Storage facts, and a request to the browser to keep the data.
-- Export everything (JSON) and import it, and export runs (CSV). Import keeps every event from both sides, picks between two copies of a record by its clock, refuses a file whose event ids conflict, and applies deletion records from either side.
+- Export everything (JSON) and import it, and export runs (CSV). Import keeps every event from both sides, keeps the latest change of each field where both hold a record, refuses a file whose event ids conflict, and applies deletion records from either side.
 - The Preflight tag.
 - A menu under your initials on every screen except during a run: sign in and sync, Unit and rig, export, Settings, the user guide, a quick theme switch, and the other Barefoot apps.
 
@@ -94,19 +97,21 @@ See [Settings and your records](guide/settings.md).
 ### The platform
 
 - A web app that works offline after the first load, and can be added to the Home Screen.
-- An optional account, with Google or Apple, that syncs your own devices on the website. Each device syncs only after you start it there. You can end sessions and delete the account in Settings. See [Account and sync](guide/account-and-sync.md).
+- An optional account, with Google or Apple, that syncs your own devices on the website. Each device syncs only after you start it there. The diver name, location, and buddy never sync.
+- A run that two devices each went on with apart reads "Records clash", and one that is here only in part "Records incomplete". Neither counts as a finished list, and nothing is joined or chosen for you.
+- You can end sessions and delete the account in Settings. See [Account and sync](guide/account-and-sync.md).
 - Records stay in the browser unless you sign in and start syncing the device. Without that, records leave the device only when you export or print them. The hosted website may count page views. Browser storage is not a backup, and an export is a copy only once you save the file somewhere else.
 - Open source under Apache 2.0.
 
 ## What it does not do
 
-The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no notifications or native apps yet: reminders show on Today and in a calendar file. See [Safety and limits](guide/safety-and-limits.md).
+The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no notifications, and no native app is released yet: reminders show on Today and in a calendar file. See [Safety and limits](guide/safety-and-limits.md).
 
 ## Planned
 
-Planned means not built. Nothing here exists in the app today. The phases are ordered, not dated. The [roadmap](../ROADMAP.md) is the source.
+Nothing here is in the web app today. The phases are ordered, not dated. The [roadmap](../ROADMAP.md) is the source.
 
-- **Phase 2, still to do:** keeping every released content version beside the new one, and visual regression baselines once the owner signs off the screens.
-- **Phase 4:** iOS and Android apps with sign-in, local notifications for timers and reminders, and a native subscription.
-- **Phase 5:** store release.
+- **Phase 2, still to do:** visual regression baselines, once the owner signs off the screens.
+- **Phase 4, in progress:** the iOS and Android apps. The app shells and an annual subscription are built. Sign-in, sync, and local notifications for timers and reminders are not.
+- **Phase 5, on hold:** store release.
 - **Phase 6 and later:** personal add-on steps, buddy cross-check, hands-free mode, NFC tags, gas data shared with the other Barefoot apps, and more. See the [roadmap](../ROADMAP.md) for the full list.

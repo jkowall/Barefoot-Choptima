@@ -17,7 +17,7 @@ Every implementation plan must cover, when applicable:
 
 ## Project overview
 
-Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), for web, iOS, and Android. The planned product is one dive-day flow of four lists (Assembly, Survival, Preflight, Post Dive), cell inventory with expiry and linearity flags, maintenance reminders, optional accounts with sync, and records you can export. It is the third app in the Barefoot family.
+Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), for web, iOS, and Android. It is one dive-day flow of four lists (Assembly, Survival, Preflight, Post Dive), cell inventory with expiry and linearity flags, maintenance reminders, optional accounts with sync, and records you can export. It is the third app in the Barefoot family.
 
 Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative, and this app never replaces training or the manufacturer's documentation.
 
@@ -41,7 +41,7 @@ There are no notifications and no other native feature (native sign-in, Bluetoot
 
 ### What is planned
 
-Work proceeds in phases. Phase 1 is the design system, checklist content for both unit generations, the engine, and the cell core, shipped as the first public web release. Phase 2 adds cell trends, maintenance reminders, and themes. Phase 3 adds the backend, sign-in, and sync. Phase 4 adds the native shells and subscription. Phase 5 is store release. Phase 6 is the v1.x list. See `ROADMAP.md`.
+Work proceeds in phases. Phases 1 to 3 are live on the website, except phase 2's visual regression baselines. Phase 4 still needs native sign-in, sync in the apps, and notifications. Phase 5 is store release, on hold since 22 December 2026 until the Build list's step-by-step screens have been tuned (owner's decision). Phase 6 is the v1.x list. See `ROADMAP.md`.
 
 ## Technology
 
@@ -195,9 +195,9 @@ Color is a safety signal on this checklist. Take every color from the tokens of 
 
 The text "not affiliated with or endorsed by Dive Rite; the manufacturer's current checklist is authoritative" appears on first run, in Settings, in store listings, in the README, and in the documentation site's footer. First run and the app shell carry it; a smoke test checks it.
 
-## Architecture rules for planned work
+## Architecture rules
 
-- The engine will be pure and deterministic. A run is an append-only event log; run state is a fold over events. Cell and reminder logic are pure functions shared by screens, the notification scheduler, and calendar export.
+- The engine is pure and deterministic. A run is an append-only event log; run state is a fold over events. Cell and reminder logic are pure functions shared by screens, the notification scheduler, and calendar export.
 - A completed run records the content version and text pack it was run against, so history is immutable.
 - Do not import React, storage, or app-state types into the engine or cell math.
 - Service-worker registration is skipped on native platforms (`src/platform/pwa.ts`). Preserve that rule.
@@ -270,10 +270,10 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 
 Do not change these unless the request explicitly requires it and the relevant verification and review gate is planned:
 
-- Checklist content and wording (once it exists)
-- The engine event model (once it exists)
-- Cell math and alert wording (once it exists)
-- Auth, sessions, and sync merge rules (once they exist)
+- Checklist content and wording
+- The engine event model
+- Cell math and alert wording
+- Auth, sessions, and sync merge rules
 - The Content-Security-Policy: `index.html` and `public/_headers` must stay in step, and `src/contentSecurityPolicy.test.ts` enforces it
 - The PWA and native registration boundary in `src/platform/pwa.ts`
 - The rig explorer's step-to-part map (`src/rig/parts.ts`) and Assembly motion cues (`src/rig/guide.ts`)
@@ -314,7 +314,7 @@ Rules:
 - Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is connected. See `documentation/deployment.md`.
 - A push to `main` deploys to production at once. Work happens on branches. Other branches create preview versions only.
 - A local build, a green CI check, a dry run, or a model completion message is not a deployment or a release.
-- Native release and test artifacts are built locally by default, not by GitHub Actions, once native shells exist. Signing identities, provisioning profiles, keystores, and store consoles stay with the owner.
+- Native release and test artifacts are built locally by default, not by GitHub Actions. Signing identities, provisioning profiles, keystores, and store consoles stay with the owner.
 - The documentation site deploys to GitHub Pages from `main` through the Docs workflow. Pull requests build it without deploying, and the `github-pages` environment accepts only `main`.
 - A release is a signed `vX.Y.Z` tag on `main`. Pushing it needs the owner's explicit authorization, like any push. The Release workflow checks the tag against `package.json` and `CHANGELOG.md`, runs `npm run check`, and publishes the GitHub release. See `documentation/releasing.md`.
 - Do not add services, permissions, signing material, or deployment configuration without explicit scope.
@@ -323,7 +323,7 @@ Rules:
 
 - Never print secret values, in chat, logs, commits, or documentation.
 - Nothing secret goes in the repository or the client bundle: no tokens, keys, `.p8` or keystore files, or service-account JSON. `.env*` files are git-ignored.
-- Provider secrets for the future Worker are set by the owner with `wrangler secret put`. Agents never handle the values.
+- Provider secrets for the Worker are set by the owner with `wrangler secret put`. Agents never handle the values.
 - `private/` is git-ignored. It may hold plans, handoff notes, and drafts. Do not commit it, and do not copy its contents into public files.
 
 ## Git, commit, and release policy
@@ -344,7 +344,7 @@ Rules:
 - `ROADMAP.md`: phases and the v1.x list
 - `CHANGELOG.md`: user-visible changes
 - `documentation/index.md`, `documentation/guide/`, `features.md`, `developers.md`: the documentation site's home, user guide, feature list, and contributor overview, published at https://jkowall.github.io/Barefoot-Choptima/ (configuration in `documentation/.vitepress/`)
-- `documentation/architecture.md`: what exists, then planned architecture
+- `documentation/architecture.md`: what exists, and what later phases add
 - `documentation/flows.md`, `storage.md`, `engine.md`, `cells.md`, `checklist-content.md`, `step-notes.md`: screens, storage, engine, cells, content, and notes
 - `documentation/deployment.md`: Cloudflare Workers Builds, the documentation site deploy, and verification
 - `documentation/releasing.md`: versions, the changelog, tags, and what deploys when

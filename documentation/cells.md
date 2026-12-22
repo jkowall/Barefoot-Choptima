@@ -574,7 +574,7 @@ No new contract request comes from this revision. The severity of a message live
 
 ## 11. In-water comparison from a dive log
 
-**Status:** added for web v1.1 by the lead. Proofread and approved by the owner on 21 December 2026. The owner confirmed the percentage threshold and approved the reworded flag for one cell apart (alert wording version 12) on 21 December 2026. Version 13, after review, adds the wording for a largest percentage and bar at different samples, and version 14 corrects it; the owner approved those sentences on 21 December 2026. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 14 (`src/engine/alertWording.ts`).
+**Status:** added for web v1.1 by the lead. Proofread and approved by the owner on 21 December 2026. The owner confirmed the percentage threshold and approved the reworded flag for one cell apart (alert wording version 12) on 21 December 2026. Version 13, after review, adds the wording for a largest percentage and bar at different samples, and version 14 corrects it; the owner approved those sentences on 21 December 2026. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 16 (`src/engine/alertWording.ts`).
 
 ### 11.1 What is read
 
@@ -609,7 +609,7 @@ Not verified: the column names in real exports from the Petrel 3, the NERD 2, or
 
 ## 12. Cell trends
 
-**Status:** added in phase 2 by the lead. The owner proofread and approved alert wording version 9 on 21 December 2026; version 10, after code review, adds the assumed-oxygen sentence and stops rounding a short span up to the minimum, and is not yet proofread. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 14 (`src/engine/alertWording.ts`).
+**Status:** added in phase 2 by the lead. The owner proofread and approved alert wording version 9 on 21 December 2026; version 10, after code review, adds the assumed-oxygen sentence and stops rounding a short span up to the minimum, and is not yet proofread. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 16 (`src/engine/alertWording.ts`).
 
 ### 12.1 What is fitted
 

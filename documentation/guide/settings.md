@@ -61,7 +61,7 @@ Shows whether the app is running as an installed app or in a browser tab, and wh
 Clearing the site's data, or removing the app on a platform that clears its storage, removes the records. An export creates a file, which is a copy only once you save it somewhere other than this browser.
 :::
 
-- **"Export everything (JSON)".** Every run, cell, and setting, exactly as stored, in a file named `barefoot-choptima-YYYY-MM-DD.json` with the local date. This is the file you can import. The file is built in your browser and saved by it, and nothing is sent.
+- **"Export everything (JSON)".** Every run, cell, reminder, and setting, exactly as stored, in a file named `barefoot-choptima-YYYY-MM-DD.json` with the local date. This is the file you can import. The file is built in your browser and saved by it, and nothing is sent.
 - **"Export runs (CSV)".** One row per recorded value, as typed, for a spreadsheet, in a file named `barefoot-choptima-runs-YYYY-MM-DD.csv`. It cannot be imported and does not include settings. A spreadsheet may still reformat a value when it opens the file. To protect against formulas, a cell that starts with a formula character gets a leading apostrophe, while a plain number as typed is never changed.
 - **"Last export of everything on this device".** The time this app made the file. It cannot tell whether the file was saved or is still there.
 
@@ -69,12 +69,12 @@ A deleted run or cell appears in an export only as a marker, with none of its ev
 
 ### Importing
 
-"Import a file" takes a JSON export of this app, for example from another browser or device. An import is all or nothing. For runs and cells it keeps every event from both sides. Where both sides hold a copy of the same record (a run's header, a cell's details, a draft, or a setting), it keeps the copy with the later clock stamp. It applies a deletion record from either side permanently, so a run or cell the file records as deleted is deleted here, and one deleted here stays deleted when the file holds it. A file that holds an event that differs from the event with the same id on this device is refused.
+"Import a file" takes a JSON export of this app, for example from another browser or device. An import is all or nothing. For runs and cells it keeps every event from both sides. Where both sides hold a copy of the same record (a run's details, a cell's details, a reminder, or the settings), each field keeps its latest change. A record from version 0.1.0 counts as changed whole. It applies a deletion record from either side permanently, so a run or cell the file records as deleted is deleted here, and one deleted here stays deleted when the file holds it. A file that holds an event that differs from the event with the same id on this device is refused.
 
 - A file over 50 MB is refused before it is read.
 - A refused file says why, and always that nothing on this device changed: not an export of this app, damaged or incomplete, unreadable, made by a newer version of the app (update, then import again), or holding an event that differs from one with the same id here.
 - If the file holds times more than a day ahead of this device's clock, the app explains first how many and the latest, and asks you to check this device's date and time. Import anyway ("Import anyway") opens a confirmation that says that until the real time passes the latest imported time, this device orders every new record after the imported ones, and this cannot be undone. A time more than 10 years ahead cannot be imported.
-- If you continued the same Build on two devices, an import can show step 15 or a later step as done when the other device completed it before it saw a recalibration made here (reopening step 13 or 14). After such an import, use "Reopen to correct" on step 15 and on each later step that shows as done, then do them again in order once steps 13 and 14 are done. Readings typed but not recorded are not brought back this way.
+- If two devices each went on with the same run without the other's entries, the run reads "Records clash" after the import and counts as no finished list. Abandon it if it is still open, and start the list again. See [History](history.md#the-run-summary).
 - A finished import shows counts: events added, events already on this device, records written, records kept because this device held the newer copy, and records skipped because their run or cell is deleted.
 
 Import is also offered on first run under "Restoring records?".

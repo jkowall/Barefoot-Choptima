@@ -52,8 +52,8 @@ The server holds the identifier that Google or Apple gives this app (no name or 
 
 Browser storage can be cleared by the diver or by the browser and is not a backup. An exported file is the only copy outside the browser that you control. Sync is no backup either: a deletion reaches every synced copy.
 
-## Planned
+## Native apps, not released yet
 
-- **Native apps today:** the iOS and Android shells ask for no permissions. Android declares `INTERNET` (from the Capacitor template) and the Play Billing and network state permissions that RevenueCat's library adds (neither prompts), and turns system backup off, so records are not copied to a Google account. See [Native shells](native.md).
-- **Native permissions (phase 4):** notification permission is requested when you create your first reminder or timer, not at launch. Android may ask for exact-alarm access for timer alerts. No location, camera, or contacts access is planned for v1.
-- **Purchases (native apps):** processed by the App Store or Google Play, and checked through RevenueCat, which receives the purchase record, its own anonymous app user identifier, and basic device and app details. Device advertising identifier collection is turned off. No record is sent. The website has no subscription. See [Native shells](native.md#subscription).
+- **Today:** the iOS and Android shells ask for no permissions. Android declares `INTERNET` (from the Capacitor template) and the Play Billing and network state permissions that RevenueCat's library adds (neither prompts), and turns system backup off, so records are not copied to a Google account. See [Native shells](native.md).
+- **Planned permissions (phase 4):** notification permission is requested when you create your first reminder or timer, not at launch. Android may ask for exact-alarm access for timer alerts. No location, camera, or contacts access is planned for v1.
+- **Purchases:** processed by the App Store or Google Play, and checked through RevenueCat, which receives the purchase record, its own anonymous app user identifier, and basic device and app details. Device advertising identifier collection is turned off. No record is sent. The website has no subscription. See [Native shells](native.md#subscription).

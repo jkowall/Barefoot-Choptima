@@ -6,7 +6,7 @@ titleTemplate: Documentation
 hero:
   name: Barefoot Choptima
   text: A digital checklist for the O2ptima CM
-  tagline: Unofficial. Built for the bench and the boat. The first release will be a web app; iOS and Android apps are planned.
+  tagline: Unofficial. Built for the bench and the boat. It runs in your browser; iOS and Android apps are in progress.
   image:
     src: /logo.png
     alt: The Barefoot Choptima badge
@@ -15,15 +15,15 @@ hero:
       text: Read the guide
       link: /guide/getting-started
     - theme: alt
-      text: Web app, not live until the first release
-      link: /releasing#what-deploys-and-when
+      text: Open the app
+      link: https://choptima.barefootdive.app/
     - theme: alt
       text: See the features
       link: /features
 
 features:
   - title: Four lists, one dive day
-    details: Build (Assembly in Dive Rite's manual), Quick check (Survival), Preflight, and Post Dive for Gen 1 and Gen 2 units, in Dive Rite's order and step numbers. Today shows which list comes next.
+    details: Build (Assembly in Dive Rite's manual), Quick check (Survival), Preflight, and Post Dive for Gen 1 and Gen 2 units, in Dive Rite's order and step numbers. Today shows which list comes next, and a live 3D illustration follows each step.
   - title: You type what you saw
     details: A step completes only once you type each reading it requires, and the app stores it exactly as typed. Nothing completes in bulk.
   - title: Timed tests on the record
@@ -42,10 +42,10 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite; the manufactu
 
 ## Where to start
 
-Nothing is released or deployed yet. The pages here describe what the first release will include, and the web app is not live until then.
+The web app is live at [choptima.barefootdive.app](https://choptima.barefootdive.app/), and these pages describe it as it is today. The iOS and Android apps are not released yet.
 
 - [Getting started](guide/getting-started.md): first run, choosing your unit's generation, and keeping your records.
-- [Features](features.md): what the first release will include, and what is planned.
+- [Features](features.md): what the app does today, and what is planned.
 - [Safety and limits](guide/safety-and-limits.md): what the app does not do.
 - [Changelog](changelog.md) and [roadmap](roadmap.md): what changed, and what comes next.
 - [Technical documents](developers.md): how the app is built, for contributors.

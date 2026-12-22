@@ -1,6 +1,6 @@
 # Getting started
 
-Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-mount rebreather, nicknamed "Choptima". It runs in a web browser. The app is not live yet: no version is released or deployed, and this guide describes what the first release will include. This guide assumes you are a certified O2ptima CM diver who knows the unit. It explains what the app does, where things are, and what it does not do.
+Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-mount rebreather, nicknamed "Choptima". It runs in a web browser, at [choptima.barefootdive.app](https://choptima.barefootdive.app/). This guide assumes you are a certified O2ptima CM diver who knows the unit. It explains what the app does, where things are, and what it does not do.
 
 ::: info Unofficial
 Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative. The app does not replace your training or the manufacturer's documentation, and it never says a unit is safe to dive. See [Safety and limits](safety-and-limits.md).
@@ -28,6 +28,8 @@ The first time you open the app on a device, it shows two screens, and nothing e
 
    "Save and continue" opens [Today](today.md).
 
+If you already use the app on another device and want to sync, sign in from this screen under "Already use this app on another device?" ([Account and sync](account-and-sync.md#starting-to-sync)). Signing in brings you back here with your choices kept.
+
 If you already have a JSON export from this app, for example from another browser or device, the disclosure "Restoring records?" lets you import it here instead of setting up again. See [Settings and your records](settings.md).
 
 You can change the generation, the pressure unit, and the other choices later in Settings. A change of generation applies to runs you start afterwards, and runs already started keep theirs. A change of pressure unit applies to values you type from then on, including in a run that is already open. A value already typed but not yet recorded keeps the unit it shows until you clear it. Values already recorded keep the unit they were typed in and are never converted.
@@ -42,7 +44,7 @@ Your runs, cells, and settings live in one browser on one device. Whether and wh
 - **Settings > Storage** shows whether the app is running as an installed app or in a browser tab, and whether the browser granted persistent storage. The button "Ask the browser to keep this data" asks the browser and shows its answer. Browsers decide by their own rules, and some do not say.
 - **Settings > Export and import** makes everything into a JSON file you can import later. The file is a copy only once you save it somewhere other than this browser, so keep it somewhere you control. The app also shows the time of your last export on this device. That time says when the app made the file. It cannot tell whether you saved the file or whether it is still there.
 
-The app's [support page](../../public/support/index.html), served with the app once it is deployed, explains browser deletion in more detail, including how Safari treats sites you have not visited.
+The app's [support page](https://choptima.barefootdive.app/support/) explains browser deletion in more detail, including how Safari treats sites you have not visited.
 
 ## Adding the app to the Home Screen
 
@@ -50,7 +52,7 @@ The app is a progressive web app, so a browser can install it to your Home Scree
 
 ## Working offline
 
-After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that first run and Settings on the website ask this site's own server whether accounts are available, which carries none of your records, and that a device you sync exchanges its records with that server. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
+After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that first run and Settings on the website ask this site's own server whether accounts are available, which carries none of your records, and that a device you sync exchanges its records with that server. Everything you do in it works offline: runs, cells, Status, History, export, and import. The website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
 
 Timers keep time from the clock and survive a reload. In this version, the sound and vibration at a timer's minimum run only while the app is open and active, and the app sends no background or lock-screen notification. A signal can still be missed, so watch the timer. While a run is active the app asks the browser to keep the screen on, where the browser supports it.
 

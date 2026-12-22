@@ -79,7 +79,8 @@ describe("linking entries (sync.md 8.4)", () => {
     // A short chain by hand: the first link says that another follows.
     const [whole] = chain(ids);
     if (whole === undefined) throw new Error("link");
-    const { last: _, ...first } = whole as Extract<RunEvent, { type: "run.linked" }>;
+    const first = { ...whole };
+    delete (first as { last?: true }).last;
     const second: RunEvent = { ...(chain(ids, 9200)[0] as RunEvent), hlc: `${whole.hlc.slice(0, -13)}0001-device9`, after: [first.id] };
     expect(runConflicts([...finished, first], content)).toEqual([{ eventId: first.id, kind: "chain-cut" }]);
     expect(runStanding([...finished, first], content).kind).toBe("incomplete");

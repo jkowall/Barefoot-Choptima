@@ -79,7 +79,7 @@ export function createSyncCall(options: CallOptions = {}): SyncCall {
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     try {
       const request: SyncRequest = { deviceId: batch.deviceId, cursor: batch.cursor, changes: batch.changes };
-      const response = await fetchImpl(url, {
+      const answer = async (): Promise<Response> => fetchImpl(url, {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
@@ -88,15 +88,22 @@ export function createSyncCall(options: CallOptions = {}): SyncCall {
         body: JSON.stringify(request),
         signal: controller.signal,
       });
-      const text = await response.text();
-      if (controller.signal.aborted) return { kind: "offline" };
+      const givenUp = new Promise<"given-up">((resolve) => controller.signal.addEventListener("abort", () => resolve("given-up")));
+      const whole = answer().then(async (response) => ({ status: response.status, text: await response.text() }));
+      const outcome = await Promise.race([whole, givenUp]);
+      if (outcome === "given-up") {
+        // Whatever it still brings is dropped, an error included.
+        whole.catch(() => undefined);
+        return { kind: "offline" };
+      }
+      const { status, text } = outcome;
       let body: unknown;
       try {
         body = JSON.parse(text);
       } catch {
         body = undefined;
       }
-      return resultFrom(response.status, body, batch);
+      return resultFrom(status, body, batch);
     } catch {
       return { kind: "offline" };
     } finally {

@@ -269,10 +269,12 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     if (!all.ok) return all;
     for (const marks of all.value) {
       if (marks.arriving.length === 0) continue;
+      // This pull brought all that any pull from this account was bringing, on this device or on
+      // the one whose file told of it.
       const mine = marks.arriving.filter((arriving) => arriving.accountId === accountId);
       let others = marks.arriving.filter((arriving) => arriving.accountId !== accountId);
       if (others.length > 0) {
-        // A pull that brought every entry of the run held here brought what the other pull was bringing.
+        // From another account: this one has to have brought every entry of the run held here.
         const events = await getAll(tx, "runEvents", asRunEvent, { name: "runId", key: marks.runId });
         if (!events.ok) return events;
         let every = true;
@@ -283,7 +285,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         }
         if (every) others = [];
       }
-      // Only a mark that a file carried away has anyone waiting to hear that it ended.
+      // Only a mark that a file carries has anyone waiting to hear that it ended.
       const arrived = mine.filter((arriving) => arriving.exported === true).map((arriving) => arriving.id);
       await putMarksIn(tx, { ...marks, arriving: others, arrived: [...new Set([...marks.arrived, ...arrived])] });
     }
@@ -342,12 +344,10 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     for (const runId of new Set([...byRun.keys(), ...holdOf.keys()])) {
       const mark = byRun.get(runId);
       const hold = holdOf.get(runId);
-      const lists = { arriving: mark?.arriving.map((arriving) => arriving.id), arrived: mark?.arrived, held: hold?.held, uncovered: hold?.uncovered, conflicting: hold?.conflicting };
+      const lists = { arriving: mark?.arriving.map(({ id, accountId }) => ({ id, accountId })), arrived: mark?.arrived, held: hold?.held, uncovered: hold?.uncovered, conflicting: hold?.conflicting };
       const said = Object.entries(lists).filter(([, list]) => list !== undefined && list.length > 0);
       if (said.length > 0) partial.push({ runId, ...Object.fromEntries(said) });
-      if (mark !== undefined && mark.arriving.some((arriving) => arriving.accountId !== undefined)) {
-        await putMarksIn(tx, { ...mark, arriving: mark.arriving.map((arriving) => (arriving.accountId === undefined ? arriving : { ...arriving, exported: true })) });
-      }
+      if (mark !== undefined && mark.arriving.length > 0) await putMarksIn(tx, { ...mark, arriving: mark.arriving.map((arriving) => ({ ...arriving, exported: true })) });
     }
     return ok(partial);
   }
@@ -381,7 +381,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       const known = new Set([...arrived, ...marks.value.arriving.map((arriving) => arriving.id)]);
       await putMarksIn(tx, {
         runId,
-        arriving: [...marks.value.arriving.filter((arriving) => !arrived.includes(arriving.id)), ...union(run?.arriving).filter((id) => !known.has(id)).map((id) => ({ id }))],
+        arriving: [...marks.value.arriving.filter((arriving) => !arrived.includes(arriving.id)), ...(run?.arriving ?? []).filter(({ id }) => !known.has(id)).map(({ id, accountId }) => ({ id, accountId, exported: true as const }))],
         arrived,
         held: union(marks.value.held, run?.held),
         foreign: union(marks.value.foreign.filter((id) => !unmarked.has(id)), [...marked].filter((id) => added.has(id))),
@@ -496,6 +496,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         if (state.value?.accountId !== accountId) return ok("dropped" as const);
         const meta = await deviceIn(tx);
         if (!meta.ok) return meta;
+        // Before what was sent is marked: the server keeps nothing of a cell it knows to be deleted.
+        const notices = await deletedCellsIn(tx, page, accountId);
+        if (!notices.ok) return notices;
         for (const { kind, id, hlc } of sent) {
           const entry = await getOne(tx, "outbox", [kind, id, hlc], asOwn<OutboxEntry>);
           if (!entry.ok) return entry;
@@ -503,13 +506,12 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           if (entry.value !== undefined && (entry.value.deleted || entry.value.kind === "runEvent" || entry.value.kind === "cellEvent")) await exchangedIn(tx, accountId, entry.value.kind, id, "push");
         }
         const intake: Intake = { deviceId: meta.value.deviceId, acceptAhead: false, copy: false, runs: new Set() };
-        const notices = await deletedCellsIn(tx, page, accountId);
-        if (!notices.ok) return notices;
         const brought = new Set<string>();
         for (const change of page.changes) {
           const outcome = await applyIn(tx, change, intake);
           if (!outcome.ok) return outcome;
-          if (isSyncKind(change.kind) && (change.deleted || change.kind === "runEvent" || change.kind === "cellEvent")) await exchangedIn(tx, accountId, change.kind, change.id, "pull");
+          // Of an event kept as a second version the server may not have the one stored here yet.
+          if (outcome.value !== "second" && isSyncKind(change.kind) && (change.deleted || change.kind === "runEvent" || change.kind === "cellEvent")) await exchangedIn(tx, accountId, change.kind, change.id, "pull");
           const parent = change.kind === "runEvent" && outcome.value !== "deleted" ? parentOf(change, parseBody(change.body)) : undefined;
           if (parent !== undefined) brought.add(parent.slice(parent.indexOf(":") + 1));
         }

@@ -189,7 +189,7 @@ async function copyStorage(from: Device, factory: IDBFactory, name: string): Pro
 export async function shared(device: Device): Promise<unknown> {
   const doc = value(await device.repo.exportAll());
   const sorted = <T extends { readonly id: string }>(list: readonly T[]) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
-  const { diverName: _name, unitSerial: _serial, ...settings } = doc.settings ?? {};
+  const settings = Object.fromEntries(Object.entries(doc.settings ?? {}).filter(([key]) => key !== "diverName" && key !== "unitSerial"));
   return {
     runRecords: sorted(doc.runRecords).map((record) => ({ ...record, header: { surfacePressure: record.header.surfacePressure } })),
     runEvents: sorted(doc.runEvents),
@@ -255,7 +255,7 @@ export async function pushRaw(world: World, account: string, deviceId: string, c
 
 /** A run as version 0.1.0 would have recorded it: the same entries, saying nothing of what came before. */
 export function as010(doc: ExportDocument): ExportDocument {
-  const runEvents = doc.runEvents.map(({ after: _after, ...event }) => event as RunEvent);
+  const runEvents = doc.runEvents.map((event) => Object.fromEntries(Object.entries(event).filter(([key]) => key !== "after")) as unknown as RunEvent);
   if (runEvents.some((event) => runEventProblems(event).length > 0)) throw new Error("event");
   return { ...doc, version: 1, runEvents };
 }

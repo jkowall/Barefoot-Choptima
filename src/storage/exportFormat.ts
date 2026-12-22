@@ -17,10 +17,12 @@ function listProblems(doc: Record<string, unknown>, key: string, check: (value: 
 /** What a file says of runs in part (documentation/sync.md section 8.6): lists of ids, one entry for each run. */
 function partialRunProblems(doc: Record<string, unknown>): string[] {
   const isIds = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string" && isUuidV7(id)));
+  const isPulls = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((pull) => isObject(pull) && isIds([pull.id]) && typeof pull.accountId === "string" && pull.accountId !== ""));
   const runs = new Set<unknown>();
   return listProblems(doc, "partialRuns", (run, path) => {
     if (!isObject(run)) return [`${path} is not an object`];
-    const problems = ["arriving", "arrived", "held", "uncovered", "conflicting"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
+    const problems = ["arrived", "held", "uncovered", "conflicting"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
+    if (!isPulls(run.arriving)) problems.push(`${path}.arriving is not a list of pulls`);
     if (typeof run.runId !== "string" || !isUuidV7(run.runId)) problems.push(`${path}.runId is not an id`);
     if (runs.has(run.runId)) problems.push(`${path}.runId is listed twice`);
     runs.add(run.runId);

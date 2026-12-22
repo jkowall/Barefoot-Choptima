@@ -59,11 +59,17 @@ export interface Exchanged {
   readonly by: "pull" | "push";
 }
 
+/** A pull that goes on, by a random id of its own, and the random id of the account it pulls from. */
+export interface ArrivingPull {
+  readonly id: string;
+  readonly accountId: string;
+}
+
 /** Why a run can read as whole here and not be (section 8.6). Kept beside the run, one for each. */
 export interface RunMarks {
   readonly runId: string;
-  /** Pulls that brought part of the run and have not reached their end: this device's, by account, or one a file told of. */
-  readonly arriving: readonly { readonly id: string; readonly accountId?: string; readonly exported?: true }[];
+  /** Pulls that brought part of the run and have not reached their end: this device's own, or one a file told of. */
+  readonly arriving: readonly (ArrivingPull & { readonly exported?: true })[];
   /** Pulls known to have reached their end, passed on so that a file made during one stops counting. */
   readonly arrived: readonly string[];
   /** Entries a file's device held and could not apply. */
@@ -77,7 +83,7 @@ export interface RunMarks {
 /** What a file says of a run its own device did not show as whole (section 8.6). */
 export interface PartialRun {
   readonly runId: string;
-  readonly arriving?: readonly string[];
+  readonly arriving?: readonly ArrivingPull[];
   readonly arrived?: readonly string[];
   readonly held?: readonly string[];
   readonly uncovered?: readonly string[];

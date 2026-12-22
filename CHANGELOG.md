@@ -51,6 +51,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 ### Fixed
 
 - Signing in during the first setup now brings you back to setup, with what you had chosen, instead of to the safety notice you had already accepted.
+- On a phone, a message that fills the screen stays below the clock, and one longer than the screen opens at its start.
 - In both rig illustrations, the oxygen hoses now run through the rear webbing above the scrubber. The solenoid hose curves down the side to an elbow on the head.
 - In both generations, the illustrated mouthpiece now faces the wearer alongside the HUD or NERD 2, even with the diver hidden. Focus part shows the bite from behind the unit. The NERD 2 has a ribbed barrel, a recessed lens, side buttons and a hinged mount.
 - In both generations, the illustrated premix tube now runs through the scrubber and projects slightly past the threaded center tube.

@@ -48,7 +48,7 @@ Run `npm run native:sync` again after every change to the web app or to `capacit
 
 - The service worker is not registered (`src/platform/pwa.ts`). The app's files ship inside the native package, so it works offline without one.
 - The web view loads from `capacitor://localhost` on iOS and `https://localhost` on Android. The Content-Security-Policy in `index.html` applies unchanged. The Cloudflare Web Analytics beacon is injected only by the website's edge, so the native apps never load it.
-- Records live in the web view's IndexedDB on the device, separate from any browser's copy. Moving between the website and an app takes an export and an import until sync exists (phase 3).
+- Records live in the web view's IndexedDB on the device, separate from any browser's copy. Moving between the website and an app takes an export and an import, because the apps have no sign-in or sync yet.
 - Android backup is off (`android:allowBackup="false"`), so records are not copied to the diver's Google account. Uninstalling the app removes them. An exported file is the only copy kept elsewhere. See [Data and permissions](permissions.md).
 - Exports (JSON and CSV) cannot use a browser download, which the web views do not support. The file is written to the app's cache and offered in the system share sheet, where the diver chooses where it goes (Files, Drive, mail). The last export time is recorded only when the sheet hands the file on; closing the sheet records nothing (`src/app/settings/download.ts`).
 - The build sheet's Print button is not shown, because the web views ignore printing (`src/platform/print.ts`). Printing works on the website.

@@ -35,19 +35,22 @@ No other scripts exist. Which gates apply to which change is in the verification
 
 ## Technology
 
-React 19, strict TypeScript 6, Zustand, IndexedDB, Vite 8 with `vite-plugin-pwa`, Three.js for the 3D model (loaded only by a screen that shows it), Vitest, Playwright, vanilla CSS with IBM Plex and Jost bundled locally, Capacitor 9 for the iOS and Android shells, and Cloudflare Workers Static Assets. This site is built with VitePress from `documentation/`.
+React 19, strict TypeScript 6, Zustand, IndexedDB, Vite 8 with `vite-plugin-pwa`, Three.js for the 3D model (loaded only by a screen that shows it), Vitest, Playwright, vanilla CSS with IBM Plex and Jost bundled locally, Capacitor 9 for the iOS and Android shells, and Cloudflare Workers Static Assets with a Worker and D1. This site is built with VitePress from `documentation/`.
 
 ## Technical documents
 
 | Document | What it covers |
 | --- | --- |
-| [Architecture](architecture.md) | What exists, then the planned architecture |
+| [Architecture](architecture.md) | What exists, and what later phases add |
 | [Screens and flows](flows.md) | Each screen, what it reads and writes, and the day flow |
 | [Run engine](engine.md) | The event model, commands, values, timers, and idle gaps |
 | [Cell specification](cells.md) | Expiry, date codes, linearity, thresholds, and wording |
 | [Checklist content](checklist-content.md) | The owner's proofread sheet of every step, in both generations |
 | [Step notes](step-notes.md) | The owner's proofread sheet of every "Why" note and its sources |
+| [Maintenance reminders](reminders.md) | What is due, order dates, and the calendar file |
 | [Local storage](storage.md) | The database, records, merging, export, and import |
+| [Backend](backend.md) | The Worker: sign-in, sessions, and the sync transport |
+| [Sync](sync.md) | How a device merges what it pulls, and what it shows |
 | [Rig explorer](rig.md) | The 3D model, what it saves, its checklist previews, and its sources |
 | [Native shells](native.md) | The iOS and Android projects and how to build them |
 | [Permissions and data boundary](permissions.md) | What is stored and which browser interfaces the app uses |
@@ -65,10 +68,14 @@ src/app/          Screens, app state, words
 src/checklists/   Content for both generations, notes, the content manifest
 src/engine/       Pure run engine, cells, statistics, alert wording
 src/storage/      IndexedDB repository, codec, export and import
+src/auth/         Account client for the Worker's sign-in endpoints
+src/sync/         Sync client
 src/rig/          3D rig explorer (Three.js, loaded on demand)
 src/platform/     PWA boundary, wake lock, signals, storage facts
 src/ui/           Components: barefoot-design's and this app's own
 src/styles/       Styles only this app has; the shared ones are in barefoot-design
+worker/           Cloudflare Worker for /api/*: sign-in, sessions, sync transport
+migrations/       D1 schema migrations
 tests/ui/         Playwright browser tests
 public/           Headers, logo files, legal pages
 documentation/    These documents and the site's configuration (.vitepress/)

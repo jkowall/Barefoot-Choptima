@@ -174,6 +174,26 @@ test("another unit's later runs neither hide this unit's clash nor take the Pref
   await expect(page.locator(".bf-summary__next .bf-suggestion__list")).toHaveText(/Assembly/);
 });
 
+test("a Post Dive that does not count still comes between the build and the next Preflight, and its dive time is said to be missing", async ({ page }) => {
+  const assembly = driveRun({ kind: "assembly", generation: "gen2", seed: 61, startSeconds: 0 });
+  const driven = driveRun({ kind: "postDive", generation: "gen2", seed: 62, startSeconds: 9_000, end: "none" });
+  const [phone, tablet] = [handOf(driven, driven.events, "device1", 63, same), handOf(driven, driven.events, "device2", 64, same)];
+  finish(phone);
+  finish(tablet);
+  await openWith(page, merged(assembly.events, phone.events(), tablet.events()));
+  await page.goto("/#/today");
+  await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+  await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
+
+  // Long after, when the run is outside the period Status shows.
+  await page.clock.setSystemTime(new Date(NOW.getTime() + 91 * 86_400_000));
+  await page.goto("/#/status");
+  await page.reload();
+  const scrubber = page.getByRole("region", { name: "Scrubber" });
+  await expect(scrubber).toContainText("Not the full total");
+  await expect(scrubber).toContainText("Dive time recorded after this Assembly is in a run whose records clash");
+});
+
 test("a run in progress whose records clash offers its record and Abandon, and nothing else", async ({ page }) => {
   const { events, action } = clashingRun("assembly", 60, "cells-in-oxygen");
   await openWith(page, events);

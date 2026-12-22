@@ -9,10 +9,10 @@ import { dueCells } from "./due";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
 import { startList } from "./start";
-import { BUILD_KINDS, currentUnitRuns, lastBuild, startBasis, type StartBasis } from "./startBasis";
+import { BUILD_KINDS, currentUnitRuns, lastBuild, nextList, startBasis, type StartBasis } from "./startBasis";
 import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
-import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext, type ListChoice } from "./suggest";
+import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, type ListChoice } from "./suggest";
 import { newerUnresolvedFinish } from "./omitted";
 import { countedStates, isUnresolved, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
@@ -73,7 +73,7 @@ export function Today() {
   const [unresolvedTitle, unresolvedBody] = unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
     : unresolvedKind === "incomplete" ? [CONFLICT.todayIncompleteTitle, CONFLICT.todayIncompleteBody]
     : [CONFLICT.todayTitle, CONFLICT.todayBody];
-  const suggestion = suggestNext(states, now, staleSeconds);
+  const suggestion = nextList({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   const today = localCalendarDate(now);
   const due = dueCells(cells, today);
   const active = runs

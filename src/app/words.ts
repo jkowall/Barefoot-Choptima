@@ -171,6 +171,7 @@ export const TODAY = {
 export const SUGGESTION_REASONS = {
   "no-build": "No build is recorded on this device.",
   "build-stale": "The last build is older than your stale-build setting.",
+  "build-unresolved": "The latest finished build does not count, because its records clash, are incomplete, or could not be checked. Run a build again before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
   "after-build": "A build run was finished. Preflight comes before every water entry.",
   "after-preflight": "A Preflight run was finished. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival for divers thoroughly familiar with the unit and actively diving it, followed by Preflight before every entry.",
   "after-dive": "The after-dive run was finished. Before the next dive, run Survival (for divers thoroughly familiar with the unit and actively diving it) or Assembly, and then Preflight before entry. Once the day's diving is over, run the end-of-day items.",
@@ -441,6 +442,8 @@ export const STATUS = {
   scrubberMinutes: "Minutes entered",
   notRecorded: "Not recorded",
   diveTimeSince: "Dive time recorded since latest Assembly",
+  diveTimeUnresolved: "Dive time recorded after this Assembly is in a run whose records clash, are incomplete, or could not be checked, so this total leaves it out. The run is in History.",
+  diveTimePartial: "Not the full total",
   diveCount: (count: number) => `${String(count)} ${count === 1 ? "dive" : "dives"}`,
   activityTitle: "Activity",
   completedRuns: "Completed",

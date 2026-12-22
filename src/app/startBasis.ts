@@ -9,9 +9,9 @@ import type { ChecklistKind } from "../checklists/types";
 import { expiredInService } from "./due";
 import { localCalendarDate } from "./format";
 import { otherUnit } from "./report/builds";
-import { isUnresolved } from "./standing";
+import { countedStates, isUnresolved } from "./standing";
 import { revisionOf, staleThreshold, type LoadedRun, type StartRecords } from "./store";
-import { buildFacts, type BuildFacts, type ListChoice } from "./suggest";
+import { buildFacts, suggestNext, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
 import type { PendingAcknowledgement } from "./start";
 
 export const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -23,6 +23,13 @@ export const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "sur
  */
 export function currentUnitRuns({ runs, settings }: Pick<StartRecords, "runs" | "settings">): readonly LoadedRun[] {
   return runs.filter((run) => run.state.generation === settings?.generation && !otherUnit(run, settings.unitSerial));
+}
+
+/** The next list for the unit in Settings, as Today and a finished list's summary suggest it. */
+export function nextList(records: Pick<StartRecords, "runs" | "settings">, nowMs: number): Suggestion {
+  const runs = currentUnitRuns(records);
+  const unresolved = runs.filter((run) => run.state.status === "completed" && isUnresolved(run)).map((run) => run.state);
+  return suggestNext(countedStates(runs), nowMs, staleThreshold(records.settings), unresolved);
 }
 
 /** The last build of this unit whose records count (engine.md rule 5.17), and whether it is stale. */

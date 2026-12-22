@@ -115,6 +115,33 @@ describe("the suggestion on Today", () => {
   });
 });
 
+describe("a finished run that does not count, later than every one that does", () => {
+  const assembly = run("assembly", "2026-12-19T09:00:00.000Z");
+  const afterDive = run("postDive", "2026-12-19T11:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION] });
+  const both = [{ kind: "assembly" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }];
+
+  it("never leaves Preflight suggested on the build before a dive", () => {
+    expect(suggestNext([assembly], NOW, DAY, [afterDive])).toEqual({ reason: "after-dive", primary: { kind: "survival" }, alternatives: both });
+    expect(suggestNext([assembly], NOW, 60, [afterDive])).toMatchObject({ reason: "after-dive-stale", primary: { kind: "assembly" } });
+    expect(suggestNext([assembly], NOW, DAY, [run("postDive", "2026-12-19T11:00:00.000Z")])).toMatchObject({ reason: "after-day", primary: { kind: "assembly" } });
+    // Nor when a Preflight that does not count was finished after it.
+    expect(suggestNext([assembly], NOW, DAY, [afterDive, run("preflight", "2026-12-19T12:00:00.000Z")])).toMatchObject({ primary: { kind: "survival" } });
+  });
+
+  it("asks for a build again when it was a build", () => {
+    expect(suggestNext([assembly], NOW, DAY, [run("survival", "2026-12-19T11:00:00.000Z")])).toEqual({ reason: "build-unresolved", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }] });
+    expect(suggestNext([], NOW, DAY, [run("survival", "2026-12-19T11:00:00.000Z")])).toEqual({ reason: "build-unresolved", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] });
+    expect(suggestNext([assembly], NOW, DAY, [run("assembly", "2026-12-19T11:00:00.000Z")])).toMatchObject({ reason: "build-unresolved", primary: { kind: "assembly" } });
+  });
+
+  it("says nothing once a run that counts is later, or when it is a Preflight or never finished", () => {
+    const survival = run("survival", "2026-12-19T12:00:00.000Z");
+    expect(suggestNext([assembly, survival], NOW, DAY, [afterDive])).toMatchObject({ reason: "after-build", primary: { kind: "preflight" } });
+    expect(suggestNext([assembly], NOW, DAY, [run("preflight", "2026-12-19T10:00:00.000Z")])).toMatchObject({ reason: "after-build" });
+    expect(suggestNext([assembly], NOW, DAY, [run("postDive", undefined, { status: "active" })])).toMatchObject({ reason: "after-build" });
+  });
+});
+
 describe("build facts", () => {
   it("reports the latest completed build and its age", () => {
     const facts = buildFacts([run("assembly", "2026-12-19T09:00:00.000Z"), run("survival", "2026-12-19T12:00:00.000Z")], NOW, DAY);

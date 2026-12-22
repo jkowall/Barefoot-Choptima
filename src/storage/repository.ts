@@ -481,7 +481,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       await write([...STORES], (tx) => mergeIn(tx, "settings", settings)),
 
     /** Why runs that their entries show as whole are not (documentation/sync.md section 7.6). */
-    listRunHolds: (): Promise<R<readonly RunHold[]>> => read(["runEvents", "secondVersions", "held", "runMarks"], (tx) => holdsIn(tx)),
+    listRunHolds: (runId?: string): Promise<R<readonly RunHold[]>> => read(["runEvents", "secondVersions", "held", "runMarks"], (tx) => holdsIn(tx, runId)),
 
     /** What sync keeps and does here (documentation/sync.md). */
     sync: sync.api,

@@ -1,0 +1,232 @@
+/**
+ * When this tab syncs (documentation/sync.md section 9.6). Nothing starts until the diver has
+ * started syncing on this device: until then storage names no account, and no request is made.
+ * From then on it syncs when the app opens, after a write, when the app comes back into view or
+ * online, every few minutes in view, and when asked. One tab at a time: the others find the lock
+ * taken and try again. The caller supplies the lock, the account's session, and what to do when
+ * records change, so this file touches neither the browser nor app state.
+ */
+import type { AccountClient } from "../auth";
+import type { Repository, StorageError } from "../storage";
+import type { SyncCall } from "./call";
+import { runSync, type SyncResult } from "./run";
+
+/** How the last sync ended. `other-account` and `stamp-reused` wait for the diver; the rest go on by themselves. */
+export type SyncOutcome = SyncResult["kind"];
+
+export interface SyncStatus {
+  readonly running: boolean;
+  readonly outcome?: SyncOutcome;
+  readonly storageError?: StorageError;
+}
+
+/** Runs the work while no other tab syncs. `wait`: until it can, else `busy` at once when another tab does. */
+export type Exclusive = <T>(work: () => Promise<T>, wait: boolean) => Promise<T | "busy">;
+
+export interface SyncServiceOptions {
+  readonly store: Repository["sync"];
+  readonly call: SyncCall;
+  readonly session: AccountClient["session"];
+  readonly exclusive: Exclusive;
+  /** Stored records changed: this tab and the others read again. */
+  readonly changed: () => void;
+  /** What waits or is held may have changed, records or not. */
+  readonly progress: () => void;
+  readonly onStatus: (status: SyncStatus) => void;
+  /** Whether the diver can see the app. The regular sync waits until they can. */
+  readonly visible: () => boolean;
+}
+
+export interface SyncService {
+  /** The diver chose to sync this device with this account, and with `replace`, to leave the last one. */
+  begin(accountId: string, replace: boolean): Promise<void>;
+  /** Syncs now, for example because the diver asked. Does nothing on a device that never started. */
+  now(): Promise<void>;
+  /** This tab wrote something. Syncs shortly, if anything waits to be sent. */
+  written(): void;
+  /** The app came into view, or the device came online. */
+  returned(): void;
+  /** The app is going out of view: what waits goes now, since a timer may not run there. */
+  leaving(): void;
+  /** Ends for good: no timer is left, and a sync under way stops after its call. */
+  close(): void;
+}
+
+export const AFTER_WRITE_MS = 5_000;
+export const REGULAR_MS = 5 * 60_000;
+export const BUSY_MS = 10_000;
+export const FIRST_RETRY_MS = 30_000;
+/** A return to the app this soon after a finished sync asks for no other. */
+export const FRESH_MS = 60_000;
+
+type Consent = { readonly accountId: string; readonly replace: boolean };
+/** Why a sync is tried: something was written, the regular time or a return came, or the diver asked. */
+type Reason = "written" | "regular" | "asked";
+
+export function createSyncService(options: SyncServiceOptions): SyncService {
+  const { store, call, session, exclusive, changed, progress, onStatus, visible } = options;
+  // One for what was written and one for the regular sync, so that neither puts the other off.
+  const timers = new Map<Reason, ReturnType<typeof setTimeout>>();
+  let current: Promise<void> | undefined;
+  let writtenMeanwhile = false;
+  let failures = 0;
+  let finishedAt = Number.NEGATIVE_INFINITY;
+  /** When the regular sync is due. Undefined when only the diver, or a return to the app, starts the next. */
+  let nextRegularAt: number | undefined;
+  let closed = false;
+  let status: SyncStatus = { running: false };
+
+  function report(next: SyncStatus): void {
+    status = next;
+    onStatus(next);
+  }
+
+  function cancel(reason: Reason): void {
+    clearTimeout(timers.get(reason));
+    timers.delete(reason);
+  }
+
+  function schedule(ms: number, reason: "written" | "regular"): void {
+    if (closed) return;
+    // Writing on does not put off what an earlier write waits for. The regular time counts from the last sync.
+    if (reason === "written" && timers.has(reason)) return;
+    cancel(reason);
+    timers.set(reason, setTimeout(() => { timers.delete(reason); void attempt(reason); }, ms));
+  }
+
+  function regularIn(ms: number): void {
+    nextRegularAt = Date.now() + ms;
+    schedule(ms, "regular");
+  }
+
+  /** The account to sync with, or why not. Undefined when there is nothing to do and nothing to say. */
+  async function accountFor(reason: Reason, consent: Consent | undefined): Promise<{ readonly accountId: string } | SyncStatus | undefined> {
+    const overview = await store.overview();
+    if (!overview.ok) return { running: false, outcome: "storage", storageError: overview.error };
+    const { state, waiting } = overview.value;
+    if (state === undefined && consent === undefined) return undefined;
+    if (reason === "written" && waiting === 0 && state?.step === "push") return undefined;
+    if (reason === "regular" && !visible() && waiting === 0) return undefined;
+    const signedIn = await session();
+    if (!signedIn.ok) {
+      const { failure } = signedIn;
+      return { running: false, outcome: failure === "unavailable" ? "off" : failure === "signed-out" || failure === "offline" || failure === "rate-limited" ? failure : "server" };
+    }
+    if (!signedIn.value.signedIn) return { running: false, outcome: "signed-out" };
+    const { accountId } = signedIn.value;
+    // What the diver agreed to was said of one account. Another tab may have signed in to another since.
+    if (consent !== undefined && consent.accountId !== accountId) return { running: false, outcome: "account-changed" };
+    if (state !== undefined && state.accountId !== accountId && consent?.replace !== true) return { running: false, outcome: "other-account" };
+    return { accountId };
+  }
+
+  async function sync(reason: Reason, consent: Consent | undefined): Promise<void> {
+    const before = status;
+    const account = await accountFor(reason, consent);
+    if (closed) return;
+    if (account === undefined) {
+      if (nextRegularAt !== undefined && visible()) schedule(Math.max(0, nextRegularAt - Date.now()), "regular");
+      return;
+    }
+    let ended: SyncStatus;
+    if ("accountId" in account) {
+      report({ ...before, running: true });
+      const result = await exclusive(
+        () => runSync({ store, call, accountId: account.accountId, replace: consent?.replace ?? false, changed, progress, stopped: () => closed }),
+        reason === "asked",
+      );
+      if (result === "busy") {
+        // The other tab sends what waits here too, unless it had passed that point.
+        if (!closed) report({ ...before, running: false });
+        schedule(BUSY_MS, "written");
+        regularIn(REGULAR_MS);
+        return;
+      }
+      ended = { running: false, outcome: result.kind, ...(result.kind === "storage" ? { storageError: result.error } : {}) };
+    } else {
+      ended = account;
+    }
+    if (closed) return;
+    report(ended);
+    progress();
+    settle(ended.outcome);
+  }
+
+  /** When to try again by itself, by how this one ended. */
+  function settle(outcome: SyncOutcome | undefined): void {
+    switch (outcome) {
+      case "done":
+        failures = 0;
+        finishedAt = Date.now();
+        regularIn(REGULAR_MS);
+        return;
+      case "offline":
+      case "server":
+      case "rate-limited":
+      case "storage":
+      case "account-changed":
+        regularIn(Math.min(FIRST_RETRY_MS * 2 ** failures, REGULAR_MS));
+        failures += 1;
+        return;
+      default:
+        // Signed out, switched off, or a question for the diver: a timer would only ask again.
+        nextRegularAt = undefined;
+        return;
+    }
+  }
+
+  async function attempt(reason: Reason, consent?: Consent): Promise<void> {
+    if (closed) return;
+    if (current !== undefined) {
+      if (reason === "written") {
+        writtenMeanwhile = true;
+        return current;
+      }
+      await current;
+      // The one that ran did what the regular one would; what the diver asked for runs after it.
+      if (reason === "regular") return;
+      return attempt(reason, consent);
+    }
+    cancel("regular");
+    cancel("written");
+    const run = sync(reason, consent).finally(() => {
+      current = undefined;
+      if (writtenMeanwhile) {
+        writtenMeanwhile = false;
+        schedule(AFTER_WRITE_MS, "written");
+      }
+    });
+    current = run;
+    return run;
+  }
+
+  return {
+    begin: (accountId, replace) => attempt("asked", { accountId, replace }),
+    now: () => attempt("asked"),
+    written() {
+      schedule(AFTER_WRITE_MS, "written");
+    },
+    returned() {
+      if (Date.now() - finishedAt >= FRESH_MS) void attempt("regular");
+      else schedule(AFTER_WRITE_MS, "written");
+    },
+    leaving() {
+      if (!timers.has("written")) return;
+      void attempt("written");
+    },
+    close() {
+      closed = true;
+      cancel("regular");
+      cancel("written");
+    },
+  };
+}
+
+const LOCK = "choptima-sync";
+
+/** The browser's lock across its tabs. Without one, each call still applies its page whole or not at all. */
+export const browserLock: Exclusive = async (work, wait) => {
+  const locks = typeof navigator === "undefined" ? undefined : (navigator as { readonly locks?: LockManager }).locks;
+  if (locks === undefined) return work();
+  return locks.request(LOCK, wait ? {} : { ifAvailable: true }, async (lock) => (lock === null ? ("busy" as const) : work())) as Promise<Awaited<ReturnType<typeof work>> | "busy">;
+};

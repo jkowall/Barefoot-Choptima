@@ -19,7 +19,8 @@ import { Button, Callout, ChevronLeftIcon, ConfirmDialog, DeleteIcon, DocumentIc
 import { datedFileName, localCalendarDate } from "../format";
 import { navigate, useNow } from "../hooks";
 import { deleteReminder, saveReminder, updateSettings, useApp, type ReminderFields } from "../store";
-import { ERRORS, EXPORT, MAINTENANCE } from "../words";
+import { useSyncs } from "../sync";
+import { ERRORS, EXPORT, MAINTENANCE, SYNC } from "../words";
 import { saveText } from "../settings/download";
 import { NumberSetting, wholeIn } from "../settings/Settings";
 import { calendarEvents } from "./calendarFile";
@@ -52,6 +53,7 @@ export function Maintenance() {
   const today = localCalendarDate(now);
   const [editing, setEditing] = useState<Editing>(undefined);
   const [deleting, setDeleting] = useState<ReminderRecord | undefined>(undefined);
+  const syncs = useSyncs();
   const [failed, setFailed] = useState(false);
   const [calendarFailed, setCalendarFailed] = useState(false);
   // Reminders whose Done today is being saved: a second click before it settles would be refused
@@ -169,7 +171,7 @@ export function Maintenance() {
       </section>
 
       <ConfirmDialog
-        body={<p>{deleting === undefined ? "" : MAINTENANCE.deleteBody(deleting.title)}</p>}
+        body={<><p>{deleting === undefined ? "" : MAINTENANCE.deleteBody(deleting.title)}</p>{syncs && <p>{SYNC.deleteEverywhere}</p>}</>}
         confirmIcon={<DeleteIcon />}
         confirmLabel={MAINTENANCE.deleteConfirm}
         confirmTone="irreversible"

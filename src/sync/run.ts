@@ -26,11 +26,13 @@ export interface SyncRunOptions {
   readonly replace?: boolean;
   /** Called after each change to what is stored, so this tab and the others read again. */
   readonly changed: () => void;
+  /** Called after each call, when what waits to be sent may have changed though no record did. */
+  readonly progress?: () => void;
   /** True once this sync should end, for example because the diver signed out here. */
   readonly stopped?: () => boolean;
 }
 
-export async function runSync({ store, call, accountId, replace = false, changed, stopped = () => false }: SyncRunOptions): Promise<SyncResult> {
+export async function runSync({ store, call, accountId, replace = false, changed, progress = () => undefined, stopped = () => false }: SyncRunOptions): Promise<SyncResult> {
   const begun = await store.beginAccount(accountId, replace);
   if (!begun.ok) return { kind: "storage", error: begun.error };
   if (begun.value === "other-account") return { kind: "other-account" };
@@ -54,7 +56,8 @@ export async function runSync({ store, call, accountId, replace = false, changed
         const applied = await store.applyPage(accountId, batch.changes, result.page);
         if (!applied.ok) return { kind: "storage", error: applied.error };
         if (applied.value === "dropped") return { kind: "account-changed" };
-        changed();
+        if (applied.value === "applied") changed();
+        progress();
         if (result.page.more) break;
         if (disputed !== undefined) {
           const waiting = await store.waiting(disputed);
@@ -75,7 +78,7 @@ export async function runSync({ store, call, accountId, replace = false, changed
       case "entry-refused": {
         const refused = await store.refuse(accountId, result.entry, result.reason);
         if (!refused.ok) return { kind: "storage", error: refused.error };
-        changed();
+        progress();
         break;
       }
       case "conflicting-version":

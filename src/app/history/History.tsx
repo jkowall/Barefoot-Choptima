@@ -11,9 +11,11 @@ import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
 import { isUnresolved } from "../standing";
+import { HeldNotice } from "../SyncNotices";
+import { useSyncs } from "../sync";
 import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type LoadedRun } from "../store";
 import { canPrint } from "../../platform/print";
-import { ERRORS, GENERATION_SHORT, HISTORY, REPORT, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
+import { ERRORS, GENERATION_SHORT, HISTORY, REPORT, RUNNER, SHEET, SUMMARY, SYNC, TODAY } from "../words";
 import { runStatus } from "./status";
 import { ClashNotice } from "../ClashNotice";
 import { UnitReport } from "../report/UnitReport";
@@ -131,6 +133,7 @@ function Fact({ label, children, text = false }: { readonly label: string; reado
 /** A run as a build sheet: header, every step with what was recorded, then notes, acknowledgements, and anomalies. */
 function BuildSheet({ run }: { readonly run: LoadedRun }) {
   const [confirming, setConfirming] = useState(false);
+  const syncs = useSyncs();
   const [failed, setFailed] = useState(false);
   const { state } = run;
   const ended = state.endedAt;
@@ -167,6 +170,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
           </a>
         )}
         <ClashNotice run={run} />
+        <HeldNotice id={run.runId} of="run" />
       </header>
 
       {run.content === undefined ? (
@@ -179,7 +183,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
         <Button icon={<DeleteIcon />} onClick={() => setConfirming(true)} variant="destructive">{SHEET.delete}</Button>
       </section>
       <ConfirmDialog
-        body={<>{SHEET.deleteBody.map((line) => <p key={line}>{line}</p>)}</>}
+        body={<>{SHEET.deleteBody.map((line) => <p key={line}>{line}</p>)}{syncs && <p>{SYNC.deleteEverywhere}</p>}</>}
         confirmIcon={<DeleteIcon />}
         confirmLabel={SHEET.deleteConfirm}
         confirmTone="irreversible"

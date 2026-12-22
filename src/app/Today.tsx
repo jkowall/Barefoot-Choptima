@@ -15,8 +15,10 @@ import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, u
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, type ListChoice } from "./suggest";
 import { newerUnresolvedFinish } from "./omitted";
 import { countedStates, isUnresolved, standingOf } from "./standing";
+import { useSyncs } from "./sync";
+import { CellNotices, SyncLine } from "./SyncNotices";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, CONFLICT, ERRORS, GENERATION_SHORT, RESUME, SUGGESTION_REASONS, TAG, TODAY } from "./words";
+import { ACKNOWLEDGE, CONFLICT, ERRORS, GENERATION_SHORT, RESUME, SUGGESTION_REASONS, SYNC, TAG, TODAY } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 import { Paywall } from "./subscription/Paywall";
@@ -54,6 +56,7 @@ export function Today() {
     startRequest.current += 1;
   }, []);
   const storageFacts = useStorageFacts();
+  const syncs = useSyncs();
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
   const staleSeconds = staleThreshold(settings);
@@ -70,7 +73,10 @@ export function Today() {
     .sort((a, b) => compareInstants(b, a))[0];
   const unresolved = newerUnresolvedFinish(unitRuns, KINDS, latestCounted);
   const unresolvedKind = unresolved === undefined ? "clear" : standingOf(unresolved).kind;
-  const [unresolvedTitle, unresolvedBody] = unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
+  // Its entries fit together, and this device may hold only part of them.
+  const onlyHeld = unresolved?.hold !== undefined && standingOf({ events: unresolved.events, ...(unresolved.content === undefined ? {} : { content: unresolved.content }) }).kind === "clear";
+  const [unresolvedTitle, unresolvedBody] = onlyHeld ? [SYNC.todayHoldTitle, SYNC.todayHoldBody]
+    : unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
     : unresolvedKind === "incomplete" ? [CONFLICT.todayIncompleteTitle, CONFLICT.todayIncompleteBody]
     : [CONFLICT.todayTitle, CONFLICT.todayBody];
   const suggestion = nextList({ runs, ...(settings === undefined ? {} : { settings }) }, now);
@@ -128,6 +134,8 @@ export function Today() {
   return (
     <div className="bf-screen">
       <OutcomeCallout message={error} />
+      <SyncLine />
+      <CellNotices />
 
       {openedFromTag === true && <TagPrompt active={active.filter((run) => unitRuns.includes(run))} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
 
@@ -220,7 +228,7 @@ export function Today() {
 
       {storageLine && (
         <section aria-label={TODAY.storageLink} className="bf-storage-line">
-          <p>{TODAY.storageLine}</p>
+          <p>{syncs ? SYNC.storageLine : TODAY.storageLine}</p>
           <a
             href="#/settings"
             onClick={(event) => {
@@ -288,7 +296,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
       <div className="bf-run-card__body">
         <p className="bf-run-card__title"><RunIcon />{title}</p>
         <p className="bf-run-card__step">
-          {unresolved ? CONFLICT.activeNote : next ? (
+          {unresolved ? (run.hold === undefined ? CONFLICT.activeNote : SYNC.activeHold) : next ? (
             <>
               <span className="bf-run-card__label">{TODAY.atStep}</span>
               {next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}

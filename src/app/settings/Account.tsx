@@ -21,6 +21,10 @@ import {
 } from "../../auth";
 import { Button, Callout, ConfirmDialog, DeleteIcon, StatusBadge, type MessageTone } from "../../ui";
 import { formatFullDateTime } from "../format";
+import { requestSettingsSection, useApp } from "../store";
+import { syncNow } from "../sync";
+import { SYNC } from "../words";
+import { SyncIssues, SyncPanel } from "./SyncPanel";
 
 // A return from a provider lands on /?account=<outcome>. Read it as the app loads, before the first
 // render, so the address is clean and Settings opens with the outcome waiting for this group.
@@ -34,11 +38,15 @@ type View =
   | { readonly kind: "unreachable" }
   /** The sign-in changed between the two reads, so what they say cannot be put together. */
   | { readonly kind: "changed" }
-  | { readonly kind: "signed-out" }
+  | { readonly kind: "signed-out"; readonly sync: boolean }
   | {
     readonly kind: "signed-in";
     /** The session this view shows. Every write names it, so it cannot act on another account. */
     readonly sessionId: string;
+    /** The account's random id, which sync names in every call. */
+    readonly accountId: string;
+    /** Whether the server takes records. */
+    readonly sync: boolean;
     readonly providers: readonly Provider[];
     readonly sessions: readonly AccountSession[] | "failed";
   };
@@ -57,22 +65,22 @@ interface Notice {
  */
 async function readView(seenOn: { current: boolean }): Promise<View> {
   if (Capacitor.isNativePlatform()) return { kind: "unavailable" };
-  const health = await client.health();
-  if (health === "off") return { kind: "unavailable" };
-  if (health === "no-answer") return seenOn.current ? { kind: "unreachable" } : { kind: "unavailable" };
+  const { accounts, sync } = await client.health();
+  if (accounts === "off") return { kind: "unavailable" };
+  if (accounts === "no-answer") return seenOn.current ? { kind: "unreachable" } : { kind: "unavailable" };
   seenOn.current = true;
   const session = await client.session();
   if (!session.ok) return session.failure === "unavailable" ? { kind: "unavailable" } : { kind: "unreachable" };
-  if (!session.value.signedIn) return { kind: "signed-out" };
+  if (!session.value.signedIn) return { kind: "signed-out", sync };
   const sessions = await client.sessions();
   // The session can end between the two requests: then this browser is signed out, not signed in
   // with a list that failed.
-  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out" };
+  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out", sync };
   if (!sessions.ok && sessions.failure === "unavailable") return { kind: "unavailable" };
   // Another tab can replace the shared cookie between the two requests: the list is then another
   // session's, and is never shown beside this one's sign-in methods.
   if (sessions.ok && !listIsFor(sessions.value, session.value.sessionId)) return { kind: "changed" };
-  return { kind: "signed-in", sessionId: session.value.sessionId, providers: session.value.providers, sessions: sessions.ok ? sessions.value : "failed" };
+  return { kind: "signed-in", sessionId: session.value.sessionId, accountId: session.value.accountId, sync, providers: session.value.providers, sessions: sessions.ok ? sessions.value : "failed" };
 }
 
 /**
@@ -89,8 +97,9 @@ function failureNotice(failure: AccountFailure): Notice {
 }
 
 /**
- * Settings: Account. Sign-in is a full-page navigation to the Worker; everything else is a request
- * that changes the account on the server and nothing on this device. While accounts are off the
+ * Settings: Account. Sign-in is a full-page navigation to the Worker; every other account action is a
+ * request that changes the account on the server and nothing on this device. Sync has its own part,
+ * shown once the server takes records (SyncPanel.tsx). While accounts are off the
  * group says so and offers nothing to press; when the server does not answer, or the
  * sign-in changes while the account is read, it offers to ask again.
  */
@@ -137,6 +146,14 @@ export function AccountGroup() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // Another screen's line about sync leads here.
+  const section = useApp((state) => state.settingsSection);
+  useEffect(() => {
+    if (section !== "account") return;
+    showHeading(headingRef.current);
+    requestSettingsSection(undefined);
+  }, [section]);
+
   // Back from a provider's page can restore this page from the browser's cache as it was left, with
   // the sign-in buttons held. What it shows may be long out of date, so its controls and any open
   // confirmation give way to a fresh read of the account.
@@ -171,6 +188,8 @@ export function AccountGroup() {
     noticeCount.current += 1;
     setNotice({ ...(result.ok ? done(result.value) : failureNotice(result.failure)), key: noticeCount.current });
     setView({ kind: "checking", again: true });
+    // On a device that syncs, this says at once that it is paused, or goes on. Elsewhere it does nothing.
+    void syncNow();
     await refresh();
     if (mounted.current) setBusy(false);
   };
@@ -187,6 +206,7 @@ export function AccountGroup() {
       {notice !== undefined && (
         <Callout announce key={notice.key} title={notice.text} tone={notice.tone} />
       )}
+      <SyncIssues />
       {view.kind === "checking" && <p className="bf-panel__note" role="status">{view.again ? ACCOUNT.rereading : ACCOUNT.checking}</p>}
       {view.kind === "unavailable" && <p className="bf-panel__note">{ACCOUNT.unavailable}</p>}
       {view.kind === "unreachable" && (
@@ -210,8 +230,8 @@ export function AccountGroup() {
       {view.kind === "signed-out" && (
         <>
           <div className="bf-settings__statement">
-            <p>{ACCOUNT.intro}</p>
-            <p>{ACCOUNT.recordsStay}</p>
+            <p>{ACCOUNT.intro}{view.sync && ` ${SYNC.accountHolds}`}</p>
+            <p>{view.sync ? SYNC.signInNote : ACCOUNT.recordsStay}</p>
           </div>
           <div className="bf-account__providers">
             {PROVIDERS.map((provider) => (
@@ -224,9 +244,11 @@ export function AccountGroup() {
       {view.kind === "signed-in" && (
         <>
           <p className="bf-account__state">{ACCOUNT.signedIn}</p>
-          <div className="bf-settings__statement">
-            <p>{ACCOUNT.recordsStay}</p>
-          </div>
+          {view.sync ? <SyncPanel accountId={view.accountId} disabled={busy} /> : (
+            <div className="bf-settings__statement">
+              <p>{ACCOUNT.recordsStay}</p>
+            </div>
+          )}
 
           <h3 className="bf-account__subhead">{ACCOUNT.methodsTitle}</h3>
           <ul className="bf-account__list">

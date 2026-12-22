@@ -31,8 +31,22 @@ export function listenForChanges(onChange: () => void): () => void {
   return () => current.removeEventListener("message", handler);
 }
 
-/** Says, to every other open tab of the app, that this tab wrote something. Never sends what. */
+const writeListeners = new Set<() => void>();
+
+/** Calls `onWrite` whenever this tab wrote something itself, so that sync can send it. Returns the unsubscribe. */
+export function listenForOwnWrites(onWrite: () => void): () => void {
+  writeListeners.add(onWrite);
+  return () => { writeListeners.delete(onWrite); };
+}
+
+/** Says, to every other open tab of the app and to sync, that this tab wrote something. Never says what. */
 export function announceChange(): void {
+  for (const listener of writeListeners) listener();
+  tellOtherTabs();
+}
+
+/** Says to the other tabs alone that what is stored changed: what sync brought is not this tab's to send. */
+export function tellOtherTabs(): void {
   try {
     open()?.postMessage(MESSAGE);
   } catch {

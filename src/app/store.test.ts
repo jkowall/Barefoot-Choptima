@@ -1,12 +1,13 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_LINEARITY_THRESHOLDS, completeStep, reopenStep, resumeRun, skipStep } from "../engine";
+import { DEFAULT_LINEARITY_THRESHOLDS, completeStep, foldRun, reopenStep, resumeRun, skipStep } from "../engine";
+import type { CommandContext } from "../engine";
 import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
 import { spendIds } from "./runner/completions";
 import { startList } from "./start";
 import { startBasis } from "./startBasis";
-import { deleteSpentDrafts, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
+import { deleteSpentDrafts, dismissReopened, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 /** The run as this tab holds it now, as a screen would pass it. */
@@ -324,6 +325,63 @@ describe("a run's start", () => {
     vi.restoreAllMocks();
     if (!run.ok) throw new Error("A run did not start");
     expect(heldRun(run.runId).state.acknowledgements).toMatchObject([{ kind: "stale-build" }]);
+  });
+});
+
+describe("a reopening that arrives from another device", () => {
+  async function runWithStepDone() {
+    const factory = new IDBFactory();
+    await openApp(factory);
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2");
+    if (!run.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
+    await issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
+    return { runId: run.runId, definition, firstStep };
+  }
+
+  /** The reopening as another device would have recorded it, brought in by an import. */
+  async function reopenElsewhere(runId: string, definition: Parameters<typeof reopenStep>[0], stepId: string) {
+    const { repo, deviceId } = useApp.getState();
+    if (repo === undefined || deviceId === undefined) throw new Error("No repository");
+    const file = await repo.exportAll();
+    if (!file.ok) throw new Error("No file");
+    const events = [...file.value.runEvents];
+    // The other device takes the run over first, as every device does.
+    for (const make of [(state: LoadedRun["state"], c: CommandContext) => resumeRun(definition, state, {}, c), (state: LoadedRun["state"], c: CommandContext) => reopenStep(definition, state, { stepId }, c)]) {
+      const context = await repo.commandContext(1800);
+      const state = foldRun(events.filter((event) => event.runId === runId));
+      if (!context.ok || state === null) throw new Error("No context");
+      const made = make(state, { ...context.value, hlc: context.value.hlc.replace(deviceId, "elsewhere1") });
+      if (!made.ok) throw new Error(made.error.code);
+      events.push(made.value);
+    }
+    const imported = await repo.importAll(JSON.parse(JSON.stringify({ ...file.value, runEvents: events })));
+    expect(imported.ok).toBe(true);
+    await reload();
+  }
+
+  it("names the steps it made pending again, until the diver goes on or the step is done", async () => {
+    const { runId, definition, firstStep } = await runWithStepDone();
+    await reopenElsewhere(runId, definition, firstStep);
+    expect(useApp.getState().reopenedElsewhere).toEqual({ [runId]: [firstStep] });
+    await reload();
+    expect(useApp.getState().reopenedElsewhere).toEqual({ [runId]: [firstStep] });
+    dismissReopened(runId);
+    await reload();
+    expect(useApp.getState().reopenedElsewhere).toEqual({});
+  });
+
+  it("says nothing of a reopening made here", async () => {
+    const { runId, definition, firstStep } = await runWithStepDone();
+    const before = heldRun(runId);
+    await issueOn(before, (context, state) => reopenStep(definition, state, { stepId: firstStep }, context));
+    // As a full read would find it that began before this tab had put its own command's result in place.
+    useApp.setState((state) => ({ runs: state.runs.map((run) => (run.runId === runId ? before : run)) }));
+    await reload();
+    expect(heldRun(runId).state.steps[firstStep]?.status).toBe("pending");
+    expect(useApp.getState().reopenedElsewhere).toEqual({});
   });
 });
 

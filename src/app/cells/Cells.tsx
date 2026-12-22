@@ -12,7 +12,9 @@ import { useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { CELLS, REPORT } from "../words";
+import { CellNotices, HeldNotice } from "../SyncNotices";
+import { useSyncs } from "../sync";
+import { CELLS, REPORT, SYNC } from "../words";
 import { newerUnresolvedReading } from "../omitted";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
@@ -61,6 +63,7 @@ function CellList({ cells, onAdd }: { readonly cells: readonly CellEntry[]; read
   const retired = cells.filter((entry) => entry.state.status === "retired").sort(bySerial);
   return (
     <div className="bf-screen">
+      <CellNotices />
       <div className="bf-cells__intro">
         <p className="bf-panel__note">{CELLS.intro}</p>
         <Button icon={<PlusIcon />} onClick={onAdd} variant="primary">{CELLS.add}</Button>
@@ -133,6 +136,7 @@ type Dialog =
 /** A cell's page: expiry and which clock set it, details, actions its state offers, the latest check, readings, and history. */
 function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdit: () => void }) {
   const { cells, cellEvents, runs, settings, busy } = useApp();
+  const syncs = useSyncs();
   const today = localCalendarDate(useNow(60_000));
   const [dialog, setDialog] = useState<Dialog>(undefined);
   const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
@@ -175,6 +179,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
       </header>
 
       <OutcomeCallout message={message} />
+      <HeldNotice id={record.id} of="cell" />
       {state.suspect && state.status !== "retired" && (
         <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
           {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
@@ -293,6 +298,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         body={
           <>
             {CELLS.deleteBody.map((line) => <p key={line}>{line}</p>)}
+            {syncs && <p>{SYNC.deleteEverywhere}</p>}
             {restored.length > 0 && (
               <Callout title={CELLS.deleteRestoresTitle(restored.length)} tone="caution">
                 {restored.map((item) => <p key={item.cellId}>{CELLS.deleteRestores(item.serial, item.position)}</p>)}

@@ -243,7 +243,7 @@ test("an action on a cell another tab deleted says nothing was recorded", async 
   await first.getByRole("button", { name: "Install at position 1", exact: true }).click();
   const alert = first.getByRole("alert");
   await expect(alert).toContainText("Not recorded");
-  await expect(alert).toContainText("This cell was deleted in another tab or window of the app, so nothing was recorded.");
+  await expect(alert).toContainText("This cell was deleted in another tab or on another device, so nothing was recorded.");
   await expect(first.locator(".bf-cell-page__status")).not.toContainText("In service");
   expect(await storedCellEvents(first)).toEqual([]);
   // Once the first tab reads again, the cell is gone from it too.

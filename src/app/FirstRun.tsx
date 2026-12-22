@@ -4,6 +4,7 @@ import type { PressureUnit } from "../engine";
 import { DIVER_NAME_MAX_LENGTH, UNIT_SERIAL_MAX_LENGTH } from "../storage";
 import type { Settings } from "../storage";
 import { Button, Callout, CheckIcon, ChevronRightIcon, InlineFlag, SegmentedChoice, TextField, UnofficialNotice } from "../ui";
+import { FirstRunAccount } from "./FirstRunAccount";
 import { navigate } from "./hooks";
 import { ImportPanel } from "./settings/ImportPanel";
 import { trimmedOrAbsent, updateSettings, useApp } from "./store";
@@ -110,6 +111,7 @@ function Setup({ onBack, settings, accepted }: { readonly onBack: () => void; re
       <p className="bf-eyebrow">{FIRST_RUN.setupEyebrow}</p>
       <h1 id="setup-title">{FIRST_RUN.setupTitle}</h1>
       <p className="bf-first-run__intro">{FIRST_RUN.setupIntro}</p>
+      <FirstRunAccount />
       <div className="bf-first-run__fields">
         <div ref={generationRef}>
           <SegmentedChoice

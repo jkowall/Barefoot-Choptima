@@ -508,7 +508,7 @@ test("a tab that has not yet heard of a recalibration in another tab cannot comp
   await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
   // The first tab still shows step 15 with its readings. Completing it is refused, and nothing is stored.
   await activeCard(first).getByRole("button", { name: "Complete step 15" }).click();
-  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(first.getByText("This run changed in another tab or on another device, so nothing was recorded.")).toBeVisible();
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
   await deliverChanges(first);
   await second.reload();
@@ -535,7 +535,7 @@ test("readings a tab types for step 15 before it hears of a recalibration in ano
   // The first tab still shows step 15. What it types now was typed before it heard of the reset.
   // Not by fillValues, which checks that the field keeps the value: here the app is meant to clear it, at once.
   await activeCard(first).locator('input[name="cell-1-mv"]').fill("56.4");
-  await expect(first.getByText("This step changed in another tab or window of the app, so what you typed was not saved.")).toBeVisible();
+  await expect(first.getByText("This step changed in another tab or on another device, so what you typed was not saved.")).toBeVisible();
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
   await deliverChanges(first);
   await second.reload();
@@ -567,7 +567,7 @@ test("an action refused because another tab abandoned the run still says so on t
   // The first tab still shows step 1. Its completion is refused, and the summary that replaces the
   // active run says that nothing was recorded.
   await activeCard(first).getByRole("button", { name: "Complete step 1" }).click();
-  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(first.getByText("This run changed in another tab or on another device, so nothing was recorded.")).toBeVisible();
   await expect(activeCard(first)).toHaveCount(0);
   await deliverChanges(first);
 });

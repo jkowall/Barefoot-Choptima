@@ -13,6 +13,7 @@ interface FakeAccount {
   signedIn: boolean;
   /** The session the browser's cookie carries. Another tab signing in changes it. */
   sessionId: string;
+  accountId: string;
   /** When set, the next request to this "METHOD /path" is answered by it instead (once). */
   readonly once: Map<string, (route: Route) => Promise<void>>;
   providers: string[];
@@ -43,6 +44,7 @@ function signedInAccount(): FakeAccount {
 /** Another tab signs this browser in to account B, replacing the shared cookie. */
 function switchToAccountB(account: FakeAccount): void {
   account.sessionId = "s-b";
+  account.accountId = "a-b";
   account.providers = ["apple"];
   account.sessions = [{ id: "s-b", client: "web", createdAt: now - DAY, lastSeenAt: now - DAY, expiresAt: now + 89 * DAY, current: true }];
 }
@@ -79,7 +81,7 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
       account.sessions = signedInAccount().sessions.slice(0, 1);
       return route.fulfill({ status: 303, headers: { location: "/?account=signed-in" } });
     }
-    if (path === "/api/auth/session") return reply(account.signedIn ? { signedIn: true, sessionId: account.sessionId, providers: account.providers } : { signedIn: false });
+    if (path === "/api/auth/session") return reply(account.signedIn ? { signedIn: true, sessionId: account.sessionId, accountId: account.accountId, providers: account.providers } : { signedIn: false });
     if (write && account.signedIn && shown !== account.sessionId) return reply({ error: "session-changed" }, 409);
     if (path === "/api/auth/signout" && method === "POST") {
       account.signedIn = false;
@@ -130,7 +132,8 @@ test("with the Worker answering that accounts are off, the group offers nothing 
   const account = await openAccount(page);
   await expect(account).toContainText("Accounts are not available yet.");
   await expect(account.getByRole("button")).toHaveCount(0);
-  expect(fake.calls.map((entry) => entry.call)).toEqual(["GET /api/health"]);
+  // First run asks once, and this group asks again. Neither asks for a session.
+  expect(new Set(fake.calls.map((entry) => entry.call))).toEqual(new Set(["GET /api/health"]));
 });
 
 test("signed out: signing in goes to the Worker and comes back to Settings with one message", async ({ page }) => {

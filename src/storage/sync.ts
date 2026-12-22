@@ -487,9 +487,10 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     /**
      * Takes in one answer, a push's included, whole or not at all (section 9.2): the entries the
      * request sent leave the outbox, every change goes through section 6, and the cursor moves.
-     * `dropped` when sync's state has come to name another account since the call was made.
+     * `dropped` when sync's state has come to name another account since the call was made, and
+     * `unchanged` when no record, and nothing that says how a run reads, can have changed.
      */
-    applyPage: (accountId: string, sent: readonly VersionKey[], page: SyncPage): Promise<R<"applied" | "dropped">> =>
+    applyPage: (accountId: string, sent: readonly VersionKey[], page: SyncPage): Promise<R<"applied" | "unchanged" | "dropped">> =>
       write([...STORES], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
@@ -527,10 +528,11 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         if (!cleared.ok) return cleared;
         const settled = await settleIn(tx, intake);
         if (!settled.ok) return settled;
+        const marks = await request(tx.objectStore("runMarks").count());
         const marked = await markArrivalsIn(tx, page, accountId, brought);
         if (!marked.ok) return marked;
         await putStateIn(tx, { ...state.value, cursor: Math.max(state.value.cursor, page.cursor), ...(page.more ? {} : { syncedAt: new Date(nowMs()).toISOString() }) });
-        return ok("applied" as const);
+        return ok(page.changes.length > 0 || marks > 0 ? ("applied" as const) : ("unchanged" as const));
       }),
 
     /**

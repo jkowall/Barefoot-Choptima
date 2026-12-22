@@ -12,6 +12,7 @@ import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
 import { standingOf } from "../standing";
+import { HeldNotice, ReopenedNotice } from "../SyncNotices";
 import { ClashNotice } from "../ClashNotice";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
@@ -261,6 +262,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       <div className="bf-runner">
         {header}
         <ClashNotice inRunner run={run} />
+        <HeldNotice id={run.runId} of="run" />
         <OutcomeCallout message={error} />
         <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
           <div className="bf-runner__footer">
@@ -274,6 +276,20 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   }
 
+  // What another device did to the run, said before anything more is recorded in it (sync.md section 7).
+  const fromElsewhere = (
+    <>
+      <ReopenedNotice
+        runId={run.runId}
+        stepLabel={(stepId) => {
+          const number = views.find((candidate) => candidate.stepId === stepId)?.officialNumber ?? null;
+          return `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
+        }}
+      />
+      <HeldNotice id={run.runId} of="run" />
+    </>
+  );
+
   // Rule 8.1: when no clock can tell how long the run sat, that is a gap like one past the threshold.
   // Rule 8.2: once shown, the return stays due whatever the clock reads next.
   if (gap.due) {
@@ -281,6 +297,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       <div className="bf-runner">
         {header}
         <OutcomeCallout message={error} />
+        {fromElsewhere}
         <ReturnGate content={content} gapSeconds={gap.gapSeconds} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
@@ -303,6 +320,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       <div className="bf-runner">
         {header}
         <OutcomeCallout message={error} />
+        {fromElsewhere}
         <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
@@ -441,6 +459,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       {header}
       {toolbar}
       <OutcomeCallout message={error} />
+      {fromElsewhere}
       {unsaved.size > 0 && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.draftNotSavedBody}</Callout>}
       <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>{body}</div>
       {showModel && focusedId && view === "step" && !pause && <StepModel run={run} step={focusedId} />}

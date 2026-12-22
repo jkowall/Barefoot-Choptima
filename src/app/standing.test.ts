@@ -40,6 +40,20 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
     expect(standingOf(run)).toBe(standingOf(run));
   });
 
+  it("counts a run this device may hold only part of as unresolved, whatever its entries show, and no longer once it holds all", () => {
+    const run = loaded(alone.union);
+    const none = { runId: run.runId, held: [], arriving: false, uncovered: [], conflicting: [] };
+    for (const hold of [{ ...none, arriving: true }, { ...none, held: ["e"] }, { ...none, uncovered: ["e"] }, { ...none, conflicting: ["e"] }]) {
+      const held = { ...run, hold };
+      expect(standingOf(held)).toEqual({ kind: "incomplete", conflicts: [] });
+      expect([countedStates([held]), countedRuns([held]), statsRuns([held])]).toEqual([[], [], []]);
+      expect(runStatus(held)).toEqual({ label: "Records incomplete", tone: "caution" });
+    }
+    expect(standingOf(run)).toEqual({ kind: "clear" });
+    // A clash its entries show is still named as one.
+    expect(standingOf({ ...loaded(clashing.union), hold: { ...none, arriving: true } }).kind).toBe("conflict");
+  });
+
   it("calls a run 0.1.0 recorded on a list this build does not hold unchecked, and counts it as unresolved; entries that name what came before them need no list", () => {
     const merged = simulateDevices([0, 0], [...preludeOps(2), op(1, 6)]);
     expect(standingOf(loaded(merged.union))).toEqual({ kind: "clear" });

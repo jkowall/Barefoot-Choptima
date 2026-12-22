@@ -7,9 +7,9 @@
 import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
-import { announceChange, listenForChanges } from "../platform/changes";
+import { announceChange, listenForChanges, tellOtherTabs } from "../platform/changes";
 import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
-import type { AppendOutcome, ImportReport, CellFields, ReminderFields, Repository, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords } from "../storage";
+import type { AppendOutcome, ImportReport, CellFields, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
 import { contentFor, type RunContent } from "./content";
 import { NOTICE_VERSION } from "./words";
@@ -31,6 +31,8 @@ export interface LoadedRun {
    * run has no record (older data, or an import without one); a screen then shows none of them.
    */
   readonly header?: RunHeader;
+  /** Why the run may lack records its entries do not show (documentation/sync.md section 7.6). Undefined for most runs. */
+  readonly hold?: RunHold;
 }
 
 export interface CellEntry {
@@ -71,7 +73,7 @@ interface AppState {
   /** The run History shows as a build sheet. Never in the address bar. */
   readonly currentSheetRunId?: string;
   /** A Settings group to bring into view when Settings opens, for example from Today's storage line. */
-  readonly settingsSection?: "storage";
+  readonly settingsSection?: "storage" | "account";
   /** True after the app was opened from a Preflight tag, until the diver acts on Today's prompt or closes it. */
   readonly openedFromTag?: boolean;
   /** True while History shows the unit report. Never in the address bar. */
@@ -86,10 +88,14 @@ interface AppState {
    * as storage keeps them and as this tab found them since.
    */
   readonly returnsDue: Readonly<Record<string, string>>;
+  /** What sync keeps on this device: the account, what waits, and what could not be applied. Undefined until read. */
+  readonly sync?: SyncOverview;
+  /** By run, the steps that another device's reopening made pending again, until the diver has seen them. */
+  readonly reopenedElsewhere: Readonly<Record<string, readonly string[]>>;
   readonly busy: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], reminders: [], returnsDue: {}, busy: false }));
+export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], reminders: [], returnsDue: {}, reopenedElsewhere: {}, busy: false }));
 
 function repo(): Repository {
   const value = useApp.getState().repo;
@@ -130,43 +136,58 @@ export function trimmedOrAbsent(text: string): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-async function loadRunFrom(repository: Repository, runId: string, known?: RunRecord): Promise<LoadedRun | undefined> {
+async function loadRunFrom(repository: Repository, runId: string, known?: { readonly record?: RunRecord; readonly hold?: RunHold }): Promise<LoadedRun | undefined> {
   const events = await repository.listEvents(runId);
   if (!events.ok) throw events.error;
-  let record = known;
+  let { record, hold } = known ?? {};
   if (record === undefined) {
     const read = await repository.readRunRecord(runId);
     if (!read.ok) throw read.error;
     record = read.value;
   }
-  return runFrom(runId, events.value, record);
+  if (known === undefined) {
+    const holds = await repository.listRunHolds(runId);
+    if (!holds.ok) throw holds.error;
+    hold = holds.value[0];
+  }
+  return runFrom(runId, events.value, record, hold);
 }
 
 /** A run as the screens hold it, from its events and its record. Undefined for a log with no start. */
-function runFrom(runId: string, events: readonly RunEvent[], record: RunRecord | undefined): LoadedRun | undefined {
+function runFrom(runId: string, events: readonly RunEvent[], record: RunRecord | undefined, hold: RunHold | undefined): LoadedRun | undefined {
   const state = foldRun(events);
   if (state === null) return undefined;
   const content = contentFor(state.content);
   const header = record === undefined || record.deleted ? undefined : record.header;
-  return { runId, state, events, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }) };
+  return { runId, state, events, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }), ...(hold === undefined ? {} : { hold }) };
 }
 
-async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents" | "reminders" | "returnsDue">> {
+async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents" | "reminders" | "returnsDue" | "sync" | "deviceId">> {
   const settings = await repository.readSettings();
   if (!settings.ok) throw settings.error;
   const summaries = await repository.listRuns();
   if (!summaries.ok) throw summaries.error;
+  const holds = await repository.listRunHolds();
+  if (!holds.ok) throw holds.error;
+  const holdOf = new Map(holds.value.map((hold) => [hold.runId, hold]));
   const runs: LoadedRun[] = [];
   for (const summary of summaries.value) {
     if (summary.record?.deleted === true || summary.started === undefined) continue;
-    const run = await loadRunFrom(repository, summary.runId, summary.record);
+    const run = await loadRunFrom(repository, summary.runId, { ...(summary.record === undefined ? {} : { record: summary.record }), ...(holdOf.has(summary.runId) ? { hold: holdOf.get(summary.runId) as RunHold } : {}) });
     if (run !== undefined) runs.push(run);
   }
   const { cells, cellEvents } = await loadCells(repository);
   const reminders = await loadReminders(repository);
   const returnsDue = await repository.listReturnsDue();
   if (!returnsDue.ok) throw returnsDue.error;
-  return { ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells, cellEvents, reminders, returnsDue: returnsDue.value };
+  const sync = await repository.sync.overview();
+  if (!sync.ok) throw sync.error;
+  // Sync gives a copied installation an id of its own, so this can change while the app is open.
+  const device = await repository.deviceId();
+  return {
+    ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells, cellEvents, reminders, returnsDue: returnsDue.value, sync: sync.value,
+    ...(device.ok ? { deviceId: device.value } : {}),
+  };
 }
 
 async function loadReminders(repository: Repository): Promise<readonly ReminderRecord[]> {
@@ -201,7 +222,8 @@ function recordsFrom(stored: StoredRecords): StartRecords {
     else events.push(event);
   }
   const records = new Map(stored.runRecords.map((record) => [record.id, record]));
-  const runs = [...byRun].flatMap(([runId, events]) => runFrom(runId, events, records.get(runId)) ?? []);
+  const holds = new Map(stored.holds.map((hold) => [hold.runId, hold]));
+  const runs = [...byRun].flatMap(([runId, events]) => runFrom(runId, events, records.get(runId), holds.get(runId)) ?? []);
   return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
 }
 
@@ -231,8 +253,7 @@ export async function openApp(indexedDB: IDBFactory | undefined = globalThis.ind
   }
   try {
     const loaded = await loadEverything(opened.value);
-    const device = await opened.value.deviceId();
-    useApp.setState({ phase: "ready", repo: opened.value, ...loaded, settings: loaded.settings, ...(device.ok ? { deviceId: device.value } : {}) });
+    useApp.setState({ phase: "ready", repo: opened.value, ...loaded, settings: loaded.settings });
     // Another tab of the app wrote something: read everything again, so this tab is never stale.
     stopListening?.();
     stopListening = listenForChanges(() => { void reload(); });
@@ -306,7 +327,59 @@ function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<
     const run = source.find((candidate) => candidate.runId === runId);
     return run === undefined ? [] : [run];
   });
-  return { ...settings, ...cells, ...reminders, runs, returnsDue: laterOf(current.returnsDue, loaded.returnsDue) };
+  const sync = claim("sync", ticket) ? { sync: loaded.sync, ...(loaded.deviceId === undefined ? {} : { deviceId: loaded.deviceId }) } : {};
+  return { ...settings, ...cells, ...reminders, ...sync, runs, returnsDue: laterOf(current.returnsDue, loaded.returnsDue), reopenedElsewhere: reopenedBy(current, runs) };
+}
+
+/**
+ * The steps that a reopening on another device made pending again since this tab last read the run
+ * (documentation/sync.md section 7.3), beside those the diver has yet to see. A step that is done
+ * again, and a run that ended or was deleted, leave the list.
+ */
+function reopenedBy(current: AppState, runs: readonly LoadedRun[]): AppState["reopenedElsewhere"] {
+  const reopened: Record<string, readonly string[]> = {};
+  for (const run of runs) {
+    const before = current.runs.find((candidate) => candidate.runId === run.runId);
+    if (run.state.status !== "active" || before === undefined) continue;
+    const known = new Set(before.events.map((event) => event.id));
+    const fromElsewhere = before.events !== run.events && run.events.some((event) => event.type === "step.reopened" && !known.has(event.id) && deviceOf(event.hlc) !== current.deviceId);
+    const isDone = (state: RunState, stepId: string) => ["completed", "skipped"].includes(state.steps[stepId]?.status ?? "pending");
+    const now = fromElsewhere ? Object.keys(before.state.steps).filter((stepId) => isDone(before.state, stepId)) : [];
+    const steps = [...new Set([...(current.reopenedElsewhere[run.runId] ?? []), ...now])].filter((stepId) => !isDone(run.state, stepId));
+    if (steps.length > 0) reopened[run.runId] = steps;
+  }
+  return reopened;
+}
+
+/** The diver has seen which steps another device reopened in this run. */
+export function dismissReopened(runId: string): void {
+  useApp.setState(({ reopenedElsewhere }) => ({ reopenedElsewhere: Object.fromEntries(Object.entries(reopenedElsewhere).filter(([id]) => id !== runId)) }));
+}
+
+/** Reads what sync keeps again: what waits changes without any record changing. */
+export async function reloadSync(): Promise<void> {
+  const ticket = takeTicket();
+  const { repo: repository } = useApp.getState();
+  const sync = await repository?.sync.overview();
+  if (sync?.ok === true && claim("sync", ticket)) useApp.setState({ sync: sync.value });
+}
+
+/** The diver has read which cells a deletion on another device put back in service. */
+export async function dismissCellNotice(cellId: string): Promise<StorageError | undefined> {
+  const dismissed = await repo().sync.dismissCellNotice(cellId);
+  if (!dismissed.ok) return dismissed.error;
+  tellOtherTabs();
+  await reloadSync();
+  return undefined;
+}
+
+/** Takes in the held changes whose clock is ahead: the diver accepts them, and this device's clock follows. */
+export async function acceptHeldAhead(): Promise<StorageError | undefined> {
+  const applied = await repo().sync.retryHeld(true);
+  if (!applied.ok) return applied.error;
+  tellOtherTabs();
+  await reload();
+  return undefined;
 }
 
 /**
@@ -399,7 +472,7 @@ export function selectCell(cellId: string | undefined): void {
 }
 
 /** Asks Settings to bring a group into view when it opens. Cleared once Settings has done so. */
-export function requestSettingsSection(section: "storage" | undefined): void {
+export function requestSettingsSection(section: "storage" | "account" | undefined): void {
   useApp.setState(section === undefined ? { settingsSection: undefined } : { settingsSection: section });
 }
 

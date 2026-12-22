@@ -52,7 +52,7 @@ export const FIRST_RUN = {
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
   setupEyebrow: "Setup",
   setupTitle: "Your unit",
-  setupIntro: "These choices are stored on this device; this app sends them nowhere.",
+  setupIntro: "These choices are stored on this device. The app sends them nowhere unless you sign in and start syncing.",
   generationLabel: "Unit generation",
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
@@ -102,8 +102,8 @@ export const MAINTENANCE = {
   notesLabel: "Notes",
   save: "Save reminder",
   cancel: "Cancel",
-  changedElsewhere: "This reminder was changed in another tab or by an import, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
-  deletedElsewhere: "This reminder was deleted in another tab, so these changes cannot be saved. Select Cancel to close the form. To keep the job, select Add a reminder and enter it again.",
+  changedElsewhere: "This reminder was changed in another tab, on another device, or by an import, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
+  deletedElsewhere: "This reminder was deleted in another tab or on another device, so these changes cannot be saved. Select Cancel to close the form. To keep the job, select Add a reminder and enter it again.",
   deleteTitle: "Delete this reminder?",
   deleteBody: (title: string) => `"${title}" is removed from this device. This cannot be undone.`,
   deleteConfirm: "Delete reminder",
@@ -573,6 +573,110 @@ export function conflictText(conflict: RunConflict): string {
   }
 }
 
+/** Sync, wherever a screen shows it. A draft for the owner's proofread (documentation/sync.md section 7). */
+export const SYNC = {
+  title: "Sync",
+  /** Beside the sign-in buttons, once the server takes records. */
+  signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
+  accountHolds: "Once you start syncing, the account also holds copies of your records.",
+  offer: "Syncing copies this device's runs, readings, cells, reminders, and settings to your account on the server, and brings the account's records to this device. Diver name, unit serial, location, and buddy stay on this device.",
+  offerDeletes: "Sync is not a backup. A run, a cell, or a reminder deleted on one device is deleted on every device that syncs, and on the server.",
+  start: "Start syncing this device",
+  otherTitle: "This device last synced with another account",
+  otherBody: "Nothing syncs until you choose. Sign out and sign in to the other account to go on with it, or add this device's records to this account.",
+  otherAdd: "Add this device's records to this account",
+  otherConfirmTitle: "Add this device's records to this account?",
+  otherConfirmBody: [
+    "Every record on this device, those that came from the other account included, is copied to the account you are signed in to now, and its records come to this device.",
+    "This device then syncs with this account only. The other account keeps what it has.",
+  ],
+  otherConfirm: "Add them",
+  running: "Syncing now.",
+  lastSynced: "Last synced",
+  neverFinished: "The first sync has not finished",
+  waiting: "Waiting to be sent",
+  now: "Sync now",
+  lastNote: "This device has what the server held then. A device that has not synced since it was last used can still hold records that are missing here, and they can change how a run reads.",
+  signOutNote: "Signing out stops syncing on this device. Its records stay here, and what you record waits until you sign in again.",
+  /** How the last sync ended, when it did not finish. */
+  outcomes: {
+    offline: "The server did not answer. Your records stay on this device, and the app tries again by itself.",
+    server: "The server gave an answer the app could not use. Nothing here was changed by it, and the app tries again by itself.",
+    "rate-limited": "The server asked for a pause. The app tries again by itself.",
+    storage: "This browser could not store what the server sent, so none of that part was kept. The app tries again by itself. If this stays, free some space on this device.",
+    "account-changed": "This browser signed in to another account in another tab. Nothing was sent to that account.",
+    off: "Syncing is switched off on the server for now. Your records stay on this device.",
+    "signed-out": "Syncing is paused, because this browser is signed out. What you record waits on this device until you sign in again.",
+    "other-account": "Syncing is paused, because this browser is signed in to another account than the one this device last synced with.",
+    "stamp-reused": "Syncing has stopped. Two versions of one record carry the same time stamp, and the app cannot tell why. The records on this device stay as they are. Export them, then report the issue from this screen.",
+  },
+  /** On Today, one line that leads to the Account group. */
+  todayPausedTitle: "Syncing is paused",
+  todayStoppedTitle: "Syncing has stopped",
+  todayIssues: "Some records are not synced. The lists here may lack changes from your other devices, or your other devices may lack changes from this one.",
+  toAccount: "Open Account in Settings",
+  /** In Settings, in place of the lines that say this browser holds the only copy. */
+  copies: "This device syncs, so the server holds copies of the records that have synced. Drafts, diver name, unit serial, location, and buddy are kept only in this browser. A deletion reaches every synced copy, so export a file for a copy of your own.",
+  storageStatement: "The browser's storage is not a backup. Clearing site data, or uninstalling the app on platforms that clear its storage, removes the records stored here.",
+  /** On Today, for a run in progress that this device may hold only part of. */
+  activeHold: "Records of it from another device are missing or not applied here, so it cannot go on yet.",
+  storageLine: "Records that have not synced yet are kept only in this browser, and the browser can remove them.",
+  heldTitle: "Changes from your other devices are not applied here",
+  heldBody: "What this device shows may not include them.",
+  held: {
+    newer: (count: number) => `${changes(count)} from a newer version of the app. Update the app on this device.`,
+    ahead: (count: number) => `${changes(count)} recorded more than a day ahead of this device's clock. Check the date and time on this device and on the others.`,
+    far: (count: number) => `${changes(count)} with a date so far ahead that ${count === 1 ? "it" : "they"} cannot be applied. Check the date and time on the device that recorded ${count === 1 ? "it" : "them"}.`,
+    invalid: (count: number) => `${changes(count)} that this app cannot read.`,
+    failed: (count: number) => `${changes(count)} that could not be merged, because of a fault in this app. ${count === 1 ? "It is" : "They are"} kept so that the fault can be looked into.`,
+    conflicting: (count: number) => `${count === 1 ? "1 entry exists" : `${String(count)} entries exist`} in two different versions. Both are kept. The run shows one, chosen by a fixed rule, and lists the clash.`,
+  },
+  acceptAhead: "Apply the changes with a clock ahead",
+  acceptAheadHint: "The times this app gives to new entries on this device then follow the later clock.",
+  unsentTitle: "Records that were not sent",
+  unsentBody: "They stay on this device in full and are missing on your other devices.",
+  unsentReasons: {
+    "too-large": "Too large to send",
+    invalid: "Refused by the server",
+    conflicting: "The server holds another version of this entry",
+  },
+  unsentKinds: { run: "Run", cell: "Cell", reminder: "Reminder", settings: "Settings" },
+  unsentOpen: "Open",
+  /** On a run that this device may hold only part of. It counts as no finished list meanwhile. */
+  arrivingTitle: "Records of this run are still arriving",
+  arriving: "Only part of what your other devices recorded in this run has arrived. Until the sync finishes, the run counts as no finished list, and nothing can be recorded in it but its end.",
+  runHeldTitle: "This run has changes from another device that are not applied here",
+  runHeld: "What it shows may be out of date. Until they are applied, the run counts as no finished list, and nothing can be recorded in it but its end. The Account group in Settings says why they are not applied.",
+  uncoveredTitle: "Part of this run may be missing here",
+  uncovered: "An earlier version of the app recorded it on another device, and nothing here shows whether all of it has arrived. Until that is known, the run counts as no finished list, and nothing can be recorded in it but its end. Sync the device that recorded it, or import a file from that device.",
+  otherVersionTitle: "An entry of this run has two versions",
+  otherVersion: "The file this run came from says that its device held two different versions of one of its entries. The run counts as no finished list.",
+  todayHoldTitle: "The latest finished run may lack records",
+  todayHoldBody: (title: string, when: string) => `${title}, finished ${when}: records of it from another device are missing or not applied here, so it does not count as a finished list until they are.`,
+  headerHeldTitle: "This run's details have changes from another device that are not applied here",
+  cellHeldTitle: "This cell has changes from another device that are not applied here",
+  heldHere: "What is shown may be out of date. The Account group in Settings says why they are not applied.",
+  reopenedTitle: "Another device reopened steps in this run",
+  reopenedBody: "These steps are pending again. Values typed here for them were cleared.",
+  reopenedDismiss: "Go on",
+  cellDeletedTitle: (serial: string) => `Cell ${serial} was deleted on another device`,
+  cellReturned: "With its history gone, the records show these cells in service again. Check them against the cells in your unit.",
+  cellReturnedAt: (serial: string, position: string) => `Cell ${serial}, position ${position}`,
+  cellLost: (count: number) => `${count === 1 ? "1 entry" : `${String(count)} entries`} of the deleted cell that only this device held went with it.`,
+  cellDismiss: "Close this notice",
+  /** In a delete confirmation, on a device that syncs. */
+  deleteEverywhere: "This device syncs, so it is deleted on your other devices and on the server too.",
+  /** In first run, once the server takes records. */
+  firstRunTitle: "Already use this app on another device?",
+  firstRunBody: "Sign in to the account that device syncs with, and its records and settings come here. Otherwise, set up this device below.",
+  firstRunBring: "Bring my records here",
+  firstRunNone: "The account holds no settings yet. Set up this device below.",
+} as const;
+
+function changes(count: number): string {
+  return count === 1 ? "1 change" : `${String(count)} changes`;
+}
+
 export const SHEET = {
   back: "All runs",
   print: "Print",
@@ -968,7 +1072,7 @@ export const EXPORT = {
 
 export const IMPORT = {
   title: "Import",
-  intro: "Import a JSON export of this app. An import is all or nothing: any damaged record or conflicting event id aborts it without changing this device. For runs and cells, it merges the union of their events, keeps the newer header, details, draft, or settings record by clock stamp, and applies any deletion record (tombstone) from either side permanently.",
+  intro: "Import a JSON export of this app. An import is all or nothing: any damaged record or conflicting event id aborts it without changing this device. For runs and cells, it merges the union of their events, keeps the later value of each run detail, cell detail, reminder field, and setting by its clock stamp, keeps the later draft, and applies any deletion record (tombstone) from either side permanently.",
   choose: "Import a file",
   reading: "Reading the file",
   refusedTitle: "Not imported",
@@ -1006,11 +1110,11 @@ export const ERRORS = {
   notSavedTitle: "Not saved",
   notSavedBody: "The action was not saved on this device, so nothing was recorded. Try again.",
   /** Another tab or window deleted the run or the cell first, so storage kept nothing (title: commandTitle). */
-  runDeletedBody: "This run was deleted in another tab or window of the app, so nothing was recorded.",
-  cellChangedBody: "This cell's record changed after you opened this form, in another tab or by an import. The newer version is kept, and nothing you typed here was saved. Select Cancel, then edit the cell again to change it.",
-  cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
+  runDeletedBody: "This run was deleted in another tab or on another device, so nothing was recorded.",
+  cellChangedBody: "This cell's record changed after you opened this form, in another tab, on another device, or by an import. The newer version is kept, and nothing you typed here was saved. Select Cancel, then edit the cell again to change it.",
+  cellDeletedBody: "This cell was deleted in another tab or on another device, so nothing was recorded.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
-  runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",
+  runChangedBody: "This run changed in another tab or on another device, so nothing was recorded. Check the step as it stands now, then try again.",
   /** What a start is judged by changed since Today showed it, or since its confirmation opened (title: notStartedTitle). */
   notStartedTitle: "Not started",
   startChangedBody: "The last build, the cells, or the settings are no longer what Today showed, so this list was not started. Today now shows them as they stand. Check them, then start again.",
@@ -1019,7 +1123,7 @@ export const ERRORS = {
   /** The same, because its records no longer fit together (title: notSavedTitle). */
   detailsUnresolvedBody: "This run's records changed before the details you typed were saved, and it can no longer be finished, so they were not added.",
   /** Storage dropped typed values: the step was completed or reset elsewhere since they were typed. */
-  draftDroppedBody: "This step changed in another tab or window of the app, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
+  draftDroppedBody: "This step changed in another tab or on another device, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
   /** Storage kept a draft typed later in another tab or window over this one. */
   draftReplacedBody: "Values typed for this step later in another tab or window of the app were saved instead of yours. The screen now shows those values.",
   /** A draft of typed values could not be written; the values stay on screen. */

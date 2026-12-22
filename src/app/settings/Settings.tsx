@@ -21,7 +21,8 @@ import { datedFileName, formatDateTime, formatSpan } from "../format";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
-import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, TAG } from "../words";
+import { useSyncs } from "../sync";
+import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, SYNC, TAG } from "../words";
 import { navigate } from "../hooks";
 import { SIBLING_APPS } from "../siblings";
 import { TagPanel } from "../tag/TagPanel";
@@ -427,6 +428,7 @@ function SignalsGroup({ settings }: { readonly settings: Settings }) {
 
 function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadingElement> }) {
   const facts = useStorageFacts();
+  const syncs = useSyncs();
   const [answer, setAnswer] = useState<BrowserAnswer | undefined>(undefined);
   const [asking, setAsking] = useState(false);
   const ask = async () => {
@@ -443,7 +445,7 @@ function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadi
         <div><dt>{STORAGE.persistedLabel}</dt><dd><span className="bf-settings__fact">{facts.persisted === undefined ? "" : STORAGE.persisted[facts.persisted]}</span></dd></div>
       </dl>
       <div className="bf-settings__statement">
-        {STORAGE.statement.map((line) => <p key={line}>{line}</p>)}
+        {(syncs ? [...STORAGE.statement.slice(0, -1), SYNC.copies] : STORAGE.statement).map((line) => <p key={line}>{line}</p>)}
       </div>
       {facts.persisted !== "yes" && (
         <div className="bf-setting__actions">
@@ -457,6 +459,7 @@ function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadi
 
 function ExportGroup() {
   const [last, setLast] = useState<string | undefined>(lastExportAt);
+  const syncs = useSyncs();
   const [failed, setFailed] = useState<"read" | "save" | undefined>(undefined);
   const exportJson = async () => {
     const result = await exportEverything();
@@ -478,7 +481,7 @@ function ExportGroup() {
   };
   return (
     <Group id="settings-export" title={EXPORT.title}>
-      <p className="bf-settings__statement-line">{EXPORT.statement}</p>
+      <p className="bf-settings__statement-line">{syncs ? `${SYNC.storageStatement} ${SYNC.copies}` : EXPORT.statement}</p>
       <dl className="bf-facts">
         <div>
           <dt>{EXPORT.lastExport}</dt>

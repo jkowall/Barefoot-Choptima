@@ -12,6 +12,7 @@ import { CellCheckReport } from "../cellCheck";
 import { NOTE_MAX_LENGTH } from "../limits";
 import { nextList } from "../startBasis";
 import { standingOf } from "../standing";
+import { HeldNotice } from "../SyncNotices";
 import { ClashNotice } from "../ClashNotice";
 import { acknowledgementText } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -110,6 +111,7 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         </dl>
         {officialLink}
         <ClashNotice run={run} />
+        <HeldNotice id={run.runId} of="run" />
         {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
       </header>
 

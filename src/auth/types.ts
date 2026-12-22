@@ -50,7 +50,11 @@ export type AccountFailure = "offline" | "unavailable" | "signed-out" | "last-id
  * off       the Worker says accounts are off
  * no-answer no answer, or not the Worker's (a static server with no Worker answers with the app's page)
  */
-export type Health = "on" | "off" | "no-answer";
+export interface Health {
+  readonly accounts: "on" | "off" | "no-answer";
+  /** Whether the Worker takes records. Never true while accounts are off. */
+  readonly sync: boolean;
+}
 
 export type AccountResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: AccountFailure };
 

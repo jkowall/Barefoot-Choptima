@@ -15,6 +15,7 @@ import { firstRunComplete, noteOpenedFromTag, openApp, useApp } from "./store";
 import { useReturnsDue } from "./returnGap";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
+import { startSync } from "./sync";
 import { refreshSubscription } from "./subscription/state";
 import { subscriptionGates } from "../platform/subscription";
 import { ERRORS, LOADING, NAV } from "./words";
@@ -50,6 +51,9 @@ export function AppRoot() {
     // In the apps, ask the store once at launch, so starting a build does not wait for it.
     if (subscriptionGates()) void refreshSubscription();
   }, []);
+
+  const store = useApp((state) => state.repo)?.sync;
+  useEffect(() => (store === undefined ? undefined : startSync(store)), [store]);
 
   // A Preflight tag's address: note it for Today's prompt and put Today in its place. Only once
   // first run is done, so a scan on a fresh device shows first run and the prompt after it.

@@ -34,6 +34,7 @@ export function acknowledgementText(item: Pick<RunAcknowledgement, "kind" | "det
   const setting = seconds(detail.staleBuildSeconds);
   if (setting === undefined) return SUMMARY.ackUnreadable;
   if (detail.lastBuild === "none") return SUMMARY.ackNoBuild(formatSpan(setting));
+  if (detail.lastBuild === "ahead") return SUMMARY.ackBuildAhead(formatSpan(setting));
   const age = seconds(detail.ageSeconds);
   return age === undefined ? SUMMARY.ackUnreadable : SUMMARY.ackOldBuild(formatSpan(age), formatSpan(setting));
 }

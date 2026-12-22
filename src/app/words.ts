@@ -174,6 +174,7 @@ export const TODAY = {
   start: (title: string) => `Start ${title}`,
   anotherList: "Choose another list",
   sinceBuild: "since your last build",
+  buildAhead: "Your last build is dated later than now",
   noBuildYet: "No build recorded yet",
   /** After the number of steps done, set large: "12 of 30 steps done or skipped". */
   stepsDone: (total: number) => `of ${String(total)} steps done or skipped`,
@@ -185,6 +186,9 @@ export const TODAY = {
   ago: (text: string) => `${text} ago`,
   staleTitle: "The last build is older than your stale-build setting",
   staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This limit is an app setting you choose: the manufacturer's manuals and checklists state no validity window.`,
+  aheadAge: "Later than now",
+  aheadTitle: "The last build is dated later than now",
+  aheadBody: "This device's clock was wrong when the build was finished, or it is wrong now, so the app cannot tell how old the build is. Check the date and time on this device. If they are right, run a build before the next Preflight.",
   dueTitle: "Cells due",
   dueNone: "No registered cell is expired, within 60 days of expiry, marked suspect, or missing its dates.",
   dueNoCells: "No cells are registered on this device. The lists record readings by position without them.",
@@ -204,11 +208,13 @@ export const TODAY = {
 export const SUGGESTION_REASONS = {
   "no-build": "No build is recorded on this device.",
   "build-stale": "The last build is older than your stale-build setting.",
+  "build-ahead": "The last build is dated later than now, so the app cannot tell how old it is. Check the date and time on this device. If they are right, run a build before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
   "build-unresolved": "The latest finished build does not count, because there is a problem with its records. Run a build again before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
   "after-build": "A build run was finished. Preflight comes before every water entry.",
   "after-preflight": "A Preflight run was finished. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival for divers thoroughly familiar with the unit and actively diving it, followed by Preflight before every entry.",
   "after-dive": "The after-dive run was finished. Before the next dive, run Survival (for divers thoroughly familiar with the unit and actively diving it) or Assembly, and then Preflight before entry. Once the day's diving is over, run the end-of-day items.",
   "after-dive-stale": "The after-dive run was finished. The last build is older than your stale-build setting, so a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
+  "after-dive-ahead": "The after-dive run was finished. The last build is dated later than now, so the app cannot tell how old it is. Check the date and time on this device. A build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
   "after-dive-no-build": "The after-dive run was finished. No finished build of this unit counts on this device, so a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
   "after-day": "The end-of-day run was finished. The next diving day starts with a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight before every entry.",
 } as const;
@@ -219,6 +225,7 @@ export const ACKNOWLEDGE = {
   staleTitle: "Start Preflight with no recent build?",
   staleNone: "No build is recorded on this device.",
   staleOld: (age: string, limit: string) => `The last build was completed ${age} ago. Your stale-build setting is ${limit}.`,
+  staleAhead: "The last build is dated later than now, so the app cannot tell how old it is. Check the date and time on this device.",
   staleBody: "Starting records this acknowledgement in the run, with the time.",
   confirm: "Record the acknowledgement and start",
 } as const;
@@ -405,6 +412,7 @@ export const SUMMARY = {
   ackExpired: (date: string) => `expired on ${date}`,
   ackNoBuild: (setting: string) => `No build was recorded on this device. The stale-build setting was ${setting}.`,
   ackOldBuild: (age: string, setting: string) => `The last build had been completed ${age} before. The stale-build setting was ${setting}.`,
+  ackBuildAhead: (setting: string) => `The last build was dated later than this device's clock, so its age was not known. The stale-build setting was ${setting}.`,
   ackUnreadable: "The details of this acknowledgement could not be read.",
   ranOf: (ran: string, minimum: string) => `Ran ${ran} of the ${minimum} minimum`,
   ranUnmeasured: unmeasuredTimer,
@@ -1207,6 +1215,8 @@ export const ERRORS = {
   runDeletedBody: "This run was deleted in another tab or on another device, so nothing was recorded.",
   cellChangedBody: "This cell's record changed after you opened this form, in another tab, on another device, or by an import. The newer version is kept, and nothing you typed here was saved. Select Cancel, then edit the cell again to change it.",
   cellDeletedBody: "This cell was deleted in another tab or on another device, so nothing was recorded.",
+  cellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. This page now shows them as they stand. Check it, then try again.",
+  stepCellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. Check that the readings you typed are from the cells now installed, then try again.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
   runChangedBody: "This run changed in another tab or on another device, so nothing was recorded. Check the step as it stands now, then try again.",
   /** What a start is judged by changed since Today showed it, or since its confirmation opened (title: notStartedTitle). */

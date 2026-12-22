@@ -128,7 +128,7 @@ export function Today() {
     const last = basis.build?.latest;
     const body = basis.build === undefined
       ? [ACKNOWLEDGE.expiredBody]
-      : [last === undefined ? ACKNOWLEDGE.staleNone : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody];
+      : [last === undefined ? ACKNOWLEDGE.staleNone : last.ageSeconds === undefined ? ACKNOWLEDGE.staleAhead : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody];
     setPending({ choice, title: choiceTitle(choice, generation), body, basis });
   };
 
@@ -315,7 +315,7 @@ function TodayFigures({ run, facts, due }: { readonly run: LoadedRun | undefined
   const message = first?.expiry ? { title: first.expiry.headline, severity: first.expiry.severity } : first?.suspect ? { title: first.suspect.text, severity: first.suspect.severity } : undefined;
   return (
     <>
-      {run?.content !== undefined ? <RunFigure content={run.content} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
+      {run?.content !== undefined ? <RunFigure content={run.content} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : facts.latest.ageSeconds === undefined ? <p className="bf-stage__figureline">{TODAY.buildAhead}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
       {first !== undefined && message !== undefined && (
         <button className="bf-stage__flag" data-tone={severityTone(message.severity)} onClick={() => showSection("today-due")} type="button">
           <strong><CautionIcon />{first.position === undefined ? TODAY.spare : TODAY.position(first.position)}</strong>
@@ -417,22 +417,25 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
   const title = build?.content?.text.title ?? facts.latest.kind;
   const prebreatheAt = build?.state.steps[PREBREATHE_STEP_ID]?.completedAt;
   const prebreatheAge = prebreatheAt === undefined ? undefined : secondsBetween(prebreatheAt, now);
+  const { ageSeconds } = facts.latest;
   return (
     <>
       <dl className="bf-facts">
         <div>
           <dt>{title}</dt>
-          <dd><span className="bf-facts__value">{TODAY.ago(formatSpan(facts.latest.ageSeconds))}</span><span className="bf-facts__when">{formatDateTime(facts.latest.endedAt)}</span></dd>
+          <dd><span className="bf-facts__value">{ageSeconds === undefined ? TODAY.aheadAge : TODAY.ago(formatSpan(ageSeconds))}</span><span className="bf-facts__when">{formatDateTime(facts.latest.endedAt)}</span></dd>
         </div>
         {prebreatheAt !== undefined && prebreatheAge !== undefined && (
           <div>
             <dt>{TODAY.prebreathe}</dt>
-            <dd><span className="bf-facts__value">{TODAY.ago(formatSpan(prebreatheAge))}</span><span className="bf-facts__when">{formatDateTime(prebreatheAt)}</span></dd>
+            <dd><span className="bf-facts__value">{ageSeconds === undefined ? TODAY.aheadAge : TODAY.ago(formatSpan(prebreatheAge))}</span><span className="bf-facts__when">{formatDateTime(prebreatheAt)}</span></dd>
           </div>
         )}
       </dl>
       {facts.stale && (
-        <Callout title={TODAY.staleTitle} tone="caution">{TODAY.staleBody(formatSpan(facts.latest.ageSeconds), formatSpan(staleSeconds))}</Callout>
+        <Callout title={ageSeconds === undefined ? TODAY.aheadTitle : TODAY.staleTitle} tone="caution">
+          {ageSeconds === undefined ? TODAY.aheadBody : TODAY.staleBody(formatSpan(ageSeconds), formatSpan(staleSeconds))}
+        </Callout>
       )}
     </>
   );

@@ -12,6 +12,8 @@ describe("an acknowledgement in words", () => {
   });
 
   it("says how old the last build was and the setting then in force, never in seconds", () => {
+    expect(acknowledgementText({ kind: "stale-build", detail: { lastBuildRunId: "run-1", lastBuildEndedAt: "2026-12-20T08:00:00Z", lastBuild: "ahead", staleBuildSeconds: 86_400 } }))
+      .toBe("The last build was dated later than this device's clock, so its age was not known. The stale-build setting was 24 h.");
     const line = acknowledgementText({ kind: "stale-build", detail: { lastBuildRunId: "run-1", lastBuildEndedAt: "2026-12-18T08:00:00Z", ageSeconds: 93_840, staleBuildSeconds: 86_400 } });
     expect(line).toBe("The last build had been completed 26 h 4 min before. The stale-build setting was 24 h.");
     expect(line).not.toMatch(/86400|93840|seconds/);

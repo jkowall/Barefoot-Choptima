@@ -63,6 +63,7 @@ const EXPECTED_EXPORTS = [
   "suggestManufactureMonth",
   "valueByRole",
   // The in-water cell comparison from a dive log: pure readers, no command.
+  "CLOCK_SLACK_SECONDS",
   "DEFAULT_DIVERGENCE_THRESHOLDS",
   "DIVERGENCE_PERCENT_MAX",
   "DIVERGENCE_PERCENT_MIN",

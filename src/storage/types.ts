@@ -247,15 +247,23 @@ export interface ImportOptions {
  * What an append did: stored the event, found it already stored, or skipped it because its run or
  * cell is deleted. `stale`: what the event was built from has changed in storage since (another tab
  * or window wrote first, or an import did), so nothing was stored. `return-due`: a return must be
- * recorded on the run first (engine.md 8.2), so nothing but that was stored.
+ * recorded on the run first (engine.md 8.2), so nothing but that was stored. `cells-stale`: the cells
+ * have changed since, and the event names the ones that were in service, so nothing was stored.
  */
-export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale" | "return-due";
+export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale" | "return-due" | "cells-stale";
 
 /**
- * Which version of a run's log a command was checked against: its latest stamp and how many events
- * it held. An import can add an event stamped before the latest one, so the count is compared too.
+ * Which version of a log something was read from: its latest stamp and how many events it held. An
+ * import can add an event stamped before the latest one, and deleting a cell takes its events away,
+ * so the count is compared too.
  */
-export interface RunRevision {
+export interface LogRevision {
   readonly lastHlc: Hlc;
   readonly eventCount: number;
+}
+
+/** Which version of a run's log a command was checked against. */
+export interface RunRevision extends LogRevision {
+  /** The version of the log of all cells, for an event that names the cells in service. */
+  readonly cells?: LogRevision;
 }

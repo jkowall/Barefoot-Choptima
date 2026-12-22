@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { addNote, cancelTimer, cellsByPosition, completeStep, heldBy, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
-import type { CellState, CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
+import type { CellEvent, CellState, CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
 import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { primeSignal } from "../../platform/signal";
 import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
@@ -100,9 +100,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
 
   // Every action is on the run this screen shows: if it changes before the action is stored, here or
   // in another tab, or by an import, storage refuses it and the diver sees the run as it is now.
-  const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult): Promise<boolean> => {
+  const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult, cells?: readonly CellEvent[]): Promise<boolean> => {
     setError(undefined);
-    const outcome = await issueOn(run, make);
+    const outcome = await issueOn(run, make, cells);
     // A refusal that points to another step names it as this run's screens do.
     const message = outcomeMessage(outcome, (id) => stepLabelFor(definition, latestState(run.runId, state), id));
     if (!outcome.ok && "changed" in outcome && message !== undefined && onRunChanged !== undefined) {
@@ -117,8 +117,11 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
 
   const complete = async (overrideReason?: string) => {
     await draftsSettled();
+    // A reading is recorded with the cell in service at its position, so only while that still stands.
+    const namesCells = visible.some((field) => "cell" in field && field.cell !== undefined);
+    const [installed, { cellEvents }] = [cellMap(), useApp.getState()];
     const done = await run1((context, current) =>
-      completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context));
+      completeStep(definition, current, { stepId, values: given, cellsByPosition: installed, ...(overrideReason === undefined ? {} : { overrideReason }) }, context), namesCells ? cellEvents : undefined);
     if (done) {
       // What comes next is decided before the stored draft is deleted: the run already shows the
       // completion, and waiting on the delete would show the next step before a pause point. Only a

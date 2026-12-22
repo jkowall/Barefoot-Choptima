@@ -43,6 +43,7 @@ export {
 export type { CommandContext, CommandError, CommandResult, CompleteStepInput, StartRunInput } from "./commands";
 
 export {
+  CLOCK_SLACK_SECONDS,
   returnGap,
   idleGapSeconds,
   nextStep,

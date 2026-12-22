@@ -40,6 +40,9 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 - A run started in a version of the app before 0.1.0 no longer leaves you stuck: its screen says why it cannot go on and lets you abandon it, with its records kept. The Run screen no longer opens such a run by itself.
 - Messages about runs the app has to leave out say so in plain words, and the one on Status opens each run it means.
+- A build dated later than this device's clock no longer counts as a recent build. The app says it cannot tell how old the build is, and asks before a Preflight.
+- With the app open in two tabs, an action on a cell, or a step that reads the cells, is not recorded when the other tab changed the cells first. The app says so and shows the cells as they are.
+- Deleting a run or a cell reaches the app's other open tabs even when this tab is closed right after.
 - The builds table of the unit report prints without its columns running into each other.
 - The diver's hands now have correctly oriented thumbs, curled fingers that join the palms smoothly and nails that follow the fingertips.
 - Navigation labels stay readable when switching between Dark and Sunlight in Settings or through Match device. Text, borders and backgrounds now change color together.

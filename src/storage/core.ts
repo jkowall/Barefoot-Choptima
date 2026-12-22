@@ -18,7 +18,8 @@ import type { Decoder, R } from "./records";
 import { DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, SYNC_STATE_KEY } from "./schema";
 import { DEFAULT_IDLE_GAP_SECONDS } from "./types";
 import type { RepositoryOptions } from "./repository";
-import type { DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
+import { isAt } from "./revision";
+import type { DeviceMeta, HeldChange, LogRevision, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
 
 export function parentKey(kind: TombstoneKind, id: string): ParentKey {
   return `${kind}:${id}`;
@@ -562,11 +563,14 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
    * was checked.
    * That a return is due is then kept in the same transaction.
    */
-  async function admitIn(tx: IDBTransaction, event: RunEvent, basedOn: RunRevision): Promise<R<"ok" | "stale" | "return-due">> {
+  async function admitIn(tx: IDBTransaction, event: RunEvent, basedOn: RunRevision): Promise<R<"ok" | "stale" | "return-due" | "cells-stale">> {
     const stored = await eventsIn(tx, event.runId);
     if (!stored.ok) return stored;
-    const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), "");
-    if (latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount) return ok("stale");
+    if (!isAt(basedOn, stored.value)) return ok("stale");
+    if (basedOn.cells !== undefined) {
+      const admitted = await admitCellsIn(tx, basedOn.cells);
+      if (!admitted.ok || admitted.value !== "ok") return admitted;
+    }
     if (event.type === "run.abandoned") return ok("ok");
     // Rule 5.18 for a run that its entries alone show as whole: only a note or an abandonment is
     // recorded on it. The tab reads it again and shows why.
@@ -589,6 +593,12 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const noted = await keepReturnDueIn(tx, event.runId, state.lastWorkHlc);
     if (!noted.ok) return noted;
     return ok(event.type === "note.added" ? "ok" : "return-due");
+  }
+
+  /** Whether the log of all cells, second versions included, is still the one these cells were read from. */
+  async function admitCellsIn(tx: IDBTransaction, basedOn: LogRevision): Promise<R<"ok" | "cells-stale">> {
+    const stored = await allCellEventsIn(tx);
+    return stored.ok ? ok(isAt(basedOn, stored.value) ? "ok" : "cells-stale") : stored;
   }
 
   return {
@@ -627,5 +637,6 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     keepReturnDueIn,
     idleGapIn,
     admitIn,
+    admitCellsIn,
   };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { updateSettings } from "../app/store";
-import { bcdNames, changeLayout, defaultUnit, layout, matchTo, MAX_STAGES, profile, setCylinder, STAGE_LABEL_MAX, stageProfile, unitChoices,
+import { bcdNames, changeLayout, defaultUnit, layout, matchTo, MAX_STAGES, mediaNames, profile, setCylinder, STAGE_LABEL_MAX, stageProfile, unitChoices,
   type Layout, type Rig, type Side, type Stage, type UnitOptions } from "./config";
 
 /** A small segmented group that still works with keyboard or touch. */
@@ -21,10 +21,8 @@ const fields = {
   controller: "Controller · right", display: "Secondary display · left",
 };
 const accessories = { skidPlate: "Skid plate", scooterRing: "Scooter ring" };
-export function Equipment({ rig: saved, unitSetup, onUnitChange, bcdOnly, toggleBcdView }: {
-  rig: Rig; unitSetup: boolean; onUnitChange: (next: UnitOptions) => void;
-  bcdOnly: boolean; toggleBcdView: () => void;
-}) {
+/** The fields of the rig setup: the unit, or the tanks and BCD. Each change is saved as it is made. */
+export function Equipment({ rig: saved, unitSetup }: { rig: Rig; unitSetup: boolean }) {
   // The setup being written, shown at once: a change made while another is being written builds on
   // it and waits its turn, so no click is dropped (a stage label saved as its field is left, then
   // the button that was clicked) and neither change undoes the other.
@@ -43,17 +41,11 @@ export function Equipment({ rig: saved, unitSetup, onUnitChange, bcdOnly, toggle
   // One write at a time; only the newest waiting setup is written next, since it holds every change before it.
   const busy = useRef(false);
   const waiting = useRef<Rig>(undefined);
-  const savedUnit = useRef(saved.unit);
-  useEffect(() => { if (!busy.current) savedUnit.current = saved.unit; }, [saved.unit]);
   const write = async (next: Rig): Promise<boolean> => {
     try {
       const failure = await updateSettings({ rig: next });
       setError(!!failure);
-      if (!failure) {
-        setConfirm(false);
-        if (next.unit && next.unit !== savedUnit.current) onUnitChange(next.unit);
-        savedUnit.current = next.unit;
-      }
+      if (!failure) setConfirm(false);
       return !failure;
     } catch {
       setError(true);
@@ -100,6 +92,11 @@ export function Equipment({ rig: saved, unitSetup, onUnitChange, bcdOnly, toggle
             </select>
           </label>
         ))}
+        <div>
+          <p className="bf-eyebrow">Scrubber</p>
+          <Choices label="Scrubber" value={rig.media ?? "cartridge"} options={mediaNames}
+            choose={media => void save({ ...rig, media })} />
+        </div>
         <div className="rig-accessories">
           {(Object.keys(accessories) as (keyof typeof accessories)[]).map(field =>
             <label key={field}><input type="checkbox" checked={unit[field]}
@@ -159,9 +156,6 @@ export function Equipment({ rig: saved, unitSetup, onUnitChange, bcdOnly, toggle
               onChange={() => void save({ ...rig, regulators: rig.regulators === false })} />Regulators</label>
           </div>
           <StageList stages={rig.stages ?? []} save={next => void save({ ...rig, stages: next.length === 0 ? undefined : next })} />
-          <button type="button" className="rig-action" onClick={toggleBcdView}>
-            {bcdOnly ? "Show full rig" : "View BCD only"}
-          </button>
         </>
       )}
       </>}

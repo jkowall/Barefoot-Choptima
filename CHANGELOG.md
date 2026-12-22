@@ -22,6 +22,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Changed
 
+- Your rig setup is a row in Settings: the bag color, oxygen cylinder, controller, displays, scrubber, tanks, BCD, regulators, and stage cylinders, with the 3D model on request. The rig explorer no longer has an Equipment tab and links there instead.
 - A new design. A picture of your unit leads the screens, and in a run the picture shows the part the step is about. The default theme is dark throughout, with a soft light behind the unit. Text is larger, there are fewer boxes and small labels, and Sunlight is a true white. The pictures are illustrations and never show the state of your unit.
 - Today fits its first screen: the time since your last build, the day's lists in order with where each stands, and one button for what comes next.
 - While you run a list the navigation is out of the way, readings sit side by side with their shared hint said once, and All steps is a screen of its own.

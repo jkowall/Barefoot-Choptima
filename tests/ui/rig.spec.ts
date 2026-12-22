@@ -333,13 +333,9 @@ test("the explorer points to the rig setup in Settings and changes none of it", 
   await expect(page.getByRole("heading", { level: 1, name: "Rig setup" })).toBeFocused();
   await expect(page).toHaveURL(/#\/settings$/);
   await expect(setup(page)).toContainText("It changes no list, limit, or reading.");
-  // The model is loaded only on request, and it says what it is.
-  await expect(setup(page).locator("canvas")).toHaveCount(0);
-  await setup(page).getByRole("button", { name: "Show 3D" }).click();
+  // The model is always there, and it says what it is.
   await expect(setup(page).locator("canvas")).toBeVisible();
   await expect(setup(page)).toContainText("Illustration only. The model cannot verify installation.");
-  await setup(page).getByRole("button", { name: "Hide 3D" }).click();
-  await expect(setup(page).locator("canvas")).toHaveCount(0);
   await setup(page).getByRole("button", { name: "Granular" }).click();
   await setup(page).getByRole("button", { name: "Tanks & BCD" }).click();
   await setup(page).getByRole("button", { name: "Sidemount" }).click();
@@ -348,6 +344,25 @@ test("the explorer points to the rig setup in Settings and changes none of it", 
   await expect(page.getByRole("button", { name: /^Rig setup / })).toBeFocused();
   await expect(page.getByRole("button", { name: "Rig setup Sidemount · 2 × LP50" })).toBeVisible();
 });
+
+for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`the model stays in view beside the last field of Rig setup at ${size.width.toString()} px`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize(size);
+    await explore(page);
+    await setUpRig(page, "Tanks & BCD");
+    const last = setup(page).getByRole("button", { name: "Add a stage", exact: true });
+    await last.scrollIntoViewIfNeeded();
+    await last.focus();
+    const model = setup(page).locator("canvas");
+    await expect(model).toBeInViewport({ ratio: 0.95 });
+    await expect(last).toBeInViewport({ ratio: 0.95 });
+    const [a, b] = [await model.boundingBox(), await last.boundingBox()];
+    if (!a || !b) throw new Error("Nothing to measure.");
+    expect(a.y + a.height <= b.y || b.x + b.width <= a.x).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
+  });
+}
 
 test("saves only the selected unit setup, including the display roles and bag color", async ({ page }) => {
   // Each setup change rebuilds the worn layers; software WebGL takes seconds at each one.
@@ -362,7 +377,6 @@ test("saves only the selected unit setup, including the display roles and bag co
   await expect(field("Bag color")).toHaveValue("black");
   await expect(field("Controller · right")).toHaveValue("petrel3");
   await expect(field("Secondary display · left")).toHaveValue("hud");
-  await press("Show 3D");
   await field("Controller · right").selectOption("nerd2");
   await field("Bag color").selectOption("blue");
   await field("Diluent fitting").selectOption("qc6");
@@ -507,7 +521,6 @@ test("phone without WebGL can still use the parts list and change equipment", as
   await button(page, "Restore all").click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await setUpRig(page, "Tanks & BCD");
-  await setup(page).getByRole("button", { name: "Show 3D" }).click();
   await expect(setup(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
   await setup(page).getByRole("button", { name: "Sidemount" }).click();
   await written(page);

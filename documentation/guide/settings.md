@@ -13,7 +13,7 @@ What the pictures and the 3D model of your unit show. It changes no list, limit,
 
 **Setup in use**, at the top, switches between your saved setups. **New setup** copies the one in use under a name you type, **Rename** changes its name, and **Delete** removes it after asking and puts another in use. You can keep up to ten, and the last one cannot be deleted. Switching never changes your unit's generation, its serial, or a list.
 
-**Show 3D** shows the model above the fields. It is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
+The 3D model stays in view while you change the setup, so each choice shows as you make it. It is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
 
 ## Appearance
 

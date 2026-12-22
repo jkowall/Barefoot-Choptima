@@ -11,7 +11,7 @@
 .rig, .rig-step, .rig-setup { font-size: var(--bf-text-sm); }
 /* The explorer is a screen of its own, edge to edge. */
 .rig { overflow: clip; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); background: var(--bf-bg); }
-/* The rig setup in Settings: the explorer's controls in one column of the screen. */
+/* The rig setup in Settings: one column, with the model held in view above the fields. */
 .rig-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-4); max-width: 36rem; }
 .rig-top, .rig-row, .rig-bottom, .rig-buttons {
   display: flex;
@@ -197,6 +197,22 @@
 .rig-step .rig-preview { min-height: 290px; height: 34vh; }
 .rig-step .rig-preview canvas { top: 8px; height: calc(100% - 74px); }
 .rig-step .rig-row, .rig-step .rig-note { padding: var(--bf-space-3); }
+.rig-setup .rig-setup__model .rig-preview { min-height: 0; height: clamp(240px, 34svh, 360px); }
+@media (max-width: 899px) and (min-height: 680px) {
+  /* Without WebGL there is no model to hold in view, only the button that tries again. */
+  .rig-setup__model:not(:has(canvas[aria-hidden="true"])) {
+    position: sticky;
+    top: calc(var(--bf-topnav-h) + env(safe-area-inset-top));
+    z-index: 2;
+    margin-inline: calc(-1 * var(--bf-content-pad));
+    border-inline: 0;
+    border-radius: 0;
+  }
+  .rig-setup :is(button, input, select) {
+    scroll-margin-top: calc(var(--bf-topnav-h) + clamp(240px, 34svh, 360px) + 10px + env(safe-area-inset-top));
+    scroll-margin-bottom: calc(var(--bf-nav-h) + env(safe-area-inset-bottom) + 10px);
+  }
+}
 /* On the runner's stage the model takes the still picture's place: no box of its own. */
 .bf-stage .rig-step { display: flex; flex: 1; flex-direction: column; border: 0; border-radius: 0; background: none; overflow: visible; }
 .bf-stage .rig-step .rig-preview { flex: 1; margin-inline: calc(-1 * var(--bf-space-4)); }
@@ -297,4 +313,17 @@
   .rig-panel { overflow-y: auto; padding: var(--bf-space-5) max(var(--bf-space-5), env(safe-area-inset-right)) var(--bf-space-5) var(--bf-space-5); }
   .rig-tray { flex: none; max-height: 9rem; overflow-y: auto; }
   .rig-bottom { flex: none; padding-inline: var(--bf-content-pad); }
+}
+@media (min-width: 900px) {
+  /* Rig setup: the fields on the left, the model beside them for the whole length of the page. */
+  .rig-setup { max-width: none; grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: var(--bf-space-8); }
+  .rig-setup > * { grid-column: 1; }
+  .rig-setup > .rig-setup__model {
+    position: sticky;
+    top: calc(var(--bf-topnav-h) + env(safe-area-inset-top) + var(--bf-space-5));
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: start;
+  }
+  .rig-setup .rig-setup__model .rig-preview { height: clamp(300px, calc(100svh - 17rem), 42rem); }
 }

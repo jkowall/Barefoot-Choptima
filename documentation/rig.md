@@ -43,7 +43,7 @@ All 20 groups remain inspectable in the illustrated unit. The tray and the explo
 
 ## Equipment and data
 
-The setup is changed in one place, **Settings > Rig setup**. The explorer shows it and links there with **Change the rig setup in Settings**. **Show 3D** on that screen shows the unit beside its fields, or the whole rig from behind for the tanks and BCD.
+The setup is changed in one place, **Settings > Rig setup**. The explorer shows it and links there with **Change the rig setup in Settings**. That screen always shows the model: the unit for the unit setup, or the whole rig from behind for the tanks and BCD. It is beside the fields on a wide screen, and above them on a phone, where it stays in view as you scroll if the screen is tall enough. The rest of Settings does not load it.
 
 **Tanks & BCD** starts with independent steel LP50 doubles and a generic backplate and wing. Choose a single back cylinder, doubles with or without a manifold, or sidemount. Independent doubles and sidemount start matched. **Unlink** lets each side have its own size and material. Left and right always refer to the diver. When the sides differ, **Relink** asks which side to copy. A manifold uses a matched pair.
 

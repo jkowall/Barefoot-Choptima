@@ -14,7 +14,7 @@
  *   or removed.
  * - The tests fail until the newest entry matches the shipped content, hash for hash.
  * - Any content change needs the owner's proofread before release.
- * - Nothing has been released. Version 1 is what the independent wording review of 19 December
+ * - Version 0.1.0 released the newest entries as of 21 December 2026. Version 1 is what the independent wording review of 19 December
  *   2026 read. The lists that review changed moved to version 2, and Assembly moved to version 3
  *   on 20 December 2026 when the owner limited the recheck of the two pressure tests to the time
  *   before step 26 and dropped the recheck of the prebreathe. A second wording pass on 20
@@ -30,7 +30,7 @@
  *   moved Assembly text to version 6 and Survival text to version 4. No
  *   released build has shown an earlier version, so replaced content is not kept in the code: its
  *   hashes stay here as the record. A released version is different: its content is kept beside
- *   the new one, so a run made with it can still be shown as it was run.
+ *   the new one (`released.ts`), so a run made with it can still be shown as it was run.
  */
 import type { TextPackId } from "./types";
 

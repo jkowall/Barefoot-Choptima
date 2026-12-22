@@ -1,14 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { foldRun } from "../engine";
+import { DEFAULT_LINEARITY_THRESHOLDS, foldRun, lastWork } from "../engine";
 import type { RunEvent } from "../engine";
 import { middleContent, preludeOps, simulateDevices } from "../engine/testing/devices";
 import type { DeviceOp } from "../engine/testing/devices";
 import { as010 } from "../engine/testing/release010";
 import { ClashNotice } from "./ClashNotice";
+import { latestReadings } from "./cells/latest";
 import { runStatus } from "./history/status";
-import { lastReadingEventAt, newerUnresolvedFinish, newerUnresolvedReading } from "./omitted";
-import { unitBuilds, unresolvedBuilds, cellReadingAt } from "./report/builds";
+import { lastReading, newerUnresolvedFinish, newerUnresolvedReading } from "./omitted";
+import { unitBuilds, unresolvedBuilds, cellReadingStamp } from "./report/builds";
 import { standingOf } from "./standing";
 import type { LoadedRun } from "./store";
 import { CONFLICT, SUMMARY } from "./words";
@@ -107,26 +108,45 @@ describe("a newer reading in an unresolved run is never passed over silently", (
 
   it("finds it by cell and by position, from the events, applied or not", () => {
     expect(standingOf(run).kind).toBe("conflict");
-    const at = lastReadingEventAt(run);
-    const applied = run.state.steps["cells"]?.completedAt;
+    const at = lastReading(run);
+    const step = run.state.steps["cells"];
+    const applied = { at: step?.completedAt ?? "", hlc: step?.completedHlc ?? "" };
     // Device B's completion came after the end of the run, so the folded state does not hold it.
-    expect(at !== undefined && applied !== undefined && at > applied).toBe(true);
-    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, applied)).toBe(true);
-    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, at)).toBe(false);
-    expect(newerUnresolvedReading([run], { cellId: "cell-Z" })).toBe(false);
-    expect(newerUnresolvedReading([run], { position: "1" }, applied)).toBe(true);
-    expect(newerUnresolvedReading([run], { position: "3C" })).toBe(false);
-    expect(newerUnresolvedReading([clear], { cellId: "cell-A" })).toBe(false);
+    expect(at !== undefined && applied.hlc !== "" && at.hlc > applied.hlc).toBe(true);
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "air", applied)).toBe(true);
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "air", at)).toBe(false);
+    expect(newerUnresolvedReading([run], { cellId: "cell-Z" }, "air")).toBe(false);
+    expect(newerUnresolvedReading([run], { position: "1" }, "air", applied)).toBe(true);
+    expect(newerUnresolvedReading([run], { position: "3C" }, "air")).toBe(false);
+    expect(newerUnresolvedReading([clear], { cellId: "cell-A" }, "air")).toBe(false);
+    // It read in air alone. Without the list its gas is not known.
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "oxygen")).toBe(false);
+    expect(newerUnresolvedReading([run], { position: "1" }, "oxygen")).toBe(false);
+    expect(newerUnresolvedReading([loaded(union, false)], { cellId: "cell-A" }, "oxygen")).toBe(true);
+    // A mark that the cell was slow is no reading, though it names the cell.
+    const slow = union.map((event): RunEvent => (event.type === "step.completed" && event.stepId === "cells" ? { ...event, values: { slow1: { kind: "toggle", on: true, cellId: "cell-A" } } } : event));
+    expect(newerUnresolvedReading([loaded(slow)], { cellId: "cell-A" }, "air")).toBe(false);
+    expect(newerUnresolvedReading([loaded(slow)], { position: "1" }, "air")).toBe(false);
+    // Newer readings in each gas alone say nothing of the ratio, which is of the last pair.
+    const read = (hlc: string) => ({ raw: "10", millivolts: 10, at: "2027-12-19T12:00:00.000Z", hlc });
+    const base = { runId: "r", runStatus: "completed", kind: "survival", generation: "gen2", at: "2026-12-19T12:00:00.000Z", position: "1", cellId: "cell-A", oxygenFraction: { value: 1, origin: "default" }, thresholds: DEFAULT_LINEARITY_THRESHOLDS, flags: [] } as const;
+    const points = [{ ...base, hlc: "1", air: read("0"), oxygen: read("1"), ratio: 4.7 }, { ...base, hlc: "9998", air: read("9998") }, { ...base, hlc: "9999", oxygen: read("9999") }];
+    expect(latestReadings(points, [run], { cellId: "cell-A" })).toMatchObject({ newerLeftOut: false, newerPairLeftOut: true });
     // Without the list a reading's position is not known, so it may be any position's.
-    expect(newerUnresolvedReading([loaded(union, false)], { position: "3C" })).toBe(true);
-    expect(cellReadingAt(run)).toBe(at);
+    expect(newerUnresolvedReading([loaded(union, false)], { position: "3C" }, "air")).toBe(true);
+    expect(cellReadingStamp(run)).toBe(at?.hlc);
+    // Another device that stamps late, since its clock once ran ahead, may have read the cell before.
+    const from = (seconds: number) => ({ at: new Date(Date.parse(at?.at ?? "") + seconds * 1000).toISOString(), hlc: "9999999999999-0000-another" });
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "air", from(-7200))).toBe(true);
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "air", from(7200))).toBe(false);
+    expect(newerUnresolvedFinish([run], [run.state.kind], from(-7200))).toBe(run);
   });
 
   it("counts the build it left out, and finds a finished one newer than the last that counts", () => {
     expect(unitBuilds([run, clear])).toEqual([clear]);
     expect(unresolvedBuilds([run, clear])).toEqual([run]);
     expect(newerUnresolvedFinish([run, clear], [run.state.kind])).toBe(run);
-    expect(newerUnresolvedFinish([run, clear], [run.state.kind], run.state.endedAt)).toBeUndefined();
+    expect(newerUnresolvedFinish([run, clear], [run.state.kind], lastWork(run.state))).toBeUndefined();
     expect(newerUnresolvedFinish([run, clear], ["postDive"])).toBeUndefined();
   });
 });

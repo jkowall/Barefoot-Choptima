@@ -2,8 +2,8 @@ import type { CellPosition } from "../../checklists/types";
 import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, positionSeries } from "../../engine";
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
 import { Button, Callout, ChevronRightIcon, PlusIcon, severityTone, Stage, StatusBadge } from "../../ui";
-import { DueCellNotices } from "../DueCells";
-import { dueCells } from "../due";
+import { DueCellNotices, MissingCellDetails } from "../DueCells";
+import { cellsWithoutDetails, dueCells, existingCells, othersWithoutDetails } from "../due";
 import { formatCalendarDate, localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { Mark } from "../Mark";
@@ -11,6 +11,7 @@ import { statsRuns } from "../stats";
 import { cellStill } from "../stills";
 import { selectCell, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, NAV, STAGE, STATUS } from "../words";
+import { CellNotices } from "../SyncNotices";
 import { latestReadings } from "./latest";
 
 function bySerial(a: CellEntry, b: CellEntry): number {
@@ -27,20 +28,23 @@ export function CellList({ chosen, onChoose, onAdd }: {
   readonly onChoose: (position: CellPosition) => void;
   readonly onAdd: () => void;
 }) {
-  const { cells, runs, settings } = useApp();
+  const { cells, cellEvents, runs, settings } = useApp();
   const today = localCalendarDate(useNow(60_000));
   const current = thresholds(settings);
   const counted = statsRuns(runs);
-  const byPosition = positionSeries(counted, current, new Set(cells.map((entry) => entry.record.id)));
+  const byPosition = positionSeries(counted, current, existingCells(cells, cellEvents));
   const due = dueCells(cells, today);
+  const withoutDetails = new Map(cellsWithoutDetails(cells, cellEvents).map((state) => [state.position, state]));
   const positions = CELL_POSITIONS.map((position) => {
     const entry = cells.find((candidate) => candidate.state.status === "in-service" && candidate.state.position === position);
-    const points = entry === undefined ? byPosition[position] ?? [] : cellSeries(counted, entry.record.id, current);
+    // A cell whose details are missing is in service all the same: what was read here without it is not of it.
+    const cellId = entry?.record.id ?? withoutDetails.get(position)?.cellId;
+    const points = cellId === undefined ? byPosition[position] ?? [] : cellSeries(counted, cellId, current);
     return {
       position,
       entry,
       due: due.find((item) => item.entry === entry),
-      latest: latestReadings(points, runs, entry === undefined ? { position } : { cellId: entry.record.id }),
+      latest: latestReadings(points, runs, cellId === undefined ? { position } : { cellId }),
     };
   });
   const shown = positions.find((item) => item.position === chosen) ?? positions.find((item) => item.due) ?? positions.find((item) => item.entry) ?? positions[0];
@@ -58,8 +62,8 @@ export function CellList({ chosen, onChoose, onAdd }: {
                 <span className="bf-positions__name">
                   <span className="bf-sr-only">{CELLS.position("")}</span>{position}
                 </span>
-                {entry !== undefined && picture !== undefined ? <img alt="" className="bf-positions__picture" decoding="async" src={picture.src} /> : <span className="bf-positions__empty">{CELLS.noCell}</span>}
-                <span className="bf-positions__mark">{item && <Mark alert={item.suspect?.severity === "alert" || item.expiry?.severity === "alert"} words={[item.suspect ? CELLS.suspect : undefined, item.expiry?.headline].filter((word) => word !== undefined).join(". ")} />}</span>
+                {entry !== undefined && picture !== undefined ? <img alt="" className="bf-positions__picture" decoding="async" src={picture.src} /> : <span className="bf-positions__empty">{withoutDetails.has(position) ? CELLS.noDetails : CELLS.noCell}</span>}
+                <span className="bf-positions__mark">{item === undefined && withoutDetails.get(position)?.suspect === true && <Mark alert={SUSPECT_CELL_NOTE.severity === "alert"} words={CELLS.suspect} />}{item && <Mark alert={item.suspect?.severity === "alert" || item.expiry?.severity === "alert"} words={[item.suspect ? CELLS.suspect : undefined, item.expiry?.headline].filter((word) => word !== undefined).join(". ")} />}</span>
               </button>
             </li>
           ))}
@@ -67,6 +71,8 @@ export function CellList({ chosen, onChoose, onAdd }: {
         <p className="bf-positions__illustration">{STAGE.illustration}</p>
       </Stage>
       <div className="bf-screen bf-cells">
+        <CellNotices />
+        <MissingCellDetails />
         {cells.length === 0 && <p className="bf-panel__note">{CELLS.intro}</p>}
         <div className="bf-position-rows">
           {/* The positions are right above, on the stage; each value names its own for a screen reader. */}
@@ -75,18 +81,19 @@ export function CellList({ chosen, onChoose, onAdd }: {
           <div className="bf-position-rows__row">
             <p className="bf-position-rows__label">{CELLS.expires}</p>
             <ul className="bf-position-rows__values bf-position-rows__values--dates">
-              {positions.map(({ position, entry }) => <li key={position}><span className="bf-sr-only">{CELLS.position(position)}: </span><ExpiryDate entry={entry} today={today} /></li>)}
+              {positions.map(({ position, entry }) => <li key={position}><span className="bf-sr-only">{CELLS.position(position)}: </span>{withoutDetails.has(position) ? CELLS.noDetails : <ExpiryDate entry={entry} today={today} />}</li>)}
             </ul>
           </div>
         </div>
         {positions.filter(({ latest }) => latest.newerLeftOut).map(({ position }) => <Callout key={position} title={`${CELLS.position(position)}. ${STATUS.newerUnresolved}`} tone="caution" />)}
+        {positions.filter(({ latest }) => latest.orderUnknown).map(({ position }) => <Callout key={position} title={`${CELLS.position(position)}. ${STATUS.readingOrder}`} tone="caution" />)}
         {shown !== undefined && (
           <section aria-labelledby="cells-position" className="bf-panel">
             <div className="bf-cells__head">
               <h2 className="bf-panel__title bf-cells__position" id="cells-position">{CELLS.position(shown.position)}</h2>
               {shown.entry !== undefined && <p className="bf-cells__cell"><span className="bf-reading">{shown.entry.record.serial}</span>, {shown.entry.record.sensorType === "" ? CELLS.noType : shown.entry.record.sensorType}</p>}
             </div>
-            {shown.entry === undefined ? <p className="bf-panel__empty">{CELLS.emptyPosition}</p> : (
+            {shown.entry === undefined ? <p className="bf-panel__empty">{withoutDetails.has(shown.position) ? CELLS.noDetails : CELLS.emptyPosition}</p> : (
               <>
                 {shown.due === undefined ? <ExpiryLine entry={shown.entry} today={today} /> : <DueCellNotices brief due={shown.due} />}
                 <OpenCell entry={shown.entry} />
@@ -94,8 +101,8 @@ export function CellList({ chosen, onChoose, onAdd }: {
             )}
           </section>
         )}
-        <CellSection cells={spares} empty={CELLS.noSpares} id="cells-spares" title={CELLS.sparesTitle} today={today} />
-        <CellSection cells={retired} empty={CELLS.noRetired} id="cells-retired" title={CELLS.retiredTitle} today={today} />
+        <CellSection cells={spares} empty={othersWithoutDetails(cells, cellEvents, "spare").length === 0 ? CELLS.noSpares : CELLS.noneWithDetails} id="cells-spares" title={CELLS.sparesTitle} today={today} />
+        <CellSection cells={retired} empty={othersWithoutDetails(cells, cellEvents, "retired").length === 0 ? CELLS.noRetired : CELLS.noneWithDetails} id="cells-retired" title={CELLS.retiredTitle} today={today} />
       </div>
     </>
   );

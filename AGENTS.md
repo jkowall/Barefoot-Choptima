@@ -31,11 +31,11 @@ Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefo
 
 Phase 2 adds maintenance reminders and the cell order lead time with their due logic (`src/engine/reminders/`), the Maintenance screen and calendar file (`src/app/maintenance/`), cell trends with optional surface pressure normalizing (`src/engine/cells/drift.ts`), the theme setting (`src/platform/theme.ts`), and the axe checks (`tests/ui/accessibility.spec.ts`). Reminders show on Today and in a calendar file; nothing notifies.
 
-Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app (303). See `documentation/backend.md`. Settings has an Account group (`src/auth/`, `src/app/settings/Account.tsx`) for sign-in, linking, sessions, sign-out, and account deletion; it asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press.
+Phase 3 is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app (303). See `documentation/backend.md`. The sync client (`src/sync/`, `src/storage/sync.ts`) and its screens are built to the merge rules in `documentation/sync.md`; a device makes no sync request until the diver starts syncing there, which needs both switches on. Settings has an Account group (`src/auth/`, `src/app/settings/Account.tsx`) for sign-in, linking, sessions, sign-out, and account deletion; it asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press.
 
 Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their native plugins are Filesystem and Share, which save exports, and RevenueCat Purchases for the native subscription (`src/platform/subscription.ts`, `src/app/subscription/`), which gates only starting a new Assembly or Survival build in the apps; the website never gates. The Xcode project names the signing team, and Android release signing reads a git-ignored `android/keystore.properties`. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There are no notifications, no sync client, and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. The sync merge rules are specified in `documentation/sync.md`; only the engine part (rules 4.13, 5.17, 7.5, and 7.6: the recalibration rule across devices, the clashes in a merged run, and a timer started on another device) and the app's handling of a run whose merged records clash, as unresolved, are built.
+There are no notifications and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. Accounts and sync are built and not available to anyone: say "switched off", never "available".
 
 ### What is planned
 
@@ -57,7 +57,7 @@ Today:
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: the sync client and local notifications.
+Planned, by phase: local notifications.
 
 Accounts are switched off and there is no analytics SDK in the app, and the website's only request of its own is the same-origin `GET /api/health` that Settings makes, which carries no record. The native apps' only network dependency is RevenueCat, for the subscription. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
@@ -92,7 +92,7 @@ documentation/      # The documentation site (.vitepress/), user guide (guide/),
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/sync/`, `shared/`.
+Planned directory, created in a later phase: `shared/`.
 
 ## Development commands
 
@@ -137,7 +137,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - The manufacturer's current checklist and manual are authoritative. Every list links to the official document.
 - Dive Rite's checklist text is never reproduced verbatim. Step text is original wording keyed to the official step numbers, with identical values (voltages, pressures, times, ranges). A data-file swap to official text happens only after the owner says it is authorized.
 - Any change to step wording, values, or alert wording requires a content version bump in the same change and the owner's proofread before release.
-- A released content version is never edited or removed. The new version is added beside it, so a run made with the old one can still be shown as it was run.
+- A released content version is never edited or removed. The new version is added beside it, so a run made with the old one can still be shown as it was run (`src/checklists/released.ts`, enforced by `released.test.ts`).
 - Use no Dive Rite logo, wordmark, or product photos. Never claim affiliation.
 
 ### Step notes and added steps

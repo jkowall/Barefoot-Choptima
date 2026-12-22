@@ -22,13 +22,13 @@ Delivered on `main`: all of the above, including the screens (first run, Today, 
 
 ## Phase 2: cells, reminders, and polish
 
-- Close the known gap: the content registry holds one version of each list, so a run made with a version the build no longer holds cannot show its steps. Keep every released version beside the new one before the first content change after the first public release.
+- Every released version of a list stays in the app, so a run made with it still opens after the list changes.
 - Drift estimates on the cell trends, and readings normalized for barometric pressure.
 - Maintenance reminders, a Due panel, and calendar export.
 - Cell order reminders: a lead time you set before a cell is due, so there is time to order a replacement.
 - Themes, an accessibility pass, and visual regression baselines.
 
-Built on a branch, not yet merged: cell trends with surface pressure normalizing, maintenance reminders with the Maintenance due panel and the calendar file, cell order reminders, the theme setting with Sunlight and Match device, and the accessibility checks. Still to do: the content version registry, and the visual regression baselines once the owner signs off the screens.
+Built on a branch, not yet merged: cell trends with surface pressure normalizing, maintenance reminders with the Maintenance due panel and the calendar file, cell order reminders, the theme setting with Sunlight and Match device, and the accessibility checks. Still to do: the visual regression baselines once the owner signs off the screens.
 
 ## Phase 3: accounts and sync
 

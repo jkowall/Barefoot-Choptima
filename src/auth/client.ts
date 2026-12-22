@@ -32,7 +32,7 @@ export interface AccountClientOptions {
  * the action. It is never the Worker's to guess which account was meant.
  */
 export interface AccountClient {
-  /** On only when the Worker answers that accounts are switched on; off only when it answers they are off. */
+  /** Accounts are on only when the Worker answers that they are switched on, and off only when it answers they are off. */
   health(): Promise<Health>;
   session(): Promise<AccountResult<SessionState>>;
   signOut(shown: string): Promise<AccountResult<null>>;
@@ -95,9 +95,9 @@ function providersFrom(value: unknown): readonly Provider[] | undefined {
 function sessionStateFrom(body: unknown): SessionState | undefined {
   if (!isRecord(body)) return undefined;
   if (body.signedIn === false) return { signedIn: false };
-  if (body.signedIn !== true || typeof body.sessionId !== "string" || body.sessionId === "") return undefined;
+  if (body.signedIn !== true || typeof body.sessionId !== "string" || body.sessionId === "" || typeof body.accountId !== "string" || body.accountId === "") return undefined;
   const providers = providersFrom(body.providers);
-  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, providers };
+  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, accountId: body.accountId, providers };
 }
 
 function sessionFrom(value: unknown): AccountSession | undefined {
@@ -163,9 +163,9 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
   return {
     async health() {
       const answer = await call("GET", "/health");
-      if (answer === "offline" || answer.status !== 200 || !isRecord(answer.body) || answer.body.ok !== true) return "no-answer";
-      if (answer.body.accounts === true) return "on";
-      return answer.body.accounts === false ? "off" : "no-answer";
+      if (answer === "offline" || answer.status !== 200 || !isRecord(answer.body) || answer.body.ok !== true) return { accounts: "no-answer", sync: false };
+      if (answer.body.accounts === true) return { accounts: "on", sync: answer.body.sync === true };
+      return { accounts: answer.body.accounts === false ? "off" : "no-answer", sync: false };
     },
     session: () => request("GET", "/auth/session", sessionStateFrom),
     signOut: (shown) => request("POST", "/auth/signout", (body) => (isRecord(body) && body.signedIn === false ? null : undefined), shown),

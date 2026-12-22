@@ -8,7 +8,7 @@ const NOW = Date.parse("2026-12-19T15:00:00.000Z");
 const DAY = 24 * 60 * 60;
 let seed = 0;
 
-function run(kind: ChecklistKind, endedAt: string | undefined, options: { status?: RunStatus; sectionIds?: readonly string[] } = {}): RunState {
+function run(kind: ChecklistKind, endedAt: string | undefined, options: { status?: RunStatus; sectionIds?: readonly string[]; stamp?: string } = {}): RunState {
   seed += 1;
   const at = endedAt ?? "2026-12-19T08:00:00.000Z";
   return {
@@ -26,7 +26,7 @@ function run(kind: ChecklistKind, endedAt: string | undefined, options: { status
     lastEventAt: at,
     lastHlc: "",
     lastWorkAt: at,
-    lastWorkHlc: "",
+    lastWorkHlc: options.stamp ?? String(Date.parse(at)),
     heads: [],
     missing: [],
     anomalies: [],
@@ -74,5 +74,12 @@ describe("the diving day on Today", () => {
   it("does not count a Preflight finished before the build, or an abandoned one", () => {
     expect(day([run("preflight", "2026-12-19T08:30:00.000Z"), run("assembly", built)])[1]).toBe("preflight: next");
     expect(day([run("assembly", built), run("preflight", flown, { status: "abandoned" })])[1]).toBe("preflight: next");
+  });
+
+  it("goes by the order the lists were finished in when a clock ran ahead at the build", () => {
+    const later = "2026-12-19T18:00:00.000Z";
+    const finished = [run("preflight", built, { stamp: "0" }), run("assembly", later, { stamp: "1" }), run("preflight", flown, { stamp: "2" })];
+    expect(day(finished)).toEqual(["assembly: done", "preflight: done", `${AFTER_DIVE_SECTION}: next`, `${END_OF_DAY_SECTION}: not-yet`]);
+    expect(dayLists(finished, [], buildFacts(finished, NOW, DAY), suggestNext(finished, NOW, DAY))[1]?.endedAt).toBe(flown);
   });
 });

@@ -9,7 +9,7 @@ import { HISTORY } from "../words";
  * leave steps pending or stale says so (5.12), as the summary does. All in the caution tone.
  * Never a verdict: completed means every step was done or skipped.
  */
-export function runStatus(run: Pick<LoadedRun, "content" | "state" | "events">): { readonly label: string; readonly tone: "neutral" | "caution" } {
+export function runStatus(run: Pick<LoadedRun, "content" | "state" | "events" | "hold">): { readonly label: string; readonly tone: "neutral" | "caution" } {
   const standing = standingOf(run).kind;
   if (standing === "conflict") return { label: HISTORY.clash, tone: "caution" };
   if (standing === "unchecked") return { label: HISTORY.unchecked, tone: "caution" };

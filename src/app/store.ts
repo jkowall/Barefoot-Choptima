@@ -7,19 +7,15 @@
 import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
-import { announceChange, listenForChanges } from "../platform/changes";
-import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
-import type { AppendOutcome, ImportReport, Repository, RunRevision, Settings, StepDraft, StorageError, StoredRecords } from "../storage";
+import { heldCellChanges } from "./due";
+import { announceChange, listenForChanges, tellOtherTabs } from "../platform/changes";
+import { DEFAULT_IDLE_GAP_SECONDS, DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, cellsRevision, openRepository } from "../storage";
+import type { AppendOutcome, CellFields, CellsRevision, HeldChange, ImportReport, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { RecordGroup } from "../rig/parts";
 import { contentFor, type RunContent } from "./content";
+import { unitSerialOf } from "./unit";
 import { NOTICE_VERSION } from "./words";
-
-/**
- * engine.md 8.2: the idle-gap threshold readers apply when none is stored, 30 minutes. Storage
- * leaves this default to the app; its bounds come from src/storage.
- */
-export const DEFAULT_IDLE_GAP_SECONDS = 30 * 60;
 
 export interface LoadedRun {
   readonly runId: string;
@@ -32,6 +28,8 @@ export interface LoadedRun {
    * run has no record (older data, or an import without one); a screen then shows none of them.
    */
   readonly header?: RunHeader;
+  /** Why the run may lack records its entries do not show (documentation/sync.md section 7.6). Undefined for most runs. */
+  readonly hold?: RunHold;
 }
 
 export interface CellEntry {
@@ -48,7 +46,9 @@ export type IssueOutcome =
   /** Another command is still being written; this one was not sent. */
   | { readonly ok: false; readonly busy: true }
   /** Another tab or window changed the run after this tab checked the command: nothing was stored. */
-  | { readonly ok: false; readonly changed: true };
+  | { readonly ok: false; readonly changed: true }
+  /** Another tab or window changed the cells since, and the command names the ones in service: nothing was stored. */
+  | { readonly ok: false; readonly cellsChanged: true };
 
 /** Every way a command can end without an event. */
 export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
@@ -56,7 +56,7 @@ export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
 /** The rows of Settings that open as screens of their own. Maintenance is a route. */
 export type SettingsSection = "unit" | "rig" | "appearance" | "people" | "times" | "thresholds" | "signals" | "account" | "subscription" | "tag" | "storage" | "records" | "about";
 
-interface AppState {
+export interface AppState {
   readonly phase: "loading" | "error" | "ready";
   readonly repo?: Repository;
   readonly storageError?: StorageError;
@@ -66,6 +66,10 @@ interface AppState {
   readonly cells: readonly CellEntry[];
   /** Every stored cell event, as the cells were folded from. The delete confirmation reads them. */
   readonly cellEvents: readonly CellEvent[];
+  /** Which version of the stored cells `cells` and `cellEvents` were read from. */
+  readonly cellsRevision: CellsRevision;
+  /** The changes to cells that are held, from the same read: what a screen says of them is what an answer is judged by. */
+  readonly cellsHeld: readonly HeldChange[];
   /** The maintenance reminders that are not deleted. */
   readonly reminders: readonly ReminderRecord[];
   /** The run the runner shows, chosen on Today. Never in the address bar. */
@@ -94,10 +98,14 @@ interface AppState {
    * as storage keeps them and as this tab found them since.
    */
   readonly returnsDue: Readonly<Record<string, string>>;
+  /** What sync keeps on this device: the account, what waits, and what could not be applied. Undefined until read. */
+  readonly sync?: SyncOverview;
+  /** By run, the steps that another device's reopening made pending again, until the diver has seen them. */
+  readonly reopenedElsewhere: Readonly<Record<string, readonly string[]>>;
   readonly busy: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], reminders: [], returnsDue: {}, busy: false }));
+export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], cellsRevision: "", cellsHeld: [], reminders: [], returnsDue: {}, reopenedElsewhere: {}, busy: false }));
 
 function repo(): Repository {
   const value = useApp.getState().repo;
@@ -110,7 +118,7 @@ export function idleThreshold(settings: Settings | undefined): number {
 }
 
 export function thresholds(settings: Settings | undefined): LinearityThresholds {
-  return settings?.linearityThresholds ?? DEFAULT_LINEARITY_THRESHOLDS;
+  return { ...DEFAULT_LINEARITY_THRESHOLDS, ...settings?.linearityThresholds };
 }
 
 /** When a completed build counts as stale: the diver's setting, else storage's default. */
@@ -120,7 +128,7 @@ export function staleThreshold(settings: Settings | undefined): number {
 
 /** Sound and vibration at a timer's minimum: the diver's setting, else storage's default. */
 export function signalSettings(settings: Settings | undefined): { readonly sound: boolean; readonly vibration: boolean } {
-  return settings?.signals ?? DEFAULT_SIGNALS;
+  return { ...DEFAULT_SIGNALS, ...settings?.signals };
 }
 
 /**
@@ -138,58 +146,51 @@ export function trimmedOrAbsent(text: string): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-async function loadRunFrom(repository: Repository, runId: string, known?: RunRecord): Promise<LoadedRun | undefined> {
-  const events = await repository.listEvents(runId);
-  if (!events.ok) throw events.error;
-  let record = known;
-  if (record === undefined) {
-    const read = await repository.readRunRecord(runId);
-    if (!read.ok) throw read.error;
-    record = read.value;
-  }
-  return runFrom(runId, events.value, record);
+async function loadRunFrom(repository: Repository, runId: string): Promise<LoadedRun | undefined> {
+  const stored = await repository.readRun(runId);
+  if (!stored.ok) throw stored.error;
+  const { events, record, hold } = stored.value;
+  return runFrom(runId, events, record, hold);
 }
 
 /** A run as the screens hold it, from its events and its record. Undefined for a log with no start. */
-function runFrom(runId: string, events: readonly RunEvent[], record: RunRecord | undefined): LoadedRun | undefined {
+function runFrom(runId: string, events: readonly RunEvent[], record: RunRecord | undefined, hold: RunHold | undefined): LoadedRun | undefined {
   const state = foldRun(events);
   if (state === null) return undefined;
   const content = contentFor(state.content);
   const header = record === undefined || record.deleted ? undefined : record.header;
-  return { runId, state, events, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }) };
+  return { runId, state, events, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }), ...(hold === undefined ? {} : { hold }) };
 }
 
-async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents" | "reminders" | "returnsDue">> {
-  const settings = await repository.readSettings();
-  if (!settings.ok) throw settings.error;
-  const summaries = await repository.listRuns();
-  if (!summaries.ok) throw summaries.error;
-  const runs: LoadedRun[] = [];
-  for (const summary of summaries.value) {
-    if (summary.record?.deleted === true || summary.started === undefined) continue;
-    const run = await loadRunFrom(repository, summary.runId, summary.record);
-    if (run !== undefined) runs.push(run);
-  }
-  const { cells, cellEvents } = await loadCells(repository);
-  const reminders = await loadReminders(repository);
-  const returnsDue = await repository.listReturnsDue();
-  if (!returnsDue.ok) throw returnsDue.error;
-  return { ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells, cellEvents, reminders, returnsDue: returnsDue.value };
+async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "reminders" | "returnsDue" | "sync" | "deviceId"> & CellsRead> {
+  const read = await repository.readAll();
+  if (!read.ok) throw read.error;
+  const { reminders, returnsDue, sync, cellRecords, cellEvents } = read.value;
+  // Sync gives a copied installation an id of its own, so this can change while the app is open. A
+  // device without one gets it here.
+  const device = read.value.deviceId === undefined ? await repository.deviceId() : { ok: true as const, value: read.value.deviceId };
+  return { ...recordsFrom(read.value), cellEvents, cellsRevision: cellsRevision(cellRecords, cellEvents, read.value.held), reminders: live(reminders), returnsDue, sync, ...(device.ok ? { deviceId: device.value } : {}) };
+}
+
+function live(reminders: readonly ReminderRecord[]): readonly ReminderRecord[] {
+  return reminders.filter((record) => !record.deleted);
 }
 
 async function loadReminders(repository: Repository): Promise<readonly ReminderRecord[]> {
   const records = await repository.listReminders();
   if (!records.ok) throw records.error;
-  return records.value.filter((record) => !record.deleted);
+  return live(records.value);
 }
 
+/** The cells, their events, and which version of the two this is, all from one read. */
+type CellsRead = Pick<AppState, "cells" | "cellEvents" | "cellsRevision" | "cellsHeld">;
+
 /** Every cell that is not deleted, with its state folded from every cell event (an install moves others). */
-async function loadCells(repository: Repository): Promise<Pick<AppState, "cells" | "cellEvents">> {
-  const records = await repository.listCellRecords();
-  if (!records.ok) throw records.error;
-  const events = await repository.listCellEvents();
-  if (!events.ok) throw events.error;
-  return { cells: cellsFrom(records.value, events.value), cellEvents: events.value };
+async function loadCells(repository: Repository): Promise<CellsRead> {
+  const stored = await repository.readCells();
+  if (!stored.ok) throw stored.error;
+  const { records, events, held } = stored.value;
+  return { cells: cellsFrom(records, events), cellEvents: events, cellsRevision: cellsRevision(records, events, held), cellsHeld: heldCellChanges(held) };
 }
 
 function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[]): readonly CellEntry[] {
@@ -198,7 +199,7 @@ function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[])
 }
 
 /** What a list's start is judged by (startBasis.ts): the runs, the cells, and the settings. */
-export type StartRecords = Pick<AppState, "runs" | "cells" | "settings">;
+export type StartRecords = Pick<AppState, "runs" | "cells" | "cellEvents" | "cellsHeld" | "settings">;
 
 /** Everything stored, as app state holds it after a full read. */
 function recordsFrom(stored: StoredRecords): StartRecords {
@@ -209,8 +210,9 @@ function recordsFrom(stored: StoredRecords): StartRecords {
     else events.push(event);
   }
   const records = new Map(stored.runRecords.map((record) => [record.id, record]));
-  const runs = [...byRun].flatMap(([runId, events]) => runFrom(runId, events, records.get(runId)) ?? []);
-  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
+  const holds = new Map(stored.holds.map((hold) => [hold.runId, hold]));
+  const runs = [...byRun].flatMap(([runId, events]) => runFrom(runId, events, records.get(runId), holds.get(runId)) ?? []);
+  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), cellEvents: stored.cellEvents, cellsHeld: heldCellChanges(stored.held), ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
 }
 
 function isStorageError(value: unknown): value is StorageError {
@@ -239,8 +241,7 @@ export async function openApp(indexedDB: IDBFactory | undefined = globalThis.ind
   }
   try {
     const loaded = await loadEverything(opened.value);
-    const device = await opened.value.deviceId();
-    useApp.setState({ phase: "ready", repo: opened.value, ...loaded, settings: loaded.settings, ...(device.ok ? { deviceId: device.value } : {}) });
+    useApp.setState({ phase: "ready", repo: opened.value, ...loaded, settings: loaded.settings });
     // Another tab of the app wrote something: read everything again, so this tab is never stale.
     stopListening?.();
     stopListening = listenForChanges(() => { void reload(); });
@@ -306,7 +307,7 @@ type Snapshot = Awaited<ReturnType<typeof loadEverything>>;
  */
 function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<AppState> {
   const settings = claim("settings", ticket) ? { settings: loaded.settings } : {};
-  const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents } : {};
+  const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents, cellsRevision: loaded.cellsRevision, cellsHeld: loaded.cellsHeld } : {};
   const reminders = claim("reminders", ticket) ? { reminders: loaded.reminders } : {};
   const ids = [...new Set([...loaded.runs, ...current.runs].map((run) => run.runId))];
   const runs = ids.flatMap((runId) => {
@@ -314,7 +315,61 @@ function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<
     const run = source.find((candidate) => candidate.runId === runId);
     return run === undefined ? [] : [run];
   });
-  return { ...settings, ...cells, ...reminders, runs, returnsDue: laterOf(current.returnsDue, loaded.returnsDue) };
+  const sync = claim("sync", ticket) ? { sync: loaded.sync } : {};
+  // A slice of its own: what waits is read again and again while a sync goes on, and that reads no id.
+  const device = loaded.deviceId !== undefined && claim("device", ticket) ? { deviceId: loaded.deviceId } : {};
+  return { ...settings, ...cells, ...reminders, ...sync, ...device, runs, returnsDue: laterOf(current.returnsDue, loaded.returnsDue), reopenedElsewhere: reopenedBy(current, runs) };
+}
+
+/**
+ * The steps that a reopening on another device made pending again since this tab last read the run
+ * (documentation/sync.md section 7.3), beside those the diver has yet to see. A step that is done
+ * again, and a run that ended or was deleted, leave the list.
+ */
+function reopenedBy(current: AppState, runs: readonly LoadedRun[]): AppState["reopenedElsewhere"] {
+  const reopened: Record<string, readonly string[]> = {};
+  for (const run of runs) {
+    const before = current.runs.find((candidate) => candidate.runId === run.runId);
+    if (run.state.status !== "active" || before === undefined) continue;
+    const known = new Set(before.events.map((event) => event.id));
+    const fromElsewhere = before.events !== run.events && run.events.some((event) => event.type === "step.reopened" && !known.has(event.id) && deviceOf(event.hlc) !== current.deviceId);
+    const isDone = (state: RunState, stepId: string) => ["completed", "skipped"].includes(state.steps[stepId]?.status ?? "pending");
+    const now = fromElsewhere ? Object.keys(before.state.steps).filter((stepId) => isDone(before.state, stepId)) : [];
+    const steps = [...new Set([...(current.reopenedElsewhere[run.runId] ?? []), ...now])].filter((stepId) => !isDone(run.state, stepId));
+    if (steps.length > 0) reopened[run.runId] = steps;
+  }
+  return reopened;
+}
+
+/** The diver has seen which steps another device reopened in this run. */
+export function dismissReopened(runId: string): void {
+  useApp.setState(({ reopenedElsewhere }) => ({ reopenedElsewhere: Object.fromEntries(Object.entries(reopenedElsewhere).filter(([id]) => id !== runId)) }));
+}
+
+/** Reads what sync keeps again: what waits changes without any record changing. */
+export async function reloadSync(): Promise<void> {
+  const ticket = takeTicket();
+  const { repo: repository } = useApp.getState();
+  const sync = await repository?.sync.overview();
+  if (sync?.ok === true && claim("sync", ticket)) useApp.setState({ sync: sync.value });
+}
+
+/** The diver has read which cells a deletion on another device put back in service. */
+export async function dismissCellNotice(cellId: string): Promise<StorageError | undefined> {
+  const dismissed = await repo().sync.dismissCellNotice(cellId);
+  if (!dismissed.ok) return dismissed.error;
+  tellOtherTabs();
+  await reloadSync();
+  return undefined;
+}
+
+/** Takes in the held changes whose clock is ahead: the diver accepts them, and this device's clock follows. */
+export async function acceptHeldAhead(): Promise<StorageError | undefined> {
+  const applied = await repo().sync.retryHeld(true);
+  if (!applied.ok) return applied.error;
+  tellOtherTabs();
+  await reload();
+  return undefined;
 }
 
 /**
@@ -324,7 +379,10 @@ function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<
 export async function reload(): Promise<void> {
   const ticket = takeTicket();
   try {
-    const loaded = await loadEverything(repo());
+    const repository = repo();
+    const loaded = await loadEverything(repository);
+    // The records were opened anew meanwhile: what this read found, a device id included, is of the old ones.
+    if (useApp.getState().repo !== repository) return;
     useApp.setState((current) => newestOf(current, loaded, ticket));
   } catch (cause) {
     useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
@@ -355,55 +413,22 @@ export async function reloadRun(runId: string): Promise<void> {
   }
 }
 
-/**
- * A change to the settings: each key given is set, and a key given as undefined is removed. Keys
- * not given keep their stored value.
- */
-export type SettingsChange = { readonly [K in Exclude<keyof Settings, "updated">]?: Settings[K] | undefined };
-
-/**
- * A change, or a function that makes one from the stored record. Use the function for a nested
- * setting (the thresholds, the signals): it runs in the write queue against the latest stored
- * record, so a quick second edit keeps the first instead of spreading the same screen state.
- */
+/** A change of settings, or a function that makes one from the record as stored when it is written. */
 export type SettingsUpdate = SettingsChange | ((stored: Settings | undefined) => SettingsChange);
 
 /**
- * The record a settings write stores: the stored record with the change in it, and a new stamp. A
- * settings write replaces the whole record, so it always starts from the stored one; a fresh object
- * would lose every other field, the acknowledgement included. Pure, so it is tested directly.
- */
-export function settingsWith(current: Settings | undefined, change: SettingsChange, updated: string): Settings {
-  const merged: Record<string, unknown> = { ...(current ?? { idleGapThresholdSeconds: DEFAULT_IDLE_GAP_SECONDS }) };
-  for (const [key, value] of Object.entries(change)) {
-    if (value === undefined) delete merged[key];
-    else merged[key] = value;
-  }
-  merged.updated = updated;
-  return merged as unknown as Settings;
-}
-
-/**
- * Writes the stored settings record with one change in it. The stamp comes from the repository's
- * clock. The read, the merge, the write, and the update of app state run together in the write
- * queue, and the merge starts from the stored record, so a save never puts back a setting that an
- * earlier save, or another tab, changed. App state then holds the record the repository returns,
- * so a screen never shows a setting that was not written (if the stored copy won the merge, that
- * copy).
+ * Changes the stored settings, in the write queue and in one transaction, so a save never puts back
+ * a setting that an earlier save, another tab, or an import changed. App state then holds the record
+ * as stored, so a screen never shows a setting that was not written.
  */
 export function updateSettings(update: SettingsUpdate): Promise<StorageError | undefined> {
   return enqueue(async () => {
-    const stored = await repo().readSettings();
-    if (!stored.ok) return stored.error;
-    const change = typeof update === "function" ? update(stored.value) : update;
-    const stamp = await repo().nextStamp();
-    if (!stamp.ok) return stamp.error;
-    const written = await repo().writeSettings(settingsWith(stored.value, change, stamp.value));
+    const written = await repo().changeSettings((stored) => (typeof update === "function" ? update(stored) : update));
     if (!written.ok) return written.error;
+    announceChange();
     // The ticket is taken once the write is stored, so a reload that started earlier, and may have
     // read the record before this write, cannot put that older record back.
-    if (claim("settings", takeTicket())) useApp.setState({ settings: written.value.record });
-    announceChange();
+    if (claim("settings", takeTicket())) useApp.setState({ settings: written.value });
     return undefined;
   });
 }
@@ -423,13 +448,15 @@ export function selectSheet(runId: string | undefined): void {
 export async function deleteRun(runId: string): Promise<StorageError | undefined> {
   const deleted = await repo().deleteRun(runId);
   if (!deleted.ok) return deleted.error;
+  // Told as soon as it is stored, here and after every other write: this tab can be closed or loaded
+  // again while it still reads its own data back.
+  announceChange();
   const { currentRunId, currentSheetRunId } = useApp.getState();
   useApp.setState({
     ...(currentRunId === runId ? { currentRunId: undefined } : {}),
     ...(currentSheetRunId === runId ? { currentSheetRunId: undefined } : {}),
   });
   await reload();
-  announceChange();
   return undefined;
 }
 
@@ -471,66 +498,87 @@ export type CellOutcome =
   | { readonly ok: false; readonly storage: StorageError }
   /** The cell was deleted, in another tab or window, before this write: nothing was stored. */
   | { readonly ok: false; readonly deleted: true }
+  /** The record changed after the form opened, so nothing was stored. */
+  | { readonly ok: false; readonly conflict: true }
+  /** Another tab or window changed the cells after the screen showed them: nothing was stored. */
+  | { readonly ok: false; readonly cellsChanged: true }
   | { readonly ok: false; readonly busy: true };
 
-/** Writes a cell record. A new cell gets a fresh UUIDv7; an edit writes the stored record with its changes. */
-export async function saveCellRecord(fields: Omit<CellRecord, "id" | "updated" | "deleted">, cellId?: string): Promise<CellOutcome> {
-  let id = cellId;
+/**
+ * Writes a cell record. A new cell gets a fresh UUIDv7; an edit passes `base`, the record the form
+ * opened with, and stores only the fields the diver changed.
+ */
+export async function saveCellRecord(fields: CellFields, base?: CellRecord): Promise<CellOutcome> {
+  let id = base?.id;
   if (id === undefined) {
     const fresh = repo().newId();
     if (!fresh.ok) return { ok: false, storage: fresh.error };
     id = fresh.value;
   }
-  const stamp = await repo().nextStamp();
-  if (!stamp.ok) return { ok: false, storage: stamp.error };
-  const written = await repo().writeCellRecord({ ...fields, id, updated: stamp.value, deleted: false });
+  const written = await repo().saveCellRecord(id, fields, base);
   if (!written.ok) return { ok: false, storage: written.error };
   // A deletion is final: an edit of a cell deleted since this tab read it is not stored.
   if (!written.value.written && written.value.record.deleted) return { ok: false, deleted: true };
+  if (written.value.written) announceChange();
   await reloadCells();
-  announceChange();
+  if (!written.value.written) return { ok: false, conflict: true };
   return { ok: true, cellId: id };
 }
 
 /**
  * Stores one cell event, built by `make` from a fresh context taken from the repository's clock
  * (the instant, a stamp, and a UUIDv7). `make` returns undefined when the action is not offered.
+ * `seen`: the version of the cells that the screen showed when the diver chose the action. Storage
+ * appends the event only while it still stands, so nothing another tab stored in between, such as a
+ * newer suspect mark or an earlier expiry date, is acted on unseen. `holds` says whether what the
+ * diver was asked still fits the date, as storage is about to write: given the time the entry is dated.
  */
-export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined): Promise<CellOutcome | undefined> {
+export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: CellsRevision, holds?: (at: string) => boolean): Promise<CellOutcome | undefined> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
   try {
-    const context = await repo().commandContext(idleThreshold(state.settings));
+    const context = await repo().commandContext();
     if (!context.ok) return { ok: false, storage: context.error };
     const event = make(context.value);
     if (event === undefined) return undefined;
-    const appended = await repo().appendCellEvent(event);
+    const appended = await repo().appendCellEvent(event, seen, holds === undefined ? undefined : () => holds(event.at));
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a cell deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
-    await reloadCells();
+    if (appended.value === "cells-stale" || appended.value === "stale") {
+      await reload();
+      return { ok: false, cellsChanged: true };
+    }
     announceChange();
+    await reloadCells();
     return { ok: true, cellId: event.cellId };
   } finally {
     useApp.setState({ busy: false });
   }
 }
 
-/** Deletes a cell from this device permanently, then reads everything again. */
-export async function deleteCell(cellId: string): Promise<StorageError | undefined> {
-  const deleted = await repo().deleteCell(cellId);
-  if (!deleted.ok) return deleted.error;
+/**
+ * Deletes a cell from this device permanently, then reads everything again. `seen` as for
+ * `recordCellEvent`: the confirmation names the cells that the deletion puts back in service.
+ */
+export async function deleteCell(cellId: string, seen: CellsRevision): Promise<CellOutcome> {
+  const deleted = await repo().deleteCell(cellId, seen);
+  if (!deleted.ok) return { ok: false, storage: deleted.error };
+  if (deleted.value === "cells-stale") {
+    await reload();
+    return { ok: false, cellsChanged: true };
+  }
+  announceChange();
   useApp.setState({ currentCellId: undefined });
   await reload();
-  announceChange();
-  return undefined;
+  return { ok: true, cellId };
 }
 
 // Maintenance reminders. The due logic is the engine's (src/engine/reminders); these functions take
 // the clock from the repository, store what they are given, and read the reminders again.
 
-export type ReminderFields = Omit<ReminderRecord, "id" | "updated" | "deleted">;
+export type { ReminderFields };
 
 async function reloadReminders(): Promise<void> {
   const ticket = takeTicket();
@@ -543,33 +591,29 @@ async function reloadReminders(): Promise<void> {
 }
 
 /**
- * Writes a reminder: a new one gets a fresh UUIDv7; an edit writes the given fields over the stored
- * record. `deleted` in the outcome: the reminder was deleted, in another tab, before this write.
- * `conflict`: another tab stored a different version since `basedOn` (the stamp of the version the
- * edit started from), or a newer one between this write's stamp and its write, so this one was not
- * kept; the stored version is read back into the list.
+ * Writes a reminder: a new one gets a fresh UUIDv7; an edit stores the fields that differ from
+ * `base`, the version it started from. `deleted` in the outcome: the reminder was deleted before this
+ * write. `conflict`: the stored version is no longer `base`, so nothing was kept of this one; the
+ * stored version is read back into the list.
  */
 export async function saveReminder(
   fields: ReminderFields,
-  reminderId?: string,
-  basedOn?: string,
+  base?: ReminderRecord,
 ): Promise<{ readonly ok: true; readonly id: string } | { readonly ok: false; readonly storage: StorageError } | { readonly ok: false; readonly deleted: true } | { readonly ok: false; readonly conflict: true }> {
-  let id = reminderId;
+  let id = base?.id;
   if (id === undefined) {
     const fresh = repo().newId();
     if (!fresh.ok) return { ok: false, storage: fresh.error };
     id = fresh.value;
   }
-  const stamp = await repo().nextStamp();
-  if (!stamp.ok) return { ok: false, storage: stamp.error };
-  const written = await repo().writeReminder({ ...fields, id, updated: stamp.value, deleted: false }, reminderId === undefined ? undefined : basedOn);
+  const written = await repo().saveReminder(id, fields, base);
   if (!written.ok) return { ok: false, storage: written.error };
   if (!written.value.written) {
     await reloadReminders();
     return written.value.record.deleted ? { ok: false, deleted: true } : { ok: false, conflict: true };
   }
-  await reloadReminders();
   announceChange();
+  await reloadReminders();
   return { ok: true, id };
 }
 
@@ -577,8 +621,8 @@ export async function saveReminder(
 export async function deleteReminder(reminderId: string): Promise<StorageError | undefined> {
   const deleted = await repo().deleteReminder(reminderId);
   if (!deleted.ok) return deleted.error;
-  await reloadReminders();
   announceChange();
+  await reloadReminders();
   return undefined;
 }
 
@@ -599,23 +643,27 @@ export async function exportRunsCsv(): Promise<{ readonly ok: true; readonly csv
 export async function importDocument(document: unknown, allowFutureStamps: boolean): Promise<{ readonly ok: true; readonly report: ImportReport } | { readonly ok: false; readonly storage: StorageError }> {
   const imported = await repo().importAll(document, { allowFutureStamps });
   if (!imported.ok) return { ok: false, storage: imported.error };
-  await reload();
   announceChange();
+  await reload();
   return { ok: true, report: imported.value };
 }
 
-/** The revision of a run as this tab holds it: its latest stamp and how many events it has. */
+/**
+ * The revision of a run as this tab holds it: its latest stamp and how many events it has. Of the
+ * events, as storage reads it, not of the state: of two versions of one entry the state has one.
+ */
 export function revisionOf(run: LoadedRun): RunRevision {
-  return { lastHlc: run.state.lastHlc, eventCount: run.events.length };
+  return { lastHlc: run.events.reduce<string>((latest, { hlc }) => (hlc > latest ? hlc : latest), ""), eventCount: run.events.length };
 }
 
 /**
  * Issues a command on a run as the caller holds it. A screen passes the run it shows, so what the
  * diver pressed is checked against what the screen said, and storage appends the event only while
  * the log is still that one: an import, or another tab's entry, that lands in between is never
- * acted on unseen, and the outcome says that the run changed.
+ * acted on unseen, and the outcome says that the run changed. `cells`: the version of the cells that
+ * a command naming the ones in service was built from. It is stored only while that still stands too.
  */
-export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult): Promise<IssueOutcome> {
+export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult, cells?: CellsRevision): Promise<IssueOutcome> {
   return issue(run.runId, (context) => {
     // Rule 8.2: a return once found due stays due, whatever the clock reads now, until it is recorded.
     // Storage read its own in the context; this tab may have found one it has not stored yet.
@@ -623,7 +671,8 @@ export function issueOn(run: LoadedRun, make: (context: CommandContext, state: R
     const result = make(here > (context.returnDueHlc ?? "") ? { ...context, returnDueHlc: here } : context, run.state);
     if (!result.ok && result.error.code === "idle-gap") keepReturnDue(run);
     return result;
-  }, (event) => repo().appendEvent(event, revisionOf(run)), async (outcome) => {
+  }, (event) => repo().appendEvent(event, { ...revisionOf(run), ...(cells === undefined ? {} : { cells }) }), async (outcome) => {
+    if (outcome === "cells-stale") await reloadCells();
     // Another tab found a return due, or the threshold changed, while this command was on its way.
     if (outcome === "return-due") keepReturnDue(run);
     await reloadRun(run.runId);
@@ -646,7 +695,7 @@ export async function issueStart(
   if (app.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
   try {
-    const contexts = await repo().startContexts(1 + then.length, idleThreshold(app.settings));
+    const contexts = await repo().startContexts(1 + then.length);
     if (!contexts.ok) return { ok: false, storage: contexts.error };
     const [context, ...others] = contexts.value;
     const start = context === undefined ? undefined : make(context);
@@ -668,8 +717,8 @@ export async function issueStart(
       await reload();
       return { ok: false, changed: true };
     }
-    await reloadRun(first.runId);
     announceChange();
+    await reloadRun(first.runId);
     return { ok: true, runId: first.runId };
   } finally {
     useApp.setState({ busy: false });
@@ -700,7 +749,7 @@ async function issue(
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
   try {
-    const context = await repo().commandContext(idleThreshold(state.settings), runId);
+    const context = await repo().commandContext(runId);
     if (!context.ok) return { ok: false, storage: context.error };
     learnDeviceId(context.value.hlc);
     const result = make(context.value);
@@ -708,12 +757,13 @@ async function issue(
     const appended = await append(result.value);
     if (!appended.ok) return { ok: false, storage: appended.error };
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
-    if (appended.value === "stale" || appended.value === "return-due") {
+    if (appended.value === "stale" || appended.value === "return-due" || appended.value === "cells-stale") {
       await refused(appended.value);
+      if (appended.value === "cells-stale") return { ok: false, cellsChanged: true };
       return appended.value === "stale" ? { ok: false, changed: true } : { ok: false, error: { code: "idle-gap" } };
     }
-    await reloadRun(result.value.runId);
     announceChange();
+    await reloadRun(result.value.runId);
     return { ok: true, event: result.value };
   } finally {
     useApp.setState({ busy: false });
@@ -725,7 +775,7 @@ async function issue(
  * and buddy empty. Copied into the run's record, so a later change in Settings never rewrites it.
  */
 export function headerFromSettings(settings: Settings | undefined): RunHeader {
-  return { diver: settings?.diverName ?? "", unitSerial: settings?.unitSerial ?? "", location: "", buddy: "" };
+  return { diver: settings?.diverName ?? "", unitSerial: unitSerialOf(settings) ?? "", location: "", buddy: "" };
 }
 
 /**
@@ -739,9 +789,9 @@ export function writeRunHeader(runId: string, changes: Partial<RunHeader>): Prom
   return enqueue(async () => {
     const written = await repo().changeRunHeader(runId, changes);
     if (!written.ok) return written.error;
+    if (written.value === "written") announceChange();
     await reloadRun(runId);
     if (written.value === "ended" || written.value === "unresolved") return written.value;
-    if (written.value === "written") announceChange();
     return undefined;
   });
 }

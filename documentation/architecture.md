@@ -2,7 +2,7 @@
 
 ## What exists today
 
-Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There are no accounts and no sync: the backend groundwork in `worker/` is switched off, and the app's only request to it is the Account group's check of `GET /api/health`, which reads accounts as not available. Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.
+Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. Accounts and sync are built and switched off: the backend in `worker/` answers no account or sync request, and the app's only request to it is the check of `GET /api/health` in first run and the Account group, which reads accounts as not available. Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.
 
 | Area | Location | Notes |
 | --- | --- | --- |
@@ -19,15 +19,16 @@ Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with
 | Legal pages | `public/privacy`, `public/terms`, `public/support`, `public/legal.css` | Static pages; no inline styles |
 | Headers and CSP | `public/_headers`, meta tag in `index.html` | Kept identical; enforced by `src/contentSecurityPolicy.test.ts` |
 | Hosting config | `wrangler.jsonc` | Worker `barefoot-choptima`, static assets from `dist/` with single-page-application fallback, custom domain `choptima.barefootdive.app`; the Worker script runs first only for `/api/*` |
-| [Backend](backend.md) (switched off) | `worker/`, `migrations/` | Phase 3 groundwork: Google and Apple sign-in, sessions, linking, account deletion, and a sync transport on D1. `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app. The Account group in Settings (`src/auth/`) is built against it and says accounts are not available yet; there is no sync client |
+| [Backend](backend.md) (switched off) | `worker/`, `migrations/` | Phase 3 groundwork: Google and Apple sign-in, sessions, linking, account deletion, and a sync transport on D1. `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app. The Account group in Settings (`src/auth/`) is built against it and says accounts are not available yet |
+| [Sync](sync.md) client (switched off) | `src/sync/`, `src/storage/sync.ts` | Pulls, merges, and pushes record versions, one transaction for each page. Makes no request until the diver starts it on a device, which needs accounts and sync to be on |
 | [Native shells](native.md) | `capacitor.config.ts`, `ios/`, `android/` | App ID `com.trimixblender.barefootchoptima`; Capacitor shells around the web build, with Filesystem and Share for exports |
 | Documentation site | `documentation/`, `documentation/.vitepress/` | VitePress, deployed to GitHub Pages from `main` by `.github/workflows/docs.yml`. It shares no code with the app |
 
 The run is an append-only event log and run state is a fold over it. A completed run records the content version and text pack it ran against. Details: [engine.md](engine.md), [cells.md](cells.md), [storage.md](storage.md), [flows.md](flows.md), [checklist-content.md](checklist-content.md), [step-notes.md](step-notes.md).
 
-### Known gap: one version of each list
+### Every released version of a list stays
 
-The content registry holds one version of each list. A run made with a version the build no longer holds is listed in History and can be deleted, but its steps cannot be shown. Nothing released depends on it yet. It has to be closed before the first content change after the first public release; [ROADMAP.md](../ROADMAP.md) lists it there.
+A run opens only while the app holds the list and the words it started with. `src/checklists/released.ts` lists every content version a released app has started runs with, and keeps the ones since replaced (none yet). `released.test.ts` fails when a list changes and the new version is not listed there, or when a listed one no longer opens exactly as it was released. Only content from before 0.1.0, or from a newer version of the app, does not open: such a run can be abandoned (a newer one can not, since updating the app opens it), stays in History, and can be deleted.
 
 ## Planned architecture
 
@@ -35,14 +36,14 @@ Everything below is planned. Section labels name the phase.
 
 ### Backend and auth (phase 3)
 
-The Worker side exists and is switched off ([backend.md](backend.md)). Still to come:
+Built and switched off ([backend.md](backend.md)). Still to come:
 
 - Native sign-in (phase 4): provider SDKs return an ID token the Worker verifies.
 
 ### Sync (phase 3)
 
 - Records carry a time-ordered ID, a hybrid logical clock stamp, and a tombstone flag. Immutable records merge as a set union; mutable records merge last write wins field by field, by each field's stamp, with the device ID inside the stamp as tiebreak, and a tombstone is final. The merge rules are specified in [sync.md](sync.md).
-- One sync endpoint pushes the outbox and pulls changes after a cursor, idempotent under retry. The transport exists, switched off: it stores every version and resolves none ([backend.md](backend.md)). The client (`src/sync/`) is still to come, and builds on [sync.md](sync.md).
+- One sync endpoint pushes the outbox and pulls changes after a cursor, idempotent under retry. The transport exists, switched off: it stores every version and resolves none ([backend.md](backend.md)). The client (`src/sync/`) is built to [sync.md](sync.md) and switched off with it.
 - Every run entry names the last entries its device held (engine.md 4.13 and 5.16), so any copy shows whether it is whole, and whether an entry was made without an earlier one. Two devices that each go on with one run without the other's entries clash, whatever steps they did. The app shows such a run as unresolved, with a caution, and counts it as no finished list anywhere (engine.md 5.17, `src/app/standing.ts`); the diver starts the list again. A timer started on another device never shows its minimum as met (engine.md 7.5). All of it holds for imports today, and a recalibration on one device needs no rule of its own.
 - The app stays fully usable with no account.
 

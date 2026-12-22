@@ -21,6 +21,7 @@ export type { CurrentInput, FieldInput } from "./values";
 export { canonicalJson, foldRun } from "./fold";
 export { runConflicts, runStanding } from "./conflicts";
 export type { ConflictContent, RunConflict, RunStanding } from "./conflicts";
+export { LINK_MAX_IDS, linkCount, linkEntries, uncoveredEntries } from "./links";
 export { compareInstants, isInstant } from "./instant";
 
 export {
@@ -42,6 +43,7 @@ export {
 export type { CommandContext, CommandError, CommandResult, CompleteStepInput, StartRunInput } from "./commands";
 
 export {
+  CLOCK_SLACK_SECONDS,
   returnGap,
   idleGapSeconds,
   nextStep,
@@ -84,8 +86,8 @@ export { activity } from "./stats/activity";
 export type { Activity, LatestRun, RunCounts } from "./stats/activity";
 export { scrubberFacts } from "./stats/scrubber";
 export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
-export { liveRuns } from "./stats/types";
-export type { StatsRun } from "./stats/types";
+export { lastWork, laterFirst, liveRuns, mayFollow, orderUnknown } from "./stats/types";
+export type { Moment, StatsRun } from "./stats/types";
 
 // Cell trends.
 export { cellDrift, DRIFT_MIN_READINGS, DRIFT_MIN_SPAN_DAYS, DRIFT_PER_DAYS, STANDARD_PRESSURE_MBAR, SURFACE_PRESSURE_MAX_MBAR, SURFACE_PRESSURE_MIN_MBAR, usableSurfacePressure } from "./cells/drift";

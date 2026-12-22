@@ -21,6 +21,7 @@ import type { CommandContext, CommandError, CommandResult } from "./commands";
 import { findStep } from "./content";
 import { canonicalJson, canonicalOrder, changesRun, foldRun, foldRunVisiting } from "./fold";
 import { sameDevice } from "./hlc";
+import { cutChains } from "./links";
 import type { FoldAnomaly, RecordedValue, RunEvent, RunState, TimerRecord } from "./types";
 import type { FieldInput } from "./values";
 import { runOutcome } from "./views";
@@ -37,6 +38,8 @@ export type RunConflict =
   | { readonly eventId: string; readonly kind: "missing"; readonly missingIds: readonly string[] }
   /** An entry that names nothing before it, though an earlier one from the same device does. That part of it was lost. */
   | { readonly eventId: string; readonly kind: "unstated" }
+  /** A link that is not the last of its chain, and the next one is not here (documentation/sync.md section 8.4). */
+  | { readonly eventId: string; readonly kind: "chain-cut" }
   /** The run's start does not say what its list says: another kind or generation, or part of a list that is done whole. */
   | { readonly eventId: string; readonly kind: "start-differs" }
   /** An applied entry that its command refuses against the log just before it. */
@@ -279,12 +282,14 @@ function judge(events: readonly RunEvent[], content: ConflictContent | undefined
   })?.anomalies ?? [];
 
   const { unseen, missing, unstated } = lineageOf(ordered);
+  const cut = cutChains(ordered);
   const anomalies = anomalous.map((anomaly): RunConflict => ({ eventId: anomaly.eventId, kind: "anomaly", reason: anomaly.reason }));
   const listed = new Set(anomalies.map((conflict) => conflict.eventId));
   const others = ordered.flatMap((event): readonly RunConflict[] => {
     if (listed.has(event.id)) return [];
     const missingIds = missing.get(event.id);
     if (missingIds !== undefined) return [{ eventId: event.id, kind: "missing", missingIds }];
+    if (cut.has(event.id)) return [{ eventId: event.id, kind: "chain-cut" }];
     if (unstated.has(event.id)) return [{ eventId: event.id, kind: "unstated" }];
     const unseenIds = unseen.get(event.id)?.map((earlier) => earlier.id);
     if (unseenIds !== undefined) return [{ eventId: event.id, kind: "unseen", unseenIds }];
@@ -292,7 +297,7 @@ function judge(events: readonly RunEvent[], content: ConflictContent | undefined
     const clash = replayed.get(event.id);
     return clash === undefined ? [] : [clash];
   });
-  return { conflicts: [...anomalies, ...others], clash: missing.size === 0 && unstated.size === 0 && unseen.size > 0, usable };
+  return { conflicts: [...anomalies, ...others], clash: missing.size === 0 && cut.size === 0 && unstated.size === 0 && unseen.size > 0, usable };
 }
 
 /**

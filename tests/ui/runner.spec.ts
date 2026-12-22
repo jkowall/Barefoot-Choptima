@@ -141,6 +141,8 @@ test("Back works at a pause point and at the finish panel", async ({ page }) => 
 for (const generation of ["First generation", "Second generation"] as const) {
   test(`runs a full Assembly, ${generation.toLowerCase()}, with each timer run to its minimum`, async ({ page }) => {
     const problems = collectProblems(page);
+    // First run asks whether accounts are on. The live site's Worker answers; the preview server has none.
+    await page.route("**/api/health", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, accounts: false, sync: false }) }));
     await openFresh(page);
     await acceptAndSetUp(page, generation);
     await startList(page, "Start Assembly");

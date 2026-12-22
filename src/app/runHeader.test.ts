@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { headerLines } from "./runHeader";
-import { headerFromSettings, settingsWith } from "./store";
+import { headerFromSettings } from "./store";
 
 describe("headerLines", () => {
   it("shows nothing for a run with no header record", () => {
@@ -18,8 +18,7 @@ describe("headerLines", () => {
 
 describe("headerFromSettings", () => {
   it("copies the diver name and unit serial from Settings at the start, with location and buddy empty", () => {
-    const settings = settingsWith(undefined, { diverName: "A. Diver", unitSerial: "OC-7" }, "stamp");
-    expect(headerFromSettings(settings)).toEqual({ diver: "A. Diver", unitSerial: "OC-7", location: "", buddy: "" });
+    expect(headerFromSettings({ pressureUnit: "bar", diverName: "A. Diver", unitSerial: "OC-7", updated: "stamp" })).toEqual({ diver: "A. Diver", unitSerial: "OC-7", location: "", buddy: "" });
   });
 
   it("starts empty when Settings holds neither", () => {

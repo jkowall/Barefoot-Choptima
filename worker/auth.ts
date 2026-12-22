@@ -40,6 +40,8 @@ import { createSession, currentSession, type Session } from "./sessions";
 export interface Deps {
   readonly now: () => number;
   readonly fetch: typeof fetch;
+  /** Versions in one page of a pull; PULL_PAGE when absent. Tests ask for smaller ones. */
+  readonly pullPage?: number;
 }
 
 export const OAUTH_COOKIE = "__Host-choptima_oauth";
@@ -337,7 +339,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
 
   if (area === "auth" && first === "session" && method === "GET") {
     if (session === null) return json({ signedIn: false });
-    return json({ signedIn: true, sessionId: session.id, providers: await providersOf(env, session.userId) });
+    return json({ signedIn: true, sessionId: session.id, accountId: session.userId, providers: await providersOf(env, session.userId) });
   }
   if (area === "auth" && first === "signout" && method === "POST") {
     // With no session there is nothing to end, so the header is not needed.

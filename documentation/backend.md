@@ -1,8 +1,8 @@
 # Backend: sign-in and sync transport
 
-The Worker in `worker/` answers `/api/*`. It holds the phase 3 groundwork: Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. **All of it is off.** `wrangler.jsonc` sets `AUTH_ENABLED` and `SYNC_ENABLED` to `"false"`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app (303). The app's Account group in Settings (`src/auth/`, `src/app/settings/Account.tsx`) asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press. There is no sync client yet. Nothing here is a backup of the records in a browser.
+The Worker in `worker/` answers `/api/*`. It holds the phase 3 groundwork: Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. **All of it is off.** `wrangler.jsonc` sets `AUTH_ENABLED` and `SYNC_ENABLED` to `"false"`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app (303). The app's Account group in Settings (`src/auth/`, `src/app/settings/Account.tsx`) asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press. The sync client (`src/sync/`) makes no request while they are off. Nothing here is a backup of the records in a browser.
 
-The sign-in screens are the Account group in Settings: sign in with Google or Apple, linking and unlinking, sessions, sign-out, and account deletion against the endpoints below (see [Screens and flows](flows.md#account)). They make no request beyond these endpoints and need no CSP change. What is still to come in phase 3 is in two parts, both specified in [Sync](sync.md): the sync client in `src/sync/` with the storage changes it needs, which follows the merge rules there, and the changes to this transport listed in its section 10 (the `reminder` kind, the account's id from the session endpoint, and, unless the owner chooses otherwise, removing a deleted record's versions). Of the merge rules, only the engine's part and the app's handling of a run whose records clash are built (rules 4.13, 5.17, and 7.5 in [Engine](engine.md)). Sync, section 11, is the gate before sync is turned on, the security and safety review that `AGENTS.md` sets out included.
+The sign-in screens are the Account group in Settings: sign in with Google or Apple, linking and unlinking, sessions, sign-out, and account deletion against the endpoints below (see [Screens and flows](flows.md#account)). They make no request beyond these endpoints and need no CSP change. The sync client follows the merge rules in [Sync](sync.md). A device syncs only after the diver, signed in, starts it there. Sync, section 11, is the gate before sync is turned on, the security and safety review that `AGENTS.md` sets out included.
 
 ## Layout
 
@@ -28,7 +28,7 @@ The sign-in screens are the Account group in Settings: sign in with Google or Ap
 | `GET /api/auth/google/start`, `GET /api/auth/apple/start` | Redirects to the provider. `?link=1&session=<id>` links the provider to the signed-in account instead of signing in, when `id` is the session the browser carries |
 | `GET /api/auth/google/callback` | Google returns here with a code |
 | `POST /api/auth/apple/callback` | Apple posts its ID token here (`response_mode=form_post`) |
-| `GET /api/auth/session` | `{ signedIn, sessionId, providers }` |
+| `GET /api/auth/session` | `{ signedIn, sessionId, accountId, providers }`. `accountId` is the account's random ID, which the sync client names in every call |
 | `POST /api/auth/signout` | Ends this session |
 | `GET /api/account/sessions` | This account's sessions, with which one is current |
 | `DELETE /api/account/sessions/:id` | Ends one session (another device's, or this one) |
@@ -65,14 +65,17 @@ The app reads an account in two requests, `GET /api/auth/session` and then `GET 
 
 ## Sync transport
 
-`POST /api/sync` takes `{ deviceId, cursor, changes }`, where each change is `{ kind, id, hlc, deleted, body }`, and returns `{ accepted, cursor, more, changes }`: `accepted` is the number of changes pushed, and each returned change is `{ seq, kind, id, hlc, deviceId, deleted, body }`, with the device that pushed it and its place in the account's sequence. `deviceId` is the id the device's clock stamps carry; versions pushed under it are not returned to it.
+`POST /api/sync` takes `{ deviceId, cursor, changes }`, where each change is `{ kind, id, hlc, deleted, body }`, with `parent`, the ID of its run or cell, for an event and for nothing else, and returns `{ accepted, cursor, more, changes }`: `accepted` is the number of changes pushed, and each returned change is `{ seq, kind, id, hlc, deviceId, deleted, body }`, with the device that pushed it and its place in the account's sequence. `deviceId` is the id the device's clock stamps carry. A page leaves out the versions the request itself carries and no others, so a device can be sent a version it pushed in an earlier call. Two installations with one id, as a restored backup makes, thus receive each other's work (Sync, section 9.5). `src/sync/transport.ts` holds the kinds, limits, and shapes both sides use.
 
 - The server stores every version it is sent and resolves nothing. Which version wins is the merge rules' decision, made on the device ([Sync](sync.md)), not the transport's.
 - `body` is a string the device serialized. The server stores and returns it byte for byte and never parses it, so no reading inside can be rounded or reformatted. A tombstone (`deleted: true`) carries no body.
-- `kind` is one of `runRecord`, `runEvent`, `cellRecord`, `cellEvent`, `settings`. Drafts and the device record stay on the device. Phase 2's `reminder` is not accepted yet; it is added to `SYNC_KINDS` with the other transport changes in Sync, section 10, before sync is turned on.
+- `kind` is one of `runRecord`, `runEvent`, `cellRecord`, `cellEvent`, `settings`, `reminder`. Drafts and the device record stay on the device.
+- **The account a call is for.** Every call names it in the `X-Choptima-Account` header. The Worker reads the session once and, when its account is another or the header is missing, answers 409 `account-changed` before it reads the body: it stores nothing and returns nothing of either account.
+- **Limits.** 200 changes and 1 MiB a call; a body of up to 64 KiB, or 256 KiB for a run event. When one entry cannot be stored, the answer is 422 `entry-refused` with its kind, ID, stamp, and the reason (`too-large` or `invalid`), and nothing of the push is stored. The device then sets that entry aside and sends the rest.
+- **Deletions reach the server.** Storing a tombstone deletes that record's earlier versions and every event of that run or cell. After it, a live version of that record or an event of it is counted as accepted and not stored.
 - A push is idempotent: a version is unique by account, kind, record ID, clock stamp, and device, so a retried push stores nothing twice. A version that reuses a stored key with other content is a device bug: the whole push is refused with 409 and the conflicting keys, and nothing from it is stored, also when the same key arrives twice in one push or a racing request stores it first (the insert batch is one transaction that rolls back on such a key).
 - Every response is a page, a push's included: the Worker stores the push first, then returns other devices' versions after the cursor, 100 at a time, with `more` when another page waits, and the cursor to continue from. A push response's page is not an acknowledgement to set aside: its cursor has moved past the versions it returns, so the client applies it as it applies any page (Sync, section 9.2). The cursor never skips a version another device commits during the call: the page is bounded by the newest version at the moment it is read, so a version stored later comes in a later call.
-- Limits: 1 MiB per request, 200 changes per push, 64 KiB per body.
+- **The cost of a call.** A push takes three statements whatever its size, and every lookup goes by the table's key or an index, never by a scan of what the account holds. SQLite has no statistics to plan with here, so the statements fix the order (`CROSS JOIN`), and `worker/worker.test.ts` checks each plan. The test runs on Node's SQLite, and D1's own plans are to be read once on the real database when sync is turned on (`EXPLAIN QUERY PLAN`).
 
 ## Configuration
 
@@ -92,12 +95,12 @@ Sign in with Apple on the web needs no secret: the ID token arrives in Apple's f
 
 These steps are the owner's. Each changes production.
 
-1. Apply the schema: `npx wrangler d1 migrations apply barefoot-choptima --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy.
+1. Apply the schema, migrations `0001` and `0002`: `npx wrangler d1 migrations apply barefoot-choptima --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy.
 2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`.
 3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`.
 4. `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
 5. Update the privacy policy, [permissions.md](permissions.md), and the store privacy labels for what an account holds, before anyone can sign in.
-6. Set `AUTH_ENABLED` to `"true"`. `SYNC_ENABLED` stays `"false"` until everything in Sync, section 11, holds: the sync client built to the merge rules, the transport changes in its section 10, the tests, and the reviews.
+6. Set `AUTH_ENABLED` to `"true"`. `SYNC_ENABLED` stays `"false"` until everything in Sync, section 11, holds: the tests, the independent review, the owner's proofreading and decisions, and the privacy text for synced records.
 
 For local development, put `APP_ORIGIN=http://localhost:8787` and the other values in a git-ignored `.dev.vars`, run `npx wrangler d1 migrations apply barefoot-choptima --local`, and register the localhost redirect URI with Google. Apple accepts only HTTPS return URLs.
 

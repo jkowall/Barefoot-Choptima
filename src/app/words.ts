@@ -47,10 +47,11 @@ export const FIRST_RUN = {
   diverNameLabel: "Diver name",
   unitSerialLabel: "Unit serial",
   personalHint: "Optional. Kept on this device and in your own exports; this app sends it nowhere.",
+  serialHint: "Optional. Tells your builds apart from another unit's. Kept on this device and in your own exports, and sent only if you sign in and start syncing.",
   restoreTitle: "Restoring records?",
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
   setupTitle: "Your unit",
-  setupIntro: "These choices are stored on this device; this app sends them nowhere.",
+  setupIntro: "These choices are stored on this device. The app sends them nowhere unless you sign in and start syncing.",
   generationLabel: "Unit generation",
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
@@ -60,6 +61,9 @@ export const FIRST_RUN = {
   back: "Back",
   required: "Choose one to continue.",
   storageNote: "Stored on this device only. Local storage is not a backup.",
+  /** In place of the two lines above on a device that syncs already, with an account that held no settings. */
+  setupIntroSyncs: "These choices are stored on this device and in the account it syncs with. The diver name stays on this device.",
+  storageNoteSyncs: "Neither this device's storage nor the account is a backup.",
 } as const;
 
 export const GENERATION_SHORT = { gen1: "Gen 1", gen2: "Gen 2" } as const;
@@ -99,8 +103,8 @@ export const MAINTENANCE = {
   notesLabel: "Notes",
   save: "Save reminder",
   cancel: "Cancel",
-  changedElsewhere: "This reminder was changed in another tab, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
-  deletedElsewhere: "This reminder was deleted in another tab, so these changes cannot be saved. Select Cancel to close the form. To keep the job, select Add a reminder and enter it again.",
+  changedElsewhere: "This reminder was changed in another tab, on another device, or by an import, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
+  deletedElsewhere: "This reminder was deleted in another tab or on another device, so these changes cannot be saved. Select Cancel to close the form. To keep the job, select Add a reminder and enter it again.",
   deleteTitle: "Delete this reminder?",
   deleteBody: (title: string) => `"${title}" is removed from this device. This cannot be undone.`,
   deleteConfirm: "Delete reminder",
@@ -115,10 +119,14 @@ export const MAINTENANCE = {
   calendarIntro: "A calendar file with each reminder's next due date, each cell's expiry date, and, when a lead time is set, each cell's order-by date. It is made on this device and opened by your calendar app.",
   calendarSnapshot: "The calendar file holds the dates as of the day you download it. After you change a reminder or a cell, select Download calendar file again. Your calendar keeps events from an earlier download, such as one for a reminder you deleted, so delete those in your calendar app.",
   calendarButton: "Download calendar file",
-  calendarEmpty: "Nothing has a date yet: no reminder has a last-done date and no cell has an expiry date.",
+  calendarEmpty: "Nothing has a date yet: no reminder has a last-done date, and no cell in service or spare has an expiry date.",
+  /** While something about the cells is missing here. */
+  calendarEmptyHere: "Nothing here has a date yet: no reminder has a last-done date, and no cell in service or spare on this device has an expiry date.",
   calendarName: "Barefoot Choptima",
   dueTitle: "Maintenance due",
   dueNone: "No reminder is due or coming up, and no cell is inside your order lead time.",
+  /** While something about the cells is missing here, or one has no dates, so nothing is said of them. */
+  dueNoReminder: "No reminder is due or coming up.",
   dueOpen: "Maintenance",
   cellLine: (serial: string) => `Cell ${serial}`,
 } as const;
@@ -170,6 +178,7 @@ export const TODAY = {
   start: (title: string) => `Start ${title}`,
   anotherList: "Choose another list",
   sinceBuild: "since your last build",
+  buildAhead: "Your last build is dated later than now",
   noBuildYet: "No build recorded yet",
   /** After the number of steps done, set large: "12 of 30 steps done or skipped". */
   stepsDone: (total: number) => `of ${String(total)} steps done or skipped`,
@@ -181,8 +190,13 @@ export const TODAY = {
   ago: (text: string) => `${text} ago`,
   staleTitle: "The last build is older than your stale-build setting",
   staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This limit is an app setting you choose: the manufacturer's manuals and checklists state no validity window.`,
+  aheadAge: "Later than now",
+  aheadTitle: "The last build is dated later than now",
+  aheadBody: "This device's clock was wrong when the build was finished, or it is wrong now, so the app cannot tell how old the build is. Check the date and time on this device. If they are right, run a build before the next Preflight.",
   dueTitle: "Cells due",
-  dueNone: "No registered cell is expired, within 60 days of expiry, marked suspect, or missing its dates.",
+  dueNone: "No cell in service or spare is expired, within 60 days of expiry, marked suspect, or missing its dates.",
+  /** While a spare has no dates: nothing is said of when that one expires. */
+  dueNoneUndated: (count: number) => `No cell in service or spare with a date is expired or within 60 days of expiry, and none is marked suspect. ${count === 1 ? "1 spare has" : `${String(count)} spares have`} no dates.`,
   dueNoCells: "No cells are registered on this device. The lists record readings by position without them.",
   /** One line while the device holds records, the app is not installed, and storage is not persistent. */
   storageLine: "Your records are kept only in this browser, and the browser can remove them.",
@@ -200,11 +214,14 @@ export const TODAY = {
 export const SUGGESTION_REASONS = {
   "no-build": "No build is recorded on this device.",
   "build-stale": "The last build is older than your stale-build setting.",
-  "build-unresolved": "The latest finished build does not count, because its records clash, are incomplete, or could not be checked. Run a build again before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
+  "build-ahead": "The last build is dated later than now, so the app cannot tell how old it is. Check the date and time on this device. If they are right, run a build before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
+  "order-unknown": "A Post Dive from another device may be from after the last build, because the clocks of the two devices do not agree. Run a build before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
+  "build-unresolved": "The latest finished build does not count, because there is a problem with its records. Run a build again before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
   "after-build": "A build run was finished. Preflight comes before every water entry.",
   "after-preflight": "A Preflight run was finished. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival for divers thoroughly familiar with the unit and actively diving it, followed by Preflight before every entry.",
   "after-dive": "The after-dive run was finished. Before the next dive, run Survival (for divers thoroughly familiar with the unit and actively diving it) or Assembly, and then Preflight before entry. Once the day's diving is over, run the end-of-day items.",
   "after-dive-stale": "The after-dive run was finished. The last build is older than your stale-build setting, so a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
+  "after-dive-ahead": "The after-dive run was finished. The last build is dated later than now, so the app cannot tell how old it is. Check the date and time on this device. A build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
   "after-dive-no-build": "The after-dive run was finished. No finished build of this unit counts on this device, so a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
   "after-day": "The end-of-day run was finished. The next diving day starts with a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight before every entry.",
 } as const;
@@ -215,6 +232,7 @@ export const ACKNOWLEDGE = {
   staleTitle: "Start Preflight with no recent build?",
   staleNone: "No build is recorded on this device.",
   staleOld: (age: string, limit: string) => `The last build was completed ${age} ago. Your stale-build setting is ${limit}.`,
+  staleAhead: "The last build is dated later than now, so the app cannot tell how old it is. Check the date and time on this device.",
   staleBody: "Starting records this acknowledgement in the run, with the time.",
   confirm: "Record the acknowledgement and start",
 } as const;
@@ -308,6 +326,8 @@ export const RUNNER = {
   noRun: "No run is open",
   noRunBody: "Start a list from Today.",
   goToday: "Go to Today",
+  deletedTitle: "This run was deleted",
+  deletedBody: "It was deleted in another tab or on another device while it was open here. Nothing more can be recorded in it.",
   addedNotePrefix: "Added",
   stepsLabel: "Steps",
   officialNumberMissing: "Unnumbered",
@@ -362,7 +382,7 @@ export const SUMMARY = {
   flagsTitle: "Flags",
   noFlags: "No value outside its expected range was recorded.",
   /** For an unresolved run (rule 5.17), above any flags and in place of the line that there are none. */
-  flagsUnresolved: "This run's records clash, are incomplete, or could not be checked, so this list may not hold every value outside its expected range.",
+  flagsUnresolved: "There is a problem with this run's records, so this list may not hold every value outside its expected range.",
   skippedTitle: "Skipped steps",
   overridesTitle: "Timers finished early",
   reason: "Reason",
@@ -382,7 +402,7 @@ export const SUMMARY = {
   /** The same for a run whose records are incomplete. */
   incompleteTitle: (title: string) => `${title}: records incomplete`,
   unmeasuredTitle: "Timers with no measured time",
-  cellCheckUnresolved: "No result is given, because this run's records clash, are incomplete, or could not be checked. The readings stay on the steps that recorded them.",
+  cellCheckUnresolved: "No result is given, because there is a problem with this run's records. The readings stay on the steps that recorded them.",
   cellCheckTitle: "Cell check",
   thresholdsTitle: "Thresholds this run recorded",
   thresholdBetween: "Between cells",
@@ -399,6 +419,7 @@ export const SUMMARY = {
   ackExpired: (date: string) => `expired on ${date}`,
   ackNoBuild: (setting: string) => `No build was recorded on this device. The stale-build setting was ${setting}.`,
   ackOldBuild: (age: string, setting: string) => `The last build had been completed ${age} before. The stale-build setting was ${setting}.`,
+  ackBuildAhead: (setting: string) => `The last build was dated later than this device's clock, so its age was not known. The stale-build setting was ${setting}.`,
   ackUnreadable: "The details of this acknowledgement could not be read.",
   ranOf: (ran: string, minimum: string) => `Ran ${ran} of the ${minimum} minimum`,
   ranUnmeasured: unmeasuredTimer,
@@ -411,11 +432,13 @@ export const STATUS = {
   /** The legend's one neutral name for the flag marker; each point's own words come from the wording modules. */
   flagLegend: "Flagged reading",
   intro: "What your records show over time. Tables and labels keep each value as typed; pressure charts convert mixed units only to place points on one axis.",
-  /** Rule 5.17: runs left out of every figure on this screen. */
-  unresolvedLeftOut: (count: number) => `${String(count)} ${count === 1 ? "run" : "runs"} in this period ${count === 1 ? "has" : "have"} records that clash, are incomplete, or could not be checked`,
-  unresolvedLeftOutBody: "Nothing below counts them or shows their values, so a value shown as the latest may not be. They are in History.",
-  newerUnresolved: "A newer reading is in a run whose records clash, are incomplete, or could not be checked, so it is not shown.",
-  newerUnresolvedBuild: "A newer finished build has records that clash, are incomplete, or could not be checked, so it is not shown here. It is in History.",
+  /** Runs left out of every figure on this screen: rule 5.17, or a list this app does not hold. */
+  unresolvedLeftOut: (count: number) => `${String(count)} ${count === 1 ? "run is" : "runs are"} left out here`,
+  unresolvedLeftOutBody: (count: number) => `The app cannot use ${count === 1 ? "its" : "their"} records, so a newer reading may be missing below. Open ${count === 1 ? "it" : "one"} to see why.`,
+  openRun: (list: string, when: string) => `Open ${list}, ${when}`,
+  openHistory: "Open History",
+  newerUnresolved: "A reading that may be newer is in a run that is left out, so this may not be the latest.",
+  newerUnresolvedBuild: "The app cannot use the records of a build that may be newer, so it is not shown here. It is in History.",
   rangeLabel: "Showing",
   rangeHint: "Runs started in this period.",
   ranges: { "30d": "30 days", "90d": "90 days", "1y": "1 year", all: "All" },
@@ -445,6 +468,8 @@ export const STATUS = {
   everyCellTitle: "Every cell",
   everyCellNote: "Each registered cell, retired ones included, opens to the readings recorded for it on this device as a chart and a table.",
   noCells: "No cells are registered. The charts follow each position.",
+  /** The line of a cell whose details are not here, by its position, or as a spare or a retired cell. */
+  unnamedLine: (where: string) => (where === "spare" ? "Spare, details missing" : where === "retired" ? "Retired cell, details missing" : `Cell at position ${where}, details missing`),
   /** Where the list under the open chart leads. */
   viewsLabel: "What Status shows",
   showing: "Showing",
@@ -485,8 +510,11 @@ export const STATUS = {
   scrubberMinutes: "Minutes entered",
   notRecorded: "Not recorded",
   diveTimeSince: "Dive time recorded since latest Assembly",
-  diveTimeUnresolved: "Dive time recorded after this Assembly is in a run whose records clash, are incomplete, or could not be checked, so this total leaves it out. The run is in History.",
+  diveTimeUnresolved: "Some dive time since this Assembly is in a run whose records the app cannot use, so this total leaves it out. The run is in History.",
   diveTimePartial: "Not the full total",
+  diveTimeOrder: "The clocks of two devices do not agree, so some of this dive time may be from before the build. It is counted.",
+  readingOrder: "The clocks of two devices do not agree, so another device may have a later reading than these.",
+  clocksDisagree: "The clocks of two devices do not agree, so what is shown here as the latest may not be. Check the date and time on each device, and compare the runs in History.",
   diveCount: (count: number) => `${String(count)} ${count === 1 ? "dive" : "dives"}`,
   activityTitle: "Activity",
   completedRuns: "Completed",
@@ -524,7 +552,11 @@ export const HISTORY = {
   unchecked: "Records not checked",
   /** Rule 5.17: a run one device recorded whose entries do not follow from each other. */
   incomplete: "Records incomplete",
-  unknownVersion: "Content version not held",
+  /** In place of the counts, for a run whose list this app does not hold. */
+  olderVersion: "From an older version of the app",
+  newerVersion: "From a newer version of the app",
+  /** The same in the unit report's cell check column. */
+  notShown: "Cannot be shown",
 } as const;
 
 /**
@@ -532,14 +564,14 @@ export const HISTORY = {
  * caution, never a verdict, and it never counts as a finished list. Drafts for the owner's proofread.
  */
 export const CONFLICT = {
-  title: "Records from more than one device clash in this run",
-  body: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run does not count as a finished list anywhere in the app. Start the list again to record one.",
-  runnerBody: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run cannot be finished. Abandon it and start the list again.",
-  uncheckedTitle: "This run's records could not be checked",
-  unchecked: "This build does not hold the list version this run used, and an earlier version of the app recorded some of its entries without noting what came before them, so they could not be checked against each other. This run does not count as a finished list anywhere in the app.",
-  incompleteTitle: "This run's records are incomplete",
-  incomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run does not count as a finished list anywhere in the app. Import a file that holds all of it, or start the list again.",
-  runnerIncomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run cannot be finished. Import a file that holds all of it, or abandon it and start the list again.",
+  title: "More than one device recorded this run separately",
+  body: "At least one of them did not have the other's entries, so they do not fit together. This run does not count as a finished list. Start the list again to get one that counts.",
+  runnerBody: "At least one of them did not have the other's entries, so they do not fit together. This run cannot be finished. Abandon it and start the list again.",
+  uncheckedTitle: "This run is from an older version of the app",
+  unchecked: "The list has changed since, so the app cannot check this run or show its steps, and it does not count as a finished list. What you recorded is kept on this device and in your exports.",
+  incompleteTitle: "Some of this run's records are missing",
+  incomplete: "They are missing or damaged on this device, for example because an imported file held only part of the run. This run does not count as a finished list. Import a file that holds all of it, or start the list again.",
+  runnerIncomplete: "They are missing or damaged on this device, for example because an imported file held only part of the run. This run cannot be finished. Import a file that holds all of it, or abandon it and start the list again.",
   openSteps: "The run was finished, and steps in it are still open.",
   listTitle: "What does not fit",
   /** Beside each entry listed: whether the run's state holds it. */
@@ -569,12 +601,14 @@ export const CONFLICT = {
     "run.resumed": "Run resumed after a gap",
     "acknowledgement.recorded": "Acknowledgement",
     "note.added": "Note",
+    "run.linked": "Records linked for your other devices",
     "run.completed": "Run finished",
     "run.abandoned": "Run abandoned",
   } as Readonly<Record<RunEvent["type"], string>>,
   /** What does not fit about an entry, for each clash rule 5.17 lists. */
   unseen: (count: number) => `This entry was made on a device that had not received ${count === 1 ? "an earlier entry" : `${String(count)} earlier entries`} of this run.`,
   missing: (count: number) => `This entry's device held ${count === 1 ? "an entry" : `${String(count)} entries`} of this run that ${count === 1 ? "is" : "are"} not here.`,
+  chainCut: "This entry lists the run's records together with another one that is not here.",
   startDiffers: "The run's start does not match its list: it names another kind of list or another generation, or only part of a list that is done whole.",
   unstated: "This entry does not say which entries came before it, though earlier ones from the same device do. Part of it is lost.",
   doesNotFollow: "This entry does not follow from the ones before it.",
@@ -582,16 +616,28 @@ export const CONFLICT = {
   /** The steps such a reopening left out. */
   steps: "Steps",
   /** On Today's card and in the runner, for a run in progress that is unresolved. */
-  activeNote: "Its records clash, are incomplete, or could not be checked, so it cannot be finished.",
+  activeNote: "There is a problem with its records, so it cannot be finished.",
   activeOpen: "Open",
-  toHistory: "Open its record in History",
   /** On Today, when the latest finished run is unresolved. */
-  todayIncompleteTitle: "The latest finished run has incomplete records",
-  todayIncompleteBody: (title: string, when: string) => `${title}, finished ${when}: some of its records are missing or damaged on this device, so it does not count as a finished list. Import a file that holds all of it, or start the list again.`,
-  todayTitle: "The latest finished run has clashing records",
-  todayUncheckedTitle: "The latest finished run could not be checked",
-  todayUncheckedBody: (title: string, when: string) => `${title}, finished ${when}: this build does not hold its list version, and an earlier version of the app recorded some of its entries, so they could not be checked against each other. It does not count as a finished list. Start the list again to record one.`,
-  todayBody: (title: string, when: string) => `${title}, finished ${when}: records from more than one device do not fit together, so it does not count as a finished list. Start the list again to record one.`,
+  todayIncompleteTitle: "The latest finished run does not count",
+  todayIncompleteBody: (title: string, when: string) => `${title}, finished ${when}: some of its records are missing or damaged on this device. Import a file that holds all of it, or start the list again.`,
+  todayTitle: "The latest finished run does not count",
+  todayUncheckedTitle: "The latest finished run does not count",
+  todayUncheckedBody: (title: string, when: string) => `${title}, finished ${when}: it is from an older version of the app, and the list has changed since. Start the list again to get one that counts.`,
+  todayBody: (title: string, when: string) => `${title}, finished ${when}: more than one device recorded it separately, and their entries do not fit together. Start the list again to get one that counts.`,
+} as const;
+
+/** A run whose list this app does not hold: an older one it no longer has, or one from a newer version. */
+export const UNHELD = {
+  olderTitle: "This run is from an older version of the app",
+  olderBody: "The list has changed since, so you cannot go on with this run. Abandon it, then start the list again from Today. What you recorded is kept on this device and in your exports.",
+  olderEndedBody: "The list has changed since, so its steps cannot be shown here. What you recorded is kept on this device and in your exports.",
+  newerTitle: "This run is from a newer version of the app",
+  newerBody: "Update the app to open this run. On the web, close every tab of the app and open it again. What was recorded is kept on this device.",
+  /** On Today's card, for one in progress. */
+  activeOlder: "It is from an older version of the app, so it cannot be finished.",
+  activeNewer: "It is from a newer version of the app. Update this one to go on with it.",
+  toHistory: "Open it in History",
 } as const;
 
 /** One line for each clash rule 5.17 lists. */
@@ -603,6 +649,8 @@ export function conflictText(conflict: RunConflict): string {
       return CONFLICT.unseen(conflict.unseenIds.length);
     case "missing":
       return CONFLICT.missing(conflict.missingIds.length);
+    case "chain-cut":
+      return CONFLICT.chainCut;
     case "unstated":
       return CONFLICT.unstated;
     case "start-differs":
@@ -613,6 +661,113 @@ export function conflictText(conflict: RunConflict): string {
     case "differs":
       return CONFLICT.doesNotFollow;
   }
+}
+
+/** Sync, wherever a screen shows it. A draft for the owner's proofread (documentation/sync.md section 7). */
+export const SYNC = {
+  title: "Sync",
+  /** Beside the sign-in buttons, once the server takes records. */
+  signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
+  accountHolds: "Once you start syncing, the account also holds copies of your records.",
+  offer: "Syncing copies this device's runs, readings, cells, reminders, and settings, the unit serial included, to your account on the server, and brings the account's records to this device. Diver name, location, and buddy stay on this device.",
+  offerDeletes: "Sync is not a backup. A run, a cell, or a reminder deleted on one device is deleted on every device that syncs, and on the server.",
+  start: "Start syncing this device",
+  otherTitle: "This device last synced with another account",
+  otherBody: "Nothing syncs until you choose. Sign out and sign in to the other account to go on with it, or add this device's records to this account.",
+  otherAdd: "Add this device's records to this account",
+  otherConfirmTitle: "Add this device's records to this account?",
+  otherConfirmBody: [
+    "Every record on this device, those that came from the other account included, is copied to the account you are signed in to now, and its records come to this device.",
+    "This device then syncs with this account only. The other account keeps what it has.",
+  ],
+  otherConfirm: "Add them",
+  running: "Syncing now.",
+  lastSynced: "Last synced",
+  neverFinished: "The first sync has not finished",
+  waiting: "Waiting to be sent",
+  now: "Sync now",
+  lastNote: "This device has everything the server had then. A device that has not synced since you last used it may still have records that are missing here, and they can change a run.",
+  signOutNote: "Signing out stops syncing on this device. Its records stay here, and what you record waits until you sign in again.",
+  /** How the last sync ended, when it did not finish. */
+  outcomes: {
+    offline: "The server did not answer. Your records stay on this device, and the app tries again by itself.",
+    server: "Syncing failed because of a problem on the server. Your records here are unchanged, and the app tries again by itself.",
+    "rate-limited": "The server asked for a pause. The app tries again by itself.",
+    storage: "This browser could not save what the server sent. The app tries again by itself. If it keeps happening, free some space on this device.",
+    "account-changed": "Another tab signed in to a different account, so syncing stopped. Nothing was sent to that account.",
+    off: "Syncing is switched off on the server for now. Your records stay on this device.",
+    "signed-out": "Syncing is paused, because this browser is signed out. What you record waits on this device until you sign in again.",
+    "other-account": "Syncing is paused, because this browser is signed in to another account than the one this device last synced with.",
+    "stamp-reused": "Syncing has stopped because of a fault in the app. Your records here are unchanged. Export them, then report the issue from this screen.",
+  },
+  /** On Today, one line that leads to Account in Settings. */
+  todayPausedTitle: "Syncing is paused",
+  todayStoppedTitle: "Syncing has stopped",
+  todayIssues: "Some records are not synced. Changes from your other devices may be missing here, or changes from this one may be missing there.",
+  toAccount: "Open Account in Settings",
+  /** In Settings, in place of the lines that say this browser holds the only copy. */
+  copies: "This device syncs, so the server has copies of what has synced. Unfinished entries, diver name, location, and buddy are only in this browser. Deleting a record deletes every synced copy too, so export a file if you want a copy of your own.",
+  storageStatement: "The browser's storage is not a backup. Clearing site data, or uninstalling the app on platforms that clear its storage, removes the records stored here.",
+  /** On Today, for a run in progress that this device may hold only part of. */
+  activeHold: "Some of its records from another device are missing here, so you cannot go on with it yet.",
+  storageLine: "Records that have not synced yet are only in this browser, and the browser can remove them.",
+  heldTitle: "Some changes from your other devices are missing here",
+  heldBody: "The app could not use them, so what you see here may be out of date.",
+  held: {
+    newer: (count: number) => `${changes(count)} from a newer version of the app. Update the app on this device.`,
+    ahead: (count: number) => `${changes(count)} dated more than a day in the future. Check the date and time on this device and on the others.`,
+    far: (count: number) => `${changes(count)} dated years in the future. The app cannot use ${count === 1 ? "it" : "them"}. Check the date and time on this device and on the one that recorded ${count === 1 ? "it" : "them"}.`,
+    invalid: (count: number) => `${changes(count)} that the app cannot read.`,
+    failed: (count: number) => `${changes(count)} that the app could not combine with what is here, because of a fault in the app. Report the issue from this screen.`,
+    conflicting: (count: number) => `${count === 1 ? "1 entry exists" : `${String(count)} entries exist`} in two different versions. Both are kept, and the app shows one of them.`,
+  },
+  acceptAhead: "Use the changes dated in the future",
+  acceptAheadHint: "New entries on this device are then placed after them.",
+  unsentTitle: "Records that were not sent",
+  unsentBody: "They are kept on this device and missing on your other devices.",
+  unsentReasons: {
+    "too-large": "Too large to send",
+    invalid: "Refused by the server",
+    conflicting: "The server has a different version of this entry",
+    partial: "Waiting for the rest of this run",
+  },
+  unsentKinds: { run: "Run", cell: "Cell", reminder: "Reminder", settings: "Settings" },
+  unsentOpen: "Open",
+  /** On a run that this device may hold only part of. It counts as no finished list meanwhile. */
+  arrivingTitle: "Records of this run are still arriving",
+  arriving: "Only part of it has arrived from your other devices. Until the sync finishes, this run does not count as a finished list, and you cannot go on with it.",
+  runHeldTitle: "Some of this run's records from another device are missing here",
+  runHeld: "The app could not use them. Until it can, this run does not count as a finished list, and you cannot go on with it. Account in Settings says why.",
+  uncoveredTitle: "Part of this run may be missing here",
+  uncovered: "It was recorded on another device with an earlier version of the app, so the app cannot tell whether all of it is here. Until it can, this run does not count as a finished list, and you cannot go on with it. Sync the device that recorded it, or import a file from that device.",
+  headerlessTitle: "This run's details are missing here",
+  headerless: "They say which unit it was for. Until they arrive from your other device, this run does not count as a finished list, and you cannot go on with it.",
+  todayHoldTitle: "The latest finished run does not count",
+  todayHoldBody: (title: string, when: string) => `${title}, finished ${when}: some of its records from another device are missing here.`,
+  headerHeldTitle: "Some changes to this run's details are missing here",
+  cellHeldTitle: "Some changes to this cell are missing here",
+  cellsHeldTitle: "Some changes to your cells are missing here",
+  cellsHeld: "They came from another device, and the app could not use them, so a cell or its expiry date may be out of date here. Check the dates on the cells themselves. Account in Settings says why.",
+  heldHere: "They came from another device, and the app could not use them. Account in Settings says why.",
+  reopenedTitle: "Another device reopened steps in this run",
+  reopenedBody: "These steps have to be done again. What you typed for them here was cleared.",
+  reopenedDismiss: "Go on",
+  cellDeletedTitle: (serial: string) => `Cell ${serial} was deleted on another device`,
+  cellReturned: "Its history was deleted with it, so these cells show as in service again. Check them against the cells in your unit.",
+  cellReturnedAt: (serial: string, position: string) => `Cell ${serial}, position ${position}`,
+  cellLost: (count: number) => `${count === 1 ? "1 entry" : `${String(count)} entries`} about the deleted cell ${count === 1 ? "was" : "were"} only on this device, and ${count === 1 ? "is" : "are"} gone too.`,
+  cellDismiss: "Close this notice",
+  /** In a delete confirmation, on a device that syncs. */
+  deleteEverywhere: "This device syncs, so it is deleted on your other devices and on the server too.",
+  /** In first run, once the server takes records. */
+  firstRunTitle: "Already use this app on another device?",
+  firstRunBody: "Sign in to the account that device syncs with. You can then bring its records and settings here. Otherwise, set up this device below.",
+  firstRunBring: "Bring my records here",
+  firstRunNone: "The account holds no settings yet. Set up this device below.",
+} as const;
+
+function changes(count: number): string {
+  return count === 1 ? "1 change" : `${String(count)} changes`;
 }
 
 export const SHEET = {
@@ -693,21 +848,26 @@ export const REPORT = {
   columnCells: "Cell check",
   columnUnit: "Unit serial",
   unitNotRecorded: "Not recorded",
-  newerUnreadable: "A newer reading of this cell is in a run recorded with a checklist version this app does not have, so it is not shown here. The latest reading above may not be this cell's latest.",
-  newerUnresolved: "A newer reading of this cell is in a run whose records clash, are incomplete, or could not be checked, so it is not shown here. The latest reading above may not be this cell's latest. The run is in History.",
-  onlyUnresolved: "This cell has a reading in a run whose records clash, are incomplete, or could not be checked, so it is not shown here. The run is in History.",
-  unresolvedBuilds: (count: number) => `${String(count)} finished ${count === 1 ? "build has" : "builds have"} records that clash, are incomplete, or could not be checked, and ${count === 1 ? "is" : "are"} left out of this list. ${count === 1 ? "It is" : "They are"} in History.`,
-  latestUnresolved: (list: string, when: string) => `The newest build with cell readings, ${list} finished ${when}, has records that clash, are incomplete, or could not be checked, so its cell check is not shown here. An older check would not be the latest.`,
-  noReadableReading: "This cell has a reading in a run recorded with a checklist version this app does not have, so it is not shown here.",
-  readingOtherUnit: (serial: string) => `Recorded for unit serial ${serial}, not this unit.`,
-  otherUnits: (count: number) => `${String(count)} completed ${count === 1 ? "build was" : "builds were"} recorded for another unit serial and ${count === 1 ? "is" : "are"} left out of this report.`,
+  otherRun: (gas: "air" | "oxygen", position: string, when: string) => `The ${gas} reading is from another run, at position ${position}, taken ${when}.`,
+  otherPosition: (gas: "air" | "oxygen", position: string, when: string) => `The ${gas} reading is from the same run, at position ${position}, taken ${when}.`,
+  gasOtherUnit: (gas: "air" | "oxygen", unit: string) => `The ${gas} reading was recorded for ${unit}, not this unit.`,
+  unitOfSerial: (serial: string) => `unit serial ${serial}`,
+  unitOfGeneration: (generation: string) => `a ${generation} unit`,
+  newerUnreadable: "A reading of this cell that may be newer is in a run from another version of the app, so it is not shown here. The latest reading above may not be this cell's latest.",
+  newerUnresolved: "A reading of this cell that may be newer is in a run whose records the app cannot use, so it is not shown here. The latest reading above may not be this cell's latest. The run is in History.",
+  onlyUnresolved: "This cell has a reading in a run whose records the app cannot use, so it is not shown here. The run is in History.",
+  unresolvedBuilds: (count: number) => `${String(count)} finished ${count === 1 ? "build is" : "builds are"} left out of this list, because the app cannot use ${count === 1 ? "its" : "their"} records. ${count === 1 ? "It is" : "They are"} in History.`,
+  latestUnresolved: (list: string, when: string) => `The newest build with cell readings, ${list} finished ${when}, has a problem with its records, so its cell check is not shown here. An older check would not be the latest.`,
+  noReadableReading: "This cell has a reading in a run from another version of the app, so it is not shown here.",
+  readingOtherUnit: (unit: string) => `Recorded for ${unit}, not this unit.`,
+  otherUnits: (count: number) => `${String(count)} completed ${count === 1 ? "build was" : "builds were"} recorded for another unit and ${count === 1 ? "is" : "are"} left out of this report.`,
   noCellCheck: "No cell readings",
   latestCheckTitle: "Latest cell check",
   latestCheckFrom: (list: string, when: string) => `From ${list}, finished ${when}. Each run's own build sheet in History has its full cell check.`,
   noLatestCheck: "No completed build with cell readings is recorded on this device.",
-  noLatestCheckThisUnit: "No completed build with cell readings is recorded for this unit serial on this device.",
-  noBuildsThisUnit: "No completed build is recorded for this unit serial on this device.",
-  latestUnknown: (list: string, when: string) => `The newest build, ${list} finished ${when}, was made with a list version this build does not hold, so its cell check cannot be shown here. An older check would not be the latest.`,
+  noLatestCheckThisUnit: "No completed build with cell readings is recorded for this unit on this device.",
+  noBuildsThisUnit: "No completed build is recorded for this unit on this device.",
+  latestUnknown: (list: string, when: string) => `The newest build, ${list} finished ${when}, is from another version of the app, so its cell check cannot be shown here. An older check would not be the latest.`,
   cellCheckFrom: (when: string) => `Checked in the run finished ${when}.`,
   cellOwnCheck: "The full cell check from the run of this cell's latest reading",
   cellCheckOpen: (when: string) => `Checked in a run not yet finished, started ${when}.`,
@@ -748,6 +908,9 @@ export const CELLS = {
   retiredTitle: "Retired",
   noSpares: "No spare cell is registered.",
   noRetired: "No cell has been retired.",
+  /** For either list, while a cell that belongs in it has no details here. */
+  noneWithDetails: "None with details on this device.",
+  ratioFrom: (list: string, when: string) => `The ratio is from ${list}, ${when}. The air and oxygen readings shown were not both taken with it.`,
   emptyPosition: "No cell registered here",
   position: (position: string) => `Position ${position}`,
   noType: "Type not entered",
@@ -769,8 +932,16 @@ export const CELLS = {
   installAt: (position: string) => `Install at position ${position}`,
   installTitle: (position: string) => `Install at position ${position}?`,
   installDisplaces: (serial: string, position: string) => `Cell ${serial} is in service at position ${position} now. Installing this cell there makes cell ${serial} a spare.`,
+  installDisplacesUnknown: (position: string) => `Another cell is in service at position ${position} now, and its details are missing here. Installing this cell there makes that one a spare.`,
   installConfirm: (position: string) => `Install at position ${position}`,
   remove: "Take out of service",
+  noDetails: "Details missing",
+  noDetailsTitle: (position: string) => `The details of the cell at position ${position} are missing here`,
+  noDetailsBody: "The app does not have its dates, so it cannot tell you whether the cell has expired. Check the date on the cell itself. To bring the details here, sync the device you added the cell on, or import a file from it.",
+  noDetailsSpareTitle: "A spare cell marked suspect has no details here",
+  noDetailsSparesTitle: (count: number) => (count === 1 ? "A spare cell has no details here" : `${String(count)} spare cells have no details here`),
+  noDetailsSparesBody: "The app does not have the serial number or the dates. Check the date on a spare before you install it. To bring the details here, sync the device you added the cell on, or import a file from it.",
+  noDetailsSpareBody: "The app does not have its serial number. Check your spares before you install one. To bring the details here, sync the device you added the cell on, or import a file from it.",
   markSuspect: "Mark suspect",
   suspectTitle: "Mark this cell suspect",
   suspectDescription: "The cell shows as suspect here and on Today until the mark is cleared in this record. The manufacturer's manual requires replacing a cell suspected of current limiting before diving and recommends replacing suspect sensors immediately; this app applies the replace-before-diving rule to every suspect cell. Clearing the mark changes only this record, not the cell itself. The reason is kept in the cell's history exactly as written.",
@@ -864,6 +1035,7 @@ export const SETTINGS = {
   recordsTitle: "Export and import",
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
+  serialOfOther: (serial: string, of: string, here: string) => `Serial ${serial} was entered on another device for a ${of} unit. This device is set to ${here}, so it is not used here. Type the serial of the unit you dive now.`,
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   /** A change of generation asks first. `which` is "first" or "second". */
   generationTitle: (which: string) => `Use the ${which} generation lists?`,
@@ -915,7 +1087,7 @@ export const TAG = {
   printCaption: "Barefoot Choptima: scan to open Preflight",
   promptTitle: "Opened from your Preflight tag",
   promptBody: "Nothing has started. Start Preflight when you are at the unit.",
-  promptBodyUnresolved: "A Preflight in progress has records that clash, are incomplete, or could not be checked, so it cannot be finished. Nothing new has started. Start Preflight when you are at the unit.",
+  promptBodyUnresolved: "There is a problem with the records of the Preflight in progress, so it cannot be finished. Nothing new has started. Start Preflight when you are at the unit.",
   promptBodyActive: "A Preflight is already in progress. Nothing new has started.",
   start: "Start Preflight",
   continue: "Continue Preflight",
@@ -1032,7 +1204,7 @@ export const EXPORT = {
 
 export const IMPORT = {
   title: "Import",
-  intro: "Import a JSON export of this app. An import is all or nothing: any damaged record or conflicting event id aborts it without changing this device. For runs and cells, it merges the union of their events, keeps the newer header, details, draft, or settings record by clock stamp, and applies any deletion record (tombstone) from either side permanently.",
+  intro: "Import a JSON export of this app. An import is all or nothing: any damaged record or conflicting event id aborts it without changing this device. For runs and cells, it merges the union of their events, keeps the later value of each run detail, cell detail, reminder field, and setting by its clock stamp, keeps the later draft, and applies any deletion record (tombstone) from either side permanently.",
   choose: "Import a file",
   reading: "Reading the file",
   refusedTitle: "Not imported",
@@ -1070,10 +1242,17 @@ export const ERRORS = {
   notSavedTitle: "Not saved",
   notSavedBody: "The action was not saved on this device, so nothing was recorded. Try again.",
   /** Another tab or window deleted the run or the cell first, so storage kept nothing (title: commandTitle). */
-  runDeletedBody: "This run was deleted in another tab or window of the app, so nothing was recorded.",
-  cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
+  runDeletedBody: "This run was deleted in another tab or on another device, so nothing was recorded.",
+  cellChangedBody: "This cell's record changed after you opened this form, in another tab, on another device, or by an import. The newer version is kept, and nothing you typed here was saved. Select Cancel, then edit the cell again to change it.",
+  cellDeletedBody: "This cell was deleted in another tab or on another device, so nothing was recorded.",
+  cellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. This page now shows them as they stand. Check it, then try again.",
+  readingReplacedTitle: (positions: string) => `The cell at position ${positions} is another one now`,
+  readingReplacedBody: "What you typed was a reading of the cell that was there before, so it is not used. Type the reading of the cell that is installed now.",
+  readingUnknownTitle: (positions: string) => `Type the cell readings again (position ${positions})`,
+  readingUnknownBody: "What was typed is from an earlier version of the app, which did not note which cell each reading was of, so it is not used.",
+  stepCellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. Check that the readings you typed are from the cells now installed, then try again.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
-  runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",
+  runChangedBody: "This run changed in another tab or on another device, so nothing was recorded. Check the step as it stands now, then try again.",
   /** What a start is judged by changed since Today showed it, or since its confirmation opened (title: notStartedTitle). */
   notStartedTitle: "Not started",
   startChangedBody: "The last build, the cells, or the settings are no longer what Today showed, so this list was not started. Today now shows them as they stand. Check them, then start again.",
@@ -1082,14 +1261,11 @@ export const ERRORS = {
   /** The same, because its records no longer fit together (title: notSavedTitle). */
   detailsUnresolvedBody: "This run's records changed before the details you typed were saved, and it can no longer be finished, so they were not added.",
   /** Storage dropped typed values: the step was completed or reset elsewhere since they were typed. */
-  draftDroppedBody: "This step changed in another tab or window of the app, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
+  draftDroppedBody: "This step changed in another tab or on another device, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
   /** Storage kept a draft typed later in another tab or window over this one. */
   draftReplacedBody: "Values typed for this step later in another tab or window of the app were saved instead of yours. The screen now shows those values.",
   /** A draft of typed values could not be written; the values stay on screen. */
   draftNotSavedBody: "What you typed is still on screen but was not saved on this device, so closing or reloading the page would lose it.",
-  /** A run whose content version this build does not hold. */
-  unknownVersionTitle: "This run cannot be shown here",
-  unknownVersionBody: "This run was made with a list version this build does not hold, so it cannot be shown here. Its records are kept on this device and are in the export.",
 } as const;
 
 /**

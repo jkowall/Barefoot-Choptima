@@ -116,6 +116,8 @@ describe("record validation", () => {
     expect(settingsProblems({ pressureUnit: "bar", idleGapThresholdSeconds: 600, linearityThresholds: { betweenCells: 0.05, absolute: 0.1 }, updated: HLC })).toEqual([]);
     expect(settingsProblems({ pressureUnit: "kPa", idleGapThresholdSeconds: 600, updated: HLC })).toHaveLength(1);
     expect(draftProblems({ runId: RUN, stepId: "s", values: { a: { kind: "text", text: "x" } }, updated: HLC })).toEqual([]);
+    expect(draftProblems({ runId: RUN, stepId: "s", values: {}, cells: { a: "", b: "c-1" }, updated: HLC })).toEqual([]);
+    expect(draftProblems({ runId: RUN, stepId: "s", values: {}, cells: { a: 1 }, updated: HLC })).toHaveLength(1);
     expect(deviceProblems({ deviceId: "abc123", lastHlc: HLC })).toEqual([]);
     expect(deviceProblems({ deviceId: "ABC-1" })).toEqual(["device.deviceId is not a device id"]);
   });

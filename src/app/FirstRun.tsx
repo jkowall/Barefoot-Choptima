@@ -4,10 +4,13 @@ import type { PressureUnit } from "../engine";
 import { DIVER_NAME_MAX_LENGTH, UNIT_SERIAL_MAX_LENGTH } from "../storage";
 import type { Settings } from "../storage";
 import { Button, Callout, CheckIcon, ChevronLeftIcon, ChevronRightIcon, InlineFlag, SegmentedChoice, Stage, TextField, UnofficialNotice } from "../ui";
+import { FirstRunAccount } from "./FirstRunAccount";
 import { navigate } from "./hooks";
 import { ImportPanel } from "./settings/ImportPanel";
 import { unitStill } from "./stills";
 import { trimmedOrAbsent, updateSettings, useApp } from "./store";
+import { useSyncs } from "./sync";
+import { unitSerialOf } from "./unit";
 import { ERRORS, FIRST_RUN, NOTICE_VERSION, STAGE } from "./words";
 
 type Acknowledgement = NonNullable<Settings["acknowledgement"]>;
@@ -101,10 +104,11 @@ interface SetupProps {
 
 function Setup({ onBack, kept, settings, accepted }: SetupProps) {
   const first = kept ?? settings;
+  const syncs = useSyncs();
   const [generation, setGeneration] = useState<UnitGeneration | undefined>(first?.generation);
   const [pressureUnit, setPressureUnit] = useState<PressureUnit | undefined>(first?.pressureUnit);
   const [diverName, setDiverName] = useState(first?.diverName ?? "");
-  const [unitSerial, setUnitSerial] = useState(first?.unitSerial ?? "");
+  const [unitSerial, setUnitSerial] = useState((kept === undefined ? unitSerialOf(settings) : kept.unitSerial) ?? "");
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -142,7 +146,8 @@ function Setup({ onBack, kept, settings, accepted }: SetupProps) {
         title={FIRST_RUN.setupTitle}
       />
       <section aria-label={FIRST_RUN.setupTitle} className="bf-screen bf-first-run">
-        <p className="bf-first-run__intro">{FIRST_RUN.setupIntro}</p>
+        <p className="bf-first-run__intro">{syncs ? FIRST_RUN.setupIntroSyncs : FIRST_RUN.setupIntro}</p>
+        <FirstRunAccount />
         <div className="bf-first-run__fields">
           <div ref={generationRef}>
             <SegmentedChoice
@@ -173,10 +178,10 @@ function Setup({ onBack, kept, settings, accepted }: SetupProps) {
             />
           </div>
           <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="diver-name" onChange={setDiverName} value={diverName} />
-          <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="unit-serial" onChange={setUnitSerial} value={unitSerial} />
+          <TextField hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="unit-serial" onChange={setUnitSerial} value={unitSerial} />
         </div>
         {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
-        <p className="bf-first-run__storage">{FIRST_RUN.storageNote}</p>
+        <p className="bf-first-run__storage">{syncs ? FIRST_RUN.storageNoteSyncs : FIRST_RUN.storageNote}</p>
         <div className="bf-action-row">
           <Button className="bf-back" icon={<ChevronLeftIcon />} onClick={() => onBack({ generation, pressureUnit, diverName, unitSerial })} size="large" variant="secondary">{FIRST_RUN.back}</Button>
           <Button disabled={saving} onClick={() => void save()} size="large" variant="primary">{FIRST_RUN.finish}</Button>

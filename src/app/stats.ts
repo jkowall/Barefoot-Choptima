@@ -64,11 +64,14 @@ function flagged(words: string | undefined): Partial<Pick<ChartPointInput, "flag
  * the typed string is shown, and a reading outside its range carries the range module's words.
  */
 export function readingPoints(points: readonly CellPoint[], kind: ReadingKind, note: (point: CellPoint) => string | undefined, flag: FlagWords<CellPoint> = () => undefined): readonly ChartPointInput[] {
-  return points.flatMap((point) => {
+  // By the reading's own stamp: the points go by the later of their two, so another run's can come between.
+  const taken = points.flatMap((point) => {
     const reading = kind === "air" ? point.air : point.oxygen;
-    if (reading === undefined) return [];
+    return reading === undefined ? [] : [{ point, reading }];
+  }).sort((a, b) => (a.reading.hlc < b.reading.hlc ? -1 : a.reading.hlc > b.reading.hlc ? 1 : 0));
+  return taken.map(({ point, reading }) => {
     const extra = note(point);
-    return [{ at: ms(reading.at), value: reading.millivolts, display: typed(reading.raw, "mV"), ...flagged(flag(point)), ...(extra === undefined ? {} : { note: extra }) }];
+    return { at: ms(reading.at), value: reading.millivolts, display: typed(reading.raw, "mV"), ...flagged(flag(point)), ...(extra === undefined ? {} : { note: extra }) };
   });
 }
 

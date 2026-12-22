@@ -75,11 +75,10 @@ function missingOf(ordered: readonly RunEvent[]): readonly string[] {
 }
 
 /**
- * Whether an entry is work on the run. Notes and acknowledgements add words and change nothing of
- * it, so no entry needs to have seen them (rule 5.17), and they do not end an idle gap (rule 8.1).
+ * Whether an entry is work on the run. Notes, acknowledgements, and links change nothing of it, so no entry needs to have seen them (rule 5.17), and they do not end an idle gap (rule 8.1).
  */
 export function changesRun(event: RunEvent): boolean {
-  return event.type !== "note.added" && event.type !== "acknowledgement.recorded";
+  return event.type !== "note.added" && event.type !== "acknowledgement.recorded" && event.type !== "run.linked";
 }
 
 const EMPTY_STEP: StepState = { status: "pending", values: {}, completions: 0 };
@@ -190,7 +189,8 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
 
   for (let index = startIndex + 1; index < ordered.length; index += 1) {
     const event = ordered[index];
-    if (event === undefined) continue;
+    // A link names entries and changes no state, before or after the run's end.
+    if (event === undefined || event.type === "run.linked") continue;
     if (state.status !== "active" && event.type !== "note.added") {
       // Rule 4.3: after the run ends, only notes still apply.
       anomalies.push({ eventId: event.id, reason: "after-run-ended" });
@@ -211,7 +211,7 @@ export function foldRunVisiting(events: readonly RunEvent[], visit?: FoldVisitor
   return { ...state, anomalies };
 }
 
-function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" }>, trusted: boolean): RunState {
+function applyEvent(state: RunState, event: Exclude<RunEvent, { readonly type: "run.started" | "run.linked" }>, trusted: boolean): RunState {
   switch (event.type) {
     case "run.completed":
       // Rules 4.3 and 6.8: the ending event's thresholds go onto the state.

@@ -5,6 +5,7 @@ import { formatPercent, THRESHOLD_NOTES } from "../../engine/cells/messages";
 import { lastExportAt, noteExport } from "../../platform/lastExport";
 import { requestPersistentStorage, type BrowserAnswer } from "../../platform/storageFacts";
 import {
+  DEFAULT_IDLE_GAP_SECONDS,
   DEFAULT_STALE_BUILD_SECONDS,
   DIVER_NAME_MAX_LENGTH,
   IDLE_GAP_MAX_SECONDS,
@@ -27,11 +28,13 @@ import { navigate } from "../hooks";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { SIBLING_APPS } from "../siblings";
 import { BackLink } from "../StageLink";
-import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
+import { exportEverything, exportRunsCsv, idleThreshold, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
+import { useSyncs } from "../sync";
 import { SubscriptionPanel } from "../subscription/Paywall";
 import { TagPanel } from "../tag/TagPanel";
-import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, NAV, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, TAG } from "../words";
+import { unitSerialOf } from "../unit";
+import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, GENERATION_SHORT, IMPORT, MAINTENANCE, NAV, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, SYNC, TAG } from "../words";
 import { AccountPanel, accountValue, showHeading, useAccount, type Account } from "./Account";
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
@@ -270,7 +273,7 @@ function SettingsList({ settings, account }: { readonly settings: Settings; read
   const facts = useStorageFacts();
   const limits = thresholds(settings);
   const signals = signalSettings(settings);
-  const people = [settings.diverName, settings.unitSerial].filter((value) => value !== undefined);
+  const people = [settings.diverName, unitSerialOf(settings)].filter((value) => value !== undefined);
   const on = [...(signals.sound ? [SETTINGS.sound] : []), ...(signals.vibration ? [SETTINGS.vibration] : [])];
   const row = (section: SettingsSection, value: string) => (
     <li key={section}><Row id={rowId(section)} onOpen={() => openSettingsSection(section)} title={SECTION_TITLES[section]} value={value} /></li>
@@ -417,7 +420,7 @@ function AppearancePanel({ settings }: { readonly settings: Settings }) {
 function PeoplePanel({ settings }: { readonly settings: Settings }) {
   // As in NumberSetting: a draft over the stored values, which shows them again once they change.
   const storedName = settings.diverName ?? "";
-  const storedSerial = settings.unitSerial ?? "";
+  const storedSerial = unitSerialOf(settings) ?? "";
   const [draft, setDraft] = useState<{ readonly name: string; readonly serial: string; readonly base: string } | undefined>(undefined);
   const base = `${storedName}\u0000${storedSerial}`;
   const current = draft !== undefined && draft.base === base ? draft : { name: storedName, serial: storedSerial };
@@ -427,15 +430,23 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
   const setUnitSerial = (serial: string) => setDraft({ name: diverName, serial, base });
   const [outcome, setOutcome] = useState<Outcome>(undefined);
   const submit = async () => {
-    // Storage refuses text with surrounding space: trim, and leave the field out when nothing is left.
-    const error = await updateSettings({ diverName: trimmedOrAbsent(diverName), unitSerial: trimmedOrAbsent(unitSerial) });
+    // Only what was typed over: the other field can have changed in another tab, or on another device,
+    // and a serial that is put back makes the builds of another unit count. Storage refuses text with
+    // surrounding space: trim, and remove the field when nothing is left.
+    const error = await updateSettings({
+      ...(diverName.trim() === storedName ? {} : { diverName: trimmedOrAbsent(diverName) }),
+      ...(unitSerial.trim() === storedSerial ? {} : { unitSerial: trimmedOrAbsent(unitSerial) }),
+    });
     setOutcome(error === undefined ? "saved" : "not-saved");
     if (error === undefined) setDraft(undefined);
   };
   return (
     <Panel>
       <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" onChange={(value) => { setDiverName(value); setOutcome(undefined); }} value={diverName} />
-      <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" onChange={(value) => { setUnitSerial(value); setOutcome(undefined); }} value={unitSerial} />
+      <TextField hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" onChange={(value) => { setUnitSerial(value); setOutcome(undefined); }} value={unitSerial} />
+      {settings.unitSerial !== undefined && storedSerial === "" && settings.unitSerialGeneration !== undefined && settings.generation !== undefined && (
+        <p className="bf-field__hint">{SETTINGS.serialOfOther(settings.unitSerial, GENERATION_SHORT[settings.unitSerialGeneration], GENERATION_SHORT[settings.generation])}</p>
+      )}
       <div className="bf-setting__actions">
         <Button onClick={() => void submit()} variant="secondary">{SETTINGS.save}</Button>
         <OutcomeLine outcome={outcome} refused="" />
@@ -481,8 +492,8 @@ function TimesPanel({ settings }: { readonly settings: Settings }) {
 function ThresholdsPanel({ settings }: { readonly settings: Settings }) {
   const current = thresholds(settings);
   const { failed, save } = useSave();
-  // Merged into the stored thresholds in the write queue, so a quick second edit keeps the first.
-  const saveOne = (key: keyof LinearityThresholds) => (fraction: number) => save((stored) => ({ linearityThresholds: { ...thresholds(stored), [key]: fraction } }));
+  // One threshold is written alone: the other stays as stored, or at its default.
+  const saveOne = (key: keyof LinearityThresholds) => (fraction: number) => save({ linearityThresholds: { [key]: fraction } });
   const bounds = SETTINGS.thresholdBounds(`${MIN_PERCENT}%`, `${MAX_PERCENT}%`);
   const refused = SETTINGS.thresholdRefused(MIN_PERCENT, MAX_PERCENT);
   return (
@@ -510,9 +521,9 @@ function ThresholdsPanel({ settings }: { readonly settings: Settings }) {
         unit="%"
         unitName="percent"
       />
-      {settings.linearityThresholds !== undefined && (
+      {(settings.linearityThresholds?.betweenCells ?? settings.linearityThresholds?.absolute) !== undefined && (
         <div className="bf-setting__actions">
-          <Button onClick={() => void save({ linearityThresholds: undefined })} variant="quiet">
+          <Button onClick={() => void save({ linearityThresholds: { betweenCells: undefined, absolute: undefined } })} variant="quiet">
             {SETTINGS.useDefaults} ({formatPercent(DEFAULT_LINEARITY_THRESHOLDS.betweenCells)}, {formatPercent(DEFAULT_LINEARITY_THRESHOLDS.absolute)})
           </Button>
         </div>
@@ -528,8 +539,8 @@ function SignalsPanel({ settings }: { readonly settings: Settings }) {
   return (
     <Panel>
       <p className="bf-panel__note">{SETTINGS.signalsIntro}</p>
-      <Toggle checked={signals.sound} label={SETTINGS.sound} onChange={(sound) => void save((stored) => ({ signals: { ...signalSettings(stored), sound } }))} />
-      <Toggle checked={signals.vibration} description={SETTINGS.vibrationHint} label={SETTINGS.vibration} onChange={(vibration) => void save((stored) => ({ signals: { ...signalSettings(stored), vibration } }))} />
+      <Toggle checked={signals.sound} label={SETTINGS.sound} onChange={(sound) => void save({ signals: { sound } })} />
+      <Toggle checked={signals.vibration} description={SETTINGS.vibrationHint} label={SETTINGS.vibration} onChange={(vibration) => void save({ signals: { vibration } })} />
       <NotSaved failed={failed} />
     </Panel>
   );
@@ -537,6 +548,7 @@ function SignalsPanel({ settings }: { readonly settings: Settings }) {
 
 function StoragePanel() {
   const facts = useStorageFacts();
+  const syncs = useSyncs();
   const [answer, setAnswer] = useState<BrowserAnswer | undefined>(undefined);
   const [asking, setAsking] = useState(false);
   const ask = async () => {
@@ -553,7 +565,7 @@ function StoragePanel() {
         <div><dt>{STORAGE.persistedLabel}</dt><dd><span className="bf-settings__fact">{facts.persisted === undefined ? "" : STORAGE.persisted[facts.persisted]}</span></dd></div>
       </dl>
       <div className="bf-settings__statement">
-        {STORAGE.statement.map((line) => <p key={line}>{line}</p>)}
+        {(syncs ? [...STORAGE.statement.slice(0, -1), SYNC.copies] : STORAGE.statement).map((line) => <p key={line}>{line}</p>)}
       </div>
       {facts.persisted !== "yes" && (
         <div className="bf-setting__actions">
@@ -566,6 +578,7 @@ function StoragePanel() {
 }
 
 function ExportGroup() {
+  const syncs = useSyncs();
   const [last, setLast] = useState<string | undefined>(lastExportAt);
   const [failed, setFailed] = useState<"read" | "save" | undefined>(undefined);
   const exportJson = async () => {
@@ -588,7 +601,7 @@ function ExportGroup() {
   };
   return (
     <Group id="settings-export" title={EXPORT.title}>
-      <p className="bf-settings__statement-line">{EXPORT.statement}</p>
+      <p className="bf-settings__statement-line">{syncs ? `${SYNC.storageStatement} ${SYNC.copies}` : EXPORT.statement}</p>
       <dl className="bf-facts">
         <div>
           <dt>{EXPORT.lastExport}</dt>

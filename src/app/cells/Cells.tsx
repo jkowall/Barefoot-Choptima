@@ -6,7 +6,7 @@ import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NO
 import { Button, Callout, ChevronLeftIcon, ConfirmDialog, DeleteIcon, ReasonDialog, Stage, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport, CellFlagBody } from "../cellCheck";
-import { runTitle } from "../content";
+import { titleOfRun } from "../content";
 import { formatDateTime, localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
@@ -287,8 +287,7 @@ function Fact({ label, value, mono }: { readonly label: string; readonly value: 
 
 function listName(runs: readonly LoadedRun[], runId: string): string {
   const run = runs.find((candidate) => candidate.runId === runId);
-  if (run?.content === undefined) return run?.state.content.checklistId ?? runId;
-  return runTitle(run.content.text, run.state.sectionIds);
+  return run === undefined ? runId : titleOfRun(run);
 }
 
 /** The cell check of the latest run that read this cell, in the wording module's words, with the standing surface note. */

@@ -26,9 +26,9 @@ Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with
 
 The run is an append-only event log and run state is a fold over it. A completed run records the content version and text pack it ran against. Details: [engine.md](engine.md), [cells.md](cells.md), [storage.md](storage.md), [flows.md](flows.md), [checklist-content.md](checklist-content.md), [step-notes.md](step-notes.md).
 
-### Known gap: one version of each list
+### Every released version of a list stays
 
-The content registry holds one version of each list. A run made with a version the build no longer holds is listed in History and can be deleted, but its steps cannot be shown. Nothing released depends on it yet. It has to be closed before the first content change after the first public release; [ROADMAP.md](../ROADMAP.md) lists it there.
+A run opens only while the app holds the list and the words it started with. `src/checklists/released.ts` lists every content version a released app has started runs with, and keeps the ones since replaced (none yet). `released.test.ts` fails when a list changes and the new version is not listed there, or when a listed one no longer opens exactly as it was released. Only content from before 0.1.0, or from a newer version of the app, does not open: such a run can be abandoned (a newer one can not, since updating the app opens it), stays in History, and can be deleted.
 
 ## Planned architecture
 

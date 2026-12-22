@@ -5,19 +5,19 @@ import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, AlertIcon, Button, Callout, CautionIcon, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, severityTone, Stage, UnofficialNotice } from "../../ui";
 import { acknowledgementText } from "../acknowledgements";
 import { CellCheckReport } from "../cellCheck";
-import { addedMark, addedMarkFor, allFieldsAddedNote, runTitle, stepsOf, usedSorbAlert, type RunContent } from "../content";
+import { addedMark, addedMarkFor, allFieldsAddedNote, isNewerContent, stepsOf, titleOfRun, usedSorbAlert, type RunContent } from "../content";
 import { formatClock, formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
 import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
-import { isUnresolved } from "../standing";
+import { isUnresolved, standingOf } from "../standing";
 import { HeldNotice } from "../SyncNotices";
 import { useSyncs } from "../sync";
 import { unitStill } from "../stills";
 import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type LoadedRun } from "../store";
 import { canPrint } from "../../platform/print";
-import { ERRORS, GENERATION_SHORT, HISTORY, NAV, REPORT, RUNNER, SHEET, STAGE, SUMMARY, SYNC, TODAY } from "../words";
+import { ERRORS, GENERATION_SHORT, HISTORY, NAV, REPORT, RUNNER, SHEET, STAGE, SUMMARY, SYNC, TODAY, UNHELD } from "../words";
 import { runStatus } from "./status";
 import { ClashNotice } from "../ClashNotice";
 import { UnitReport } from "../report/UnitReport";
@@ -50,10 +50,6 @@ function countsOf(run: LoadedRun, current: ReturnType<typeof thresholds>): RunCo
   const counts = activity([stats]).runs[0];
   if (counts === undefined) return undefined;
   return { skipped: counts.skippedSteps, overrides: counts.timersFinishedEarly, flags: counts.valuesOutOfRange + cellFlagCount(stats, current) };
-}
-
-function listTitle(run: LoadedRun): string {
-  return run.content === undefined ? run.state.content.checklistId : runTitle(run.content.text, run.state.sectionIds);
 }
 
 /** Runs grouped by the local day they started on, newest first. */
@@ -117,7 +113,7 @@ function RunRow({ run }: { readonly run: LoadedRun }) {
   const status = runStatus(run);
   const header = headerLines(run.header);
   const place = run.state.status === "active" && run.content !== undefined && status.tone === "neutral" ? progress(run.content.definition, run.state) : undefined;
-  const notes = isUnresolved(run) ? [HISTORY.countsUnresolved] : counts === undefined ? [HISTORY.unknownVersion] : [
+  const notes = isUnresolved(run) ? [HISTORY.countsUnresolved] : counts === undefined ? [isNewerContent(run.state.content) ? HISTORY.newerVersion : HISTORY.olderVersion] : [
     ...(place === undefined ? [] : [HISTORY.place(place.completed + place.skipped, place.completed + place.skipped + place.pending)]),
     ...(counts.skipped === 0 ? [] : [HISTORY.skipped(counts.skipped)]),
     ...(counts.overrides === 0 ? [] : [HISTORY.overrides(counts.overrides)]),
@@ -127,7 +123,7 @@ function RunRow({ run }: { readonly run: LoadedRun }) {
     <button className="bf-row bf-history__run" onClick={() => selectSheet(run.runId)} type="button">
       <span className="bf-history__when"><span className="bf-sr-only">{SHEET.started} </span>{formatClock(run.state.startedAt)}</span>
       <span className="bf-history__body">
-        <span className="bf-history__title">{listTitle(run)}</span>
+        <span className="bf-history__title">{titleOfRun(run)}</span>
         <span className="bf-history__status" data-tone={tone}>
           {tone === "caution" && <CautionIcon />}
           {[status.label, ...notes].join(", ")}
@@ -176,7 +172,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
         {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
         <header className="bf-sheet__header">
           <p className="bf-sheet__kicker">{SHEET.title}</p>
-          <h2 className="bf-sheet__title">{listTitle(run)}</h2>
+          <h2 className="bf-sheet__title">{titleOfRun(run)}</h2>
           <p className="bf-sheet__record-line">{SHEET.recordLine}</p>
           <UnofficialNotice variant="compact" />
           <dl className="bf-facts bf-facts--rows bf-sheet__facts">
@@ -202,7 +198,8 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
         </header>
 
         {run.content === undefined ? (
-          <Callout title={ERRORS.unknownVersionTitle} tone="info"><p>{ERRORS.unknownVersionBody}</p></Callout>
+          // A run that could not be checked has said the same above.
+          standingOf(run).kind !== "unchecked" && <Callout title={isNewerContent(state.content) ? UNHELD.newerTitle : UNHELD.olderTitle} tone="info"><p>{isNewerContent(state.content) ? UNHELD.newerBody : UNHELD.olderEndedBody}</p></Callout>
         ) : (
           <SheetBody content={run.content} run={run} />
         )}

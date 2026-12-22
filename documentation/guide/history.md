@@ -23,7 +23,7 @@ Every entry notes which entries of the run its device had. When two devices each
 
 The runs are grouped by day. Each row shows the start time, the list, its status (In progress, Completed, Abandoned, Finished with open steps, Records clash, Records incomplete, or Records not checked), and the diver, unit serial, location, and buddy where recorded. It names the generation when it is not the one in Settings. When there were any, it counts skipped steps, timers finished early, and flags (values outside their range, plus the flags the run's own cell check raised).
 
-A run made with a list version this build does not hold says "Content version not held" in place of counts. It cannot be shown step by step here, but its records are kept and are in your export, and it can still be deleted.
+A run from a version of the app before 0.1.0, or from a newer version than this one, says so in place of counts. It cannot be shown step by step here, but its records are kept and are in your export, and it can still be deleted. If an old one is still in progress, open it from Today and choose "Abandon the run". For a newer one, update the app.
 
 ## The build sheet
 
@@ -33,7 +33,7 @@ Selecting a run opens its build sheet. At the top it says that the sheet records
 - **Steps.** Every step that applies, in official order under its section: the official number, wording, state ("Done", "Skipped", "Not done", "Redo", or "Recheck"), the time it was done, its recorded values as typed with their range flags, its timer record (how long it had run against its minimum, and when it started), an early finish with its reason, a skip reason, how many times it was completed, and a confirmation after an idle gap. A step the app added carries its mark.
 - **Cell check, Notes, Acknowledgements, and Anomalies**, as on the summary.
 
-A build sheet shows the list version and wording the run used. Known gap: the app holds one version of each list today, so a run made with a version this build no longer holds cannot be shown step by step. Keeping every released version is planned before the first content change after release, see the [roadmap](../../ROADMAP.md).
+A build sheet shows the list version and wording the run used. The app keeps every released version of each list, so a later change to a list does not affect the runs you already have.
 
 ## Printing
 

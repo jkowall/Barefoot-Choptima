@@ -9,7 +9,7 @@ import { middleContent, preludeOps, simulateDevices } from "../engine/testing/de
 import type { DeviceOp } from "../engine/testing/devices";
 import { unitBuilds } from "./report/builds";
 import { runStatus } from "./history/status";
-import { countedRuns, countedStates, isUnresolved, standingOf } from "./standing";
+import { canGoOn, countedRuns, countedStates, isLeftOut, isUnresolved, standingOf } from "./standing";
 import { statsRuns } from "./stats";
 import type { LoadedRun } from "./store";
 import { buildFacts, suggestNext } from "./suggest";
@@ -48,8 +48,10 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
       expect(standingOf(held)).toEqual({ kind: "incomplete", conflicts: [] });
       expect([countedStates([held]), countedRuns([held]), statsRuns([held])]).toEqual([[], [], []]);
       expect(runStatus(held)).toEqual({ label: "Records incomplete", tone: "caution" });
+      expect([isLeftOut(held), canGoOn({ ...held, state: { ...held.state, status: "active" } })]).toEqual([true, false]);
     }
     expect(standingOf(run)).toEqual({ kind: "clear" });
+    expect([isLeftOut(run), canGoOn({ ...run, state: { ...run.state, status: "active" } })]).toEqual([false, true]);
     // A clash its entries show is still named as one.
     expect(standingOf({ ...loaded(clashing.union), hold: { ...none, arriving: true } }).kind).toBe("conflict");
   });

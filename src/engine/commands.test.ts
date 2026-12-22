@@ -160,6 +160,15 @@ describe("5.15 cell check thresholds on the ending event", () => {
     expect(d.state().linearityThresholds).toEqual(THRESHOLDS);
   });
 
+  it("5.19 abandonRun ends a run whose content the app does not hold, and every other check still applies", () => {
+    const d = start();
+    doCells(d);
+    const event = must(d.run((c) => abandonRun(undefined, d.state(), { linearityThresholds: THRESHOLDS }, c)));
+    expect(event.type).toBe("run.abandoned");
+    expect(d.state().status).toBe("abandoned");
+    expect(d.run((c) => abandonRun(undefined, d.state(), { linearityThresholds: THRESHOLDS }, c))).toEqual({ ok: false, error: { code: "run-ended" } });
+  });
+
   it("5.15 abandonRun records the thresholds on its event", () => {
     const d = start();
     const event = must(d.run((c) => abandonRun(definition, d.state(), { reason: "weather", linearityThresholds: { betweenCells: 0.1, absolute: 1 } }, c)));

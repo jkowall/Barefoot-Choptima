@@ -75,7 +75,7 @@ test("Back in setup returns to the notice and keeps what was chosen and typed", 
 test("Back looks at the steps before, records nothing, and keeps what was typed", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   const card = page.locator(".bf-step-card");
   const place = card.locator(".bf-step-card__position");
   const back = page.getByRole("button", { name: /^Back to step \d+$/ });
@@ -118,7 +118,7 @@ test("Back works at a pause point and at the finish panel", async ({ page }) => 
   test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   const card = page.locator(".bf-step-card");
   const back = page.getByRole("button", { name: /^Back to step \d+$/ });
   const next = card.getByRole("button", { name: "Next step" });
@@ -139,13 +139,13 @@ test("Back works at a pause point and at the finish panel", async ({ page }) => 
 });
 
 for (const generation of ["First generation", "Second generation"] as const) {
-  test(`runs a full Assembly, ${generation.toLowerCase()}, with each timer run to its minimum`, async ({ page }) => {
+  test(`runs a full Build, ${generation.toLowerCase()}, with each timer run to its minimum`, async ({ page }) => {
     const problems = collectProblems(page);
     // First run asks whether accounts are on. The live site's Worker answers; the preview server has none.
     await page.route("**/api/health", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, accounts: false, sync: false }) }));
     await openFresh(page);
     await acceptAndSetUp(page, generation);
-    await startList(page, "Start Assembly");
+    await startList(page, "Start Build");
     // A timed step cannot complete before its minimum: checked on the first timer, step 24.
     await runUntil(page, "24");
     await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
@@ -157,8 +157,8 @@ for (const generation of ["First generation", "Second generation"] as const) {
     await activeCard(page).getByRole("button", { name: "Complete step 24" }).click();
     await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
     await runToFinish(page);
-    await page.getByRole("button", { name: "Finish Assembly" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
+    await page.getByRole("button", { name: "Finish Build" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Build finished" })).toBeVisible();
     const counts = page.locator(".bf-counts");
     await expect(counts.locator("div", { hasText: "Completed" }).locator("dd")).toHaveText("30");
     await expect(counts.locator("div", { hasText: "Skipped" }).locator("dd")).toHaveText("0");
@@ -180,7 +180,7 @@ for (const generation of ["First generation", "Second generation"] as const) {
     await page.setViewportSize({ width: 1440, height: 1024 });
     expectFixedRoute(page);
     await page.getByRole("button", { name: "Go to Today" }).click();
-    await expect(page.getByRole("region", { name: "Last build" })).toContainText(/Assembly\s*\d+ s ago/);
+    await expect(page.getByRole("region", { name: "Last Build or Quick check" })).toContainText(/Build\s*\d+ s ago/);
     expect(problems).toEqual([]);
   });
 }
@@ -188,7 +188,7 @@ for (const generation of ["First generation", "Second generation"] as const) {
 test("finishes a timer early only with a reason, and records the override", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "24");
   await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
   await page.clock.runFor(12_000);
@@ -209,7 +209,7 @@ test("finishes a timer early only with a reason, and records the override", asyn
   await expect(confirm.locator("[data-dialog-cancel]")).toBeFocused();
   await expect(confirm.locator(".bf-button--primary")).toHaveCount(0);
   await confirm.getByRole("button", { name: "Abandon the run" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Assembly abandoned" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Build abandoned" })).toBeVisible();
   await expect(page.locator(".bf-counts div", { hasText: "Timers finished early" }).locator("dd")).toHaveText("1");
   await expect(page.getByText("Loop flooded at the mouthpiece").first()).toBeVisible();
   // The override records how long the timer ran and its minimum, not only the reason.
@@ -223,7 +223,7 @@ test("a timer another device started, finished here with a reason, never reads a
   const phone = await (await browser.newContext()).newPage();
   await openFresh(phone);
   await acceptAndSetUp(phone, "Second generation");
-  await startList(phone, "Start Assembly");
+  await startList(phone, "Start Build");
   await runUntil(phone, "24");
   await activeCard(phone).getByRole("button", { name: "Start the timer" }).click();
   await expect(activeCard(phone).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
@@ -275,7 +275,7 @@ test("a timer another device started, finished here with a reason, never reads a
   await tablet.getByRole("button", { name: "All steps" }).click();
   await tablet.getByRole("button", { name: "Abandon the run" }).click();
   await tablet.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
-  await expect(tablet.getByRole("heading", { level: 2, name: "Assembly abandoned" })).toBeVisible();
+  await expect(tablet.getByRole("heading", { level: 2, name: "Build abandoned" })).toBeVisible();
   await expect(tablet.locator(".bf-counts div", { hasText: "Timers finished early" }).locator("dd")).toHaveText("1");
   const listed = tablet.locator(".bf-summary__list li", { hasText: reason });
   await expect(listed).toContainText(unknown);
@@ -299,7 +299,7 @@ test("a timer another device started, finished here with a reason, never reads a
 test("skips a step with a reason, and reopens and corrects a completed step", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "First generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await activeCard(page).getByRole("button", { name: "Skip" }).click();
   const skip = page.getByRole("dialog", { name: "Skip step 1" });
   await skip.getByRole("textbox").fill("Disinfected after the last dive day");
@@ -327,7 +327,7 @@ test("skips a step with a reason, and reopens and corrects a completed step", as
 test("reopening a completed step asks for its readings again, as after a reload", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "3");
   await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "21" });
   await activeCard(page).getByRole("button", { name: "Complete step 3" }).click();
@@ -344,7 +344,7 @@ test("reopening a completed step asks for its readings again, as after a reload"
 test("the build sheet marks a step to redo when an answer it depends on changed after it was completed", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   // Steps 8 and 9 are completed with an EAC; then step 8 is corrected to sorb, which step 9's wording depends on.
   await runUntil(page, "10");
   await page.getByRole("button", { name: "All steps" }).click();
@@ -371,7 +371,7 @@ test("the build sheet marks a step to redo when an answer it depends on changed 
 test("flags a value outside its range at once and still records it as typed", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "4");
   await fillValues(page, { "cell-1-mv": "12.1", "cell-2-mv": "11.8", "cell-3c-mv": "9.40" });
   await expect(activeCard(page).getByText(/Below the expected range: 10 to 14 mV/)).toBeVisible();
@@ -386,7 +386,7 @@ test("flags a value outside its range at once and still records it as typed", as
 test("says when what was typed could not be saved, and keeps it on screen", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "3");
   // The device refuses every draft write, as a full disk would.
   await page.evaluate(() => {
@@ -405,7 +405,7 @@ test("says when what was typed could not be saved, and keeps it on screen", asyn
 test("keeps saying a step's typing is not saved until that step's draft is, whatever another step saves", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "3");
   // The device refuses draft writes until the test lets them through.
   await page.evaluate(() => {
@@ -445,7 +445,7 @@ test("signals a timer's minimum once, also while the list of steps is open", asy
   const vibrations = () => page.evaluate(() => (window as unknown as { vibrations: unknown[] }).vibrations.length);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "24");
   await activeCard(page).getByRole("button", { name: "Start the timer" }).click();
   await expect(activeCard(page).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
@@ -461,7 +461,7 @@ test("signals a timer's minimum once, also while the list of steps is open", asy
 test("keeps what was typed, and a running timer, across a reload", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "3");
   await fillValues(page, { "oxygen-o2": "99.5", "diluent-o2": "18" });
   await expectDraftsSaved(page, { "oxygen-o2": "99.5", "diluent-o2": "18" });
@@ -487,15 +487,15 @@ test("reloads offline in the middle of a list and finishes it", async ({ page, c
   await openFresh(page);
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Survival");
+  await startList(page, "Start Quick check");
   await completeActive(page, SURVIVAL_VALUES);
   await completeActive(page, SURVIVAL_VALUES);
   await context.setOffline(true);
   await page.reload();
   await expect(activeCard(page)).toBeVisible();
   await runToFinish(page, SURVIVAL_VALUES);
-  await page.getByRole("button", { name: "Finish Survival" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish Quick check" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Quick check finished" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Cell check" })).toBeVisible();
   await context.setOffline(false);
 });
@@ -503,7 +503,7 @@ test("reloads offline in the middle of a list and finishes it", async ({ page, c
 test("holds a run after an idle gap until the return is recorded and each step is rechecked", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "15");
   // Past the 30 minute default, the engine refuses everything but the return.
   await page.clock.runFor(31 * 60_000);
@@ -528,7 +528,7 @@ test("holds a run after an idle gap until the return is recorded and each step i
 test("a return once asked for stays when the clock is corrected, across a reload", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "15");
   // The gap passes while another screen is open, and the clock is set back before the run is.
   await page.goto("/#/cells");
@@ -547,7 +547,7 @@ test("a return once asked for stays when the clock is corrected, across a reload
 test("the build sheet marks a step awaiting a recheck after a gap, and keeps what it recorded", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "15");
   await page.clock.runFor(31 * 60_000);
   await page.getByRole("button", { name: "Record the return" }).click();
@@ -569,7 +569,7 @@ test("after a gap a step with a timer is reopened and run again, never confirmed
   test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "26");
   await page.clock.runFor(31 * 60_000);
   await page.getByRole("button", { name: "Record the return" }).click();
@@ -617,7 +617,7 @@ test("asks for an acknowledgement before a Preflight with no recent build, and r
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Start Preflight with no recent build?" });
+  const dialog = page.getByRole("dialog", { name: "Start Preflight with no recent Build or Quick check?" });
   await expect(dialog.locator("[data-dialog-cancel]")).toBeFocused();
   await dialog.getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
@@ -627,15 +627,15 @@ test("asks for an acknowledgement before a Preflight with no recent build, and r
   await page.getByRole("button", { name: "Abandon the run" }).click();
   await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
   const acknowledgements = page.getByRole("region", { name: "Acknowledgements" });
-  await expect(acknowledgements).toContainText("Started with no recent build");
-  await expect(acknowledgements).toContainText("No build was recorded on this device. The stale-build setting was 24 h.");
+  await expect(acknowledgements).toContainText("Started with no recent Build or Quick check");
+  await expect(acknowledgements).toContainText("No Build or Quick check was recorded on this device. The age limit in Settings was 24 h.");
   await expect(acknowledgements).not.toContainText(/staleBuildSeconds|86400|lastBuild/);
 });
 
 test("asks before Stop or Restart throws away a timer that has run 10 seconds", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "25");
   const card = activeCard(page);
   await card.getByRole("button", { name: "Start the timer" }).click();
@@ -667,10 +667,10 @@ test("asks before Stop or Restart throws away a timer that has run 10 seconds", 
   await expect(card.getByRole("timer")).toHaveText("2:00");
 });
 
-test("keeps the sample Assembly summary short at phone width", async ({ page }) => {
+test("keeps the sample Build summary short at phone width", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await completeActive(page);
   await activeCard(page).getByRole("button", { name: "Skip" }).click();
   await page.getByRole("dialog", { name: "Skip step 2" }).getByRole("textbox").fill("Cylinders filled and labeled yesterday");
@@ -692,8 +692,8 @@ test("keeps the sample Assembly summary short at phone width", async ({ page }) 
   await page.getByRole("dialog", { name: "Finish the timer early" }).getByRole("button", { name: "Record the override and complete" }).click();
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 25:/);
   await runToFinish(page);
-  await page.getByRole("button", { name: "Finish Assembly" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish Build" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Build finished" })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   // The budget grew from 5000 when the standing cell note gained the nominal sea-level wording
@@ -706,7 +706,7 @@ test("the last step of a section hands over to its pause point without showing t
   const typed = { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" };
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "15");
   await fillValues(page, typed);
   await expectDraftsSaved(page, typed);
@@ -759,7 +759,7 @@ test("a completion saved after the list of steps opens leaves the list open", as
   type Probe = { holding: boolean };
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 1:/);
   // Hold the run events store with a read, so recording the completion waits for as long as the
   // hold lasts, and open the list of steps in that time. The store update and the runner's
@@ -894,7 +894,7 @@ test("marks the added step beside a note on it, in the summary and on the build 
 test("an added field is marked beside its label and explains itself on request", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "4");
   // Step 4: cell 3H is added; cells 1, 2, and 3C are the manufacturer's.
   const marks = activeCard(page).locator(".bf-field-mark");
@@ -911,7 +911,7 @@ test("an added field is marked beside its label and explains itself on request",
 test("a step whose fields are all added says so once, and no field carries its own mark", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Survival");
+  await startList(page, "Start Quick check");
   await runUntil(page, "#4", SURVIVAL_VALUES);
   await expect(activeCard(page).locator(".bf-fields-note")).toHaveCount(1);
   await expect(activeCard(page).locator(".bf-fields-note")).toHaveText(ALL_FIELDS_ADDED_NOTE);
@@ -921,7 +921,7 @@ test("a step whose fields are all added says so once, and no field carries its o
 test("recording used sorb at step 8 shows the content's alert on the card, in the summary, and on the build sheet, and records as entered", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "8");
   const card = activeCard(page);
   const alert = card.locator('.bf-callout[data-tone="alert"]', { hasText: "Used granular absorbent is selected for this step." });
@@ -965,7 +965,7 @@ test("recording used sorb at step 8 shows the content's alert on the card, in th
 test("step 15 takes no readings while step 13 is pending: it names step 13, and nothing can be completed or recorded", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "13");
   await page.getByRole("button", { name: "All steps" }).click();
   await overviewRow(page, 15).locator(".bf-step-row__hit").click();
@@ -986,7 +986,7 @@ test("step 15 takes no readings while step 13 is pending: it names step 13, and 
 test("reopening step 14 says it takes steps 13 and 15 along, and all three are back at pending together", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "16");
   await page.getByRole("button", { name: "All steps" }).click();
   for (const number of [13, 14, 15]) await expect(overviewRow(page, number)).toContainText("Done");
@@ -1013,7 +1013,7 @@ test("reopening step 14 says it takes steps 13 and 15 along, and all three are b
 test("reopening step 14 after step 17 says how many later steps come back, and returns them to pending with 13 to 15", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "18");
   await page.getByRole("button", { name: "All steps" }).click();
   for (const number of [13, 14, 15, 16, 17]) await expect(overviewRow(page, number)).toContainText("Done");
@@ -1029,10 +1029,10 @@ test("reopening step 14 after step 17 says how many later steps come back, and r
   await expect(overviewRow(page, 12)).toContainText("Done");
 });
 
-test("after a gap Survival's calibration is offered only a redo, with its recheck text, never a confirmation", async ({ page }) => {
+test("after a gap Quick check's calibration is offered only a redo, with its recheck text, never a confirmation", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Survival");
+  await startList(page, "Start Quick check");
   await runUntil(page, "#6", SURVIVAL_VALUES);
   await page.clock.runFor(31 * 60_000);
   await page.getByRole("button", { name: "Record the return" }).click();
@@ -1053,7 +1053,7 @@ test("after a gap Survival's calibration is offered only a redo, with its rechec
 test("readings typed for step 15 before step 14 is reopened are cleared, and stay cleared after a reload", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "15");
   await fillValues(page, { "cell-1-mv": "40.1", "cell-2-mv": "40.2", "cell-3c-mv": "40.3" });
   await expectDraftsSaved(page, { "cell-1-mv": "40.1", "cell-2-mv": "40.2", "cell-3c-mv": "40.3" });
@@ -1077,7 +1077,7 @@ test("reopening step 14 from the recheck after a gap moves the focus to step 13,
   test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await startList(page, "Start Assembly");
+  await startList(page, "Start Build");
   await runUntil(page, "28");
   // The diver picks the prebreathe from the list, so the runner holds it as the chosen step.
   await page.getByRole("button", { name: "All steps" }).click();

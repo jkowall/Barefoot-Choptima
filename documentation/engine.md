@@ -6,6 +6,8 @@ Contracts: `src/checklists/types.ts` (content), `src/engine/types.ts` (runs), `s
 
 **Status:** specification for phase 1. Code that implements it carries tests that cite the rule numbers below.
 
+**Names.** The app shows Assembly as "Build" and Survival as "Quick check" (`LIST_NAMES` in `src/app/words.ts`; owner's decision, 22 December 2026), with the manual's names in small print. The content, the stored records, and this document keep the manual's names, and "a build" here means either of the two.
+
 ## 1. Model
 
 1. A run is a set of immutable **events** (`RunEvent`). Events are only ever added. Nothing edits or deletes one.

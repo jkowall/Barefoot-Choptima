@@ -68,11 +68,11 @@ It should not. The app stores exactly what you type and does not round or reform
 
 ### The app says "This run sat idle". What do I do?
 
-You were away longer than your idle-gap setting. Press "Record the return", then confirm or reopen each step listed. A step with a timer, and Survival's oxygen flush and calibration (its calibration is checked again, and redone if the check calls for it), are reopened and done again, never confirmed. A timer that reached its minimum does not by itself let a step through the hold, and you can still abandon the run during it. See [Running a list](running-a-list.md#the-return-after-an-idle-gap). You can change the idle gap in [Settings](settings.md#time-limits).
+You were away longer than your idle-gap setting. Press "Record the return", then confirm or reopen each step listed. A step with a timer, and the Quick check's oxygen flush and calibration (its calibration is checked again, and redone if the check calls for it), are reopened and done again, never confirmed. A timer that reached its minimum does not by itself let a step through the hold, and you can still abandon the run during it. See [Running a list](running-a-list.md#the-return-after-an-idle-gap). You can change the idle gap in [Settings](settings.md#time-limits).
 
 ### Why does the app ask me to recheck a step?
 
-That is this app's addition. The manufacturer's lists have no such step, and the app says so on the screen. It exists so a step that left the unit in a state that can change while it sits is looked at again before the run continues. In Assembly, the two pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is left as it is.
+That is this app's addition. The manufacturer's lists have no such step, and the app says so on the screen. It exists so a step that left the unit in a state that can change while it sits is looked at again before the run continues. In a Build, the two pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is left as it is.
 
 ### I made a mistake in a completed step. How do I fix it?
 
@@ -88,7 +88,7 @@ An abandoned run cannot be continued. It stays in History with every step record
 
 ### The timer did not sound.
 
-In this build, sound and vibration run only while the app is open and active, and only if they are on in [Settings](settings.md#timer-signals). The app sends no background or lock-screen notification. The timer counts from the clock, but a signal can still be missed, so watch the timer.
+In this version, sound and vibration run only while the app is open and active, and only if they are on in [Settings](settings.md#timer-signals). The app sends no background or lock-screen notification. The timer counts from the clock, but a signal can still be missed, so watch the timer.
 
 ### Does the 3D view check my assembly?
 
@@ -110,7 +110,7 @@ A flag means the readings you typed, compared with the other cells or with the e
 
 ### The check says "No flag up to" a pressure. Is the cell good?
 
-The app does not say that. Surface readings cannot rule out a current-limited cell. The figure is a nominal reach worked out from the oxygen fraction used for the check, rounded down to a tenth of a bar: it is 1.0 bar only at 100% oxygen. A Survival run records no analysis, so the check assumes 100% oxygen there, an analysis above 100% is capped, and the air pressure is not recorded. The result says only that the readings in that run raised no flag. It never shows that a cell works up to that pressure.
+The app does not say that. Surface readings cannot rule out a current-limited cell. The figure is a nominal reach worked out from the oxygen fraction used for the check, rounded down to a tenth of a bar: it is 1.0 bar only at 100% oxygen. A Quick check run records no analysis, so the check assumes 100% oxygen there, an analysis above 100% is capped, and the air pressure is not recorded. The result says only that the readings in that run raised no flag. It never shows that a cell works up to that pressure.
 
 ### Why is a new cell flagged?
 

@@ -73,12 +73,12 @@ export function describeDrift(estimate: DriftEstimate): DriftMessage {
   const assumed =
     estimate.fractionAssumed === 0
       ? ""
-      : ` ${estimate.fractionAssumed.toString()} of ${total.toString()} builds recorded no oxygen analysis, so 100% oxygen was assumed for them; a different oxygen strength can show as a trend.`;
+      : ` ${estimate.fractionAssumed.toString()} of ${total.toString()} runs recorded no oxygen analysis, so 100% oxygen was assumed for them; a different oxygen strength can show as a trend.`;
   const basis =
     estimate.basis === "normalized"
-      ? `Each reading is scaled to 1013 mbar and to 100% oxygen, with the surface pressure recorded with its build and the oxygen fraction that build's check used.${assumed}`
+      ? `Each reading is scaled to 1013 mbar and to 100% oxygen, with the surface pressure recorded with its run and the oxygen fraction that run's check used.${assumed}`
       : estimate.withPressure === 0
-        ? "Readings as typed. No build with these readings has a usable surface pressure, so changes in weather or altitude are part of this trend."
-        : `Readings as typed. ${estimate.withPressure.toString()} of ${total.toString()} builds recorded a usable surface pressure; the trend is normalized only when every reading has one.`;
+        ? "Readings as typed. No run with these readings has a usable surface pressure, so changes in weather or altitude are part of this trend."
+        : `Readings as typed. ${estimate.withPressure.toString()} of ${total.toString()} runs recorded a usable surface pressure; the trend is normalized only when every reading has one.`;
   return { severity: "note", headline, detail, basis };
 }

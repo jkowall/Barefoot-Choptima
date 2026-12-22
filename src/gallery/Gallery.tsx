@@ -317,7 +317,7 @@ function Steps() {
         <StepCard
           action="Flush the loop with oxygen and read each cell"
           detail={<p>Hold the flush until the readings settle, then type each value as the handset shows it. <strong>Do not round.</strong></p>}
-          listTitle="Assembly"
+          listTitle="Build"
           officialNumber={23}
           position={{ index: 23, total: 41 }}
           primaryAction={<Button size="large" variant="primary">Complete step 23</Button>}
@@ -329,11 +329,11 @@ function Steps() {
           <NumberField flag={<InlineFlag tone="alert">Below the expected 47.5 to 62.0 mV (mock).</InlineFlag>} label="Cell 3C in oxygen" onChange={setO2b} unit="mV" unitName="millivolts" value={o2b} />
         </StepCard>
         <div className="bf-gallery__step-states">
-          <StepCard action="Check the loop hoses for cuts and wear" listTitle="Assembly" officialNumber={24} position={{ index: 24, total: 41 }} primaryAction={<Button size="large" variant="primary">Complete step 24</Button>} sectionTitle="Loop" state="pending" />
+          <StepCard action="Check the loop hoses for cuts and wear" listTitle="Build" officialNumber={24} position={{ index: 24, total: 41 }} primaryAction={<Button size="large" variant="primary">Complete step 24</Button>} sectionTitle="Loop" state="pending" />
           <StepCard
             action="Read the external battery"
             completedAt="09:14"
-            listTitle="Assembly"
+            listTitle="Build"
             officialNumber={8}
             recorded={[{ label: "External battery", value: "9.22 V" }, { label: "Internal battery", value: "6.16 V" }]}
             secondaryActions={<Button icon={<RedoIcon />} variant="secondary">Reopen to correct</Button>}
@@ -350,7 +350,7 @@ function Steps() {
           />
           <StepCard
             action="Confirm the scrubber fill"
-            listTitle="Assembly"
+            listTitle="Build"
             officialNumber={15}
             primaryAction={<Button size="large" variant="primary">Redo step 15</Button>}
             recorded={[{ label: "Absorbent", value: "Fresh fill" }]}
@@ -371,7 +371,7 @@ function ReverifyCard() {
     <StepCard
       action="Close the loop and seal the mouthpiece"
       completedAt="08:52"
-      listTitle="Assembly"
+      listTitle="Build"
       officialNumber={31}
       primaryAction={<Button size="large" variant="primary">Confirm step 31 again</Button>}
       recorded={[{ label: "Mouthpiece", value: "Closed" }]}
@@ -397,7 +397,7 @@ function Notes() {
         <Specimen label="Note, closed">
           <StepCard
             action="Calibrate the cells"
-            listTitle="Assembly"
+            listTitle="Build"
             note={SHORT_NOTE}
             officialNumber={12}
             position={{ index: 12, total: 41 }}
@@ -409,7 +409,7 @@ function Notes() {
         <Specimen label="Note, open">
           <StepCard
             action="Calibrate the cells"
-            listTitle="Assembly"
+            listTitle="Build"
             note={SHORT_NOTE}
             noteOpen
             officialNumber={12}
@@ -423,7 +423,7 @@ function Notes() {
           <StepCard
             action="Calibrate the cells"
             completedAt="08:31"
-            listTitle="Assembly"
+            listTitle="Build"
             note={LONG_NOTE}
             noteOpen
             officialNumber={12}
@@ -434,7 +434,7 @@ function Notes() {
           />
         </Specimen>
         <Specimen label="No note: no control">
-          <StepCard action="Check the loop hoses for cuts and wear" listTitle="Assembly" officialNumber={24} position={{ index: 24, total: 41 }} primaryAction={<Button size="large" variant="primary">Complete step 24</Button>} sectionTitle="Loop" state="pending" />
+          <StepCard action="Check the loop hoses for cuts and wear" listTitle="Build" officialNumber={24} position={{ index: 24, total: 41 }} primaryAction={<Button size="large" variant="primary">Complete step 24</Button>} sectionTitle="Loop" state="pending" />
         </Specimen>
         <Specimen label="A step this app added">
           <StepCard
@@ -481,7 +481,7 @@ function Overview() {
   return (
     <Section description="The overview lists every step with its state. The glyph shape, the word, and the time say the same thing as the color. A step with a note has an icon-only Why button at the end of the row, outside the row's target, and its note opens beneath the row. Values, flags, and skip reasons sit beneath the action line across the full row." id="overview" title="Step rows">
       <div className="bf-gallery__overview">
-        <StepList label="Assembly steps (mock)">
+        <StepList label="Build steps (mock)">
           <StepRow action="Read the external battery" officialNumber={8} onOpen={() => undefined} state="completed" summary="9.22 V" time="09:14" />
           <StepRow action="Read each cell in air" flag={<InlineFlag tone="alert">Cell 3C below 8.0 mV (mock)</InlineFlag>} officialNumber={9} onOpen={() => undefined} state="completed" summary="10.6 · 11.0 · 7.9 · 10.8 mV" time="09:17" />
           <StepRow action="Fit the bailout regulator" officialNumber={null} onOpen={() => undefined} state="skipped" summary="No bailout stage planned" />
@@ -600,7 +600,7 @@ function Feedback() {
         <p className="bf-gallery__note">A callout on a screen that has just loaded is a note: a screen reader hears the word &ldquo;Alert&rdquo; when it reaches it. Only an alert that appears because of the diver&rsquo;s action is announced at once (the announce prop). See the dialogs below.</p>
         <div className="bf-gallery__grid">
           <Specimen label="Empty state">
-            <EmptyState icon={<StatusIcon />} title="No cell readings yet">Each cell&rsquo;s readings appear here after a completed Assembly or Survival list.</EmptyState>
+            <EmptyState icon={<StatusIcon />} title="No cell readings yet">Each cell&rsquo;s readings appear here after a completed Build or Quick check.</EmptyState>
           </Specimen>
           <Specimen label="Unofficial notice">
             <div className="bf-gallery__stack">
@@ -754,7 +754,7 @@ function Charts() {
         <div className="bf-gallery__panel">
           <LineChart flagLegend="Flagged reading (mock)"
             axisLabel="Minutes"
-            emptyText={<EmptyState icon={<ScrubberIcon />} title="No scrubber entries yet">Minutes appear here after a completed Assembly that records the absorbent.</EmptyState>}
+            emptyText={<EmptyState icon={<ScrubberIcon />} title="No scrubber entries yet">Minutes appear here after a completed Build that records the absorbent.</EmptyState>}
             series={[{ id: "none", label: "Scrubber", points: [] }]}
             title="Empty chart"
           />
@@ -771,9 +771,9 @@ function Tiles() {
   return (
     <Section description="A label, one value exactly as recorded, when and from which list, and an optional trend or status. Mock data." id="tiles" title="Stat tiles">
       <div className="bf-stat-grid">
-        <StatTile context={`${shortStamp(last)} · Assembly`} icon={<CellIcon />} label="Cell 1 in oxygen" trend={trend(OXYGEN_SERIES[0])} trendLabel="Cell 1 oxygen readings, last 12 builds, from 52.1 to 51.4 mV" unit="mV" value="51.4" />
+        <StatTile context={`${shortStamp(last)} · Build`} icon={<CellIcon />} label="Cell 1 in oxygen" trend={trend(OXYGEN_SERIES[0])} trendLabel="Cell 1 oxygen readings, last 12 builds, from 52.1 to 51.4 mV" unit="mV" value="51.4" />
         <StatTile
-          context={`${shortStamp(last)} · Assembly`}
+          context={`${shortStamp(last)} · Build`}
           icon={<CellIcon />}
           label="Cell 3C in oxygen"
           status={<StatusBadge tone="alert">Out of range</StatusBadge>}
@@ -782,10 +782,10 @@ function Tiles() {
           unit="mV"
           value="44.6"
         />
-        <StatTile context={`${shortStamp(last)} · Assembly`} icon={<BatteryIcon />} label="External battery" trend={trend(BATTERY_SERIES[0])} trendLabel="External battery, last 12 builds, from 9.42 to 9.22 V" unit="V" value="9.22" />
+        <StatTile context={`${shortStamp(last)} · Build`} icon={<BatteryIcon />} label="External battery" trend={trend(BATTERY_SERIES[0])} trendLabel="External battery, last 12 builds, from 9.42 to 9.22 V" unit="V" value="9.22" />
         <StatTile context={`${shortStamp(last)} · Preflight`} icon={<GaugeIcon />} label="Oxygen cylinder" unit="bar" value="196" />
         <StatTile context="Since the build on 18 Dec · 3 dives" icon={<ScrubberIcon />} label="Dive time on this fill" status={<StatusBadge tone="info">Fresh fill</StatusBadge>} unit="min" value="142" />
-        <StatTile context="Last Assembly 18 Dec, 08:41" icon={<TimerIcon />} label="Since the last build" status={<StatusBadge tone="caution">Older than 24 h</StatusBadge>} value="25 h 0 min" />
+        <StatTile context="Last Build 18 Dec, 08:41" icon={<TimerIcon />} label="Since the last Build" status={<StatusBadge tone="caution">Older than 24 h</StatusBadge>} value="25 h 0 min" />
         <StatTile context="Post Dive lists, last 90 days" icon={<DiveIcon />} label="Dives" value="31" />
         <StatTile context="Cell 3C: 6 days left (mock)" icon={<CellIcon />} label="Cells due" status={<StatusBadge tone="caution">Expires soon</StatusBadge>} value="1" />
       </div>

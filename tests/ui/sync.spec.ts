@@ -115,7 +115,7 @@ test("a reopening on the other device is named in the runner before anything mor
   const server = createServer();
   const phone = await device(browser, server, "account-1");
   await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
-  await phone.page.getByRole("button", { name: /^Start Assembly/ }).first().click();
+  await phone.page.getByRole("button", { name: /^Start Build/ }).first().click();
   await runUntil(phone.page, "4");
   await startSyncing(phone.page);
 
@@ -156,7 +156,7 @@ test("a run with an entry this device cannot apply counts as no finished list, a
   const server = createServer();
   const phone = await device(browser, server, "account-1");
   await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
-  await phone.page.getByRole("button", { name: /^Start Survival/ }).first().click();
+  await phone.page.getByRole("button", { name: /^Start Quick check/ }).first().click();
   await expect(activeCard(phone.page)).toBeVisible();
   await startSyncing(phone.page);
   const started = server.rows().find((row) => row.kind === "runEvent");
@@ -251,7 +251,7 @@ test("a cell whose details, or whose changes, could not come here is said to be 
   await phone.page.goto("/#/today");
   await expect(phone.page.getByText("No cell in service or spare is expired")).toHaveCount(0);
   await phone.page.goto("/#/today");
-  await phone.page.getByRole("button", { name: /^Start Survival/ }).first().click();
+  await phone.page.getByRole("button", { name: /^Start Quick check/ }).first().click();
   await expect(activeCard(phone.page)).toBeVisible();
   for (const said of [held, missing]) await expect(phone.page.getByText(said).first()).toBeVisible();
   await openCell(phone.page, "A1");
@@ -309,7 +309,7 @@ test("a run deleted on another device while it is open says so, and no other run
   const server = createServer();
   const phone = await device(browser, server, "account-1");
   await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
-  for (const list of ["Survival", "Assembly"]) {
+  for (const list of ["Quick check", "Build"]) {
     await phone.page.goto("/#/today");
     await phone.page.getByRole("button", { name: new RegExp(`^Start ${list}`) }).first().click();
     await expect(activeCard(phone.page)).toBeVisible();
@@ -333,7 +333,7 @@ test("a finished run deleted on another device while a note is typed for it give
   const server = createServer();
   const { page } = await device(browser, server, "account-1");
   await acceptAndSetUp(page, "Second generation", "bar", { offer: true });
-  for (const list of ["Survival", "Assembly"]) {
+  for (const list of ["Quick check", "Build"]) {
     await page.goto("/#/today");
     await page.getByRole("button", { name: new RegExp(`^Start ${list}`) }).first().click();
     await page.getByRole("button", { name: "All steps" }).click();
@@ -351,7 +351,7 @@ test("a finished run deleted on another device while a note is typed for it give
   await page.goto("/#/run");
   await page.getByRole("button", { name: "Add a note" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox").fill("Meant for the Assembly run");
+  await dialog.getByRole("textbox").fill("Meant for the Build run");
   const events = server.rows().filter((row) => row.kind === "runEvent" && row.body?.includes("assembly"));
   const { runId } = (JSON.parse(events[0]?.body ?? "") as { value: { runId: string } }).value;
   server.db.raw.prepare("INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES ('account-1', 'runRecord', ?, ?, 'elsewhere', 1, NULL, 0)").run(runId, (events[0]?.hlc ?? "").replace(/[^-]+$/, "elsewhere1"));
@@ -363,6 +363,6 @@ test("a finished run deleted on another device while a note is typed for it give
   await page.goto("/#/run");
   await expect(page.getByRole("button", { name: "Add a note" })).toBeVisible();
   await page.goto("/#/today");
-  await page.getByRole("button", { name: /^Start Survival/ }).first().click();
+  await page.getByRole("button", { name: /^Start Quick check/ }).first().click();
   await expect(activeCard(page)).toBeVisible();
 });

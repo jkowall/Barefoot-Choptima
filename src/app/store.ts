@@ -52,6 +52,9 @@ export type IssueOutcome =
 /** Every way a command can end without an event. */
 export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
 
+/** The rows of Settings that open as screens of their own. Maintenance is a route. */
+export type SettingsSection = "unit" | "appearance" | "people" | "times" | "thresholds" | "signals" | "account" | "subscription" | "tag" | "storage" | "records" | "about";
+
 interface AppState {
   readonly phase: "loading" | "error" | "ready";
   readonly repo?: Repository;
@@ -72,8 +75,8 @@ interface AppState {
   readonly currentSheetRunId?: string;
   /** True while Status shows the 3D explorer, opened there or from Today. */
   readonly exploring?: boolean;
-  /** A Settings group to bring into view when Settings opens, for example from Today's storage line. */
-  readonly settingsSection?: "storage";
+  /** The Settings row that is open. Without one, Settings shows its list. Never in the address bar. */
+  readonly settingsSection?: SettingsSection;
   /** True after the app was opened from a Preflight tag, until the diver acts on Today's prompt or closes it. */
   readonly openedFromTag?: boolean;
   /** True while History shows the unit report. Never in the address bar. */
@@ -436,8 +439,8 @@ export function showExplorer(open: boolean): void {
   useApp.setState({ exploring: open });
 }
 
-/** Asks Settings to bring a group into view when it opens. Cleared once Settings has done so. */
-export function requestSettingsSection(section: "storage" | undefined): void {
+/** Opens a row of Settings as its own screen, or its list of rows. */
+export function openSettingsSection(section: SettingsSection | undefined): void {
   useApp.setState(section === undefined ? { settingsSection: undefined } : { settingsSection: section });
 }
 

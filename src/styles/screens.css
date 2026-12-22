@@ -378,17 +378,22 @@
 .bf-cell-form__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--bf-space-3); }
 
 /* Settings. */
-.bf-settings__group { padding-bottom: var(--bf-space-6); border-bottom: 1px solid var(--bf-line); }
-.bf-settings__group:last-child { border-bottom: 0; }
-.bf-settings__group > h2:focus-visible { outline-offset: 4px; }
+.bf-settings__group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-5); }
+.bf-settings__group > p, .bf-settings__group > .bf-tag > p { max-width: var(--bf-measure); }
+.bf-settings__group + .bf-settings__group { padding-top: var(--bf-space-5); border-top: 1px solid var(--bf-line); }
+.bf-settings__list { margin-top: calc(-1 * var(--bf-space-5)); border-top: 0; }
 .bf-setting { display: grid; max-width: 36rem; gap: var(--bf-space-2); }
 .bf-setting__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bf-space-3); }
 
 /* Maintenance: the diver's reminders, each a block with its status and its actions. */
-.bf-reminders { display: grid; gap: var(--bf-space-5); margin: 0; padding: 0; list-style: none; }
-.bf-reminders__item { display: grid; gap: var(--bf-space-3); padding-top: var(--bf-space-4); border-top: 1px solid var(--bf-line); }
-.bf-reminders__item:first-child { padding-top: 0; border-top: 0; }
-.bf-reminders__title { margin: 0; font-family: var(--bf-font-display); font-size: var(--bf-text-md); font-weight: 600; overflow-wrap: anywhere; }
+.bf-reminders { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--bf-line); list-style: none; }
+.bf-reminders__item { display: grid; gap: var(--bf-space-3); padding: var(--bf-space-4) 0; border-bottom: 1px solid var(--bf-line); }
+.bf-reminders__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--bf-space-4); }
+.bf-reminders__title { margin: 0; font-family: var(--bf-font-sans); font-size: 1.1875rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.bf-reminders__title:focus { outline: none; }
+.bf-reminders__facts { display: flex; flex-wrap: wrap; gap: 0 var(--bf-space-4); margin: 0; color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.5; }
+.bf-reminders__facts > div { display: flex; min-width: 0; flex-wrap: wrap; gap: 0 6px; }
+.bf-reminders__facts dd { min-width: 0; margin: 0; color: var(--bf-text); overflow-wrap: anywhere; }
 .bf-reminders__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); }
 .bf-reminder-form { display: grid; max-width: 36rem; gap: var(--bf-space-5); padding: var(--bf-space-4); border: 1px solid var(--bf-line-strong); border-radius: var(--bf-radius-lg); }
 .bf-reminder-form__interval { display: grid; gap: var(--bf-space-3); }

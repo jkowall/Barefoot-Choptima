@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronLeftIcon, SettingsIcon } from "../ui";
 import { navigate } from "./hooks";
+import { openSettingsSection } from "./store";
 import { NAV } from "./words";
 
 function StageLink({ to, className, children }: { readonly to: "today" | "settings"; readonly className: string; readonly children: ReactNode }) {
@@ -10,6 +11,7 @@ function StageLink({ to, className, children }: { readonly to: "today" | "settin
       href={`#/${to}`}
       onClick={(event) => {
         event.preventDefault();
+        if (to === "settings") openSettingsSection(undefined);
         navigate(to);
       }}
     >

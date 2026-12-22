@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /** A picture of the unit or one of its parts, drawn from the 3D model (scripts/render-rig-stills.mjs). */
 export interface StagePicture {
@@ -14,6 +14,9 @@ export interface StageProps {
   readonly title?: string;
   /** Keeps the title for assistive technology alone, where the panel leads with its own heading. */
   readonly titleHidden?: boolean;
+  /** Names the visible title for a region it labels, and lets the screen move the focus to it. */
+  readonly titleId?: string;
+  readonly titleRef?: Ref<HTMLHeadingElement>;
   /** What the screen is about, for a hidden title: a level 2 heading in the title's place. */
   readonly heading?: string;
   /** The way back, before the title. */
@@ -46,10 +49,11 @@ export interface StageProps {
  * the picture of the unit, the screen's title, and the controls that leave the screen. Everything
  * the diver reads closely or types is on the panel beside it.
  */
-export function Stage({ title, titleHidden = false, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", children }: StageProps) {
+export function Stage({ title, titleHidden = false, titleId, titleRef, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", children }: StageProps) {
   const titled = title !== undefined && !titleHidden;
   // A titled screen that was opened from another has the way back in a row of its own.
   const stacked = titled && back !== undefined;
+  const heading1 = titled && <h1 className="bf-stage__title" id={titleId} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>;
   const bar = back !== undefined || actions !== undefined || heading !== undefined || titled;
   return (
     <header className="bf-stage" data-bar={bar ? "" : undefined} data-has={children ? "content" : picture ? "picture" : undefined} data-lead={lead ? "" : undefined} data-size={size}>
@@ -57,12 +61,12 @@ export function Stage({ title, titleHidden = false, heading, back, actions, note
       {bar && (
         <div className="bf-stage__bar">
           {back}
-          {titled && !stacked && <h1 className="bf-stage__title">{title}</h1>}
+          {!stacked && heading1}
           {heading !== undefined && <h2 className="bf-stage__title">{heading}</h2>}
           {actions && <div className="bf-stage__actions">{actions}</div>}
         </div>
       )}
-      {stacked && <h1 className="bf-stage__title">{title}</h1>}
+      {stacked && heading1}
       {note && <p className="bf-stage__note">{note}</p>}
       {lead && <div className="bf-stage__lead">{lead}</div>}
       {children ?? (picture && (

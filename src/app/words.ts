@@ -66,7 +66,6 @@ export const GENERATION_SHORT = { gen1: "Gen 1", gen2: "Gen 2" } as const;
 
 export const MAINTENANCE = {
   title: "Maintenance",
-  back: "Today",
   remindersTitle: "Reminders",
   remindersEmpty: "No reminders yet. Add one for each job you want to track, with the interval you follow.",
   add: "Add a reminder",
@@ -850,8 +849,16 @@ export const CELL_FORM = {
 } as const;
 
 export const SETTINGS = {
-  maintenanceIntro: "Your own maintenance reminders, the cell order lead time, and a calendar file of their dates.",
-  maintenanceOpen: "Open Maintenance",
+  /** What each row of the list is set to now. */
+  values: {
+    unit: (generation: string, pressureUnit: string) => `${generation}, ${pressureUnit}`,
+    notEntered: "Not entered",
+    off: "Off",
+    reminders: (count: number) => (count === 0 ? "No reminders" : count === 1 ? "1 reminder" : `${count.toString()} reminders`),
+    print: "Print",
+    records: "This device only",
+  },
+  recordsTitle: "Export and import",
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",

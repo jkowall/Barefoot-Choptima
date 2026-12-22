@@ -14,7 +14,7 @@ import { startList } from "./start";
 import { unitStill } from "./stills";
 import { BUILD_KINDS, currentUnitRuns, lastBuild, nextList, startBasis, type StartBasis } from "./startBasis";
 import { useReturnGap } from "./returnGap";
-import { noteOpenedFromTag, requestSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
+import { noteOpenedFromTag, openSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, type ListChoice } from "./suggest";
 import { newerUnresolvedFinish } from "./omitted";
 import { countedStates, isUnresolved, standingOf } from "./standing";
@@ -249,7 +249,7 @@ export function Today() {
             href="#/settings"
             onClick={(event) => {
               event.preventDefault();
-              requestSettingsSection("storage");
+              openSettingsSection("storage");
               navigate("settings");
             }}
           >

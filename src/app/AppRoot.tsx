@@ -12,7 +12,7 @@ import { runInFocus } from "./runner/pickRun";
 import { Runner } from "./runner/Runner";
 import { Maintenance } from "./maintenance/Maintenance";
 import { useTheme } from "./theme";
-import { firstRunComplete, noteOpenedFromTag, openApp, useApp } from "./store";
+import { firstRunComplete, noteOpenedFromTag, openApp, openSettingsSection, useApp } from "./store";
 import { useReturnsDue } from "./returnGap";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
@@ -80,8 +80,8 @@ export function AppRoot() {
   if (!firstRunComplete(settings)) return <main className="bf-shell bf-shell__main" data-focused="" data-stage="wide"><FirstRun /></main>;
 
   const active = route === "gallery" || route === "preflight" ? "today" : route;
-  // Maintenance is reached from Today, so Today stays marked in the navigation while it shows.
-  const marked = active === "maintenance" ? "today" : active;
+  // Maintenance is a row of Settings, so Settings stays marked in the navigation while it shows.
+  const marked = active === "maintenance" ? "settings" : active;
   return (
     <AppShell
       active={marked}
@@ -90,6 +90,7 @@ export function AppRoot() {
       navigation={NAVIGATION}
       onNavigate={(key, event) => {
         event.preventDefault();
+        if (key === "settings") openSettingsSection(undefined);
         navigate(key);
       }}
       stage={active === "today" || active === "run" ? "wide" : "narrow"}

@@ -13,7 +13,7 @@ Choose Dark, Sunlight, or Match device. Sunlight is a high-contrast light theme 
 
 ## Diver and unit
 
-Diver name (up to 80 characters) and unit serial (up to 40). Both are optional, trimmed, and kept on this device and in your own exports, and sent nowhere. They appear on the build sheet of runs you start afterwards.
+Diver name (up to 80 characters) and unit serial (up to 40). Both are optional, trimmed, and kept on this device and in your own exports. The diver name is sent nowhere, and the serial would be sent only by syncing, which is not switched on yet. They appear on the build sheet of runs you start afterwards.
 
 ## Time limits
 

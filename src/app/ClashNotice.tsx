@@ -7,10 +7,11 @@ import { findStep } from "./content";
 import { formatDateTime } from "./format";
 import { recordedEntries } from "./runner/values";
 import { standingOf } from "./standing";
+import { HoldNotice } from "./SyncNotices";
 import type { LoadedRun } from "./store";
 import { CONFLICT, conflictText } from "./words";
 
-type ClashRun = Pick<LoadedRun, "events" | "content">;
+type ClashRun = Pick<LoadedRun, "events" | "content" | "hold">;
 
 function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -124,15 +125,19 @@ function isEnd(event: RunEvent): boolean {
  * checked, or whose records are incomplete, each in its own words. Violet, never red or green: it
  * says the records do not fit together, or that this build cannot tell, and what to do, then names
  * each clash with the entry it concerns: its step, its time, and its values, marked as applied or
- * not, because an entry the run does not hold is shown nowhere else. Nothing for a run whose records fit.
+ * not, because an entry the run does not hold is shown nowhere else. A run that this device may hold
+ * only part of says that first (sync.md section 7.6). Nothing for a run whose records fit.
  */
 export function ClashNotice({ run, inRunner = false }: { readonly run: ClashRun; readonly inRunner?: boolean }) {
-  const standing = standingOf(run);
-  if (standing.kind === "clear") return null;
+  // What its own entries say, apart from what sync says of it.
+  const standing = standingOf({ events: run.events, ...(run.content === undefined ? {} : { content: run.content }) });
+  if (standing.kind === "clear") return <HoldNotice run={run} />;
   const [title, body] = standing.kind === "incomplete" ? [CONFLICT.incompleteTitle, inRunner ? CONFLICT.runnerIncomplete : CONFLICT.incomplete]
     : standing.kind === "unchecked" ? [CONFLICT.uncheckedTitle, CONFLICT.unchecked]
     : [CONFLICT.title, inRunner ? CONFLICT.runnerBody : CONFLICT.body];
   return (
+    <>
+    <HoldNotice run={run} />
     <Callout title={title} tone="caution">
       <p>{body}</p>
       {standing.conflicts.length === 0 && standing.kind !== "unchecked" && <p>{CONFLICT.openSteps}</p>}
@@ -154,5 +159,6 @@ export function ClashNotice({ run, inRunner = false }: { readonly run: ClashRun;
         </>
       )}
     </Callout>
+    </>
   );
 }

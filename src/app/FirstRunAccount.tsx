@@ -1,0 +1,70 @@
+/**
+ * First run: the way in for a diver whose records are already in an account. It shows only once the
+ * server takes records, stays optional, and copies nothing by itself: signing in brings the diver
+ * back here, and a second press brings the records, settings included, which can end first run.
+ */
+import { Capacitor } from "@capacitor/core";
+import { useEffect, useState } from "react";
+import { ACCOUNT, OUTCOME_MESSAGES, PROVIDER_NAMES, PROVIDERS, clearAccountOutcome, createAccountClient, peekAccountOutcome, startUrl } from "../auth";
+import { Button, Callout } from "../ui";
+import { SyncOutcomeLine } from "./settings/SyncPanel";
+import { useApp } from "./store";
+import { beginSync, useSyncStatus } from "./sync";
+import { SYNC } from "./words";
+
+type Standing = "hidden" | "signed-out" | { readonly accountId: string };
+
+const client = createAccountClient();
+
+async function readStanding(): Promise<Standing> {
+  if (Capacitor.isNativePlatform()) return "hidden";
+  const health = await client.health();
+  if (health.accounts !== "on" || !health.sync) return "hidden";
+  const session = await client.session();
+  if (!session.ok) return "hidden";
+  return session.value.signedIn ? { accountId: session.value.accountId } : "signed-out";
+}
+
+export function FirstRunAccount() {
+  const [standing, setStanding] = useState<Standing>("hidden");
+  const [outcome] = useState(peekAccountOutcome);
+  const [leaving, setLeaving] = useState(false);
+  const { running, outcome: ended } = useSyncStatus();
+  const settings = useApp((state) => state.settings);
+
+  useEffect(() => {
+    let current = true;
+    void readStanding().then((next) => {
+      if (!current) return;
+      setStanding(next);
+      // Said here, so Settings does not say it again later.
+      if (next !== "hidden") clearAccountOutcome();
+    });
+    return () => { current = false; };
+  }, []);
+
+  if (standing === "hidden") return null;
+  return (
+    <section aria-labelledby="first-run-account" className="bf-panel">
+      <h2 className="bf-panel__title" id="first-run-account">{SYNC.firstRunTitle}</h2>
+      {outcome !== undefined && <Callout title={OUTCOME_MESSAGES[outcome].text} tone={OUTCOME_MESSAGES[outcome].tone} />}
+      <p className="bf-panel__note">{SYNC.firstRunBody}</p>
+      {standing === "signed-out" ? (
+        <div className="bf-account__buttons">
+          {PROVIDERS.map((provider) => (
+            <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <p className="bf-field__hint">{SYNC.offer}</p>
+          <SyncOutcomeLine />
+          {ended === "done" && settings?.generation === undefined && <p role="status">{SYNC.firstRunNone}</p>}
+          <div className="bf-setting__actions">
+            <Button disabled={running} onClick={() => void beginSync(standing.accountId, false)} variant="secondary">{SYNC.firstRunBring}</Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

@@ -4,6 +4,7 @@ import { clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
 import { handle } from "./index";
 import { APPLE, GOOGLE } from "./providers";
+import { ACCOUNT_HEADER } from "../src/sync/transport";
 import { createTestD1, type TestD1 } from "./testing/d1";
 import { createTestProvider, type TestProvider } from "./testing/tokens";
 
@@ -795,7 +796,8 @@ describe("account writes bound to the session the app showed", () => {
 });
 
 function change(kind: string, id: string, hlc: string, body: string | null = `{"v":1,"value":{"id":"${id}"}}`) {
-  return body === null ? { kind, id, hlc, deleted: true } : { kind, id, hlc, deleted: false, body };
+  const parent = kind === "runEvent" || kind === "cellEvent" ? { parent: "p1" } : {};
+  return body === null ? { kind, id, hlc, deleted: true, ...parent } : { kind, id, hlc, deleted: false, body, ...parent };
 }
 
 interface SyncResponse {
@@ -805,8 +807,17 @@ interface SyncResponse {
   changes: { kind: string; id: string; hlc: string; deviceId: string; deleted: boolean; body: string | null }[];
 }
 
+async function accountId(browser: Browser): Promise<string> {
+  return ((await (await browser.request("/api/auth/session")).json()) as { accountId: string }).accountId;
+}
+
+/** A call as the client makes it: for the account it last saw signed in. */
+async function call(browser: Browser, body: unknown, account?: string): Promise<Response> {
+  return browser.request("/api/sync", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json", [ACCOUNT_HEADER]: account ?? (await accountId(browser)) } });
+}
+
 async function sync(browser: Browser, body: unknown): Promise<SyncResponse> {
-  const response = await browser.request("/api/sync", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+  const response = await call(browser, body);
   expect(response.status).toBe(200);
   return (await response.json()) as SyncResponse;
 }
@@ -844,10 +855,7 @@ describe("sync transport", () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
     await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", '"first"')] });
-    const response = await browser.request("/api/sync", {
-      method: "POST",
-      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002"), change("cellRecord", "c1", "0001", null)] }),
-    });
+    const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002"), change("cellRecord", "c1", "0001", null)] });
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "conflicting-version", conflicts: [{ kind: "cellRecord", id: "c1", hlc: "0001" }] });
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 1 });
@@ -856,10 +864,7 @@ describe("sync transport", () => {
   it("refuses a push that carries one key twice with different content, and stores nothing", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
-    const response = await browser.request("/api/sync", {
-      method: "POST",
-      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"a"'), change("cellRecord", "c1", "0001", '"b"')] }),
-    });
+    const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"a"'), change("cellRecord", "c1", "0001", '"b"')] });
     expect(response.status).toBe(409);
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 0 });
   });
@@ -876,10 +881,7 @@ describe("sync transport", () => {
       (db as { batch: typeof db.batch }).batch = original;
       return original(statements);
     };
-    const response = await browser.request("/api/sync", {
-      method: "POST",
-      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"mine"')] }),
-    });
+    const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"mine"')] });
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "conflicting-version", conflicts: [{ kind: "cellRecord", id: "c1", hlc: "0001" }] });
     expect(db.raw.prepare("SELECT record_id FROM record_versions").all()).toEqual([{ record_id: "c1" }]);
@@ -897,7 +899,7 @@ describe("sync transport", () => {
         else controller.enqueue(chunk);
       },
     });
-    const response = await browser.request("/api/sync", { method: "POST", body, duplex: "half" } as RequestInit);
+    const response = await browser.request("/api/sync", { method: "POST", body, duplex: "half", headers: { [ACCOUNT_HEADER]: await accountId(browser) } } as RequestInit);
     expect(response.status).toBe(400);
     expect(sent).toBeLessThan(40);
   });
@@ -938,16 +940,136 @@ describe("sync transport", () => {
   it.each([
     [{ deviceId: "", cursor: 0 }, "invalid-device"],
     [{ deviceId: "d", cursor: -1 }, "invalid-cursor"],
-    [{ deviceId: "d", cursor: 0, changes: [change("drafts", "x", "1")] }, "invalid-kind"],
-    [{ deviceId: "d", cursor: 0, changes: [{ kind: "runRecord", id: "x", hlc: "1", deleted: false, body: { parsed: 1.0 } }] }, "invalid-body"],
-    [{ deviceId: "d", cursor: 0, changes: [{ kind: "runRecord", id: "x", hlc: "1", deleted: true, body: "{}" }] }, "invalid-body"],
-    [{ deviceId: "d", cursor: 0, changes: [change("runRecord", "x", "1", "x".repeat(70_000))] }, "body-too-large"],
+    [{ deviceId: "d", cursor: 0, changes: [null] }, "invalid-change"],
+    [{ deviceId: "d", cursor: 0, changes: [{ kind: "runRecord", id: "x", deleted: true }] }, "invalid-change"],
     [{ deviceId: "d", cursor: 0, changes: Array.from({ length: 201 }, (_, i) => change("runEvent", `e${i}`, "1")) }, "too-many-changes"],
   ])("refuses a malformed request (%#: %s)", async (body, code) => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
-    const response = await browser.request("/api/sync", { method: "POST", body: JSON.stringify(body) });
+    const response = await call(browser, body);
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: code });
+  });
+
+  it.each([
+    ["an unknown kind", change("drafts", "x", "1"), "invalid"],
+    ["a body that is not text", { kind: "runRecord", id: "x", hlc: "1", deleted: false, body: { parsed: 1.0 } }, "invalid"],
+    ["a deletion with a body", { kind: "runRecord", id: "x", hlc: "1", deleted: true, body: "{}" }, "invalid"],
+    ["a deletion of a kind that has none", change("settings", "settings", "1", null), "invalid"],
+    ["an event that names no run", { kind: "runEvent", id: "x", hlc: "1", deleted: false, body: "{}" }, "invalid"],
+    ["a record that names a parent", { ...change("cellRecord", "x", "1"), parent: "p1" }, "invalid"],
+    ["a record one byte too large", change("runRecord", "x", "1", "x".repeat(65_537)), "too-large"],
+    ["a record too large in bytes though not in characters", change("runRecord", "x", "1", "\u20ac".repeat(21_846)), "too-large"],
+    ["a run event one byte too large", change("runEvent", "x", "1", "x".repeat(262_145)), "too-large"],
+  ])("names the one entry it cannot store and stores nothing of the batch: %s", async (_name, entry, reason) => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const response = await call(browser, { deviceId: "d", cursor: 0, changes: [change("runRecord", "fine", "1"), entry] });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "entry-refused", entry: { kind: entry.kind, id: entry.id, hlc: "1" }, reason });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 0 });
+  });
+
+  it("takes bodies up to the limit of their kind", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const answer = await sync(browser, { deviceId: "d", cursor: 0, changes: [change("runRecord", "r", "1", "x".repeat(65_536)), change("runEvent", "e", "1", "x".repeat(262_144)), change("reminder", "m", "1")] });
+    expect(answer.accepted).toBe(3);
+  });
+
+  it("refuses a call for another account than the one signed in, and one that names none, before it reads or returns anything", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const a = await accountId(browser);
+    await sync(browser, { deviceId: "d", cursor: 0, changes: [change("runRecord", "r1", "1")] });
+    await browser.signInWithGoogle("account-b");
+    await sync(browser, { deviceId: "other", cursor: 0, changes: [change("runRecord", "b1", "1")] });
+    for (const body of [{ deviceId: "d", cursor: 0, changes: [change("runRecord", "r2", "1")] }, { deviceId: "d", cursor: 0, changes: [] }, "not json"]) {
+      const response = await call(browser, body, a);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "account-changed" });
+      const unnamed = await browser.request("/api/sync", { method: "POST", body: JSON.stringify(body) });
+      expect(unnamed.status).toBe(409);
+      expect(await unnamed.json()).toEqual({ error: "account-changed" });
+    }
+    expect(db.raw.prepare("SELECT record_id FROM record_versions ORDER BY seq").all()).toEqual([{ record_id: "r1" }, { record_id: "b1" }]);
+  });
+
+  it("leaves out of a page only what the request carries, so two installations with one device id get each other's work", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const first = change("runRecord", "r1", "1");
+    expect((await sync(browser, { deviceId: "same", cursor: 0, changes: [first] })).changes).toEqual([]);
+    const copy = await sync(browser, { deviceId: "same", cursor: 0, changes: [change("runRecord", "r2", "2")] });
+    expect(copy.changes.map(({ id }) => id)).toEqual(["r1"]);
+    // Another device's version under the same key is not this request's.
+    const other = await sync(browser, { deviceId: "other", cursor: 0, changes: [change("runRecord", "r1", "1", '"else"')] });
+    expect(other.changes.map(({ id, body }) => [id, body])).toEqual([["r1", first.body], ["r2", change("runRecord", "r2", "2").body]]);
+  });
+
+  describe("a deletion", () => {
+    const stored = () => db.raw.prepare("SELECT kind, record_id AS id, hlc, deleted FROM record_versions ORDER BY seq").all();
+
+    it.each([
+      ["runRecord", "runEvent"],
+      ["cellRecord", "cellEvent"],
+    ])("of a %s removes its versions and its events, and nothing of another", async (kind, event) => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const of = (id: string, parent: string) => ({ ...change(event, id, "2"), parent });
+      const same = kind === "runRecord" ? change("cellRecord", "gone", "1") : change("runRecord", "gone", "1");
+      await sync(browser, { deviceId: "a", cursor: 0, changes: [change(kind, "gone", "1"), change(kind, "gone", "9"), of("e1", "gone"), of("e2", "stays"), change(kind, "stays", "1"), same] });
+      // The one in the same request goes too, whichever comes first.
+      await sync(browser, { deviceId: "b", cursor: 0, changes: [of("e3", "gone"), change(kind, "gone", "5", null), of("e4", "gone")] });
+      expect(stored()).toEqual([
+        { kind: event, id: "e2", hlc: "2", deleted: 0 },
+        { kind, id: "stays", hlc: "1", deleted: 0 },
+        { kind: same.kind, id: "gone", hlc: "1", deleted: 0 },
+        { kind, id: "gone", hlc: "5", deleted: 1 },
+      ]);
+    });
+
+    it("takes what is sent of the record afterwards, stores nothing of it, and refuses nothing", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      await sync(browser, { deviceId: "a", cursor: 0, changes: [change("runRecord", "r", "5", null), change("reminder", "m", "5", null)] });
+      const late = [change("runRecord", "r", "9"), { ...change("runEvent", "e", "9"), parent: "r" }, change("reminder", "m", "9"), change("runRecord", "r", "8", null), change("reminder", "fine", "9")];
+      const answer = await sync(browser, { deviceId: "b", cursor: 0, changes: late });
+      expect(answer.accepted).toBe(late.length);
+      // The deletion reaches the sender in the same answer.
+      expect(answer.changes).toEqual([expect.objectContaining({ kind: "runRecord", id: "r", deleted: true, body: null }), expect.objectContaining({ kind: "reminder", id: "m", deleted: true })]);
+      expect(stored().map((row) => [row.id, row.hlc, row.deleted])).toEqual([["r", "5", 1], ["m", "5", 1], ["r", "8", 1], ["fine", "9", 0]]);
+      // And again, as a retry.
+      expect((await sync(browser, { deviceId: "b", cursor: answer.cursor, changes: late })).accepted).toBe(late.length);
+      expect(stored()).toHaveLength(4);
+    });
+
+    it("of one account leaves another's records alone", async () => {
+      const [me, them] = [new Browser(), new Browser()];
+      await me.signInWithGoogle("me");
+      await them.signInWithGoogle("them");
+      await sync(them, { deviceId: "t", cursor: 0, changes: [change("runRecord", "r", "1")] });
+      await sync(me, { deviceId: "m", cursor: 0, changes: [change("runRecord", "r", "5", null)] });
+      await sync(them, { deviceId: "t", cursor: 0, changes: [change("runRecord", "r", "6")] });
+      expect(stored().filter((row) => row.deleted === 0)).toHaveLength(2);
+    });
+  });
+
+  it("finds what a push touches by its key, never by reading all the account holds", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const statements = new Set<string>();
+    const { prepare } = db;
+    db.prepare = (sql) => {
+      statements.add(sql);
+      return prepare(sql);
+    };
+    await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "r1", "0001", null), change("cellRecord", "c1", "0002")] });
+    const versions = [...statements].filter((sql) => sql.includes("record_versions") && !sql.startsWith("SELECT MAX(seq)")); // The highest is the index's last entry.
+    expect(versions.length).toBeGreaterThanOrEqual(5);
+    const plan = versions.flatMap((sql) => (db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { readonly detail: string }[]).map((row) => row.detail));
+    const touches = plan.filter((line) => /^(SEARCH|SCAN) (record_versions|stored|gone)\b/.test(line));
+    expect(touches.length).toBeGreaterThanOrEqual(6);
+    expect(touches.filter((line) => line.startsWith("SCAN") || line.endsWith("(user_id=?)"))).toEqual([]);
   });
 });

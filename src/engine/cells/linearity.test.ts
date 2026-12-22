@@ -16,7 +16,7 @@ type FlagRow = readonly [LinearityFlag["kind"], readonly CellPosition[], "low" |
 
 function reading(position: CellPosition, gas: "air" | "oxygen", raw: string, cellId: string | undefined): CellReading {
   const parsed = parseDecimal(raw);
-  return { ...(cellId === undefined ? {} : { cellId }), position, gas, raw, millivolts: parsed.ok ? parsed.value : Number.NaN, at: AT, runId: RUN };
+  return { ...(cellId === undefined ? {} : { cellId }), position, gas, raw, millivolts: parsed.ok ? parsed.value : Number.NaN, at: AT, hlc: AT, runId: RUN };
 }
 
 function readings(pairs: readonly Pair[], withIds = true): CellReading[] {
@@ -328,7 +328,7 @@ describe("linearity rules", () => {
   it("3.3.4 a cell swapped between the two readings is not a pair; nor is one reading with an id and one without", () => {
     const swapped = readings(L1).map((r) => (r.position === "2" && r.gas === "oxygen" ? { ...r, cellId: "c9" } : r));
     expect(checkLinearity({ readings: swapped, thresholds: DEFAULT_LINEARITY_THRESHOLDS })).toMatchObject({ notMeasured: ["2"], betweenCellsChecked: false });
-    const half = readings(L1).map((r) => (r.position === "3C" && r.gas === "air" ? { position: r.position, gas: r.gas, raw: r.raw, millivolts: r.millivolts, at: r.at, runId: r.runId } : r));
+    const half = readings(L1).map((r) => (r.position === "3C" && r.gas === "air" ? { position: r.position, gas: r.gas, raw: r.raw, millivolts: r.millivolts, at: r.at, hlc: r.hlc, runId: r.runId } : r));
     expect(checkLinearity({ readings: half, thresholds: DEFAULT_LINEARITY_THRESHOLDS }).notMeasured).toEqual(["3C"]);
   });
 

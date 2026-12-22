@@ -17,10 +17,13 @@ import { formatCalendarDate } from "../../engine/cells/messages";
 import { CELL_ORDER_NOTE, describeInterval, describeReminder, REMINDER_SOURCE_NOTE } from "../../engine/reminders/messages";
 import { Button, Callout, ConfirmDialog, DeleteIcon, DocumentIcon, InlineFlag, NumberField, PlusIcon, SegmentedChoice, severityTone, Stage, TextField } from "../../ui";
 import { datedFileName, localCalendarDate } from "../format";
+import { MissingCellDetails } from "../DueCells";
+import { cellsUncertain } from "../due";
 import { useNow } from "../hooks";
 import { BackLink } from "../StageLink";
 import { deleteReminder, saveReminder, updateSettings, useApp, type ReminderFields } from "../store";
-import { ERRORS, EXPORT, MAINTENANCE } from "../words";
+import { useSyncs } from "../sync";
+import { ERRORS, EXPORT, MAINTENANCE, SYNC } from "../words";
 import { saveText } from "../settings/download";
 import { NumberSetting, wholeIn } from "../settings/Settings";
 import { calendarEvents } from "./calendarFile";
@@ -54,6 +57,7 @@ export function Maintenance() {
   const today = localCalendarDate(now);
   const [editing, setEditing] = useState<Editing>(undefined);
   const [deleting, setDeleting] = useState<ReminderRecord | undefined>(undefined);
+  const syncs = useSyncs();
   const [failed, setFailed] = useState(false);
   const [calendarFailed, setCalendarFailed] = useState(false);
   // Reminders whose Done today is being saved: a second click before it settles would be refused
@@ -78,11 +82,12 @@ export function Maintenance() {
     // The date at the moment of the click, not the display clock, which ticks once a minute.
     const fields: ReminderFields = { title: reminder.title, interval: reminder.interval, noticeDays: reminder.noticeDays, notes: reminder.notes, lastDoneOn: todayAtAction() };
     // Based on the version shown: a completion or edit from another tab in between is not overwritten.
-    const outcome = await saveReminder(fields, reminder.id, reminder.updated);
+    const outcome = await saveReminder(fields, reminder);
     setFailed(!outcome.ok);
   };
 
   const orders = useCellOrders(today);
+  const uncertain = useApp(cellsUncertain);
   const events = calendarEvents(reminders, cells, lead);
   const download = async () => {
     // On the web a browser download; in the native shells the share sheet, as for exports.
@@ -139,6 +144,7 @@ export function Maintenance() {
         <section aria-labelledby="maintenance-order" className="bf-panel">
           <h2 className="bf-panel__title" id="maintenance-order">{MAINTENANCE.orderTitle}</h2>
           {orders.length > 0 && <ul className="bf-due">{orders.map((order) => <CellOrderItem key={order.cellId} order={order} />)}</ul>}
+          <MissingCellDetails />
           <p className="bf-panel__note">{CELL_ORDER_NOTE.text}</p>
           <NumberSetting
             hint={<>{MAINTENANCE.orderHint(CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)} {lead === undefined ? MAINTENANCE.orderOff : MAINTENANCE.orderCurrent(lead)}</>}
@@ -162,7 +168,7 @@ export function Maintenance() {
           <h2 className="bf-panel__title" id="maintenance-calendar">{MAINTENANCE.calendarTitle}</h2>
           <p className="bf-panel__note">{MAINTENANCE.calendarIntro}</p>
           {calendarFailed && <Callout announce title={EXPORT.failedTitle} tone="alert">{EXPORT.saveFailedBody}</Callout>}
-          {events.length === 0 ? <p className="bf-panel__empty">{MAINTENANCE.calendarEmpty}</p> : (
+          {events.length === 0 ? <p className="bf-panel__empty">{uncertain ? MAINTENANCE.calendarEmptyHere : MAINTENANCE.calendarEmpty}</p> : (
             <div className="bf-export__item">
               <Button icon={<DocumentIcon />} onClick={() => void download()} variant="secondary">{MAINTENANCE.calendarButton}</Button>
               <p className="bf-field__hint">{MAINTENANCE.calendarSnapshot}</p>
@@ -173,7 +179,7 @@ export function Maintenance() {
         <p className="bf-panel__note">{REMINDER_SOURCE_NOTE.text}</p>
 
         <ConfirmDialog
-          body={<p>{deleting === undefined ? "" : MAINTENANCE.deleteBody(deleting.title)}</p>}
+          body={<><p>{deleting === undefined ? "" : MAINTENANCE.deleteBody(deleting.title)}</p>{syncs && <p>{SYNC.deleteEverywhere}</p>}</>}
           confirmIcon={<DeleteIcon />}
           confirmLabel={MAINTENANCE.deleteConfirm}
           confirmTone="irreversible"
@@ -239,6 +245,8 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
   const [notice, setNotice] = useState(String(reminder?.noticeDays ?? DEFAULT_REMINDER_NOTICE_DAYS));
   const [notes, setNotes] = useState(reminder?.notes ?? "");
   const [tried, setTried] = useState(false);
+  // The version the form opened with, so a change made since, in another tab or by an import, is kept.
+  const [base] = useState(reminder);
   const [failed, setFailed] = useState<"storage" | "conflict" | "deleted" | undefined>(undefined);
   // One save at a time: a second submit before the first settles would store a second new reminder.
   const [saving, setSaving] = useState(false);
@@ -273,8 +281,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
     inFlight.current = true;
     setSaving(true);
     try {
-      // Based on the version the form opened with, so a change made since in another tab is kept.
-      const outcome = await saveReminder(fields, reminder?.id, reminder?.updated);
+      const outcome = await saveReminder(fields, base);
       if (outcome.ok) onDone();
       else setFailed("conflict" in outcome ? "conflict" : "deleted" in outcome ? "deleted" : "storage");
     } finally {

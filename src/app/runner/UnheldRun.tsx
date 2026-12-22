@@ -2,6 +2,7 @@ import { useState } from "react";
 import { abandonRun } from "../../engine";
 import { Button, Callout, ConfirmDialog, Stage } from "../../ui";
 import { ClashNotice } from "../ClashNotice";
+import { HeldNotice, HoldNotice } from "../SyncNotices";
 import { isNewerContent, titleOfRun } from "../content";
 import { navigate } from "../hooks";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -51,7 +52,8 @@ export function UnheldRun({ run }: { readonly run: LoadedRun }) {
           <p>{newer ? UNHELD.newerBody : canEnd ? UNHELD.olderBody : UNHELD.olderEndedBody}</p>
         </Callout>
         {/* That it could not be checked follows from the list being gone, which is said above. */}
-        {standingOf(run).kind !== "unchecked" && <ClashNotice run={run} />}
+        {standingOf(run).kind === "unchecked" ? <HoldNotice run={run} /> : <ClashNotice run={run} />}
+        <HeldNotice id={run.runId} of="run" />
         <ConfirmDialog
           body={RUNNER.abandonBody}
           confirmLabel={RUNNER.abandonConfirm}

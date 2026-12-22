@@ -3,10 +3,10 @@ import type { ChecklistKind, UnitGeneration } from "../checklists/types";
 import { compareInstants, nextStep, progress } from "../engine";
 import { AddedBadge, Button, Callout, CautionIcon, CheckIcon, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, severityTone, Stage, StatusBadge } from "../ui";
 import { dayLists, type DayList } from "./day";
-import { DueCellList } from "./DueCells";
+import { DueCellList, MissingCellDetails } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, isNewerContent, runTitle, titleOfRun } from "./content";
-import { dueCells, type DueCell } from "./due";
+import { cellsUncertain, dueCells, undatedCells, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
 import { SettingsLink } from "./StageLink";
@@ -16,10 +16,12 @@ import { BUILD_KINDS, currentUnitRuns, lastBuild, nextList, startBasis, type Sta
 import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, openSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, type ListChoice } from "./suggest";
-import { newerUnresolvedFinish } from "./omitted";
+import { unresolvedLast } from "./omitted";
 import { canGoOn, countedStates, isUnresolved, standingOf } from "./standing";
+import { useSyncs } from "./sync";
+import { CellNotices, SyncLine } from "./SyncNotices";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, RESUME, STAGE, SUGGESTION_REASONS, TAG, TODAY, UNHELD } from "./words";
+import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, RESUME, STAGE, SUGGESTION_REASONS, SYNC, TAG, TODAY, UNHELD } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 import { Paywall } from "./subscription/Paywall";
@@ -44,6 +46,7 @@ interface PendingStart {
 }
 
 export function Today() {
+  const uncertain = useApp(cellsUncertain);
   const { runs, cells, reminders, settings, busy, openedFromTag } = useApp();
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
@@ -57,6 +60,7 @@ export function Today() {
     startRequest.current += 1;
   }, []);
   const storageFacts = useStorageFacts();
+  const syncs = useSyncs();
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
   const staleSeconds = staleThreshold(settings);
@@ -68,17 +72,18 @@ export function Today() {
   const states = countedStates(unitRuns);
   const facts = lastBuild({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   // An unresolved run finished after every run that counts, whichever list it was.
-  const latestCounted = states
-    .flatMap((state) => (state.status === "completed" && state.endedAt !== undefined ? [state.endedAt] : []))
-    .sort((a, b) => compareInstants(b, a))[0];
-  const unresolved = newerUnresolvedFinish(unitRuns, KINDS, latestCounted);
+  const unresolved = unresolvedLast(unitRuns);
   const unresolvedKind = unresolved === undefined ? "clear" : standingOf(unresolved).kind;
-  const [unresolvedTitle, unresolvedBody] = unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
+  // Its entries fit together, and this device may hold only part of them.
+  const onlyHeld = unresolved?.hold !== undefined && standingOf({ events: unresolved.events, ...(unresolved.content === undefined ? {} : { content: unresolved.content }) }).kind === "clear";
+  const [unresolvedTitle, unresolvedBody] = onlyHeld ? [SYNC.todayHoldTitle, SYNC.todayHoldBody]
+    : unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
     : unresolvedKind === "incomplete" ? [CONFLICT.todayIncompleteTitle, CONFLICT.todayIncompleteBody]
     : [CONFLICT.todayTitle, CONFLICT.todayBody];
   const suggestion = nextList({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   const today = localCalendarDate(now);
   const due = dueCells(cells, today);
+  const undated = undatedCells(cells, today).length;
   const active = runs
     .filter((run) => run.state.status === "active")
     .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
@@ -122,7 +127,7 @@ export function Today() {
     const last = basis.build?.latest;
     const body = basis.build === undefined
       ? [ACKNOWLEDGE.expiredBody]
-      : [last === undefined ? ACKNOWLEDGE.staleNone : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody];
+      : [last === undefined ? ACKNOWLEDGE.staleNone : last.ageSeconds === undefined ? ACKNOWLEDGE.staleAhead : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody];
     setPending({ choice, title: choiceTitle(choice, generation), body, basis });
   };
 
@@ -165,6 +170,8 @@ export function Today() {
         />
         <div className="bf-lead">
           <OutcomeCallout message={error} />
+          <SyncLine />
+          <CellNotices />
 
           {openedFromTag === true && <TagPrompt active={active.filter((run) => unitRuns.includes(run))} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
 
@@ -196,12 +203,11 @@ export function Today() {
 
         <section aria-labelledby="today-due" className="bf-panel">
           <h2 className="bf-panel__title" id="today-due" tabIndex={-1}>{TODAY.dueTitle}</h2>
-          {cells.length === 0 ? (
-            <p className="bf-panel__empty">{TODAY.dueNoCells}</p>
-          ) : due.length === 0 ? (
-            <p className="bf-panel__empty">{TODAY.dueNone}</p>
-          ) : (
+          <MissingCellDetails />
+          {due.length > 0 ? (
             <DueCellList due={due} />
+          ) : uncertain ? null : (
+            <p className="bf-panel__empty">{cells.length === 0 ? TODAY.dueNoCells : undated === 0 ? TODAY.dueNone : TODAY.dueNoneUndated(undated)}</p>
           )}
         </section>
       </div>
@@ -244,7 +250,7 @@ export function Today() {
 
       {storageLine && (
         <section aria-label={TODAY.storageLink} className="bf-storage-line">
-          <p>{TODAY.storageLine}</p>
+          <p>{syncs ? SYNC.storageLine : TODAY.storageLine}</p>
           <a
             href="#/settings"
             onClick={(event) => {
@@ -308,7 +314,7 @@ function TodayFigures({ run, facts, due }: { readonly run: LoadedRun | undefined
   const message = first?.expiry ? { title: first.expiry.headline, severity: first.expiry.severity } : first?.suspect ? { title: first.suspect.text, severity: first.suspect.severity } : undefined;
   return (
     <>
-      {run?.content !== undefined ? <RunFigure content={run.content} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
+      {run?.content !== undefined ? <RunFigure content={run.content} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : facts.latest.ageSeconds === undefined ? <p className="bf-stage__figureline">{TODAY.buildAhead}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
       {first !== undefined && message !== undefined && (
         <button className="bf-stage__flag" data-tone={severityTone(message.severity)} onClick={() => showSection("today-due")} type="button">
           <strong><CautionIcon />{first.position === undefined ? TODAY.spare : TODAY.position(first.position)}</strong>
@@ -384,7 +390,7 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
       <div className="bf-run-card__body">
         <h2 className="bf-run-card__title">{title}</h2>
         <p className="bf-run-card__step">
-          {content === undefined ? (isNewerContent(run.state.content) ? UNHELD.activeNewer : UNHELD.activeOlder) : unresolved ? CONFLICT.activeNote : next ? (
+          {content === undefined ? (isNewerContent(run.state.content) ? UNHELD.activeNewer : UNHELD.activeOlder) : unresolved ? (run.hold === undefined ? CONFLICT.activeNote : SYNC.activeHold) : next ? (
             <>
               <span className="bf-run-card__label">{TODAY.atStep}</span>
               {next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}
@@ -410,22 +416,25 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
   const title = build?.content?.text.title ?? facts.latest.kind;
   const prebreatheAt = build?.state.steps[PREBREATHE_STEP_ID]?.completedAt;
   const prebreatheAge = prebreatheAt === undefined ? undefined : secondsBetween(prebreatheAt, now);
+  const { ageSeconds } = facts.latest;
   return (
     <>
       <dl className="bf-facts">
         <div>
           <dt>{title}</dt>
-          <dd><span className="bf-facts__value">{TODAY.ago(formatSpan(facts.latest.ageSeconds))}</span><span className="bf-facts__when">{formatDateTime(facts.latest.endedAt)}</span></dd>
+          <dd><span className="bf-facts__value">{ageSeconds === undefined ? TODAY.aheadAge : TODAY.ago(formatSpan(ageSeconds))}</span><span className="bf-facts__when">{formatDateTime(facts.latest.endedAt)}</span></dd>
         </div>
         {prebreatheAt !== undefined && prebreatheAge !== undefined && (
           <div>
             <dt>{TODAY.prebreathe}</dt>
-            <dd><span className="bf-facts__value">{TODAY.ago(formatSpan(prebreatheAge))}</span><span className="bf-facts__when">{formatDateTime(prebreatheAt)}</span></dd>
+            <dd><span className="bf-facts__value">{ageSeconds === undefined ? TODAY.aheadAge : TODAY.ago(formatSpan(prebreatheAge))}</span><span className="bf-facts__when">{formatDateTime(prebreatheAt)}</span></dd>
           </div>
         )}
       </dl>
       {facts.stale && (
-        <Callout title={TODAY.staleTitle} tone="caution">{TODAY.staleBody(formatSpan(facts.latest.ageSeconds), formatSpan(staleSeconds))}</Callout>
+        <Callout title={ageSeconds === undefined ? TODAY.aheadTitle : TODAY.staleTitle} tone="caution">
+          {ageSeconds === undefined ? TODAY.aheadBody : TODAY.staleBody(formatSpan(ageSeconds), formatSpan(staleSeconds))}
+        </Callout>
       )}
     </>
   );

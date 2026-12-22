@@ -5,6 +5,10 @@ import { THRESHOLDS, createDriver, checklistText, definition, testId, textPack }
 
 const EXPECTED_EXPORTS = [
   "CALENDAR_UID_DOMAIN",
+  "LINK_MAX_IDS",
+  "linkCount",
+  "linkEntries",
+  "uncoveredEntries",
   "CELL_ORDER_LEAD_MAX_DAYS",
   "CELL_ORDER_LEAD_MIN_DAYS",
   "DEFAULT_REMINDER_NOTICE_DAYS",
@@ -45,6 +49,10 @@ const EXPECTED_EXPORTS = [
   "expiryLevel",
   "flagsForPosition",
   "foldCells",
+  "lastWork",
+  "laterFirst",
+  "mayFollow",
+  "orderUnknown",
   "liveRuns",
   "positionSeries",
   "pressureSeries",
@@ -59,6 +67,7 @@ const EXPECTED_EXPORTS = [
   "suggestManufactureMonth",
   "valueByRole",
   // The in-water cell comparison from a dive log: pure readers, no command.
+  "CLOCK_SLACK_SECONDS",
   "DEFAULT_DIVERGENCE_THRESHOLDS",
   "DIVERGENCE_PERCENT_MAX",
   "DIVERGENCE_PERCENT_MIN",

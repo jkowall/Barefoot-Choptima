@@ -114,13 +114,29 @@ export type RunEvent = EventBase &
     /** `gapSeconds` is absent when no clock measured the gap (rule 8.1). Version 0.1.0 always wrote it. */
     | { readonly type: "run.resumed"; readonly gapSeconds?: number }
     | { readonly type: "note.added"; readonly text: string; readonly stepId?: string }
+    /**
+     * Names entries of version 0.1.0 in `after` and does nothing else (documentation/sync.md section
+     * 8.4). `last` is on the last link of a chain; a chain without it is part of one.
+     */
+    | { readonly type: "run.linked"; readonly last?: true }
     | { readonly type: "run.completed"; readonly linearityThresholds?: LinearityThresholds }
     | { readonly type: "run.abandoned"; readonly reason?: string; readonly linearityThresholds?: LinearityThresholds }
   );
 
 export type RunEventType = RunEvent["type"];
 
-/** The mutable part of a run. Last write wins by `updated`; the device id inside the stamp breaks ties. */
+/**
+ * When each field of a mutable record was last set or removed, by the field's name, for the version
+ * stamped `at` (documentation/sync.md 4.2). Two versions merge field by field by these.
+ */
+export interface FieldStamps {
+  readonly at: Hlc;
+  readonly stamps: Readonly<Record<string, Hlc>>;
+  /** The same for the fields that stay on the device. An export carries them, and nothing sent does. */
+  readonly deviceOnly?: Readonly<Record<string, Hlc>>;
+}
+
+/** The mutable part of a run. Last write wins, field by field; the device id inside a stamp breaks ties. */
 export interface RunRecord {
   /** The run id. */
   readonly id: string;
@@ -128,6 +144,7 @@ export interface RunRecord {
   readonly updated: Hlc;
   /** Tombstone. A deleted run stays in storage so the deletion can sync. */
   readonly deleted: boolean;
+  readonly fieldStamps?: FieldStamps;
 }
 
 export interface RunHeader {

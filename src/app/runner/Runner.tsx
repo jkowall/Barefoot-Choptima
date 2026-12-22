@@ -1,30 +1,32 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { abandonRun, completeRun, heldBy, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
+import { abandonRun, cellsByPosition, completeRun, foldCells, heldBy, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, ListIcon, ModelIcon, OriginNote, ProgressStrip, RunIcon, Stage, type StepVisualState } from "../../ui";
-import { addedMarkFor, runTitle, type RunContent } from "../content";
+import { addedMarkFor, findStep, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { useReturnGap } from "../returnGap";
-import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { ERRORS, GENERATION_SHORT, NAV, RUNNER, STAGE } from "../words";
 import { standingOf } from "../standing";
 import { ClashNotice } from "../ClashNotice";
-import { DueCellList } from "../DueCells";
-import { dueCells } from "../due";
+import { HeldNotice, ReopenedNotice } from "../SyncNotices";
+import { DueCellList, MissingCellDetails } from "../DueCells";
+import { cellsWithoutDetails, dueCells } from "../due";
 import { localCalendarDate } from "../format";
 import { BackLink } from "../StageLink";
 import { stepStill, unitStill } from "../stills";
 import { Overview } from "./Overview";
-import { pickRun } from "./pickRun";
+import { chosenRunGone, pickRun } from "./pickRun";
 import { RunDetails } from "./RunDetails";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
 import { Summary } from "./Summary";
 import { UnheldRun } from "./UnheldRun";
+import { standingTyped, typedIn, withInput, type Typed } from "./typedFor";
 import { recordedMedia } from "../../rig/media";
 import { StepModel } from "../../rig/RigViewer";
 
@@ -35,7 +37,34 @@ export function Runner() {
   // because another tab finished or abandoned the run reloads it as ended, and the summary that
   // replaces the active run must still say that nothing was recorded.
   const [message, setMessage] = useState<{ readonly runId: string; readonly message: ScreenMessage | undefined } | undefined>(undefined);
+  const gone = chosenRunGone(runs, currentRunId);
+  // The run that the runner came to by itself is the one chosen from here on, so that its deletion
+  // elsewhere is noticed and no other run takes its place under what the diver is typing. One that
+  // had ended is let go again when the diver leaves: the next time, a run in progress comes first.
+  const picked = currentRunId === undefined && run !== undefined ? run.runId : undefined;
+  const ended = run !== undefined && run.state.status !== "active";
+  const letGo = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (picked === undefined) return;
+    letGo.current = ended ? picked : undefined;
+    selectRun(picked);
+  }, [picked, ended]);
+  useEffect(() => () => {
+    if (letGo.current !== undefined && useApp.getState().currentRunId === letGo.current) selectRun(undefined);
+  }, []);
   if (settings === undefined) return null;
+  if (gone) {
+    return (
+      <>
+        <Stage illustration={STAGE.illustration} picture={settings.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)} size="short" title={NAV.run} />
+        <div className="bf-screen">
+          <Callout actions={<Button onClick={() => { selectRun(undefined); navigate("today"); }} variant="primary">{RUNNER.goToday}</Button>} announce title={RUNNER.deletedTitle} tone="caution">
+            <p>{RUNNER.deletedBody}</p>
+          </Callout>
+        </div>
+      </>
+    );
+  }
   if (run === undefined) {
     return (
       <>
@@ -54,12 +83,12 @@ export function Runner() {
   const shown = message?.runId === run.runId ? message.message : undefined;
   const runId = run.runId;
   if (run.state.status !== "active") {
-    return <Summary content={run.content} message={shown} run={run} />;
+    return <Summary content={run.content} key={run.runId} message={shown} run={run} />;
   }
   return <ActiveRun content={run.content} error={shown} key={run.runId} run={run} setError={(next) => setMessage({ runId, message: next })} />;
 }
 
-type Drafts = Readonly<Record<string, Readonly<Record<string, FieldInput>>>>;
+type Drafts = Readonly<Record<string, Typed>>;
 
 interface ActiveRunProps {
   readonly run: LoadedRun;
@@ -70,7 +99,7 @@ interface ActiveRunProps {
 }
 
 function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
-  const { busy, cells, settings } = useApp();
+  const { busy, cells, cellEvents, cellsHeld, settings } = useApp();
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
@@ -104,8 +133,8 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     let cancelled = false;
     void listDrafts(run.runId).then((list) => {
       if (cancelled) return;
-      const loaded: Record<string, Record<string, FieldInput>> = {};
-      for (const draft of list) loaded[draft.stepId] = { ...draft.values };
+      const loaded: Record<string, Typed> = {};
+      for (const draft of list) loaded[draft.stepId] = typedIn(draft);
       setDrafts((current) => ({ ...loaded, ...current }));
     });
     return () => { cancelled = true; };
@@ -142,7 +171,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     void deleteSpentDrafts(run.runId, spent).then((kept) => {
       const back = (kept ?? []).filter((draft) => draftTurns.current.get(draft.stepId) === turns.get(draft.stepId));
       if (back.length === 0) return;
-      setDrafts((current) => ({ ...current, ...Object.fromEntries(back.map((draft) => [draft.stepId, { ...draft.values }])) }));
+      setDrafts((current) => ({ ...current, ...Object.fromEntries(back.map((draft) => [draft.stepId, typedIn(draft)])) }));
     });
   }, [run.events, run.runId]);
 
@@ -166,13 +195,14 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     // A step held back by a pending earlier step of the redo takes no values (rule 8.7).
     if (heldBy(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, stepId) !== undefined) return;
     const turn = nextTurn(stepId);
-    const values = { ...(drafts[stepId] ?? {}), [fieldId]: value };
-    setDrafts((current) => ({ ...current, [stepId]: values }));
+    // By the cells this screen shows, like the value that was typed into it.
+    const typed = withInput(findStep(definition, stepId)?.step, drafts[stepId], cellsByPosition(foldCells(cellEvents)), fieldId, value);
+    setDrafts((current) => ({ ...current, [stepId]: typed }));
     // A later keystroke or a completion since makes this result stale: the later one's stands.
     // The run as this tab knows it now: a draft typed before a completion or reopening it has not
     // heard of yet is then dropped by storage, not stamped as if typed after it.
     const known = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.events ?? run.events;
-    void writeDraft({ runId: run.runId, stepId, values }, spendIds(known, stepId)).then((result) => {
+    void writeDraft({ runId: run.runId, stepId, ...typed }, spendIds(known, stepId)).then((result) => {
       if (draftTurns.current.get(stepId) !== turn) return;
       if (result !== undefined && "dropped" in result) {
         // Storage kept nothing of this write, though nothing failed: the step was spent, or
@@ -182,7 +212,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         const stored = result.stored;
         setDrafts((current) => {
           const rest = Object.fromEntries(Object.entries(current).filter(([id]) => id !== stepId));
-          return stored === undefined ? rest : { ...rest, [stepId]: { ...stored.values } };
+          return stored === undefined ? rest : { ...rest, [stepId]: typedIn(stored) };
         });
         setError({ title: ERRORS.notSavedTitle, body: stored === undefined ? ERRORS.draftDroppedBody : ERRORS.draftReplacedBody, tone: "caution" });
         void reloadRun(run.runId);
@@ -252,6 +282,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         {band(<BackLink to="today" />)}
         <div className="bf-screen bf-runner">
           <ClashNotice inRunner run={run} />
+          <HeldNotice id={run.runId} of="run" />
           <OutcomeCallout message={error} />
           <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
             <div className="bf-runner__footer">
@@ -266,6 +297,20 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   }
 
+  // What another device did to the run, said before anything more is recorded in it (sync.md section 7).
+  const fromElsewhere = (
+    <>
+      <ReopenedNotice
+        runId={run.runId}
+        stepLabel={(stepId) => {
+          const number = views.find((candidate) => candidate.stepId === stepId)?.officialNumber ?? null;
+          return `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
+        }}
+      />
+      <HeldNotice id={run.runId} of="run" />
+    </>
+  );
+
   // Rule 8.1: when no clock can tell how long the run sat, that is a gap like one past the threshold.
   // Rule 8.2: once shown, the return stays due whatever the clock reads next.
   if (gap.due) {
@@ -274,6 +319,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         {band(<BackLink to="today" />)}
         <div className="bf-screen bf-runner">
           <OutcomeCallout message={error} />
+          {fromElsewhere}
           <ReturnGate content={content} gapSeconds={gap.gapSeconds} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
           {abandonDialog}
         </div>
@@ -298,6 +344,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         {band(<BackLink to="today" />)}
         <div className="bf-screen bf-runner">
           <OutcomeCallout message={error} />
+          {fromElsewhere}
           <Recheck awaiting={recheck} content={content} onAbandon={() => setAbandoning(true)} onReopenedWith={onReopenedWith} onRunChanged={setError} run={run} />
           {abandonDialog}
         </div>
@@ -345,6 +392,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const messages = (
     <>
       <OutcomeCallout message={error} />
+      {fromElsewhere}
       {unsaved.size > 0 && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.draftNotSavedBody}</Callout>}
     </>
   );
@@ -354,10 +402,11 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const isBuild = state.kind === "assembly" || state.kind === "survival";
   const dueInService = isBuild ? dueCells(cells, localCalendarDate(now)).filter((item) => item.entry.state.status === "in-service") : [];
   const anyCompleted = Object.values(state.steps).some((step) => step?.status === "completed");
-  const duePanel = dueInService.length === 0 ? null : (
+  const duePanel = dueInService.length === 0 && !(isBuild && (cellsWithoutDetails(cells, cellEvents).length > 0 || cellsHeld.length > 0)) ? null : (
     <section aria-labelledby="run-due" className="bf-panel bf-runner__due">
       <h2 className="bf-panel__title" id="run-due">{RUNNER.dueTitle}</h2>
-      <DueCellList due={dueInService} />
+      <MissingCellDetails inServiceOnly />
+      {dueInService.length > 0 && <DueCellList due={dueInService} />}
     </section>
   );
 
@@ -441,13 +490,16 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   } else if (focusedId !== undefined) {
     const index = views.findIndex((candidate) => candidate.stepId === focusedId);
+    const typed = standingTyped(findStep(definition, focusedId)?.step, drafts[focusedId], cellsByPosition(foldCells(cellEvents)));
     body = (
       <>
         {!anyCompleted && duePanel}
+        {typed.replaced.length > 0 && <Callout announce title={ERRORS.readingReplacedTitle(typed.replaced.join(" and "))} tone="caution">{ERRORS.readingReplacedBody}</Callout>}
+        {typed.unknown.length > 0 && <Callout announce title={ERRORS.readingUnknownTitle(typed.unknown.join(", "))} tone="caution">{ERRORS.readingUnknownBody}</Callout>}
         <StepFocus
           back={backTo(views[index - 1]?.stepId)}
           content={content}
-          inputs={drafts[focusedId] ?? {}}
+          inputs={typed.values}
           key={focusedId}
           now={now}
           onCompleted={onCompleted}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
-import { cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
+import { cellExpiry, cellSeries, expiryLevel, foldCells, runLinearity } from "../../engine";
 import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
 import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellCheckLine, type Notice } from "../../engine/cells/messages";
 import { Button, Callout, ChevronLeftIcon, ConfirmDialog, DeleteIcon, ReasonDialog, Stage, StatusBadge, severityTone } from "../../ui";
@@ -8,12 +8,13 @@ import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspec
 import { CellCheckReport, CellFlagBody } from "../cellCheck";
 import { titleOfRun } from "../content";
 import { formatDateTime, localCalendarDate } from "../format";
-import { useNow } from "../hooks";
+import { clockNow, useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { CELLS, REPORT, STAGE } from "../words";
-import { newerUnresolvedReading } from "../omitted";
+import { HeldNotice } from "../SyncNotices";
+import { useSyncs } from "../sync";
+import { CELLS, REPORT, STAGE, STATUS, SYNC } from "../words";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
 import { NoticeLines } from "../NoticeLines";
@@ -68,9 +69,13 @@ type Dialog =
 
 /** A cell's page: expiry and which clock set it, details, actions its state offers, the latest check, readings, and history. */
 function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdit: () => void }) {
-  const { cells, cellEvents, runs, settings, busy } = useApp();
-  const today = localCalendarDate(useNow(60_000));
+  const { cells, cellEvents, cellsRevision, runs, settings, busy } = useApp();
+  const syncs = useSyncs();
+  useNow(60_000);
+  const today = localCalendarDate(clockNow());
   const [dialog, setDialog] = useState<Dialog>(undefined);
+  /** The version of the cells when the open dialog was opened: what it asks was judged by it. */
+  const [asked, setAsked] = useState(cellsRevision);
   const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const { record, state } = entry;
   const offered = offeredActions(state);
@@ -79,9 +84,14 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const expiryMessage = describeExpiry(expiry, level, state.status, record.doNotUseAfter);
   const points = cellSeries(statsRuns(runs), record.id, thresholds(settings));
 
-  const act = async (make: Parameters<typeof recordCellEvent>[0]) => {
+  const ask = (next: Dialog) => {
+    setAsked(cellsRevision);
+    setDialog(next);
+  };
+  const act = async (make: Parameters<typeof recordCellEvent>[0], holds?: Parameters<typeof recordCellEvent>[2]) => {
+    const seen = dialog === undefined ? cellsRevision : asked;
     setDialog(undefined);
-    setMessage(cellOutcomeMessage(await recordCellEvent(make)));
+    setMessage(cellOutcomeMessage(await recordCellEvent(make, seen, holds)));
   };
 
   // Deleting this cell deletes its installs: a cell one of them took out of service goes back in.
@@ -89,17 +99,20 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     ? restoredByDeleting(record.id, cellEvents).map((item) => ({ ...item, serial: cells.find((cell) => cell.record.id === item.cellId)?.record.serial ?? item.cellId }))
     : [];
 
+  const expiredAt = (ms: number) => expiryLevel(expiry, localCalendarDate(ms)) === "expired";
+  const expiredNow = () => expiredAt(clockNow());
+  // Both the day the entry is dated and the day it is stored on: the clock can be set back in between.
+  const notExpired = (at: string) => !expiredAt(Date.parse(at)) && !expiredNow();
   const install = (position: CellPosition) => {
-    const displaced = displacedBy(position, record.id, cells.map((cell) => cell.state));
+    const displaced = displacedBy(position, record.id, Object.values(foldCells(cellEvents)));
     const displacedEntry = displaced === undefined ? undefined : cells.find((cell) => cell.record.id === displaced.cellId);
-    const prompt = installPrompt(state, level === "expired", displaced);
-    if (prompt.ask) setDialog({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
-    else void act((context) => installEvent(state, position, context));
+    const prompt = installPrompt(state, expiredNow(), displaced);
+    if (prompt.ask) ask({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
+    else void act((context) => installEvent(state, position, context), notExpired);
   };
 
   const suspect = state.suspect && state.status !== "retired";
-  const { air, oxygen } = latestReadings(points, runs, { cellId: record.id });
-  const ratio = [...points].reverse().find((point) => point.ratio !== undefined)?.ratio;
+  const { air, oxygen, airFrom, oxygenFrom, ratioFrom } = latestReadings(points, runs, { cellId: record.id });
 
   return (
     <>
@@ -122,6 +135,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
       />
       <div className="bf-screen bf-cell-page">
         <OutcomeCallout message={message} />
+        <HeldNotice id={record.id} of="cell" />
         {suspect && (
           <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
             {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
@@ -139,9 +153,10 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
           <dl aria-label={CELLS.latestReadings} className="bf-counts bf-cell-page__figures">
             <div><dt>{CELLS.lastAir}</dt><dd>{air?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
             <div><dt>{CELLS.lastOxygen}</dt><dd>{oxygen?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
-            <div><dt>{CELLS.lastRatio}</dt><dd>{ratio?.toFixed(2) ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+            <div><dt>{CELLS.lastRatio}</dt><dd>{ratioFrom?.ratio?.toFixed(2) ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
           </dl>
         )}
+        {ratioFrom !== undefined && (ratioFrom !== airFrom || ratioFrom !== oxygenFrom) && <p className="bf-panel__note">{CELLS.ratioFrom(listName(runs, ratioFrom.runId), formatDateTime(ratioFrom.at))}</p>}
 
         <LatestCheck cellId={record.id} points={points} runs={runs} />
 
@@ -173,9 +188,9 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
                 <Button disabled={busy} key={position} onClick={() => install(position)} variant="secondary">{CELLS.installAt(position)}</Button>
               ))}
               {offered.remove && <Button disabled={busy} onClick={() => void act((context) => removeEvent(state, context))} variant="secondary">{CELLS.remove}</Button>}
-              {offered.markSuspect && <Button disabled={busy} onClick={() => setDialog({ kind: "suspect" })} variant="secondary">{CELLS.markSuspect}</Button>}
+              {offered.markSuspect && <Button disabled={busy} onClick={() => ask({ kind: "suspect" })} variant="secondary">{CELLS.markSuspect}</Button>}
               {offered.clearSuspect && <Button disabled={busy} onClick={() => void act((context) => clearSuspectEvent(state, context))} variant="secondary">{CELLS.clearSuspect}</Button>}
-              {offered.retire && <Button disabled={busy} onClick={() => setDialog({ kind: "retire" })} variant="secondary">{CELLS.retire}</Button>}
+              {offered.retire && <Button disabled={busy} onClick={() => ask({ kind: "retire" })} variant="secondary">{CELLS.retire}</Button>}
             </div>
           )}
         </section>
@@ -189,7 +204,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         <History cells={cells} state={state} />
 
         <section aria-label={CELLS.delete} className="bf-cell-page__delete">
-          <Button icon={<DeleteIcon />} onClick={() => setDialog({ kind: "delete" })} variant="destructive">{CELLS.delete}</Button>
+          <Button icon={<DeleteIcon />} onClick={() => ask({ kind: "delete" })} variant="destructive">{CELLS.delete}</Button>
         </section>
 
         <ConfirmDialog
@@ -205,7 +220,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
                   {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
                 </Callout>
               )}
-              {dialog.displaced !== undefined && <p>{CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p>}
+              {dialog.prompt.displaced !== undefined && <p>{dialog.displaced === undefined ? CELLS.installDisplacesUnknown(dialog.position) : CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p>}
             </div>
           ) : ""}
           confirmTone={dialog?.kind === "install" ? dialog.prompt.tone : "forward"}
@@ -214,7 +229,9 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
           onConfirm={() => {
             if (dialog?.kind === "install") {
               const position = dialog.position;
-              void act((context) => installEvent(state, position, context));
+              // The cell expired while this was open, at midnight: ask again, and say so.
+              if (expiredNow() && !dialog.prompt.expired) install(position);
+              else void act((context) => installEvent(state, position, context), (at) => dialog.prompt.expired || notExpired(at));
             }
           }}
           open={dialog?.kind === "install"}
@@ -247,6 +264,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
           body={
             <>
               {CELLS.deleteBody.map((line) => <p key={line}>{line}</p>)}
+              {syncs && <p>{SYNC.deleteEverywhere}</p>}
               {restored.length > 0 && (
                 <Callout title={CELLS.deleteRestoresTitle(restored.length)} tone="caution">
                   {restored.map((item) => <p key={item.cellId}>{CELLS.deleteRestores(item.serial, item.position)}</p>)}
@@ -260,7 +278,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
           onCancel={() => setDialog(undefined)}
           onConfirm={() => {
             setDialog(undefined);
-            void deleteCell(record.id).then((error) => setMessage(error === undefined ? undefined : cellOutcomeMessage({ ok: false, storage: error })));
+            void deleteCell(record.id, asked).then((outcome) => setMessage(cellOutcomeMessage(outcome)));
           }}
           open={dialog?.kind === "delete"}
           title={CELLS.deleteTitle}
@@ -289,13 +307,15 @@ function listName(runs: readonly LoadedRun[], runId: string): string {
 function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const latest = points.at(-1);
+  const { newerLeftOut, newerPairLeftOut, orderUnknown } = latestReadings(points, runs, { cellId });
   const run = latest === undefined ? undefined : runs.find((candidate) => candidate.runId === latest.runId);
   const report = run?.content === undefined ? undefined : describeLinearityResult(runLinearity(run.content.definition, run.state, thresholds(settings)));
   return (
     <section aria-labelledby="cell-latest-check" className="bf-panel bf-summary__section">
       <h2 className="bf-panel__title" id="cell-latest-check">{CELLS.latestCheckTitle}</h2>
       {/* Rule 5.17: a reading in a run whose merged records clash is never silently passed over for an older one. */}
-      {newerUnresolvedReading(runs, { cellId }, latest?.at) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
+      {(newerLeftOut || newerPairLeftOut) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
+      {orderUnknown && <Callout title={STATUS.readingOrder} tone="caution" />}
       {latest === undefined || report === undefined ? (
         <>
           <p className="bf-panel__empty">{CELLS.noCheck}</p>

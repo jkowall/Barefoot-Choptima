@@ -13,6 +13,7 @@ import { NOTE_MAX_LENGTH } from "../limits";
 import { nextList } from "../startBasis";
 import { standingOf } from "../standing";
 import { ClashNotice } from "../ClashNotice";
+import { HeldNotice } from "../SyncNotices";
 import { acknowledgementText } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { NAV, RUNNER, STAGE, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
@@ -125,6 +126,7 @@ export function Summary({ run, content, message }: {
           </dl>
           {officialLink}
           <ClashNotice run={run} />
+          <HeldNotice id={run.runId} of="run" />
           {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
         </header>
 

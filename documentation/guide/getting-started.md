@@ -24,7 +24,7 @@ The first time you open the app on a device, it shows two screens, and nothing e
 2. **Your unit.** You choose:
    - **Unit generation:** First generation or Second generation. There is no default, because the lists differ between generations and new runs use your choice.
    - **Pressure unit:** bar or psi. There is no default. Pressures are recorded in the unit you choose here, exactly as you type them. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A recorded value is never converted.
-   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports, and sent nowhere. They appear on the printed [build sheet](history.md).
+   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. The diver name is sent nowhere, and the serial would be sent only by syncing, which is not switched on yet. They appear on the printed [build sheet](history.md).
 
    "Save and continue" opens [Today](today.md).
 
@@ -50,7 +50,7 @@ The app is a progressive web app, so a browser can install it to your Home Scree
 
 ## Working offline
 
-After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that Settings on the website asks this site's own server whether accounts are available, which carries none of your records. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
+After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that first run and Settings on the website ask this site's own server whether accounts are available, which carries none of your records. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
 
 Timers keep time from the clock and survive a reload. In this build, the sound and vibration at a timer's minimum run only while the app is open and active, and the app sends no background or lock-screen notification. A signal can still be missed, so watch the timer. While a run is active the app asks the browser to keep the screen on, where the browser supports it.
 

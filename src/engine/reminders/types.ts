@@ -5,7 +5,7 @@
  * storage, and nothing reads a clock: `today` is the diver's local calendar date, passed in.
  */
 import type { CalendarDate } from "../cells/types";
-import type { Hlc } from "../types";
+import type { FieldStamps, Hlc } from "../types";
 
 export type IntervalUnit = "days" | "months";
 
@@ -15,7 +15,7 @@ export interface ReminderInterval {
   readonly unit: IntervalUnit;
 }
 
-/** One maintenance reminder. Last write wins by `updated`, like a cell record. */
+/** One maintenance reminder. Last write wins, field by field, like a cell record. */
 export interface ReminderRecord {
   /** UUIDv7. */
   readonly id: string;
@@ -30,6 +30,7 @@ export interface ReminderRecord {
   readonly updated: Hlc;
   /** Tombstone. A deleted reminder stays stored, with its text emptied, so the deletion can sync. */
   readonly deleted: boolean;
+  readonly fieldStamps?: FieldStamps;
 }
 
 export const REMINDER_TITLE_MAX_LENGTH = 80;

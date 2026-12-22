@@ -140,6 +140,16 @@
 .bf-pause__next > span:first-child { color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 600; }
 .bf-pause__step { display: flex; flex-wrap: wrap; gap: var(--bf-space-1) var(--bf-space-2); color: var(--bf-text-muted); }
 .bf-pause__actions { display: flex; flex-direction: column-reverse; gap: var(--bf-space-2); }
+/* What comes after the step in focus. Only where the panel has room under it. */
+.bf-next-steps { display: none; }
+@media (min-width: 900px) and (min-height: 640px) {
+  .bf-next-steps { display: grid; max-width: 48rem; grid-template-columns: 4rem minmax(0, 1fr); margin-top: var(--bf-space-8); padding-top: var(--bf-space-5); border-top: 1px solid var(--bf-line); }
+  .bf-next-steps h2 { color: var(--bf-text-muted); font-family: var(--bf-font-sans); font-size: 1.0625rem; font-weight: 400; line-height: 1.6; }
+  .bf-next-steps ul { display: grid; gap: var(--bf-space-2); margin: 0; padding: 0; list-style: none; }
+  .bf-next-steps li { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); font-size: 1.0625rem; line-height: 1.6; }
+  .bf-next-steps li > :nth-child(3) { grid-column: 2; }
+  .bf-next-steps__number { font-variant-numeric: tabular-nums; }
+}
 .bf-pause__actions .bf-button { width: 100%; }
 @media (min-width: 900px) {
   .bf-pause { gap: var(--bf-space-6); }

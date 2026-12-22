@@ -189,7 +189,8 @@ test("the theme setting switches the whole app, and Match device follows the dev
   const appearance = page.getByRole("region", { name: "Appearance" });
   await appearance.getByRole("radio", { name: "Sunlight" }).click({ force: true });
   await expect(root).toHaveAttribute("data-theme", "light-hc");
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f7f3ea");
+  // The stage tops every screen in both themes, so the browser bar keeps its color.
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#cfd8d7");
   // The choice is kept: a reload paints in it before the records open.
   await page.reload();
   await expect(root).toHaveAttribute("data-theme", "light-hc");

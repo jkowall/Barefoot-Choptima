@@ -161,7 +161,7 @@ const SWATCHES: readonly { readonly group: string; readonly items: readonly (rea
 
 function Foundations() {
   return (
-    <Section description="Warm near-black surfaces beside the logo's black field, cream type from its lettering, gold from its engraving, and the ribbon red kept for chrome. Color meaning is a safety rule; every state also carries a shape and a word." id="foundations" title="Foundations">
+    <Section description="Near-black surfaces with a little of the stage's green, cream type from the logo's lettering, gold from its engraving, and the ribbon red kept for the brand. Color meaning is a safety rule; every state also carries a shape and a word." id="foundations" title="Foundations">
       <div className="bf-gallery__swatches">
         {SWATCHES.map((group) => (
           <div className="bf-gallery__swatch-group" key={group.group}>

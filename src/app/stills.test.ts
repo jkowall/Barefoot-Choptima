@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { defaultUnit, unitChoices } from "../rig/config";
 import { mappedSteps, parts, partsForStep } from "../rig/parts";
-import { partsStill, partStill, stepStill, unitStill } from "./stills";
+import { cellStill, partsStill, partStill, stepStill, unitStill } from "./stills";
 
 const GENERATIONS = ["gen1", "gen2"] as const;
 
 describe.each(GENERATIONS)("the %s stills", (generation) => {
-  it("has a picture of the whole unit in every bag color, and one of its parts", () => {
+  it("has a picture of the whole unit in every bag color, one of its parts, and one of a cell", () => {
     const colors = Object.keys(unitChoices.bagColor) as (keyof typeof unitChoices.bagColor)[];
     const sources = colors.map((bagColor) => unitStill(generation, { ...defaultUnit, bagColor }).src);
     expect(new Set(sources).size).toBe(colors.length);
     expect(partsStill(generation).src).toBeTruthy();
+    expect(cellStill(generation).src).not.toBe(partStill(generation, "cells").src);
   });
 
   it("names every part a mapped step covers, as the 3D view does", () => {

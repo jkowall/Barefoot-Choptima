@@ -451,6 +451,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         stale={stale.includes(focusedId)}
         stepId={focusedId}
       />
+      <NextSteps content={content} steps={views.slice(index + 1).filter((candidate) => candidate.status === "pending").slice(0, 2)} />
       </>
     );
   }
@@ -481,6 +482,28 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         {abandonDialog}
       </div>
     </div>
+  );
+}
+
+/** The next pending steps, where a wide screen has room for them under the step in focus. */
+function NextSteps({ content, steps }: { readonly content: RunContent; readonly steps: ReturnType<typeof orderedSteps> }) {
+  if (steps.length === 0) return null;
+  return (
+    <section aria-labelledby="next-steps" className="bf-next-steps">
+      <h2 id="next-steps">{RUNNER.pauseNext}</h2>
+      <ul>
+        {steps.map((step) => {
+          const added = addedMarkFor(content, step.stepId);
+          return (
+            <li key={step.stepId}>
+              <span className="bf-next-steps__number">{step.officialNumber}</span>
+              <span>{content.text.steps[step.stepId]?.action} {added && <AddedBadge label={added.label} />}</span>
+              {added?.note && <OriginNote note={added.note} />}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

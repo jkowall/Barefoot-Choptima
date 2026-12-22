@@ -16,7 +16,7 @@
     </style>
 
 
-    <!-- Launch screen: the badge on the app background (#0c0b09, the same color as the adaptive
+    <!-- Launch screen: the badge on the app background (#131615, the same color as the adaptive
          icon's background). Android 12 and later draw it through the system splash screen. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>

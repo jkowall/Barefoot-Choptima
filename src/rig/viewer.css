@@ -8,9 +8,11 @@
   overflow: hidden;
   container-type: inline-size;
 }
-.rig, .rig-step { font-size: var(--bf-text-sm); }
+.rig, .rig-step, .rig-setup { font-size: var(--bf-text-sm); }
 /* The explorer is a screen of its own, edge to edge. */
 .rig { overflow: clip; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); background: var(--bf-bg); }
+/* The rig setup in Settings: the explorer's controls in one column of the screen. */
+.rig-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-4); max-width: 36rem; }
 .rig-top, .rig-row, .rig-bottom, .rig-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -69,8 +71,8 @@
 .rig-action { border-color: var(--bf-line-strong); color: var(--bf-text); background: var(--bf-surface-2); }
 .rig button:disabled { cursor: default; }
 .rig-action:disabled { opacity: .68; }
-.rig button:not(:disabled):hover, .rig-camera button:hover { background: var(--bf-surface-3); color: var(--bf-text); }
-.rig .rig-pills button[aria-pressed="true"] {
+.rig button:not(:disabled):hover, .rig-setup .rig-pills button:hover, .rig-setup .rig-action:hover, .rig-camera button:hover { background: var(--bf-surface-3); color: var(--bf-text); }
+.rig .rig-pills button[aria-pressed="true"], .rig-setup .rig-pills button[aria-pressed="true"] {
   font-weight: 600;
   background: var(--bf-chosen);
   color: var(--bf-chosen-ink);

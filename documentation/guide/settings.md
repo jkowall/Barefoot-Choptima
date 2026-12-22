@@ -7,6 +7,10 @@ Settings is a list. Each row shows its current value and opens a screen of its o
 - **Unit generation.** First generation or Second generation. A change asks first ("Use the second generation lists?") and applies to runs you start afterwards. Runs already started keep theirs.
 - **Pressure unit.** bar or psi, changed on one tap. Pressures you type from now on are recorded in this unit, exactly as typed, including in a run that is already open. A value already typed but not yet recorded keeps the unit it shows until you clear the field. Values already recorded keep the unit they were typed in. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. Stored values are never converted, and a chart converts only to plot values of mixed units on one axis, while its table shows each value as typed.
 
+## Rig setup
+
+What the pictures and the 3D model of your unit show. It changes no list, limit, or reading. **Unit setup** holds the bag color, oxygen cylinder, diluent fitting, controller, secondary display, scrubber, skid plate, and scooter ring. **Tanks & BCD** holds the tank mount, cylinders, BCD, regulators, and stage cylinders. Each change is saved when you make it, and one setup is kept. **Show 3D** shows the model above the fields. It is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
+
 ## Appearance
 
 Choose Dark, Sunlight, or Match device. Sunlight is a high-contrast light theme for bright daylight. Match device follows your device's light or dark setting. Colors mean the same thing in every theme.

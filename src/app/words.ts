@@ -1041,6 +1041,8 @@ export const SETTINGS = {
   generationTitle: (which: string) => `Use the ${which} generation lists?`,
   generationBody: (which: string) => `Lists you start from now on are the ${which} generation lists. Runs already started keep theirs. Choose the generation of the unit you dive.`,
   generationConfirm: (which: string) => `Use the ${which} generation lists`,
+  rigTitle: "Rig setup",
+  rigIntro: "What the pictures and the 3D model of your unit show. It changes no list, limit, or reading.",
   peopleTitle: "Diver and unit",
   save: "Save",
   saved: "Saved.",

@@ -2,13 +2,13 @@ import { useId, useState, type ReactNode } from "react";
 import type { UnitGeneration } from "../checklists/types";
 import { compareInstants, nextStep, progress, staleSteps, stepsToReverify } from "../engine";
 import { navigate } from "../app/hooks";
-import { exploreFrom, openStatusRecords, selectCell, selectRun, updateSettings, useApp, type LoadedRun } from "../app/store";
+import { exploreFrom, openSettingsSection, openStatusRecords, selectCell, selectRun, updateSettings, useApp, type LoadedRun } from "../app/store";
 import { runTitle } from "../app/content";
-import { GENERATION_SHORT } from "../app/words";
+import { GENERATION_SHORT, NAV, SETTINGS } from "../app/words";
 import { Button, ChevronRightIcon, ModelIcon } from "../ui";
 import { bcdNames, defaultUnit, initialRig, mediaNames, rigLabel, unitChoices, type Media } from "./config";
 import { available, controlsFor } from "./controls";
-import { Choices, Equipment } from "./Equipment";
+import { Choices } from "./Equipment";
 import type { DiverPose } from "./framing";
 import { cueFor, inTray } from "./guide";
 import { recordedMedia } from "./media";
@@ -25,8 +25,7 @@ const stages = {
 const layerNames = { unit: "Rebreather", tanks: "Tanks", bcd: "BCD", diver: "Diver" };
 const layerKeys = Object.keys(layerNames) as (keyof Layers)[];
 type Stage = keyof typeof stages;
-const modeNames = { parts: "Parts", gear: "Equipment", follow: "Checklist" };
-const gearNames = { cylinders: "Tanks & BCD", rebreather: "Unit setup" };
+const modeNames = { parts: "Parts", follow: "Checklist" };
 const assemblies = {
   cells: "Oxygen cells", power: "Batteries", scrubber: "Scrubber", lid: "Lid",
   dsv: "Mouthpiece", loopHoses: "Hoses", counterlungs: "Counterlungs", head: "Head",
@@ -135,7 +134,7 @@ export function StepModel({ run, step }: { run: LoadedRun; step: string }) {
       <Viewport generation={generation} view={view} />
       {mapped && !id && <p className="rig-note">Offboard oxygen selected. The onboard bottle and regulator are hidden.</p>}
       <p className="rig-note">
-        {id === "scrubber" && <>{mediaNames[view.media ?? rig.media ?? "cartridge"]} preview from {view.media ? "this checklist" : "equipment settings"}. </>}
+        {id === "scrubber" && <>{mediaNames[view.media ?? rig.media ?? "cartridge"]} preview from {view.media ? "this checklist" : "your rig setup"}. </>}
         {ILLUSTRATION_NOTE}
       </p>
     </section>
@@ -153,7 +152,6 @@ export function RigViewer({ generation, back }: { generation: UnitGeneration; ba
   const step = run && currentStep(run);
   const associated = step && stepPart(step);
   const [mode, setMode] = useState<keyof typeof modeNames>("parts");
-  const [gear, setGear] = useState<keyof typeof gearNames>("cylinders");
   const [actions, setActions] = useState<string[]>([]);
   const [layers, setLayers] = useState<Layers>(stages.unit);
   const [diverPose, setDiverPose] = useState<DiverPose>("auto");
@@ -197,11 +195,6 @@ export function RigViewer({ generation, back }: { generation: UnitGeneration; ba
     if (item.detail === "Safety clip") setActions(current => current.filter(key => key !== "shutoff"));
     setTray(togglePart(tray, item));
   }
-  function gearView(next: keyof typeof gearNames) {
-    setGear(next);
-    if (next === "rebreather") setLayers(stages.unit);
-    else setLayers(current => ({ ...current, tanks: true, bcd: true }));
-  }
   async function changeMedia(media: Media) {
     if (mediaSave === "writing" || media === (rig.media ?? "cartridge")) return;
     setMediaSave("writing");
@@ -236,7 +229,6 @@ export function RigViewer({ generation, back }: { generation: UnitGeneration; ba
   function changeMode(next: keyof typeof modeNames) {
     setMode(next);
     setIsolated(false);
-    if (next === "gear") { setSpread(0); gearView(gear); }
     if (next === "follow") {
       setSpread(0);
       if (step === "cover-and-cylinder" && layers.unit) setLayers(stages.unit);
@@ -267,7 +259,7 @@ export function RigViewer({ generation, back }: { generation: UnitGeneration; ba
       <div className="rig-main">
         <div className="rig-visual">
           <div className="rig-studio">
-            <Viewport generation={generation} view={view} rear={mode === "gear" && gear === "cylinders" && visibleLayers.tanks} onFace={setFace} onPick={pick} onDetails={setDetails} />
+            <Viewport generation={generation} view={view} onFace={setFace} onPick={pick} onDetails={setDetails} />
             <div className="rig-caption">
               <span>{isolated ? "Isolated" : spread > 0 ? "Exploded" : bcdOnly ? "BCD only" : face ?? "3D view"}</span>
               <span>{highlightedNames(view).join(", ") || "Drag to rotate"}</span>
@@ -288,24 +280,6 @@ export function RigViewer({ generation, back }: { generation: UnitGeneration; ba
         </div>
         <div className="rig-panel">
           <Choices label="Explorer panel" options={modeNames} value={mode} choose={changeMode} />
-          {mode === "gear" && <Choices label="Equipment category" options={gearNames} value={gear} choose={gearView} />}
-          <div hidden={mode !== "gear"}>
-            <Equipment rig={rig} unitSetup={gear === "rebreather"} bcdOnly={bcdOnly}
-              toggleBcdView={() => setLayers(bcdOnly ? stages.rig : { ...stages.rig, unit: false, tanks: false })}
-              onUnitChange={next => {
-                // A color or tank change should never empty the diver's tray.
-                const present = (item: Selection) => {
-                  if (!available(item.part, { ...rig, unit: next })) return false;
-                  if (item.detail === "Skid plate") return next.skidPlate;
-                  if (item.detail === "Scooter ring") return next.scooterRing;
-                  if (item.part === "controller" && item.detail) return next.controller === "nerd2";
-                  if (item.part === "power" && item.detail?.startsWith("Controller")) return next.controller === "petrel3";
-                  return true;
-                };
-                setSelected(item => item && present(item) ? item : undefined);
-                setTray(items => items.filter(present));
-              }} />
-          </div>
           {mode === "follow" && (
             <>
               {active.length > 1 && <label className="rig-field">Active list
@@ -405,6 +379,9 @@ export function RigViewer({ generation, back }: { generation: UnitGeneration; ba
               )}
             </>
           )}
+          <button type="button" className="rig-link" onClick={() => { openSettingsSection("rig"); navigate("settings"); }}>
+            Change the {SETTINGS.rigTitle.toLowerCase()} in {NAV.settings} <ChevronRightIcon />
+          </button>
         </div>
       </div>
       {tray.length > 0 && (

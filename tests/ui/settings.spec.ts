@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, completeActive, deliverChanges, expectDraftsSaved, fillValues, holdableChanges, holdChanges, openFresh, overviewRow, runToFinish, runUntil, START, SURVIVAL_VALUES } from "./app";
+import { acceptAndSetUp, activeCard, completeActive, deliverChanges, expectDraftsSaved, fillValues, holdableChanges, holdChanges, openFresh, openSetting, overviewRow, runToFinish, runUntil, START, SURVIVAL_VALUES } from "./app";
 
 async function openSettings(page: Page): Promise<void> {
   await page.goto("/#/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 }
 
-/** Saves one number setting from its own group. */
+/** Saves one number setting on its own screen. */
 async function saveNumber(page: Page, group: string, label: string, value: string): Promise<void> {
+  await openSetting(page, group);
   const region = page.getByRole("region", { name: group });
   await region.getByLabel(label).fill(value);
   await region.getByLabel(label).locator("xpath=ancestor::div[contains(@class,'bf-setting')][1]").getByRole("button", { name: "Save" }).click();
@@ -38,7 +39,7 @@ async function settingsRecord(page: Page): Promise<Record<string, unknown>> {
 test("keeps every setting across a reload, stores a name trimmed, and refuses a threshold out of bounds at its field", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await openSettings(page);
+  await openSetting(page, "Your unit");
   const unit = page.getByRole("region", { name: "Your unit" });
   // A change of generation asks first; the stored generation stays until the diver confirms.
   await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
@@ -55,6 +56,7 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   // The pressure unit writes on one tap.
   await unit.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
   await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await openSetting(page, "Diver and unit");
   const people = page.getByRole("region", { name: "Diver and unit" });
   await people.getByLabel("Diver name").fill("  Ana Diver  ");
   await people.getByLabel("Unit serial").fill(" CM-0042 ");
@@ -64,6 +66,7 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await saveNumber(page, "Time limits", "A build counts as stale after", "12");
   await saveNumber(page, "Cell check thresholds", "Between cells", "4");
   await saveNumber(page, "Cell check thresholds", "Against the expected ratio", "6.5");
+  await openSetting(page, "Timer signals");
   const signals = page.getByRole("region", { name: "Timer signals" });
   await signals.getByRole("switch", { name: "Sound" }).click();
   await expect(signals.getByRole("switch", { name: "Sound" })).not.toBeChecked();
@@ -79,20 +82,45 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
 
   await page.reload();
   await openSettings(page);
+  // The list says what each row is set to.
+  for (const row of ["Your unit First generation, psi", "Diver and unit Ana Diver, CM-0042", "Time limits 45 min, 12 h", "Cell check thresholds 4%, 6.5%", "Timer signals Off"]) {
+    await expect(page.getByRole("button", { name: row, exact: true })).toBeVisible();
+  }
+  await openSetting(page, "Your unit");
   await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
   await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await openSetting(page, "Diver and unit");
   await expect(people.getByLabel("Diver name")).toHaveValue("Ana Diver");
   await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0042");
+  await openSetting(page, "Time limits");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Idle gap before a recheck")).toHaveValue("45");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("A build counts as stale after")).toHaveValue("12");
+  await openSetting(page, "Cell check thresholds");
   await expect(thresholds.getByLabel("Between cells")).toHaveValue("4");
   await expect(thresholds.getByLabel("Against the expected ratio")).toHaveValue("6.5");
+  await openSetting(page, "Timer signals");
   await expect(signals.getByRole("switch", { name: "Sound" })).not.toBeChecked();
   await expect(signals.getByRole("switch", { name: "Vibration" })).not.toBeChecked();
   const stored = await settingsRecord(page);
   expect(stored.diverName).toBe("Ana Diver");
   expect(stored.linearityThresholds).toEqual({ betweenCells: 0.04, absolute: 0.065 });
   expect(stored.staleBuildThresholdSeconds).toBe(43_200);
+});
+
+test("a row of Settings opens as its own screen, and going back returns to the list at that row", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await openSettings(page);
+  await page.getByRole("button", { name: /^Time limits / }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Time limits" })).toBeFocused();
+  // The row is never in the address, and leaving Settings closes it.
+  await expect(page).toHaveURL(/#\/settings$/);
+  await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Time limits / })).toBeFocused();
+  await page.getByRole("button", { name: /^Appearance / }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeFocused();
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 });
 
 test("goes straight to Today once the notice is accepted, and shows it again for a record without an acceptance", async ({ page }) => {
@@ -120,7 +148,7 @@ test("goes straight to Today once the notice is accepted, and shows it again for
   await expect(page.getByText("Your unit settings on this device are kept.")).toBeVisible();
   await page.getByRole("button", { name: "I have read this and accept it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-  await openSettings(page);
+  await openSetting(page, "Your unit");
   await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "First generation" })).toBeChecked();
   await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "psi", exact: true })).toBeChecked();
 });
@@ -135,7 +163,7 @@ test("exports everything, and an import on a cleared device restores the same ru
   await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
   await completeActive(page, SURVIVAL_VALUES);
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   const exportRegion = page.getByRole("region", { name: "Export" });
   await expect(exportRegion).toContainText("None yet on this device.");
   const downloading = page.waitForEvent("download");
@@ -162,7 +190,7 @@ test("exports everything, and an import on a cleared device restores the same ru
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await expect(page.getByRole("region", { name: "In progress" })).toContainText("Survival");
 
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   const again = page.waitForEvent("download");
   await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Export everything (JSON)" }).click();
   const after = JSON.parse(readFileSync(await (await again).path(), "utf8")) as Record<string, unknown>;
@@ -179,7 +207,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   await maker.getByRole("button", { name: "Add a cell" }).click();
   await maker.getByRole("textbox", { name: /^Serial/ }).fill("F-2");
   await maker.getByRole("button", { name: "Save the cell" }).click();
-  await maker.goto("/#/settings");
+  await openSetting(maker, "Export and import");
   const downloading = maker.waitForEvent("download");
   await maker.getByRole("button", { name: "Export everything (JSON)" }).click();
   const file = await (await downloading).path();
@@ -188,7 +216,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   const page = await here.newPage();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   const importRegion = page.getByRole("region", { name: "Import" });
   await importRegion.locator('input[type="file"]').setInputFiles(file);
   await expect(importRegion).toContainText("Times ahead of this device's clock");
@@ -197,7 +225,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   await page.goto("/#/cells");
   await expect(page.getByRole("button", { name: /^Serial F-2 / })).toHaveCount(0);
 
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   await importRegion.locator('input[type="file"]').setInputFiles(file);
   await importRegion.getByRole("button", { name: "Import anyway" }).click();
   const confirm = page.getByRole("dialog", { name: "Import with times ahead of this device?" });
@@ -227,7 +255,7 @@ test("shows the storage line on Today while not installed and not persistent, an
   const storage = page.getByRole("region", { name: "Storage" });
   await expect(storage).toContainText("A browser tab");
   await expect(storage).toContainText("Not granted");
-  await expect(page.getByRole("heading", { level: 2, name: "Storage" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Storage" })).toBeFocused();
   await storage.getByRole("button", { name: "Ask the browser to keep this data" }).click();
   await expect(storage).toContainText("The browser did not grant persistent storage.");
 });
@@ -241,7 +269,7 @@ test("shows no storage line when storage is persistent", async ({ page }) => {
   await page.goto("/#/today");
   await expect(page.getByRole("region", { name: "Suggested next" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Keeping your records" })).toHaveCount(0);
-  await openSettings(page);
+  await openSetting(page, "Storage");
   await expect(page.getByRole("region", { name: "Storage" })).toContainText("Granted by the browser");
 });
 

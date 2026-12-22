@@ -5,16 +5,18 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, openFresh } from "./app";
+import { acceptAndSetUp, openFresh, openSetting } from "./app";
 
 const SCREENS = ["today", "maintenance", "cells", "status", "history", "settings"] as const;
+/** The rows of Settings that open as screens in a browser. */
+const SETTINGS_ROWS = ["Your unit", "Appearance", "Diver and unit", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Storage", "Export and import", "About"] as const;
 
 for (const width of [375, 1440]) {
   test(`navigation keeps its contrast from the first frame of a theme change at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openFresh(page);
     await acceptAndSetUp(page, "Second generation");
-    await page.goto("/#/settings");
+    await openSetting(page, "Appearance");
     const appearance = page.getByRole("region", { name: "Appearance" });
     await appearance.getByRole("radio", { name: "Match device" }).click({ force: true });
     await expect(appearance.getByRole("radio", { name: "Match device" })).toBeChecked();
@@ -26,7 +28,10 @@ for (const width of [375, 1440]) {
     const navigation = page.getByRole("navigation", { name: "Primary" });
     await expect(navigation.locator(".bf-nav__label")).toHaveCount(5);
     const samples = await navigation.evaluateHandle(nav => {
-      const surface = nav.closest(".bf-rail") ?? nav;
+      // What the labels are drawn on: the nearest element with a background of its own.
+      const opaque = (element: Element) => !/^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(element).backgroundColor);
+      let surface: Element = nav;
+      while (!opaque(surface) && surface.parentElement !== null) surface = surface.parentElement;
       const luminance = (rgb: string) => {
         const [r, g, b] = rgb.match(/[\d.]+/g)!.map(value => {
           const c = Number(value) / 255;
@@ -66,7 +71,7 @@ for (const theme of ["Dark", "Sunlight"] as const) {
   test(`every main screen passes WCAG 2.2 AA checks in the ${theme} theme`, async ({ page }) => {
     await openFresh(page);
     await acceptAndSetUp(page, "Second generation");
-    await page.goto("/#/settings");
+    await openSetting(page, "Appearance");
     await page.getByRole("region", { name: "Appearance" }).getByRole("radio", { name: theme }).click({ force: true });
     await page.goto("/#/maintenance");
     await page.getByRole("button", { name: "Add a reminder" }).click();
@@ -79,6 +84,10 @@ for (const theme of ["Dark", "Sunlight"] as const) {
       await page.goto(`/#/${screen}`);
       await expect(page.locator("h1")).toBeVisible();
       await check(page, screen);
+    }
+    for (const row of SETTINGS_ROWS) {
+      await openSetting(page, row);
+      await check(page, `settings, ${row}`);
     }
   });
 }

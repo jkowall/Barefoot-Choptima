@@ -9,6 +9,7 @@ import {
   expectFixedRoute,
   fillValues,
   openFresh,
+  openSetting,
   overviewRow,
   runToFinish,
   runUntil,
@@ -143,7 +144,7 @@ test("a timer another device started, finished here with a reason, never reads a
   await runUntil(phone, "24");
   await activeCard(phone).getByRole("button", { name: "Start the timer" }).click();
   await expect(activeCard(phone).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
-  await phone.goto("/#/settings");
+  await openSetting(phone, "Export and import");
   const downloading = phone.waitForEvent("download");
   await phone.getByRole("button", { name: "Export everything (JSON)" }).click();
   const file = await (await downloading).path();
@@ -153,7 +154,7 @@ test("a timer another device started, finished here with a reason, never reads a
   const tablet = await (await browser.newContext()).newPage();
   await openFresh(tablet, new Date(await phone.evaluate(() => Date.now()) + 5 * 60_000));
   await acceptAndSetUp(tablet, "Second generation");
-  await tablet.goto("/#/settings");
+  await openSetting(tablet, "Export and import");
   await tablet.getByRole("region", { name: "Import" }).locator('input[type="file"]').setInputFiles(file);
   await expect(tablet.getByRole("region", { name: "Import" })).toContainText("Imported");
   await tablet.goto("/#/today");
@@ -962,7 +963,7 @@ test("after a gap Survival's calibration is offered only a redo, with its rechec
   // The other listed steps are untimed and are confirmed again; then the calibration is run again from the start.
   for (const item of ["3", "2"]) await card.getByRole("button", { name: `Confirm item ${item} again` }).click();
   await expect(activeCard(page)).toBeVisible();
-  await expect(activeCard(page).locator(".bf-step-card__position")).toHaveText(/^5 of /);
+  await expect(activeCard(page).locator(".bf-step-card__position")).toHaveText(/^Item 5 of /);
   await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveValue("");
 });
 

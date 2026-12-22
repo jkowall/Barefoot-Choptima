@@ -9,7 +9,7 @@ import type { ChecklistKind } from "../../src/checklists/types";
 import { nextStep, reopenStep, type RunEvent } from "../../src/engine";
 import { driveRun } from "../../src/engine/testing/realRuns";
 import { finish, handOf, type Hand } from "../../src/engine/testing/release010";
-import { acceptAndSetUp, activeCard, openFresh } from "./app";
+import { acceptAndSetUp, activeCard, openFresh, openSetting, openStatusView } from "./app";
 
 /** Later than everything the driven runs record. */
 const NOW = new Date("2026-01-01T06:30:00-05:00");
@@ -54,7 +54,7 @@ function clashingRun(kind: ChecklistKind, seed: number, stopBefore: string): { r
 
 async function importEvents(page: Page, runEvents: readonly RunEvent[]): Promise<void> {
   const file = { format: "barefoot-choptima-export", version: 2, exportedAt: NOW.toISOString(), sourceDeviceId: "device2", runRecords: [], runEvents, cellRecords: [], cellEvents: [], drafts: [], reminders: [] };
-  await page.goto("/#/settings");
+  await openSetting(page, "Export and import");
   const region = page.getByRole("region", { name: "Import" });
   await region.locator('input[type="file"]').setInputFiles({ name: "records.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await expect(region).toContainText("Imported");
@@ -189,6 +189,7 @@ test("a Post Dive that does not count still comes between the build and the next
   await page.clock.setSystemTime(new Date(NOW.getTime() + 91 * 86_400_000));
   await page.goto("/#/status");
   await page.reload();
+  await openStatusView(page, "Scrubber");
   const scrubber = page.getByRole("region", { name: "Scrubber" });
   await expect(scrubber).toContainText("Not the full total");
   await expect(scrubber).toContainText("Dive time recorded after this Assembly is in a run whose records clash");
@@ -212,7 +213,7 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await expect(clash).toContainText("Replaced by the entry above");
   await expect(activeCard(page)).toHaveCount(0);
   // Nothing in a run that cannot be finished reads as progress.
-  await expect(page.locator(".bf-runner__bar")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.getByText(/done or skipped/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Complete|Skip|Start the timer|Finish)/ })).toHaveCount(0);

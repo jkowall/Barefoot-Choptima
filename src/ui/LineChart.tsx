@@ -206,7 +206,7 @@ function Readout({ column, series, model }: { readonly column: ChartColumn; read
   );
 }
 
-/** Monospace 12 px labels run about 7.3 px a character. */
+/** At most: 12 px labels in IBM Plex Sans run under 7.3 px a character. */
 function estimateTextWidth(text: string): number {
   return text.length * 7.3;
 }

@@ -1,6 +1,6 @@
+import { AlertIcon, ChartIcon, ChevronRightIcon, TableIcon } from "barefoot-design";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertRingKey, MarkerShape, SeriesKey } from "./chartMarks";
-import { AlertIcon, ChartIcon, ChevronRightIcon, TableIcon } from "./icons";
 import {
   buildLineChartModel,
   formatTickNumber,

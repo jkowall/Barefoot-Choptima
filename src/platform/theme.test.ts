@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { tokens } from "../styles/readTokens";
 import { BAR_COLORS, resolveTheme, type ThemeChoice } from "./theme";
 
 const BOOT = readFileSync(new URL("../../public/theme-boot.js", import.meta.url), "utf8");
@@ -44,7 +45,6 @@ describe("theme-boot.js", () => {
 
 describe("the colors outside the page", () => {
   const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-  const tokens = read("src/styles/tokens.css");
   /** The first value of a token: the dark theme's, or the one value of a token that has no theme. */
   const token = (name: string) => new RegExp(`${name}: (#[0-9a-f]{6});`).exec(tokens)?.[1];
 

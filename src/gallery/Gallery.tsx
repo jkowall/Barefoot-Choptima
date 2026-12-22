@@ -43,7 +43,7 @@ import {
   Toggle,
   UnofficialNotice,
 } from "../ui";
-import * as icons from "../ui/icons";
+import * as ui from "../ui";
 import { unitStill } from "../app/stills";
 import { STAGE } from "../app/words";
 import type { MessageSeverity } from "../engine/cells/messages";
@@ -796,7 +796,7 @@ function Tiles() {
 /* Icons. */
 
 function Icons() {
-  const entries = Object.entries(icons).filter(([name]) => name.endsWith("Icon")) as [string, (props: icons.IconProps) => ReactNode][];
+  const entries = Object.entries(ui).filter(([name]) => /^[A-Z]\w+Icon$/.test(name)) as [string, (props: ui.IconProps) => ReactNode][];
   return (
     <Section description="Inline SVG on a 24 unit grid with a 1.75 stroke in the current text color. No icon font and no external files." id="icons" title="Icons">
       <ul className="bf-gallery__icons">

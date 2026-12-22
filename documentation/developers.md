@@ -67,8 +67,8 @@ src/engine/       Pure run engine, cells, statistics, alert wording
 src/storage/      IndexedDB repository, codec, export and import
 src/rig/          3D rig explorer (Three.js, loaded on demand)
 src/platform/     PWA boundary, wake lock, signals, storage facts
-src/ui/           Design system components
-src/styles/       Tokens and component styles
+src/ui/           Components: barefoot-design's and this app's own
+src/styles/       Styles only this app has; the shared ones are in barefoot-design
 tests/ui/         Playwright browser tests
 public/           Headers, logo files, legal pages
 documentation/    These documents and the site's configuration (.vitepress/)
@@ -76,7 +76,7 @@ scripts/          Icon derivation and the release-notes check
 ios/, android/    Capacitor native shells
 ```
 
-The engine is pure: it imports no React, storage, or app state. A run is an append-only event log, and run state is a fold over events. Every color comes from `src/styles/tokens.css`, and the app's own words are in `src/app/words.ts`. The Content-Security-Policy in `index.html` and `public/_headers` must stay in step.
+The engine is pure: it imports no React, storage, or app state. A run is an append-only event log, and run state is a fold over events. Every color comes from the tokens of `barefoot-design`, or from `src/styles/tokens.css` for the few only this app has, and the app's own words are in `src/app/words.ts`. The Content-Security-Policy in `index.html` and `public/_headers` must stay in step.
 
 ## Release and deployment
 

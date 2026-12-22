@@ -1,13 +1,11 @@
-/// <reference types="node" />
-import { readFileSync } from "node:fs";
 import { Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
+import { tokens } from "../../styles/readTokens";
 import { defaultUnit } from "../config";
 import { diver } from "../worn/diver";
 import { poseMotion, type HudLensColors } from "./geometry";
 import { buildUnit } from "./index";
 
-const tokens = readFileSync(new URL("../../styles/tokens.css", import.meta.url), "utf8");
 const colors = Object.fromEntries(["red", "yellow", "green"].map(color =>
   [color, new RegExp(`--bf-rig-led-${color}:\\s*(#[0-9a-f]{6});`).exec(tokens)![1]])) as HudLensColors;
 

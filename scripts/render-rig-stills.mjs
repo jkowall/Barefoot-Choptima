@@ -83,6 +83,7 @@ try {
   for (const { generation, name, view, theme, file } of PICTURES) {
     if (only.size > 0 && !only.has(name) && !only.has(generation)) continue;
     const data = await page.evaluate(async ({ generation, view, theme, layers, canvasSize, longest, quality }) => {
+      await import("/node_modules/barefoot-design/dist/tokens.css");
       await import("/src/styles/tokens.css");
       document.documentElement.dataset.theme = theme;
       const [{ createScene }, { defaultUnit, initialRig }] = await Promise.all([import("/src/rig/scene.ts"), import("/src/rig/config.ts")]);

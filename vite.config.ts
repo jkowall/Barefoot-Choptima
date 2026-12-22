@@ -72,7 +72,7 @@ export default defineConfig({
         name: "Barefoot Choptima",
         short_name: "Choptima",
         description: "Offline-first checklists for the O2ptima CM rebreather. Unofficial.",
-        // The dark theme's stage, which tops every screen, and the panel under it (tokens.css).
+        // The dark theme's stage, which tops every screen, and the panel under it (barefoot-design).
         theme_color: "#1b2221",
         background_color: "#131615",
         display: "standalone",

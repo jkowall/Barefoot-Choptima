@@ -1,5 +1,5 @@
+import { CellIcon, HistoryIcon, RunIcon, SettingsIcon, StatusIcon, TodayIcon } from "barefoot-design";
 import type { MouseEvent, ReactNode } from "react";
-import { CellIcon, HistoryIcon, RunIcon, SettingsIcon, StatusIcon, TodayIcon } from "./icons";
 import { StageTools } from "./Stage";
 
 export type RouteKey = "today" | "run" | "cells" | "status" | "history" | "settings";

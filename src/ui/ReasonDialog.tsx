@@ -1,7 +1,5 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Button, IconButton } from "./Button";
-import { InlineFlag } from "./feedback";
-import { CloseIcon } from "./icons";
+import { Button, CloseIcon, DialogFrame, IconButton, InlineFlag } from "barefoot-design";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 
 /** The engine's floor for a skip or override reason: at least 3 characters that are not spaces. */
 export const MINIMUM_REASON_CHARACTERS = 3;
@@ -45,47 +43,6 @@ export interface ReasonDialogProps {
 }
 
 /**
- * The frame both dialogs share: a native dialog element (a sheet on phones, centered on wide
- * screens), so focus is held inside and Escape cancels; or an inline panel for the gallery.
- * `focusSelector` names the element that takes focus when it opens. `titleId` names the dialog
- * after its title, so a screen reader announces the dialog by name when it opens.
- */
-export function DialogFrame({ open, onCancel, presentation, focusSelector, titleId, children }: {
-  readonly open: boolean;
-  readonly titleId: string;
-  readonly onCancel: () => void;
-  readonly presentation: "modal" | "inline";
-  readonly focusSelector: string;
-  readonly children: ReactNode;
-}) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || presentation !== "modal") return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>(focusSelector)?.focus();
-    }
-    if (!open && dialog.open) dialog.close();
-  }, [open, presentation, focusSelector]);
-
-  if (presentation === "inline") {
-    return <div className="bf-dialog bf-dialog--inline">{children}</div>;
-  }
-  return (
-    <dialog
-      aria-labelledby={open ? titleId : undefined}
-      className="bf-dialog"
-      onCancel={(event) => { event.preventDefault(); onCancel(); }}
-      ref={dialogRef}
-    >
-      {open && children}
-    </dialog>
-  );
-}
-
-/**
  * The reason entry for an override, a skip, or a reopen. The reason is written to the run log as
  * typed. It starts in the reason field rather than on the close button.
  */
@@ -94,55 +51,6 @@ export function ReasonDialog(props: ReasonDialogProps) {
   return (
     <DialogFrame focusSelector="textarea" onCancel={props.onCancel} open={props.open} presentation={props.presentation ?? "modal"} titleId={`${id}-title`}>
       <ReasonForm {...props} id={id} />
-    </DialogFrame>
-  );
-}
-
-export interface ConfirmDialogProps {
-  readonly open: boolean;
-  /** For example "Delete this run?" or "Abandon this run?". */
-  readonly title: string;
-  /** What happens, and what is kept. */
-  readonly body: ReactNode;
-  /** Names what confirming does or records, for example "Delete the run" or "Record the acknowledgement". */
-  readonly confirmLabel: string;
-  readonly cancelLabel?: string;
-  readonly onConfirm: () => void;
-  readonly onCancel: () => void;
-  readonly presentation?: "modal" | "inline";
-  /**
-   * "forward" (the default): confirming moves the run forward, for example recording an
-   * acknowledgement to start, so the confirm button is the gold primary. "irreversible": deleting a
-   * record or abandoning a run. Neither moves a run forward and neither can be taken back, so the
-   * dialog has no gold button: the confirm button is the neutral outline, a gold one would be
-   * tapped by habit. Either way the dialog opens on Cancel.
-   */
-  readonly confirmTone?: "forward" | "irreversible";
-  /** An icon for the confirm button, for example the delete icon. */
-  readonly confirmIcon?: ReactNode;
-}
-
-/**
- * A confirmation with no reason field, in the reason dialog's frame: deleting a run, abandoning a
- * run, or recording an acknowledgement. It opens on Cancel, so a stray tap or Enter does nothing
- * irreversible. The confirm action names what it does; no button is red, and an irreversible
- * confirmation has no gold button.
- */
-export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = "Cancel", onConfirm, onCancel, presentation = "modal", confirmTone = "forward", confirmIcon }: ConfirmDialogProps) {
-  const id = useId();
-  return (
-    <DialogFrame focusSelector="[data-dialog-cancel]" onCancel={onCancel} open={open} presentation={presentation} titleId={`${id}-title`}>
-      <div aria-describedby={`${id}-body`} aria-labelledby={`${id}-title`} className="bf-dialog__panel" role="group">
-        <header className="bf-dialog__header">
-          <h2 className="bf-dialog__title" id={`${id}-title`}>{title}</h2>
-          <IconButton icon={<CloseIcon />} label={cancelLabel} onClick={onCancel} variant="quiet" />
-        </header>
-        <div className="bf-dialog__description" id={`${id}-body`}>{body}</div>
-        <footer className="bf-dialog__actions">
-          <Button data-dialog-cancel="" onClick={onCancel} variant="secondary">{cancelLabel}</Button>
-          <Button icon={confirmIcon} onClick={onConfirm} variant={confirmTone === "forward" ? "primary" : confirmIcon === undefined ? "secondary" : "destructive"}>{confirmLabel}</Button>
-        </footer>
-      </div>
     </DialogFrame>
   );
 }

@@ -58,10 +58,12 @@
 .bf-avatar[data-large] { width: 60px; height: 60px; font-size: 25px; }
 .bf-avatar[data-large] .bf-icon { width: 32px; height: 32px; }
 
-/* Under 900 px the button ends the stage's title row, whatever else stands in it. */
-.bf-stage__tools { position: absolute; top: calc((var(--bf-target-min) - var(--bf-control-h)) / 2); right: -4px; }
+/* Under 900 px the button ends the stage's title row, whatever else stands in it. The disc ends where the
+   panel under the stage does, which is further in than the row itself. */
+.bf-stage__bar { --bf-tools-inset: calc(max(var(--bf-content-pad), env(safe-area-inset-right)) - max(var(--bf-space-4), env(safe-area-inset-right))); }
+.bf-stage__tools { position: absolute; top: calc((var(--bf-target-min) - var(--bf-control-h)) / 2); right: calc(var(--bf-tools-inset) + (40px - var(--bf-control-h)) / 2); }
 @media (max-width: 899px) {
-  .bf-stage__bar[data-tools] { padding-right: calc(var(--bf-control-h) + var(--bf-space-2)); }
+  .bf-stage__bar[data-tools] { padding-right: calc(var(--bf-control-h) + var(--bf-space-2) + var(--bf-tools-inset)); }
 }
 
 .bf-menu {
@@ -167,7 +169,7 @@
 }
 @media (min-width: 900px) {
   .bf-tools__apps { display: grid; }
-  .bf-topnav .bf-tools { margin-right: -4px; }
+  .bf-topnav .bf-tools { margin-right: calc((40px - var(--bf-control-h)) / 2); }
   .bf-topnav .bf-tools__button[data-active]::before { position: absolute; top: -8px; right: 2px; left: 2px; height: 3px; background: var(--bf-text); content: ""; }
   .bf-menu { --bf-menu-top: calc(var(--bf-topnav-h) + var(--bf-space-1)); }
   /* The apps are behind their own button here. */

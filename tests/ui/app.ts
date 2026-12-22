@@ -12,10 +12,12 @@ export async function openFresh(page: Page, time: Date = START): Promise<void> {
   await page.goto("/");
 }
 
-export async function acceptAndSetUp(page: Page, generation: "First generation" | "Second generation", unit: "bar" | "psi" = "bar"): Promise<void> {
+/** `offer`: sync is on, so the offer to bring records here comes in above the choices and moves them down. */
+export async function acceptAndSetUp(page: Page, generation: "First generation" | "Second generation", unit: "bar" | "psi" = "bar", { offer = false } = {}): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
   await page.getByRole("button", { name: "I have read this and accept it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your unit" })).toBeVisible();
+  if (offer) await expect(page.getByRole("region", { name: "Already use this app on another device?" })).toBeVisible();
   await page.getByRole("radio", { name: generation }).check({ force: true });
   await page.getByRole("radio", { name: unit, exact: true }).check({ force: true });
   await page.getByRole("button", { name: "Save and continue" }).click();

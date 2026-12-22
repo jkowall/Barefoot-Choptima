@@ -386,6 +386,9 @@ describe("build facts", () => {
     const here = run("preflight", at("08:00"), { stamp: stamp("14:00", 1, "device1") });
     const all = [dive, closing, build, there, here];
     expect(suggestNext(all, NOW, DAY, [], seenIn(...all))).toMatchObject({ reason: "after-preflight", primary: { kind: "postDive" } });
+    // Nor once the after-dive items that followed that Preflight are done.
+    const done = [...all, run("postDive", at("08:30"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("14:00", 2, "device1") })];
+    expect(suggestNext(done, NOW, DAY, [], seenIn(...done))).toMatchObject({ reason: "after-dive", primary: { kind: "survival" } });
   });
 
   it("speaks of the clocks only when they leave open whether the dive followed a build", () => {

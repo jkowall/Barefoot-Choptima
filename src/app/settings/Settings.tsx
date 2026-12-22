@@ -361,8 +361,8 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
   // The generation selects the list content, so a change asks first; the control shows the stored
   // generation until the diver confirms. The question is about the unit as it was then: a serial goes
   // along to another generation, or is of that one and comes into use with it, and one that came in
-  // meanwhile was never seen with it.
-  const unitOf = (of: Settings | undefined) => JSON.stringify([of?.generation, of?.unitSerial, of?.unitSerialGeneration]);
+  // meanwhile was never seen with it. A serial stored with no generation is of the one in use.
+  const unitOf = (of: Settings | undefined) => JSON.stringify([of?.generation, of?.unitSerial, of?.unitSerial === undefined ? undefined : of.unitSerialGeneration ?? of.generation]);
   const unit = unitOf(settings);
   const [asked, setAsked] = useState<{ readonly generation: UnitGeneration; readonly unit: string } | undefined>(undefined);
   const pending = asked?.generation;

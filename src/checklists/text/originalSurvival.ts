@@ -11,7 +11,6 @@
  */
 import type { ChecklistText, StepText, UnitGeneration } from "../types";
 import {
-  CELL_SLOW_RESPONSE_TEXT,
   cellMillivoltText,
   SURVIVAL_EXTERNAL_BATTERY_TEXT,
   SURVIVAL_INTERNAL_BATTERY_TEXT,
@@ -43,7 +42,7 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
   "oxygen-flush-and-calibration": {
     action: "Flush with oxygen, check and record each cell, and confirm calibration.",
     detail: "Calibration is confirmed on the HUD and on the controller.",
-    fields: { ...cellMillivoltText("oxygen", true), ...CELL_SLOW_RESPONSE_TEXT },
+    fields: cellMillivoltText("oxygen", true),
     reverify:
       "The earlier oxygen flush, cell readings, and calibration check show what held when they were done. Reopen this step to flush with oxygen, check and record each cell, and confirm calibration on the HUD and the controller again.",
   },
@@ -55,7 +54,7 @@ const SURVIVAL_STEPS: Readonly<Record<string, StepText>> = {
 function survivalText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `survival.${generation}`,
-    textVersion: 4,
+    textVersion: 5,
     title: "Survival",
     purpose:
       "The short list of critical checks before every dive, for divers thoroughly familiar with the unit and actively diving it. Repeat it before each dive of the day.",

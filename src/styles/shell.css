@@ -332,7 +332,7 @@
   .bf-shell__main > .bf-screen { padding-top: var(--bf-space-6); }
   .bf-shell__footer, .bf-shell[data-focused] .bf-shell__footer { padding-bottom: var(--bf-space-6); }
 
-  .bf-nav--bottom, .bf-stage .bf-stage__settings { display: none; }
+  .bf-nav--bottom, .bf-stage__tools { display: none; }
   .bf-topnav {
     position: sticky;
     top: 0;

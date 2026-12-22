@@ -286,11 +286,21 @@ test("another account gets nothing until the diver adds this device's records to
   await expect(paused(phone.page)).toHaveCount(0);
 });
 
+/** The menu under the diver's initials, open. */
+async function openMenu(page: Page, name: string): Promise<Locator> {
+  await page.getByRole("button", { name, exact: true }).click();
+  return page.getByRole("dialog", { name: "Menu" });
+}
+
 test("what is recorded syncs by itself, and a signed-out browser keeps it for later", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
   await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
+  await expect((await openMenu(phone.page, "Menu")).getByRole("button", { name: /^Sign in and sync/ })).toContainText("This device is not syncing");
+  await phone.page.keyboard.press("Escape");
   await startSyncing(phone.page);
+  await expect((await openMenu(phone.page, "Menu")).getByRole("button", { name: /^Account and sync/ })).toContainText("Last synced 8:00 AM");
+  await phone.page.keyboard.press("Escape");
   await addCell(phone.page, "A1");
   await phone.page.clock.runFor(6000);
   await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(1);
@@ -300,9 +310,15 @@ test("what is recorded syncs by itself, and a signed-out browser keeps it for la
   await phone.page.clock.runFor(6000);
   await phone.page.goto("/#/today");
   await expect(paused(phone.page)).toBeVisible();
+  // The menu's button says so on every screen.
+  const waiting = await openMenu(phone.page, "Menu. Syncing needs a look");
+  await expect(waiting.getByRole("button", { name: /^Account and sync/ })).toContainText("Syncing is paused");
+  await accessible(phone.page);
+  await phone.page.keyboard.press("Escape");
   phone.cookie = cookie;
   await phone.page.reload();
   await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(2);
+  await expect(phone.page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
 });
 
 test("a run deleted on another device while it is open says so, and no other run takes its place", async ({ browser }) => {

@@ -325,3 +325,36 @@ test("a run from a newer version of the app says to update, and is not offered a
   await expect(page.getByRole("button", { name: "Abandon the run" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open it in History" })).toBeVisible();
 });
+
+/** A Survival stopped at its oxygen step. */
+function survivalAtOxygen(seed: number): readonly RunEvent[] {
+  return driveRun({ kind: "survival", generation: "gen2", seed, startSeconds: 0, stopBefore: "oxygen-flush-and-calibration" }).events;
+}
+
+/** An imported run counts as having sat, so its return is recorded and its two marked checks confirmed. */
+async function continueToOxygen(page: Page): Promise<void> {
+  await page.goto("/#/run");
+  await page.getByRole("button", { name: "Record the return" }).click();
+  const heading = page.getByRole("heading", { name: "Recheck before you continue" });
+  for (let left = 2; left > 0; left -= 1) {
+    await expect(heading).toBeVisible();
+    await page.getByRole("button", { name: /^Confirm .* again$/ }).first().click();
+  }
+  await expect(heading).toHaveCount(0);
+}
+
+test("a Survival started on version 0.1.0's list keeps the slow-to-respond boxes that list had", async ({ page }) => {
+  await openWith(page, survivalAtOxygen(103).map((event) => (event.type === "run.started" ? { ...event, content: { ...event.content, structureVersion: 4, textVersion: 4 } } : event)));
+  await continueToOxygen(page);
+  const boxes = page.getByLabel(/slow to respond/);
+  await expect(boxes).toHaveCount(4);
+  await boxes.first().check({ force: true });
+  await expect(page.getByText("You marked a cell slow to respond")).toBeVisible();
+});
+
+test("the oxygen step of a new Survival asks for the readings alone", async ({ page }) => {
+  await openWith(page, survivalAtOxygen(104));
+  await continueToOxygen(page);
+  await expect(page.getByLabel(/^Cell 3H/)).toBeVisible();
+  await expect(page.getByText(/slow to respond/)).toHaveCount(0);
+});

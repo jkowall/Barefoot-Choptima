@@ -434,17 +434,8 @@ describe("cell fields", () => {
         ["cell-3c-mv", { position: "3C", gas }, true],
         ["cell-3h-mv", { position: "3H", gas }, false],
       ]);
-      const marks = step.fields.filter((field) => field.role === "cell-slow-response");
-      const expectedMarks =
-        gas === "oxygen"
-          ? [
-              ["cell-1-slow", { position: "1", gas: "oxygen" }],
-              ["cell-2-slow", { position: "2", gas: "oxygen" }],
-              ["cell-3c-slow", { position: "3C", gas: "oxygen" }],
-              ["cell-3h-slow", { position: "3H", gas: "oxygen" }],
-            ]
-          : [];
-      expect(marks.map((field) => (field.kind === "toggle" ? [field.id, field.cell] : null))).toEqual(expectedMarks);
+      // The slow-response marks are off every current list (owner's decision, 22 December 2026).
+      expect(step.fields.some((field) => field.role === "cell-slow-response")).toBe(false);
     }
   });
 
@@ -565,15 +556,11 @@ describe("field origins: which fields this project added", () => {
     for (const { field } of fieldsOf(checklist)) expect(field.origin === undefined || field.origin === "app").toBe(true);
   });
 
-  test.each(UNIT_GENERATIONS)("assembly %s: the added fields are cell 3H, the slow marks, and the leak-down pressures", (generation) => {
+  test.each(UNIT_GENERATIONS)("assembly %s: the added fields are cell 3H and the leak-down pressures", (generation) => {
     const assembly = getChecklist("assembly", generation);
     expect(added(assembly)).toEqual([
       "cells-in-air/cell-3h-mv",
       "cells-in-oxygen/cell-3h-mv",
-      "cells-in-oxygen/cell-1-slow",
-      "cells-in-oxygen/cell-2-slow",
-      "cells-in-oxygen/cell-3c-slow",
-      "cells-in-oxygen/cell-3h-slow",
       "leak-down/start-pressure",
       "leak-down/end-pressure",
     ]);
@@ -603,7 +590,7 @@ describe("field origins: which fields this project added", () => {
 
   test.each(UNIT_GENERATIONS)("survival %s: every field is added, because the official list prints no blank", (generation) => {
     const survival = getChecklist("survival", generation);
-    expect(fieldsOf(survival).length).toBe(14);
+    expect(fieldsOf(survival).length).toBe(10);
     expect(unmarked(survival)).toEqual([]);
     expect(stepsOf(survival).filter(allFieldsAdded).map((step) => step.id)).toEqual([
       "voltages-and-cells-air",

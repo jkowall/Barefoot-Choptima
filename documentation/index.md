@@ -29,7 +29,7 @@ features:
   - title: Timed tests on the record
     details: Each timed test shows its minimum. Ending one early takes an override, and the run's log records it.
   - title: Cells by serial number
-    details: Each cell keeps its history through moves. A cell expires on its printed date or 12 months after it left its packaging, whichever is earlier. Possible linearity flags show every threshold beside them. A slow-response mark is your own observation at step 15 and has no threshold.
+    details: Each cell keeps its history through moves. A cell expires on its printed date or 12 months after it left its packaging, whichever is earlier. Possible linearity flags show every threshold beside them.
   - title: Status and history
     details: Status charts each cell's readings, the oxygen-to-air ratio, battery voltages, and cylinder pressure over time. History keeps the runs this device holds, with a printable build sheet. Counts, printing, and a cell's history cover only the records this device holds.
   - title: Private, offline, open source

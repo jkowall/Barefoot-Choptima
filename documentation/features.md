@@ -73,7 +73,8 @@ See [History and build sheets](guide/history.md).
 - Unit generation, pressure unit, diver name and unit serial, idle gap, stale-build age, cell check thresholds, and timer signals.
 - Storage facts, and a request to the browser to keep the data.
 - Export everything (JSON) and import it, and export runs (CSV). Import keeps every event from both sides, picks between two copies of a record by its clock, refuses a file whose event ids conflict, and applies deletion records from either side.
-- The Preflight tag, and links to the other Barefoot apps.
+- The Preflight tag.
+- A menu under your initials on every screen except during a run: sign in and sync, Unit and rig, export, Settings, the user guide, a quick theme switch, and the other Barefoot apps.
 
 See [Settings and your records](guide/settings.md).
 

@@ -4,7 +4,6 @@
  */
 import type { ChecklistText, StepText, UnitGeneration } from "../types";
 import {
-  CELL_SLOW_RESPONSE_TEXT,
   cellMillivoltText,
   EXTERNAL_BATTERY_TEXT,
   INTERNAL_BATTERY_TEXT,
@@ -120,7 +119,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       action: "Check and record each cell in oxygen.",
       detail:
         "Read the millivolts while the canister is full of oxygen. Expected for Analytical Industries cells: 50 to 62 mV. Check that the readings hold steady.",
-      fields: { ...cellMillivoltText("oxygen"), ...CELL_SLOW_RESPONSE_TEXT },
+      fields: cellMillivoltText("oxygen"),
     },
     "water-trap-tubes": {
       action: "Fit a water trap tube into each counterlung.",
@@ -204,7 +203,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 6,
+    textVersion: 7,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

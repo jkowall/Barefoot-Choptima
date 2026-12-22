@@ -1,4 +1,7 @@
-import type { ReactNode, Ref } from "react";
+import { createContext, useContext, type ReactNode, type Ref } from "react";
+
+/** What AppShell puts at the end of every title row under 900 px. From there the navigation row has it. */
+export const StageTools = createContext<ReactNode>(undefined);
 
 /** A picture of the unit or one of its parts, drawn from the 3D model (scripts/render-rig-stills.mjs). */
 export interface StagePicture {
@@ -76,6 +79,7 @@ function Still({ picture }: { readonly picture: StagePicture }) {
  * `stage`), so every screen starts at the same edge.
  */
 export function Stage({ title, titleHidden = false, titleId, titleRef, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", model, children }: StageProps) {
+  const tools = useContext(StageTools);
   const name = model?.live ? model.label : named ? picture?.label : undefined;
   const titled = title !== undefined && !titleHidden;
   // A titled screen that was opened from another has the way back in a row of its own.
@@ -86,11 +90,12 @@ export function Stage({ title, titleHidden = false, titleId, titleRef, heading, 
     <header className="bf-stage" data-bar={bar ? "" : undefined} data-has={children ? "content" : picture ? "picture" : undefined} data-large={model?.large ? "" : undefined} data-lead={lead ? "" : undefined} data-model={model ? model.live ? "live" : "waiting" : undefined} data-size={size}>
       {titleHidden && <h1 className="bf-sr-only">{title}</h1>}
       {bar && (
-        <div className="bf-stage__bar">
+        <div className="bf-stage__bar" data-tools={tools ? "" : undefined}>
           {back}
           {!stacked && heading1}
           {heading !== undefined && <h2 className="bf-stage__title">{heading}</h2>}
           {actions && <div className="bf-stage__actions">{actions}</div>}
+          {tools && <div className="bf-stage__tools">{tools}</div>}
         </div>
       )}
       {stacked && heading1}

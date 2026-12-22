@@ -3,6 +3,7 @@ import * as fc from "fast-check";
 import type { RunEvent } from "./types";
 import { canonicalOrder, foldRun } from "./fold";
 import { instantAt, testHlc, testId } from "./testing/fixtures";
+import { timerRanSeconds } from "./views";
 
 const RUN = "run-1";
 const content = { checklistId: "assembly.gen2", structureVersion: 1, textPackId: "original", textVersion: 3 } as const;
@@ -203,6 +204,8 @@ describe("foldRun: rules", () => {
       ev(3, { type: "timer.started", stepId: "t" }),
     ]);
     expect(restarted?.steps["t"]?.timerStartedAt).toBe(instantAt(3));
+    // Rule 7.5: the start's stamp is kept with it, so a view can tell whose clock it was read from.
+    expect(restarted?.steps["t"]?.timerStartedHlc).toBe(testHlc(1_003_000));
     const cancelled = foldRun([ev(1, started), ev(2, { type: "timer.started", stepId: "t" }), ev(3, { type: "timer.cancelled", stepId: "t" })]);
     expect(cancelled?.steps["t"]).toEqual({ status: "pending", values: {}, completions: 0 });
     const reopenedThenTimed = foldRun([
@@ -279,7 +282,7 @@ describe("foldRun: rules", () => {
     ]);
     expect(state?.acknowledgements).toEqual([{ at: instantAt(2), kind: "expired-cell", detail: { cellId: "c", days: 3 } }]);
     const resumed = foldRun([...events, ev(5, { type: "run.resumed", gapSeconds: 900 })]);
-    expect(resumed).toEqual({ ...state, lastEventAt: instantAt(5), lastHlc: testHlc(1_005_000), resumedHlc: testHlc(1_005_000) });
+    expect(resumed).toEqual({ ...state, heads: [...(state?.heads ?? []), testId(5)], lastEventAt: instantAt(5), lastWorkAt: instantAt(5), lastWorkHlc: testHlc(1_005_000), lastHlc: testHlc(1_005_000), resumedHlc: testHlc(1_005_000) });
   });
 
   it("4.10 lastEventAt is the at of the last applied event; lastHlc is the highest stamp, applied or not", () => {
@@ -287,6 +290,10 @@ describe("foldRun: rules", () => {
     expect(state?.lastEventAt).toBe(instantAt(2));
     expect(state?.lastHlc).toBe(testHlc(1_003_000));
     expect(foldRun([ev(1, started)])?.lastHlc).toBe(testHlc(1_001_000));
+    // The last work is the last applied event that is no note and no acknowledgement.
+    expect(state).toMatchObject({ lastWorkAt: instantAt(1), lastWorkHlc: testHlc(1_001_000) });
+    const worked = foldRun([ev(1, started), ev(2, { type: "step.skipped", stepId: "s", reason: "later" }), ev(3, { type: "note.added", text: "n" }), ev(4, { type: "acknowledgement.recorded", kind: "expired-cell", detail: {} })]);
+    expect(worked).toMatchObject({ lastEventAt: instantAt(4), lastWorkAt: instantAt(2), lastWorkHlc: testHlc(1_002_000) });
   });
 
   it("4.11 the fold accepts events for step ids it does not know", () => {
@@ -318,6 +325,79 @@ describe("foldRun: rules", () => {
       expect(state).toMatchObject({ status: "completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } });
       expect(state?.anomalies).toEqual([{ eventId: testId(3), reason: "after-run-ended" }]);
     }
+  });
+});
+
+describe("foldRun: how long a recorded timer ran is known only on one clock (rule 7.6)", () => {
+  const begin = (n: number, device = "testdevice1") => ev(n, { type: "timer.started", stepId: "t" }, { hlc: testHlc(1_000_000 + n * 1000, 0, device) });
+  const end = (n: number, from: number, overrides: Partial<Pick<RunEvent, "hlc">> = {}) =>
+    ev(n, { type: "step.completed", stepId: "t", values: {}, timer: { startedAt: instantAt(from), endedAt: instantAt(n), minimumSeconds: 60 } }, overrides);
+
+  it("7.6 a start in the log from the completing device's clock, at the instant the record names, makes it a measurement", () => {
+    const state = foldRun([ev(1, started), begin(2), end(9, 2)]);
+    expect(state?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+    expect(timerRanSeconds(state?.steps["t"])).toBe(7);
+  });
+
+  it("7.6 a start from another device's clock does not, override or not, and a reopening clears the mark with the record", () => {
+    const log = [ev(1, started), begin(2, "otherdevice"), end(9, 2)];
+    const state = foldRun(log);
+    expect(state?.steps["t"]).toMatchObject({ status: "completed", timerUnmeasured: true });
+    expect(timerRanSeconds(state?.steps["t"])).toBeUndefined();
+    const reopened = foldRun([...log, ev(10, { type: "step.reopened", stepId: "t" })]);
+    expect(reopened?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+    // Started again on the completing device, it is a measurement again.
+    const linked = [...log, ev(10, { type: "step.reopened", stepId: "t" }), begin(11), end(20, 11)].map((event, index, all): RunEvent => ({ ...event, after: all.slice(Math.max(0, index - 1), index).map((before) => before.id) }));
+    const again = foldRun(linked);
+    expect(again?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+    expect(timerRanSeconds(again?.steps["t"])).toBe(9);
+  });
+
+  it("7.6 a copy that lacks the start, or on which another start stood when the step was completed, shows no measurement", () => {
+    expect(foldRun([ev(1, started), end(9, 2)])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+    expect(foldRun([ev(1, started), begin(3), end(9, 2)])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+    // Another device restarted it meanwhile, before this device's completion.
+    expect(foldRun([ev(1, started), begin(2), begin(5, "otherdevice"), end(9, 2)])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+    // A start stamped after the completion is not the one it ended, whatever instant it gives.
+    expect(foldRun([ev(1, started), end(9, 12), begin(12)])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+  });
+
+  it("7.6 a log that lacks an entry another one names, or an entry of 0.1.0 after another device's, shows no measurement", () => {
+    const linked = (...after: readonly number[]) => ({ after: after.map((n) => testId(n)) });
+    const whole = [{ ...ev(1, started), after: [] }, { ...begin(2), ...linked(1) }, { ...end(9, 2), ...linked(2) }];
+    expect(foldRun(whole)?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+    // A later start of the timer may be the entry it lacks.
+    expect(foldRun([...whole.slice(0, 2), { ...end(9, 2), ...linked(2, 5) }])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+    // Nothing in an entry of 0.1.0 says what its device held, so its timer is trusted only alone.
+    const elsewhere = ev(1, started, { hlc: testHlc(1_001_000, 0, "otherdevice") });
+    expect(foldRun([elsewhere, begin(2), end(9, 2)])?.steps["t"]).toMatchObject({ timerUnmeasured: true });
+    expect(foldRun([{ ...elsewhere, after: [] }, { ...begin(2), ...linked(1) }, { ...end(9, 2), ...linked(2) }])?.steps["t"]).not.toHaveProperty("timerUnmeasured");
+  });
+
+  it("7.6 a completion with no timer carries no mark", () => {
+    expect(foldRun([ev(1, started), ev(2, { type: "step.completed", stepId: "a", values: {} })])?.steps["a"]).not.toHaveProperty("timerUnmeasured");
+    expect(timerRanSeconds(undefined)).toBeUndefined();
+  });
+});
+
+describe("foldRun: the entries no other entry names (rule 4.13)", () => {
+  it("4.13 are what the next entry names: the last of a linked log, and every one of a log of version 0.1.0", () => {
+    const note = (n: number): Body => ({ type: "note.added", text: String(n) });
+    const plain = [ev(1, started), ev(2, note(2)), ev(3, note(3))];
+    expect(foldRun(plain)?.heads).toEqual([testId(1), testId(2), testId(3)]);
+    // The first entry of this build on such a log names them all, and is then the only one.
+    const joined = [...plain, { ...ev(4, note(4)), after: [testId(1), testId(2), testId(3)] }];
+    expect(foldRun(joined)?.heads).toEqual([testId(4)]);
+    // Two devices that each go on from there leave two, until an entry names both.
+    const apart = [...joined, { ...ev(5, note(5)), after: [testId(4)] }, { ...ev(6, note(6)), after: [testId(4)] }];
+    expect(foldRun([...apart].reverse())?.heads).toEqual([testId(5), testId(6)]);
+    expect(foldRun([...apart, { ...ev(7, note(7)), after: [testId(6), testId(5)] }])?.heads).toEqual([testId(7)]);
+  });
+
+  it("4.13 count an entry the fold does not apply, since the device held it too", () => {
+    const state = foldRun([{ ...ev(1, started), after: [] }, { ...ev(2, { type: "run.completed" }), after: [testId(1)] }, { ...ev(3, { type: "step.reopened", stepId: "a" }), after: [testId(1)] }]);
+    expect(state?.anomalies).toEqual([{ eventId: testId(3), reason: "after-run-ended" }]);
+    expect(state?.heads).toEqual([testId(2), testId(3)]);
   });
 });
 
@@ -357,15 +437,20 @@ function eventArbitrary(): fc.Arbitrary<RunEvent[]> {
   const body = fc
     .tuple(fc.nat(13), fc.constantFrom("a", "b", "c"), fc.nat(1))
     .map(([kind, stepId, variant]) => makeBody(kind, stepId, variant));
+  // Rule 4.13: the entries it names, as ids that may or may not be in the log, or no field at all.
+  const after = fc.option(fc.uniqueArray(fc.nat(25), { maxLength: 3 }), { nil: undefined });
   return fc
-    .array(fc.tuple(body, fc.nat(6), fc.nat(3)), { maxLength: 25 })
+    .array(fc.tuple(body, fc.nat(6), fc.nat(3), after), { maxLength: 25 })
     .map((items) =>
-      items.map(([b, tick, counter], index) => ev(index, b, { hlc: testHlc(2_000_000 + tick, counter, `d${counter}`), at: instantAt(tick) })),
+      items.map(([b, tick, counter, named], index) => ({
+        ...ev(index, b, { hlc: testHlc(2_000_000 + tick, counter, `d${counter}`), at: instantAt(tick) }),
+        ...(named === undefined ? {} : { after: named.map((n) => testId(n)) }),
+      })),
     );
 }
 
 describe("foldRun: properties", () => {
-  it("3.3 every permutation and every duplication of an event set folds to a deeply equal state", () => {
+  it("3.3 and 4.13 every permutation and every duplication of an event set folds to a deeply equal state", () => {
     fc.assert(
       fc.property(
         eventArbitrary().chain((events) =>
@@ -384,7 +469,7 @@ describe("foldRun: properties", () => {
     );
   });
 
-  it("3.3 the fold of two devices' logs is the same in either merge order", () => {
+  it("3.3 and 4.13 the fold of two devices' logs is the same in either merge order", () => {
     fc.assert(
       fc.property(
         eventArbitrary().chain((events) => fc.tuple(fc.subarray(events), fc.subarray(events))),

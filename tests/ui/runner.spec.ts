@@ -132,6 +132,86 @@ test("finishes a timer early only with a reason, and records the override", asyn
   await expect(page.getByText("Ran 0:12 of the 0:30 minimum")).toBeVisible();
 });
 
+test("a timer another device started, finished here with a reason, never reads as done or as a time", async ({ browser }) => {
+  // Walking 23 steps, on one device and then to a second one, is long under a loaded machine.
+  test.slow();
+  const reason = "Counted the minimum on a watch";
+  const phone = await (await browser.newContext()).newPage();
+  await openFresh(phone);
+  await acceptAndSetUp(phone, "Second generation");
+  await startList(phone, "Start Assembly");
+  await runUntil(phone, "24");
+  await activeCard(phone).getByRole("button", { name: "Start the timer" }).click();
+  await expect(activeCard(phone).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
+  await phone.goto("/#/settings");
+  const downloading = phone.waitForEvent("download");
+  await phone.getByRole("button", { name: "Export everything (JSON)" }).click();
+  const file = await (await downloading).path();
+
+  // The second device's clock reads five minutes later, so the two clocks' instants are far more
+  // than the 0:30 minimum apart: subtracted, they would read as a timer that met it.
+  const tablet = await (await browser.newContext()).newPage();
+  await openFresh(tablet, new Date(await phone.evaluate(() => Date.now()) + 5 * 60_000));
+  await acceptAndSetUp(tablet, "Second generation");
+  await tablet.goto("/#/settings");
+  await tablet.getByRole("region", { name: "Import" }).locator('input[type="file"]').setInputFiles(file);
+  await expect(tablet.getByRole("region", { name: "Import" })).toContainText("Imported");
+  await tablet.goto("/#/today");
+  await tablet.getByRole("region", { name: "In progress" }).getByRole("button").first().click();
+  // The second device takes the run over, so it records a return and confirms what that lists.
+  await expect(tablet.getByRole("heading", { name: "How long this run sat is not known" })).toBeVisible();
+  await tablet.getByRole("button", { name: "Record the return" }).click();
+  const recheck = tablet.getByRole("heading", { name: "Recheck before you continue" });
+  await expect(recheck).toBeVisible();
+  const toConfirm = Number(await tablet.locator(".bf-resume__figures dd").last().textContent());
+  for (let left = toConfirm; left > 0; left -= 1) {
+    await expect(tablet.locator(".bf-resume__figures dd").last()).toHaveText(String(left));
+    await tablet.getByRole("button", { name: /^Confirm .* again$/ }).click();
+  }
+  await expect(recheck).toHaveCount(0);
+  await expect(activeCard(tablet)).toHaveAttribute("aria-label", /^Step 24:/);
+  await expect(activeCard(tablet)).toContainText("This timer was started on another device");
+  await activeCard(tablet).getByRole("button", { name: "Finish early" }).click();
+  const dialog = tablet.getByRole("dialog", { name: "Finish the timer early" });
+  await dialog.getByRole("textbox").fill(reason);
+  await dialog.getByRole("button", { name: "Record the override and complete" }).click();
+  await expect(activeCard(tablet)).toHaveAttribute("aria-label", /^Step 25:/);
+
+  // The runner: the completed step gives the override, and no time, no countdown, and no Done.
+  await tablet.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(tablet, 24).locator(".bf-step-row__hit").click();
+  const card = tablet.locator('article.bf-step-card[aria-label^="Step 24:"]');
+  await expect(card).toContainText("How long this timer ran is not known");
+  await expect(card.locator(".bf-timer__override")).toHaveText(`Override reason${reason}`);
+  await expect(card.locator(".bf-timer")).toHaveCount(0);
+  await expect(card.getByRole("timer")).toHaveCount(0);
+
+  // The summary.
+  const unknown = "Time run not known: the records do not show its start and its end on one device's clock. Minimum 0:30";
+  await tablet.getByRole("button", { name: "All steps" }).click();
+  await tablet.getByRole("button", { name: "Abandon the run" }).click();
+  await tablet.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(tablet.getByRole("heading", { level: 2, name: "Assembly abandoned" })).toBeVisible();
+  await expect(tablet.locator(".bf-counts div", { hasText: "Timers finished early" }).locator("dd")).toHaveText("1");
+  const listed = tablet.locator(".bf-summary__list li", { hasText: reason });
+  await expect(listed).toContainText(unknown);
+  await expect(listed).not.toContainText("Ran ");
+
+  // The build sheet, on the screen and as printed.
+  await tablet.goto("/#/history");
+  await tablet.locator(".bf-history__run").first().click();
+  for (const media of ["screen", "print"] as const) {
+    await tablet.emulateMedia({ media });
+    const line = tablet.locator(".bf-sheet__line", { hasText: "Time run not known" });
+    await expect(line).toBeVisible();
+    await expect(line).toContainText(unknown);
+    await expect(line).not.toContainText("Ran ");
+    await expect(tablet.locator(".bf-sheet__line", { hasText: "Finished early" })).toContainText(reason);
+  }
+  await phone.context().close();
+  await tablet.context().close();
+});
+
 test("skips a step with a reason, and reopens and corrects a completed step", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "First generation");
@@ -361,6 +441,25 @@ test("holds a run after an idle gap until the return is recorded and each step i
   await expect(overviewRow(page, 13)).toContainText("Done");
 });
 
+test("a return once asked for stays when the clock is corrected, across a reload", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  await runUntil(page, "15");
+  // The gap passes while another screen is open, and the clock is set back before the run is.
+  await page.goto("/#/cells");
+  await page.clock.runFor(31 * 60_000);
+  await page.clock.setSystemTime(new Date(await page.evaluate(() => Date.now() - 25 * 60_000)));
+  await page.clock.runFor(2_000);
+  await page.goto("/#/run");
+  await expect(page.getByRole("heading", { name: "How long this run sat is not known" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "How long this run sat is not known" })).toBeVisible();
+  await expect(page.locator(".bf-resume__figures")).toContainText("Not known");
+  await page.getByRole("button", { name: "Record the return" }).click();
+  await expect(page.getByRole("heading", { name: "Recheck before you continue" })).toBeVisible();
+});
+
 test("the build sheet marks a step awaiting a recheck after a gap, and keeps what it recorded", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -519,7 +618,7 @@ test("keeps the sample Assembly summary short at phone width", async ({ page }) 
 });
 
 test("the last step of a section hands over to its pause point without showing the next step first", async ({ page }) => {
-  type Probe = { screens: string[]; sampling: boolean; holding: boolean };
+  type Probe = { screens: string[]; sampling: boolean; holding: boolean; held: boolean };
   const typed = { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" };
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -528,15 +627,17 @@ test("the last step of a section hands over to its pause point without showing t
   await fillValues(page, typed);
   await expectDraftsSaved(page, typed);
   // Sample what the runner shows once per task, the grain at which a screen can be painted, and
-  // hold the drafts store, so deleting the step's stored draft waits for as long as the hold lasts.
-  // The hold is a read: it holds back a write to the drafts store and nothing else. Recent Chrome
-  // (159 on GitHub's runner) runs one write at a time across a database, so a held write would
-  // also hold back recording the completion.
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+  // hold the drafts store once the completion is on its way, so the runner's later work on the
+  // step's stored draft waits for as long as the hold lasts. The completion deletes that draft in its
+  // own transaction, so the hold is queued right behind it. The hold is a read: it holds back a write
+  // to the drafts store and nothing else. Recent Chrome (159 on GitHub's runner) runs one write at a
+  // time across a database, so a held write would also hold back other writes.
+  await page.evaluate(() => {
     const probe = window as unknown as Probe;
     probe.screens = [];
     probe.sampling = true;
     probe.holding = true;
+    probe.held = false;
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       const card = document.querySelector('article.bf-step-card[data-state="active"]');
@@ -545,24 +646,21 @@ test("the last step of a section hands over to its pause point without showing t
       if (probe.sampling) channel.port2.postMessage(null);
     };
     channel.port2.postMessage(null);
-    const open = indexedDB.open("barefoot-choptima");
-    open.onerror = () => { reject(open.error ?? new Error("open failed")); };
-    open.onsuccess = () => {
-      const db = open.result;
-      const store = db.transaction("drafts", "readonly").objectStore("drafts");
-      store.transaction.oncomplete = () => { db.close(); };
-      let held = false;
-      const spin = () => {
-        store.count().onsuccess = () => {
-          if (!held) { held = true; resolve(); }
-          if (probe.holding) spin();
-        };
-      };
-      spin();
+    const begin = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (stores, mode, options) {
+      const transaction = begin.call(this, stores, mode, options);
+      if (!probe.held && mode === "readwrite" && [stores].flat().includes("runEvents")) {
+        probe.held = true;
+        const store = begin.call(this, "drafts", "readonly").objectStore("drafts");
+        const spin = () => { store.count().onsuccess = () => { if (probe.holding) spin(); }; };
+        spin();
+      }
+      return transaction;
     };
-  }));
+  });
   await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Probe).screens.some((screen) => screen === "pause" || screen === "Step 16"))).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as Probe).held)).toBe(true);
   await page.evaluate(() => { (window as unknown as Probe).holding = false; });
   await expect(page.locator("#pause-title")).toBeVisible();
   const screens = await page.evaluate(() => {

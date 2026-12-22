@@ -1,19 +1,28 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { completeStep } from "../engine";
+import { completeStep, reopenStep, resumeRun, skipStep } from "../engine";
 import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
+import { spendIds } from "./runner/completions";
 import { startList } from "./start";
-import { deleteSpentDrafts, firstRunComplete, issue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader } from "./store";
+import { startBasis } from "./startBasis";
+import { deleteSpentDrafts, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
+
+/** The run as this tab holds it now, as a screen would pass it. */
+function heldRun(runId: string): LoadedRun {
+  const run = useApp.getState().runs.find((candidate) => candidate.runId === runId);
+  if (run === undefined) throw new Error("No run");
+  return run;
+}
 
 describe("app state after a command", () => {
   it("reads again only the run the command touched", async () => {
     await openApp(new IDBFactory());
     expect(useApp.getState().phase).toBe("ready");
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const first = await startList({ kind: "survival" }, "gen2", []);
-    const second = await startList({ kind: "preflight" }, "gen2", []);
+    const first = await startList({ kind: "survival" }, "gen2");
+    const second = await startList({ kind: "preflight" }, "gen2", startBasis({ kind: "preflight" }, useApp.getState(), Date.now()));
     if (!first.ok || !second.ok) throw new Error("A run did not start");
     expect(useApp.getState().runs).toHaveLength(2);
     const untouched = useApp.getState().runs.find((run) => run.runId === second.runId);
@@ -24,11 +33,7 @@ describe("app state after a command", () => {
     const listEvents = vi.spyOn(repo, "listEvents");
     const { definition } = currentContent("survival", "gen2");
     const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
-    const outcome = await issue((context) => {
-      const state = useApp.getState().runs.find((run) => run.runId === first.runId)?.state;
-      if (state === undefined) throw new Error("No run");
-      return completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context);
-    });
+    const outcome = await issueOn(heldRun(first.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
 
     expect(outcome.ok).toBe(true);
     expect(listRuns).not.toHaveBeenCalled();
@@ -64,18 +69,14 @@ describe("reads that overlap", () => {
   it("keeps a run that a command here read again while an earlier reload was reading", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const { definition } = currentContent("survival", "gen2");
     const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
     const hold = holdReloadAfterItsReads();
     const reloading = reload();
     await hold.read;
-    const outcome = await issue((context) => {
-      const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-      if (state === undefined) throw new Error("No run");
-      return completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context);
-    });
+    const outcome = await issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
     expect(outcome.ok).toBe(true);
     hold.release();
     await reloading;
@@ -126,7 +127,7 @@ describe("draft writes", () => {
   it("returns the storage error when a draft is not stored, and nothing once one is", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const stepId = currentContent("survival", "gen2").definition.sections[0]?.steps[0]?.id ?? "";
     const repo = useApp.getState().repo;
@@ -144,24 +145,22 @@ describe("spent drafts", () => {
   it("deletes a draft typed before its step's completion, and keeps one typed after it, even while that write is queued", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
     const { definition } = currentContent("survival", "gen2");
     const stepId = definition.sections[0]?.steps[0]?.id ?? "";
     expect(await writeDraft({ runId: run.runId, stepId, values: {} })).toBeUndefined();
-    const completed = await issue((context) => {
-      const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-      if (state === undefined) throw new Error("No run");
-      return completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context);
-    });
+    const completed = await issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context));
     expect(completed.ok).toBe(true);
     expect(await deleteSpentDrafts(run.runId, [stepId])).toEqual([]);
     expect(await repo.readDraft(run.runId, stepId)).toEqual({ ok: true, value: undefined });
+    const reopened = await issueOn(heldRun(run.runId), (context, state) => reopenStep(definition, state, { stepId }, context));
+    expect(reopened.ok).toBe(true);
     // The step reopened and typed again, here or in another tab: the delete queued behind that
-    // write judges the draft as stored, newer than the completion, and keeps it.
-    const typed = writeDraft({ runId: run.runId, stepId, values: {} });
+    // write judges the draft as stored, typed by a tab that had seen the completion, and keeps it.
+    const typed = writeDraft({ runId: run.runId, stepId, values: {} }, spendIds(heldRun(run.runId).events, stepId));
     const kept = await deleteSpentDrafts(run.runId, [stepId]);
     expect(await typed).toBeUndefined();
     expect(kept?.map((draft) => draft.stepId)).toEqual([stepId]);
@@ -169,21 +168,43 @@ describe("spent drafts", () => {
   });
 });
 
+describe("a command on the run a screen shows", () => {
+  it("is refused, and stores nothing, when the run changed since, even though this tab holds the change by then", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const started = await startList({ kind: "survival" }, "gen2");
+    if (!started.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const [first, second] = definition.sections[0]?.steps.map((step) => step.id) ?? [];
+    const shown = heldRun(started.runId);
+    // The run moves on, as an import or another tab's entry would move it, and this tab reads it.
+    expect((await issueOn(shown, (context, state) => skipStep(definition, state, { stepId: first ?? "", reason: "done ashore" }, context))).ok).toBe(true);
+    const now = heldRun(started.runId);
+    expect(now.events).toHaveLength(shown.events.length + 1);
+    // What the diver presses on the older screen is not carried over to the run as it is now.
+    const late = await issueOn(shown, (context, state) => {
+      expect(state).toBe(shown.state);
+      return skipStep(definition, state, { stepId: second ?? "", reason: "done ashore" }, context);
+    });
+    expect(late).toEqual({ ok: false, changed: true });
+    expect(heldRun(started.runId).events).toEqual(now.events);
+  });
+});
+
 describe("a run or a cell another tab deleted first", () => {
   it("reports a command on the run as not recorded, and stores nothing", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
-    const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-    if (state === undefined) throw new Error("No run");
+    const held = heldRun(run.runId);
     // Another tab deletes the run, and this tab has not read it again yet.
     expect((await repo.deleteRun(run.runId)).ok).toBe(true);
     const { definition } = currentContent("survival", "gen2");
     const stepId = definition.sections[0]?.steps[0]?.id ?? "";
-    const outcome = await issue((context) => completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context));
+    const outcome = await issueOn(held, (context, state) => completeStep(definition, state, { stepId, values: {}, cellsByPosition: {} }, context));
     expect(outcome).toEqual({ ok: false, deleted: true });
     expect(await repo.listEvents(run.runId)).toEqual({ ok: true, value: [] });
   });
@@ -240,12 +261,117 @@ describe("run header writes", () => {
   it("writes only the fields given, so a field another tab stored since is kept", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "survival" }, "gen2", []);
+    const run = await startList({ kind: "survival" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
     expect(await writeRunHeader(run.runId, { buddy: "Sam" })).toBeUndefined();
     expect(await writeRunHeader(run.runId, { location: "Ginnie Springs" })).toBeUndefined();
     const header = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.header;
     expect(header).toEqual({ diver: "", unitSerial: "", buddy: "Sam", location: "Ginnie Springs" });
+  });
+});
+
+describe("a run's start", () => {
+  it("is stored with the header of the settings it was judged by, though another tab changes them right after", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar", unitSerial: "A" })).toBeUndefined();
+    const repo = useApp.getState().repo;
+    const settings = useApp.getState().settings;
+    if (repo === undefined || settings === undefined) throw new Error("not open");
+    const start = repo.startRun;
+    const changed = vi.spyOn(repo, "startRun").mockImplementation(async (...args) => {
+      const result = await start(...args);
+      const stamp = await repo.nextStamp();
+      if (stamp.ok) await repo.writeSettings({ ...settings, unitSerial: "B", updated: stamp.value });
+      await reload();
+      return result;
+    });
+    const run = await startList({ kind: "survival" }, "gen2");
+    changed.mockRestore();
+    if (!run.ok) throw new Error("A run did not start");
+    expect(useApp.getState().settings?.unitSerial).toBe("B");
+    expect(heldRun(run.runId).header?.unitSerial).toBe("A");
+  });
+
+  it("carries its acknowledgement from the first moment, so a clock set back at once cannot lose it", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const clock = vi.spyOn(Date, "now");
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    clock.mockReturnValue(now);
+    const start = repo.startRun;
+    vi.spyOn(repo, "startRun").mockImplementation(async (...args) => {
+      clock.mockReturnValue(now - 61_000);
+      return start(...args);
+    });
+    const run = await startList({ kind: "preflight" }, "gen2", startBasis({ kind: "preflight" }, useApp.getState(), now));
+    vi.restoreAllMocks();
+    if (!run.ok) throw new Error("A run did not start");
+    expect(heldRun(run.runId).state.acknowledgements).toMatchObject([{ kind: "stale-build" }]);
+  });
+});
+
+describe("a device id that could not be read when the app opened", () => {
+  it("is learned from the first command, even one that is refused", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2");
+    if (!run.ok) throw new Error("A run did not start");
+    const deviceId = useApp.getState().deviceId;
+    expect(deviceId).toBeDefined();
+    useApp.setState({ deviceId: undefined } as never);
+    const { definition } = currentContent("survival", "gen2");
+    expect(await issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId: "no such step", values: {}, cellsByPosition: {} }, context))).toMatchObject({ ok: false });
+    expect(useApp.getState().deviceId).toBe(deviceId);
+  });
+});
+
+describe("a return found due", () => {
+  it("is written again when storage refused it once, so a reload still asks for it", async () => {
+    const factory = new IDBFactory();
+    await openApp(factory);
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2");
+    const repo = useApp.getState().repo;
+    if (!run.ok || repo === undefined) throw new Error("A run did not start");
+    const { runId, state } = heldRun(run.runId);
+    const write = vi.spyOn(repo, "keepReturnDue").mockResolvedValueOnce({ ok: false, error: { code: "quota", message: "The device is full." } });
+    keepReturnDue(heldRun(runId));
+    await write.mock.results[0]?.value;
+    expect(useApp.getState().returnsDue).toEqual({ [runId]: state.lastWorkHlc });
+    expect(await repo.listReturnsDue()).toEqual({ ok: true, value: {} });
+    // Seen due again at the next tick, then once more: written once.
+    keepReturnDue(heldRun(runId));
+    keepReturnDue(heldRun(runId));
+    expect(write).toHaveBeenCalledTimes(2);
+    await write.mock.results[1]?.value;
+    write.mockRestore();
+    useApp.setState({ returnsDue: {} });
+    await openApp(factory);
+    expect(useApp.getState().returnsDue).toEqual({ [runId]: state.lastWorkHlc });
+  });
+
+
+  it("is still asked for after the clock is corrected, and only until it is recorded", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2");
+    if (!run.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
+    const complete = () => issueOn(heldRun(run.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
+    const clock = vi.spyOn(Date, "now");
+    const start = Date.parse(heldRun(run.runId).state.lastWorkAt);
+    clock.mockReturnValue(start + 45 * 60_000);
+    expect(await complete()).toMatchObject({ ok: false, error: { code: "idle-gap", gapSeconds: 2700 } });
+    clock.mockReturnValue(start + 60_000);
+    expect(await complete()).toEqual({ ok: false, error: { code: "idle-gap" } });
+    const returned = await issueOn(heldRun(run.runId), (context, state) => resumeRun(definition, state, {}, context));
+    expect(returned).toMatchObject({ ok: true, event: { type: "run.resumed" } });
+    expect(returned.ok && returned.event).not.toHaveProperty("gapSeconds");
+    expect(await complete()).toMatchObject({ ok: true });
+    clock.mockRestore();
   });
 });
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome, staleSteps, stepsToReverify } from "../../engine";
+import { addNote, DEFAULT_LINEARITY_THRESHOLDS, orderedSteps, rangeFlags, runLinearity, runOutcome, staleSteps, stepsToReverify, timerRanSeconds } from "../../engine";
 import type { LinearityThresholds } from "../../engine";
 import { describeLinearityResult, formatPercent, SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronRightIcon, ExternalIcon, formatDuration, NoteIcon, ReasonDialog, severityTone, StatusBadge } from "../../ui";
@@ -7,10 +7,12 @@ import { headerLines } from "../runHeader";
 import { addedMark, addedMarkFor, allFieldsAddedNote, currentContent, fieldLabel, fieldMark, runTitle, stepsOf, usedSorbAlert, type RunContent } from "../content";
 import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
-import { issue, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
+import { issueOn, thresholds, useApp, type LoadedRun } from "../store";
 import { CellCheckReport } from "../cellCheck";
 import { NOTE_MAX_LENGTH } from "../limits";
-import { suggestNext } from "../suggest";
+import { nextList } from "../startBasis";
+import { standingOf } from "../standing";
+import { ClashNotice } from "../ClashNotice";
 import { acknowledgementText } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { RUNNER, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
@@ -49,6 +51,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const completed = views.filter((view) => view.status === "completed").length;
   const skipped = views.filter((view) => view.status === "skipped");
   const overridden = steps.filter(({ step }) => state.steps[step.id]?.timer?.override !== undefined);
+  // Rule 7.6: a timer this log cannot time, with no early finish to list it under.
+  const unmeasured = steps.filter(({ step }) => state.steps[step.id]?.timerUnmeasured === true && state.steps[step.id]?.timer?.override === undefined);
   const withValues = steps.filter(({ step }) => state.steps[step.id]?.status === "completed" && Object.keys(state.steps[step.id]?.values ?? {}).length > 0);
   const flags = withValues.flatMap(({ step }) => {
     const values = state.steps[step.id]?.values ?? {};
@@ -68,12 +72,22 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   const recorded = state.linearityThresholds;
   const ended = state.endedAt;
   const duration = ended === undefined ? undefined : secondsBetween(state.startedAt, Date.parse(ended));
-  const suggestion = suggestNext(runs.map((candidate) => candidate.state), now, staleThreshold(settings));
+  // Rule 5.17: a run whose records do not fit or could not be checked, this one included, counts as no
+  // finished list, and its readings are not judged as one set.
+  const standing = standingOf(run);
+  // The next list for the unit in Settings, as Today suggests it.
+  const suggestion = nextList({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   const generation = settings?.generation ?? state.generation;
   const suggestedText = currentContent(suggestion.primary.kind, generation).text;
   const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;
 
-  const heading = state.status === "abandoned" ? SUMMARY.abandonedTitle(title) : outcome.kind === "completed-with-open-steps" ? SUMMARY.openStepsTitle(title) : SUMMARY.finishedTitle(title);
+  const heading =
+    standing.kind === "conflict" ? SUMMARY.clashTitle(title)
+    : standing.kind === "unchecked" ? SUMMARY.uncheckedTitle(title)
+    : standing.kind === "incomplete" && outcome.kind !== "completed-with-open-steps" ? SUMMARY.incompleteTitle(title)
+    : state.status === "abandoned" ? SUMMARY.abandonedTitle(title)
+    : outcome.kind === "completed-with-open-steps" ? SUMMARY.openStepsTitle(title)
+    : SUMMARY.finishedTitle(title);
 
   const officialLink = (
     <a className="bf-lists__source" href={definition.source.url} rel="noopener noreferrer" target="_blank">
@@ -95,19 +109,21 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
           {headerLines(run.header).map((line) => <div key={line.key}><dt>{line.label}</dt><dd><span className={line.identifier ? "bf-facts__value" : "bf-facts__value bf-facts__value--text"}>{line.value}</span></dd></div>)}
         </dl>
         {officialLink}
+        <ClashNotice run={run} />
         {outcome.kind === "completed-with-open-steps" && <Callout title={SUMMARY.openSteps} tone="caution" />}
       </header>
 
-      <dl className="bf-counts">
+      {standing.kind === "clear" && <dl className="bf-counts">
         <div><dt>{SUMMARY.completed}</dt><dd>{completed}</dd></div>
         <div><dt>{SUMMARY.skipped}</dt><dd>{skipped.length}</dd></div>
         <div><dt>{SUMMARY.overridden}</dt><dd>{overridden.length}</dd></div>
         <div><dt>{SUMMARY.flagged}</dt><dd>{flags.length}</dd></div>
-      </dl>
+      </dl>}
 
       <section aria-labelledby="summary-flags" className="bf-panel">
         <h3 className="bf-panel__title" id="summary-flags">{SUMMARY.flagsTitle}</h3>
-        {flags.length === 0 && slow.length === 0 && sorb.length === 0 ? <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
+        {standing.kind !== "clear" && <p>{SUMMARY.flagsUnresolved}</p>}
+        {flags.length === 0 && slow.length === 0 && sorb.length === 0 ? standing.kind === "clear" && <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
           <ul className="bf-summary__list">
             {sorb.map(({ step, alert }) => (
               <li key={`${step.id}-sorb`}>
@@ -139,8 +155,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
       {report && (
         <section aria-labelledby="summary-cells" className="bf-panel">
           <h3 className="bf-panel__title" id="summary-cells">{SUMMARY.cellCheckTitle}</h3>
-          <CellCheckReport report={report} />
-          {recorded && (
+          {standing.kind === "clear" ? <CellCheckReport report={report} /> : <p>{SUMMARY.cellCheckUnresolved}</p>}
+          {standing.kind === "clear" && recorded && (
             <>
               <h4 className="bf-summary__subhead">{SUMMARY.thresholdsTitle}</h4>
               <dl className="bf-facts bf-facts--inline">
@@ -177,12 +193,14 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
               <h3 className="bf-panel__title" id={skipped.length > 0 ? undefined : "summary-skipped"}>{SUMMARY.overridesTitle}</h3>
               <ul className="bf-summary__list">
                 {overridden.map(({ step }) => {
-                  const timer = state.steps[step.id]?.timer;
-                  const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
+                  const stepState = state.steps[step.id];
+                  const timer = stepState?.timer;
+                  const ran = timerRanSeconds(stepState);
                   return (
                     <li key={step.id}>
                       <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
                       {timer && ran !== undefined && <p className="bf-reading bf-summary__ran">{SUMMARY.ranOf(formatDuration(ran), formatDuration(timer.minimumSeconds))}</p>}
+                      {timer && stepState.timerUnmeasured === true && <p className="bf-summary__ran">{SUMMARY.ranUnmeasured(formatDuration(timer.minimumSeconds))}</p>}
                       <p className="bf-summary__reason"><span>{SUMMARY.reason}</span>{timer?.override?.reason}</p>
                     </li>
                   );
@@ -190,6 +208,20 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
               </ul>
             </>
           )}
+        </section>
+      )}
+
+      {unmeasured.length > 0 && (
+        <section aria-labelledby="summary-unmeasured" className="bf-panel">
+          <h3 className="bf-panel__title" id="summary-unmeasured">{SUMMARY.unmeasuredTitle}</h3>
+          <ul className="bf-summary__list">
+            {unmeasured.map(({ step }) => (
+              <li key={step.id}>
+                <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>
+                <p className="bf-summary__ran">{SUMMARY.ranUnmeasured(formatDuration(state.steps[step.id]?.timer?.minimumSeconds ?? 0))}</p>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -294,7 +326,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
         onCancel={() => setNoting(false)}
         onConfirm={(value) => {
           setNoting(false);
-          void issue((context) => addNote(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { text: value }, context)).then((result) => {
+          // A note says nothing of the run's steps, so it goes on the run as it is now.
+          void issueOn(useApp.getState().runs.find((candidate) => candidate.runId === run.runId) ?? run, (context, current) => addNote(definition, current, { text: value }, context)).then((result) => {
             setError(outcomeMessage(result));
           });
         }}

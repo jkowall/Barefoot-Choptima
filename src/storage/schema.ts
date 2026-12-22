@@ -1,12 +1,12 @@
 /**
- * Database schema, version 2 (version 2 adds the reminders store). Every record is stored in an envelope `{ v, value }`: `v` is the
+ * Database schema, version 3 (version 2 adds the reminders store; version 3 changes no store, see its entry). Every record is stored in an envelope `{ v, value }`: `v` is the
  * record format version, so a record written by a newer app is recognized and reported rather than
  * misread. See documentation/storage.md.
  */
 import type { StoreName } from "./types";
 
 export const DATABASE_NAME = "barefoot-choptima";
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 3;
 /** The record format this build reads and writes. */
 export const RECORD_VERSION = 1;
 
@@ -39,6 +39,11 @@ export const MIGRATIONS: readonly ((db: IDBDatabase, tx: IDBTransaction) => void
   (db) => {
     db.createObjectStore("reminders", { keyPath: "value.id" });
   },
+  // No store changes. From this version on a run's entries name what their device held (engine.md
+  // 4.13) and a return can have no measured gap, which builds for version 2 neither write nor read
+  // rightly: a note added by one would leave a whole run reading as incomplete. Raising the version
+  // closes the database for such a build still open in another tab, and it cannot open it again.
+  () => undefined,
 ];
 
 /** Runs every migration from `oldVersion` up to DATABASE_VERSION. */

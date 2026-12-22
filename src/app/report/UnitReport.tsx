@@ -8,10 +8,12 @@ import { cellHistoryLine } from "../cells/historyLine";
 import { runTitle } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
+import { lastReadingEventAt, newerUnresolvedReading } from "../omitted";
+import { isUnresolved } from "../standing";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
 import { CELLS, GENERATION_SHORT, HISTORY, REPORT, SHEET } from "../words";
-import { byReadingTime, firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
+import { byReadingTime, firstRunAt, newerUnreadableReading, otherUnit, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds, unresolvedBuilds } from "./builds";
 
 const STATUS_ORDER = { "in-service": 0, spare: 1, retired: 2 } as const;
 
@@ -38,6 +40,9 @@ export function UnitReport() {
   // table lists, have their counts worked out.
   const allBuilds = useMemo(() => unitBuilds(runs, serialSetting), [runs, serialSetting]);
   const builds = useMemo(() => recentBuilds(runs, current, REPORT_BUILD_COUNT, serialSetting), [runs, current, serialSetting]);
+  // Finished builds whose records from more than one device clash or could not be checked: left out
+  // of the list, and never passed over for an older check.
+  const leftOut = useMemo(() => unresolvedBuilds(runs, serialSetting), [runs, serialSetting]);
   const otherUnitBuilds = otherUnitBuildCount(runs, serialSetting);
   const first = firstRunAt(runs);
   const serial = settings?.unitSerial;
@@ -45,7 +50,7 @@ export function UnitReport() {
   const checked = useMemo(() => builds.map((build) => ({ ...build, check: buildCheck(build.run, current) })), [builds, current]);
   // The newest build that recorded, or may have recorded, cell readings: one whose list this build
   // does not hold counts, so an older check is never shown as the latest.
-  const latestChecked = useMemo(() => latestCheck(allBuilds, current), [allBuilds, current]);
+  const latestChecked = useMemo(() => latestCheck([...allBuilds, ...leftOut], current), [allBuilds, leftOut, current]);
   const ordered = [...cells].sort((a, b) => STATUS_ORDER[a.state.status] - STATUS_ORDER[b.state.status] || (a.state.position ?? "").localeCompare(b.state.position ?? "") || a.record.serial.localeCompare(b.record.serial));
 
   return (
@@ -89,6 +94,7 @@ export function UnitReport() {
       <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
         <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
         {latestChecked === undefined ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noLatestCheckThisUnit : REPORT.noLatestCheck}</p>
+          : latestChecked.check.kind === "unresolved" ? <Callout title={REPORT.latestUnresolved(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" />
           : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
           <>
             <p className="bf-panel__note">{REPORT.latestCheckFrom(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))}</p>
@@ -100,6 +106,7 @@ export function UnitReport() {
       <section aria-labelledby="report-builds" className="bf-panel bf-sheet__section">
         <h3 className="bf-panel__title" id="report-builds">{REPORT.buildsTitle}</h3>
         {otherUnitBuilds > 0 && <p className="bf-panel__note">{REPORT.otherUnits(otherUnitBuilds)}</p>}
+        {leftOut.length > 0 && <Callout title={REPORT.unresolvedBuilds(leftOut.length)} tone="caution" />}
         {builds.length === 0 ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noBuildsThisUnit : REPORT.noBuilds}</p> : (
           <>
             <p className="bf-panel__note">{REPORT.buildsNote(Math.min(builds.length, REPORT_BUILD_COUNT))}</p>
@@ -131,7 +138,7 @@ export function UnitReport() {
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnSkipped}>{counts?.skipped ?? ""}</td>
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnEarly}>{counts?.early ?? ""}</td>
                           <td className="bf-table__number bf-reading" data-label={REPORT.columnFlags}>{counts?.flags ?? ""}</td>
-                          <td data-label={REPORT.columnCells}>{check.kind === "unknown" ? HISTORY.unknownVersion : check.kind === "none" ? REPORT.noCellCheck : <StatusBadge tone={severityTone(check.report.severity)}>{check.report.headline}</StatusBadge>}</td>
+                          <td data-label={REPORT.columnCells}>{check.kind === "unknown" || check.kind === "unresolved" ? HISTORY.unknownVersion : check.kind === "none" ? REPORT.noCellCheck : <StatusBadge tone={severityTone(check.report.severity)}>{check.report.headline}</StatusBadge>}</td>
                         </tr>
                       );
                     })}
@@ -147,10 +154,11 @@ export function UnitReport() {
 }
 
 type Build = ReturnType<typeof recentBuilds>[number]["run"];
-type BuildCheck = { readonly kind: "unknown" } | { readonly kind: "none" } | { readonly kind: "checked"; readonly report: LinearityReport };
+type BuildCheck = { readonly kind: "unknown" } | { readonly kind: "unresolved" } | { readonly kind: "none" } | { readonly kind: "checked"; readonly report: LinearityReport };
 
-/** A build's cell check: not known when this build holds no copy of its list, none when it recorded no cell reading. */
+/** A build's cell check: unresolved when its merged records clash or could not be checked, not known when this build holds no copy of its list, none when it recorded no cell reading. */
 function buildCheck(run: Build, current: ReturnType<typeof thresholds>): BuildCheck {
+  if (isUnresolved(run)) return { kind: lastReadingEventAt(run) === undefined ? "none" : "unresolved" };
   if (run.content === undefined) return { kind: "unknown" };
   // Readings the run recorded, not fields its list offers: a build that skipped every cell step took no check.
   const hasCells = runCellReadings(run.content.definition, run.state).length > 0;
@@ -212,7 +220,8 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
   // A reading in a run this app cannot read is never silently passed over for an older one.
-  const unreadable = newerUnreadableReading(runs, record.id, latest?.at);
+  const unresolved = newerUnresolvedReading(runs, { cellId: record.id }, latest?.at);
+  const unreadable = !unresolved && newerUnreadableReading(runs, record.id, latest?.at);
   return (
     <li className="bf-report__cell">
       <div className="bf-report__cell-head">
@@ -247,6 +256,7 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
           </Fact>
         )}
       </dl>
+      {unresolved && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
       {unreadable && <Callout title={latest === undefined ? REPORT.noReadableReading : REPORT.newerUnreadable} tone="caution" />}
       {ownReport !== undefined && (
         <div className="bf-report__cell-check">

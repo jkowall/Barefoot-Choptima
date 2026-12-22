@@ -4,7 +4,10 @@
  * Survival as the short form; Preflight comes before every entry; the after-dive items follow every
  * dive; the end-of-day items run once. It is a suggestion only: every list can always be started.
  *
- * Pure. Only completed runs count; an abandoned or active run records no finished list.
+ * Pure. Only completed runs count; an abandoned or active run records no finished list. Callers
+ * pass the states that count (`countedStates` in standing.ts), so a run whose merged records clash
+ * (engine.md 5.17) is never a finished build here, nor the latest list of the day. They pass those
+ * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
 import type { RunState } from "../engine";
@@ -19,7 +22,7 @@ export interface ListChoice {
   readonly sectionId?: string;
 }
 
-export type SuggestionReason = "no-build" | "build-stale" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-day";
+export type SuggestionReason = "no-build" | "build-stale" | "build-unresolved" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-day";
 
 export interface Suggestion {
   readonly reason: SuggestionReason;
@@ -80,10 +83,23 @@ const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION
  * | Post Dive, after-dive items only, build stale      | Assembly  | Survival, end-of-day          |
  * | a build, not stale                                 | Preflight |                               |
  * | a build, stale                                     | Assembly  | Survival                      |
+ *
+ * `unresolved` holds the finished runs that do not count (engine.md 5.17). Such a run never leads on
+ * to anything, but one that finished after every run that counts must not leave Preflight suggested
+ * on an earlier build: a dive, or another build, came between. So a later Post Dive decides the day
+ * as one that counts would, and a later build is suggested again, Survival only while a build that
+ * counts is not stale. A later Preflight decides nothing, and the lists before it do.
  */
-export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number): Suggestion {
+export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = []): Suggestion {
   const facts = buildFacts(states, nowMs, staleBuildSeconds);
-  const latest = completedRuns(states)[0];
+  const counted = completedRuns(states)[0];
+  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || endedMs(state) >= endedMs(counted)));
+  if (later !== undefined && BUILD_KINDS.has(later.kind)) {
+    return later.kind === "survival" && !facts.stale
+      ? { reason: "build-unresolved", primary: SURVIVAL, alternatives: [ASSEMBLY] }
+      : { reason: "build-unresolved", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+  }
+  const latest = later ?? counted;
   // A Preflight is followed by a dive, so its after-dive items come next. A new diving day starts
   // with a build, so both builds are offered beside them, with no time window to choose between.
   if (latest?.kind === "preflight") return { reason: "after-preflight", primary: AFTER_DIVE, alternatives: [ASSEMBLY, SURVIVAL] };

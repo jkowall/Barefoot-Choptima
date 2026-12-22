@@ -66,8 +66,8 @@ Until the first release is deployed, this site says what the first release will 
 
 | What | How | When |
 | --- | --- | --- |
-| The web app at choptima.barefootdive.app | Cloudflare Workers Builds ([deployment](deployment.md)) | Each push to `main`, once Workers Builds is connected; it is not connected yet |
+| The web app at choptima.barefootdive.app | Cloudflare Workers Builds ([deployment](deployment.md)) | Each push to `main` |
 | This site | GitHub Pages, through the docs workflow | Each push to `main` |
 | The GitHub release | The release workflow | Each signed version tag |
 
-The app and this site therefore go live when the release pull request merges. The tag records which commit that was.
+The app and this site therefore change with every merge to `main`, before a release is tagged, and a release is live when its pull request merges. The tag records which commit that was.

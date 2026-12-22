@@ -23,6 +23,7 @@ describe("record validation", () => {
       { ...base, type: "timer.cancelled", stepId: "s" },
       { ...base, type: "acknowledgement.recorded", kind: "expired-cell", detail: { cellId: ID, days: 3 } },
       { ...base, type: "run.resumed", gapSeconds: 900 },
+      { ...base, type: "run.resumed" },
       { ...base, type: "note.added", text: "n" },
       { ...base, type: "run.completed" },
       { ...base, type: "run.completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } },
@@ -65,6 +66,25 @@ describe("record validation", () => {
     // The field belongs to step.reopened only; on another event type it is an unknown key, kept as
     // unknown keys are (documentation/storage.md).
     expect(runEventProblems({ ...base, type: "step.skipped", stepId: "s", reason: "why", alsoReopened: [] })).toEqual([]);
+  });
+
+  it("4.13 and 5.16 any event may name the entries its device held; without the field it is checked as before", () => {
+    const a = "01890a5d-ac96-7a3b-8f5c-123456789abc";
+    const b = "01890a5d-ac97-7a3b-8f5c-123456789abc";
+    for (const event of [
+      { ...base, type: "step.completed", stepId: "s", values: {} },
+      { ...base, type: "note.added", text: "n" },
+      { ...base, type: "run.completed" },
+    ]) {
+      expect(runEventProblems(event)).toEqual([]);
+      expect(runEventProblems({ ...event, after: [] })).toEqual([]);
+      expect(runEventProblems({ ...event, after: [b, a] })).toEqual([]);
+      for (const bad of [0, "x", null, [1], ["not-a-uuid"], [a, 2], {}]) expect(runEventProblems({ ...event, after: bad })).toEqual(["event.after is not a list of event ids"]);
+      expect(runEventProblems({ ...event, after: [a, a] })).toEqual(["event.after names an event twice"]);
+      expect(runEventProblems({ ...event, after: [base.id] })).toEqual(["event.after names the event itself"]);
+      // Fields unreleased builds wrote before it are unknown keys, kept as they are.
+      expect(runEventProblems({ ...event, knownResets: "x", closedSteps: 1 })).toEqual([]);
+    }
   });
 
   it("5.15 a stored ending event with malformed thresholds is a problem like any other", () => {
@@ -115,8 +135,8 @@ describe("runs CSV", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,,unchecked`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,,unchecked`);
   });
 });
 
@@ -153,8 +173,8 @@ describe("runs CSV formula guard", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,,unchecked`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,,unchecked`);
   });
 });
 

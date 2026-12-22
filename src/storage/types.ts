@@ -102,8 +102,23 @@ export interface StepDraft {
   readonly stepId: string;
   readonly values: Readonly<Record<string, FieldInput>>;
   readonly overrideReason?: string;
+  /**
+   * The ids of the run's events that spend what is typed for the step (its completions, and the
+   * reopenings that name it) and that the tab held when this was typed. Absent in a draft from
+   * version 0.1.0, and when there was none.
+   */
+  readonly seen?: readonly string[];
   /** Last write wins by this stamp. */
   readonly updated: Hlc;
+}
+
+/** Everything a run's start is judged by, as stored. */
+export interface StoredRecords {
+  readonly runEvents: readonly RunEvent[];
+  readonly runRecords: readonly RunRecord[];
+  readonly cellRecords: readonly CellRecord[];
+  readonly cellEvents: readonly CellEvent[];
+  readonly settings?: Settings;
 }
 
 /** This installation's identity and the last stamp it issued or observed. */
@@ -138,12 +153,18 @@ export interface RunSummary {
 export type ContentLookup = (content: ContentRef) => { readonly definition: ChecklistDefinition; readonly text: ChecklistText } | undefined;
 
 export const EXPORT_FORMAT = "barefoot-choptima-export";
-export const EXPORT_VERSION = 1;
+/**
+ * Version 2 (after 0.1.0) holds the same lists. Its events may say what the state they were
+ * recorded against held (engine.md rules 4.13, 5.16, 5.17, and 7.6), and version 0.1.0 would read
+ * such a run without those rules, taking a build whose work was undone for a finished one. It
+ * refuses version 2 as made by a newer build instead. A version 1 file is still read.
+ */
+export const EXPORT_VERSION = 2;
 
 /** One versioned JSON document of everything stored, except this device's identity. */
 export interface ExportDocument {
   readonly format: typeof EXPORT_FORMAT;
-  readonly version: typeof EXPORT_VERSION;
+  readonly version: 1 | typeof EXPORT_VERSION;
   readonly exportedAt: Instant;
   /** The device that wrote the export, for the record. Importing never adopts it. */
   readonly sourceDeviceId: string;
@@ -183,12 +204,13 @@ export interface ImportOptions {
   readonly allowFutureStamps?: boolean;
 }
 
-/** What an append did: stored the event, found it already stored, or skipped it because its run or cell is deleted. */
 /**
- * `stale`: the caller named the run's latest stamp it built the event from, and the stored log has
- * moved on since (another tab or window appended first), so nothing was stored.
+ * What an append did: stored the event, found it already stored, or skipped it because its run or
+ * cell is deleted. `stale`: what the event was built from has changed in storage since (another tab
+ * or window wrote first, or an import did), so nothing was stored. `return-due`: a return must be
+ * recorded on the run first (engine.md 8.2), so nothing but that was stored.
  */
-export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale";
+export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale" | "return-due";
 
 /**
  * Which version of a run's log a command was checked against: its latest stamp and how many events

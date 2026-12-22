@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { LoadedRun } from "../store";
 import { driveRun } from "../../engine/testing/realRuns";
+import { getChecklistText } from "../../checklists";
 import { runCellReadings } from "../../engine";
 import { byReadingTime, cellReadingAt, newerUnreadableReading, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
+
+/** One entry that says nothing came before it: whole and in order, with no list needed to tell (engine.md 5.17). */
+const RECORDED = [{ id: "e1", runId: "r", hlc: "1797000000000-0000-device1", at: "2026-12-01T09:00:00.000Z", after: [], type: "run.started", content: {}, kind: "assembly", generation: "gen1" }];
 
 /** A run with one completed step holding one value recorded for `cellId`. */
 function run(cellId: string, completedAt: string, readable: boolean): LoadedRun {
   return {
     runId: `run-${cellId}-${completedAt}`,
-    events: [],
+    events: RECORDED,
     state: { steps: { s1: { status: "completed", completedAt, values: { c1: { kind: "number", raw: "10.1", unit: "mV", cellId } } } } },
     ...(readable ? { content: {} } : {}),
   } as unknown as LoadedRun;
@@ -41,7 +45,7 @@ describe("cellReadingAt", () => {
     expect(readings.length).toBeGreaterThan(0);
     expect(readings.every((reading) => reading.cellId === undefined)).toBe(true);
     const latest = [...readings.map((reading) => reading.at)].sort().at(-1);
-    const loaded = { runId: driven.state.runId, events: driven.events, state: { ...driven.state, endedAt: "2030-01-01T00:00:00.000Z" }, content: { definition: driven.definition } } as unknown as LoadedRun;
+    const loaded = { runId: driven.state.runId, events: driven.events, state: { ...driven.state, endedAt: "2030-01-01T00:00:00.000Z" }, content: { definition: driven.definition, text: getChecklistText(driven.definition.id, "original") } } as unknown as LoadedRun;
     expect(cellReadingAt(loaded)).toBe(latest);
   });
 });
@@ -50,7 +54,7 @@ describe("cellReadingAt", () => {
 function build(runId: string, endedAt: string, unitSerial?: string, kind = "assembly"): LoadedRun {
   return {
     runId,
-    events: [],
+    events: RECORDED,
     state: { runId, kind, status: "completed", startedAt: endedAt, endedAt, steps: {} },
     ...(unitSerial === undefined ? {} : { header: { unitSerial } }),
   } as unknown as LoadedRun;

@@ -6,7 +6,7 @@ History lists the runs this device holds, newest first. A run opens as a build s
 
 When you finish or abandon a list, the runner shows a summary, in this order:
 
-1. The title ("Assembly finished", "Assembly abandoned", or "finished with open steps"), when it started and finished, how long it took, the diver, unit serial, location, and buddy where recorded, and a link to the official document.
+1. The title ("Assembly finished", "Assembly abandoned", "finished with open steps", "records clash", "records incomplete", or "records not checked"), when it started and finished, how long it took, the diver, unit serial, location, and buddy where recorded, and a link to the official document.
 2. Counts of completed steps, skipped steps, timers finished early, and values outside their range.
 3. Every range flag and slow-response mark.
 4. For a list with cell readings, the cell check, with the thresholds the run recorded, each marked "default" or as differing from the default. See [Cells](cells.md#the-cell-check).
@@ -17,11 +17,11 @@ When you finish or abandon a list, the runner shows a summary, in this order:
 
 The summary has no verdict and no green. It shows completion time and what was recorded.
 
-A run that ended with steps still open, which can happen when records from two devices are merged, is shown as "finished with open steps", never as plainly finished. A finished list can therefore still hold open steps. The build sheet also shows stale steps (marked "Redo"), steps awaiting a recheck after an idle gap, and an earlier confirmation after a gap, as recorded.
+Every entry notes which entries of the run its device had. When two devices each go on with one run without the other's entries, and an import joins them, the run reads "records clash", whichever steps they did: its title and its status in History say so, and a caution lists each such entry with its step, its time, its values as typed, and whether it is applied to the run. A run that lacks an entry another one names, for example because the file held only part of it, reads "records incomplete", and importing a file that holds all of it puts the run right. The app cannot tell when the missing entries came last, when another device has not handed its own over yet, or, in a run that version 0.1.0 recorded, in every case. A run from version 0.1.0 whose list version this build no longer holds cannot be checked, and reads "records not checked". None of these counts as a finished list anywhere in the app, and while one is in progress it cannot be finished: open it to see its records, then abandon it and start the list again. Its readings stay out of the charts and the latest checks; Status, a cell's page, and the unit report say so when a newer reading was left out. Every entry is kept; nothing is hidden or chosen between. A run whose end came with steps still open is never shown as plainly finished. None of these runs shows counts or a cell check result. The build sheet also shows stale steps (marked "Redo"), steps awaiting a recheck after an idle gap, and an earlier confirmation after a gap, as recorded.
 
 ## The History list
 
-Each row shows the list, start time, status (In progress, Completed, or Abandoned), generation, the diver, unit serial, location, and buddy where recorded, and three counts: skipped steps, overrides (timers finished early), and flags (values outside their range, plus the flags the run's own cell check raised).
+Each row shows the list, start time, status (In progress, Completed, Abandoned, Finished with open steps, Records clash, Records incomplete, or Records not checked), generation, the diver, unit serial, location, and buddy where recorded, and three counts: skipped steps, overrides (timers finished early), and flags (values outside their range, plus the flags the run's own cell check raised).
 
 A run made with a list version this build does not hold says "Content version not held" in place of counts. It cannot be shown step by step here, but its records are kept and are in your export, and it can still be deleted.
 

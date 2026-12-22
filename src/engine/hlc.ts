@@ -35,6 +35,19 @@ export function parseHlc(value: string): Result<HlcParts, HlcError> {
   return { ok: true, value: { ms: Number(msText), counter: Number.parseInt(counterText, 16), deviceId } };
 }
 
+/** The device whose clock issued a stamp. Undefined for an absent or malformed one, which names no device. */
+export function deviceOf(hlc: Hlc | undefined): string | undefined {
+  if (hlc === undefined) return undefined;
+  const parsed = parseHlc(hlc);
+  return parsed.ok ? parsed.value.deviceId : undefined;
+}
+
+/** True when both stamps name a device, and the same one. */
+export function sameDevice(a: Hlc | undefined, b: Hlc | undefined): boolean {
+  const device = deviceOf(a);
+  return device !== undefined && device === deviceOf(b);
+}
+
 export function formatHlc(parts: HlcParts): Result<Hlc, HlcError> {
   if (!isDeviceId(parts.deviceId)) return { ok: false, error: { code: "invalid-device-id", deviceId: parts.deviceId } };
   if (!Number.isSafeInteger(parts.ms) || parts.ms < 0 || parts.ms > MAX_MS) return { ok: false, error: { code: "clock-overflow" } };

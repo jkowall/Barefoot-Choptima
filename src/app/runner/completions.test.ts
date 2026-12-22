@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../../engine";
-import { latestSpends, spendCount, spendCounts, spentSince } from "./completions";
+import { latestSpends, spendIds, spendKeys, spentSince } from "./completions";
 
 const AT = "2026-12-20T12:00:00.000Z";
 
@@ -61,25 +61,34 @@ describe("steps spent since", () => {
   });
 });
 
-describe("spending events counted", () => {
-  it("counts a step's completions and the reopenings that name it, whatever their stamps", () => {
+describe("spending events by id", () => {
+  it("lists a step's completions and the reopenings that name it, whatever their stamps, each once", () => {
     const events = [
       completed("a", "1797000002000-0000-device1"),
       reopened("a", "1797000003000-0000-device1"),
       reopened("x", "1797000000500-0000-device2", ["a", "b"]),
       completed("b", "1797000001000-0000-device1"),
     ];
-    expect(spendCount(events, "a")).toBe(2);
-    expect(spendCount(events, "b")).toBe(2);
-    expect(spendCount(events, "x")).toBe(0);
+    expect(spendIds(events, "a")).toEqual(["c-1797000002000-0000-device1", "r-1797000000500-0000-device2"].sort());
+    expect(spendIds(events, "b")).toEqual(["c-1797000001000-0000-device1", "r-1797000000500-0000-device2"].sort());
+    expect(spendIds(events, "x")).toEqual([]);
+    // An event held twice is one event.
+    expect(spendIds([...events, ...events], "a")).toEqual(spendIds(events, "a"));
   });
 });
 
-describe("spending events counted per step", () => {
-  it("rises for a reset imported with an earlier stamp, where the latest stamp would not change", () => {
+describe("spending events per step", () => {
+  it("change for a reset imported with an earlier stamp, where the latest stamp would not", () => {
     const before = [completed("a", "1797000002000-0000-device1")];
     const after = [...before, reopened("x", "1797000001000-0000-device2", ["a"])];
     expect(spentSince(latestSpends(before), latestSpends(after))).toEqual([]);
-    expect(spentSince(spendCounts(before), spendCounts(after))).toEqual(["a"]);
+    expect(spentSince(spendKeys(before), spendKeys(after))).toEqual(["a"]);
+  });
+
+  it("change when another event stands where one was, though the count is the same", () => {
+    const before = [completed("a", "1797000002000-0000-device1")];
+    const after = [completed("a", "1797000002000-0000-device2")];
+    expect(spentSince(spendKeys(before), spendKeys(after))).toEqual(["a"]);
+    expect(spentSince(spendKeys(before), spendKeys([...before, ...before]))).toEqual([]);
   });
 });

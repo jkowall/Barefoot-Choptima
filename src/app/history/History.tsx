@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { activity, compareInstants, orderedSteps, runLinearity, staleSteps, stepsToReverify } from "../../engine";
+import { activity, compareInstants, orderedSteps, runLinearity, staleSteps, stepsToReverify, timerRanSeconds } from "../../engine";
 import type { StatsRun } from "../../engine";
 import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, Button, Callout, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, severityTone, StatusBadge, UnofficialNotice } from "../../ui";
@@ -10,10 +10,12 @@ import { formatDateTime, formatSpan, secondsBetween } from "../format";
 import { headerLines } from "../runHeader";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
+import { isUnresolved } from "../standing";
 import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type LoadedRun } from "../store";
 import { canPrint } from "../../platform/print";
 import { ERRORS, GENERATION_SHORT, HISTORY, REPORT, RUNNER, SHEET, SUMMARY, TODAY } from "../words";
 import { runStatus } from "./status";
+import { ClashNotice } from "../ClashNotice";
 import { UnitReport } from "../report/UnitReport";
 
 /**
@@ -94,7 +96,9 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
                 <span className="bf-history__meta">
                   <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                   <span className="bf-badge bf-history__generation">{GENERATION_SHORT[run.state.generation]}</span>
-                  {counts === undefined ? (
+                  {isUnresolved(run) ? (
+                    <span className="bf-history__unknown">{HISTORY.countsUnresolved}</span>
+                  ) : counts === undefined ? (
                     <span className="bf-history__unknown">{HISTORY.unknownVersion}</span>
                   ) : (
                     <span className="bf-history__counts">
@@ -162,6 +166,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
             <span className="bf-sr-only"> ({TODAY.opensNewTab})</span>
           </a>
         )}
+        <ClashNotice run={run} />
       </header>
 
       {run.content === undefined ? (
@@ -214,7 +219,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
             const status = stepState?.status ?? "pending";
             const shown = status !== "completed" ? status : recheck.has(step.id) ? "reverify" : stale.has(step.id) ? "stale" : status;
             const timer = stepState?.timer;
-            const ran = timer === undefined ? undefined : secondsBetween(timer.startedAt, Date.parse(timer.endedAt));
+            const ran = timerRanSeconds(stepState);
             const entries = stepState?.status === "completed" ? recordedEntries(step, stepState.values, text) : [];
             const sorbAlert = stepState?.status === "completed" ? usedSorbAlert(step, stepState.values) : undefined;
             const added = addedMark(step, text);
@@ -248,7 +253,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
                   {timer !== undefined && (
                     <p className="bf-sheet__line">
                       <span className="bf-sheet__label">{SHEET.timerTitle}</span>{" "}
-                      {[ran === undefined ? undefined : SHEET.timerRan(formatDuration(ran), formatDuration(timer.minimumSeconds)), SHEET.timerStartedAt(formatDateTime(timer.startedAt))].filter((part) => part !== undefined).join(", ")}
+                      {[ran !== undefined ? SHEET.timerRan(formatDuration(ran), formatDuration(timer.minimumSeconds)) : stepState?.timerUnmeasured === true ? SHEET.timerRanUnmeasured(formatDuration(timer.minimumSeconds)) : undefined, SHEET.timerStartedAt(formatDateTime(timer.startedAt))].filter((part) => part !== undefined).join(", ")}
                     </p>
                   )}
                   {timer?.override !== undefined && <p className="bf-sheet__line"><span className="bf-sheet__label">{SHEET.timerOverride}</span> {SHEET.reason}: {timer.override.reason}</p>}
@@ -265,7 +270,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
       {report !== undefined && (
         <section aria-labelledby="sheet-cells" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="sheet-cells">{SUMMARY.cellCheckTitle}</h3>
-          <CellCheckReport report={report} />
+          {isUnresolved(run) ? <p>{SUMMARY.cellCheckUnresolved}</p> : <CellCheckReport report={report} />}
         </section>
       )}
 

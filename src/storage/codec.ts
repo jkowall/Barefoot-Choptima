@@ -140,6 +140,22 @@ function alsoReopened(o: Fields, path: string, problems: Problems): void {
   if (value.includes(o.stepId)) problems.push(`${path}.alsoReopened names the event's own step`);
 }
 
+/**
+ * The optional `after` of any run event (engine.md 4.13): when present, a list of event ids
+ * (UUIDv7), none repeated and none the event's own, possibly empty: the entries its device held.
+ * An event without it, as version 0.1.0 wrote, is checked as before.
+ */
+function after(o: Fields, path: string, problems: Problems): void {
+  const value = o.after;
+  if (value === undefined) return;
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string" && isUuidV7(item))) {
+    problems.push(`${path}.after is not a list of event ids`);
+    return;
+  }
+  if (new Set(value).size !== value.length) problems.push(`${path}.after names an event twice`);
+  if (value.includes(o.id)) problems.push(`${path}.after names the event itself`);
+}
+
 function recordedValue(value: unknown, path: string, problems: Problems): void {
   if (!isObject(value)) {
     problems.push(`${path} is not an object`);
@@ -200,6 +216,7 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
   uuid(value, "runId", path, problems);
   hlc(value, "hlc", path, problems);
   instant(value, "at", path, problems);
+  after(value, path, problems);
   switch (value.type) {
     case "run.started": {
       const content = value.content;
@@ -230,7 +247,11 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       string(value, "reason", path, problems);
       break;
     case "step.reverified":
+      string(value, "stepId", path, problems);
+      break;
     case "timer.started":
+      string(value, "stepId", path, problems);
+      break;
     case "timer.cancelled":
       string(value, "stepId", path, problems);
       break;
@@ -242,7 +263,8 @@ export function runEventProblems(value: unknown, path = "event"): readonly strin
       break;
     }
     case "run.resumed":
-      count(value, "gapSeconds", path, problems);
+      // Absent when no clock measured the gap (engine.md 8.1).
+      if (value.gapSeconds !== undefined) count(value, "gapSeconds", path, problems);
       break;
     case "note.added":
       string(value, "text", path, problems);
@@ -407,6 +429,7 @@ export function draftProblems(value: unknown, path = "draft"): readonly string[]
   string(value, "stepId", path, problems);
   valueMap(value, "values", path, problems, true);
   string(value, "overrideReason", path, problems, true);
+  if (value.seen !== undefined && !(Array.isArray(value.seen) && value.seen.every((id) => typeof id === "string" && isUuidV7(id)))) problems.push(`${path}.seen is not a list of event ids`);
   hlc(value, "updated", path, problems);
   return problems;
 }
@@ -427,4 +450,6 @@ export const asCellEvent = (value: unknown): CellEvent | undefined => (cellEvent
 export const asSettings = (value: unknown): Settings | undefined => (settingsProblems(value).length === 0 ? (value as Settings) : undefined);
 export const asReminder = (value: unknown): ReminderRecord | undefined => (reminderProblems(value).length === 0 ? (value as ReminderRecord) : undefined);
 export const asDraft = (value: unknown): StepDraft | undefined => (draftProblems(value).length === 0 ? (value as StepDraft) : undefined);
+/** That a return is due on a run after the work with this stamp (engine.md 8.2). */
+export const asReturnDue = (value: unknown): { readonly lastWorkHlc: string } | undefined => (isObject(value) && typeof value.lastWorkHlc === "string" && parseHlc(value.lastWorkHlc).ok ? { lastWorkHlc: value.lastWorkHlc } : undefined);
 export const asDevice = (value: unknown): DeviceMeta | undefined => (deviceProblems(value).length === 0 ? (value as DeviceMeta) : undefined);

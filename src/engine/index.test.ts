@@ -72,6 +72,7 @@ const EXPECTED_EXPORTS = [
   "cellUnitConflicts",
   "cellUnitStated",
   "detectColumns",
+  "deviceOf",
   "detectSeparator",
   "gapBefore",
   "logNumber",
@@ -100,6 +101,7 @@ const EXPECTED_EXPORTS = [
   "formatHlc",
   "heldBy",
   "idleGapSeconds",
+  "returnGap",
   "isDeviceId",
   "isInstant",
   "isUuidV7",
@@ -119,6 +121,8 @@ const EXPECTED_EXPORTS = [
   "resumeRun",
   "reverificationKind",
   "reverifyStep",
+  "runConflicts",
+  "runStanding",
   "runOutcome",
   "sectionInScope",
   "skipStep",
@@ -129,6 +133,7 @@ const EXPECTED_EXPORTS = [
   "stepWording",
   "stepsToReverify",
   "systemIdSource",
+  "timerRanSeconds",
   "timerStatus",
   "uuidv7",
   "valuesForCompletion",
@@ -194,7 +199,7 @@ describe("public API", () => {
 
   it("5.1 completing the run changes no step's status", () => {
     const d = createDriver();
-    const start = d.run((c) => engine.startRun(definition, null, { runId: testId(9001), textPack, sectionIds: ["prep"] }, c));
+    const start = d.run((c) => engine.startRun({ ...definition, kind: "postDive" }, null, { runId: testId(9001), textPack, sectionIds: ["prep"] }, c));
     expect(start.ok).toBe(true);
     for (const stepId of ["cells", "pressure", "scrubber"]) {
       expect(d.run((c) => engine.skipStep(definition, d.state(), { stepId, reason: "skip it" }, c)).ok).toBe(true);
@@ -240,7 +245,7 @@ describe("immutability", () => {
     const values = deepFreeze({ volts: { kind: "number", raw: " 1.6 ", unit: "V" } as const });
     const calls: (() => unknown)[] = [
       () => engine.foldRun(events),
-      () => engine.startRun(def, null, deepFreeze({ runId: testId(9300), textPack: pack, sectionIds: ["prep"] }), c),
+      () => engine.startRun(def, null, deepFreeze({ runId: testId(9300), textPack: pack }), c),
       () => engine.completeStep(def, state, deepFreeze({ stepId: "battery", values, cellsByPosition: cells }), c),
       () => engine.completeStep(def, state, deepFreeze({ stepId: "prebreathe", values: {}, cellsByPosition: cells, overrideReason: "early" }), c),
       () => engine.skipStep(def, state, deepFreeze({ stepId: "battery", reason: "reason" }), c),

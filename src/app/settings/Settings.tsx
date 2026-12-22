@@ -29,6 +29,7 @@ import { TagPanel } from "../tag/TagPanel";
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
+import { AccountGroup } from "./Account";
 import { SubscriptionPanel } from "../subscription/Paywall";
 import { subscriptionGates } from "../../platform/subscription";
 
@@ -191,6 +192,7 @@ export function SettingsScreen() {
         <p className="bf-panel__note">{IMPORT.intro}</p>
         <ImportPanel />
       </Group>
+      <AccountGroup />
       {subscriptionGates() && (
         <Group id="settings-subscription" title={SUBSCRIPTION.settingsTitle}>
           <SubscriptionPanel />

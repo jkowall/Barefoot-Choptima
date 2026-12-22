@@ -8,7 +8,7 @@ import { getChecklistText } from "../../src/checklists";
 import type { ChecklistKind } from "../../src/checklists/types";
 import { nextStep, reopenStep, type RunEvent } from "../../src/engine";
 import { driveRun } from "../../src/engine/testing/realRuns";
-import { finish, handOf, type Hand } from "../../src/engine/testing/release010";
+import { as010, finish, handOf, type Hand } from "../../src/engine/testing/release010";
 import { acceptAndSetUp, activeCard, openFresh, openSetting, openStatusView } from "./app";
 
 /** Later than everything the driven runs record. */
@@ -69,7 +69,7 @@ async function openWith(page: Page, events: readonly RunEvent[]): Promise<void> 
 test("a build finished without the other device's recalibration never leads on to Preflight, and says what clashes", async ({ page }) => {
   await openWith(page, clashingBuild(50));
   await page.goto("/#/today");
-  await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+  await expect(page.getByText("more than one device recorded it separately")).toBeVisible();
   await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
   await page.goto("/#/history");
   const row = page.getByRole("button", { name: /Assembly/ }).first();
@@ -78,11 +78,11 @@ test("a build finished without the other device's recalibration never leads on t
   await expect(row).toContainText("No counts given");
   await expect(row).not.toContainText("Skipped");
   await row.click();
-  const notice = page.locator(".bf-callout", { hasText: "Records from more than one device clash in this run" });
+  const notice = page.locator(".bf-callout", { hasText: "More than one device recorded this run separately" });
   await expect(notice).toContainText(/This entry was made on a device that had not received \d+ earlier entries of this run\./);
   await expect(notice).toContainText("Run finished. Applied to this run");
   const cells = page.locator("section", { has: page.locator("#sheet-cells") });
-  await expect(cells).toContainText("No result is given, because this run's records clash");
+  await expect(cells).toContainText("No result is given, because there is a problem with this run's records");
   await expect(cells.locator("table")).toHaveCount(0);
 });
 
@@ -110,7 +110,7 @@ for (const from of ["Today", "the Preflight tag"]) {
     await start.click();
     await expect(page.getByText("so this list was not started")).toBeVisible();
     await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
-    await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+    await expect(page.getByText("more than one device recorded it separately")).toBeVisible();
     await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
     await page.getByRole("button", { name: "Start Preflight" }).first().click();
     await expect(page.getByRole("dialog")).toContainText("Record the acknowledgement and start");
@@ -159,7 +159,7 @@ test("another unit's later runs neither hide this unit's clash nor take the Pref
   const ongoing = driveRun({ kind: "preflight", generation: "gen1", seed: 99, startSeconds: 14_000, end: "none" });
   await openWith(page, merged(clashingBuild(51), other.events, ongoing.events));
   await page.goto("/#/today");
-  await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+  await expect(page.getByText("more than one device recorded it separately")).toBeVisible();
   await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
   await expect(page.getByRole("region", { name: "In progress" })).toContainText("Preflight");
   await page.goto("/#/preflight");
@@ -182,7 +182,7 @@ test("a Post Dive that does not count still comes between the build and the next
   finish(tablet);
   await openWith(page, merged(assembly.events, phone.events(), tablet.events()));
   await page.goto("/#/today");
-  await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+  await expect(page.getByText("more than one device recorded it separately")).toBeVisible();
   await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
 
   // Long after, when the run is outside the period Status shows.
@@ -192,7 +192,7 @@ test("a Post Dive that does not count still comes between the build and the next
   await openStatusView(page, "Scrubber");
   const scrubber = page.getByRole("region", { name: "Scrubber" });
   await expect(scrubber).toContainText("Not the full total");
-  await expect(scrubber).toContainText("Dive time recorded after this Assembly is in a run whose records clash");
+  await expect(scrubber).toContainText("Some dive time since this Assembly is in a run whose records the app cannot use");
 });
 
 test("a run in progress whose records clash offers its record and Abandon, and nothing else", async ({ page }) => {
@@ -225,7 +225,7 @@ test("a run in progress whose records clash offers its record and Abandon, and n
   await page.getByRole("button", { name: "Abandon the run" }).click();
   await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Assembly: records clash" })).toBeVisible();
-  await expect(page.locator("section", { has: page.locator("#summary-cells") })).toContainText("No result is given, because this run's records clash");
+  await expect(page.locator("section", { has: page.locator("#summary-cells") })).toContainText("No result is given, because there is a problem with this run's records");
   await expect(page.getByText("this list may not hold every value outside its expected range")).toBeVisible();
   await expect(page.getByText("No value outside its expected range was recorded.")).toHaveCount(0);
   await expect(page.locator(".bf-counts")).toHaveCount(0);
@@ -256,11 +256,11 @@ test("a finished build with one step's record missing reads as incomplete, and t
   const whole = driveRun({ kind: "assembly", generation: "gen2", seed: 70, startSeconds: 0 }).events;
   await openWith(page, whole.filter((event) => event.type !== "step.completed" || event.stepId !== "cells-in-oxygen"));
   await page.goto("/#/today");
-  await expect(page.getByText("The latest finished run has incomplete records")).toBeVisible();
+  await expect(page.getByText("some of its records are missing or damaged on this device")).toBeVisible();
   await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
   await importEvents(page, whole);
   await page.goto("/#/today");
-  await expect(page.getByText("The latest finished run has incomplete records")).toHaveCount(0);
+  await expect(page.getByText("some of its records are missing or damaged on this device")).toHaveCount(0);
   await expect(page.locator(".bf-suggestion__list")).toHaveText(/Preflight/);
 });
 
@@ -271,7 +271,57 @@ test("the Preflight tag offers a new Preflight when the one in progress cannot b
   await openWith(page, clashingRun("preflight", 80, second.id).events);
   await page.goto("/#/preflight");
   const prompt = page.getByRole("region", { name: "Opened from your Preflight tag" });
-  await expect(prompt).toContainText("A Preflight in progress has records that clash");
+  await expect(prompt).toContainText("There is a problem with the records of the Preflight in progress");
   await expect(prompt.getByRole("button", { name: "Continue Preflight" })).toHaveCount(0);
   await expect(prompt.getByRole("button", { name: "Start Preflight" })).toBeVisible();
+});
+
+/** The run as a build whose list had other versions recorded it. */
+function onListVersion(events: readonly RunEvent[], structureVersion: number): readonly RunEvent[] {
+  return events.map((event) => (event.type === "run.started" ? { ...event, content: { ...event.content, structureVersion } } : event));
+}
+
+test("a run from an older version of the app can be abandoned from its own screen, and its records stay", async ({ page }) => {
+  // Before 0.1.0, no entry said what came before it.
+  const old = onListVersion(driveRun({ kind: "assembly", generation: "gen2", seed: 101, startSeconds: 0, stopBefore: "oxygen-on" }).events.map(as010), 3);
+  await openWith(page, old);
+
+  // The runner never comes to it by itself.
+  await page.goto("/#/run");
+  await expect(page.getByText("No run is open")).toBeVisible();
+
+  // Status says what is missing and opens the run.
+  await page.goto("/#/status");
+  await expect(page.getByText("1 run is left out here")).toBeVisible();
+  await page.getByRole("button", { name: /^Open Assembly, / }).click();
+  await expect(page.getByRole("heading", { name: "Assembly", exact: true })).toBeVisible();
+  await expect(page.getByText("This run is from an older version of the app")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Delete the run" })).toBeVisible();
+
+  await page.goto("/#/today");
+  const progress = page.getByRole("region", { name: "In progress" });
+  await expect(progress).toContainText("It is from an older version of the app, so it cannot be finished.");
+  await expect(progress.getByRole("button", { name: /Continue/ })).toHaveCount(0);
+  await progress.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByText("This run is from an older version of the app")).toHaveCount(1);
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "In progress" })).toHaveCount(0);
+  await page.goto("/#/history");
+  await page.getByRole("button", { name: /Assembly/ }).first().click();
+  await expect(page.locator(".bf-sheet__facts")).toContainText("Records not checked");
+});
+
+test("a run from a newer version of the app says to update, and is not offered an end", async ({ page }) => {
+  await openWith(page, onListVersion(driveRun({ kind: "assembly", generation: "gen2", seed: 102, startSeconds: 0, stopBefore: "oxygen-on" }).events, 99));
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "In progress" }).getByRole("button", { name: "Open" }).click();
+  await expect(page.getByText("This run is from a newer version of the app")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Abandon the run" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open it in History" })).toBeVisible();
 });

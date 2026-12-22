@@ -36,3 +36,13 @@ export function countedStates(runs: readonly LoadedRun[]): readonly RunState[] {
 export function countedRuns(runs: readonly LoadedRun[]): readonly LoadedRun[] {
   return runs.filter((run) => !isUnresolved(run));
 }
+
+/** True for a run in progress that the diver can go on with: its records fit and this app holds its list. */
+export function canGoOn(run: Pick<LoadedRun, "events" | "content" | "state">): boolean {
+  return run.state.status === "active" && run.content !== undefined && !isUnresolved(run);
+}
+
+/** True when no chart or total reads the run: it is unresolved, or this app does not hold its list. */
+export function isLeftOut(run: Pick<LoadedRun, "events" | "content">): boolean {
+  return run.content === undefined || isUnresolved(run);
+}

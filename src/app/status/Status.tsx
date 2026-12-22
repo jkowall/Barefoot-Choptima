@@ -14,16 +14,15 @@ import {
 } from "../../engine/stats/messages";
 import { Button, Callout, ChevronRightIcon, LineChart, ModelIcon, SegmentedChoice, severityTone, Stage, StatusBadge, type ChartSeriesInput, type SeriesSlot } from "../../ui";
 import { latestReadings } from "../cells/latest";
-import { currentContent, runTitle } from "../content";
+import { currentContent, titleOfRun } from "../content";
 import { formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
 import { Mark } from "../Mark";
 import { NoticeLines } from "../NoticeLines";
-import { newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
+import { hidesRecords, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
-import { isUnresolved } from "../standing";
 import { partsStill } from "../stills";
-import { selectCell, showExplorer, thresholds, useApp, type CellEntry } from "../store";
+import { selectCell, selectSheet, showExplorer, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { CELLS, DIVE_LOG, NAV, SIBLINGS, STAGE, STATUS } from "../words";
 import { BLENDER_URL, PLANNER_URL } from "../siblings";
@@ -80,8 +79,8 @@ export function Status() {
   };
   const all = statsRuns(runs);
   const inRange = runsInRange(all, range, now);
-  // Rule 5.17: runs whose merged records clash or could not be checked are in none of the figures.
-  const leftOut = runsInRange(runs.filter((run) => isUnresolved(run)), range, now).length;
+  // Runs in none of the figures: their records do not fit (rule 5.17), or this app does not hold their list.
+  const leftOut = runsInRange(runs.filter(hidesRecords), range, now);
   const current = thresholds(settings);
   // Status shows only after first run, which records the generation; there is no fallback.
   const generation = settings?.generation;
@@ -114,7 +113,7 @@ export function Status() {
               />
             </div>
           )}
-          {leftOut > 0 && <Callout title={STATUS.unresolvedLeftOut(leftOut)} tone="caution">{STATUS.unresolvedLeftOutBody}</Callout>}
+          {leftOut.length > 0 && <LeftOut runs={leftOut} />}
           {(view === "oxygen" || view === "air" || view === "ratio") && (
             <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
               {cells.length === 0 && <p className="bf-panel__note">{STATUS.noCells}</p>}
@@ -483,6 +482,25 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
 
 const KINDS: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
 
+/** The runs left out of the figures, each a tap away. With more than three, History lists them. */
+function LeftOut({ runs }: { readonly runs: readonly LoadedRun[] }) {
+  const open = (runId: string | undefined) => {
+    selectSheet(runId);
+    navigate("history");
+  };
+  return (
+    <Callout
+      actions={runs.length > 3
+        ? <Button onClick={() => open(undefined)} variant="secondary">{STATUS.openHistory}</Button>
+        : runs.map((run) => <Button key={run.runId} onClick={() => open(run.runId)} variant="secondary">{STATUS.openRun(titleOfRun(run), formatDateTime(run.state.startedAt))}</Button>)}
+      title={STATUS.unresolvedLeftOut(runs.length)}
+      tone="caution"
+    >
+      <p>{STATUS.unresolvedLeftOutBody(runs.length)}</p>
+    </Callout>
+  );
+}
+
 /** A computed total, shown without float noise. Each value it sums was typed; the total is not stored. */
 function total(value: number): string {
   return Number(value.toFixed(2)).toString();
@@ -498,7 +516,7 @@ function ActivitySection({ all, inRange, now, generation }: { readonly all: read
   const recent = counts.runs.filter((run) => run.kind === "assembly" && run.status === "completed").slice(-5).reverse();
   const title = (runId: string) => {
     const run = runs.find((candidate) => candidate.runId === runId);
-    return run?.content === undefined ? runId : runTitle(run.content.text, run.state.sectionIds);
+    return run === undefined ? runId : titleOfRun(run);
   };
   return (
     <section aria-labelledby="status-activity" className="bf-panel bf-status__section">

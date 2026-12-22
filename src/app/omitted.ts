@@ -1,6 +1,6 @@
 /**
- * What an unresolved run (engine.md rule 5.17) keeps off the screens. Its values stay out of every
- * chart, count, and latest reading, because they do not fit together or could not be checked, but a
+ * What a run that is left out keeps off the screens: an unresolved one (engine.md rule 5.17), or one
+ * whose list this app does not hold. Its values stay out of every chart, count, and latest reading, but a
  * value shown as the latest must never pass over a newer one without saying so. These functions
  * find that newer one. They read the events, not the folded state: a completion the fold did not
  * apply still holds a reading the diver took. Pure.
@@ -9,7 +9,7 @@ import type { CellPosition, ChecklistKind } from "../checklists/types";
 import { compareInstants } from "../engine";
 import type { RunEvent } from "../engine";
 import { findStep } from "./content";
-import { isUnresolved } from "./standing";
+import { isLeftOut } from "./standing";
 import type { LoadedRun } from "./store";
 
 /** The readings of one registered cell, or those at a position. */
@@ -46,7 +46,7 @@ export function lastReadingEventAt(run: LoadedRun, sought?: ReadingOf): string |
 /** True when an unresolved run holds a reading of `sought` taken after `after`, or any at all when `after` is absent. */
 export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: ReadingOf, after?: string): boolean {
   return runs.some((run) => {
-    if (!isUnresolved(run)) return false;
+    if (!isLeftOut(run)) return false;
     const at = lastReadingEventAt(run, sought);
     return at !== undefined && (after === undefined || compareInstants(at, after) > 0);
   });
@@ -56,7 +56,7 @@ export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: Readi
 export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonly ChecklistKind[], after?: string): LoadedRun | undefined {
   return runs
     .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && kinds.includes(run.state.kind)
-      && (after === undefined || compareInstants(run.state.endedAt, after) > 0) && isUnresolved(run))
+      && (after === undefined || compareInstants(run.state.endedAt, after) > 0) && isLeftOut(run))
     .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? ""))[0];
 }
 
@@ -65,10 +65,15 @@ export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonl
  * applied or not. "After" is the total's own rule (`scrubberFacts`): a later instant, however written.
  */
 export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: string): boolean {
-  return runs.some((run) => run.state.kind === "postDive" && isUnresolved(run) && run.events.some((event) => {
+  return runs.some((run) => run.state.kind === "postDive" && isLeftOut(run) && run.events.some((event) => {
     if (event.type !== "step.completed" || !(Date.parse(event.at) > Date.parse(after))) return false;
     const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
     // Without the list's content only a number in minutes may be the dive time.
     return Object.entries(event.values).some(([fieldId, value]) => value.kind === "number" && (fields === undefined ? value.unit === "min" : fields.some((field) => field.id === fieldId && field.role === "dive-time-minutes")));
   }));
+}
+
+/** True when leaving the run out can hide something: it recorded a step, or it was finished. */
+export function hidesRecords(run: LoadedRun): boolean {
+  return isLeftOut(run) && (run.state.status === "completed" || run.events.some((event) => event.type === "step.completed"));
 }

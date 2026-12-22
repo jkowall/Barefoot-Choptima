@@ -5,7 +5,7 @@ import { Button, Callout, ChevronLeftIcon, DocumentIcon, Stage, StatusBadge, Uno
 import { canPrint } from "../../platform/print";
 import { CellCheckReport } from "../cellCheck";
 import { cellHistoryLine } from "../cells/historyLine";
-import { runTitle } from "../content";
+import { titleOfRun } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
 import { lastReadingEventAt, newerUnresolvedReading } from "../omitted";
@@ -96,10 +96,10 @@ export function UnitReport() {
         <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
           {latestChecked === undefined ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noLatestCheckThisUnit : REPORT.noLatestCheck}</p>
-            : latestChecked.check.kind === "unresolved" ? <Callout title={REPORT.latestUnresolved(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" />
-            : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
+            : latestChecked.check.kind === "unresolved" ? <Callout title={REPORT.latestUnresolved(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" />
+            : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
             <>
-              <p className="bf-panel__note">{REPORT.latestCheckFrom(buildTitle(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))}</p>
+              <p className="bf-panel__note">{REPORT.latestCheckFrom(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))}</p>
               <CellCheckReport report={latestChecked.check.report} />
             </>
           )}
@@ -134,13 +134,13 @@ export function UnitReport() {
                         return (
                           <tr key={run.runId}>
                             <td className="bf-table__lead">{formatDateTime(ended)}</td>
-                            <td className="bf-table__lead">{buildTitle(run)} <span className="bf-badge">{GENERATION_SHORT[run.state.generation]}</span></td>
+                            <td className="bf-table__lead">{titleOfRun(run)} <span className="bf-badge">{GENERATION_SHORT[run.state.generation]}</span></td>
                             <td className="bf-reading" data-label={REPORT.columnUnit}>{run.header?.unitSerial.trim() || REPORT.unitNotRecorded}</td>
                             <td data-label={REPORT.columnDuration}>{duration === undefined ? "" : formatSpan(duration)}</td>
                             <td className="bf-table__number bf-reading" data-label={REPORT.columnSkipped}>{counts?.skipped ?? ""}</td>
                             <td className="bf-table__number bf-reading" data-label={REPORT.columnEarly}>{counts?.early ?? ""}</td>
                             <td className="bf-table__number bf-reading" data-label={REPORT.columnFlags}>{counts?.flags ?? ""}</td>
-                            <td data-label={REPORT.columnCells}>{check.kind === "unknown" || check.kind === "unresolved" ? HISTORY.unknownVersion : check.kind === "none" ? REPORT.noCellCheck : <StatusBadge tone={severityTone(check.report.severity)}>{check.report.headline}</StatusBadge>}</td>
+                            <td data-label={REPORT.columnCells}>{check.kind === "unknown" ? HISTORY.notShown : check.kind === "unresolved" ? HISTORY.unchecked : check.kind === "none" ? REPORT.noCellCheck : <StatusBadge tone={severityTone(check.report.severity)}>{check.report.headline}</StatusBadge>}</td>
                           </tr>
                         );
                       })}
@@ -182,10 +182,6 @@ function latestCheck(builds: readonly Build[], current: ReturnType<typeof thresh
   return undefined;
 }
 
-function buildTitle(run: Build): string {
-  return run.content === undefined ? run.state.content.checklistId : runTitle(run.content.text, run.state.sectionIds);
-}
-
 /** Which run a cell's latest check came from, and whether that run has finished. */
 function CheckFrom({ run }: { readonly run: Build | undefined }) {
   if (run === undefined) return null;
@@ -223,8 +219,8 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
   // A reading in a run this app cannot read is never silently passed over for an older one.
-  const unresolved = newerUnresolvedReading(runs, { cellId: record.id }, latest?.at);
-  const unreadable = !unresolved && newerUnreadableReading(runs, record.id, latest?.at);
+  const unreadable = newerUnreadableReading(runs, record.id, latest?.at);
+  const unresolved = !unreadable && newerUnresolvedReading(runs, { cellId: record.id }, latest?.at);
   return (
     <li className="bf-report__cell">
       <div className="bf-report__cell-head">

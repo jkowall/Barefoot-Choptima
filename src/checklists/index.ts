@@ -6,6 +6,7 @@ import { ASSEMBLY_GEN1, ASSEMBLY_GEN2 } from "./assembly";
 import { CHECKLIST_NOTES } from "./notes";
 import { POST_DIVE_GEN1, POST_DIVE_GEN2 } from "./postDive";
 import { PREFLIGHT_GEN1, PREFLIGHT_GEN2 } from "./preflight";
+import { REPLACED_CHECKLISTS, REPLACED_TEXTS } from "./released";
 import { SURVIVAL_GEN1, SURVIVAL_GEN2 } from "./survival";
 import { ORIGINAL_TEXT_PACK } from "./text/original";
 import type {
@@ -78,6 +79,19 @@ export function getChecklistText(id: string, packId: TextPackId): ChecklistText 
 }
 
 /**
+ * The list and wording a run started with: the current ones, or the released ones they replaced
+ * (`released.ts`). Undefined when this app holds neither, as for content that was never released.
+ */
+export function getContentVersion(ref: ContentRef): { readonly definition: ChecklistDefinition; readonly text: ChecklistText } | undefined {
+  const text = getChecklistText(ref.checklistId, ref.textPackId);
+  const definitions = [...CHECKLISTS, ...REPLACED_CHECKLISTS];
+  const texts = [...(text === undefined ? [] : [text]), ...REPLACED_TEXTS.filter((replaced) => replaced.packId === ref.textPackId).map((replaced) => replaced.text)];
+  const definition = definitions.find((held) => held.id === ref.checklistId && held.structureVersion === ref.structureVersion);
+  const wording = texts.find((held) => held.checklistId === ref.checklistId && held.textVersion === ref.textVersion);
+  return definition === undefined || wording === undefined ? undefined : { definition, text: wording };
+}
+
+/**
  * The content reference a run records when it starts: the checklist and the versions of its
  * structure and wording. Undefined when the checklist or its text in that pack does not exist.
  */
@@ -113,4 +127,5 @@ export {
 } from "./text/sharedText";
 export { allFieldsAdded, isAddedField } from "./fields";
 export { CONTENT_MANIFEST } from "./manifest";
+export { RELEASED_CONTENT } from "./released";
 export type { ChecklistManifest, ManifestEntry } from "./manifest";

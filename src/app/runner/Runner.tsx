@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { abandonRun, cellsByPosition, completeRun, foldCells, heldBy, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
-import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, ListIcon, ModelIcon, OriginNote, ProgressStrip, RunIcon, Stage, type StepVisualState } from "../../ui";
+import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, EnlargeIcon, IconButton, ListIcon, OriginNote, ProgressStrip, RunIcon, ShrinkIcon, Stage, type StepVisualState } from "../../ui";
 import { ManualName } from "../ManualName";
 import { addedMarkFor, findStep, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
@@ -20,16 +20,17 @@ import { cellsWithoutDetails, dueCells } from "../due";
 import { localCalendarDate } from "../format";
 import { BackLink } from "../StageLink";
 import { stepStill, unitStill } from "../stills";
+import { scrubberMedia, stepCaption } from "./modelView";
 import { Overview } from "./Overview";
 import { chosenRunGone, pickRun } from "./pickRun";
 import { RunDetails } from "./RunDetails";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
+import { StepModel } from "./StepModel";
 import { Summary } from "./Summary";
 import { UnheldRun } from "./UnheldRun";
 import { standingTyped, typedIn, withInput, type Typed } from "./typedFor";
-import { recordedMedia } from "../../rig/media";
-import { StepModel } from "../../rig/RigViewer";
+import { initialRig } from "../../rig/config";
 
 export function Runner() {
   const { runs, currentRunId, settings } = useApp();
@@ -100,12 +101,13 @@ interface ActiveRunProps {
 }
 
 function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
-  const { busy, cells, cellEvents, cellsHeld, settings } = useApp();
+  const { busy, runs, cells, cellEvents, cellsHeld, settings } = useApp();
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
   const [view, setView] = useState<"step" | "overview">("step");
-  const [showModel, setShowModel] = useState(false);
+  const [modelLive, setModelLive] = useState(false);
+  const [largeModel, setLargeModel] = useState(false);
   const [focus, setFocus] = useState<string | undefined>(undefined);
   const [pause, setPause] = useState<string | undefined>(undefined);
   const [drafts, setDrafts] = useState<Drafts>({});
@@ -446,7 +448,10 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const atStep = pause === undefined && !(focus === undefined && next === undefined && stale.length === 0);
   // Between sections the stage shows what comes next; at a step, the part the step is about.
   const picturedId = pause === undefined ? focusedId : next?.stepId;
-  const picture = stepStill(state.generation, atStep || pause !== undefined ? picturedId : undefined, settings?.rig?.unit, recordedMedia(state));
+  const shownId = atStep || pause !== undefined ? picturedId : undefined;
+  const rig = settings?.rig ?? initialRig;
+  const scrubber = scrubberMedia(run, runs, rig);
+  const picture = stepStill(state.generation, shownId, rig.unit, scrubber.media);
   const strip = <ProgressStrip sections={progressSections(views, stale, atStep ? focusedId : undefined)} />;
   const progressLine = <p className="bf-sr-only bf-runner__count">{count}</p>;
 
@@ -523,25 +528,31 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   }
 
-  const modelShown = showModel && atStep && focusedId !== undefined;
   return (
     <div className="bf-first">
       <Stage
         actions={<Button icon={<ListIcon />} onClick={() => setView("overview")} variant="secondary">{RUNNER.allSteps}</Button>}
         back={<BackLink to="today" />}
-        corner={atStep && focusedId !== undefined && (
-          <Button aria-pressed={showModel} icon={<ModelIcon />} onClick={() => setShowModel(!showModel)} variant="secondary">
-            {showModel ? STAGE.hide3d : STAGE.show3d}
-          </Button>
+        corner={modelLive && (
+          <IconButton
+            icon={largeModel ? <ShrinkIcon /> : <EnlargeIcon />}
+            label={largeModel ? STAGE.shrink3d : STAGE.enlarge3d}
+            onClick={() => setLargeModel(!largeModel)}
+            title={largeModel ? STAGE.shrink3d : STAGE.enlarge3d}
+          />
         )}
         illustration={STAGE.illustration}
+        model={{
+          content: <StepModel generation={state.generation} media={scrubber.media} onLive={setModelLive} rig={rig} step={shownId} />,
+          large: largeModel,
+          live: modelLive,
+          ...stepCaption(state.generation, shownId, rig, scrubber),
+        }}
         named={picture.label !== STAGE.wholeUnit}
         picture={picture}
         title={NAV.run}
         titleHidden
-      >
-        {modelShown ? <StepModel run={run} step={focusedId} /> : undefined}
-      </Stage>
+      />
       <div className="bf-lead bf-runner">
         {messages}
         {progressLine}

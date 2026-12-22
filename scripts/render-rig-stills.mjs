@@ -30,8 +30,8 @@ const part = (id, more = {}) => ({ selected: { part: id }, isolated: true, ...mo
 // The instruments sit at the end of a long cable. Their pictures keep the top of the artwork, and the
 // stage stands them on its lower edge, where the cable runs out of sight.
 const INSTRUMENT_CROP = { gen1: 0.42, gen2: 0.42 };
-/** What the explorer shows for an Assembly step, held at one moment of its motion. */
-const moment = (step, media, at, detail) => ({ step, media, at, detail });
+/** What the runner shows for a step, held at one moment of its motion when it has one. */
+const moment = (step, media, at) => ({ step, media, at });
 /** One entry per picture, the same for both generations. Keys are the picture names. */
 const VIEWS = {
   ...Object.fromEntries(["black", "red", "blue", "olive", "pink", "white"].map((bag) => [`unit-${bag}`, { bag }])),
@@ -42,12 +42,16 @@ const VIEWS = {
   controller: part("controller", { crop: { gen1: 0.29, gen2: 0.42 } }),
   // One of the four cells: the first in the picture of them all.
   cell: part("cells", { firstQuarter: true }),
-  valves: { selected: { part: "diluent" }, alsoParts: ["oxygenMav"], step: "adv-and-mavs", home: true },
+  // What the runner shows for a step that covers several parts.
+  valves: moment("adv-and-mavs", "cartridge"), "cylinder-gauge": moment("oxygen-on", "cartridge"), loop: moment("inspect-loop-parts", "cartridge"),
+  controls: moment("handsets-and-hud", "cartridge"), canister: moment("oxygen-flush", "cartridge"),
+  "canister-empty": moment("inspect-canister", "cartridge", 100),
+  "canister-eac": moment("scrubber-installed", "cartridge", 100), "canister-sorb": moment("scrubber-installed", "granular", 100),
   // A step with a motion illustration of its own shows one moment of it: `at` percent of the way through.
   "load-eac": moment("load-scrubber", "cartridge", 36),
   "load-sorb": moment("load-scrubber", "granular"),
-  "bore-plug-eac": moment("bore-plug", "cartridge", 0, "Bore plug nut"),
-  "bore-plug-sorb": moment("bore-plug", "granular", 0, "Bore plug nut"),
+  "bore-plug-eac": moment("bore-plug", "cartridge", 0),
+  "bore-plug-sorb": moment("bore-plug", "granular", 0),
   "install-head": moment("install-head", "cartridge", 25),
   "install-lid-eac": moment("install-lid", "cartridge", 25),
   "install-lid-sorb": moment("install-lid", "granular", 25),
@@ -82,19 +86,16 @@ try {
       await import("/src/styles/tokens.css");
       document.documentElement.dataset.theme = theme;
       const [{ createScene }, { defaultUnit, initialRig }] = await Promise.all([import("/src/rig/scene.ts"), import("/src/rig/config.ts")]);
-      const [{ cueFor }, { stepPart }] = await Promise.all([import("/src/rig/guide.ts"), import("/src/rig/parts.ts")]);
+      const { runnerView } = await import("/src/rig/stepView.ts");
       const canvas = document.createElement("canvas");
       canvas.style.cssText = `display:block;width:${canvasSize}px;height:${canvasSize}px`;
       document.body.replaceChildren(canvas);
       // The scene asks for the same context and gets this one, which keeps its pixels to read back.
       canvas.getContext("webgl2", { alpha: true, antialias: true, preserveDrawingBuffer: true });
       const unit = { ...defaultUnit, bagColor: view.bag ?? defaultUnit.bagColor };
-      const scene = createScene(canvas, generation, view.media ?? "cartridge", unit, initialRig.mount, () => {}, () => {}, () => {});
-      const cue = view.at === undefined ? undefined : cueFor(view.step, view.media, true, generation);
-      const selected = view.selected ?? (view.media && { part: stepPart(view.step), detail: view.detail });
-      scene.update({ rig: initialRig, layers, isolated: false, spread: 0, tray: [], ...view, selected, cue });
-      if (cue) scene.play(view.at);
-      if (view.home) scene.command("home");
+      const scene = await createScene(canvas, () => true, generation, view.media ?? "cartridge", unit, initialRig.mount, () => {}, () => {}, () => {});
+      scene.update(view.step ? runnerView(generation, view.step, initialRig, view.media) : { rig: initialRig, layers, isolated: false, spread: 0, tray: [], ...view });
+      if (view.at !== undefined) scene.play(view.at);
       await new Promise((resolve) => setTimeout(resolve, 400));
       const copy = new OffscreenCanvas(canvas.width, canvas.height);
       const pen = copy.getContext("2d");
@@ -122,6 +123,20 @@ try {
       const cropPen = crop.getContext("2d");
       cropPen.imageSmoothingQuality = "high";
       cropPen.drawImage(copy, left, top, width, height, 0, 0, crop.width, crop.height);
+      // Artwork that runs past the canvas fades out at that edge, so it does not end in a hard cut.
+      if (view.step) {
+        cropPen.globalCompositeOperation = "destination-in";
+        const cut = [[left <= 0, 0, 0, 1, 0], [top <= 0, 0, 0, 0, 1], [right >= copy.width - 1, crop.width, 0, -1, 0], [bottom >= copy.height - 1, 0, crop.height, 0, -1]];
+        for (const [runsOn, x, y, across, down] of cut) {
+          if (!runsOn) continue;
+          const depth = 0.12 * Math.min(crop.width, crop.height);
+          const fade = cropPen.createLinearGradient(x, y, x + across * depth, y + down * depth);
+          fade.addColorStop(0, "transparent");
+          fade.addColorStop(1, "black");
+          cropPen.fillStyle = fade;
+          cropPen.fillRect(0, 0, crop.width, crop.height);
+        }
+      }
       const bytes = new Uint8Array(await (await crop.convertToBlob({ type: "image/webp", quality })).arrayBuffer());
       return { width: crop.width, height: crop.height, bytes: Array.from(bytes) };
     }, { generation, view, theme, layers, canvasSize: CANVAS, longest: view.firstQuarter ? SIZE.piece : view.selected || view.step ? SIZE.part : SIZE.unit, quality: QUALITY });

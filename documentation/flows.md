@@ -15,7 +15,7 @@ Everything here runs on the device. The app makes no network request beyond load
 - `src/app/words.ts` holds the app's own words. Words about a step, a timer, a cell, a reading, or a range flag come from `src/checklists/`, `src/engine/cells/messages.ts`, and `src/engine/rangeMessages.ts`. Text length limits are in `src/app/limits.ts`.
 - Browser facts live under `src/platform/`: `storageFacts.ts` (installed, persistent storage, and the request for it; "unknown" where a browser does not say), `changes.ts` (the message between tabs), `lastExport.ts` (the time of the last export on this device), and `signal.ts`.
 - Screen styles are in `src/styles/screens.css`, loaded with the app root.
-- Every screen starts with a `Stage` (`src/ui/Stage.tsx`): its title, its buttons, and on Today, in a run, on Cells, and in setup a still picture, chosen in `src/app/stills.ts`. The picture is an illustration, says so, and carries no state. See `design.md`.
+- Every screen starts with a `Stage` (`src/ui/Stage.tsx`): its title, its buttons, and on Today, on Cells, and in setup a still picture, chosen in `src/app/stills.ts`. In a run the live 3D model takes the picture's place. Either one is an illustration, says so, and carries no state. See `design.md`.
 
 ## More than one tab
 
@@ -74,7 +74,7 @@ Starting a build with an expired in-service cell, or a Preflight with no build i
 
 ## Runner (`#/run`)
 
-The run in focus: the one chosen on Today, else the most recently active run, else the latest that ended. The stage shows a picture of the part the step in focus concerns, or the whole unit when it concerns no single part, with Today, All steps, and Show 3D, which puts the interactive model in the picture's place. A strip over the step has one mark for each step, by section; it is hidden from screen readers, which hear "n of m done or skipped" instead. The screen asks the browser to stay awake while a run is active (`src/platform/wakeLock.ts`), where the browser supports it. The browser drops the lock when the page hides, so the screen asks again each time it shows; a lock granted replaces the one held, which is released, so leaving the runner releases every lock, even when two requests overlapped.
+The run in focus: the one chosen on Today, else the most recently active run, else the latest that ended. The stage has Today, All steps, and the [3D model](rig.md#checklist-previews) (`src/app/runner/StepModel.tsx`), centered on the parts the step in focus concerns, or the whole unit when it concerns none. The model loads once the run has been open for a moment, and one model stays from step to step. A still picture of the same parts stands there until then, and wherever the device cannot draw the model. On a phone, **Enlarge 3D** gives the model the whole screen and all its controls. A strip over the step has one mark for each step, by section; it is hidden from screen readers, which hear "n of m done or skipped" instead. The screen asks the browser to stay awake while a run is active (`src/platform/wakeLock.ts`), where the browser supports it. The browser drops the lock when the page hides, so the screen asks again each time it shows; a lock granted replaces the one held, which is released, so leaving the runner releases every lock, even when two requests overlapped.
 
 ### One step in focus
 

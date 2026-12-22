@@ -34,7 +34,28 @@ export function coverAngle() {
   return new Vector3(-.57, .46, -1);
 }
 
+/** The diver's own gear, for a step about no part of the unit: the tanks from behind, the BCD from the front. */
+export function gearAngle(tanksLit: boolean) {
+  return tanksLit ? new Vector3(.5, .12, -1) : new Vector3(-.3, .1, 1);
+}
+
+/** The steps whose view depends on more than the part they center on. */
+const stepAngles: Partial<Record<string, [number, number, number]>> = {
+  ...Object.fromEntries(["inspect-canister", "scrubber-record", "scrubber-installed", "scrubber-out"].map(step => [step, [-.42, .2, 1]])),
+  // The gauge faces forward beside the cover, and the cylinder lies across the front.
+  ...Object.fromEntries(["oxygen-on", "leak-down", "oxygen-and-dive-time"].map(step => [step, [-.3, .06, 1]])),
+  // With the diver's tanks behind the unit, straight on keeps them clear of the gauge.
+  ...Object.fromEntries(["cylinder-contents", "gas-on", "close-valves"].map(step => [step, [.1, .06, 1]])),
+  // From above, the HUD clears the mouthpiece and the controller clears the hose.
+  ...Object.fromEntries(["calibrate", "handsets-and-hud", "power-off", "remove-electronics"].map(step => [step, [-.34, .5, 1]])),
+  "voltages-and-cells-air": [-.5, .16, 1],
+  // From the side enough for the front of the bag to show as it swells and draws in.
+  ...Object.fromEntries(["negative-test", "positive-test", "valves-and-pressure-checks"].map(step => [step, [-1.25, .22, 1]])),
+};
+
 export function focusAngle({ part, detail }: Selection, step?: string) {
+  const named = step === undefined ? undefined : stepAngles[step];
+  if (named) return new Vector3(...named);
   if (step === "bore-plug") return new Vector3(-1, .08, .31);
   if (detail === "Bore plug nut") return new Vector3(-.88, .33, 1);
   if (detail === "Absorbent cartridge") return new Vector3(-1, .46, .91);

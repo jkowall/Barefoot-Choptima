@@ -167,8 +167,16 @@ export const STAGE = {
   borePlugEac: "Bore plug, EAC",
   borePlugSorb: "Bore plug, sorb",
   explore: "Explore in 3D",
-  show3d: "Show 3D",
-  hide3d: "Hide 3D",
+  coverAndCylinder: "Rear cover & oxygen cylinder",
+  enlarge3d: "Enlarge 3D",
+  shrink3d: "Shrink 3D",
+  /** Which scrubber the model shows, and why that one. */
+  mediaFrom: {
+    run: (media: string) => `${media}, as recorded in this checklist.`,
+    build: (media: string) => `${media}, as you last recorded it.`,
+    rig: (media: string) => `${media}, as in your rig setup.`,
+  },
+  offboard: "Offboard oxygen selected. The onboard bottle and regulator are hidden.",
 } as const;
 
 /** The lists of a diving day, in order, on Today. */

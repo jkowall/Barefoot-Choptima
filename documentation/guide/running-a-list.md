@@ -1,6 +1,6 @@
 # Running a list
 
-The runner is where you work through a list. It shows one step at a time, records what you type, and keeps a log of everything you do. How a step is done is for the manufacturer's manual and your training, which are the authority. Every list links to the official document. The optional **Show 3D** button shows the step in focus on the [3D model](../rig.md), with a short motion illustration for eleven Build steps. The model is approximate, cannot verify assembly, and completes nothing.
+The runner is where you work through a list. It shows one step at a time, records what you type, and keeps a log of everything you do. How a step is done is for the manufacturer's manual and your training, which are the authority. Every list links to the official document. Each step shows the parts it is about on the [3D model](../rig.md), with a short motion illustration at 19 of the steps. The model is approximate, cannot verify assembly, and completes nothing.
 
 ## The four lists
 
@@ -17,7 +17,7 @@ The full wording, values, and fields of every step are in the proofread sheet, [
 
 ## One step in focus
 
-A picture at the top shows the part the step is about, or the whole unit when the step is about no single part. It is an illustration only: it shows equipment, never the state of your own. **Show 3D** puts the model you can turn in its place. Under the picture, a strip has one mark for each step of the list, by section: a tall mark for the step in focus, a broken one for a step that was skipped or needs a redo or a recheck, and a thin one for a step still to come.
+The 3D model at the top, or on the right in a wide window, shows the parts the step is about, or the whole unit when the step is about no part of it. The parts are gold, with their names under the model. It is an illustration only: it shows equipment, never the state of your own. Drag across it to turn it. Where a step has a motion, **Play** runs it again and the slider holds it at any point. On a phone, the button at the end of the names enlarges the model, with its slider and camera buttons, and the same button shrinks it. A still picture of the same parts stands there while the model loads, and stays on a device that cannot draw it. Under the model, a strip has one mark for each step of the list, by section: a tall mark for the step in focus, a broken one for a step that was skipped or needs a redo or a recheck, and a thin one for a step still to come.
 
 The step shows the list and section, the place in the list, the official step number where there is one, the action in large type, its detail, its fields, and its timer. In a wide window the next two steps are named under it.
 

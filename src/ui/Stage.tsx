@@ -33,7 +33,7 @@ export interface StageProps {
   /** Figures and warnings beside the picture. */
   readonly lead?: ReactNode;
   readonly picture?: StagePicture;
-  /** A control on the picture's lower right, such as the one that opens the interactive model. */
+  /** A control on the picture's lower right, such as the one that enlarges the interactive model. */
   readonly corner?: ReactNode;
   /** Says, wherever a picture is shown, that it is an illustration. */
   readonly illustration?: string;
@@ -45,8 +45,30 @@ export interface StageProps {
    * the column beside the panel, in a run and in setup.
    */
   readonly size?: "fill" | "short" | "band";
-  /** Something in place of the picture, such as the interactive model. */
+  /** The interactive model, in the picture's place once it is live. Until then, and without WebGL, the picture shows. */
+  readonly model?: StageModel;
+  /** Something in place of the picture, such as the row of cells. */
   readonly children?: ReactNode;
+}
+
+export interface StageModel {
+  readonly content: ReactNode;
+  readonly live: boolean;
+  /** What the model shows, in the explorer's names. Left out for the whole unit. */
+  readonly label?: string;
+  /** More about what it shows, where there is room for it. */
+  readonly note?: string;
+  /** On a phone: shown larger, with every control, at the diver's request. */
+  readonly large: boolean;
+}
+
+function Still({ picture }: { readonly picture: StagePicture }) {
+  return (
+    <>
+      <img alt="" className="bf-stage__picture" data-theme-only={picture.sunlight && "dark"} decoding="async" src={picture.src} />
+      {picture.sunlight && <img alt="" className="bf-stage__picture" data-theme-only="light-hc" decoding="async" src={picture.sunlight} />}
+    </>
+  );
 }
 
 /**
@@ -56,15 +78,16 @@ export interface StageProps {
  * in a run the scene (the figures and the picture) is a column to the right of both (AppShell's
  * `stage`), so every screen starts at the same edge.
  */
-export function Stage({ title, titleHidden = false, titleId, titleRef, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", children }: StageProps) {
+export function Stage({ title, titleHidden = false, titleId, titleRef, heading, back, actions, note, lead, corner, picture, illustration, named = false, size = "fill", model, children }: StageProps) {
   const tools = useContext(StageTools);
+  const name = model?.live ? model.label : named ? picture?.label : undefined;
   const titled = title !== undefined && !titleHidden;
   // A titled screen that was opened from another has the way back in a row of its own.
   const stacked = titled && back !== undefined;
   const heading1 = titled && <h1 className="bf-stage__title" id={titleId} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>;
   const bar = back !== undefined || actions !== undefined || heading !== undefined || titled;
   return (
-    <header className="bf-stage" data-bar={bar ? "" : undefined} data-corner={corner ? "" : undefined} data-has={children ? "content" : picture ? "picture" : undefined} data-lead={lead ? "" : undefined} data-size={size}>
+    <header className="bf-stage" data-bar={bar ? "" : undefined} data-has={children ? "content" : picture ? "picture" : undefined} data-large={model?.large ? "" : undefined} data-lead={lead ? "" : undefined} data-model={model ? model.live ? "live" : "waiting" : undefined} data-size={size}>
       {titleHidden && <h1 className="bf-sr-only">{title}</h1>}
       {bar && (
         <div className="bf-stage__bar" data-tools={tools ? "" : undefined}>
@@ -80,12 +103,12 @@ export function Stage({ title, titleHidden = false, titleId, titleRef, heading, 
       <div className="bf-stage__scene">
         {lead && <div className="bf-stage__lead">{lead}</div>}
         {children ?? (picture && (
-          <figure className="bf-stage__figure" data-grounded={picture.grounded ? "" : undefined} data-part={named ? "" : undefined}>
-            <img alt="" className="bf-stage__picture" data-theme-only={picture.sunlight && "dark"} decoding="async" src={picture.src} />
-            {picture.sunlight && <img alt="" className="bf-stage__picture" data-theme-only="light-hc" decoding="async" src={picture.sunlight} />}
+          <figure className="bf-stage__figure" data-grounded={picture.grounded && !model?.live ? "" : undefined} data-part={name ? "" : undefined}>
+            {model ? <div className="bf-stage__view">{!model.live && <Still picture={picture} />}{model.content}</div> : <Still picture={picture} />}
             <figcaption className="bf-stage__caption">
-              {named && <span className="bf-stage__name">{picture.label}</span>}
+              {name && <span className="bf-stage__name">{name}</span>}
               {illustration && <span className="bf-stage__illustration">{illustration}</span>}
+              {model?.live && model.note && <span className="bf-stage__source">{model.note}</span>}
             </figcaption>
           </figure>
         ))}

@@ -111,13 +111,16 @@ function sleeve(bag: Piece, mounts: Piece, y: number, options: UnitOptions) {
   for (const dy of [-7, 7]) bag.stitches([[-90, y + dy, 80.5], [90, y + dy, 80.5]]);
 }
 
-function coat({ bag, mounts }: Unit, y: number, options: UnitOptions) {
+function* coat({ bag, mounts }: Unit, y: number, options: UnitOptions) {
   const h = 181 - (y + 125), mid = 181 - h / 2;
   pillow(bag, [0, mid, -20], [350, h + 12, 113], true, true);
   pillow(bag, [0, mid, 34], [282, h - 42, 34], true, true);
+  yield;
   pockets(bag, true);
+  yield;
   sleeve(bag, mounts, y, options);
   for (const s of [-1, 1]) {
+    yield;
     bag.hose("graphite", [[s * 27, 180, 14], [s * 115, 174, 14], [s * 157, 153, 9],
       [s * 168, mid, 12], [s * 155, y + 110, 10], [s * 132, y + 88, 0]], 3.7);
     const x = s * 92;
@@ -145,12 +148,14 @@ function coat({ bag, mounts }: Unit, y: number, options: UnitOptions) {
 // sockets, hose ends and disconnect pivots on the same estimated centerline.
 const sidePortY = 122;
 
-export function firstGenerationBody(unit: Unit, y: number, options: UnitOptions) {
+export function* firstGenerationBody(unit: Unit, y: number, options: UnitOptions) {
   const { counterlungs } = unit;
   const mid = (y + 302) / 2;
-  coat(unit, y, options);
+  yield* coat(unit, y, options);
+  yield;
   sideValves(unit, true, options);
   for (const s of [-1, 1]) {
+    yield;
     const lung = unit.bag;
     lung.cylinder("polymer", [s * 166, sidePortY, -11], X, 31, 21);
     lung.ring("graphite", [s * 174, sidePortY, -11], X, 29, 3);

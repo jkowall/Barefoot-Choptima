@@ -2,6 +2,7 @@ import { Group } from "three";
 import type { UnitGeneration } from "../../checklists/types";
 import { defaultUnit, type Media, type Rig } from "../config";
 import { partIds, type PartId } from "../parts";
+import { atOnce } from "../turns";
 import { flexHose, Piece, surfaces } from "./geometry";
 import { canister } from "./canister";
 import { displays } from "./instruments";
@@ -14,24 +15,32 @@ import { oxygenSupply } from "./gas";
 export type Unit = Record<PartId, Piece>;
 
 /** Original study of the CM silhouette, not a measured mechanical assembly.
- * The taller Gen 1 bag lowers the complete canister and oxygen module. */
-export function buildUnit(generation: UnitGeneration, media: Media = "cartridge", options = defaultUnit,
-  mount: Rig["mount"] = "doubles", fabric?: string): Record<PartId, Group> {
+ * The taller Gen 1 bag lowers the complete canister and oxygen module.
+ * It comes in pieces, so that a screen can stay quick while it is built. */
+export function* unitInPieces(generation: UnitGeneration, media: Media = "cartridge", options = defaultUnit,
+  mount: Rig["mount"] = "doubles", fabric?: string): Generator<undefined, Record<PartId, Group>> {
   const unit = Object.fromEntries(partIds.map(id => [id, new Piece()])) as Unit;
   const first = generation === "gen1";
   const y = first ? -218 : -65;
   canister(unit, y, media);
+  yield;
   displays(unit, electronicsHeight(first), first, options);
+  yield;
   if (first) {
     firstGenerationLoop(unit, options);
-    firstGenerationBody(unit, y, options);
+    yield;
+    yield* firstGenerationBody(unit, y, options);
   } else {
     gen2Loop(unit, options);
-    gen2Shell(unit, options);
+    yield;
+    yield* gen2Shell(unit, options);
   }
   oxygenSupply(unit, y, options, mount, first);
+  yield;
   const materials = surfaces(!first, fabric);
-  return Object.fromEntries(partIds.map(id => {
+  const groups: Partial<Record<PartId, Group>> = {};
+  for (const id of partIds) {
+    yield;
     const body = unit[id].build(materials);
     if (id === "loopHoses") body.children.forEach(flexHose);
     const lock = id === "lid" ? "lidLock" : id === "head" || id === "solenoid" || id === "cells" ? "headLock" : undefined;
@@ -41,6 +50,11 @@ export function buildUnit(generation: UnitGeneration, media: Media = "cartridge"
       group.add(body);
     }
     group.name = id;
-    return [id, group];
-  })) as Record<PartId, Group>;
+    groups[id] = group;
+  }
+  return groups as Record<PartId, Group>;
+}
+
+export function buildUnit(...unit: Parameters<typeof unitInPieces>): Record<PartId, Group> {
+  return atOnce(unitInPieces(...unit));
 }

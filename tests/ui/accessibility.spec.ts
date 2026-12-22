@@ -5,7 +5,9 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, openFresh, openSetting } from "./app";
+import { acceptAndSetUp, openFresh, openSetting, withModel } from "./app";
+
+test.use(withModel);
 
 const SCREENS = ["today", "maintenance", "cells", "status", "history", "settings", "explorer"] as const;
 /** The rows of Settings that open as screens in a browser. */

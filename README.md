@@ -21,7 +21,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 - A "why this matters" note on steps, in this app's words with its sources. It explains purpose and leaves the procedure to the manufacturer's manual.
 - Cell inventory by serial with expiry warnings and "possible" flags computed from readings the checklist collects, with visible thresholds you can adjust.
 - Today, Status (readings, battery voltages, pressures, scrubber use, and activity as charts and tables of what was recorded), History with a printable build sheet, and Settings.
-- An illustrative [3D rig explorer](documentation/rig.md) on a screen of its own, opened from Today or Status, an optional step preview in the runner, and short motion illustrations for eleven Build steps. Exploring the model does not check equipment or record a step.
+- An illustrative [3D rig explorer](documentation/rig.md) on a screen of its own, opened from Today or Status, the same model live at every step of a run, and short motion illustrations for 19 of the steps. Exploring the model does not check equipment or record a step.
 - JSON export and import, and a CSV export of recorded values.
 - The app records what you entered. It never shows a verdict.
 - Timer sound and vibration run only while the app is open and active in this version, and a signal can still be missed, so watch the timer.

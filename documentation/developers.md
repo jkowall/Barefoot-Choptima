@@ -35,7 +35,7 @@ No other scripts exist. Which gates apply to which change is in the verification
 
 ## Technology
 
-React 19, strict TypeScript 6, Zustand, IndexedDB, Vite 8 with `vite-plugin-pwa`, Three.js for the 3D rig explorer (loaded only when a 3D view opens), Vitest, Playwright, vanilla CSS with IBM Plex and Jost bundled locally, Capacitor 9 for the iOS and Android shells, and Cloudflare Workers Static Assets. This site is built with VitePress from `documentation/`.
+React 19, strict TypeScript 6, Zustand, IndexedDB, Vite 8 with `vite-plugin-pwa`, Three.js for the 3D model (loaded only by a screen that shows it), Vitest, Playwright, vanilla CSS with IBM Plex and Jost bundled locally, Capacitor 9 for the iOS and Android shells, and Cloudflare Workers Static Assets. This site is built with VitePress from `documentation/`.
 
 ## Technical documents
 

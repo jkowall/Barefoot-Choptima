@@ -1,5 +1,5 @@
 import { Box3, Vector3, type Object3D } from "three";
-import { remaining, type Cue } from "./guide";
+import { remaining, seatedAt, type Cue } from "./guide";
 import { keyOf, type Selection } from "./parts";
 import { poseMotion } from "./unit/geometry";
 
@@ -10,7 +10,8 @@ export interface Playback {
 }
 
 /** Bind once per clip. Only these nodes change, and sampling 1 restores
- * every seated transform before the explorer resumes its manual controls. */
+ * every seated transform before the explorer resumes its manual controls.
+ * A clip that takes parts away does so at 0 instead (`seatedAt`). */
 export function bindClip(cue: Cue, tagged: ReadonlyMap<Object3D, Selection>, joints: Iterable<Object3D>) {
   const objects = new Map(Array.from(tagged, ([node, selection]) => [keyOf(selection), node]));
   const controls = Array.from(joints);
@@ -27,6 +28,14 @@ export function bindClip(cue: Cue, tagged: ReadonlyMap<Object3D, Selection>, joi
         if (!node) continue;
         const rest = node.position.clone();
         const tilt = track.threadTilt;
+        if (track.lead) {
+          // Out of the seat along the lead first, then across to its place.
+          const lead = new Vector3(...track.lead), turn = new Vector3();
+          moves.push(value => {
+            node.position.copy(rest).add(value < .5 ? turn.copy(lead).multiplyScalar(2 * value) : turn.lerpVectors(lead, delta, 2 * value - 1));
+          });
+          continue;
+        }
         if (tilt === undefined) {
           moves.push(value => { node.position.copy(rest).addScaledVector(delta, value); });
           continue;
@@ -52,7 +61,8 @@ export function bindClip(cue: Cue, tagged: ReadonlyMap<Object3D, Selection>, joi
       }
     }
     return (progress: number) => {
-      const value = remaining(progress, track.during);
+      const away = remaining(progress, track.during);
+      const value = cue.apart ? 1 - away : away;
       for (const move of moves) move(value, progress);
     };
   });
@@ -62,7 +72,8 @@ export function bindClip(cue: Cue, tagged: ReadonlyMap<Object3D, Selection>, joi
 }
 
 export function playback(sample: (progress: number) => void, report: (state: Playback) => void,
-  reduced: boolean, now: number, delay: number, { duration = 2250, extremes = [] }: Pick<Cue, "duration" | "extremes"> = {}) {
+  reduced: boolean, now: number, delay: number, cue?: Cue) {
+  const { duration = 2250, extremes = [] } = cue ?? {};
   let playing = !reduced;
   let progress = reduced ? 1 : 0;
   let start = now + delay;
@@ -113,6 +124,6 @@ export function playback(sample: (progress: number) => void, report: (state: Pla
       if (reduced) { playing = false; progress = 1; }
       publish();
     },
-    restore() { sample(1); },
+    restore() { sample(cue ? seatedAt(cue) : 1); },
   };
 }

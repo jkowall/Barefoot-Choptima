@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeStepNumber, completeActive, holdableChanges, holdChanges, openFresh, openSetting, runUntil } from "./app";
+import { acceptAndSetUp, activeStepKey, activeStepNumber, completeActive, holdableChanges, holdChanges, openFresh, openSetting, runUntil, SURVIVAL_VALUES, withModel } from "./app";
+
+test.use(withModel);
 
 const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment" });
 const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });
@@ -13,6 +15,58 @@ async function setUpRig(page: Page, part: "Unit parts" | "Tanks & BCD" = "Unit p
 }
 /** Every change is written before a reload: the setup says it is busy while one is waiting. */
 const written = (page: Page) => expect(setup(page).getByRole("group", { name: "Equipment setup" })).toHaveAttribute("aria-busy", "false");
+
+/** Whether this browser can draw the model at all. The fallback has tests of its own. */
+const drawn = (page: Page) => page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+async function withoutWebGL(page: Page) {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+        return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...args]);
+      },
+    });
+  });
+}
+
+/** Starts a list from Today, whose card also starts the one that comes next. */
+const startList = (page: Page, list: string) => page.getByRole("region", { name: "All lists" }).getByRole("button", { name: `Start ${list}`, exact: true }).click();
+/** The stage of a run, with the model once it is there, and the words under it. */
+const stage = (page: Page) => page.locator(".bf-stage");
+const live = (page: Page) => expect(stage(page)).toHaveAttribute("data-model", "live");
+const shown = (page: Page) => stage(page).locator(".bf-stage__name");
+/** How much of the model's picture has the gold of the parts a step is about, from 0 to 1. */
+async function gold(page: Page): Promise<number> {
+  const picture = (await stage(page).locator("canvas").screenshot()).toString("base64");
+  return page.evaluate(async (picture) => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(picture), byte => byte.charCodeAt(0))]));
+    const pen = new OffscreenCanvas(64, 64).getContext("2d")!;
+    pen.drawImage(image, 0, 0, 64, 64);
+    const { data } = pen.getImageData(0, 0, 64, 64);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 150 && data[i] - data[i + 2] > 60) count += 1;
+    return count / (data.length / 4);
+  }, picture);
+}
+/** A graphics card that compiles on its own time and can be asked whether it is done, as on most phones. The test machines have none. */
+async function askedCard(page: Page, answers: boolean) {
+  await page.addInitScript((answers) => {
+    const DONE = 0x91b1, linked = new WeakMap<WebGLProgram, number>(), card = WebGL2RenderingContext.prototype;
+    const { getExtension, getProgramParameter, linkProgram } = card;
+    Object.assign(card, {
+      getExtension(this: WebGL2RenderingContext, name: string): unknown {
+        return name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR: DONE } : getExtension.call(this, name);
+      },
+      linkProgram(this: WebGL2RenderingContext, program: WebGLProgram) {
+        linked.set(program, performance.now());
+        linkProgram.call(this, program);
+      },
+      getProgramParameter(this: WebGL2RenderingContext, program: WebGLProgram, name: number): unknown {
+        return name === DONE ? answers && performance.now() - linked.get(program)! > 150 : getProgramParameter.call(this, program, name);
+      },
+    });
+  }, answers);
+}
 
 /** The explorer from Status, whose button opens it as a screen of its own. */
 async function openExplorer(page: Page) {
@@ -84,7 +138,7 @@ test("the explorer is a screen of its own, without Status, and goes back to wher
 test("selecting a part never moves the model, in Unit, Rig, or Diver", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await explore(page);
-  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
   await expect(group(page, "Camera")).toBeVisible();
   const canvas = equipment(page).locator("canvas");
   const component = equipment(page).getByRole("combobox", { name: /Component/ });
@@ -105,7 +159,7 @@ test("the diver can be prone on a phone and keeps that pose through a resize and
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await explore(page);
-  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
   await expect(group(page, "Camera")).toBeVisible();
   const pose = group(page, "Diver pose");
   const face = equipment(page).locator(".rig-caption span").first();
@@ -130,7 +184,7 @@ test("the diver can be prone on a phone and keeps that pose through a resize and
 
 test("the unit, pockets, and valves open on their corresponding faces", async ({ page }) => {
   await explore(page);
-  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
   await expect(group(page, "Camera")).toBeVisible();
   const rig = equipment(page);
   const face = rig.locator(".rig-caption span").first();
@@ -178,45 +232,44 @@ test("assembly playback follows the focused step without advancing it or writing
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await acceptAndSetUp(page, "Second generation");
-  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build" }).click();
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Build");
   await runUntil(page, "9");
-  await page.getByRole("button", { name: "Show 3D" }).click();
-  const preview = page.locator(".rig-step");
-  const position = page.getByRole("slider", { name: "Assembly preview position" });
-  await expect(preview).toContainText("Cartridge preview from this checklist");
+  const preview = stage(page);
+  const position = page.getByRole("slider", { name: "Step motion position" });
+  await expect(preview).toContainText("Cartridge, as recorded in this checklist.");
   await expect(position).toHaveValue("100");
-  await expect(preview.getByRole("button", { name: /assembly motion/ })).toHaveCount(0);
+  await expect(preview.getByRole("button", { name: /step motion/ })).toHaveCount(0);
   const canvas = preview.locator("canvas");
   const seated = await canvas.screenshot();
   await position.press("Home");
   await expect(position).toHaveValue("0");
   await expect.poll(async () => (await canvas.screenshot()).equals(seated)).toBe(false);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await preview.getByRole("button", { name: "Play assembly motion" }).click();
-  const pause = preview.getByRole("button", { name: "Pause assembly motion" });
+  await preview.getByRole("button", { name: "Play step motion" }).click();
+  const pause = preview.getByRole("button", { name: "Pause step motion" });
   await pause.click();
-  await expect(preview.getByRole("button", { name: "Play assembly motion" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Play step motion" })).toBeVisible();
   await position.press("End");
-  const replay = preview.getByRole("button", { name: "Replay assembly motion" });
+  const replay = preview.getByRole("button", { name: "Replay step motion" });
   await replay.click();
   await expect(pause).toBeVisible();
   await expect(replay).toBeVisible({ timeout: 8000 });
   expect(await activeStepNumber(page)).toBe(9);
   await completeActive(page);
-  await expect(preview).toContainText("Bore plug nut");
+  await expect(shown(page)).toHaveText("Bore plug, EAC");
   await expect(position).toBeVisible();
   await position.press("End");
   await expect(replay).toBeVisible();
   await position.press("Home");
   await expect(position).toHaveValue("0");
-  await expect(preview.getByRole("button", { name: "Play assembly motion" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Play step motion" })).toBeVisible();
   await position.press("End");
   await expect(position).toHaveValue("100");
   await expect(replay).toBeVisible();
   expect(await activeStepNumber(page)).toBe(10);
   await completeActive(page);
-  await expect(preview).toContainText("Head & connections");
+  await expect(shown(page)).toHaveText("Head");
   await expect(position).toBeVisible();
   await openExplorer(page);
   await button(page, "Checklist").click();
@@ -230,6 +283,173 @@ test("assembly playback follows the focused step without advancing it or writing
   expect(await activeStepNumber(page)).toBe(11);
   expect(errors).toEqual([]);
 });
+
+test("a run shows the live model on a phone, which can enlarge it and keeps it from step to step", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Quick check");
+  await live(page);
+  const canvas = stage(page).locator("canvas");
+  const camera = stage(page).getByRole("group", { name: "Camera" });
+  const height = async () => (await canvas.boundingBox())!.height;
+  // The model stands where the still picture was, and says what it is.
+  await expect(stage(page).locator("img")).toHaveCount(0);
+  await expect(stage(page)).toContainText("Illustration only");
+  await expect(camera).toBeHidden();
+  const small = await height();
+  // A finger that moves down the picture scrolls the page.
+  await expect(canvas).toHaveCSS("touch-action", "pan-y");
+  await canvas.evaluate(node => { node.setAttribute("data-first", ""); });
+
+  await page.getByRole("button", { name: "Enlarge 3D" }).click();
+  await expect(camera).toBeVisible();
+  await expect(stage(page).getByRole("slider", { name: "Step motion position" })).toBeVisible();
+  await expect(canvas).toHaveCSS("touch-action", "none");
+  expect(await height()).toBeGreaterThan(small * 1.3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await completeActive(page, SURVIVAL_VALUES);
+  await expect(shown(page)).toHaveText("Oxygen cylinder, Gauge, Tanks");
+  await expect(canvas).toHaveAttribute("data-first", "");
+  await page.getByRole("button", { name: "Shrink 3D" }).click();
+  await expect(camera).toBeHidden();
+  await expect(page.getByRole("button", { name: "Complete this step" })).toBeInViewport({ ratio: 1 });
+  expect(errors).toEqual([]);
+});
+
+test("the Quick check shows the scrubber in its parts, the gauge with the cylinder, and the loop swelling and drawing in", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  // With reduced motion every clip stands at its end until the diver moves it.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Quick check");
+  const canvas = stage(page).locator("canvas");
+  const motion = stage(page).getByRole("group", { name: "Step motion" });
+  const position = motion.getByRole("slider");
+  const changed = (from: Buffer) => expect.poll(async () => (await canvas.screenshot()).equals(from)).toBe(false);
+  await live(page);
+  await expect(shown(page)).toHaveText("Scrubber");
+  await expect(stage(page)).toContainText("Cartridge, as in your rig setup.");
+  await expect(motion).toContainText("Parts");
+  await expect(position).toHaveValue("100");
+  const apart = await canvas.screenshot();
+  await position.press("Home");
+  await changed(apart);
+
+  await completeActive(page, SURVIVAL_VALUES);
+  await expect(shown(page)).toHaveText("Oxygen cylinder, Gauge, Tanks");
+  await expect(motion).toHaveCount(0);
+  await expect.poll(() => gold(page)).toBeGreaterThan(.05);
+
+  await completeActive(page, SURVIVAL_VALUES);
+  await expect(shown(page)).toHaveText("DSV, Hoses");
+  await expect(motion).toContainText("Negative");
+  const drawnIn = await canvas.screenshot();
+  await position.fill("36");
+  await expect(motion).toContainText("Positive");
+  await changed(drawnIn);
+  // Moving the model records nothing and completes nothing.
+  expect(await activeStepKey(page)).toBe("#3");
+  expect(errors).toEqual([]);
+});
+
+test("the wheel scrolls the page over the model on a phone, and zooms the model beside the step", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Quick check");
+  await live(page);
+  const canvas = stage(page).locator("canvas");
+  const wheel = async () => {
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 120);
+  };
+  const scrolled = () => page.evaluate(() => scrollY);
+  await wheel();
+  await expect.poll(scrolled).toBeGreaterThan(0);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => { scrollTo(0, 0); });
+  const before = await canvas.screenshot();
+  await wheel();
+  await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
+  expect(await scrolled()).toBe(0);
+});
+
+test("a run without WebGL keeps the still picture of each step's parts, and goes on as ever", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await withoutWebGL(page);
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Quick check");
+  const picture = stage(page).locator("img");
+  await expect(stage(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
+  await expect(shown(page)).toHaveText("Scrubber");
+  const scrubber = await picture.getAttribute("src");
+  await completeActive(page, SURVIVAL_VALUES);
+  await expect(shown(page)).toHaveText("Oxygen cylinder, Gauge");
+  await expect(picture).toBeVisible();
+  expect(await picture.getAttribute("src")).not.toBe(scrubber);
+  await stage(page).getByRole("button", { name: "Retry 3D" }).click();
+  await expect(stage(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
+  await expect(picture).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enlarge 3D" })).toHaveCount(0);
+  await completeActive(page, SURVIVAL_VALUES);
+  await expect(shown(page)).toHaveText("DSV, Hoses");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("a phone that takes the graphics from a run gets the still picture, and the model again when the page returns", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Quick check");
+  await live(page);
+  const lost = await stage(page).locator("canvas").evaluate(node => {
+    const extension = (node as HTMLCanvasElement).getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    extension?.loseContext();
+    return !!extension;
+  });
+  test.skip(!lost, "Requires the extension that takes the graphics away.");
+  await expect(stage(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
+  await expect(stage(page).locator("img")).toBeVisible();
+  await expect(shown(page)).toHaveText("Scrubber");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await live(page);
+  await expect(stage(page).locator("img")).toHaveCount(0);
+});
+
+for (const answers of [true, false]) {
+  test(`the model follows the steps on a graphics card that ${answers ? "says when it is done compiling" : "never says that it is done compiling"}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await askedCard(page, answers);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await acceptAndSetUp(page, "Second generation");
+    test.skip(!await drawn(page), "Requires WebGL 2.");
+    await startList(page, "Quick check");
+    await expect(stage(page)).toHaveAttribute("data-model", "live", { timeout: 15_000 });
+    expect(await gold(page)).toBeLessThan(.03);
+    await completeActive(page, SURVIVAL_VALUES);
+    await expect(shown(page)).toHaveText("Oxygen cylinder, Gauge, Tanks");
+    await expect.poll(() => gold(page), { timeout: 15_000 }).toBeGreaterThan(.05);
+    expect(errors).toEqual([]);
+  });
+}
 
 test("detached parts stay in the tray through stage changes, inspection and reassembly", async ({ page }) => {
   const errors: string[] = [];
@@ -501,12 +721,11 @@ test("only the last setup persists, with independent cylinders and explicit reli
 test("checklist preview follows the active step and never completes it", async ({ page }) => {
   await page.goto("/");
   await acceptAndSetUp(page, "First generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build" }).click();
-  await page.getByRole("button", { name: "Show 3D" }).click();
-  await expect(page.locator(".rig-step")).toContainText("Whole unit");
+  await startList(page, "Build");
+  await expect(shown(page)).toHaveText("Hoses, DSV, Counterlungs");
   expect(await activeStepNumber(page)).toBe(1);
   await completeActive(page);
-  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve");
+  await expect(shown(page)).toContainText("Oxygen cylinder");
   await openExplorer(page);
   await expect(equipment(page)).toContainText("Gen 1");
   await button(page, "Checklist").click();
@@ -522,14 +741,7 @@ test("checklist preview follows the active step and never completes it", async (
 
 test("phone without WebGL can still use the parts list and change equipment", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-      value(this: HTMLCanvasElement, type: string, ...args: unknown[]) {
-        return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...args]);
-      },
-    });
-  });
+  await withoutWebGL(page);
   await explore(page);
   await expect(button(page, "Retry 3D")).toBeVisible();
   await button(page, "Scrubber").click();
@@ -561,14 +773,13 @@ test("filling and analyzing cylinders light the oxygen cylinder and the tanks, s
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
   await acceptAndSetUp(page, "Second generation");
-  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build" }).click();
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Build");
   await runUntil(page, "2");
-  await page.getByRole("button", { name: "Show 3D" }).click();
-  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
+  await expect(shown(page)).toHaveText("Oxygen cylinder, Tanks");
   await completeActive(page);
   expect(await activeStepNumber(page)).toBe(3);
-  await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
+  await expect(shown(page)).toHaveText("Oxygen cylinder, Tanks");
   await openExplorer(page);
   await button(page, "Checklist").click();
   await expect(equipment(page)).toContainText("Step 3 · Oxygen cylinder & valve, Tanks");
@@ -584,13 +795,12 @@ test("the ADV step in Preflight lights both manual add valves", async ({ page })
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
   await acceptAndSetUp(page, "Second generation");
-  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Preflight");
   await page.getByRole("dialog", { name: "Start Preflight with no recent Build or Quick check?" })
     .getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await runUntil(page, "#2");
-  await page.getByRole("button", { name: "Show 3D" }).click();
-  await expect(page.locator(".rig-step")).toContainText("Diluent ADV / MAV, Oxygen MAV");
+  await expect(shown(page)).toHaveText("Diluent ADV, Oxygen MAV");
   await openExplorer(page);
   await button(page, "Checklist").click();
   await expect(equipment(page)).toContainText("Diluent ADV / MAV, Oxygen MAV");

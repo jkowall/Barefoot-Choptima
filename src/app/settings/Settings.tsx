@@ -38,7 +38,8 @@ import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, GENERATION_SHORT, IMPORT, MAINTE
 import { AccountPanel, accountValue, showHeading, useAccount, type Account } from "./Account";
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
-import { RigOverview, useWide } from "./RigOverview";
+import { useWide } from "../wide";
+import { RigOverview } from "./RigOverview";
 
 const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 

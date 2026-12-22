@@ -3,7 +3,7 @@ import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, positionSeries } f
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../../engine/cells/messages";
 import { Button, Callout, ChevronRightIcon, PlusIcon, severityTone, Stage, StatusBadge } from "../../ui";
 import { DueCellNotices, MissingCellDetails } from "../DueCells";
-import { cellsWithoutDetails, dueCells } from "../due";
+import { cellsWithoutDetails, dueCells, existingCells, othersWithoutDetails } from "../due";
 import { formatCalendarDate, localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { Mark } from "../Mark";
@@ -32,7 +32,7 @@ export function CellList({ chosen, onChoose, onAdd }: {
   const today = localCalendarDate(useNow(60_000));
   const current = thresholds(settings);
   const counted = statsRuns(runs);
-  const byPosition = positionSeries(counted, current, new Set(cells.map((entry) => entry.record.id)));
+  const byPosition = positionSeries(counted, current, existingCells(cells, cellEvents));
   const due = dueCells(cells, today);
   const withoutDetails = new Map(cellsWithoutDetails(cells, cellEvents).map((state) => [state.position, state]));
   const positions = CELL_POSITIONS.map((position) => {
@@ -100,8 +100,8 @@ export function CellList({ chosen, onChoose, onAdd }: {
             )}
           </section>
         )}
-        <CellSection cells={spares} empty={CELLS.noSpares} id="cells-spares" title={CELLS.sparesTitle} today={today} />
-        <CellSection cells={retired} empty={CELLS.noRetired} id="cells-retired" title={CELLS.retiredTitle} today={today} />
+        <CellSection cells={spares} empty={othersWithoutDetails(cells, cellEvents, "spare").length === 0 ? CELLS.noSpares : CELLS.noneWithDetails} id="cells-spares" title={CELLS.sparesTitle} today={today} />
+        <CellSection cells={retired} empty={othersWithoutDetails(cells, cellEvents, "retired").length === 0 ? CELLS.noRetired : CELLS.noneWithDetails} id="cells-retired" title={CELLS.retiredTitle} today={today} />
       </div>
     </>
   );

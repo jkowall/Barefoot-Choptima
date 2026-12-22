@@ -13,15 +13,38 @@ export interface LatestReadings {
   readonly oxygen: CellPoint["oxygen"];
   /** Rule 5.17: a newer reading is in a run whose records clash, so it is not one of these. */
   readonly newerLeftOut: boolean;
+  /** The points these are of: the run and the position each was read in, which can differ. */
+  readonly airFrom: CellPoint | undefined;
+  readonly oxygenFrom: CellPoint | undefined;
+  /** The last point with both readings, and so with a ratio. The readings above can be later ones. */
+  readonly ratioFrom: CellPoint | undefined;
+  /** As `newerLeftOut`, for a reading newer than that ratio. */
+  readonly newerPairLeftOut: boolean;
 }
 
-/** The last reading in this gas. Each gas apart: two runs open at once can take their air and oxygen in turns. */
+/** The point with the last reading in this gas. Each gas apart: two runs open at once can take their air and oxygen in turns. */
+function newestPoint(points: readonly CellPoint[], gas: ReadingGas): CellPoint | undefined {
+  const stamp = (point: CellPoint | undefined) => point?.[gas]?.hlc ?? "";
+  return points.filter((point) => point[gas] !== undefined).reduce<CellPoint | undefined>((last, point) => (stamp(point) >= stamp(last) ? point : last), undefined);
+}
+
+/** The last reading in this gas, as `newestPoint` finds it. */
 export function newestReading(points: readonly CellPoint[], gas: ReadingGas): CellPoint["air"] {
-  return points.map((point) => point[gas]).reduce((last, reading) => (reading !== undefined && (last === undefined || reading.hlc >= last.hlc) ? reading : last), undefined);
+  return newestPoint(points, gas)?.[gas];
 }
 
 /** `points` are the cell's or the position's readings, oldest first, from the runs that count. */
 export function latestReadings(points: readonly CellPoint[], runs: readonly LoadedRun[], sought: ReadingOf): LatestReadings {
-  const [air, oxygen] = [newestReading(points, "air"), newestReading(points, "oxygen")];
-  return { air, oxygen, newerLeftOut: newerUnresolvedReading(runs, sought, "air", air?.hlc) || newerUnresolvedReading(runs, sought, "oxygen", oxygen?.hlc) };
+  const [airFrom, oxygenFrom] = [newestPoint(points, "air"), newestPoint(points, "oxygen")];
+  const ratioFrom = points.filter((point) => point.ratio !== undefined).at(-1);
+  const leftOutSince = (air?: string, oxygen?: string) => newerUnresolvedReading(runs, sought, "air", air) || newerUnresolvedReading(runs, sought, "oxygen", oxygen);
+  return {
+    air: airFrom?.air,
+    oxygen: oxygenFrom?.oxygen,
+    airFrom,
+    oxygenFrom,
+    ratioFrom,
+    newerLeftOut: leftOutSince(airFrom?.air?.hlc, oxygenFrom?.oxygen?.hlc),
+    newerPairLeftOut: ratioFrom !== undefined && leftOutSince(ratioFrom.hlc, ratioFrom.hlc),
+  };
 }

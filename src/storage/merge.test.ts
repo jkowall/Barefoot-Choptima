@@ -101,13 +101,17 @@ function synced<K extends MutableKind>(kind: K, record: MutableRecords[K]): stri
 
 describe("whether a version of this device's own is of this installation", () => {
   const cell = (updated: string, more: Partial<CellRecord> = {}): CellRecord => ({ id: "c", serial: "S1", sensorType: "R22", notes: "", updated, deleted: false, ...more });
-  const same = (stored: CellRecord, came: CellRecord) => sameWrites("cellRecord", stored, came, () => true);
+  const same = (stored: CellRecord, came: CellRecord, wholeUntil?: string) => sameWrites("cellRecord", stored, came, () => true, wholeUntil);
 
-  it("is not judged by a field that 0.1.0 removed, which left no stamp", () => {
-    expect(same(cell("2"), cell("1", { doNotUseAfter: "2027-01-01" }))).toBe(true);
-    // One change in this version since says no more: it was made after what came.
-    const since = applyChange("cellRecord", cell("2"), new Map([["notes", "n"]]), "3");
-    expect(same(since, cell("1", { doNotUseAfter: "2027-01-01" }))).toBe(true);
+  it("is not judged by a field that a build without field stamps wrote and removed, or that came back since", () => {
+    const dated = cell("1", { doNotUseAfter: "2027-01-01" });
+    expect(same(cell("3"), dated, "3")).toBe(true);
+    expect(same(mergeRecords("cellRecord", cell("3"), dated, "pull"), cell("2", { doNotUseAfter: "2028-01-01" }), "3")).toBe(true);
+    // Nothing here is as late as what came, which this installation would have kept in its other fields.
+    expect(same(cell("2"), cell("3", { doNotUseAfter: "2027-01-01" }), "3")).toBe(false);
+    // What it writes since goes by its fields.
+    expect(same(cell("3"), applyChange("cellRecord", cell("1"), new Map([["doNotUseAfter", "2027-01-01"]]), "4"), "3")).toBe(false);
+    expect(same(cell("3"), dated)).toBe(false);
   });
 
   it("is refused when it holds a field set after something that is still here", () => {

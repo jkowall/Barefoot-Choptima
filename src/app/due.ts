@@ -8,7 +8,7 @@ import type { CellPosition } from "../checklists/types";
 import type { CellEvent, CellState, ExpiryLevel } from "../engine";
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import type { ExpiryMessage, Notice } from "../engine/cells/messages";
-import type { HeldChange, SyncOverview } from "../storage";
+import type { HeldChange } from "../storage";
 import type { AppState, CellEntry } from "./store";
 
 /** Levels that put a cell on Today: warnings start at 60 days, then 30 and 7, then expired. */
@@ -53,23 +53,33 @@ export function cellsWithoutDetails(cells: readonly CellEntry[], events: readonl
   return CELL_POSITIONS.flatMap((position) => missing.filter((state) => state.position === position).map((state) => ({ ...state, position })));
 }
 
-/** The spares marked suspect whose details are not here: none of the cells listed says that such a one is there. */
-export function suspectSparesWithoutDetails(cells: readonly CellEntry[], events: readonly CellEvent[]): readonly CellState[] {
+/** The spare or the retired cells whose details are not here: none of the cells listed says that such a one is there. */
+export function othersWithoutDetails(cells: readonly CellEntry[], events: readonly CellEvent[], status: "spare" | "retired"): readonly CellState[] {
   const known = new Set(cells.map((entry) => entry.record.id));
-  return Object.values(foldCells(events)).filter((state) => state.status === "spare" && state.suspect && !known.has(state.cellId));
+  return Object.values(foldCells(events)).filter((state) => state.status === status && !known.has(state.cellId));
+}
+
+/** Every cell there is a trace of here, its details or its entries. A deleted cell leaves neither. */
+export function existingCells(cells: readonly CellEntry[], events: readonly CellEvent[]): ReadonlySet<string> {
+  return new Set([...cells.map((entry) => entry.record.id), ...Object.keys(foldCells(events))]);
+}
+
+/** The cells that are not retired and have no date to tell their expiry by. */
+export function undatedCells(cells: readonly CellEntry[], today: string): readonly CellEntry[] {
+  return cells.filter(({ record, state }) => state.status !== "retired" && expiryLevel(cellExpiry(record), today) === "unknown");
 }
 
 /** Whether something about the cells is missing here, so nothing is said of them as a whole. */
-export function cellsUncertain({ cells, cellEvents, sync }: Pick<AppState, "cells" | "cellEvents" | "sync">): boolean {
-  return cellsWithoutDetails(cells, cellEvents).length > 0 || suspectSparesWithoutDetails(cells, cellEvents).length > 0 || heldCellChanges(sync).length > 0;
+export function cellsUncertain({ cells, cellEvents, cellsHeld }: Pick<AppState, "cells" | "cellEvents" | "cellsHeld">): boolean {
+  return cellsWithoutDetails(cells, cellEvents).length > 0 || othersWithoutDetails(cells, cellEvents, "spare").length > 0 || cellsHeld.length > 0;
 }
 
 /**
  * The changes to a cell, or to its entries, that came from another device and could not be applied:
  * what the cells show, an expiry date included, may be out of date.
  */
-export function heldCellChanges(sync: Pick<SyncOverview, "held"> | undefined): readonly HeldChange[] {
-  return sync?.held.filter(({ kind }) => kind === "cellRecord" || kind === "cellEvent") ?? [];
+export function heldCellChanges(held: readonly HeldChange[]): readonly HeldChange[] {
+  return held.filter(({ kind }) => kind === "cellRecord" || kind === "cellEvent");
 }
 
 /** In-service cells past their expiry date: starting a build with one needs an acknowledgement. */

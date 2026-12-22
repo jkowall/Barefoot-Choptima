@@ -6,7 +6,7 @@
 import { cellOrderDue, remindersToShow, type CellOrder } from "../../engine";
 import { describeCellOrder, describeReminder } from "../../engine/reminders/messages";
 import { Button, Callout, ChevronRightIcon, severityTone } from "../../ui";
-import { cellsUncertain } from "../due";
+import { cellsUncertain, undatedCells } from "../due";
 import { navigate } from "../hooks";
 import { useApp } from "../store";
 import { MAINTENANCE } from "../words";
@@ -38,7 +38,8 @@ export function MaintenanceDue({ today }: { readonly today: string }) {
   const reminders = useApp((state) => state.reminders);
   const due = remindersToShow(reminders, today);
   const orders = useCellOrders(today);
-  const uncertain = useApp(cellsUncertain);
+  // One with no dates can be inside the lead time as well.
+  const uncertain = useApp((state) => cellsUncertain(state) || undatedCells(state.cells, today).length > 0);
   return (
     <section aria-labelledby="today-maintenance" className="bf-panel">
       <h2 className="bf-panel__title" id="today-maintenance">{MAINTENANCE.dueTitle}</h2>

@@ -153,9 +153,11 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return ok(undefined);
   }
 
-  function queueRecordIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, record: MutableRecords[K]): Promise<R<void>> {
+  /** Queues a version of a record. A run's goes where the run's entries wait. */
+  async function queueRecordIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, record: MutableRecords[K]): Promise<R<void>> {
     const parent = kind === "settings" ? {} : { parent: parentKey(kind, id) };
-    return queueIn(tx, { kind, id, hlc: record.updated, ...parent, ...(isDeleted(kind, record) ? {} : { value: forSending(kind, record) }) });
+    const queued = await queueIn(tx, { kind, id, hlc: record.updated, ...parent, ...(isDeleted(kind, record) ? {} : { value: forSending(kind, record) }) });
+    return !queued.ok || kind !== "runRecord" || isDeleted(kind, record) ? queued : placeRunIn(tx, id);
   }
   /** Queues an entry of a run. The caller then settles where the run's entries wait (`placeRunIn`). */
   function queueRunEventIn(tx: IDBTransaction, event: RunEvent): Promise<R<void>> {
@@ -284,7 +286,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     if (last !== undefined && last > stamp) return ok(undefined);
     const next = observeHlc(last, stamp, nowMs(), meta.value.deviceId);
     if (!next.ok) return fail({ code: "clock", message: next.error.code });
-    await request(tx.objectStore("device").put(wrap({ deviceId: meta.value.deviceId, lastHlc: next.value }), DEVICE_KEY));
+    await request(tx.objectStore("device").put(wrap({ ...meta.value, lastHlc: next.value }), DEVICE_KEY));
     return ok(undefined);
   }
 
@@ -294,7 +296,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     if (!meta.ok) return meta;
     const next = nextHlc(meta.value.lastHlc, ms, meta.value.deviceId);
     if (!next.ok) return fail({ code: "clock", message: next.error.code });
-    await request(tx.objectStore("device").put(wrap({ deviceId: meta.value.deviceId, lastHlc: next.value }), DEVICE_KEY));
+    await request(tx.objectStore("device").put(wrap({ ...meta.value, lastHlc: next.value }), DEVICE_KEY));
     return ok(next.value);
   }
 

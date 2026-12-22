@@ -55,8 +55,15 @@ export const MIGRATIONS: readonly ((db: IDBDatabase, tx: IDBTransaction) => void
   // closes the database for such a build still open in another tab, and it cannot open it again.
   () => undefined,
   // What sync keeps (documentation/sync.md sections 6, 8.6, and 9). An older build still open in
-  // another tab would write records without queueing them; the raised version closes it.
-  (db) => {
+  // another tab would write records without queueing them; the raised version closes it. Every stamp
+  // this device has given so far is of a record written whole, which it notes (section 9.5).
+  (db, tx) => {
+    const device = tx.objectStore("device");
+    const meta = device.get(DEVICE_KEY) as IDBRequest<Envelope | undefined>;
+    meta.onsuccess = () => {
+      const { lastHlc, ...rest } = (meta.result?.value ?? {}) as { readonly lastHlc?: string };
+      if (meta.result !== undefined && lastHlc !== undefined) device.put({ v: meta.result.v, value: { ...rest, lastHlc, wholeUntil: lastHlc } }, DEVICE_KEY);
+    };
     // Two different versions can come under one id, stamp, and device: `nth` tells them apart.
     for (const [name, key] of [["outbox", []], ["unsent", []], ["held", ["value.deviceId", "value.nth"]], ["secondVersions", ["value.deviceId", "value.nth"]]] as const) {
       const store = db.createObjectStore(name, { keyPath: [...VERSION_KEY, ...key] });

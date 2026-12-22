@@ -200,6 +200,27 @@ describe("the version of the cells on a device that starts to sync", () => {
   });
 });
 
+describe("a push", () => {
+  it("never ends between a run's record and what the run's device did under it", async () => {
+    await phone.settle();
+    for (let count = 1; count < MAX_CHANGES_PER_PUSH; count += 1) await addCell(phone, `S${String(count)}`);
+    await start(phone, RUN);
+    value(await phone.repo.changeRunHeader(RUN, { unitSerial: "X" }));
+    await battery(phone, RUN);
+    const pushes: string[][] = [];
+    phone.network = (send, request) => {
+      if (request.changes.length > 0) pushes.push(request.changes.map(({ kind }) => kind).filter((kind) => kind.startsWith("run")));
+      return send();
+    };
+    await phone.settle();
+    expect(pushes[0]).toEqual([]);
+    const [first, ...rest] = pushes[1] ?? [];
+    expect(first).toBe("runRecord");
+    expect(rest.filter((kind) => kind === "runEvent")).toHaveLength(2);
+    expect(value(await phone.repo.sync.overview()).waiting).toBe(0);
+  });
+});
+
 describe("the unit a run is of", () => {
   const record = (unitSerial: string, hlc: string) => ({ id: RUN, header: { diver: "", unitSerial, location: "", buddy: "" }, updated: hlc, deleted: false });
 
@@ -292,6 +313,27 @@ describe("the unit a run is of", () => {
     phone.network = (send) => send();
     await settleAll([phone, tablet]);
     expect(await shared(phone)).toEqual(await shared(tablet));
+  });
+
+  it("does not go to another account by an edit of the run's details while the run is a part there", async () => {
+    await start(phone, RUN);
+    value(await phone.repo.changeRunHeader(RUN, { unitSerial: "Y" }));
+    await settleAll([phone, tablet]);
+    // It names the same unit, so nothing here is in doubt and the run goes on.
+    const ahead = stampAt(DAY + 100, "elsewhere");
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "runRecord", id: RUN, hlc: ahead, deleted: false, body: body(record("Y", ahead)) }]);
+    await tablet.settle();
+    await switchTo(tablet, "account-2");
+    const partial = [{ kind: "runEvent", reason: "partial" }, { kind: "runRecord", reason: "partial" }];
+    expect((await overview(tablet)).unsent).toMatchObject(partial);
+    value(await tablet.repo.changeRunHeader(RUN, { unitSerial: "X" }));
+    expect(value(await tablet.repo.readRunRecord(RUN))?.header.unitSerial).toBe("X");
+    expect((await overview(tablet)).unsent).toMatchObject(partial);
+    await tablet.settle();
+    expect((await overview(tablet)).unsent).toMatchObject(partial);
+    const fresh = await world.device("fresh", "account-2");
+    await fresh.settle();
+    expect(value(await fresh.repo.readRunRecord(RUN))).toBeUndefined();
   });
 
   it("keeps a run from another account as a part while that account's version of its record is held", async () => {
@@ -527,22 +569,44 @@ describe("a copy of an installation", () => {
     expect(await holdOf(third)).toBeUndefined();
   });
 
-  it("is not suspected over a field that version 0.1.0 removed", async () => {
-    const cell = await addCell(phone, "S1");
-    const stored = value(await phone.repo.readCellRecord(cell));
-    const plain = { id: cell, serial: "S1", sensorType: "R22", notes: "", updated: stored?.updated ?? "", deleted: false };
+  it("is not suspected over what 0.1.0 removed, however many older versions of it come back", async () => {
+    const cell = value(phone.repo.newId());
     const id = value(await phone.repo.deviceId());
-    const old = await world.device("old", "account-1");
-    const file = await fileOf(phone);
-    // What the phone had in 0.1.0, first with a date and then without one, which went by a file to another device.
-    const first = { ...plain, doNotUseAfter: "2027-01-01" };
-    value(await old.repo.importAll({ ...file, version: 1, cellRecords: [first] }));
-    const since = stampAt(5, id);
-    const phone2 = await world.device("phone-again", "account-1", phone);
-    value(await phone2.repo.importAll({ ...file, version: 1, cellRecords: [{ ...plain, updated: since }] }));
-    await old.settle();
-    await phone2.settle();
-    expect(value(await phone2.repo.deviceId())).toBe(id);
+    const at = (seconds: number) => stampAt(seconds, id);
+    const record = (seconds: number, more: object = {}) => ({ id: cell, serial: "S1", sensorType: "R22", notes: "", updated: at(seconds), deleted: false, ...more });
+    const older = await world.device("older", "account-1", undefined, { deviceId: id, lastHlc: at(-10), cellRecords: [record(-10)] });
+    // Two files it made before it cleared the date, which another device takes and sends one by one.
+    const file = { ...(await fileOf(tablet)), version: 1 };
+    for (const version of [record(-30, { doNotUseAfter: "2027-01-01" }), record(-20, { doNotUseAfter: "2028-01-01" })]) {
+      value(await tablet.repo.importAll({ ...file, cellRecords: [version] }));
+      await settleAll([tablet, older]);
+      expect(value(await older.repo.deviceId())).toBe(id);
+    }
+    expect(await shared(older)).toEqual(await shared(tablet));
+  });
+
+  it("is not suspected over a unit serial that 0.1.0 cleared", async () => {
+    await start(phone, RUN);
+    const id = value(await phone.repo.deviceId());
+    const runEvents = value(await phone.repo.listEvents(RUN));
+    const record = (unitSerial: string, seconds: number) => ({ id: RUN, header: { diver: "", unitSerial, location: "", buddy: "" }, updated: stampAt(seconds, id), deleted: false });
+    const older = await world.device("older", "account-1", undefined, { deviceId: id, lastHlc: stampAt(20, id), runEvents, runRecords: [record("", 20)] });
+    value(await tablet.repo.importAll({ ...(await fileOf(phone)), runRecords: [record("X", 10)] }));
+    await settleAll([tablet, older]);
+    expect(value(await older.repo.deviceId())).toBe(id);
+  });
+
+  it("is found by a field it added to a record of another device's, after a later edit here", async () => {
+    const cell = await addCell(tablet, "S1");
+    await tablet.settle();
+    await phone.settle();
+    const copy = await world.device("copy", "account-1", phone);
+    await editCell(phone, cell, { doNotUseAfter: "2028-01-01" });
+    await phone.settle();
+    world.wait(5);
+    await editCell(copy, cell, { notes: "copy" });
+    await copy.settle();
+    expect(value(await copy.repo.deviceId())).not.toBe(value(await phone.repo.deviceId()));
   });
 
   it("has nothing more recorded under the id it shares by a command made before that was known", async () => {

@@ -310,6 +310,20 @@ describe("an action judged by cells another tab has changed since", () => {
     expect(stateOf(id).suspect).toBe(false);
   });
 
+  it("shows what is held of a cell in the same read that judges by it, also after a write of its own", async () => {
+    const [id = ""] = await open(["A-1"]);
+    const repo = useApp.getState().repo;
+    const file = await repo?.exportAll();
+    if (repo === undefined || file?.ok !== true) throw new Error("No file");
+    // Another tab takes in a file with a change to the cell that this app cannot read, and this one does not hear of it.
+    const held = { kind: "cellRecord", id, hlc: `${String(Date.now())}-0000-device2`, deviceId: "device2", deleted: false, body: "{", accounts: ["account-1"], reason: "newer-format", heldAt: new Date().toISOString(), parent: `cellRecord:${id}` };
+    expect(await repo.importAll(JSON.parse(JSON.stringify({ ...file.value, held: [held] })))).toMatchObject({ ok: true });
+    expect(useApp.getState().cellsHeld).toEqual([]);
+    const base = useApp.getState().cells[0]?.record;
+    expect(await saveCellRecord({ serial: "A-1", sensorType: "R22D", notes: "n" }, base)).toMatchObject({ ok: true });
+    expect(useApp.getState().cellsHeld).toMatchObject([{ id }]);
+  });
+
   it("does not install a cell whose expiry date another tab changed", async () => {
     const [id = ""] = await open(["A-1"]);
     const seen = cellsNow();

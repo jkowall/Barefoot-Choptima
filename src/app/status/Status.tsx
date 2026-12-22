@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CellPosition, ChecklistKind, FieldRole } from "../../checklists/types";
 import { activity, CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, positionSeries, pressureSeries, roleSeries, scrubberFacts } from "../../engine";
-import type { CellPoint, LinearityThresholds, RecordedValue, SeriesPoint, StatsRun } from "../../engine";
+import type { CellEvent, CellPoint, LinearityThresholds, RecordedValue, SeriesPoint, StatsRun } from "../../engine";
 import { describeExpiry } from "../../engine/cells/messages";
 import {
   ACTIVITY_COUNTS_NOTE,
@@ -20,7 +20,7 @@ import { navigate, useNow } from "../hooks";
 import { Mark } from "../Mark";
 import { NoticeLines } from "../NoticeLines";
 import { MissingCellDetails } from "../DueCells";
-import { cellsUncertain, cellsWithoutDetails } from "../due";
+import { cellsUncertain, cellsWithoutDetails, existingCells, othersWithoutDetails } from "../due";
 import { hidesRecords, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
@@ -69,7 +69,7 @@ const WHOLE_RECORD: ReadonlySet<StatusView> = new Set(["positions", "dive-log", 
  * as typed, and every caption is the stats or cell wording module's.
  */
 export function Status() {
-  const { runs, cells, settings, statusRecords } = useApp();
+  const { runs, cells, cellEvents, settings, statusRecords } = useApp();
   const uncertain = useApp(cellsUncertain);
   const now = useNow(60_000);
   const [range, setRange] = useState<StatusRange>("90d");
@@ -92,7 +92,7 @@ export function Status() {
   const generation = settings?.generation;
   if (generation === undefined) return null;
   const pressureUnit = settings?.pressureUnit ?? "bar";
-  const { lines, more } = cellLines(inRange, cells, current);
+  const { lines, more } = cellLines(inRange, cells, cellEvents, current);
 
   return (
     <>
@@ -224,14 +224,15 @@ function installedAt(entry: CellEntry): string | undefined {
   return [...entry.state.history].reverse().find((item) => item.type === "cell.installed")?.at;
 }
 
-/** Every line with a reading in the range, four at most: each registered cell, then each position's readings with no cell. */
-function cellLines(inRange: readonly StatsRun[], cells: readonly CellEntry[], current: LinearityThresholds): { readonly lines: readonly CellLine[]; readonly more: number } {
-  const byPosition = positionSeries(inRange, current, new Set(cells.map((entry) => entry.record.id)));
+/** Every line with a reading in the range, four at most: each cell, one whose details are not here included, then each position's readings with no cell. */
+function cellLines(inRange: readonly StatsRun[], cells: readonly CellEntry[], cellEvents: readonly CellEvent[], current: LinearityThresholds): { readonly lines: readonly CellLine[]; readonly more: number } {
+  const byPosition = positionSeries(inRange, current, existingCells(cells, cellEvents));
+  const unnamed = [...cellsWithoutDetails(cells, cellEvents), ...othersWithoutDetails(cells, cellEvents, "spare"), ...othersWithoutDetails(cells, cellEvents, "retired")];
   const candidates: (CellLine & { readonly latest: string })[] = [
-    ...cells.flatMap((entry) => {
-      const points = cellSeries(inRange, entry.record.id, current);
+    ...[...cells.map(({ record }) => ({ id: record.id, label: record.serial })), ...unnamed.map((state) => ({ id: state.cellId, label: STATUS.unnamedLine(state.position ?? state.status) }))].flatMap(({ id, label }) => {
+      const points = cellSeries(inRange, id, current);
       const latest = points.at(-1)?.hlc;
-      return latest === undefined ? [] : [{ id: entry.record.id, label: entry.record.serial, slot: 0 as SeriesSlot, points, byPosition: false, latest }];
+      return latest === undefined ? [] : [{ id, label, slot: 0 as SeriesSlot, points, byPosition: false, latest }];
     }),
     ...CELL_POSITIONS.flatMap((position) => {
       const points = byPosition[position] ?? [];
@@ -254,8 +255,9 @@ function PositionsSection({ all, cells, current, now }: {
   readonly now: number;
 }) {
   const today = localCalendarDate(now);
-  const byPosition = positionSeries(all, current, new Set(cells.map((entry) => entry.record.id)));
-  const missing = cellsWithoutDetails(cells, useApp((state) => state.cellEvents));
+  const cellEvents = useApp((state) => state.cellEvents);
+  const byPosition = positionSeries(all, current, existingCells(cells, cellEvents));
+  const missing = cellsWithoutDetails(cells, cellEvents);
   const uncertain = useApp(cellsUncertain);
   const everyCell = [...cells].sort((a, b) => (a.record.serial < b.record.serial ? -1 : a.record.serial > b.record.serial ? 1 : 0));
   return (

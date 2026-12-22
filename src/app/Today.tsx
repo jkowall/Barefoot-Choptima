@@ -6,7 +6,7 @@ import { dayLists, type DayList } from "./day";
 import { DueCellList, MissingCellDetails } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, isNewerContent, runTitle, titleOfRun } from "./content";
-import { cellsUncertain, dueCells, type DueCell } from "./due";
+import { cellsUncertain, dueCells, undatedCells, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
 import { SettingsLink } from "./StageLink";
@@ -83,6 +83,7 @@ export function Today() {
   const suggestion = nextList({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   const today = localCalendarDate(now);
   const due = dueCells(cells, today);
+  const undated = undatedCells(cells, today).length;
   const active = runs
     .filter((run) => run.state.status === "active")
     .sort((a, b) => compareInstants(b.state.lastEventAt, a.state.lastEventAt));
@@ -206,7 +207,7 @@ export function Today() {
           {due.length > 0 ? (
             <DueCellList due={due} />
           ) : uncertain ? null : (
-            <p className="bf-panel__empty">{cells.length === 0 ? TODAY.dueNoCells : TODAY.dueNone}</p>
+            <p className="bf-panel__empty">{cells.length === 0 ? TODAY.dueNoCells : undated === 0 ? TODAY.dueNone : TODAY.dueNoneUndated(undated)}</p>
           )}
         </section>
       </div>

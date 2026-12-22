@@ -157,6 +157,8 @@ export interface StoredState extends StoredRecords {
 export interface DeviceMeta {
   readonly deviceId: string;
   readonly lastHlc?: Hlc;
+  /** The last stamp before this database came from a build without field stamps, which wrote every record whole (sync.md 9.5). */
+  readonly wholeUntil?: Hlc;
 }
 
 /** One run, summarized for a list. Derived from the log every time it is read, so it cannot drift. */

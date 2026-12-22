@@ -25,13 +25,13 @@ function holdsReading(run: LoadedRun, event: Completion, sought?: ReadingOf, gas
     const field = fields?.find((candidate) => candidate.id === fieldId);
     // Without the list's content only a value recorded with a registered cell is known to be a reading.
     const reading = field === undefined ? value.cellId !== undefined : field.role === "cell-mv";
-    if (sought === undefined) return reading;
+    if (sought === undefined || !reading) return reading;
     // Nor is its gas known without the content, so it may be this one's.
     if (gas !== undefined && field?.kind === "number" && field.cell !== undefined && field.cell.gas !== gas) return false;
     if ("cellId" in sought) return value.cellId === sought.cellId;
     // Its position is not known without the content, so any reading may be this position's.
     if (field === undefined) return reading;
-    return reading && field.kind === "number" && field.cell?.position === sought.position;
+    return field.kind === "number" && field.cell?.position === sought.position;
   });
 }
 

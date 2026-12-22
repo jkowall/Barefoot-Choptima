@@ -6,7 +6,7 @@
  * the diver read Today, or since a confirmation opened, is ever passed over or acknowledged. Pure.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { cellsWithoutDetails, expiredInService, heldCellChanges } from "./due";
+import { cellsWithoutDetails, expiredInService } from "./due";
 import { localCalendarDate } from "./format";
 import { otherUnit } from "./report/builds";
 import { countedStates, isUnresolved } from "./standing";
@@ -63,7 +63,7 @@ export function startBasis(choice: ListChoice, records: StartRecords, nowMs: num
     // Whether such a cell has expired is not known, so the diver is to have read that before the start.
     const unknown = cellsWithoutDetails(records.cells, records.cellEvents).map(({ cellId, position, suspect, suspectReason }) => [cellId, position, suspect, suspectReason ?? ""]);
     // Nor is what a change that is held here would say of one.
-    const held = heldCellChanges(records.sync).map(({ kind, id, hlc, deviceId, nth }) => [kind, id, hlc, deviceId, nth]);
+    const held = records.cellsHeld.map(({ kind, id, hlc, deviceId, nth }) => [kind, id, hlc, deviceId, nth]);
     return { key: JSON.stringify([...unit, expired, unknown, held]), acknowledgements: expired.map((detail) => ({ kind: "expired-cell", detail })) };
   }
   if (choice.kind !== "preflight") return { key: JSON.stringify(unit), acknowledgements: [] };

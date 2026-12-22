@@ -112,8 +112,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   };
 
   const suspect = state.suspect && state.status !== "retired";
-  const { air, oxygen } = latestReadings(points, runs, { cellId: record.id });
-  const ratio = [...points].reverse().find((point) => point.ratio !== undefined)?.ratio;
+  const { air, oxygen, airFrom, oxygenFrom, ratioFrom } = latestReadings(points, runs, { cellId: record.id });
 
   return (
     <>
@@ -154,9 +153,10 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
           <dl aria-label={CELLS.latestReadings} className="bf-counts bf-cell-page__figures">
             <div><dt>{CELLS.lastAir}</dt><dd>{air?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
             <div><dt>{CELLS.lastOxygen}</dt><dd>{oxygen?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
-            <div><dt>{CELLS.lastRatio}</dt><dd>{ratio?.toFixed(2) ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+            <div><dt>{CELLS.lastRatio}</dt><dd>{ratioFrom?.ratio?.toFixed(2) ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
           </dl>
         )}
+        {ratioFrom !== undefined && (ratioFrom !== airFrom || ratioFrom !== oxygenFrom) && <p className="bf-panel__note">{CELLS.ratioFrom(listName(runs, ratioFrom.runId), formatDateTime(ratioFrom.at))}</p>}
 
         <LatestCheck cellId={record.id} points={points} runs={runs} />
 
@@ -307,13 +307,14 @@ function listName(runs: readonly LoadedRun[], runId: string): string {
 function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const latest = points.at(-1);
+  const { newerLeftOut, newerPairLeftOut } = latestReadings(points, runs, { cellId });
   const run = latest === undefined ? undefined : runs.find((candidate) => candidate.runId === latest.runId);
   const report = run?.content === undefined ? undefined : describeLinearityResult(runLinearity(run.content.definition, run.state, thresholds(settings)));
   return (
     <section aria-labelledby="cell-latest-check" className="bf-panel bf-summary__section">
       <h2 className="bf-panel__title" id="cell-latest-check">{CELLS.latestCheckTitle}</h2>
       {/* Rule 5.17: a reading in a run whose merged records clash is never silently passed over for an older one. */}
-      {latestReadings(points, runs, { cellId }).newerLeftOut && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
+      {(newerLeftOut || newerPairLeftOut) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
       {latest === undefined || report === undefined ? (
         <>
           <p className="bf-panel__empty">{CELLS.noCheck}</p>

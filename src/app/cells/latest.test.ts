@@ -38,6 +38,14 @@ describe("a cell's latest readings", () => {
     expect(latestReadings(points, [], { cellId: "cell-1" })).toMatchObject({ air: { raw: "3" }, oxygen: { raw: "4" } });
   });
 
+  it("say which run and position each is from, and the last pair apart from them", () => {
+    const pair = { ...point("1", { air: reading("11.1", "1"), oxygen: reading("53", "2") }), hlc: "2", ratio: 4.7 };
+    const moved = [{ ...point("3", { air: reading("11.2", "3") }), runId: "r" }, { ...point("4", { oxygen: reading("54", "4") }), runId: "r", position: "2" as const }];
+    const latest = latestReadings([pair, ...moved], [], { cellId: "cell-1" });
+    expect(latest).toMatchObject({ airFrom: { runId: "r", position: "1" }, oxygenFrom: { runId: "r", position: "2" } });
+    expect(latest.ratioFrom).toBe(pair);
+  });
+
   it("are the ones recorded last, whatever the clock said", () => {
     const ahead = { ...reading("9.9", "2027-12-19T09:00:00.000Z"), hlc: "1" };
     const right = { ...reading("12.1", "2026-12-19T09:00:00.000Z"), hlc: "2" };
@@ -45,6 +53,6 @@ describe("a cell's latest readings", () => {
   });
 
   it("are absent when nothing was read", () => {
-    expect(latestReadings([], [], { position: "2" })).toEqual({ air: undefined, oxygen: undefined, newerLeftOut: false });
+    expect(latestReadings([], [], { position: "2" })).toEqual({ air: undefined, oxygen: undefined, airFrom: undefined, oxygenFrom: undefined, ratioFrom: undefined, newerLeftOut: false, newerPairLeftOut: false });
   });
 });

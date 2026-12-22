@@ -380,18 +380,20 @@ export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K],
  * every field it wrote under the stamp it wrote it at, or a later one, whatever was written since.
  * So it is not when a field that came has a stamp of this device's that is later than the stored
  * one, or the same with another value, or when it lacks what a write here set, though it has
- * something else of that very write. A stamp for a field that has none here shows it only when an
- * earlier write of this device's is still here: version 0.1.0 kept nothing of a field it removed, and
- * stood for the whole record by its last write, so there every stamp here is later.
+ * something else of that very write. `wholeUntil`: the last stamp this device gave in a build that
+ * wrote records whole. Such a build kept nothing of a field it removed, and an older version can have
+ * brought that field back since, so a field under such a stamp shows it only when nothing here is as late.
  */
-export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecords[K], came: MutableRecords[K], isOwn: (stamp: Hlc) => boolean): boolean {
+export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecords[K], came: MutableRecords[K], isOwn: (stamp: Hlc) => boolean, wholeUntil?: Hlc): boolean {
   const [x, y] = [fieldValues(kind, stored), fieldValues(kind, came)];
   const [s, t] = [fieldStampsOf(kind, stored), fieldStampsOf(kind, came)];
   const writes = new Set([came.updated, ...t.values()]);
+  const newest = [stored.updated, ...s.values()].reduce((last, stamp) => (stamp > last ? stamp : last));
+  const wasWhole = (stamp: Hlc) => wholeUntil !== undefined && stamp <= wholeUntil;
   for (const name of new Set([...s.keys(), ...t.keys()])) {
     const [mine, theirs] = [s.get(name), t.get(name)];
     if (mine !== theirs) {
-      if (theirs !== undefined && isOwn(theirs) && (mine === undefined ? [...s.values()].some((stamp) => stamp !== BEFORE_ANY && isOwn(stamp) && stamp < theirs) : mine < theirs)) return false;
+      if (theirs !== undefined && isOwn(theirs) && (wasWhole(theirs) ? newest < theirs : mine === undefined || mine < theirs)) return false;
       if (mine !== undefined && isOwn(mine) && writes.has(mine) && (theirs === undefined || theirs < mine)) return false;
     } else if (mine !== undefined && isOwn(mine) && canonicalJson([x.get(name) ?? null, x.has(name)]) !== canonicalJson([y.get(name) ?? null, y.has(name)])) return false;
   }

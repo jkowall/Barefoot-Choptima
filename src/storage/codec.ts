@@ -455,6 +455,7 @@ export function deviceProblems(value: unknown, path = "device"): readonly string
   if (!isObject(value)) return [`${path} is not an object`];
   if (typeof value.deviceId !== "string" || !isDeviceId(value.deviceId)) problems.push(`${path}.deviceId is not a device id`);
   hlc(value, "lastHlc", path, problems, true);
+  hlc(value, "wholeUntil", path, problems, true);
   return problems;
 }
 

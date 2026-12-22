@@ -7,9 +7,10 @@
 import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
+import { heldCellChanges } from "./due";
 import { announceChange, listenForChanges, tellOtherTabs } from "../platform/changes";
 import { DEFAULT_IDLE_GAP_SECONDS, DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, cellsRevision, openRepository } from "../storage";
-import type { AppendOutcome, CellFields, CellsRevision, ImportReport, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
+import type { AppendOutcome, CellFields, CellsRevision, HeldChange, ImportReport, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { RecordGroup } from "../rig/parts";
 import { contentFor, type RunContent } from "./content";
@@ -66,6 +67,8 @@ export interface AppState {
   readonly cellEvents: readonly CellEvent[];
   /** Which version of the stored cells `cells` and `cellEvents` were read from. */
   readonly cellsRevision: CellsRevision;
+  /** The changes to cells that are held, from the same read: what a screen says of them is what an answer is judged by. */
+  readonly cellsHeld: readonly HeldChange[];
   /** The maintenance reminders that are not deleted. */
   readonly reminders: readonly ReminderRecord[];
   /** The run the runner shows, chosen on Today. Never in the address bar. */
@@ -101,7 +104,7 @@ export interface AppState {
   readonly busy: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], cellsRevision: "", reminders: [], returnsDue: {}, reopenedElsewhere: {}, busy: false }));
+export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], cellsRevision: "", cellsHeld: [], reminders: [], returnsDue: {}, reopenedElsewhere: {}, busy: false }));
 
 function repo(): Repository {
   const value = useApp.getState().repo;
@@ -179,14 +182,14 @@ async function loadReminders(repository: Repository): Promise<readonly ReminderR
 }
 
 /** The cells, their events, and which version of the two this is, all from one read. */
-type CellsRead = Pick<AppState, "cells" | "cellEvents" | "cellsRevision">;
+type CellsRead = Pick<AppState, "cells" | "cellEvents" | "cellsRevision" | "cellsHeld">;
 
 /** Every cell that is not deleted, with its state folded from every cell event (an install moves others). */
 async function loadCells(repository: Repository): Promise<CellsRead> {
   const stored = await repository.readCells();
   if (!stored.ok) throw stored.error;
   const { records, events, held } = stored.value;
-  return { cells: cellsFrom(records, events), cellEvents: events, cellsRevision: cellsRevision(records, events, held) };
+  return { cells: cellsFrom(records, events), cellEvents: events, cellsRevision: cellsRevision(records, events, held), cellsHeld: heldCellChanges(held) };
 }
 
 function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[]): readonly CellEntry[] {
@@ -195,7 +198,7 @@ function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[])
 }
 
 /** What a list's start is judged by (startBasis.ts): the runs, the cells, and the settings. */
-export type StartRecords = Pick<AppState, "runs" | "cells" | "cellEvents" | "settings"> & { readonly sync?: Pick<SyncOverview, "held"> };
+export type StartRecords = Pick<AppState, "runs" | "cells" | "cellEvents" | "cellsHeld" | "settings">;
 
 /** Everything stored, as app state holds it after a full read. */
 function recordsFrom(stored: StoredRecords): StartRecords {
@@ -208,7 +211,7 @@ function recordsFrom(stored: StoredRecords): StartRecords {
   const records = new Map(stored.runRecords.map((record) => [record.id, record]));
   const holds = new Map(stored.holds.map((hold) => [hold.runId, hold]));
   const runs = [...byRun].flatMap(([runId, events]) => runFrom(runId, events, records.get(runId), holds.get(runId)) ?? []);
-  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), cellEvents: stored.cellEvents, sync: { held: stored.held }, ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
+  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), cellEvents: stored.cellEvents, cellsHeld: heldCellChanges(stored.held), ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
 }
 
 function isStorageError(value: unknown): value is StorageError {
@@ -303,7 +306,7 @@ type Snapshot = Awaited<ReturnType<typeof loadEverything>>;
  */
 function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<AppState> {
   const settings = claim("settings", ticket) ? { settings: loaded.settings } : {};
-  const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents, cellsRevision: loaded.cellsRevision } : {};
+  const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents, cellsRevision: loaded.cellsRevision, cellsHeld: loaded.cellsHeld } : {};
   const reminders = claim("reminders", ticket) ? { reminders: loaded.reminders } : {};
   const ids = [...new Set([...loaded.runs, ...current.runs].map((run) => run.runId))];
   const runs = ids.flatMap((runId) => {
@@ -668,8 +671,7 @@ export function issueOn(run: LoadedRun, make: (context: CommandContext, state: R
     if (!result.ok && result.error.code === "idle-gap") keepReturnDue(run);
     return result;
   }, (event) => repo().appendEvent(event, { ...revisionOf(run), ...(cells === undefined ? {} : { cells }) }), async (outcome) => {
-    // With what is held, which is part of what the cells are judged by.
-    if (outcome === "cells-stale") await Promise.all([reloadCells(), reloadSync()]);
+    if (outcome === "cells-stale") await reloadCells();
     // Another tab found a return due, or the threshold changed, while this command was on its way.
     if (outcome === "return-due") keepReturnDue(run);
     await reloadRun(run.runId);

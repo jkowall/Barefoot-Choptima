@@ -125,7 +125,7 @@ export const MAINTENANCE = {
   calendarName: "Barefoot Choptima",
   dueTitle: "Maintenance due",
   dueNone: "No reminder is due or coming up, and no cell is inside your order lead time.",
-  /** While something about the cells is missing here, so nothing is said of them. */
+  /** While something about the cells is missing here, or one has no dates, so nothing is said of them. */
   dueNoReminder: "No reminder is due or coming up.",
   dueOpen: "Maintenance",
   cellLine: (serial: string) => `Cell ${serial}`,
@@ -195,6 +195,8 @@ export const TODAY = {
   aheadBody: "This device's clock was wrong when the build was finished, or it is wrong now, so the app cannot tell how old the build is. Check the date and time on this device. If they are right, run a build before the next Preflight.",
   dueTitle: "Cells due",
   dueNone: "No registered cell is expired, within 60 days of expiry, marked suspect, or missing its dates.",
+  /** While a spare has no dates: nothing is said of when that one expires. */
+  dueNoneUndated: (count: number) => `No cell with a date is expired or within 60 days of expiry, and none is marked suspect. ${count === 1 ? "1 spare has" : `${String(count)} spares have`} no dates.`,
   dueNoCells: "No cells are registered on this device. The lists record readings by position without them.",
   /** One line while the device holds records, the app is not installed, and storage is not persistent. */
   storageLine: "Your records are kept only in this browser, and the browser can remove them.",
@@ -465,6 +467,8 @@ export const STATUS = {
   everyCellTitle: "Every cell",
   everyCellNote: "Each registered cell, retired ones included, opens to the readings recorded for it on this device as a chart and a table.",
   noCells: "No cells are registered. The charts follow each position.",
+  /** The line of a cell whose details are not here, by its position, or as a spare or a retired cell. */
+  unnamedLine: (where: string) => (where === "spare" ? "Spare, details missing" : where === "retired" ? "Retired cell, details missing" : `Cell at position ${where}, details missing`),
   /** Where the list under the open chart leads. */
   viewsLabel: "What Status shows",
   showing: "Showing",
@@ -840,7 +844,9 @@ export const REPORT = {
   columnCells: "Cell check",
   columnUnit: "Unit serial",
   unitNotRecorded: "Not recorded",
-  otherRun: (gas: "air" | "oxygen", when: string) => `The ${gas} reading is from another run, taken ${when}.`,
+  otherRun: (gas: "air" | "oxygen", position: string, when: string) => `The ${gas} reading is from another run, at position ${position}, taken ${when}.`,
+  otherPosition: (gas: "air" | "oxygen", position: string, when: string) => `The ${gas} reading is from the same run, at position ${position}, taken ${when}.`,
+  gasOtherUnit: (gas: "air" | "oxygen", serial: string) => `The ${gas} reading was recorded for unit serial ${serial}, not this unit.`,
   newerUnreadable: "A newer reading of this cell is in a run from another version of the app, so it is not shown here. The latest reading above may not be this cell's latest.",
   newerUnresolved: "A newer reading of this cell is in a run whose records the app cannot use, so it is not shown here. The latest reading above may not be this cell's latest. The run is in History.",
   onlyUnresolved: "This cell has a reading in a run whose records the app cannot use, so it is not shown here. The run is in History.",
@@ -896,6 +902,9 @@ export const CELLS = {
   retiredTitle: "Retired",
   noSpares: "No spare cell is registered.",
   noRetired: "No cell has been retired.",
+  /** For either list, while a cell that belongs in it has no details here. */
+  noneWithDetails: "None with details on this device.",
+  ratioFrom: (list: string, when: string) => `The ratio is from ${list}, ${when}. The air and oxygen readings shown were not both taken with it.`,
   emptyPosition: "No cell registered here",
   position: (position: string) => `Position ${position}`,
   noType: "Type not entered",
@@ -924,6 +933,8 @@ export const CELLS = {
   noDetailsTitle: (position: string) => `The details of the cell at position ${position} are missing here`,
   noDetailsBody: "The app does not have its dates, so it cannot tell you whether the cell has expired. Check the date on the cell itself. To bring the details here, sync the device you added the cell on, or import a file from it.",
   noDetailsSpareTitle: "A spare cell marked suspect has no details here",
+  noDetailsSparesTitle: (count: number) => (count === 1 ? "A spare cell has no details here" : `${String(count)} spare cells have no details here`),
+  noDetailsSparesBody: "The app does not have the serial number or the dates. Check the date on a spare before you install it. To bring the details here, sync the device you added the cell on, or import a file from it.",
   noDetailsSpareBody: "The app does not have its serial number. Check your spares before you install one. To bring the details here, sync the device you added the cell on, or import a file from it.",
   markSuspect: "Mark suspect",
   suspectTitle: "Mark this cell suspect",

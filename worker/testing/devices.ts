@@ -10,6 +10,7 @@ import type { CellEvent } from "../../src/engine/cells/types";
 import { definition, textPack } from "../../src/engine/testing/fixtures";
 import { DATABASE_VERSION } from "../../src/storage";
 import type { ExportDocument, Repository } from "../../src/storage";
+import { DEVICE_KEY, MIGRATIONS } from "../../src/storage/schema";
 import { forSending } from "../../src/storage/merge";
 import { BASE_MS, issue, testEnvironment } from "../../src/storage/testing";
 import { createSyncCall } from "../../src/sync/call";
@@ -97,8 +98,9 @@ export function createWorld(server: Server = createServer()) {
       setClocks();
     },
     /** A device signed in to an account. With `from`, a copy of another device's storage, its id included. */
-    async device(name: string, account = "account-1", from?: Device): Promise<Device> {
+    async device(name: string, account = "account-1", from?: Device, older?: OlderRecords): Promise<Device> {
       const environment = testEnvironment(name);
+      if (older !== undefined) await storeAsOlder(environment.factory, name, older);
       if (from !== undefined) await copyStorage(from, environment.factory, name);
       const repo = await environment.open();
       const device: Device = {
@@ -141,6 +143,35 @@ export function createWorld(server: Server = createServer()) {
   };
 }
 export type World = ReturnType<typeof createWorld>;
+
+/** What a device held under a build that wrote every record whole, as version 0.1.0 did. */
+export interface OlderRecords {
+  readonly deviceId: string;
+  readonly lastHlc: string;
+  readonly cellRecords?: readonly unknown[];
+  readonly runRecords?: readonly unknown[];
+  readonly runEvents?: readonly unknown[];
+}
+
+/** Makes the database as such a build left it, so that opening it upgrades it as an update does. */
+async function storeAsOlder(factory: IDBFactory, name: string, { deviceId, lastHlc, ...records }: OlderRecords): Promise<void> {
+  const version = 3;
+  await new Promise<void>((resolve, reject) => {
+    const open = factory.open(name, version);
+    open.onerror = () => reject(open.error);
+    open.onupgradeneeded = () => {
+      const { result: db, transaction: tx } = open;
+      if (tx === null) return;
+      for (const migration of MIGRATIONS.slice(0, version)) migration(db, tx);
+      tx.objectStore("device").put({ v: 1, value: { deviceId, lastHlc } }, DEVICE_KEY);
+      for (const [store, list] of Object.entries(records)) for (const value of list as readonly unknown[]) tx.objectStore(store).put({ v: 1, value });
+    };
+    open.onsuccess = () => {
+      open.result.close();
+      resolve();
+    };
+  });
+}
 
 /** Copies every store, as a restored backup or a cloned browser profile does. */
 async function copyStorage(from: Device, factory: IDBFactory, name: string): Promise<void> {

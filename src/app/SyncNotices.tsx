@@ -54,7 +54,7 @@ export function HoldNotice({ run }: { readonly run: Pick<LoadedRun, "hold"> }) {
 
 /** A version of the run's details, or of a cell, that is held says that what is shown may be out of date, and blocks nothing. */
 export function HeldNotice({ of, id }: { readonly of: "run" | "cell"; readonly id: string }) {
-  const held = useApp((state) => state.sync?.held);
+  const held = useApp((state) => (of === "run" ? state.sync?.held : state.cellsHeld));
   const applies = held?.some((change) => (of === "run" ? change.kind === "runRecord" && change.id === id : change.parent === `cellRecord:${id}`)) === true;
   if (!applies) return null;
   return <Callout title={of === "run" ? SYNC.headerHeldTitle : SYNC.cellHeldTitle} tone="caution"><p>{SYNC.heldHere}</p></Callout>;

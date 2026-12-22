@@ -52,6 +52,8 @@ export type PageOutcome =
 /** What taking in a page, or the held changes again, found besides the changes. */
 interface Intake {
   readonly deviceId: string;
+  /** The last stamp it gave in a build that wrote records whole (section 9.5). */
+  readonly wholeUntil: string | undefined;
   /** The account this device syncs with, if any. */
   readonly accountId: string | undefined;
   readonly acceptAhead: boolean;
@@ -231,7 +233,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       if (!stored.ok) return stored;
       const mine = (stamp: string) => deviceOf(stamp) === intake.deviceId;
       if (own && (stored.value === undefined || stored.value.updated < change.hlc || change.deleted)) intake.copy = true;
-      else if (!change.deleted && (stored.value === undefined ? [...fieldStampsOf(version.kind, version.record).values()].some(mine) : !sameWrites(version.kind, stored.value, version.record, mine))) intake.copy = true;
+      else if (!change.deleted && (stored.value === undefined ? [...fieldStampsOf(version.kind, version.record).values()].some(mine) : !sameWrites(version.kind, stored.value, version.record, mine, intake.wholeUntil))) intake.copy = true;
     }
     const merged = elsewhere ? await mergeIn(tx, version.kind, fromPull(version.kind, version.record), "import") : await mergeIn(tx, version.kind, version.record as never, "pull");
     if (merged.ok) {
@@ -604,7 +606,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     if (!state.ok) return state;
     const meta = await deviceIn(tx);
     if (!meta.ok) return meta;
-    const intake: Intake = { deviceId: meta.value.deviceId, accountId: state.value?.accountId, acceptAhead: false, copy: false, runs: new Set() };
+    const intake: Intake = { deviceId: meta.value.deviceId, wholeUntil: meta.value.wholeUntil, accountId: state.value?.accountId, acceptAhead: false, copy: false, runs: new Set() };
     for (const { kind, event, deviceId, accounts } of seconds) {
       const parent = kind === "runEvent" ? parentKey("runRecord", event.runId) : parentKey("cellRecord", event.cellId);
       const gone = await parentDeletedIn(tx, parent);
@@ -639,7 +641,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     const accountId = state.value?.accountId;
     const cells = await cellsBeforeIn(tx, tried);
     if (!cells.ok) return cells;
-    const intake: Intake = { deviceId: meta.value.deviceId, accountId, acceptAhead, copy: false, runs: new Set() };
+    const intake: Intake = { deviceId: meta.value.deviceId, wholeUntil: meta.value.wholeUntil, accountId, acceptAhead, copy: false, runs: new Set() };
     const left: Outcome[] = [];
     for (const { kind, id, hlc, deviceId, nth } of stored) await request(tx.objectStore("held").delete([kind, id, hlc, deviceId, nth]));
     for (const { kind, id, hlc, deviceId, deleted, body, accounts, heldAt, parent: named } of tried) {
@@ -730,28 +732,39 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           // By stamp, so a device that pulls part of it holds each device's earlier entries first. But
           // a run's record goes before its entries, whatever its stamp: a device that has these, and
           // an older record from a file, could not tell that a later one, of another unit, is to come.
-          const order = new Map<string, IDBValidKey>();
+          // And with them, in one request: with the record alone, a device that has another branch of
+          // the run whole could count that one for the unit the record names.
+          const taken = new Set<string>();
           for (const key of await request(outbox.index("hlc").getAllKeys(null, MAX_CHANGES_PER_PUSH))) {
-            const [kind, id] = key as readonly string[];
-            if (kind === "runEvent" && id !== undefined) {
-              const entry = await getOne(tx, "outbox", key, asOwn<OutboxEntry>);
-              if (!entry.ok) return entry;
-              const runId = entry.value?.parent?.slice("runRecord:".length) ?? "";
-              for (const header of await request(outbox.index("record").getAllKeys(["runRecord", runId]))) order.set(JSON.stringify(header), header);
+            if (taken.has(JSON.stringify(key))) continue;
+            const first = await getOne(tx, "outbox", key, asOwn<OutboxEntry>);
+            if (!first.ok) return first;
+            if (first.value === undefined) continue;
+            const { parent: run } = first.value;
+            const headers = run?.startsWith("runRecord:") !== true ? [] : await request(outbox.index("record").getAllKeys(["runRecord", run.slice("runRecord:".length)]));
+            const together = [first.value];
+            if (run !== undefined && headers.length > 0) {
+              const waiting = await getAll(tx, "outbox", asOwn<OutboxEntry>, { name: "parent", key: run });
+              if (!waiting.ok) return waiting;
+              together.splice(0, 1, ...waiting.value.sort((a, b) => Number(a.kind === "runEvent") - Number(b.kind === "runEvent") || (a.hlc < b.hlc ? -1 : 1)));
             }
-            order.set(JSON.stringify(key), key);
-          }
-          for (const key of [...order.values()].slice(0, MAX_CHANGES_PER_PUSH)) {
-            const entry = await getOne(tx, "outbox", key, asOwn<OutboxEntry>);
-            if (!entry.ok) return entry;
-            if (entry.value === undefined) continue;
-            const { kind, id, hlc, deleted, body, parent } = entry.value;
-            const event = kind === "runEvent" || kind === "cellEvent";
-            const change: PushedChange = { kind, id, hlc, deleted, body, ...(event && parent !== undefined ? { parent: parent.slice(parent.indexOf(":") + 1) } : {}) };
-            const size = new TextEncoder().encode(JSON.stringify(change)).length + 1;
-            if (changes.length > 0 && bytes + size > MAX_REQUEST_BYTES) break;
-            bytes += size;
-            changes.push(change);
+            const group = together.map(({ kind, id, hlc, deleted, body, parent }) => {
+              const event = kind === "runEvent" || kind === "cellEvent";
+              const change: PushedChange = { kind, id, hlc, deleted, body, ...(event && parent !== undefined ? { parent: parent.slice(parent.indexOf(":") + 1) } : {}) };
+              return { change, size: new TextEncoder().encode(JSON.stringify(change)).length + 1 };
+            });
+            const total = group.reduce((sum, { size }) => sum + size, 0);
+            // A run with more than one request holds goes in several, from the start of one.
+            if (changes.length > 0 && (changes.length + group.length > MAX_CHANGES_PER_PUSH || bytes + total > MAX_REQUEST_BYTES)) break;
+            let full = false;
+            for (const { change, size } of group) {
+              full = changes.length === MAX_CHANGES_PER_PUSH || (changes.length > 0 && bytes + size > MAX_REQUEST_BYTES);
+              if (full) break;
+              bytes += size;
+              changes.push(change);
+              taken.add(JSON.stringify([change.kind, change.id, change.hlc]));
+            }
+            if (full || changes.length === MAX_CHANGES_PER_PUSH) break;
           }
         }
         return ok({ accountId, deviceId: meta.value.deviceId, cursor: state.value.cursor, answers: state.value.answers, changes });
@@ -790,7 +803,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
             if (!noted.ok) return noted;
           }
         }
-        const intake: Intake = { deviceId: meta.value.deviceId, accountId, acceptAhead: false, copy: false, runs: new Set() };
+        const intake: Intake = { deviceId: meta.value.deviceId, wholeUntil: meta.value.wholeUntil, accountId, acceptAhead: false, copy: false, runs: new Set() };
         const brought = new Set<string>();
         for (const change of page.changes) {
           const outcome = await applyIn(tx, change, intake, [accountId]);

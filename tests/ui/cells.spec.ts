@@ -498,8 +498,11 @@ test("a cell read in two runs at once shows the last reading of each gas, and th
   await page.getByRole("button", { name: "Unit report" }).click();
   const cell = page.getByRole("region", { name: "Cells" }).locator(".bf-report__cell").filter({ hasText: "T-1" });
   await expect(cell).toContainText("Air 11.4\u00a0mV, oxygen 53.1\u00a0mV");
-  await expect(cell).toContainText("The air reading is from another run");
+  await expect(cell).toContainText("The air reading is from another run, at position 1, taken");
   await expect(cell).not.toContainText("The oxygen reading is from another run");
+  await expect(page.getByText(/^The ratio is from Survival/)).toHaveCount(0);
+  await openCell(page, "T-1");
+  await expect(page.getByText(/^The ratio is from Survival, .* were not both taken with it\.$/)).toBeVisible();
   // Status: the air chart ends with that reading, and the list gives it as the latest.
   await page.goto("/#/status");
   await expect(page.getByRole("button", { name: /^Air/ })).toContainText("11.4");
@@ -507,18 +510,51 @@ test("a cell read in two runs at once shows the last reading of each gas, and th
   await expect(page.locator(".bf-status__positions")).toContainText("11.4");
 });
 
+test("the report says at which position each reading was taken when the cell moved in the middle of a run", async ({ page }) => {
+  const moved = driveRun({ ...SURVIVAL, seed: 66, startSeconds: 0 }).events.map((event): RunEvent => {
+    if (event.type !== "step.completed" || !reads("oxygen")(event)) return event;
+    const values = Object.fromEntries(Object.entries(event.values).map(([id, value]) => {
+      const plain = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "cellId"));
+      return [id, id === "cell-2-mv" ? { ...plain, cellId: CELL } : plain];
+    }));
+    return { ...event, values } as RunEvent;
+  });
+  await openFresh(page, DRIVEN_NOW);
+  await acceptAndSetUp(page, "Second generation");
+  const record = { id: CELL, serial: "T-1", sensorType: "R22", notes: "", updated: "1766000000010-0000-other1", deleted: false };
+  await importRecords(page, { runEvents: moved, cellRecords: [record], cellEvents: [early(11, "cell.installed", { position: "1" })] });
+  await page.goto("/#/history");
+  await page.getByRole("button", { name: "Unit report" }).click();
+  const cell = page.getByRole("region", { name: "Cells" }).locator(".bf-report__cell").filter({ hasText: "T-1" });
+  await expect(cell).toContainText("Position 2. Air 11.2\u00a0mV, oxygen 56.3\u00a0mV");
+  await expect(cell).toContainText("The air reading is from the same run, at position 1, taken");
+  await expect(cell).not.toContainText("another run");
+});
+
+test("Today names a spare with no dates, and says nothing of when it expires", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "U-1");
+  await page.goto("/#/today");
+  await expect(page.getByText("No cell with a date is expired or within 60 days of expiry, and none is marked suspect. 1 spare has no dates.")).toBeVisible();
+  await expect(page.getByText("No reminder is due or coming up.", { exact: true })).toBeVisible();
+});
+
 test("a cell whose details are missing shows no reading of the position from before it, and a suspect spare is named", async ({ page }) => {
   await openFresh(page, DRIVEN_NOW);
   await acceptAndSetUp(page, "Second generation");
   // A run read position 1 with no cell registered there; the one in service now has no details here.
   const run = driveRun({ ...SURVIVAL, cellsByPosition: {}, seed: 63, startSeconds: 0 }).events;
-  const spare = "0194a000-0000-7000-8000-000000000003";
-  await importRecords(page, { runEvents: run, cellEvents: [early(11, "cell.installed", { position: "1" }), { ...early(12, "cell.marked-suspect", { reason: "Reads low" }), cellId: spare }] });
+  const later = driveRun({ ...SURVIVAL, seed: 65, startSeconds: 7200 }).events.map((event): RunEvent => (event.type !== "step.completed" ? event : { ...event, values: Object.fromEntries(Object.entries(event.values).map(([id, value]) => [id, value.kind === "number" && value.cellId === CELL && value.raw === "11.2" ? { ...value, raw: "11.6" } : value])) }));
+  const [spare, plain] = ["0194a000-0000-7000-8000-000000000003", "0194a000-0000-7000-8000-000000000004"];
+  await importRecords(page, { runEvents: [...run, ...later], cellEvents: [{ ...early(10, "cell.installed", { position: "1" }), cellId: plain }, early(11, "cell.installed", { position: "1" }), { ...early(12, "cell.marked-suspect", { reason: "Reads low" }), cellId: spare }] });
   const named = page.getByText("A spare cell marked suspect has no details here");
   await openCells(page);
   await expect(named).toBeVisible();
   const air = page.locator(".bf-position-rows__row").filter({ hasText: "Last air" }).locator("li");
-  await expect(air.nth(0)).toHaveAttribute("data-missing", "");
+  await expect(air.nth(0)).toContainText("11.6");
+  await expect(page.getByText("A spare cell has no details here")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Spares" })).toContainText("None with details on this device.");
   await expect(air.nth(1)).toContainText("11.8");
   await page.goto("/#/today");
   await expect(named).toBeVisible();
@@ -532,6 +568,9 @@ test("a cell whose details are missing shows no reading of the position from bef
   await expect(page.getByText("No cells are registered on this device.")).toHaveCount(0);
   await page.goto("/#/status");
   await expect(page.getByText("No cells are registered.")).toHaveCount(0);
+  // A line of its own for that cell, apart from the readings taken there with no cell.
+  await expect(page.locator(".bf-status__view")).toContainText("Cell at position 1, details missing");
+  await expect(page.locator(".bf-status__view")).toContainText("Position 1");
   // A build asks about the cells in service. A spare is not one.
   await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();

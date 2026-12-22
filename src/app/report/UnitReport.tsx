@@ -221,7 +221,18 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
   // The last reading in each gas, which can be of two runs: the check is of the run read last.
-  const { air, oxygen, newerLeftOut } = latestReadings(points, runs, { cellId: record.id });
+  const { air, oxygen, airFrom, oxygenFrom, newerLeftOut } = latestReadings(points, runs, { cellId: record.id });
+  // One that is not of that run, or that was read at another position in it, says where it is from,
+  // and each is of a unit of its own.
+  const sources = ([["air", air, airFrom], ["oxygen", oxygen, oxygenFrom]] as const).flatMap(([gas, reading, from]) => {
+    if (reading === undefined || from === undefined || from === latest) return [];
+    const run = runs.find((candidate) => candidate.runId === from.runId);
+    const when = formatDateTime(reading.at);
+    return [
+      from.runId === latest?.runId ? REPORT.otherPosition(gas, from.position, when) : REPORT.otherRun(gas, from.position, when),
+      ...(run !== undefined && otherUnit(run, settings?.unitSerial) ? [REPORT.gasOtherUnit(gas, run.header?.unitSerial.trim() ?? "")] : []),
+    ];
+  });
   // A reading in a run this app cannot read is never silently passed over for an older one. It does
   // not say in which gas, so the older of the two shown counts.
   const unreadable = newerUnreadableReading(runs, record.id, air === undefined || oxygen === undefined ? undefined : air.hlc < oxygen.hlc ? air.hlc : oxygen.hlc);
@@ -253,12 +264,11 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
           <Fact label={REPORT.latestReading}>
             {formatDateTime(latest.at)}, {CELLS.position(latest.position)}.{" "}
             <span className="bf-reading">{REPORT.latestValues(air === undefined ? CELLS.noReading : `${air.raw}\u00a0mV`, oxygen === undefined ? CELLS.noReading : `${oxygen.raw}\u00a0mV`)}</span>{" "}
-            {air !== undefined && air.hlc !== latest.air?.hlc && <span className="bf-report__check-from">{REPORT.otherRun("air", formatDateTime(air.at))} </span>}
-            {oxygen !== undefined && oxygen.hlc !== latest.oxygen?.hlc && <span className="bf-report__check-from">{REPORT.otherRun("oxygen", formatDateTime(oxygen.at))} </span>}
+            {sources.map((words) => <span className="bf-report__check-from" key={words}>{words} </span>)}
             {latestCheck}{" "}
             {latest.ratio !== undefined && <CheckFrom run={latestRun} />}
             {/* A reading recorded for another unit says so, since this report is headed with this unit's serial. */}
-            {latestRun !== undefined && otherUnit(latestRun, settings?.unitSerial) && <span className="bf-report__check-from">{REPORT.readingOtherUnit(latestRun.header?.unitSerial.trim() ?? "")}</span>}
+            {latestRun !== undefined && otherUnit(latestRun, settings?.unitSerial) && <span className="bf-report__check-from">{sources.length === 0 ? REPORT.readingOtherUnit(latestRun.header?.unitSerial.trim() ?? "") : REPORT.gasOtherUnit(latest.air !== undefined && latest === airFrom ? "air" : "oxygen", latestRun.header?.unitSerial.trim() ?? "")}</span>}
           </Fact>
         )}
       </dl>

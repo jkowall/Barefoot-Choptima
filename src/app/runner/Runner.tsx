@@ -15,7 +15,7 @@ import { standingOf } from "../standing";
 import { ClashNotice } from "../ClashNotice";
 import { HeldNotice, ReopenedNotice } from "../SyncNotices";
 import { DueCellList, MissingCellDetails } from "../DueCells";
-import { cellsWithoutDetails, dueCells, heldCellChanges } from "../due";
+import { cellsWithoutDetails, dueCells } from "../due";
 import { localCalendarDate } from "../format";
 import { BackLink } from "../StageLink";
 import { stepStill, unitStill } from "../stills";
@@ -99,7 +99,7 @@ interface ActiveRunProps {
 }
 
 function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
-  const { busy, cells, cellEvents, settings, sync } = useApp();
+  const { busy, cells, cellEvents, cellsHeld, settings } = useApp();
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
@@ -402,7 +402,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const isBuild = state.kind === "assembly" || state.kind === "survival";
   const dueInService = isBuild ? dueCells(cells, localCalendarDate(now)).filter((item) => item.entry.state.status === "in-service") : [];
   const anyCompleted = Object.values(state.steps).some((step) => step?.status === "completed");
-  const duePanel = dueInService.length === 0 && !(isBuild && (cellsWithoutDetails(cells, cellEvents).length > 0 || heldCellChanges(sync).length > 0)) ? null : (
+  const duePanel = dueInService.length === 0 && !(isBuild && (cellsWithoutDetails(cells, cellEvents).length > 0 || cellsHeld.length > 0)) ? null : (
     <section aria-labelledby="run-due" className="bf-panel bf-runner__due">
       <h2 className="bf-panel__title" id="run-due">{RUNNER.dueTitle}</h2>
       <MissingCellDetails inServiceOnly />

@@ -5,7 +5,6 @@ import { abandonRun, DEFAULT_LINEARITY_THRESHOLDS } from "../engine";
 import type { RunEvent } from "../engine";
 import { driveRun } from "../engine/testing/realRuns";
 import { installEvent } from "./cellActions";
-import { heldCellChanges } from "./due";
 import { startList } from "./start";
 import { lastBuild, startBasis, type StartBasis } from "./startBasis";
 import { deleteRun, importDocument, issueOn, openApp, recordCellEvent, saveCellRecord, updateSettings, useApp, type LoadedRun } from "./store";
@@ -161,7 +160,7 @@ for (const generation of ["gen1", "gen2"] as const) {
       const held = { kind: "cellRecord", id, hlc: `${String(Date.now())}-0000-device2`, deviceId: "device2", deleted: false, body: "{", accounts: ["account-1"], reason: "newer-format", heldAt: new Date().toISOString(), parent: `cellRecord:${id}` };
       expect(await repo.importAll(JSON.parse(JSON.stringify({ ...file.value, held: [held] })))).toMatchObject({ ok: true });
       expect(await startList({ kind: "assembly" }, generation, before)).toEqual(CHANGED);
-      expect(heldCellChanges(useApp.getState().sync)).toMatchObject([{ id }]);
+      expect(useApp.getState().cellsHeld).toMatchObject([{ id }]);
       expect(await startList({ kind: "assembly" }, generation, shown("assembly"))).toMatchObject({ ok: true });
     });
 

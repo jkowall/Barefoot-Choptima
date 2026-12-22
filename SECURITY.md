@@ -21,4 +21,8 @@ Fixes go into the latest release of the web app at https://choptima.barefootdive
 
 ## What the app holds today
 
-The app has no account, no backend, and no server that receives records. Records stay in one browser on one device, and the app makes no network request beyond loading its own files. [Data and permissions](documentation/permissions.md) lists what is stored and which browser interfaces the app uses.
+Without an account, records stay in one browser on one device. The website's only request beyond loading its own files asks this site's own server whether accounts are available, and carries no record.
+
+An account is optional. It signs in with Google or Apple, and the server keeps the identifier they give this app, no name or email address, and the account's sessions. Once a diver starts syncing a device, the server also keeps that device's runs, cells, reminders, and settings, scoped to the account. [Backend](documentation/backend.md) describes sign-in, sessions, and the sync transport. A way to read or change another account's records, or to take over a session, is the most important thing to report.
+
+[Data and permissions](documentation/permissions.md) lists what is stored and which browser interfaces the app uses.

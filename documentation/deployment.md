@@ -29,7 +29,7 @@ A successful build from `main` promotes the Worker version to production, so wor
 
 The deploy command applies any new migration in `migrations/` to the live database before it deploys. If a migration fails, nothing is deployed and the live version stays. A migration is not undone when the deploy after it fails, so each one has to leave the version that is live working. Migrations `0001` and `0002` were applied on December 22, 2026.
 
-No Cloudflare token, account identifier, or application secret belongs in the repository or the client bundle. Provider secrets for the future Worker are set by the owner with `wrangler secret put`.
+No Cloudflare token, account identifier, or application secret belongs in the repository or the client bundle. Provider secrets for the Worker are set by the owner with `wrangler secret put`.
 
 ## Documentation site
 

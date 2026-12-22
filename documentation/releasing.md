@@ -41,26 +41,17 @@ A unit test checks these headings, and the release workflow refuses a tag whose 
 
 1. Check `main`: CI and the documentation build are green.
 2. Get the owner's sign-offs: the proofread of every content or notes version that changed, and screenshots of changed screens.
-3. On a branch, set the release version with `npm version x.y.z --no-git-tag-version`, which updates `package.json` and `package-lock.json`. The first release skips this, because `package.json` already says 0.1.0. In `CHANGELOG.md`, move the `Unreleased` entries under `## [0.1.0] - YYYY-MM-DD`, leave an empty `Unreleased` section above it, and update the link definitions. Open a pull request, and merge it once its checks pass.
+3. On a branch, set the release version with `npm version x.y.z --no-git-tag-version`, which updates `package.json` and `package-lock.json`. In `CHANGELOG.md`, move the `Unreleased` entries under `## [x.y.z] - YYYY-MM-DD`, leave an empty `Unreleased` section above it, and update the link definitions. Open a pull request, and merge it once its checks pass.
 4. Tag the merge commit with a signed tag and push the tag:
 
    ```bash
    git switch main
    git pull
-   git tag -s v0.1.0 -m "Barefoot Choptima 0.1.0"
-   git push origin v0.1.0
+   git tag -s vX.Y.Z -m "Barefoot Choptima X.Y.Z"
+   git push origin vX.Y.Z
    ```
 
 5. The [release workflow](../.github/workflows/release.yml) first checks the tag's signature. It refuses a lightweight tag, an unsigned tag, and a tag signed by any key other than a GPG key or SSH signing key registered on the repository owner's GitHub account, so the key that signs the tag must be added there. It then checks that the tagged commit is on `main`, that the tag matches `package.json`, and that `CHANGELOG.md` has a dated section for it. It runs `npm run check`, then publishes the GitHub release with that section as its notes. The workflow runs as it stands at the tagged commit, so the signature check catches a tag made by mistake; it does not stop someone who can push to `main` and change the workflow.
-
-## After the first release: restoring the app link
-
-Until the first release is deployed, this site says what the first release will include and marks the app link as not live. When the app is deployed (the owner connects Workers Builds, see [deployment](deployment.md)), restore these in the same pull request or a follow-up:
-
-1. In `documentation/.vitepress/config.mts`, set `APP_LIVE` to `true`, which brings back the "Open the app" item in the navigation bar.
-2. In `documentation/index.md`, replace the hero action "Web app, not live until the first release" with "Open the app", linking to https://choptima.barefootdive.app/, and change the tagline and the "Where to start" paragraph to say the web app is live.
-3. In `documentation/features.md`, `documentation/guide/getting-started.md`, and `README.md`, change "will include" and "not live yet" wording to the present tense, and point the support page link in the getting started guide at the live page.
-4. Run `npm run docs:build`, and check that no page still says the app is unreleased.
 
 ## What deploys, and when
 

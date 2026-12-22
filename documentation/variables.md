@@ -1,6 +1,6 @@
 # Variables and secrets
 
-The website bundle contains no keys or endpoints. A native build carries the two RevenueCat public SDK keys from the builder's `.env.local`, which are meant to ship in an app and grant no access to the RevenueCat account. The Worker in `worker/` reads the variables, bindings, and one secret below; sign-in and sync are switched off, so none is needed for the app to work today. The documentation site build reads one optional variable, `DOCS_BASE`.
+The website bundle contains no keys or endpoints. A native build carries the two RevenueCat public SDK keys from the builder's `.env.local`, which are meant to ship in an app and grant no access to the RevenueCat account. The Worker in `worker/` reads the variables, bindings, and one secret below; sign-in and sync, on since December 22, 2026, need them. The rest of the app works without them. The documentation site build reads one optional variable, `DOCS_BASE`.
 
 | Name or source | Used by | Scope | Notes |
 | --- | --- | --- | --- |

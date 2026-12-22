@@ -16,7 +16,7 @@ The first and second generation O2ptima CM, with separate lists for each. Which 
 
 ### Is there a mobile app?
 
-Not yet. The first release will be a web app that you can add to your Home Screen, and nothing is released or deployed yet. iOS and Android apps are planned. See the [roadmap](../../ROADMAP.md).
+Not yet. The app at [choptima.barefootdive.app](https://choptima.barefootdive.app/) works in a phone's browser, and you can add it to your Home Screen. iOS and Android apps are in progress and in neither store. See the [roadmap](../../ROADMAP.md).
 
 ### Does it need an account or a connection?
 
@@ -34,7 +34,7 @@ Whether and when a browser removes what a site saves depends on the browser and 
 
 ### How do I move records to another device or browser?
 
-Export everything (JSON) on one, import the file on the other. Records are not shared between browsers or profiles on the same device either. An import keeps every event from both sides and, where both hold a copy of the same record, keeps each field's later change. It applies a deletion record from either side, so a deleted run or cell stays deleted. An export creates a file, which is a copy only once you save it somewhere other than the browser.
+Sign in on both and start syncing each one ([Account and sync](account-and-sync.md)). Without an account, export everything (JSON) on one and import the file on the other. Without syncing, records are not shared between browsers or profiles on the same device either. An import keeps every event from both sides and, where both hold a copy of the same record, keeps each field's later change. It applies a deletion record from either side, so a deleted run or cell stays deleted. An export creates a file, which is a copy only once you save it somewhere other than the browser.
 
 ### Why does Today say my records are kept only in this browser?
 

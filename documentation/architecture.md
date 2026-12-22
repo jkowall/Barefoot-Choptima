@@ -2,7 +2,7 @@
 
 ## What exists today
 
-Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in the browser. Accounts and sync are optional: without an account the app's only request to the backend in `worker/` is the check of `GET /api/health` in first run and the Account group, and no record is sent until the diver starts syncing the device. Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.
+Barefoot Choptima is a React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`, with a small Worker for optional accounts and sync. It keeps every record in the browser. Accounts and sync are optional: without an account the app's only request to the backend in `worker/` is the check of `GET /api/health` in first run and the Account group, and no record is sent until the diver starts syncing the device. Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.
 
 | Area | Location | Notes |
 | --- | --- | --- |
@@ -21,18 +21,18 @@ Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with
 | Hosting config | `wrangler.jsonc` | Worker `barefoot-choptima`, static assets from `dist/` with single-page-application fallback, custom domain `choptima.barefootdive.app`; the Worker script runs first only for `/api/*` |
 | [Backend](backend.md) | `worker/`, `migrations/` | Google and Apple sign-in, sessions, linking, account deletion, and a sync transport on D1, for the website. The Account group in Settings (`src/auth/`) uses it. `AUTH_ENABLED` and `SYNC_ENABLED` switch them |
 | [Sync](sync.md) client | `src/sync/`, `src/storage/sync.ts` | Pulls, merges, and pushes record versions, one transaction for each page. Makes no request until the diver starts it on a device |
-| [Native shells](native.md) | `capacitor.config.ts`, `ios/`, `android/` | App ID `com.trimixblender.barefootchoptima`; Capacitor shells around the web build, with Filesystem and Share for exports |
+| [Native shells](native.md) | `capacitor.config.ts`, `ios/`, `android/` | App ID `com.trimixblender.barefootchoptima`; Capacitor shells around the web build, with Filesystem and Share for exports and RevenueCat for the subscription |
 | Documentation site | `documentation/`, `documentation/.vitepress/` | VitePress, deployed to GitHub Pages from `main` by `.github/workflows/docs.yml`. It shares no code with the app |
 
 The run is an append-only event log and run state is a fold over it. A completed run records the content version and text pack it ran against. Details: [engine.md](engine.md), [cells.md](cells.md), [storage.md](storage.md), [flows.md](flows.md), [checklist-content.md](checklist-content.md), [step-notes.md](step-notes.md).
 
 ### Every released version of a list stays
 
-A run opens only while the app holds the list and the words it started with. `src/checklists/released.ts` lists every content version a released app has started runs with, and keeps the ones since replaced (none yet). `released.test.ts` fails when a list changes and the new version is not listed there, or when a listed one no longer opens exactly as it was released. Only content from before 0.1.0, or from a newer version of the app, does not open: such a run can be abandoned (a newer one can not, since updating the app opens it), stays in History, and can be deleted.
+A run opens only while the app holds the list and the words it started with. `src/checklists/released.ts` lists every content version a released app has started runs with, and keeps the ones since replaced (0.1.0's Assembly and Survival, before the "slow to respond" marks were removed). `released.test.ts` fails when a list changes and the new version is not listed there, or when a listed one no longer opens exactly as it was released. Only content from before 0.1.0, or from a newer version of the app, does not open: such a run can be abandoned (a newer one can not, since updating the app opens it), stays in History, and can be deleted.
 
-## Planned architecture
+## Later phases, built and planned
 
-Everything below is planned. Section labels name the phase.
+Section labels name the phase. Each section says what is still to come.
 
 ### Backend and auth (phase 3)
 
@@ -49,9 +49,12 @@ Live on the website ([backend.md](backend.md)). Still to come:
 
 ### Subscription (phase 4)
 
+Built, and not released.
+
 - Native builds use a store subscription through RevenueCat (`src/platform/subscription.ts`, entitlement `pro`). The paywall gates only starting a new build (Assembly or Survival); Preflight, the after-dive and end-of-day lists, history, cells, reminders, and export stay open, and it never interrupts a run in progress. The website never gates and never loads RevenueCat. See [Native shells](native.md#subscription).
 
 ### Reminders (phase 2 and 4)
 
 - One pure function computes what is due, feeding the Due panel, the notification scheduler, and calendar export.
-- Native: local notifications scheduled on the device and reconciled after changes. Web: a Due panel and an "Add to calendar" file. No server push in v1.
+- Still to come, native: local notifications scheduled on the device and reconciled after changes.
+- Web, live: a Due panel and an "Add to calendar" file. No server push in v1.

@@ -225,11 +225,12 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     if ("event" in version) return applyEventIn(tx, version.kind, version.event as RunEvent, change, parent, own, intake, accounts, elsewhere);
     if (!gone.value) {
       // Section 9.5: this device holds every version it made, or a later one, and every field it
-      // wrote, also where the version is another device's, which can have merged a copy's.
+      // wrote, also where the version is another device's, which can have merged a copy's. And one
+      // that it deleted is not live here, whichever of the two is the later.
       const stored = await getOne<MutableRecords[MutableKind]>(tx, MUTABLE[version.kind].store, change.id, MUTABLE[version.kind].decode);
       if (!stored.ok) return stored;
       const mine = (stamp: string) => deviceOf(stamp) === intake.deviceId;
-      if (own && (stored.value === undefined || stored.value.updated < change.hlc || (change.deleted && stored.value.updated === change.hlc))) intake.copy = true;
+      if (own && (stored.value === undefined || stored.value.updated < change.hlc || change.deleted)) intake.copy = true;
       else if (!change.deleted && (stored.value === undefined ? [...fieldStampsOf(version.kind, version.record).values()].some(mine) : !sameWrites(version.kind, stored.value, version.record, mine))) intake.copy = true;
     }
     const merged = elsewhere ? await mergeIn(tx, version.kind, fromPull(version.kind, version.record), "import") : await mergeIn(tx, version.kind, version.record as never, "pull");
@@ -406,8 +407,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       // the one whose file told of it.
       const mine = marks.arriving.filter((arriving) => arriving.accountId === accountId);
       if (mine.length === 0) continue;
-      // Only a mark that a file carries has anyone waiting to hear that it ended.
-      const arrived = mine.flatMap((arriving) => [...(arriving.exported === true ? [arriving.id] : []), ...(arriving.was ?? [])]);
+      // A file can have told of it. Also when none of this device's did: a copy of this installation
+      // has the same marks, and can have put them in one.
+      const arrived = mine.flatMap((arriving) => [arriving.id, ...(arriving.was ?? [])]);
       await putMarksIn(tx, { ...marks, arriving: marks.arriving.filter((arriving) => arriving.accountId !== accountId), arrived: [...new Set([...marks.arrived, ...arrived])] });
       cleared.push(marks.runId);
     }
@@ -525,7 +527,6 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       };
       const said = Object.entries(lists).filter(([, list]) => list.length > 0);
       if (said.length > 0 || headerless) partial.push({ runId, ...Object.fromEntries(said), ...(headerless ? { headerless } : {}) });
-      if (arriving.length > 0) await putMarksIn(tx, { ...mark.value, arriving: mark.value.arriving.map((pull) => ({ ...pull, exported: true })) });
     }
     return ok(partial);
   }
@@ -563,7 +564,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       // an earlier file is still to hear of it.
       const arrived = union(said, marks.value.arriving.filter(({ id }) => said.includes(id)).flatMap(({ was }) => was ?? []));
       const known = new Set([...arrived, ...marks.value.arriving.flatMap((arriving) => [arriving.id, ...(arriving.was ?? [])])]);
-      const arriving = (run?.arriving ?? []).filter(({ id }) => !known.has(id)).map(({ id, accountId }) => ({ id, accountId, exported: true as const }));
+      const arriving = (run?.arriving ?? []).filter(({ id }) => !known.has(id)).map(({ id, accountId }) => ({ id, accountId }));
       told ||= arriving.some(({ accountId }) => accountId === state.value?.accountId);
       const record = await getOne(tx, "runRecords", runId, asRunRecord);
       if (!record.ok) return record;

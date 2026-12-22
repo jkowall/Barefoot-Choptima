@@ -5,7 +5,7 @@ import type { CellRecord } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
 import { initialRig } from "../rig/config";
 import { cellRecordProblems, reminderProblems, runRecordProblems, settingsProblems } from "./codec";
-import { applyChange, changeBetween, fieldStampsOf, forSending, formChange, fromPull, isDeleted, mergeRecords, recordId, republished, sameFields, tombstoneOf, type MutableKind, type MutableRecords } from "./merge";
+import { applyChange, changeBetween, fieldStampsOf, forSending, formChange, fromPull, isDeleted, mergeRecords, recordId, republished, sameFields, sameWrites, tombstoneOf, type MutableKind, type MutableRecords } from "./merge";
 import type { Settings } from "./types";
 
 const ID = "019b7909-8268-7933-81af-a92223d2d0f2";
@@ -98,6 +98,23 @@ function synced<K extends MutableKind>(kind: K, record: MutableRecords[K]): stri
   const sent = forSending(kind, record);
   return canonicalJson([sent, Object.fromEntries(fieldStampsOf(kind, sent))]);
 }
+
+describe("whether a version of this device's own is of this installation", () => {
+  const cell = (updated: string, more: Partial<CellRecord> = {}): CellRecord => ({ id: "c", serial: "S1", sensorType: "R22", notes: "", updated, deleted: false, ...more });
+  const same = (stored: CellRecord, came: CellRecord) => sameWrites("cellRecord", stored, came, () => true);
+
+  it("is not judged by a field that 0.1.0 removed, which left no stamp", () => {
+    expect(same(cell("2"), cell("1", { doNotUseAfter: "2027-01-01" }))).toBe(true);
+    // One change in this version since says no more: it was made after what came.
+    const since = applyChange("cellRecord", cell("2"), new Map([["notes", "n"]]), "3");
+    expect(same(since, cell("1", { doNotUseAfter: "2027-01-01" }))).toBe(true);
+  });
+
+  it("is refused when it holds a field set after something that is still here", () => {
+    const stored = applyChange("cellRecord", cell("1"), new Map([["notes", "n"]]), "3");
+    expect(same(stored, applyChange("cellRecord", cell("1"), new Map([["doNotUseAfter", "2027-01-01"]]), "2"))).toBe(false);
+  });
+});
 
 const KINDS: readonly MutableKind[] = ["runRecord", "cellRecord", "reminder", "settings"];
 

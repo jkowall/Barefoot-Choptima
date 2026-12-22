@@ -17,6 +17,8 @@ import { formatCalendarDate } from "../../engine/cells/messages";
 import { CELL_ORDER_NOTE, describeInterval, describeReminder, REMINDER_SOURCE_NOTE } from "../../engine/reminders/messages";
 import { Button, Callout, ConfirmDialog, DeleteIcon, DocumentIcon, InlineFlag, NumberField, PlusIcon, SegmentedChoice, severityTone, Stage, TextField } from "../../ui";
 import { datedFileName, localCalendarDate } from "../format";
+import { MissingCellDetails } from "../DueCells";
+import { cellsUncertain } from "../due";
 import { useNow } from "../hooks";
 import { BackLink } from "../StageLink";
 import { deleteReminder, saveReminder, updateSettings, useApp, type ReminderFields } from "../store";
@@ -85,6 +87,7 @@ export function Maintenance() {
   };
 
   const orders = useCellOrders(today);
+  const uncertain = useApp(cellsUncertain);
   const events = calendarEvents(reminders, cells, lead);
   const download = async () => {
     // On the web a browser download; in the native shells the share sheet, as for exports.
@@ -141,6 +144,7 @@ export function Maintenance() {
         <section aria-labelledby="maintenance-order" className="bf-panel">
           <h2 className="bf-panel__title" id="maintenance-order">{MAINTENANCE.orderTitle}</h2>
           {orders.length > 0 && <ul className="bf-due">{orders.map((order) => <CellOrderItem key={order.cellId} order={order} />)}</ul>}
+          <MissingCellDetails />
           <p className="bf-panel__note">{CELL_ORDER_NOTE.text}</p>
           <NumberSetting
             hint={<>{MAINTENANCE.orderHint(CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)} {lead === undefined ? MAINTENANCE.orderOff : MAINTENANCE.orderCurrent(lead)}</>}
@@ -164,7 +168,7 @@ export function Maintenance() {
           <h2 className="bf-panel__title" id="maintenance-calendar">{MAINTENANCE.calendarTitle}</h2>
           <p className="bf-panel__note">{MAINTENANCE.calendarIntro}</p>
           {calendarFailed && <Callout announce title={EXPORT.failedTitle} tone="alert">{EXPORT.saveFailedBody}</Callout>}
-          {events.length === 0 ? <p className="bf-panel__empty">{MAINTENANCE.calendarEmpty}</p> : (
+          {events.length === 0 ? <p className="bf-panel__empty">{uncertain ? MAINTENANCE.calendarEmptyHere : MAINTENANCE.calendarEmpty}</p> : (
             <div className="bf-export__item">
               <Button icon={<DocumentIcon />} onClick={() => void download()} variant="secondary">{MAINTENANCE.calendarButton}</Button>
               <p className="bf-field__hint">{MAINTENANCE.calendarSnapshot}</p>

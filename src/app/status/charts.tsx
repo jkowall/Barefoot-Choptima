@@ -3,7 +3,7 @@
  * src/engine/stats/messages.ts or src/engine/cells/messages.ts; nothing here interprets a reading.
  */
 import { useState, type ReactNode } from "react";
-import { AIR_OXYGEN_FRACTION, compareInstants, ratioBand, runLinearity } from "../../engine";
+import { AIR_OXYGEN_FRACTION, ratioBand, runLinearity } from "../../engine";
 import type { CellPoint, LinearityResult, LinearityThresholds, StatsRun } from "../../engine";
 import { describeLinearityResult, formatPercent, type LinearityReport } from "../../engine/cells/messages";
 import { ABANDONED_RUN_POINT_NOTE, airChartNotes, describeLowerOxygenPoint, oxygenChartNotes, POSITION_SERIES_NOTE, ratioChartNotes } from "../../engine/stats/messages";
@@ -97,9 +97,9 @@ export function CellChart({ measure, lines, runs, current, emptyText, level }: C
       </div>
     );
   }
-  const latest = lines.flatMap((line) => line.points).sort((a, b) => compareInstants(a.at, b.at)).at(-1);
+  const latest = lines.flatMap((line) => line.points).filter((point) => point.ratio !== undefined).reduce<CellPoint | undefined>((last, point) => (last === undefined || point.hlc >= last.hlc ? point : last), undefined);
   // The band and the expected ratio are drawn for 100% oxygen (documentation/cells.md, section 3.8),
-  // with the thresholds the latest point's check used. A point from a run on weaker oxygen sits
+  // with the thresholds that the check of the latest ratio used, by its stamp. A point from a run on weaker oxygen sits
   // below the band by design; it carries the stats module's caption, and the band caption says so.
   const fraction = PURE_OXYGEN;
   const bandThresholds = latest?.thresholds ?? current;

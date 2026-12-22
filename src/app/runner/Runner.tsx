@@ -405,7 +405,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const duePanel = dueInService.length === 0 && !(isBuild && (cellsWithoutDetails(cells, cellEvents).length > 0 || heldCellChanges(sync).length > 0)) ? null : (
     <section aria-labelledby="run-due" className="bf-panel bf-runner__due">
       <h2 className="bf-panel__title" id="run-due">{RUNNER.dueTitle}</h2>
-      <MissingCellDetails />
+      <MissingCellDetails inServiceOnly />
       {dueInService.length > 0 && <DueCellList due={dueInService} />}
     </section>
   );
@@ -495,6 +495,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       <>
         {!anyCompleted && duePanel}
         {typed.replaced.length > 0 && <Callout announce title={ERRORS.readingReplacedTitle(typed.replaced.join(" and "))} tone="caution">{ERRORS.readingReplacedBody}</Callout>}
+        {typed.unknown.length > 0 && <Callout announce title={ERRORS.readingUnknownTitle(typed.unknown.join(", "))} tone="caution">{ERRORS.readingUnknownBody}</Callout>}
         <StepFocus
           back={backTo(views[index - 1]?.stepId)}
           content={content}

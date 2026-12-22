@@ -53,7 +53,7 @@ export type Repository = ReturnType<typeof createRepository>;
 function createRepository(db: IDBDatabase, options: RepositoryOptions) {
   const { nowMs, randomBytes, contentFor } = options;
   const core = createCore(options);
-  const { putHeaderIn, changeIn, deleteIn, mergeIn, saveFormIn, deviceIn, observeIn, stampIn, putEventIn, putLatestIn, runDeletedIn, cellDeletedIn, eventsIn, allRunEventsIn, allCellEventsIn, holdsIn, placeRunIn, queueRunEventIn, queueCellEventIn, dropSpentDraftsIn, returnDueIn, keepReturnDueIn, idleGapIn, admitIn, admitCellsIn, cellsIn } = core;
+  const { putHeaderIn, changeIn, deleteIn, mergeIn, saveFormIn, deviceIn, observeIn, stampIn, putEventIn, putLatestIn, runDeletedIn, cellDeletedIn, eventsIn, allRunEventsIn, allCellEventsIn, holdsIn, placeRunIn, queueRunEventIn, queueCellEventIn, dropSpentDraftsIn, returnDueIn, keepReturnDueIn, idleGapIn, admitIn, isCurrentIn, admitCellsIn, cellsIn } = core;
 
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
   const write = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readwrite", work);
@@ -298,7 +298,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      * it was started on. `settle` is given everything stored as it stands in this transaction, and
      * returns the header the run starts with, or undefined when what the diver was shown and confirmed
      * (the last build, the cells in service, the unit, and the settings) no longer holds. Then, or when
-     * the run exists already, nothing is stored and the outcome is `stale`.
+     * the run exists already, or this device has another id by now, nothing is stored and the outcome is `stale`.
      */
     startRun: async (events: readonly RunEvent[], settle: (stored: StoredRecords) => RunHeader | undefined): Promise<R<"added" | "stale">> => {
       const runId = events[0]?.runId;
@@ -308,7 +308,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         const stored = await recordsIn(tx);
         if (!stored.ok) return stored;
         const exists = stored.value.runEvents.some((other) => other.runId === runId) || stored.value.runRecords.some((other) => other.id === runId);
-        const header = exists ? undefined : settle(stored.value);
+        const current = await isCurrentIn(tx, events[0]?.hlc ?? "");
+        if (!current.ok) return current;
+        const header = exists || !current.value ? undefined : settle(stored.value);
         if (header === undefined) return ok("stale" as const);
         for (const event of events) {
           const put = await putEventIn(tx, "runEvents", event, asRunEvent);
@@ -396,7 +398,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      */
     appendCellEvent: (event: CellEvent, basedOn?: CellsRevision, holds: () => boolean = () => true): Promise<R<AppendOutcome>> =>
       appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId), (tx) => queueCellEventIn(tx, event), async (tx) => {
-        const admitted = basedOn === undefined ? ok("ok" as const) : await admitCellsIn(tx, basedOn);
+        if (basedOn === undefined) return ok("ok" as const);
+        // As for a run's entry (`admitIn`): not under an id that was found to be another installation's too.
+        const current = await isCurrentIn(tx, event.hlc);
+        if (!current.ok) return current;
+        if (!current.value) return ok("stale" as const);
+        const admitted = await admitCellsIn(tx, basedOn);
         return admitted.ok && admitted.value === "ok" && !holds() ? ok("cells-stale" as const) : admitted;
       }),
 
@@ -425,7 +432,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }),
 
     /** Every cell record and event, second versions included, as they stand together. */
-    readCells: (): Promise<R<StoredCells>> => read(["cellRecords", "cellEvents", "secondVersions"], cellsIn),
+    readCells: (): Promise<R<StoredCells>> => read(["cellRecords", "cellEvents", "secondVersions", "held"], cellsIn),
 
     listCellRecords: (): Promise<R<CellRecord[]>> => read(["cellRecords"], (tx) => getAll(tx, "cellRecords", asCellRecord)),
 

@@ -37,12 +37,14 @@ export function CellList({ chosen, onChoose, onAdd }: {
   const withoutDetails = new Map(cellsWithoutDetails(cells, cellEvents).map((state) => [state.position, state]));
   const positions = CELL_POSITIONS.map((position) => {
     const entry = cells.find((candidate) => candidate.state.status === "in-service" && candidate.state.position === position);
-    const points = entry === undefined ? byPosition[position] ?? [] : cellSeries(counted, entry.record.id, current);
+    // A cell whose details are missing is in service all the same: what was read here without it is not of it.
+    const cellId = entry?.record.id ?? withoutDetails.get(position)?.cellId;
+    const points = cellId === undefined ? byPosition[position] ?? [] : cellSeries(counted, cellId, current);
     return {
       position,
       entry,
       due: due.find((item) => item.entry === entry),
-      latest: latestReadings(points, runs, entry === undefined ? { position } : { cellId: entry.record.id }),
+      latest: latestReadings(points, runs, cellId === undefined ? { position } : { cellId }),
     };
   });
   const shown = positions.find((item) => item.position === chosen) ?? positions.find((item) => item.due) ?? positions.find((item) => item.entry) ?? positions[0];

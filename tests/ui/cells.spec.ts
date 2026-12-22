@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, fillValues, holdableChanges, holdChanges, openCell, openCells, openFresh, openSetting, runToFinish, runUntil, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
+import { formatHlc, parseHlc, type RunEvent } from "../../src/engine";
+import { driveRun, type RunPlan } from "../../src/engine/testing/realRuns";
+import { acceptAndSetUp, activeCard, deliverChanges, expectDraftsSaved, expectFixedRoute, fillValues, holdableChanges, holdChanges, openCell, openCells, openFresh, openSetting, openStatusView, runToFinish, runUntil, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /** Adds a cell from the Cells screen and returns to the list. Dates are typed as the label prints them. */
 async function addCell(page: Page, serial: string, dates: { readonly label?: string; readonly unpackaged?: string; readonly month?: string } = {}): Promise<void> {
@@ -455,4 +457,125 @@ test("an installed cell whose details have not come here is named on Today, on C
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
   await expect(caution).toBeVisible();
   await expect(suspect).toBeVisible();
+});
+
+/** Brings records in as a diver would: by a file. */
+async function importRecords(page: Page, records: Readonly<Record<string, readonly unknown[]>>): Promise<void> {
+  const file = { format: "barefoot-choptima-export", version: 3, exportedAt: "2026-01-01T23:00:00.000Z", sourceDeviceId: "device1", runRecords: [], runEvents: [], cellRecords: [], cellEvents: [], drafts: [], reminders: [], ...records };
+  await openSetting(page, "Export and import");
+  const region = page.getByRole("region", { name: "Import" });
+  await region.locator('input[type="file"]').setInputFiles({ name: "records.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(region).toContainText("Imported");
+}
+
+/** Just after everything that the driven runs below record. */
+const DRIVEN_NOW = new Date("2026-01-01T18:00:00.000Z");
+const CELL = "0194a000-0000-7000-8000-000000000002";
+const early = (id: number, type: string, more: object = {}) => ({ id: `0194a000-0000-7000-8000-0000000000${String(id)}`, cellId: CELL, hlc: `17660000000${String(id)}-0000-other1`, at: "2025-12-17T19:33:20.000Z", type, ...more });
+const SURVIVAL: Pick<RunPlan, "kind" | "generation" | "cellsByPosition"> = { kind: "survival", generation: "gen2", cellsByPosition: { "1": CELL } };
+const reads = (gas: "air" | "oxygen") => (event: RunEvent) => event.type === "step.completed" && Object.entries(event.values).some(([, value]) => value.kind === "number" && value.unit === "mV" && (Number(value.raw) < 20) === (gas === "air"));
+
+test("a cell read in two runs at once shows the last reading of each gas, and the report says which is from the other run", async ({ page }) => {
+  // The first run reads air, the second reads both, and the first then reads oxygen.
+  const mV = (raw: string) => ({ kind: "number" as const, raw, unit: "mV" as const });
+  const first = driveRun({ ...SURVIVAL, seed: 61, startSeconds: 0 }).events;
+  const at = first.findIndex(reads("oxygen"));
+  const later = first.map((event, index): RunEvent => {
+    if (index < at) return event;
+    const stamp = parseHlc(event.hlc);
+    if (!stamp.ok) throw new Error("stamp");
+    const ms = stamp.value.ms + 5 * 3600_000;
+    const hlc = formatHlc({ ...stamp.value, ms });
+    if (!hlc.ok) throw new Error("stamp");
+    return { ...event, hlc: hlc.value, at: new Date(ms).toISOString(), ...(event.type === "step.completed" ? { values: Object.fromEntries(Object.entries(event.values).map(([id, value]) => [id, value.kind === "number" && value.cellId === CELL ? { ...value, ...mV("53.1") } : value])) } : {}) } as RunEvent;
+  });
+  const second = driveRun({ ...SURVIVAL, seed: 62, startSeconds: 7200 }).events.map((event): RunEvent => (event.type !== "step.completed" ? event : { ...event, values: Object.fromEntries(Object.entries(event.values).map(([id, value]) => [id, value.kind === "number" && value.cellId === CELL && value.raw === "11.2" ? { ...value, raw: "11.4" } : value])) }));
+  await openFresh(page, DRIVEN_NOW);
+  await acceptAndSetUp(page, "Second generation");
+  const record = { id: CELL, serial: "T-1", sensorType: "R22", doNotUseAfter: "2028-06", notes: "", updated: "1766000000010-0000-other1", deleted: false };
+  await importRecords(page, { runEvents: [...later, ...second], cellRecords: [record], cellEvents: [early(11, "cell.installed", { position: "1" })] });
+  await page.goto("/#/history");
+  await page.getByRole("button", { name: "Unit report" }).click();
+  const cell = page.getByRole("region", { name: "Cells" }).locator(".bf-report__cell").filter({ hasText: "T-1" });
+  await expect(cell).toContainText("Air 11.4\u00a0mV, oxygen 53.1\u00a0mV");
+  await expect(cell).toContainText("The air reading is from another run");
+  await expect(cell).not.toContainText("The oxygen reading is from another run");
+  // Status: the air chart ends with that reading, and the list gives it as the latest.
+  await page.goto("/#/status");
+  await expect(page.getByRole("button", { name: /^Air/ })).toContainText("11.4");
+  await openStatusView(page, "Cells by position");
+  await expect(page.locator(".bf-status__positions")).toContainText("11.4");
+});
+
+test("a cell whose details are missing shows no reading of the position from before it, and a suspect spare is named", async ({ page }) => {
+  await openFresh(page, DRIVEN_NOW);
+  await acceptAndSetUp(page, "Second generation");
+  // A run read position 1 with no cell registered there; the one in service now has no details here.
+  const run = driveRun({ ...SURVIVAL, cellsByPosition: {}, seed: 63, startSeconds: 0 }).events;
+  const spare = "0194a000-0000-7000-8000-000000000003";
+  await importRecords(page, { runEvents: run, cellEvents: [early(11, "cell.installed", { position: "1" }), { ...early(12, "cell.marked-suspect", { reason: "Reads low" }), cellId: spare }] });
+  const named = page.getByText("A spare cell marked suspect has no details here");
+  await openCells(page);
+  await expect(named).toBeVisible();
+  const air = page.locator(".bf-position-rows__row").filter({ hasText: "Last air" }).locator("li");
+  await expect(air.nth(0)).toHaveAttribute("data-missing", "");
+  await expect(air.nth(1)).toContainText("11.8");
+  await page.goto("/#/today");
+  await expect(named).toBeVisible();
+  await expect(page.getByText("Reads low")).toBeVisible();
+  await page.goto("/#/maintenance");
+  await expect(named).toBeVisible();
+  await expect(page.getByText("No reminder and no cell on this device has a date yet.")).toBeVisible();
+  await page.goto("/#/history");
+  await page.getByRole("button", { name: "Unit report" }).click();
+  await expect(named).toBeVisible();
+  await expect(page.getByText("No cells are registered on this device.")).toHaveCount(0);
+  await page.goto("/#/status");
+  await expect(page.getByText("No cells are registered.")).toHaveCount(0);
+  // A build asks about the cells in service. A spare is not one.
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(page.getByText("The details of the cell at position 1 are missing here")).toBeVisible();
+  await expect(named).toHaveCount(0);
+});
+
+test("a cell reading typed in an earlier version is asked for again, once", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await runUntil(page, "#5", SURVIVAL_VALUES);
+  const readings = SURVIVAL_VALUES["#5"] ?? {};
+  await fillValues(page, readings);
+  await expectDraftsSaved(page, readings);
+  // As that version kept a draft: with nothing on which cells it was typed for.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const writing = db.transaction("drafts", "readwrite");
+      writing.objectStore("drafts").openCursor().onsuccess = (event) => {
+        const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
+        if (cursor === null) return;
+        const { value, ...rest } = cursor.value as { value: Record<string, unknown> };
+        const kept = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "cells"));
+        cursor.update({ ...rest, value: kept });
+        cursor.continue();
+      };
+      writing.oncomplete = () => { db.close(); resolve(); };
+      writing.onerror = () => { db.close(); reject(writing.error); };
+    };
+  }));
+  await page.reload();
+  const asked = page.getByText("Type the cell readings again (position 1, 2, 3C)");
+  await expect(asked).toBeVisible();
+  for (const name of Object.keys(readings)) await expect(activeCard(page).locator(`input[name="${name}"]`)).toHaveValue("");
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
+  await fillValues(page, readings);
+  await expect(asked).toHaveCount(0);
+  await expectDraftsSaved(page, readings);
+  await page.reload();
+  for (const [name, value] of Object.entries(readings)) await expect(activeCard(page).locator(`input[name="${name}"]`)).toHaveValue(value);
+  await expect(asked).toHaveCount(0);
 });

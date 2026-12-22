@@ -54,7 +54,7 @@ export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
 /** The rows of Settings that open as screens of their own. Maintenance is a route. */
 export type SettingsSection = "unit" | "appearance" | "people" | "times" | "thresholds" | "signals" | "account" | "subscription" | "tag" | "storage" | "records" | "about";
 
-interface AppState {
+export interface AppState {
   readonly phase: "loading" | "error" | "ready";
   readonly repo?: Repository;
   readonly storageError?: StorageError;
@@ -165,7 +165,7 @@ async function loadEverything(repository: Repository): Promise<Pick<AppState, "s
   // Sync gives a copied installation an id of its own, so this can change while the app is open. A
   // device without one gets it here.
   const device = read.value.deviceId === undefined ? await repository.deviceId() : { ok: true as const, value: read.value.deviceId };
-  return { ...recordsFrom(read.value), cellEvents, cellsRevision: cellsRevision(cellRecords, cellEvents), reminders: live(reminders), returnsDue, sync, ...(device.ok ? { deviceId: device.value } : {}) };
+  return { ...recordsFrom(read.value), cellEvents, cellsRevision: cellsRevision(cellRecords, cellEvents, read.value.held), reminders: live(reminders), returnsDue, sync, ...(device.ok ? { deviceId: device.value } : {}) };
 }
 
 function live(reminders: readonly ReminderRecord[]): readonly ReminderRecord[] {
@@ -185,8 +185,8 @@ type CellsRead = Pick<AppState, "cells" | "cellEvents" | "cellsRevision">;
 async function loadCells(repository: Repository): Promise<CellsRead> {
   const stored = await repository.readCells();
   if (!stored.ok) throw stored.error;
-  const { records, events } = stored.value;
-  return { cells: cellsFrom(records, events), cellEvents: events, cellsRevision: cellsRevision(records, events) };
+  const { records, events, held } = stored.value;
+  return { cells: cellsFrom(records, events), cellEvents: events, cellsRevision: cellsRevision(records, events, held) };
 }
 
 function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[]): readonly CellEntry[] {
@@ -527,9 +527,9 @@ export async function saveCellRecord(fields: CellFields, base?: CellRecord): Pro
  * `seen`: the version of the cells that the screen showed when the diver chose the action. Storage
  * appends the event only while it still stands, so nothing another tab stored in between, such as a
  * newer suspect mark or an earlier expiry date, is acted on unseen. `holds` says whether what the
- * diver was asked still fits the date, as storage is about to write.
+ * diver was asked still fits the date, as storage is about to write: given the time the entry is dated.
  */
-export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: CellsRevision, holds?: () => boolean): Promise<CellOutcome | undefined> {
+export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: CellsRevision, holds?: (at: string) => boolean): Promise<CellOutcome | undefined> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
@@ -538,12 +538,12 @@ export async function recordCellEvent(make: (context: CommandContext) => CellEve
     if (!context.ok) return { ok: false, storage: context.error };
     const event = make(context.value);
     if (event === undefined) return undefined;
-    const appended = await repo().appendCellEvent(event, seen, holds);
+    const appended = await repo().appendCellEvent(event, seen, holds === undefined ? undefined : () => holds(event.at));
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a cell deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
-    if (appended.value === "cells-stale") {
-      await reloadCells();
+    if (appended.value === "cells-stale" || appended.value === "stale") {
+      await reload();
       return { ok: false, cellsChanged: true };
     }
     announceChange();
@@ -562,7 +562,7 @@ export async function deleteCell(cellId: string, seen: CellsRevision): Promise<C
   const deleted = await repo().deleteCell(cellId, seen);
   if (!deleted.ok) return { ok: false, storage: deleted.error };
   if (deleted.value === "cells-stale") {
-    await reloadCells();
+    await reload();
     return { ok: false, cellsChanged: true };
   }
   announceChange();
@@ -668,7 +668,8 @@ export function issueOn(run: LoadedRun, make: (context: CommandContext, state: R
     if (!result.ok && result.error.code === "idle-gap") keepReturnDue(run);
     return result;
   }, (event) => repo().appendEvent(event, { ...revisionOf(run), ...(cells === undefined ? {} : { cells }) }), async (outcome) => {
-    if (outcome === "cells-stale") await reloadCells();
+    // With what is held, which is part of what the cells are judged by.
+    if (outcome === "cells-stale") await Promise.all([reloadCells(), reloadSync()]);
     // Another tab found a return due, or the threshold changed, while this command was on its way.
     if (outcome === "return-due") keepReturnDue(run);
     await reloadRun(run.runId);

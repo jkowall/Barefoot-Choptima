@@ -15,7 +15,6 @@ import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outco
 import { HeldNotice } from "../SyncNotices";
 import { useSyncs } from "../sync";
 import { CELLS, REPORT, STAGE, SYNC } from "../words";
-import { newerUnresolvedReading } from "../omitted";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
 import { NoticeLines } from "../NoticeLines";
@@ -89,7 +88,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     setAsked(cellsRevision);
     setDialog(next);
   };
-  const act = async (make: Parameters<typeof recordCellEvent>[0], holds?: () => boolean) => {
+  const act = async (make: Parameters<typeof recordCellEvent>[0], holds?: Parameters<typeof recordCellEvent>[2]) => {
     const seen = dialog === undefined ? cellsRevision : asked;
     setDialog(undefined);
     setMessage(cellOutcomeMessage(await recordCellEvent(make, seen, holds)));
@@ -100,13 +99,16 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     ? restoredByDeleting(record.id, cellEvents).map((item) => ({ ...item, serial: cells.find((cell) => cell.record.id === item.cellId)?.record.serial ?? item.cellId }))
     : [];
 
-  const expiredNow = () => expiryLevel(expiry, localCalendarDate(clockNow())) === "expired";
+  const expiredAt = (ms: number) => expiryLevel(expiry, localCalendarDate(ms)) === "expired";
+  const expiredNow = () => expiredAt(clockNow());
+  // Both the day the entry is dated and the day it is stored on: the clock can be set back in between.
+  const notExpired = (at: string) => !expiredAt(Date.parse(at)) && !expiredNow();
   const install = (position: CellPosition) => {
     const displaced = displacedBy(position, record.id, Object.values(foldCells(cellEvents)));
     const displacedEntry = displaced === undefined ? undefined : cells.find((cell) => cell.record.id === displaced.cellId);
     const prompt = installPrompt(state, expiredNow(), displaced);
     if (prompt.ask) ask({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
-    else void act((context) => installEvent(state, position, context), () => !expiredNow());
+    else void act((context) => installEvent(state, position, context), notExpired);
   };
 
   const suspect = state.suspect && state.status !== "retired";
@@ -229,7 +231,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
               const position = dialog.position;
               // The cell expired while this was open, at midnight: ask again, and say so.
               if (expiredNow() && !dialog.prompt.expired) install(position);
-              else void act((context) => installEvent(state, position, context), () => dialog.prompt.expired || !expiredNow());
+              else void act((context) => installEvent(state, position, context), (at) => dialog.prompt.expired || notExpired(at));
             }
           }}
           open={dialog?.kind === "install"}
@@ -311,7 +313,7 @@ function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readon
     <section aria-labelledby="cell-latest-check" className="bf-panel bf-summary__section">
       <h2 className="bf-panel__title" id="cell-latest-check">{CELLS.latestCheckTitle}</h2>
       {/* Rule 5.17: a reading in a run whose merged records clash is never silently passed over for an older one. */}
-      {newerUnresolvedReading(runs, { cellId }, latest?.hlc) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
+      {latestReadings(points, runs, { cellId }).newerLeftOut && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
       {latest === undefined || report === undefined ? (
         <>
           <p className="bf-panel__empty">{CELLS.noCheck}</p>

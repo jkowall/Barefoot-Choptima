@@ -28,24 +28,31 @@ function positionOf(step: StepDefinition | undefined, fieldId: string): CellPosi
 export interface StandingTyped extends Typed {
   /** The positions whose cell is another one than when its reading was typed. Their readings are not in `values`. */
   readonly replaced: readonly CellPosition[];
+  /** The positions with a reading kept from before the cells were: which cell it is of is not known. Not in `values` either. */
+  readonly unknown: readonly CellPosition[];
 }
 
-/** What of it still stands, with these cells in service. A draft from before the cells were kept says nothing of them, so it stands. */
+/** Whether anything is typed in it: an emptied field is no reading of a cell. */
+function saysSomething(value: FieldInput): boolean {
+  return value.kind !== "number" || value.raw.trim() !== "";
+}
+
+/** What of it still stands, with these cells in service. */
 export function standingTyped(step: StepDefinition | undefined, typed: Typed | undefined, installed: Installed): StandingTyped {
   const values: Record<string, FieldInput> = {};
   const cells: Record<string, string> = {};
-  const replaced = new Set<CellPosition>();
+  const [replaced, unknown] = [new Set<CellPosition>(), new Set<CellPosition>()];
   for (const [fieldId, value] of Object.entries(typed?.values ?? {})) {
     const position = positionOf(step, fieldId);
     const cellId = typed?.cells?.[fieldId];
-    if (position !== undefined && cellId !== undefined && cellId !== (installed[position] ?? "")) {
-      replaced.add(position);
+    if (position !== undefined && cellId !== (installed[position] ?? "") && saysSomething(value)) {
+      (cellId === undefined ? unknown : replaced).add(position);
       continue;
     }
     values[fieldId] = value;
     if (cellId !== undefined) cells[fieldId] = cellId;
   }
-  return { values, cells, replaced: [...replaced].sort() };
+  return { values, cells, replaced: [...replaced].sort(), unknown: [...unknown].sort() };
 }
 
 /** The same with one more value typed, now. */

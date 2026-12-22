@@ -5,7 +5,7 @@
  * find that newer one. They read the events, not the folded state: a completion the fold did not
  * apply still holds a reading the diver took. Pure.
  */
-import type { CellPosition, ChecklistKind } from "../checklists/types";
+import type { CellPosition, ChecklistKind, ReadingGas } from "../checklists/types";
 import { laterFirst } from "../engine";
 import type { Hlc, RunEvent } from "../engine";
 import { findStep } from "./content";
@@ -17,8 +17,8 @@ export type ReadingOf = { readonly cellId: string } | { readonly position: CellP
 
 type Completion = Extract<RunEvent, { readonly type: "step.completed" }>;
 
-/** True when the completion records a cell reading, of `sought` when it is given. */
-function holdsReading(run: LoadedRun, event: Completion, sought?: ReadingOf): boolean {
+/** True when the completion records a cell reading, of `sought` and in this gas when they are given. */
+function holdsReading(run: LoadedRun, event: Completion, sought?: ReadingOf, gas?: ReadingGas): boolean {
   const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
   return Object.entries(event.values).some(([fieldId, value]) => {
     if (value.kind !== "number" && value.kind !== "toggle") return false;
@@ -26,6 +26,8 @@ function holdsReading(run: LoadedRun, event: Completion, sought?: ReadingOf): bo
     // Without the list's content only a value recorded with a registered cell is known to be a reading.
     const reading = field === undefined ? value.cellId !== undefined : field.role === "cell-mv";
     if (sought === undefined) return reading;
+    // Nor is its gas known without the content, so it may be this one's.
+    if (gas !== undefined && field?.kind === "number" && field.cell !== undefined && field.cell.gas !== gas) return false;
     if ("cellId" in sought) return value.cellId === sought.cellId;
     // Its position is not known without the content, so any reading may be this position's.
     if (field === undefined) return reading;
@@ -34,20 +36,20 @@ function holdsReading(run: LoadedRun, event: Completion, sought?: ReadingOf): bo
 }
 
 /** The stamp of the run's last completion holding a cell reading, applied or not; undefined when it has none. */
-export function lastReadingStamp(run: LoadedRun, sought?: ReadingOf): Hlc | undefined {
+export function lastReadingStamp(run: LoadedRun, sought?: ReadingOf, gas?: ReadingGas): Hlc | undefined {
   let latest: Hlc | undefined;
   for (const event of run.events) {
-    if (event.type !== "step.completed" || !holdsReading(run, event, sought)) continue;
+    if (event.type !== "step.completed" || !holdsReading(run, event, sought, gas)) continue;
     if (latest === undefined || event.hlc > latest) latest = event.hlc;
   }
   return latest;
 }
 
-/** True when an unresolved run holds a reading of `sought` stamped after `after`, or any at all when `after` is absent. */
-export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: ReadingOf, after?: Hlc): boolean {
+/** True when an unresolved run holds a reading of `sought` in this gas stamped after `after`, or any at all when `after` is absent. */
+export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: ReadingOf, gas: ReadingGas, after?: Hlc): boolean {
   return runs.some((run) => {
     if (!isLeftOut(run)) return false;
-    const stamp = lastReadingStamp(run, sought);
+    const stamp = lastReadingStamp(run, sought, gas);
     return stamp !== undefined && (after === undefined || stamp > after);
   });
 }

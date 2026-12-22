@@ -9,7 +9,9 @@ import { titleOfRun } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
 import { MissingCellDetails } from "../DueCells";
-import { lastReadingStamp, newerUnresolvedReading } from "../omitted";
+import { latestReadings } from "../cells/latest";
+import { cellsUncertain } from "../due";
+import { lastReadingStamp } from "../omitted";
 import { isUnresolved } from "../standing";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
@@ -46,6 +48,7 @@ export function UnitReport() {
   const leftOut = useMemo(() => unresolvedBuilds(runs, serialSetting), [runs, serialSetting]);
   const otherUnitBuilds = otherUnitBuildCount(runs, serialSetting);
   const first = firstRunAt(runs);
+  const uncertain = useApp(cellsUncertain);
   const serial = settings?.unitSerial;
   // Each build's cell check, worked out once: undefined content means this build holds no copy of its list.
   const checked = useMemo(() => builds.map((build) => ({ ...build, check: buildCheck(build.run, current) })), [builds, current]);
@@ -82,7 +85,7 @@ export function UnitReport() {
         <section aria-labelledby="report-cells" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="report-cells">{REPORT.cellsTitle}</h3>
           <MissingCellDetails />
-          {ordered.length === 0 ? <p className="bf-panel__empty">{REPORT.noCells}</p> : (
+          {ordered.length === 0 ? !uncertain && <p className="bf-panel__empty">{REPORT.noCells}</p> : (
             <>
               <p className="bf-panel__note">{REPORT.cellsNote}</p>
               <ul className="bf-report__cells">
@@ -217,9 +220,12 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownRun = latest?.ratio === undefined || latest.runId === shownRunId ? undefined : runs.find((run) => run.runId === latest.runId);
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
-  // A reading in a run this app cannot read is never silently passed over for an older one.
-  const unreadable = newerUnreadableReading(runs, record.id, latest?.hlc);
-  const unresolved = !unreadable && newerUnresolvedReading(runs, { cellId: record.id }, latest?.hlc);
+  // The last reading in each gas, which can be of two runs: the check is of the run read last.
+  const { air, oxygen, newerLeftOut } = latestReadings(points, runs, { cellId: record.id });
+  // A reading in a run this app cannot read is never silently passed over for an older one. It does
+  // not say in which gas, so the older of the two shown counts.
+  const unreadable = newerUnreadableReading(runs, record.id, air === undefined || oxygen === undefined ? undefined : air.hlc < oxygen.hlc ? air.hlc : oxygen.hlc);
+  const unresolved = !unreadable && newerLeftOut;
   return (
     <li className="bf-report__cell">
       <div className="bf-report__cell-head">
@@ -246,7 +252,9 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
         {latest !== undefined && (
           <Fact label={REPORT.latestReading}>
             {formatDateTime(latest.at)}, {CELLS.position(latest.position)}.{" "}
-            <span className="bf-reading">{REPORT.latestValues(latest.air === undefined ? CELLS.noReading : `${latest.air.raw}\u00a0mV`, latest.oxygen === undefined ? CELLS.noReading : `${latest.oxygen.raw}\u00a0mV`)}</span>{" "}
+            <span className="bf-reading">{REPORT.latestValues(air === undefined ? CELLS.noReading : `${air.raw}\u00a0mV`, oxygen === undefined ? CELLS.noReading : `${oxygen.raw}\u00a0mV`)}</span>{" "}
+            {air !== undefined && air.hlc !== latest.air?.hlc && <span className="bf-report__check-from">{REPORT.otherRun("air", formatDateTime(air.at))} </span>}
+            {oxygen !== undefined && oxygen.hlc !== latest.oxygen?.hlc && <span className="bf-report__check-from">{REPORT.otherRun("oxygen", formatDateTime(oxygen.at))} </span>}
             {latestCheck}{" "}
             {latest.ratio !== undefined && <CheckFrom run={latestRun} />}
             {/* A reading recorded for another unit says so, since this report is headed with this unit's serial. */}

@@ -13,14 +13,14 @@ import {
   SCRUBBER_TIME_NOTE,
 } from "../../engine/stats/messages";
 import { Button, Callout, ChevronRightIcon, LineChart, ModelIcon, SegmentedChoice, severityTone, Stage, StatusBadge, type ChartSeriesInput, type SeriesSlot } from "../../ui";
-import { latestReadings } from "../cells/latest";
+import { latestReadings, newestReading } from "../cells/latest";
 import { currentContent, titleOfRun } from "../content";
 import { formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
 import { Mark } from "../Mark";
 import { NoticeLines } from "../NoticeLines";
 import { MissingCellDetails } from "../DueCells";
-import { cellsWithoutDetails } from "../due";
+import { cellsUncertain, cellsWithoutDetails } from "../due";
 import { hidesRecords, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
@@ -70,6 +70,7 @@ const WHOLE_RECORD: ReadonlySet<StatusView> = new Set(["positions", "dive-log", 
  */
 export function Status() {
   const { runs, cells, settings, statusRecords } = useApp();
+  const uncertain = useApp(cellsUncertain);
   const now = useNow(60_000);
   const [range, setRange] = useState<StatusRange>("90d");
   const [view, setView] = useState<StatusView>(statusRecords === undefined ? "oxygen" : RECORD_VIEWS[statusRecords]);
@@ -120,7 +121,7 @@ export function Status() {
           {leftOut.length > 0 && <LeftOut runs={leftOut} />}
           {(view === "oxygen" || view === "air" || view === "ratio") && (
             <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
-              {cells.length === 0 && <p className="bf-panel__note">{STATUS.noCells}</p>}
+              {cells.length === 0 && !uncertain && <p className="bf-panel__note">{STATUS.noCells}</p>}
               {more > 0 && <p className="bf-panel__note">{STATUS.moreLines(more)}</p>}
               <CellChart current={current} emptyText={STATUS.cellsEmpty} level={2} lines={lines} measure={view} runs={inRange} />
             </section>
@@ -184,8 +185,15 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
   const newerBuild = (after: string | undefined) => newerUnresolvedFinish(runs, ["assembly"], after) !== undefined && <Mark alert={false} words={`${STATUS.newerUnresolvedBuild} `} />;
   switch (view) {
     case "oxygen": case "air": case "ratio": {
-      const newestShown = lines.flatMap((line) => line.points.at(-1)?.hlc ?? []).sort().at(-1);
-      return latest(cellSeriesFor(view, lines, inRange, current), CELL_POSITIONS.some((position) => newerUnresolvedReading(runs, { position }, newestShown)));
+      return latest(cellSeriesFor(view, lines, inRange, current), (view === "ratio" ? (["air", "oxygen"] as const) : [view]).some((gas) => {
+        // The stamp of what a line shows: the ratio's when it is one.
+        const shown = (line: CellLine) => (view === "ratio" ? line.points.filter((point) => point.ratio !== undefined).at(-1)?.hlc : newestReading(line.points, gas)?.hlc);
+        const newestShown = lines.flatMap((line) => shown(line) ?? []).sort().at(-1);
+        return lines.some((line) => {
+          const [stamp, position] = [shown(line), line.points[0]?.position];
+          return stamp !== undefined && position !== undefined && newerUnresolvedReading(runs, line.byPosition ? { position } : { cellId: line.id }, gas, stamp);
+        }) || CELL_POSITIONS.some((position) => newerUnresolvedReading(runs, { position }, gas, newestShown));
+      }));
     }
     case "positions": return STATUS.inServiceCount(cells.filter((entry) => entry.state.status === "in-service").length + cellsWithoutDetails(cells, cellEvents).length);
     case "dive-log": return null;
@@ -247,13 +255,14 @@ function PositionsSection({ all, cells, current, now }: {
 }) {
   const today = localCalendarDate(now);
   const byPosition = positionSeries(all, current, new Set(cells.map((entry) => entry.record.id)));
-  const missing = cellsWithoutDetails(cells, useApp((state) => state.cellEvents)).map((state) => state.position);
+  const missing = cellsWithoutDetails(cells, useApp((state) => state.cellEvents));
+  const uncertain = useApp(cellsUncertain);
   const everyCell = [...cells].sort((a, b) => (a.record.serial < b.record.serial ? -1 : a.record.serial > b.record.serial ? 1 : 0));
   return (
     <section aria-labelledby="status-cells" className="bf-panel bf-status__section">
       <h2 className="bf-panel__title" id="status-cells">{STATUS.positionsTitle}</h2>
       <MissingCellDetails />
-      {cells.length === 0 && missing.length === 0 && <p className="bf-panel__note">{STATUS.noCells}</p>}
+      {cells.length === 0 && !uncertain && <p className="bf-panel__note">{STATUS.noCells}</p>}
       <ul className="bf-status__positions">
         {CELL_POSITIONS.map((position) => (
           <PositionFacts
@@ -261,7 +270,7 @@ function PositionsSection({ all, cells, current, now }: {
             current={current}
             entry={cells.find((entry) => entry.state.status === "in-service" && entry.state.position === position)}
             key={position}
-            missing={missing.includes(position)}
+            missing={missing.find((state) => state.position === position)?.cellId}
             now={now}
             position={position}
             positionPoints={byPosition[position] ?? []}
@@ -301,8 +310,8 @@ function PositionsSection({ all, cells, current, now }: {
 function PositionFacts({ position, entry, missing, all, current, positionPoints, today, now }: {
   readonly position: CellPosition;
   readonly entry: CellEntry | undefined;
-  /** A cell is in service here, and its details are not on this device. */
-  readonly missing: boolean;
+  /** The cell in service here when its details are not on this device. */
+  readonly missing: string | undefined;
   readonly all: readonly StatsRun[];
   readonly current: LinearityThresholds;
   readonly positionPoints: readonly CellPoint[];
@@ -310,8 +319,10 @@ function PositionFacts({ position, entry, missing, all, current, positionPoints,
   readonly now: number;
 }) {
   const runs = useApp((state) => state.runs);
-  const points = entry === undefined ? positionPoints : cellSeries(all, entry.record.id, current);
-  const { air, oxygen, newerLeftOut } = latestReadings(points, runs, entry === undefined ? { position } : { cellId: entry.record.id });
+  // A cell whose details are missing is in service all the same: what was read here without it is not of it.
+  const cellId = entry?.record.id ?? missing;
+  const points = cellId === undefined ? positionPoints : cellSeries(all, cellId, current);
+  const { air, oxygen, newerLeftOut } = latestReadings(points, runs, cellId === undefined ? { position } : { cellId });
   const since = entry === undefined ? undefined : installedAt(entry);
   const span = since === undefined ? undefined : secondsBetween(since, now);
   const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status, entry.record.doNotUseAfter);
@@ -321,7 +332,7 @@ function PositionFacts({ position, entry, missing, all, current, positionPoints,
       <dl className="bf-facts bf-facts--rows">
         <div>
           <dt>{CELLS.serial}</dt>
-          <dd>{entry === undefined ? <span className="bf-cell-page__missing">{missing ? CELLS.noDetails : STATUS.noCellAtPosition}</span> : <span className="bf-reading">{entry.record.serial}</span>}</dd>
+          <dd>{entry === undefined ? <span className="bf-cell-page__missing">{missing !== undefined ? CELLS.noDetails : STATUS.noCellAtPosition}</span> : <span className="bf-reading">{entry.record.serial}</span>}</dd>
         </div>
         {entry !== undefined && (
           <div>

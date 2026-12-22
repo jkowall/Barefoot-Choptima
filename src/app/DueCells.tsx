@@ -7,12 +7,12 @@
 import { Fragment } from "react";
 import { Callout, severityTone } from "../ui";
 import { SUSPECT_CELL_NOTE } from "../engine/cells/messages";
-import { cellsWithoutDetails, heldCellChanges, type DueCell } from "./due";
+import { cellsWithoutDetails, heldCellChanges, suspectSparesWithoutDetails, type DueCell } from "./due";
 import { useApp } from "./store";
 import { CELLS, SYNC, TODAY } from "./words";
 
 /** A cell in service whose details have not come here: it can be past its date, and no other line would say so, nor that it is marked suspect. And a change to a cell that is held here, which can be to its dates. */
-export function MissingCellDetails() {
+export function MissingCellDetails({ inServiceOnly = false }: { readonly inServiceOnly?: boolean }) {
   const cells = useApp((state) => state.cells);
   const events = useApp((state) => state.cellEvents);
   const held = useApp((state) => heldCellChanges(state.sync).length > 0);
@@ -22,10 +22,17 @@ export function MissingCellDetails() {
       <Callout title={CELLS.noDetailsTitle(position)} tone="caution">{CELLS.noDetailsBody}</Callout>
     </Fragment>
   ));
+  const spares = inServiceOnly ? [] : suspectSparesWithoutDetails(cells, events);
   return (
     <>
       {held && <Callout title={SYNC.cellsHeldTitle} tone="caution">{SYNC.cellsHeld}</Callout>}
       {missing}
+      {spares.map(({ cellId, suspectReason }) => (
+        <Callout key={cellId} title={CELLS.noDetailsSpareTitle} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
+          {suspectReason !== undefined && <p>{CELLS.reason}: {suspectReason}</p>}
+          <p>{CELLS.noDetailsSpareBody}</p>
+        </Callout>
+      ))}
     </>
   );
 }

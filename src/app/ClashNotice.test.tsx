@@ -111,14 +111,18 @@ describe("a newer reading in an unresolved run is never passed over silently", (
     const applied = run.state.steps["cells"]?.completedHlc;
     // Device B's completion came after the end of the run, so the folded state does not hold it.
     expect(at !== undefined && applied !== undefined && at > applied).toBe(true);
-    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, applied)).toBe(true);
-    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, at)).toBe(false);
-    expect(newerUnresolvedReading([run], { cellId: "cell-Z" })).toBe(false);
-    expect(newerUnresolvedReading([run], { position: "1" }, applied)).toBe(true);
-    expect(newerUnresolvedReading([run], { position: "3C" })).toBe(false);
-    expect(newerUnresolvedReading([clear], { cellId: "cell-A" })).toBe(false);
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "air", applied)).toBe(true);
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "air", at)).toBe(false);
+    expect(newerUnresolvedReading([run], { cellId: "cell-Z" }, "air")).toBe(false);
+    expect(newerUnresolvedReading([run], { position: "1" }, "air", applied)).toBe(true);
+    expect(newerUnresolvedReading([run], { position: "3C" }, "air")).toBe(false);
+    expect(newerUnresolvedReading([clear], { cellId: "cell-A" }, "air")).toBe(false);
+    // It read in air alone. Without the list its gas is not known.
+    expect(newerUnresolvedReading([run], { cellId: "cell-A" }, "oxygen")).toBe(false);
+    expect(newerUnresolvedReading([run], { position: "1" }, "oxygen")).toBe(false);
+    expect(newerUnresolvedReading([loaded(union, false)], { cellId: "cell-A" }, "oxygen")).toBe(true);
     // Without the list a reading's position is not known, so it may be any position's.
-    expect(newerUnresolvedReading([loaded(union, false)], { position: "3C" })).toBe(true);
+    expect(newerUnresolvedReading([loaded(union, false)], { position: "3C" }, "air")).toBe(true);
     expect(cellReadingStamp(run)).toBe(at);
   });
 

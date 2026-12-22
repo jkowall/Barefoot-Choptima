@@ -9,7 +9,7 @@ import type { CellEvent, CellState, ExpiryLevel } from "../engine";
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import type { ExpiryMessage, Notice } from "../engine/cells/messages";
 import type { HeldChange, SyncOverview } from "../storage";
-import type { CellEntry } from "./store";
+import type { AppState, CellEntry } from "./store";
 
 /** Levels that put a cell on Today: warnings start at 60 days, then 30 and 7, then expired. */
 const DUE_LEVELS: ReadonlySet<ExpiryLevel> = new Set(["expired", "within-7-days", "within-30-days", "within-60-days"]);
@@ -51,6 +51,17 @@ export function cellsWithoutDetails(cells: readonly CellEntry[], events: readonl
   const known = new Set(cells.map(({ record }) => record.id));
   const missing = Object.values(foldCells(events)).filter(({ cellId, status }) => status === "in-service" && !known.has(cellId));
   return CELL_POSITIONS.flatMap((position) => missing.filter((state) => state.position === position).map((state) => ({ ...state, position })));
+}
+
+/** The spares marked suspect whose details are not here: none of the cells listed says that such a one is there. */
+export function suspectSparesWithoutDetails(cells: readonly CellEntry[], events: readonly CellEvent[]): readonly CellState[] {
+  const known = new Set(cells.map((entry) => entry.record.id));
+  return Object.values(foldCells(events)).filter((state) => state.status === "spare" && state.suspect && !known.has(state.cellId));
+}
+
+/** Whether something about the cells is missing here, so nothing is said of them as a whole. */
+export function cellsUncertain({ cells, cellEvents, sync }: Pick<AppState, "cells" | "cellEvents" | "sync">): boolean {
+  return cellsWithoutDetails(cells, cellEvents).length > 0 || suspectSparesWithoutDetails(cells, cellEvents).length > 0 || heldCellChanges(sync).length > 0;
 }
 
 /**

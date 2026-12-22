@@ -3,10 +3,10 @@
  * what its files say of them (documentation/sync.md sections 3.2, 5.4, 6, 7.6, 8.6, and 9).
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { addNote, foldRun, runStanding } from "../src/engine";
-import type { RunEvent } from "../src/engine";
+import { addNote, foldRun, runStanding, startRun } from "../src/engine";
+import type { CommandContext, RunEvent } from "../src/engine";
 import { foldCells } from "../src/engine/cells/fold";
-import { checklistText, definition } from "../src/engine/testing/fixtures";
+import { checklistText, definition, textPack } from "../src/engine/testing/fixtures";
 import type { ExportDocument } from "../src/storage";
 import { cellsRevision } from "../src/storage/revision";
 import { MAX_CHANGES_PER_PUSH } from "../src/sync/transport";
@@ -148,8 +148,8 @@ describe("the version of the cells a screen showed", () => {
     world.wait(60);
     await editCell(tablet, cell, { notes: "tablet" });
     const seen = async () => {
-      const [records, events] = [value(await tablet.repo.listCellRecords()), value(await tablet.repo.listCellEvents())];
-      return { updated: records[0]?.updated, revision: cellsRevision(records, events) };
+      const { records, events, held } = value(await tablet.repo.readCells());
+      return { updated: records[0]?.updated, revision: cellsRevision(records, events, held) };
     };
     const before = await seen();
     await phone.settle();
@@ -162,6 +162,32 @@ describe("the version of the cells a screen showed", () => {
   });
 });
 
+describe("a change to a cell that is held", () => {
+  it("makes the version of the cells another one, so an answer given before it came does not stand", async () => {
+    const cell = await addCell(phone, "S1");
+    await settleAll([phone, tablet]);
+    const revision = async () => {
+      const { records, events, held } = value(await tablet.repo.readCells());
+      return cellsRevision(records, events, held);
+    };
+    const before = await revision();
+    // Of a reminder it is none of the cells' business.
+    const [reminder, hlc] = ["0193e1a0-0000-7000-8000-00000000000b", stampAt(DAY + 100, "elsewhere")];
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "reminder", id: reminder, hlc, deleted: true, body: null }]);
+    await tablet.settle();
+    expect((await overview(tablet)).held).toHaveLength(1);
+    expect(await revision()).toBe(before);
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "cellRecord", id: cell, hlc, deleted: false, body: body({ id: cell, serial: "S1", sensorType: "R22", doNotUseAfter: "2020-01-01", notes: "", deleted: false, updated: hlc }) }]);
+    await tablet.settle();
+    expect(await revision()).not.toBe(before);
+    const c = value(await tablet.repo.commandContext());
+    const event = { id: c.newId, cellId: cell, hlc: c.hlc, at: c.now, type: "cell.installed", position: "1" } as const;
+    expect(await tablet.repo.appendCellEvent(event, before)).toEqual({ ok: true, value: "cells-stale" });
+    expect(await tablet.repo.deleteCell(cell, before)).toEqual({ ok: true, value: "cells-stale" });
+    expect(await tablet.repo.appendCellEvent(event, await revision())).toEqual({ ok: true, value: "added" });
+  });
+});
+
 describe("the version of the cells on a device that starts to sync", () => {
   it("is the same after its records went out under new stamps, so an answer given meanwhile stands", async () => {
     const cell = await addCell(phone, "S1");
@@ -170,7 +196,7 @@ describe("the version of the cells on a device that starts to sync", () => {
     await phone.settle();
     const now = value(await phone.repo.readCells());
     expect(now.records[0]?.updated).not.toBe(seen.records[0]?.updated);
-    expect(value(await phone.repo.deleteCell(cell, cellsRevision(seen.records, seen.events)))).toMatchObject({ deleted: true });
+    expect(value(await phone.repo.deleteCell(cell, cellsRevision(seen.records, seen.events, seen.held)))).toMatchObject({ deleted: true });
   });
 });
 
@@ -274,7 +300,7 @@ describe("the unit a run is of", () => {
     await pushRaw(world, "account-1", "elsewhere", [{ kind: "runRecord", id: RUN, hlc: stampAt(DAY + 100, "elsewhere"), deleted: false, body: body(record("B", stampAt(DAY + 100, "elsewhere"))) }]);
     await tablet.settle();
     await switchTo(tablet, "account-2");
-    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial" }]);
+    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial" }, { kind: "runRecord", reason: "partial" }]);
     world.wait(200);
     await tablet.settle();
     expect((await overview(tablet)).unsent).toEqual([]);
@@ -457,6 +483,66 @@ describe("a copy of an installation", () => {
     expect(value(await phone.repo.deviceId())).not.toBe(id);
     await settleAll([phone, tablet]);
     expect(await shared(phone)).toEqual(await shared(tablet));
+  });
+
+  it("starts no run and records nothing of a cell under the id it shares, by a command made before that was known", async () => {
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    const copy = await world.device("copy", "account-1", phone);
+    const revision = async () => {
+      const { records, events, held } = value(await phone.repo.readCells());
+      return cellsRevision(records, events, held);
+    };
+    await addCell(copy, "S2");
+    const contexts = [value(await phone.repo.commandContext()), value(await phone.repo.commandContext())] as const;
+    const attempt = async ([one, two]: readonly [CommandContext, CommandContext]) => {
+      const started = startRun(definition, null, { runId: RUN, textPack }, one);
+      if (!started.ok) throw new Error(started.error.code);
+      return [
+        value(await phone.repo.startRun([started.value], () => ({ diver: "", unitSerial: "", location: "", buddy: "" }))),
+        value(await phone.repo.appendCellEvent({ id: two.newId, cellId: cell, hlc: two.hlc, at: two.now, type: "cell.installed", position: "1" }, await revision())),
+      ];
+    };
+    const id = value(await phone.repo.deviceId());
+    await copy.settle();
+    await phone.settle();
+    expect(value(await phone.repo.deviceId())).not.toBe(id);
+    expect(await attempt(contexts)).toEqual(["stale", "stale"]);
+    expect(value(await phone.repo.listEvents(RUN))).toEqual([]);
+    expect(await attempt([value(await phone.repo.commandContext()), value(await phone.repo.commandContext())])).toEqual(["added", "added"]);
+  });
+
+  it("gets word that a pull ended, also when only the other one told a file of it", async () => {
+    await start(phone, RUN);
+    await battery(phone, RUN);
+    await phone.settle();
+    world.server.setPage(1);
+    await cutAfter(tablet, 2);
+    const copy = await world.device("copy", "account-1", tablet);
+    const third = await world.device("third", "account-3");
+    value(await third.repo.importAll(await fileOf(copy)));
+    expect((await holdOf(third))?.arriving).toBe(true);
+    await tablet.settle();
+    value(await third.repo.importAll(await fileOf(tablet)));
+    expect(await holdOf(third)).toBeUndefined();
+  });
+
+  it("is not suspected over a field that version 0.1.0 removed", async () => {
+    const cell = await addCell(phone, "S1");
+    const stored = value(await phone.repo.readCellRecord(cell));
+    const plain = { id: cell, serial: "S1", sensorType: "R22", notes: "", updated: stored?.updated ?? "", deleted: false };
+    const id = value(await phone.repo.deviceId());
+    const old = await world.device("old", "account-1");
+    const file = await fileOf(phone);
+    // What the phone had in 0.1.0, first with a date and then without one, which went by a file to another device.
+    const first = { ...plain, doNotUseAfter: "2027-01-01" };
+    value(await old.repo.importAll({ ...file, version: 1, cellRecords: [first] }));
+    const since = stampAt(5, id);
+    const phone2 = await world.device("phone-again", "account-1", phone);
+    value(await phone2.repo.importAll({ ...file, version: 1, cellRecords: [{ ...plain, updated: since }] }));
+    await old.settle();
+    await phone2.settle();
+    expect(value(await phone2.repo.deviceId())).toBe(id);
   });
 
   it("has nothing more recorded under the id it shares by a command made before that was known", async () => {

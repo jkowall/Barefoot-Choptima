@@ -278,4 +278,6 @@ export interface RunRevision extends LogRevision {
 export interface StoredCells {
   readonly records: readonly CellRecord[];
   readonly events: readonly CellEvent[];
+  /** Every change that is held, whatever it is of. */
+  readonly held: readonly HeldChange[];
 }

@@ -714,6 +714,23 @@ describe("two installations with one device id", () => {
     if (editFirst) expect(value(await phone.repo.deviceId())).not.toBe(value(await copy.repo.deviceId()));
   });
 
+  it("are told apart when one deletes a record and the other then changes it, whichever syncs first", async () => {
+    for (const first of ["copy", "phone"]) {
+      const cell = await addCell(phone, "S1");
+      await phone.settle();
+      const copy = await world.device(`${first}-first`, "account-1", phone);
+      value(await copy.repo.deleteCell(cell));
+      world.wait(5);
+      await editCell(phone, cell, { notes: "phone" });
+      const order = first === "copy" ? [copy, phone] : [phone, copy];
+      await settleAll(order);
+      await settleAll(order);
+      expect(value(await phone.repo.deviceId())).not.toBe(value(await copy.repo.deviceId()));
+      for (const device of order) expect(value(await device.repo.readCellRecord(cell))).toMatchObject({ deleted: true });
+      expect(await shared(phone)).toEqual(await shared(copy));
+    }
+  });
+
   it("stop with an error when a reused stamp has no such explanation, and send nothing under a new one", async () => {
     await phone.settle();
     await addCell(phone, "S1");
@@ -872,11 +889,11 @@ describe("what one account sent, on a device that goes on with another", () => {
     await cutOff();
     await switchTo(tablet, "account-2");
     expect((await standing(tablet)).hold?.arriving).toBe(true);
-    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial", parent: `runRecord:${RUN}` }]);
+    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial", parent: `runRecord:${RUN}` }, { kind: "runRecord", reason: "partial" }]);
     // Nor is what is added to it meanwhile.
     await command(tablet, RUN, (state, c) => addNote(definition, state, { text: "n" }, c));
     await tablet.settle();
-    expect((await overview(tablet)).unsent).toHaveLength(2);
+    expect((await overview(tablet)).unsent).toHaveLength(3);
     expect(value(await (await sentTo("account-2")).repo.listEvents(RUN))).toEqual([]);
     // A device of the first account that was told of the pull says that it ended.
     const midway = plain(value(await tablet.repo.exportAll()));
@@ -889,6 +906,41 @@ describe("what one account sent, on a device that goes on with another", () => {
     const fresh = await sentTo("account-2");
     expect(await standing(fresh)).toEqual({ kind: "clear", hold: undefined });
     expect(value(await fresh.repo.listEvents(RUN))).toHaveLength(3);
+  });
+
+  it("nor is the run's record, as it is by then, until the run is whole here", async () => {
+    await start(phone, RUN);
+    value(await phone.repo.changeRunHeader(RUN, { unitSerial: "A" }));
+    await settleAll([phone, tablet]);
+    await battery(phone, RUN);
+    await command(phone, RUN, (state, c) => addNote(definition, state, { text: "n" }, c));
+    await phone.settle();
+    world.server.setPage(1);
+    let calls = 0;
+    tablet.network = (send) => {
+      calls += 1;
+      return calls > 1 ? offline() : send();
+    };
+    await tablet.sync();
+    tablet.network = (send) => send();
+    world.server.setPage(undefined);
+    expect((await standing(tablet)).hold?.arriving).toBe(true);
+    await switchTo(tablet, "account-2");
+    const kinds = async () => (await overview(tablet)).unsent.map(({ kind, reason }) => `${kind} ${reason}`).sort();
+    expect(await kinds()).toEqual(["runEvent partial", "runEvent partial", "runRecord partial"]);
+    // Changed here meanwhile, it waits all the same, and only as it is now.
+    value(await tablet.repo.changeRunHeader(RUN, { location: "Reef" }));
+    await tablet.settle();
+    expect(await kinds()).toEqual(["runEvent partial", "runEvent partial", "runRecord partial"]);
+    expect(value(await (await sentTo("account-2")).repo.readRunRecord(RUN))).toBeUndefined();
+    await switchTo(tablet, "account-1");
+    expect(await standing(tablet)).toEqual({ kind: "clear", hold: undefined });
+    await switchTo(tablet, "account-2");
+    expect(await kinds()).toEqual([]);
+    const fresh = await sentTo("account-2");
+    expect(value(await fresh.repo.readRunRecord(RUN))?.header.unitSerial).toBe("A");
+    expect(value(await fresh.repo.listEvents(RUN))).toHaveLength(3);
+    expect(await standing(fresh)).toEqual({ kind: "clear", hold: undefined });
   });
 
   it("another account that brings the same part does not make it whole", async () => {
@@ -918,7 +970,7 @@ describe("what one account sent, on a device that goes on with another", () => {
     expect((await overview(tablet)).held.map((held) => held.reason)).toEqual(["clock-ahead", "clock-ahead", "clock-ahead"]);
     await switchTo(tablet, "account-2");
     // Another account has more of the run than this device can show.
-    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial" }]);
+    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial" }, { kind: "runRecord", reason: "partial" }]);
     world.wait(200);
     await tablet.settle();
     expect((await overview(tablet)).held).toEqual([]);

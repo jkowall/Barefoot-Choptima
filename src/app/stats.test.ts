@@ -70,6 +70,15 @@ describe("chart points keep the value as typed", () => {
   });
 });
 
+describe("one gas's points", () => {
+  it("go in the order that gas was read in, though two runs took their gases in turns", () => {
+    const reading = (raw: string, hlc: string) => ({ raw, millivolts: Number(raw), at: "2026-12-18T10:00:00.000Z", hlc });
+    const points = [point({ runId: "a", hlc: "3", air: reading("9", "2"), oxygen: reading("50", "3") }), point({ runId: "b", hlc: "4", air: reading("8", "1"), oxygen: reading("40", "4") })];
+    expect(readingPoints(points, "air", () => undefined).map(({ value }) => value)).toEqual([8, 9]);
+    expect(readingPoints(points, "oxygen", () => undefined).map(({ value }) => value)).toEqual([50, 40]);
+  });
+});
+
 describe("the minimum line", () => {
   it("comes from the content's external battery field", () => {
     const minimum = fieldMinimum(currentContent("assembly", "gen2").definition, "battery-external-volts");

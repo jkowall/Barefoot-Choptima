@@ -120,9 +120,13 @@ export const MAINTENANCE = {
   calendarSnapshot: "The calendar file holds the dates as of the day you download it. After you change a reminder or a cell, select Download calendar file again. Your calendar keeps events from an earlier download, such as one for a reminder you deleted, so delete those in your calendar app.",
   calendarButton: "Download calendar file",
   calendarEmpty: "Nothing has a date yet: no reminder has a last-done date and no cell has an expiry date.",
+  /** While something about the cells is missing here. */
+  calendarEmptyHere: "No reminder and no cell on this device has a date yet.",
   calendarName: "Barefoot Choptima",
   dueTitle: "Maintenance due",
   dueNone: "No reminder is due or coming up, and no cell is inside your order lead time.",
+  /** While something about the cells is missing here, so nothing is said of them. */
+  dueNoReminder: "No reminder is due or coming up.",
   dueOpen: "Maintenance",
   cellLine: (serial: string) => `Cell ${serial}`,
 } as const;
@@ -836,6 +840,7 @@ export const REPORT = {
   columnCells: "Cell check",
   columnUnit: "Unit serial",
   unitNotRecorded: "Not recorded",
+  otherRun: (gas: "air" | "oxygen", when: string) => `The ${gas} reading is from another run, taken ${when}.`,
   newerUnreadable: "A newer reading of this cell is in a run from another version of the app, so it is not shown here. The latest reading above may not be this cell's latest.",
   newerUnresolved: "A newer reading of this cell is in a run whose records the app cannot use, so it is not shown here. The latest reading above may not be this cell's latest. The run is in History.",
   onlyUnresolved: "This cell has a reading in a run whose records the app cannot use, so it is not shown here. The run is in History.",
@@ -918,6 +923,8 @@ export const CELLS = {
   noDetails: "Details missing",
   noDetailsTitle: (position: string) => `The details of the cell at position ${position} are missing here`,
   noDetailsBody: "The app does not have its dates, so it cannot tell you whether the cell has expired. Check the date on the cell itself. To bring the details here, sync the device you added the cell on, or import a file from it.",
+  noDetailsSpareTitle: "A spare cell marked suspect has no details here",
+  noDetailsSpareBody: "The app does not have its serial number. Check your spares before you install one. To bring the details here, sync the device you added the cell on, or import a file from it.",
   markSuspect: "Mark suspect",
   suspectTitle: "Mark this cell suspect",
   suspectDescription: "The cell shows as suspect here and on Today until the mark is cleared in this record. The manufacturer's manual requires replacing a cell suspected of current limiting before diving and recommends replacing suspect sensors immediately; this app applies the replace-before-diving rule to every suspect cell. Clearing the mark changes only this record, not the cell itself. The reason is kept in the cell's history exactly as written.",
@@ -1221,6 +1228,8 @@ export const ERRORS = {
   cellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. This page now shows them as they stand. Check it, then try again.",
   readingReplacedTitle: (positions: string) => `The cell at position ${positions} is another one now`,
   readingReplacedBody: "What you typed was a reading of the cell that was there before, so it is not used. Type the reading of the cell that is installed now.",
+  readingUnknownTitle: (positions: string) => `Type the cell readings again (position ${positions})`,
+  readingUnknownBody: "What was typed is from an earlier version of the app, which did not note which cell each reading was of, so it is not used.",
   stepCellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. Check that the readings you typed are from the cells now installed, then try again.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
   runChangedBody: "This run changed in another tab or on another device, so nothing was recorded. Check the step as it stands now, then try again.",

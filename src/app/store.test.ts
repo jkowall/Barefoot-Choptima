@@ -326,6 +326,14 @@ describe("an action judged by cells another tab has changed since", () => {
     expect(await recordCellEvent((context) => installEvent(stateOf(id), "1", context), cellsNow(), () => false)).toEqual({ ok: false, cellsChanged: true });
     expect(stateOf(id).status).toBe("spare");
     expect(await recordCellEvent((context) => installEvent(stateOf(id), "1", context), cellsNow(), () => true)).toMatchObject({ ok: true });
+    // Judged at the moment the entry is dated, which the clock can have been before.
+    const asked: string[] = [];
+    let dated = "";
+    await recordCellEvent((context) => {
+      dated = context.now;
+      return markSuspectEvent(stateOf(id), "", context);
+    }, cellsNow(), (at) => asked.push(at) > 0);
+    expect(asked).toEqual([dated]);
   });
 
   it("does not delete a cell on a confirmation that another tab's change made untrue", async () => {

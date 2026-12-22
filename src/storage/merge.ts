@@ -380,7 +380,9 @@ export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K],
  * every field it wrote under the stamp it wrote it at, or a later one, whatever was written since.
  * So it is not when a field that came has a stamp of this device's that is later than the stored
  * one, or the same with another value, or when it lacks what a write here set, though it has
- * something else of that very write.
+ * something else of that very write. A stamp for a field that has none here shows it only when an
+ * earlier write of this device's is still here: version 0.1.0 kept nothing of a field it removed, and
+ * stood for the whole record by its last write, so there every stamp here is later.
  */
 export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecords[K], came: MutableRecords[K], isOwn: (stamp: Hlc) => boolean): boolean {
   const [x, y] = [fieldValues(kind, stored), fieldValues(kind, came)];
@@ -389,7 +391,7 @@ export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecord
   for (const name of new Set([...s.keys(), ...t.keys()])) {
     const [mine, theirs] = [s.get(name), t.get(name)];
     if (mine !== theirs) {
-      if (theirs !== undefined && isOwn(theirs) && (mine === undefined || mine < theirs)) return false;
+      if (theirs !== undefined && isOwn(theirs) && (mine === undefined ? [...s.values()].some((stamp) => stamp !== BEFORE_ANY && isOwn(stamp) && stamp < theirs) : mine < theirs)) return false;
       if (mine !== undefined && isOwn(mine) && writes.has(mine) && (theirs === undefined || theirs < mine)) return false;
     } else if (mine !== undefined && isOwn(mine) && canonicalJson([x.get(name) ?? null, x.has(name)]) !== canonicalJson([y.get(name) ?? null, y.has(name)])) return false;
   }

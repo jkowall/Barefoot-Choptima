@@ -84,7 +84,6 @@ export interface RunMarks {
   readonly runId: string;
   /** Pulls that brought part of the run and have not reached their end: this device's own, or one a file told of. */
   readonly arriving: readonly (ArrivingPull & {
-    readonly exported?: true;
     /** The ids it had in earlier files, before it brought more of the run: they end with it, and word that one of them ended says nothing of it. */
     readonly was?: readonly string[];
   })[];

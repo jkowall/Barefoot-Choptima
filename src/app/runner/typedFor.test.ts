@@ -14,7 +14,7 @@ describe("what is typed for a cell", () => {
     const typed = withInput(step, withInput(step, undefined, { "1": "A", "2": "B" }, fieldAt("1"), number("50.1")), { "1": "A", "2": "B" }, fieldAt("2"), number("51.2"));
     expect(standingTyped(step, typed, { "1": "A", "2": "B" })).toMatchObject({ values: { [fieldAt("1")]: number("50.1"), [fieldAt("2")]: number("51.2") }, replaced: [] });
     const since = standingTyped(step, typed, { "1": "A", "2": "C" });
-    expect(since).toEqual({ values: { [fieldAt("1")]: number("50.1") }, cells: { [fieldAt("1")]: "A" }, replaced: ["2"] });
+    expect(since).toEqual({ values: { [fieldAt("1")]: number("50.1") }, cells: { [fieldAt("1")]: "A" }, replaced: ["2"], unknown: [] });
     // Taken out with none in its place, or put in where none was: another one too.
     expect(standingTyped(step, typed, { "1": "A" }).replaced).toEqual(["2"]);
     expect(standingTyped(step, withInput(step, undefined, {}, fieldAt("1"), number("50")), { "1": "A" }).replaced).toEqual(["1"]);
@@ -28,8 +28,13 @@ describe("what is typed for a cell", () => {
     expect(withInput(step, typed, { "1": "B" }, fieldAt("1"), number("49"))).toEqual({ values: { [fieldAt("1")]: number("49") }, cells: { [fieldAt("1")]: "B" } });
   });
 
-  it("stands when it was typed before the cells were kept with it", () => {
-    const draft = { runId: "r", stepId: step?.id ?? "", values: { [fieldAt("1")]: number("50.1") }, updated: "1" };
-    expect(standingTyped(step, typedIn(draft), { "1": "B" })).toMatchObject({ values: draft.values, replaced: [] });
+  it("is asked for again when it was typed before the cells were kept with it, and what is of no cell stands", () => {
+    const values = { [fieldAt("1")]: number("50.1"), [fieldAt("2")]: number(" "), [other]: number("8.0") };
+    const draft = { runId: "r", stepId: step?.id ?? "", values, updated: "1" };
+    for (const installed of [{ "1": "B" }, {}]) {
+      const { values: left, replaced, unknown } = standingTyped(step, typedIn(draft), installed);
+      expect(left).toEqual({ [fieldAt("2")]: number(" "), [other]: number("8.0") });
+      expect([replaced, unknown]).toEqual([[], ["1"]]);
+    }
   });
 });

@@ -463,7 +463,8 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
   /**
    * Puts the entries of a run that wait to be sent where they belong (sync.md 9.1). While another
    * account has more of the run than this device, as after a pull from it that was cut off, a device
-   * that took these entries from this account could not tell that they are a part. So they are listed
+   * that took these entries from this account could not tell that they are a part. Nor could it with the
+   * run's record alone, which can name another unit than the one there. So they are listed
    * as not sent, and go to the outbox once the run is whole here. What this account's own server has
    * yet to bring here, it brings to every device.
    */
@@ -479,7 +480,24 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const [from, to] = [tx.objectStore(isPart ? "outbox" : "unsent"), tx.objectStore(isPart ? "unsent" : "outbox")];
     for (const key of await request(from.index("parent").getAllKeys(parentKey("runRecord", runId)))) {
       const entry = asOwn<{ readonly value: OutboxEntry | UnsentEntry }>(await request(from.get(key)))?.value;
-      if (entry?.kind !== "runEvent" || (!isPart && !("reason" in entry && entry.reason === "partial"))) continue;
+      if (entry === undefined || ("deleted" in entry && entry.deleted) || (!isPart && !("reason" in entry && entry.reason === "partial"))) continue;
+      if (entry.kind === "runRecord" && !isPart) {
+        // As it is now, whatever came to it meanwhile. It goes before the run's entries (section 9.2).
+        await request(from.delete(key));
+        const record = await getOne(tx, "runRecords", runId, asRunRecord);
+        if (!record.ok) return record;
+        const sent = record.value === undefined || isTombstone(record.value) ? ok(undefined) : await republishIn(tx, "runRecord", runId, record.value);
+        if (!sent.ok) return sent;
+        continue;
+      }
+      if (entry.kind === "runRecord") {
+        await request(from.delete(key));
+        const { kind, id, hlc, parent } = entry;
+        const bytes = "body" in entry && entry.body !== null ? new TextEncoder().encode(entry.body).length : 0;
+        await request(to.put(wrap({ kind, id, hlc, bytes, reason: "partial", ...(parent === undefined ? {} : { parent }) } satisfies UnsentEntry)));
+        continue;
+      }
+      if (entry.kind !== "runEvent") continue;
       const stored = await getOne(tx, "runEvents", entry.id, asRunEvent);
       if (!stored.ok) return stored;
       await request(from.delete(key));
@@ -556,6 +574,12 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return settings.ok ? ok(settings.value?.idleGapThresholdSeconds ?? DEFAULT_IDLE_GAP_SECONDS) : settings;
   }
 
+  /** Whether this stamp is of the id this device has now. */
+  async function isCurrentIn(tx: IDBTransaction, hlc: Hlc): Promise<R<boolean>> {
+    const meta = await deviceIn(tx);
+    return meta.ok ? ok(deviceOf(hlc) === meta.value.deviceId) : meta;
+  }
+
   /**
    * Whether an event may be stored on the run as its log, the settings, and the returns found due
    * stand in this transaction. `stale`: the log is no longer the one the event was built from.
@@ -574,9 +598,9 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     }
     // Section 9.5 of sync.md: once a page showed that this id is another installation's too, nothing
     // more is recorded under it. The command is made again, with the new one.
-    const meta = await deviceIn(tx);
-    if (!meta.ok) return meta;
-    if (deviceOf(event.hlc) !== meta.value.deviceId) return ok("stale");
+    const current = await isCurrentIn(tx, event.hlc);
+    if (!current.ok) return current;
+    if (!current.value) return ok("stale");
     if (event.type === "run.abandoned") return ok("ok");
     // Rule 5.18 for a run that its entries alone show as whole: only a note or an abandonment is
     // recorded on it. The tab reads it again and shows why.
@@ -601,18 +625,20 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return ok(event.type === "note.added" ? "ok" : "return-due");
   }
 
-  /** Every cell record and event, second versions included. */
+  /** Every cell record and event, second versions included, and what is held. */
   async function cellsIn(tx: IDBTransaction): Promise<R<StoredCells>> {
     const records = await getAll(tx, "cellRecords", asCellRecord);
     if (!records.ok) return records;
     const events = await allCellEventsIn(tx);
-    return events.ok ? ok({ records: records.value, events: events.value }) : events;
+    if (!events.ok) return events;
+    const held = await getAll(tx, "held", asOwn<HeldChange>);
+    return held.ok ? ok({ records: records.value, events: events.value, held: held.value }) : held;
   }
 
   /** Whether the cells and their events are still the ones that a screen was read from. */
   async function admitCellsIn(tx: IDBTransaction, basedOn: CellsRevision): Promise<R<"ok" | "cells-stale">> {
     const stored = await cellsIn(tx);
-    return stored.ok ? ok(basedOn === cellsRevision(stored.value.records, stored.value.events) ? "ok" : "cells-stale") : stored;
+    return stored.ok ? ok(basedOn === cellsRevision(stored.value.records, stored.value.events, stored.value.held) ? "ok" : "cells-stale") : stored;
   }
 
   return {
@@ -651,6 +677,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     keepReturnDueIn,
     idleGapIn,
     admitIn,
+    isCurrentIn,
     admitCellsIn,
     cellsIn,
   };

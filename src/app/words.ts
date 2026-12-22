@@ -1031,7 +1031,7 @@ export const CELL_FORM = {
 export const SETTINGS = {
   /** What each row of the list is set to now. */
   values: {
-    unit: (generation: string, pressureUnit: string) => `${generation}, ${pressureUnit}`,
+    unit: (generation: string, rig: string) => `${generation}, ${rig}`,
     notEntered: "Not entered",
     off: "Off",
     reminders: (count: number) => (count === 0 ? "No reminders" : count === 1 ? "1 reminder" : `${count.toString()} reminders`),
@@ -1039,19 +1039,38 @@ export const SETTINGS = {
     records: "This device only",
   },
   recordsTitle: "Export and import",
-  unitTitle: "Your unit",
+  unitTitle: "Unit and rig",
+  /** Its three groups of fields. */
+  unitParts: { unit: "Your unit", parts: "Unit parts", tanks: "Tanks & BCD" },
+  modelNote: "Illustration only. The model cannot verify installation.",
+  /** Beside the list on a wide screen. */
+  overview: {
+    change: "Change the rig",
+    generation: "Unit",
+    tanks: "Tanks",
+    bcd: "BCD",
+    stages: "Stage cylinders",
+    none: "None",
+    oxygen: "Oxygen cylinder",
+    scrubber: "Scrubber",
+    controller: "Controller",
+    display: "Secondary display",
+    extras: "Accessories",
+    skidPlate: "Skid plate",
+    scooterRing: "Scooter ring",
+  },
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
   serialOfOther: (serial: string, of: string, here: string) => `Serial ${serial} was entered on another device for a ${of} unit. This device is set to ${here}, so it is not used here. Type the serial of the unit you dive now.`,
-  /** The unit was changed elsewhere between typing a serial and saving it. A name typed beside it is saved. */
-  serialUnitChanged: "The unit was changed in another tab or on another device, so the serial was not saved. Type the serial of the unit shown under Your unit.",
+  /** The unit was changed elsewhere between typing a serial and saving it. */
+  serialUnitChanged: "The unit was changed in another tab or on another device, so the serial was not saved. Check the generation, then type the serial again.",
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   /** A change of generation asks first. `which` is "first" or "second". */
   generationTitle: (which: string) => `Use the ${which} generation lists?`,
   generationBody: (which: string) => `Lists you start from now on are the ${which} generation lists. Runs already started keep theirs. Choose the generation of the unit you dive.`,
   generationConfirm: (which: string) => `Use the ${which} generation lists`,
   rigTitle: "Rig setup",
-  rigIntro: "What the pictures and the 3D model of your unit show. It changes no list, limit, or reading.",
-  peopleTitle: "Diver and unit",
+  rigIntro: "What you choose here changes the pictures and the 3D model, and no list, limit, or reading.",
+  peopleTitle: "Diver",
   save: "Save",
   saved: "Saved.",
   timesTitle: "Time limits",
@@ -1081,6 +1100,27 @@ export const SETTINGS = {
   projectLinks: "Project links",
   legal: "Legal",
   newTab: "opens in a new tab",
+} as const;
+
+/** The saved rig setups, above the rig's fields in Unit and rig. */
+export const RIG_SETUPS = {
+  group: "Saved setups",
+  label: "Setup in use",
+  add: "New setup",
+  rename: "Rename",
+  delete: "Delete",
+  newName: "Name of the new setup",
+  changedName: "Name of this setup",
+  example: "Sidemount",
+  copies: (name: string) => `It starts as a copy of ${name}. Change what differs after you create it.`,
+  create: "Create",
+  save: "Save",
+  cancel: "Cancel",
+  refused: { empty: "Type a name first.", taken: "Another setup has that name. Type a different one." },
+  full: (max: number) => `You have ${max.toString()} setups, the most the app keeps. Delete one to add another.`,
+  deleteTitle: (name: string) => `Delete ${name}?`,
+  deleteBody: "This cannot be undone. Your other setups and all your lists stay as they are.",
+  deleteConfirm: "Delete the setup",
 } as const;
 
 /** The Preflight tag: a printed QR code whose address opens this app with a prompt to start Preflight. */

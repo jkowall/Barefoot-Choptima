@@ -452,8 +452,8 @@ test("deleting the account asks first, with no gold button and the focus on Canc
   await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(fake.calls.filter((entry) => entry.call === "DELETE /api/account")).toHaveLength(1);
   // The settings record on this device is still there: the unit's screen shows its generation.
-  await openSetting(page, "Your unit");
-  await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "Second generation" })).toBeChecked();
+  await openSetting(page, "Unit and rig");
+  await expect(page.getByRole("region", { name: "Unit and rig" }).getByRole("radio", { name: "Second generation" })).toBeChecked();
 });
 
 for (const theme of ["Dark", "Sunlight"] as const) {

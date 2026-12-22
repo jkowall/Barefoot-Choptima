@@ -5,10 +5,10 @@ const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment
 const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });
 const group = (page: Page, name: string) => equipment(page).getByRole("group", { name, exact: true });
 
-/** Settings > Rig setup, the one place the saved rig is changed. */
-const setup = (page: Page) => page.getByRole("region", { name: "Rig setup" });
-async function setUpRig(page: Page, part: "Unit setup" | "Tanks & BCD" = "Unit setup") {
-  await openSetting(page, "Rig setup");
+/** Settings > Unit and rig, the one place the saved rig is changed. */
+const setup = (page: Page) => page.getByRole("region", { name: "Unit and rig" });
+async function setUpRig(page: Page, part: "Unit parts" | "Tanks & BCD" = "Unit parts") {
+  await openSetting(page, "Unit and rig");
   await setup(page).getByRole("button", { name: part, exact: true }).click();
 }
 /** Every change is written before a reload: the setup says it is busy while one is waiting. */
@@ -328,25 +328,63 @@ test("integrated assemblies stay attached while their controls and removable det
 
 test("the explorer points to the rig setup in Settings and changes none of it", async ({ page }) => {
   await explore(page);
-  for (const name of ["Equipment", "Unit setup", "Tanks & BCD"]) await expect(button(page, name)).toHaveCount(0);
+  for (const name of ["Equipment", "Unit parts", "Tanks & BCD"]) await expect(button(page, name)).toHaveCount(0);
   await button(page, "Change the rig setup in Settings").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Rig setup" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Unit and rig" })).toBeFocused();
   await expect(page).toHaveURL(/#\/settings$/);
-  await expect(setup(page)).toContainText("It changes no list, limit, or reading.");
-  // The model is loaded only on request, and it says what it is.
-  await expect(setup(page).locator("canvas")).toHaveCount(0);
-  await setup(page).getByRole("button", { name: "Show 3D" }).click();
+  await expect(setup(page)).toContainText("and no list, limit, or reading.");
+  // The model is always there, and it says what it is.
   await expect(setup(page).locator("canvas")).toBeVisible();
   await expect(setup(page)).toContainText("Illustration only. The model cannot verify installation.");
-  await setup(page).getByRole("button", { name: "Hide 3D" }).click();
-  await expect(setup(page).locator("canvas")).toHaveCount(0);
   await setup(page).getByRole("button", { name: "Granular" }).click();
   await setup(page).getByRole("button", { name: "Tanks & BCD" }).click();
   await setup(page).getByRole("button", { name: "Sidemount" }).click();
   await written(page);
   await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Rig setup / })).toBeFocused();
-  await expect(page.getByRole("button", { name: "Rig setup Sidemount · 2 × LP50" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Unit and rig / })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Unit and rig Gen 2, Sidemount · 2 × LP50" })).toBeVisible();
+});
+
+for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`the model stays in view beside the last field of Unit and rig at ${size.width.toString()} px`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize(size);
+    await explore(page);
+    await setUpRig(page, "Tanks & BCD");
+    const last = setup(page).getByRole("button", { name: "Add a stage", exact: true });
+    await last.scrollIntoViewIfNeeded();
+    await last.focus();
+    const model = setup(page).locator("canvas");
+    await expect(model).toBeInViewport({ ratio: 0.95 });
+    await expect(last).toBeInViewport({ ratio: 0.95 });
+    const [a, b] = [await model.boundingBox(), await last.boundingBox()];
+    if (!a || !b) throw new Error("Nothing to measure.");
+    expect(a.y + a.height <= b.y || b.x + b.width <= a.x).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
+  });
+}
+
+test("a wide Settings list shows the rig beside it, and a phone loads no model", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await explore(page);
+  await setUpRig(page, "Tanks & BCD");
+  await setup(page).getByRole("button", { name: "Sidemount" }).click();
+  await written(page);
+  await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
+  const rig = page.getByRole("region", { name: "My rig" });
+  await expect(rig.locator("canvas")).toBeVisible();
+  await expect(rig).toContainText("Illustration only. The model cannot verify installation.");
+  await expect(rig.locator("dl")).toContainText("Sidemount · 2 × LP50");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await rig.getByRole("button", { name: "Change the rig" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Unit and rig" })).toBeFocused();
+  // It opens at the rig's own fields. The unit itself is beside them, with no saved setup to switch.
+  await expect(setup(page).getByRole("combobox", { name: "Setup in use" })).toBeVisible();
+  await setup(page).getByRole("button", { name: "Your unit", exact: true }).click();
+  await expect(setup(page).getByRole("combobox", { name: "Setup in use" })).toHaveCount(0);
+  await expect(setup(page).getByRole("radio", { name: "Second generation" })).toBeChecked();
 });
 
 test("saves only the selected unit setup, including the display roles and bag color", async ({ page }) => {
@@ -362,7 +400,6 @@ test("saves only the selected unit setup, including the display roles and bag co
   await expect(field("Bag color")).toHaveValue("black");
   await expect(field("Controller · right")).toHaveValue("petrel3");
   await expect(field("Secondary display · left")).toHaveValue("hud");
-  await press("Show 3D");
   await field("Controller · right").selectOption("nerd2");
   await field("Bag color").selectOption("blue");
   await field("Diluent fitting").selectOption("qc6");
@@ -370,7 +407,7 @@ test("saves only the selected unit setup, including the display roles and bag co
   await setup(page).getByLabel("Skid plate").check();
   await press("Tanks & BCD");
   await press("Sidemount");
-  await press("Unit setup");
+  await press("Unit parts");
   await field("Oxygen cylinder").selectOption("offboard");
   await press("Tanks & BCD");
   await press("Doubles");
@@ -409,7 +446,7 @@ test("the optional Halcyon BCD survives reload independently of the bag and tank
   await expect(rig.locator(".rig-caption")).toContainText("BCD only");
   await setUpRig(page, "Tanks & BCD");
   await expect(bcd).toHaveValue("halcyon");
-  await setup(page).getByRole("button", { name: "Unit setup" }).click();
+  await setup(page).getByRole("button", { name: "Unit parts" }).click();
   await expect(setup(page).getByRole("combobox", { name: "Bag color" })).toHaveValue("black");
 });
 
@@ -418,7 +455,7 @@ test("only the last setup persists, with independent cylinders and explicit reli
   const row = async (value: string) => {
     await written(page);
     await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("button", { name: `Rig setup ${value}` })).toBeVisible();
+    await expect(page.getByRole("button", { name: `Unit and rig Gen 2, ${value}` })).toBeVisible();
     await setUpRig(page, "Tanks & BCD");
   };
   const control = (name: string) => setup(page).getByRole("button", { name, exact: true });
@@ -440,7 +477,7 @@ test("only the last setup persists, with independent cylinders and explicit reli
   await press("Doubles");
   await expect(control("Manifold")).toHaveAttribute("aria-pressed", "true");
   // Each layout keeps its own cylinders for the visit, also while the unit's fields show.
-  await press("Unit setup");
+  await press("Unit parts");
   await press("Tanks & BCD");
   await press("No manifold");
   await expect(control("Right · AL80")).toBeVisible();
@@ -507,7 +544,6 @@ test("phone without WebGL can still use the parts list and change equipment", as
   await button(page, "Restore all").click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await setUpRig(page, "Tanks & BCD");
-  await setup(page).getByRole("button", { name: "Show 3D" }).click();
   await expect(setup(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
   await setup(page).getByRole("button", { name: "Sidemount" }).click();
   await written(page);
@@ -597,4 +633,60 @@ test("regulators can be hidden, and stage cylinders are added, labeled, and kept
   await expect(rig.getByRole("button", { name: "Add a stage", exact: true })).toHaveCount(0);
   await rig.getByRole("button", { name: "Remove stage 1", exact: true }).click();
   await expect(rig.getByLabel("Stage 1 label")).toHaveValue("O2");
+});
+
+test("saved setups are named, switched, renamed, and deleted, each keeping its own rig", async ({ page }) => {
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  await setUpRig(page, "Tanks & BCD");
+  const rig = setup(page);
+  const press = (name: string) => rig.getByRole("button", { name, exact: true }).click();
+  const picker = rig.getByRole("combobox", { name: "Setup in use" });
+  const name = rig.getByRole("textbox", { name: "Name of the new setup" });
+  await expect(picker).toHaveValue("My rig");
+  await expect(rig.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+
+  await press("New setup");
+  await expect(name).toBeFocused();
+  await press("Create");
+  await expect(rig.getByRole("alert")).toContainText("Type a name first.");
+  await name.fill("my RIG");
+  await name.press("Enter");
+  await expect(rig.getByRole("alert")).toContainText("Another setup has that name.");
+  await name.fill(" Travel ");
+  await name.press("Enter");
+  await expect(picker).toHaveValue("Travel");
+  await expect(picker).toBeFocused();
+  await press("Single");
+  // A label typed and left by choosing another setup stays with the setup it was typed for.
+  await press("Add a stage");
+  await rig.getByLabel("Stage 1 label").fill("EAN50");
+  // selectOption alone leaves the focus in the label; a diver's tap or Tab moves it.
+  await picker.focus();
+  await picker.selectOption("My rig");
+  await expect(rig.getByRole("button", { name: "Doubles", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByLabel("Stage 1 label")).toHaveCount(0);
+  await picker.selectOption("Travel");
+  await expect(rig.getByRole("button", { name: "Single", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(rig.getByLabel("Stage 1 label")).toHaveValue("EAN50");
+
+  await press("Rename");
+  await rig.getByRole("textbox", { name: "Name of this setup" }).fill("Boat");
+  await press("Save");
+  await expect(picker).toHaveValue("Boat");
+  await page.reload();
+  await page.goto("/#/settings");
+  await expect(page.getByRole("button", { name: "Unit and rig Gen 2, Boat" })).toBeVisible();
+  await openExplorer(page);
+  await expect(equipment(page)).toContainText("Single · LP50");
+
+  await setUpRig(page, "Tanks & BCD");
+  await expect(picker.getByRole("option")).toHaveText(["Boat", "My rig"]);
+  await press("Delete");
+  const dialog = page.getByRole("dialog", { name: "Delete Boat?" });
+  await expect(dialog.getByRole("button", { name: "Cancel" }).last()).toBeFocused();
+  await dialog.getByRole("button", { name: "Delete the setup" }).click();
+  await expect(picker).toHaveValue("My rig");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await expect(rig.getByRole("button", { name: "Doubles", exact: true })).toHaveAttribute("aria-pressed", "true");
 });

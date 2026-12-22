@@ -53,7 +53,7 @@ See [Status](guide/status.md).
 ### 3D rig explorer
 
 - An illustrative 3D model of both generations on a screen of its own, opened from Today or Status, and an optional **Show 3D** view of the step in focus in the runner.
-- 20 component groups to inspect, space out, and set aside, a diver, and a choice of tanks, BCD, bag color, oxygen source, and instruments. Only the latest setup is saved.
+- 20 component groups to inspect, space out, and set aside, a diver, and a choice of tanks, BCD, bag color, oxygen source, and instruments. You can save up to ten setups and switch between them in Settings.
 - Regulators on the back-gas or sidemount cylinders, which you can hide, and up to three slung AL40 or AL80 bailout or stage cylinders on the diver's left, each with its own regulator and a label band showing your own text.
 - Short motion illustrations for eleven Assembly steps, with play, pause, and a position slider. They are approximate, and the model cannot verify fit or installation.
 

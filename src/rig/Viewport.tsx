@@ -22,10 +22,12 @@ interface Props {
   onDetails?: (details: Details) => void;
   rear?: boolean;
   onFace?: (face: Face) => void;
+  /** How long the model must stay on screen before it loads. Building it holds up the first taps. */
+  delay?: number;
 }
 
 /** Lazy, on-demand WebGL. Keep every text and checklist control outside the canvas. */
-export function Viewport({ generation, view, onPick, onDetails, onFace, rear = false }: Props) {
+export function Viewport({ generation, view, onPick, onDetails, onFace, rear = false, delay = 0 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof createScene> | null>(null);
   const [phase, setPhase] = useState<"loading" | "visible" | "fallback">("loading");
@@ -53,6 +55,7 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
     const node = canvas.current;
     if (!node) return;
     let closed = false;
+    let timer: number | undefined;
     function fallback() {
       if (closed) return;
       scene.current?.dispose();
@@ -72,17 +75,18 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
     const observer = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) {
         observer.disconnect();
-        void start();
+        timer = window.setTimeout(() => void start(), delay);
       }
     });
     observer.observe(node);
     return () => {
       closed = true;
       observer.disconnect();
+      window.clearTimeout(timer);
       scene.current?.dispose();
       scene.current = null;
     };
-  }, [generation, media, mount, unitKey, retry, interactive]);
+  }, [generation, media, mount, unitKey, retry, interactive, delay]);
   useEffect(() => { scene.current?.update(view); }, [view]);
   const setAspect = useEffectEvent(() => {
     scene.current?.command(rear ? "rear" : "home");

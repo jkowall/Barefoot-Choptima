@@ -4,7 +4,7 @@ An account is optional. It has one use: to keep your own devices in step. Everyt
 
 ## Signing in
 
-Settings > Account offers sign-in with Google and with Apple. The app does not ask them for your name or email address and stores neither. Signing in by itself copies nothing. You can link both to one account, see the browsers that are signed in, end any of them, sign out, and delete the account.
+Settings > Account, or "Sign in and sync" in the [menu under your initials](today.md#the-menu-under-your-initials), offers sign-in with Google and with Apple. The app does not ask them for your name or email address and stores neither. Signing in by itself copies nothing. You can link both to one account, see the browsers that are signed in, end any of them, sign out, and delete the account.
 
 ## Starting to sync
 

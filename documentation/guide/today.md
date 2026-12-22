@@ -68,6 +68,17 @@ When you scan the [Preflight tag](settings.md#preflight-tag), Today opens with a
 
 ## Today and the other screens
 
-The navigation reads Today, Run, Cells, Status, and History, at the bottom of a phone and across the top of a wide window. Settings is beside it in a wide window, and a button at the top of Today on a phone. "Run" opens the run in focus: the one you chose on Today, otherwise the most recently active run. With no run open it says "No run is open" and offers "Go to Today". While you run a list the navigation is hidden: "Today" at the top leaves the run open and goes back to Today.
+The navigation reads Today, Run, Cells, Status, and History, at the bottom of a phone and across the top of a wide window. "Run" opens the run in focus: the one you chose on Today, otherwise the most recently active run. With no run open it says "No run is open" and offers "Go to Today". While you run a list the navigation is hidden: "Today" at the top leaves the run open and goes back to Today.
+
+## The menu under your initials
+
+The round button at the top right opens your menu, on every screen except while you run a list or explore the rig. It shows your initials once you enter a name, which stays on this device, on the color of your own bag. A red bag leaves it dark, because red in this app means something failed or is out of range.
+
+- **Sign in and sync**, or **Account and sync** once this device syncs, with when it last synced. If syncing needs you, the button has a violet mark and this line says why. See [Account and sync](account-and-sync.md).
+- **Unit and rig**, **Export and import**, and **Settings**. See [Settings and your records](settings.md).
+- **User guide**, in a new tab.
+- **Dark**, **Sunlight**, or **Match device**, for a quick change on deck.
+
+The other Barefoot apps, Blender and Planner, are behind the button with nine dots beside it, or at the end of the menu on a smaller screen. Each opens in a new tab, and no record goes from one app to another.
 
 For the full detail, see [Screens and flows](../flows.md).

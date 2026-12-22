@@ -13,7 +13,7 @@ Every screen has two parts.
 
 The pictures are rendered from the 3D explorer's own model by `node scripts/render-rig-stills.mjs` into `src/rig/stills/`, and `src/app/stills.ts` chooses one through the explorer's step-to-part map, so a still and the 3D view never point at different parts. The two parts drawn inside a see-through outline of the unit (the counterlungs and the electronics) have a second picture for Sunlight, because the outline takes the theme's neutral. Every stage with a picture says "Illustration only". A still shows equipment and never a state: no color, light, or mark on it says anything about the diver's unit. The interactive model still opens only on request.
 
-The diver's menu is one button at the end of the navigation, on every screen but a run and the rig explorer: their initials, from the name in Settings, on a disc in their own bag's color. It opens over a small picture of their unit and leads to sign-in and sync, Unit and rig, export, Settings, and the user guide, with the theme switch in reach for a bright day. Beside it on a wide screen, nine dots open the other Barefoot apps by their badges; on a phone they are the last part of the menu, which is a sheet from the bottom. A run shows neither.
+The diver's menu is one button at the end of the navigation, on every screen but a run and the rig explorer: their initials, from the name in Settings, on a disc in their own bag's color. It opens over a small picture of their unit and leads to sign-in and sync, Unit and rig, export, Settings, and the user guide, with the theme switch in reach for a bright day. Beside it on a wide screen, nine dots open the other Barefoot apps by their badges; under 900 px they are the last part of the menu. On a phone the menu is a sheet from the bottom, and from 600 px a panel under its button. A run shows neither.
 
 A screen shows one thing at a time. A run hides the navigation and offers Today and All steps instead, with Back beside each step's main action. Status shows one chart, with the others listed beneath it by their latest values. Settings is a list of rows, each opening its own screen; on a wide screen the diver's rig stands beside the list.
 
@@ -36,7 +36,7 @@ A screen shows one thing at a time. A run hides the navigation and offers Today 
 - The ribbon red (`--bf-brand-red`, `#9e2a1f`) belongs to the logo and to brand chrome, such as the rule across the top of the documentation site. The app's screens do not use it, and it never marks a state.
 - No button is red. Deleting or removing uses a neutral outlined button with the delete icon, and the confirmation dialog that follows carries the weight.
 - Status colors carry meaning only. They are never decoration.
-- The disc behind the diver's initials takes the bag color they chose (`--bf-rig-*`). It is their equipment, never a state, and those colors are used on no other control. When syncing waits for the diver, the disc carries the caution triangle, and the menu says why in words. There is no mark for a sync that works.
+- The disc behind the diver's initials takes the bag color they chose (`--bf-rig-*`). It is their equipment, never a state, and those colors are used on no other control. A red bag leaves the disc dark, because a red button would read as a failure. When syncing waits for the diver, the disc carries the caution triangle, and the menu says why in words. There is no mark for a sync that works.
 
 ## Color meaning (safety rules)
 

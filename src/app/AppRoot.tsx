@@ -57,7 +57,7 @@ export function AppRoot() {
     if (subscriptionGates()) void refreshSubscription();
   }, []);
 
-  // Held with the screen it was opened on, so going to another, also with the browser's Back, closes it.
+  /** The menu that is open, with the screen it was opened on. */
   const [menu, setMenu] = useState<{ readonly kind: MenuKind; readonly route: typeof route } | undefined>(undefined);
 
   const store = useApp((state) => state.repo)?.sync;
@@ -94,10 +94,13 @@ export function AppRoot() {
   // Maintenance is a row of Settings, so Settings stays marked in the navigation while it shows.
   const marked = active === "maintenance" ? "settings" : active === "explorer" ? undefined : active;
   const focused = active === "explorer" || (active === "run" && runInFocus(runs, currentRunId));
+  // Going to another screen, also with the browser's Back, closes the menu for good: it does not wait
+  // for the diver to come back to the screen it was opened on.
+  if (menu !== undefined && (menu.route !== route || focused)) setMenu(undefined);
   return (
     <>
     {/* Before the shell: a panel that closes gives the focus back first, and the screen it led to then takes it. */}
-    <Menus onClose={() => setMenu(undefined)} open={!focused && menu?.route === route ? menu.kind : undefined} settings={settings} />
+    <Menus onClose={() => setMenu(undefined)} open={menu?.kind} settings={settings} />
     <AppShell
       {...(marked === undefined ? {} : { active: marked })}
       focused={focused}

@@ -1,7 +1,7 @@
 /**
  * The two buttons at the end of the navigation and what they open: the diver's own menu, under their
- * initials, and the other Barefoot apps. Each opens as a dialog: a panel under the button on a wide
- * screen, a sheet from the bottom on a phone, where the apps are part of the diver's menu.
+ * initials, and the other Barefoot apps. Each opens as a dialog: a panel under the button, or on a
+ * phone a sheet from the bottom. Under 900 px the apps are part of the diver's menu.
  *
  * Nothing here makes a request. What the menu says of sync is what this device knows by itself, and
  * the name is the one in Settings: an account has none (documentation/backend.md).
@@ -19,7 +19,7 @@ import { unitStill } from "./stills";
 import { openSettingsSection, updateSettings, useApp, type SettingsSection } from "./store";
 import { hasSyncIssues } from "./SyncNotices";
 import { useSyncStatus } from "./sync";
-import { APPEARANCE, ERRORS, GENERATION_SHORT, MENU, NAV, SETTINGS, SIBLINGS, STAGE, SYNC } from "./words";
+import { APPEARANCE, ERRORS, FIRST_RUN, MENU, NAV, SETTINGS, SIBLINGS, STAGE, SYNC } from "./words";
 
 export type MenuKind = "diver" | "apps";
 
@@ -46,7 +46,10 @@ function useSyncState(): SyncState {
   return { syncs: true, line: MENU.synced(formatTimeOrDay(state.syncedAt, clockNow())), attention: false };
 }
 
-/** The diver's initials on their own bag's color, or a figure while Settings holds no name. */
+/**
+ * The diver's initials on their own bag's color, or a figure while Settings holds no name. A red bag
+ * leaves the disc dark: a red button would read as a failure (AGENTS.md, Color meaning).
+ */
 function Avatar({ settings, large = false }: { readonly settings: Settings; readonly large?: boolean }) {
   const initials = initialsOf(settings.diverName);
   return (
@@ -145,6 +148,7 @@ function DiverMenu({ settings, onClose }: { readonly settings: Settings; readonl
     navigate("settings");
   };
   const { generation } = settings;
+  const rig = settings.rig ?? initialRig;
   return (
     <>
       <header className="bf-menu__head">
@@ -154,7 +158,11 @@ function DiverMenu({ settings, onClose }: { readonly settings: Settings; readonl
           {settings.diverName === undefined
             ? <button className="bf-menu__name bf-menu__name--add" onClick={() => go("people")} type="button">{MENU.addName}</button>
             : <p className="bf-menu__name">{settings.diverName}</p>}
-          <p className="bf-menu__rig">{settings.rig?.name ?? (generation === undefined ? "" : SETTINGS.values.unit(GENERATION_SHORT[generation], rigLabel(settings.rig ?? initialRig)))}</p>
+          {generation !== undefined && (
+            <p className="bf-menu__rig">
+              {[FIRST_RUN.generationOptions[generation], ...(rig.name === undefined ? rigLabel(rig).split(" \u00b7 ") : [rig.name])].map((line) => <span key={line}>{line}</span>)}
+            </p>
+          )}
         </div>
         <IconButton icon={<CloseIcon />} label={MENU.close} onClick={onClose} variant="quiet" />
         <p className="bf-menu__illustration">{STAGE.illustration}</p>

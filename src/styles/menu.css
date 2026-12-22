@@ -1,6 +1,6 @@
 /* The buttons at the end of the navigation, the menu under the diver's initials, and the app switcher.
-   Under 900 px the menu is a sheet from the bottom and holds the apps too; from 900 px each is a
-   panel under its button. */
+   On a phone the menu is a sheet from the bottom; from 600 px it is a panel under its button. Under
+   900 px it holds the apps too, which have a button of their own from there. */
 .bf-tools { display: flex; align-items: center; gap: var(--bf-space-1); }
 .bf-tools__button {
   position: relative;
@@ -32,7 +32,8 @@
 }
 .bf-tools__mark .bf-icon { width: 12px; height: 12px; stroke-width: 2.5; }
 
-/* The diver's own bag color. It is equipment, never a state; the ink on each keeps 4.5:1 (contrast.test.ts). */
+/* The diver's own bag color. It is equipment, never a state, so a red bag keeps the dark disc: red on a
+   button would read as a failure. The ink on each keeps 4.5:1 (contrast.test.ts). */
 .bf-avatar {
   display: grid;
   width: 40px;
@@ -49,7 +50,6 @@
   letter-spacing: 0.02em;
   line-height: 1;
 }
-.bf-avatar[data-bag="red"] { background: var(--bf-rig-red); }
 .bf-avatar[data-bag="blue"] { background: var(--bf-rig-blue); }
 .bf-avatar[data-bag="olive"] { background: var(--bf-rig-olive); }
 .bf-avatar[data-bag="pink"] { color: var(--bf-avatar-dark); background: var(--bf-rig-pink); }
@@ -94,6 +94,7 @@
 .bf-menu__name { margin-top: var(--bf-space-2); font-family: var(--bf-font-display); font-size: var(--bf-text-lg); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .bf-menu__name--add { min-height: var(--bf-target-min); margin: 0; padding: 0; border: 0; color: var(--bf-text); background: transparent; text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
 .bf-menu__rig { font-size: var(--bf-text-sm); line-height: 1.35; }
+.bf-menu__rig span { display: block; }
 .bf-menu__head .bf-icon-button { position: absolute; top: var(--bf-space-2); right: var(--bf-space-2); color: var(--bf-text); }
 .bf-menu__illustration { position: absolute; right: var(--bf-space-3); bottom: 6px; font-size: 12px; line-height: 1.3; }
 
@@ -125,7 +126,8 @@
   .bf-menu__item:hover, .bf-tools__button:hover, a.bf-apps__app:hover { background: var(--bf-surface-2); }
 }
 .bf-menu__theme { display: grid; gap: var(--bf-space-3); padding: var(--bf-space-3) var(--bf-space-5) var(--bf-space-4); border-top: 1px solid var(--bf-line); }
-.bf-menu__theme .bf-choice__option { font-size: var(--bf-text-sm); }
+/* Each segment as wide as its word asks, so the longest stays on one line. */
+.bf-menu__theme .bf-choice--joined .bf-choice__option { flex: 1 1 auto; padding: var(--bf-space-1) var(--bf-space-2); font-size: var(--bf-text-sm); }
 .bf-menu__apps { display: grid; gap: var(--bf-space-2); padding: var(--bf-space-4) var(--bf-space-5) 0; border-top: 1px solid var(--bf-line); }
 .bf-menu__heading { font-size: var(--bf-text-base); font-weight: 600; line-height: 1.3; }
 .bf-menu__bar { display: flex; align-items: center; justify-content: space-between; padding: var(--bf-space-2) var(--bf-space-2) 0 var(--bf-space-5); }
@@ -139,24 +141,36 @@
 .bf-apps__note { color: var(--bf-text-muted); font-size: 13px; font-weight: 400; }
 
 @media (min-width: 600px) {
-  .bf-menu { width: 24rem; margin: auto auto 0; }
+  .bf-menu {
+    /* Under the stage's title row, or from 900 px the navigation. */
+    --bf-menu-top: 66px;
+    width: 22rem;
+    max-height: calc(100svh - var(--bf-menu-top) - env(safe-area-inset-top) - var(--bf-space-4));
+    margin: calc(var(--bf-menu-top) + env(safe-area-inset-top)) max(var(--bf-content-pad), env(safe-area-inset-right)) auto auto;
+    border-bottom: 1px solid var(--bf-line-strong);
+    border-radius: 14px;
+  }
+  .bf-menu__panel { padding-bottom: var(--bf-space-4); }
+  /* A panel under its button covers little, so what is behind it stays in view. */
+  .bf-menu::backdrop,
+  :root[data-theme="light-hc"] .bf-menu::backdrop { background: transparent; }
+}
+/* A phone on its side: the name in a row beside the disc, and no picture, so the items start in view. */
+@media (max-height: 480px) {
+  .bf-menu__head { min-height: 0; }
+  .bf-menu__unit, .bf-menu__illustration { display: none; }
+  .bf-menu__who { width: calc(100% - var(--bf-target-min)); grid-template-columns: auto minmax(0, 1fr); column-gap: var(--bf-space-4); }
+  .bf-menu__who .bf-avatar { grid-row: 1 / span 2; }
+  .bf-menu__name { align-self: end; margin-top: 0; }
+  .bf-menu__rig span { display: inline-block; margin-right: 0.25em; }
+  .bf-menu__rig span:not(:last-child)::after { content: ","; }
 }
 @media (min-width: 900px) {
   .bf-tools__apps { display: grid; }
   .bf-topnav .bf-tools { margin-right: -4px; }
   .bf-topnav .bf-tools__button[data-active]::before { position: absolute; top: -8px; right: 2px; left: 2px; height: 3px; background: var(--bf-text); content: ""; }
-  .bf-menu {
-    width: 22rem;
-    max-height: calc(100svh - var(--bf-topnav-h) - var(--bf-space-6));
-    margin: calc(var(--bf-topnav-h) + env(safe-area-inset-top) + var(--bf-space-1)) max(var(--bf-content-pad), env(safe-area-inset-right)) auto auto;
-    border-bottom: 1px solid var(--bf-line-strong);
-    border-radius: 14px;
-  }
+  .bf-menu { --bf-menu-top: calc(var(--bf-topnav-h) + var(--bf-space-1)); }
   /* The apps are behind their own button here. */
   .bf-menu__apps { display: none; }
-  .bf-menu__panel { padding-bottom: 0; }
-  .bf-menu[data-kind="apps"] .bf-menu__panel { padding-bottom: var(--bf-space-4); }
-  /* A panel under its button covers little, so what is behind it stays in view. */
-  .bf-menu::backdrop { background: transparent; }
-  :root[data-theme="light-hc"] .bf-menu::backdrop { background: transparent; }
+  .bf-menu[data-kind="diver"] .bf-menu__panel { padding-bottom: 0; }
 }

@@ -199,13 +199,13 @@ The diver's own reminders, the cell order lead time, and the calendar file ([Mai
 
 ## Menu
 
-`src/app/AppMenu.tsx`. A button with the diver's initials (`src/app/initials.ts`, from `diverName`; a figure while there is none) ends the navigation row, or the stage's title row under 900 px, on every screen but a run in focus and the rig explorer. It opens a modal dialog: the name, or Add your name, and the unit and rig; Sign in and sync, or Account and sync on a device that syncs, with what this device knows of its sync; Unit and rig; Export and import; Settings; the user guide in a new tab; and the theme. Each opens the screen it names in Settings. The theme is written at once through `updateSettings()`. The native apps have no sign-in yet and leave its row out.
+`src/app/AppMenu.tsx`. A button with the diver's initials (`src/app/initials.ts`, from `diverName`; a figure while there is none) ends the navigation row, or the stage's title row under 900 px, on every screen but a run in focus and the rig explorer. The disc behind them has the color of the diver's bag, and stays dark for a red one. It opens a modal dialog: the name, or Add your name, and the unit and rig; Sign in and sync, or Account and sync on a device that syncs, with what this device knows of its sync; Unit and rig; Export and import; Settings; the user guide in a new tab; and the theme. Each opens the screen it names in Settings. The theme is written at once through `updateSettings()`. The native apps have no sign-in yet and leave its row out.
 
 The menu makes no request. Its sync line comes from the stored sync state and from how this tab's last sync ended, so it reads the same offline, and it does not say whether a device that never synced is signed in: the Account screen asks the server that. When syncing is paused, has stopped, or left records behind, the button carries the caution mark and its name says so.
 
 The other Barefoot apps are behind a second button from 900 px, and the last part of the menu below that. They are the plain links of `src/app/siblings.ts`, in a new tab.
 
-Escape, the close button, a press outside, and going to another screen close either one. Which one is open is never in the address.
+Escape, the close button, a press outside, and going to another screen close either one, and it stays closed when the diver comes back to that screen. Which one is open is never in the address.
 
 ## Settings (`#/settings`)
 

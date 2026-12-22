@@ -135,12 +135,16 @@ describe("the diver's initials", () => {
 
   it.each([
     ["avatar-light", "avatar-black"],
-    ["avatar-light", "rig-red"],
     ["avatar-light", "rig-blue"],
     ["avatar-light", "rig-olive"],
     ["avatar-dark", "rig-pink"],
     ["avatar-dark", "rig-white"],
   ])("%s reads on %s", (ink, fill) => {
     expect(contrastRatio(value(ink), value(fill))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("never stand on red, which is for a failed or out-of-range state and never for a button", () => {
+    const menu = readFileSync(new URL("../styles/menu.css", import.meta.url), "utf8");
+    expect(menu).not.toMatch(/rig-red|brand-red|--bf-danger/);
   });
 });

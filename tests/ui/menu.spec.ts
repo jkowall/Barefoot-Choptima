@@ -81,6 +81,11 @@ for (const [size, viewport] of [["phone", { width: 375, height: 812 }], ["deskto
       await page.goBack();
       await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
       await expect(menu(page)).toBeHidden();
+      // It stays closed on the screen it was opened on, too.
+      await page.goForward();
+      await expect(page.getByRole("heading", { level: 1, name: "Cells" })).toBeVisible();
+      await expect(menu(page)).toBeHidden();
+      await page.goBack();
       await page.getByRole("button", { name: "Start Assembly" }).first().click();
       await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
       await expect(menuButton(page)).toHaveCount(0);

@@ -9,6 +9,7 @@ import { Button, ChevronRightIcon } from "../ui";
 import { bcdNames, defaultUnit, initialRig, mediaNames, rigLabel, unitChoices, type Media } from "./config";
 import { available, controlsFor } from "./controls";
 import { Choices, Equipment } from "./Equipment";
+import type { DiverPose } from "./framing";
 import { cueFor, inTray } from "./guide";
 import { canDetach, coversTanks, isRemoved, keyOf, partIds, parts, partsForStep, recordLinks, stepPart, togglePart, trayOwner, type PartId, type Selection } from "./parts";
 import type { Details, Face, Layers, View } from "./scene";
@@ -155,6 +156,7 @@ export function RigViewer({ generation }: { generation: UnitGeneration }) {
   const [gear, setGear] = useState<keyof typeof gearNames>("cylinders");
   const [actions, setActions] = useState<string[]>([]);
   const [layers, setLayers] = useState<Layers>(stages.unit);
+  const [diverPose, setDiverPose] = useState<DiverPose>("auto");
   const [selected, setSelected] = useState<Selection>();
   const [face, setFace] = useState<Face>();
   const [details, setDetails] = useState<Details>({});
@@ -178,8 +180,8 @@ export function RigViewer({ generation }: { generation: UnitGeneration }) {
     ? cells.find(entry => entry.state.status === "in-service" && "Cell " + entry.state.position === selected.detail)
     : undefined;
   const stage = (Object.keys(stages) as Stage[]).find(k => layerKeys.every(layer => layers[layer] === stages[k][layer]));
-  const preview = following ? checklistView({ ...unitView, rig, layers, tray }, run, step) : undefined;
-  const view: View = preview ?? { rig, layers, tray, selected: mode === "parts" ? selected : undefined, isolated, actions, spread: canExplode ? spread / 100 : 0 };
+  const preview = following ? checklistView({ ...unitView, rig, layers, tray, diverPose }, run, step) : undefined;
+  const view: View = preview ?? { rig, layers, tray, diverPose, selected: mode === "parts" ? selected : undefined, isolated, actions, spread: canExplode ? spread / 100 : 0 };
   const focus = view.selected;
   function toggleAction(action: string) {
     if (action === "rearZipper" && (layers.diver || layers.bcd || layers.tanks)) setIsolated(true);
@@ -241,6 +243,12 @@ export function RigViewer({ generation }: { generation: UnitGeneration }) {
       <div className="rig-top">
         <div><p className="bf-eyebrow">Equipment · {GENERATION_SHORT[generation]}</p><h2>Rig explorer</h2></div>
         <Choices label="View stage" options={{ unit: "Unit", rig: "Rig", diver: "Diver" }} value={isolated ? undefined : stage} choose={changeStage} />
+        {visibleLayers.diver && (
+          <div className="rig-pose">
+            <span className="bf-eyebrow">Pose</span>
+            <Choices label="Diver pose" options={{ auto: "Auto", upright: "Upright", prone: "Prone" }} value={diverPose} choose={setDiverPose} />
+          </div>
+        )}
       </div>
       <div className="rig-main">
         <div className="rig-visual">

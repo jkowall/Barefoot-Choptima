@@ -6,6 +6,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Added
 
+- In the rig explorer, choose Diver and select Prone or Upright on any screen. Auto keeps the existing layout based on the shape of the view.
 - A printable QR tag that opens the app with a prompt to start or continue Preflight. Scanning starts nothing on its own.
 - A unit history report in History: the unit, every cell with its dates, latest reading, and history, and the last ten completed builds, printable or saved as a PDF.
 - Compare cells from a dive log on Status: a CSV file from the controller's software, read on the device and not saved, with each cell charted against the others and a stretch where one sits apart flagged as possible.
@@ -26,6 +27,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Fixed
 
+- The diver's hands now have correctly oriented thumbs, curled fingers that join the palms smoothly and nails that follow the fingertips.
 - Navigation labels stay readable when switching between Dark and Sunlight in Settings or through Match device. Text, borders and backgrounds now change color together.
 
 ## [0.1.0] - 2026-12-21

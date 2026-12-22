@@ -1,6 +1,31 @@
 import { BoxGeometry, Group, Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { fit, focusAngle, projectedBounds, shadowFrame, transition } from "./framing";
+import { diverAngle, fit, focusAngle, projectedBounds, rigRotation, shadowFrame, transition } from "./framing";
+
+describe("diver pose", () => {
+  it("keeps the prone diver horizontal with tanks above the chest and the stage side in view", () => {
+    const eye = diverAngle("prone").normalize();
+    for (const wide of [true, false]) for (const slung of [true, false]) {
+      const pose = rigRotation(wide, slung, "prone");
+      const head = new Vector3(0, 1, 0).applyEuler(pose);
+      const chest = new Vector3(0, 0, 1).applyEuler(pose);
+      const left = new Vector3(1, 0, 0).applyEuler(pose);
+      expect(head.x).toBeCloseTo(-1);
+      expect(head.y).toBeCloseTo(0);
+      expect(head.dot(eye)).toBeGreaterThan(0);
+      expect(chest.y).toBeLessThan(-.9);
+      expect(chest.dot(eye)).toBeGreaterThan(0);
+      expect(left.dot(eye)).toBeGreaterThan(.8);
+    }
+  });
+
+  it("uses the wide angle only in Auto and keeps Upright vertical on a wide canvas", () => {
+    const up = new Vector3(0, 1, 0);
+    expect(up.clone().applyEuler(rigRotation(false, true))).toEqual(up);
+    expect(up.clone().applyEuler(rigRotation(true, true, "auto")).x).toBeGreaterThan(.9);
+    expect(up.clone().applyEuler(rigRotation(true, true, "upright"))).toEqual(up);
+  });
+});
 
 describe("orthographic component focus", () => {
   it.each([.72, 1.95])("frames only visible selected surfaces on a rotated rig at aspect %s", aspect => {

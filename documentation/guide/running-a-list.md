@@ -37,6 +37,14 @@ A required reading must be typed before the step can be completed. The button st
 
 A value outside its expected range shows a flag at once. The value is still recorded exactly as typed. Both ends of a range belong to it, so a value equal to the minimum or the maximum raises no flag. The full flag, beside the field, keeps the range's condition and says where the range comes from. For example, a cell millivolt range is for Analytical Industries cells, and on a Quick check the range is the manufacturer's Assembly range, applied by this app. Where this app applies a range the manufacturer's list does not print for that reading, the flag says so. A flag is not a verdict.
 
+## Gas analysis on Build step 3
+
+Each cylinder has its own readings and messages. The reason for a caution stays visible. Open **Why it matters** for more detail. The summary and printable build sheet show the cautions again, including on earlier runs.
+
+- The oxygen cylinder shows a calibration caution below 100% O₂. Below 70%, it also identifies the controller calibration limit in [Dive Rite's manual](https://manuals.diverite.com/manuals/o2ptima-cm/basic-operation-use/oxygen-sensor-calibration/).
+- For diluent and bailout, the app cautions below 18% O₂, with a stronger warning below 16% about loss of consciousness when breathing the gas directly near the surface. Above 21% it flags the risk of oxygen toxicity at depth. These are [app cautions](../engine.md#gas-analysis). A cylinder analysis alone cannot establish whether a mix is breathable at any depth or what is in the loop.
+- Percentages must be from 0 through 100. The oxygen cylinder requires more than 0% O₂. If you enter helium, the same cylinder needs an O₂ reading and the two percentages cannot exceed 100% together. The remaining percentage is an estimate of nitrogen by difference. Leaving helium blank gives no estimate.
+
 ## Timers
 
 Three Build steps have timers: the negative pressure test (step 24, minimum 30 seconds), the positive pressure test (step 25, minimum 2 minutes), and the prebreathe (step 28, minimum 5 minutes). The official list gives minimum durations for the two pressure tests and a 5-minute prebreathe. The app turns each into a timer minimum, and the 300-second minimum on the prebreathe is the app's completion rule. The countdown and the labels are the app's.

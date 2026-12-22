@@ -5,6 +5,7 @@
  * The alert wording is every string, with its severity, that these produce:
  * - the cell messages, src/engine/cells/messages.ts (expiry, date code, linearity flags and
  *   results, the standing notes, the threshold notes, the ratio band caption);
+ * - the gas analysis messages, src/engine/gasMessages.ts;
  * - the range flag words, src/engine/rangeMessages.ts;
  * - the Status dashboard notes and captions, src/engine/stats/messages.ts;
  * - the in-water cell comparison from a dive log, src/engine/cells/divergenceMessages.ts;
@@ -37,7 +38,7 @@
  * values and thresholds and are shown in the current words (documentation/cells.md, section 7).
  * Recording the version on a run would change the event model, which is the owner's decision.
  *
- * Nothing has been released. Version 1 is the wording as of 20 December 2026, after the
+ * Version 1 is the wording as of 20 December 2026, after the
  * independent wording review of 19 December 2026 was applied. Version 2 adds the check a cell's
  * page shows for a reading the run could not measure (`POSITION_NOT_CHECKED`). Version 3 is the
  * second wording pass on 20 December 2026. Version 4 adds to the corpus what that pass introduced
@@ -72,6 +73,7 @@
  * Version 15 follows the owner's decision of 22 December 2026 to call Assembly "Build" and Survival
  * "Quick check" in the app: the notes use those names, say "run" where "build" meant either list, and
  * keep "Assembly" for the manufacturer's own list. No value, severity, or cause changed.
+ * Version 16 adds gas analysis messages and distinguishes missing from invalid oxygen in cell checks.
  */
 
 export interface AlertWordingEntry {
@@ -81,7 +83,7 @@ export interface AlertWordingEntry {
 }
 
 /** The version of the alert wording the code produces. Equal to the newest manifest entry's. */
-export const ALERT_WORDING_VERSION = 15;
+export const ALERT_WORDING_VERSION = 16;
 
 export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 1, hash: "f70b8f045ba0bb7cac365d1e1d6571221d0718a5f37d574f94cf9d32db7142e0" },
@@ -99,4 +101,5 @@ export const ALERT_WORDING_MANIFEST: readonly AlertWordingEntry[] = [
   { version: 13, hash: "df447fdcec9d9449b2a3f7cfdee097c7c7f34fd202cb1111c2e2cb26fd7128df" },
   { version: 14, hash: "1b7733c8f283e3cbbb8148cc33ef809cad388a8d98264d1e5e8608012c9529c9" },
   { version: 15, hash: "1dd341e464e7d757188acc24f9ff2e3b57815b8173bb3768472370b77de7d597" },
+  { version: 16, hash: "81c0bc56fd66a6f6f7458e59cc6c71b99f467226c4dfe2944a0c7e8aee6718db" },
 ];

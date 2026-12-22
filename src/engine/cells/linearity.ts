@@ -4,6 +4,7 @@
  * carries one, and flags name positions. It never says a cell is fit to dive.
  */
 import type { CellPosition } from "../../checklists/types";
+import { analyzedFraction } from "../gas";
 import { parseDecimal } from "../values";
 import type { CellRatio, CellReading, LinearityFlag, LinearityResult, LinearityThresholds } from "./types";
 
@@ -46,22 +47,11 @@ export function readingResolution(airRaw: string, airMv: number, oxygenRaw: stri
   return (1 + hOxygen / oxygenMv) / (1 - hAir / airMv) - 1;
 }
 
-/**
- * A percentage as a fraction, divided by 100 in decimal before it is read as a number: 94.99 gives
- * the number written 0.9499. Binary division can land just below it (0.35 / 100 is
- * 0.0034999999999999996), which would show a typed analysis one hundredth low once display
- * rounding works on written digits.
- */
-function percentToFraction(percent: number): number {
-  const [mantissa = "0", exponent = "0"] = percent.toExponential().split("e");
-  return Number(`${mantissa}e${Number(exponent) - 2}`);
-}
-
-/** 3.4.2: the analyzed fraction when the percentage parses and is above zero, else 1 by default. */
+/** 3.4.2: missing and recorded-but-invalid analyses have different meanings. */
 export function oxygenFraction(percent: string | undefined): LinearityResult["oxygenFraction"] {
-  const parsed = percent === undefined ? undefined : parseDecimal(percent.trim());
-  if (parsed === undefined || !parsed.ok || !(parsed.value > 0)) return { value: 1, origin: "default" };
-  return { value: percentToFraction(Math.min(parsed.value, 100)), origin: "analyzed" };
+  if (percent === undefined) return { value: 1, origin: "default" };
+  const value = analyzedFraction(percent.trim());
+  return value === undefined ? { value, origin: "invalid" } : { value, origin: "analyzed" };
 }
 
 /** 3.4.4: the median; with an even count, the mean of the two middle values. */
@@ -110,7 +100,7 @@ export function checkLinearity(input: LinearityInput): LinearityResult {
   }
 
   const fraction = oxygenFraction(input.oxygenPercent);
-  const expectedRatio = fraction.value / AIR_OXYGEN_FRACTION;
+  const expectedRatio = fraction.value === undefined ? undefined : fraction.value / AIR_OXYGEN_FRACTION;
   const medianRatio = median(measured.map((cell) => cell.ratio));
   const n = measured.length;
 
@@ -133,7 +123,7 @@ export function checkLinearity(input: LinearityInput): LinearityResult {
   }
 
   // 3.6: absolute check.
-  const absolute = measured.map((cell) => ({
+  const absolute = expectedRatio === undefined ? [] : measured.map((cell) => ({
     cell,
     deviation: Math.abs(cell.ratio - expectedRatio) / expectedRatio,
     direction: directionOf(cell.ratio, expectedRatio),
@@ -144,7 +134,7 @@ export function checkLinearity(input: LinearityInput): LinearityResult {
     medianRatio !== undefined && n >= 2 && exceeding.length === n && exceeding.every((entry) => entry.direction === sharedDirection) && sharedDirection !== undefined;
 
   const flags: LinearityFlag[] = [];
-  if (wholeSet) {
+  if (wholeSet && expectedRatio !== undefined) {
     flags.push({
       kind: "all-cells-off-expected",
       positions: [],

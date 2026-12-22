@@ -37,6 +37,9 @@ export const SURFACE_PRESSURE_UNUSABLE: Notice = {
   text: "Not used for trends: enter a number of millibar from 500 to 1100.",
 };
 
+/** A pressure alone cannot normalize an old record with an invalid oxygen analysis. */
+export const TREND_INVALID_OXYGEN = "Invalid oxygen analysis. This reading cannot be normalized.";
+
 /** A change in millivolts to one decimal place, without a sign. */
 export function formatMillivolts(value: number): string {
   return `${(Math.round(Math.abs(value) * 10) / 10).toFixed(1)} mV`;
@@ -78,7 +81,7 @@ export function describeDrift(estimate: DriftEstimate): DriftMessage {
     estimate.basis === "normalized"
       ? `Each reading is scaled to 1013 mbar and to 100% oxygen, with the surface pressure recorded with its run and the oxygen fraction that run's check used.${assumed}`
       : estimate.withPressure === 0
-        ? "Readings as typed. No run with these readings has a usable surface pressure, so changes in weather or altitude are part of this trend."
-        : `Readings as typed. ${estimate.withPressure.toString()} of ${total.toString()} runs recorded a usable surface pressure; the trend is normalized only when every reading has one.`;
+        ? "Readings as typed. No run with these readings has both a usable surface pressure and oxygen fraction. Changes in weather or altitude can affect this trend."
+        : `Readings as typed. ${estimate.withPressure.toString()} of ${total.toString()} runs have both a usable surface pressure and oxygen fraction. Normalization requires both for every reading.`;
   return { severity: "note", headline, detail, basis };
 }

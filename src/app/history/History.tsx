@@ -10,6 +10,8 @@ import { addedMark, addedMarkFor, allFieldsAddedNote, isNewerContent, stepsOf, t
 import { formatClock, formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
 import { headerLines } from "../runHeader";
+import { analyzeGas } from "../../engine/gas";
+import { GasNotices } from "../runner/GasNotices";
 import { recordedEntries } from "../runner/values";
 import { cellFlagCount } from "../stats";
 import { isUnresolved, standingOf } from "../standing";
@@ -281,6 +283,9 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
                       ))}
                     </dl>
                   )}
+                  {stepState?.status === "completed" && analyzeGas(step.fields, stepState.values).map((group) => (
+                    <GasNotices group={group} key={group.cylinder} print />
+                  ))}
                   {sorbAlert !== undefined && <Callout title={sorbAlert.text} tone={severityTone(sorbAlert.severity)} />}
                   {timer !== undefined && (
                     <p className="bf-sheet__line">

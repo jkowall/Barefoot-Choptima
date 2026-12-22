@@ -43,7 +43,9 @@ describe("the clash caution shows what each entry recorded", () => {
     expect(shown).toContain(CONFLICT.unseen(1));
     expect(shown).toContain(CONFLICT.applied);
     expect(shown).toContain(middleContent.text.steps["scrubber"]?.action);
-    expect(shown).toContain(entry?.id);
+    // Its step and time say which entry it is, so its internal id is not shown.
+    expect(entry).toBeDefined();
+    expect(shown).not.toContain(entry?.id);
     expect(shown).toContain("bf-clash__entry");
   });
 

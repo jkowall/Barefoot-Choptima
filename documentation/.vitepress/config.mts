@@ -78,6 +78,7 @@ const guide: DefaultTheme.SidebarItem = {
     { text: "3D rig explorer", link: "/rig" },
     { text: "History and build sheets", link: "/guide/history" },
     { text: "Settings and your records", link: "/guide/settings" },
+    { text: "Account and sync", link: "/guide/account-and-sync" },
     { text: "Safety and limits", link: "/guide/safety-and-limits" },
     { text: "Questions", link: "/guide/faq" },
     { text: "Glossary", link: "/guide/glossary" },

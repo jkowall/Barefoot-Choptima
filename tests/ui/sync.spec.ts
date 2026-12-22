@@ -76,7 +76,7 @@ async function accessible(page: Page): Promise<void> {
 test("nothing is sent until the diver starts syncing, and a second device brings the records in from first run", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   await addCell(phone.page, "A100");
   const group = await accountGroup(phone.page);
   await expect(group).toContainText("Sync is not a backup.");
@@ -114,7 +114,7 @@ test("a reopening on the other device is named in the runner before anything mor
   test.slow();
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   await phone.page.getByRole("button", { name: /^Start Assembly/ }).first().click();
   await runUntil(phone.page, "4");
   await startSyncing(phone.page);
@@ -155,7 +155,7 @@ test("a reopening on the other device is named in the runner before anything mor
 test("a run with an entry this device cannot apply counts as no finished list, and every screen says why", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   await phone.page.getByRole("button", { name: /^Start Survival/ }).first().click();
   await expect(activeCard(phone.page)).toBeVisible();
   await startSyncing(phone.page);
@@ -186,7 +186,7 @@ test("a run with an entry this device cannot apply counts as no finished list, a
 test("a cell deleted on one device names on the other the cell its records put back in service", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   for (const serial of ["A1", "B2"]) {
     await addCell(phone.page, serial);
     await phone.page.getByRole("button", { name: "Install at position 1" }).click();
@@ -221,7 +221,7 @@ test("a cell deleted on one device names on the other the cell its records put b
 test("a cell whose details, or whose changes, could not come here is said to be so wherever cells are shown", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   await addCell(phone.page, "A1");
   await startSyncing(phone.page);
   const at = START.toISOString();
@@ -262,7 +262,7 @@ test("a cell whose details, or whose changes, could not come here is said to be 
 test("another account gets nothing until the diver adds this device's records to it", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   await startSyncing(phone.page);
   phone.cookie = "";
   await phone.page.reload();
@@ -289,7 +289,7 @@ test("another account gets nothing until the diver adds this device's records to
 test("what is recorded syncs by itself, and a signed-out browser keeps it for later", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   await startSyncing(phone.page);
   await addCell(phone.page, "A1");
   await phone.page.clock.runFor(6000);
@@ -308,7 +308,7 @@ test("what is recorded syncs by itself, and a signed-out browser keeps it for la
 test("a run deleted on another device while it is open says so, and no other run takes its place", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
-  await acceptAndSetUp(phone.page, "Second generation");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
   for (const list of ["Survival", "Assembly"]) {
     await phone.page.goto("/#/today");
     await phone.page.getByRole("button", { name: new RegExp(`^Start ${list}`) }).first().click();
@@ -332,7 +332,7 @@ test("a run deleted on another device while it is open says so, and no other run
 test("a finished run deleted on another device while a note is typed for it gives its place to no other run", async ({ browser }) => {
   const server = createServer();
   const { page } = await device(browser, server, "account-1");
-  await acceptAndSetUp(page, "Second generation");
+  await acceptAndSetUp(page, "Second generation", "bar", { offer: true });
   for (const list of ["Survival", "Assembly"]) {
     await page.goto("/#/today");
     await page.getByRole("button", { name: new RegExp(`^Start ${list}`) }).first().click();

@@ -1,0 +1,35 @@
+# Account and sync
+
+An account is optional. It has one use: to keep your own devices in step. Everything else in the app works without it.
+
+## Signing in
+
+Settings > Account offers sign-in with Google and with Apple. The app does not ask them for your name or email address and stores neither. Signing in by itself copies nothing. You can link both to one account, see the browsers that are signed in, end any of them, sign out, and delete the account.
+
+## Starting to sync
+
+A device syncs once you press "Start syncing this device" in Settings > Account. On a new device, first run asks "Already use this app on another device?". Sign in there and press "Bring my records here", and your unit, settings, and records arrive.
+
+- **What syncs:** runs with their readings and notes, cells, maintenance reminders, and settings, your unit's serial included. The serial lets each build count for its own unit on every device.
+- **What stays on the device:** the diver name, a run's Diver, Location, and Buddy, and what you typed but have not recorded. A name you type into a note syncs with the note.
+
+After that the app syncs by itself: when it opens, shortly after you record something, and every few minutes while you use it. Without a connection it works as before, and what you record waits.
+
+## Two devices and one run
+
+- Going on with a run on another device asks for a return first, since the app cannot tell how long the run sat.
+- If two devices each went on with one run without the other's entries, the run reads "Records clash" and counts as no finished list. The app never puts the two together. Start the list again.
+- While only part of a run has arrived, it says so and counts as no finished list.
+- A device that has not synced since it was last used can still hold entries of a run. When they arrive, the run can change how it reads. Sync every device before you rely on what one shows.
+
+## Deleting
+
+Deleting a run, a cell, or a reminder on a device that syncs deletes it on your other devices and on the server. **Sync is not a backup.** For a copy of your own, export a file ([Settings](settings.md#export-and-import)).
+
+"Delete the account" in Settings > Account deletes the account and every copy on the server. The records on your devices stay there.
+
+## Another account
+
+If this device last synced with another account, nothing syncs until you choose. "Add this device's records to this account" copies every record on the device to the account you are signed in to now. The other account keeps what it has.
+
+The records on a device are kept with its browser, not with an account. Everyone who uses the same browser profile sees them, whichever account is signed in, and signing out does not hide them. What is recorded while another account is signed in goes to the account this device last synced with, the next time that account is signed in here. Two divers who share a device should each use a browser profile of their own.

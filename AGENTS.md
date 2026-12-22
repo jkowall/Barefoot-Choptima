@@ -31,11 +31,11 @@ Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefo
 
 Phase 2 adds maintenance reminders and the cell order lead time with their due logic (`src/engine/reminders/`), the Maintenance screen and calendar file (`src/app/maintenance/`), cell trends with optional surface pressure normalizing (`src/engine/cells/drift.ts`), the theme setting (`src/platform/theme.ts`), and the axe checks (`tests/ui/accessibility.spec.ts`). Reminders show on Today and in a calendar file; nothing notifies.
 
-Phase 3 is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app (303). See `documentation/backend.md`. The sync client (`src/sync/`, `src/storage/sync.ts`) and its screens are built to the merge rules in `documentation/sync.md`; a device makes no sync request until the diver starts syncing there, which needs both switches on. Settings has an Account group (`src/auth/`, `src/app/settings/Account.tsx`) for sign-in, linking, sessions, sign-out, and account deletion; it asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press.
+Phase 3 is live on the website: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` in `wrangler.jsonc` switch them. With one off, its endpoints answer 503, except that sign-in starts and callbacks send the browser back to the app (303). See `documentation/backend.md`. The sync client (`src/sync/`, `src/storage/sync.ts`) and its screens are built to the merge rules in `documentation/sync.md`; a device makes no sync request until the diver starts syncing there. Settings has an Account group (`src/auth/`, `src/app/settings/Account.tsx`) for sign-in, linking, sessions, sign-out, and account deletion; it asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press.
 
 Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their native plugins are Filesystem and Share, which save exports, and RevenueCat Purchases for the native subscription (`src/platform/subscription.ts`, `src/app/subscription/`), which gates only starting a new Assembly or Survival build in the apps; the website never gates. The Xcode project names the signing team, and Android release signing reads a git-ignored `android/keystore.properties`. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There are no notifications and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. Accounts and sync are built and not available to anyone: say "switched off", never "available".
+There are no notifications and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. Accounts and sync are on the website only: the iOS and Android apps have no sign-in yet.
 
 ### What is planned
 
@@ -59,7 +59,7 @@ Today:
 
 Planned, by phase: local notifications.
 
-Accounts are switched off and there is no analytics SDK in the app, and the website's only request of its own is the same-origin `GET /api/health` that Settings makes, which carries no record. The native apps' only network dependency is RevenueCat, for the subscription. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
+There is no analytics SDK in the app. Without an account the website's only request of its own is the same-origin `GET /api/health` that first run and Settings make, which carries no record. No record is sent until the diver starts syncing the device. The native apps' only network dependency is RevenueCat, for the subscription. The Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
 ## Repository structure
 
@@ -78,7 +78,7 @@ src/
 ├── App.tsx         # Gallery switch and app root
 ├── main.tsx        # Entry point and PWA registration
 └── index.css       # Style entry; imports src/styles/
-worker/             # Cloudflare Worker for /api/*: sign-in, sessions, sync transport (switched off)
+worker/             # Cloudflare Worker for /api/*: sign-in, sessions, sync transport
 migrations/         # D1 schema migrations
 tests/ui/           # Playwright browser tests
 public/             # _headers, derived logo files, legal.css, privacy/, terms/, support/
@@ -198,8 +198,8 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 - Do not import React, storage, or app-state types into the engine or cell math.
 - Service-worker registration is skipped on native platforms (`src/platform/pwa.ts`). Preserve that rule.
 - Reminders are computed and scheduled on the device. The server adds no reminder component in v1.
-- Until sync is turned on, nothing leaves the browser. `localStorage` or IndexedDB is not a backup and must never be described as one.
-- Sign-in and sync stay switched off (`AUTH_ENABLED`, `SYNC_ENABLED`) until the owner turns them on. The sync server stores record versions and resolves none; merge rules live with the client.
+- Until the diver starts syncing a device, none of its records leaves the browser. `localStorage` or IndexedDB is not a backup and must never be described as one.
+- The owner turned sign-in and sync on on December 22, 2026 (`AUTH_ENABLED`, `SYNC_ENABLED`). Only the owner switches them. The sync server stores record versions and resolves none; merge rules live with the client.
 - The 3D rig explorer reads checklist progress and never writes run events. Its only saved state is the optional `rig` settings field.
 
 ## Verification matrix

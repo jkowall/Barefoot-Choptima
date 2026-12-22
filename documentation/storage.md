@@ -2,7 +2,7 @@
 
 Runs, cells, drafts, and settings are kept on the device in IndexedDB, through the repository in `src/storage/`. The engine stays pure: storage injects the wall clock and random bytes, and the engine's rules decide how data merges.
 
-**Local storage is not a backup.** Clearing site data, uninstalling the app, a browser's storage eviction, or losing the device removes everything stored here. The JSON export is the only copy the diver can keep elsewhere. Sync ([Sync](sync.md)) is built and switched off, and it is no backup either: a deletion reaches every synced copy.
+**Local storage is not a backup.** Clearing site data, uninstalling the app, a browser's storage eviction, or losing the device removes everything stored here. The JSON export is the only copy the diver can keep elsewhere. Sync ([Sync](sync.md)) is no backup either: a deletion reaches every synced copy.
 
 ## Database
 
@@ -51,7 +51,7 @@ Every value is stored in an envelope `{ v, value }`. `v` is the record format ve
 - **Local writes.** Every write of such a record reads and changes the stored one in one transaction, and stamps only the fields whose value it changes (sync.md 4.3). The cell form and the reminder form pass the version they opened with: when the stored one holds another value or stamp by then, nothing is written and the form says so.
 - **Rule 8.7 across devices.** A merge keeps every event, and the fold applies them in stamp order, whichever device made them. Readings typed but not recorded are spent by a reopening that names their step (Records and versioning, above).
 - **Clashes.** A merge can bring together entries of two devices that each went on with a run without the other's. The merge stores them all; engine.md rule 5.17 lists them, and the app shows such a run as unresolved and never counts it as a finished list. A file that holds part of a run is stored too, and the run reads as incomplete until the rest arrives, when an entry it holds names one it lacks. A part that ends before the missing entries, or a part of a run that version 0.1.0 recorded, can go unnoticed (engine.md 5.17, "What it does not cover"). Storage decides nothing here.
-- **Sync** merges by these rules too, with one difference: a pulled version this device cannot apply is held and shown instead of failing the merge ([Sync](sync.md)). It is built and switched off.
+- **Sync** merges by these rules too, with one difference: a pulled version this device cannot apply is held and shown instead of failing the merge ([Sync](sync.md)).
 
 ## Deleting
 
@@ -175,5 +175,5 @@ One record, keyed `"settings"`, merged field by field (Merging, above). Each thr
 ## What local storage is not
 
 - It is not a backup. See the top of this page.
-- It is not synced while sync is switched off. Once it is on, a device syncs only after the diver starts it there.
+- A device syncs only after the diver starts it there.
 - It is not shared between browsers or profiles on the same device.

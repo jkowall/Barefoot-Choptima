@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acknowledgementText } from "./acknowledgements";
+import { acknowledgementText, acknowledgementTitle } from "./acknowledgements";
 
 describe("an acknowledgement in words", () => {
   it("names an expired cell by position, serial, and expiry date, never by its id", () => {
@@ -17,6 +17,17 @@ describe("an acknowledgement in words", () => {
     const line = acknowledgementText({ kind: "stale-build", detail: { lastBuildRunId: "run-1", lastBuildEndedAt: "2026-12-18T08:00:00Z", ageSeconds: 93_840, staleBuildSeconds: 86_400 } });
     expect(line).toBe("The last build had been completed 26 h 4 min before. The stale-build setting was 24 h.");
     expect(line).not.toMatch(/86400|93840|seconds/);
+  });
+
+  it("says when another build may have been the last one", () => {
+    const detail = { lastBuildRunId: "run-1", lastBuildEndedAt: "2026-12-18T08:00:00Z", otherBuilds: 1, staleBuildSeconds: 86_400 };
+    expect(acknowledgementText({ kind: "stale-build", detail: { ...detail, ageSeconds: 93_840 } }))
+      .toBe("The clocks of two devices did not agree on which build came last. The older one had been completed 26 h 4 min before. The stale-build setting was 24 h.");
+    expect(acknowledgementText({ kind: "stale-build", detail: { ...detail, lastBuild: "ahead" } }))
+      .toBe("The clocks of two devices did not agree on which build came last. One was dated later than this device's clock, so its age was not known. The stale-build setting was 24 h.");
+    // A recent build can be among them, so the heading does not say that there was none.
+    expect(acknowledgementTitle({ kind: "stale-build", detail })).toBe("Started without knowing which build was last");
+    expect(acknowledgementTitle({ kind: "stale-build", detail: { lastBuild: "none", staleBuildSeconds: 86_400 } })).toBe("Started with no recent build");
   });
 
   it("says when no build was recorded", () => {

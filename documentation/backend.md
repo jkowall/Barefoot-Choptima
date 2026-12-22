@@ -1,8 +1,8 @@
 # Backend: sign-in and sync transport
 
-The Worker in `worker/` answers `/api/*`. It holds the phase 3 groundwork: Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. **All of it is off.** `wrangler.jsonc` sets `AUTH_ENABLED` and `SYNC_ENABLED` to `"false"`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app (303). The app's Account group in Settings (`src/auth/`, `src/app/settings/Account.tsx`) asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press. The sync client (`src/sync/`) makes no request while they are off. Nothing here is a backup of the records in a browser.
+The Worker in `worker/` answers `/api/*`. It holds Google sign-in and Sign in with Apple, sessions, account linking and deletion, and a sync transport that stores record versions. `wrangler.jsonc` switches them with `AUTH_ENABLED` and `SYNC_ENABLED`. While one is `"false"`, its endpoints answer 503, except that sign-in starts and callbacks send the browser back to the app (303). The app's Account group in Settings (`src/auth/`, `src/app/settings/Account.tsx`) asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press. The sync client (`src/sync/`) makes no request while they are off. Nothing here is a backup of the records in a browser.
 
-The sign-in screens are the Account group in Settings: sign in with Google or Apple, linking and unlinking, sessions, sign-out, and account deletion against the endpoints below (see [Screens and flows](flows.md#account)). They make no request beyond these endpoints and need no CSP change. The sync client follows the merge rules in [Sync](sync.md). A device syncs only after the diver, signed in, starts it there. Sync, section 11, is the gate before sync is turned on, the security and safety review that `AGENTS.md` sets out included.
+The sign-in screens are the Account group in Settings: sign in with Google or Apple, linking and unlinking, sessions, sign-out, and account deletion against the endpoints below (see [Screens and flows](flows.md#account)). They make no request beyond these endpoints and need no CSP change. The sync client follows the merge rules in [Sync](sync.md). A device syncs only after the diver, signed in, starts it there. Sync, section 11, was the gate before sync was turned on, the security and safety review that `AGENTS.md` sets out included.
 
 ## Layout
 
@@ -84,7 +84,7 @@ The app reads an account in two requests, `GET /api/auth/session` and then `GET 
 | `DB` | D1 binding | `barefoot-choptima` |
 | `AUTH_LIMITER`, `SYNC_LIMITER` | Rate-limit bindings | Namespaces 1001 and 1002 |
 | `APP_ORIGIN` | Variable | `https://choptima.barefootdive.app`; redirect URIs derive from it |
-| `AUTH_ENABLED`, `SYNC_ENABLED` | Variables | `"false"`; `"true"` turns each on, and sync also needs sign-in on |
+| `AUTH_ENABLED`, `SYNC_ENABLED` | Variables | `"true"`, which turns each on; any other value turns it off, and sync also needs sign-in on |
 | `GOOGLE_CLIENT_ID` | Variable | The "Choptima web" OAuth client in the `barefoot-choptima` Google Cloud project |
 | `APPLE_SERVICES_ID` | Variable | `com.trimixblender.barefootchoptima.web` |
 | `GOOGLE_CLIENT_SECRET` | Secret | Set by the owner: `npx wrangler secret put GOOGLE_CLIENT_SECRET` |
@@ -95,18 +95,17 @@ Sign in with Apple on the web needs no secret: the ID token arrives in Apple's f
 
 These steps are the owner's. Each changes production.
 
-1. Apply the schema, migrations `0001` and `0002`: `npx wrangler d1 migrations apply barefoot-choptima --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy.
-2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`.
-3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`.
-4. `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
-5. Update the privacy policy, [permissions.md](permissions.md), and the store privacy labels for what an account holds, before anyone can sign in.
-6. Set `AUTH_ENABLED` to `"true"`. `SYNC_ENABLED` stays `"false"` until everything in Sync, section 11, holds: the tests, the independent review, the owner's proofreading and decisions, and the privacy text for synced records.
+1. Apply the schema, migrations `0001` and `0002`: `npx wrangler d1 migrations apply barefoot-choptima --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy. Done on December 22, 2026.
+2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`. Done on December 22, 2026. The Google app can stay in "Testing": the sign-in asks only for `openid`, and Google lets any account sign in to such an app.
+3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`. Done on December 22, 2026.
+4. `npx wrangler secret put GOOGLE_CLIENT_SECRET`, or add it as a secret in the Cloudflare dashboard. Done on December 22, 2026.
+5. Update the privacy policy, [permissions.md](permissions.md), and the store privacy labels for what an account holds, before anyone can sign in. The website's part was done on December 22, 2026. The store labels wait for the native apps.
+6. Set `AUTH_ENABLED` and `SYNC_ENABLED` to `"true"`, once everything in Sync, section 11, holds. The owner turned both on on December 22, 2026.
 
 For local development, put `APP_ORIGIN=http://localhost:8787` and the other values in a git-ignored `.dev.vars`, run `npx wrangler d1 migrations apply barefoot-choptima --local`, and register the localhost redirect URI with Google. Apple accepts only HTTPS return URLs.
 
-## Open items before sign-in is turned on
+## Open items
 
-- Independent review of `worker/` by a different model family, as `AGENTS.md` requires for auth and sync.
 - Apple token revocation on account deletion. The web flow holds no Apple token today, because the code is never exchanged; whether Apple's account deletion requirement still calls for an exchange and a revoke needs settling before store review.
 - Native sign-in (phase 4): an endpoint that takes the ID token from the iOS and Android SDKs, with their client IDs added as accepted audiences, and a bearer session for the native apps.
 - Expired session and transaction rows are deleted when they are next touched; a scheduled cleanup can follow if the tables grow.

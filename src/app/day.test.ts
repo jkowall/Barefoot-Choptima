@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChecklistKind } from "../checklists/types";
+import { clockOrder, lastWork } from "../engine";
 import type { RunState, RunStatus } from "../engine";
 import { dayLists } from "./day";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, suggestNext } from "./suggest";
@@ -35,7 +36,7 @@ function run(kind: ChecklistKind, endedAt: string | undefined, options: { status
 
 /** The four lists as "kind: standing", from the records alone. */
 function day(finished: readonly RunState[], active: readonly RunState[] = []): readonly string[] {
-  const lists = dayLists(finished, active, buildFacts(finished, NOW, DAY), suggestNext(finished, NOW, DAY));
+  const lists = dayLists(finished, active, suggestNext(finished, NOW, DAY));
   return lists.map(({ choice, standing }) => `${choice.sectionId ?? choice.kind}: ${standing}`);
 }
 
@@ -50,7 +51,7 @@ describe("the diving day on Today", () => {
   it("marks a finished build done with its time, and Preflight next", () => {
     const states = [run("survival", built)];
     expect(day(states)).toEqual(["survival: done", "preflight: next", `${AFTER_DIVE_SECTION}: not-yet`, `${END_OF_DAY_SECTION}: not-yet`]);
-    expect(dayLists(states, [], buildFacts(states, NOW, DAY), suggestNext(states, NOW, DAY))[0]?.endedAt).toBe(built);
+    expect(dayLists(states, [], suggestNext(states, NOW, DAY))[0]?.endedAt).toBe(built);
   });
 
   it("follows the day through the after-dive items to the end of the day", () => {
@@ -76,10 +77,20 @@ describe("the diving day on Today", () => {
     expect(day([run("assembly", built), run("preflight", flown, { status: "abandoned" })])[1]).toBe("preflight: next");
   });
 
+  it("leaves the end of the day before out when an earlier build of another device may be the last one", () => {
+    const stamp = (counter: number, device: string) => `${String(Date.parse("2026-12-19T14:00:00.000Z"))}-000${String(counter)}-${device}`;
+    const [other, closed, build] = [run("survival", "2026-12-19T08:00:00.000Z", { stamp: stamp(1, "device2") }), run("postDive", built, { stamp: stamp(2, "device1") }), run("assembly", flown, { stamp: stamp(3, "device1") })];
+    const finished = [other, closed, build];
+    const wrong = { at: "2026-12-19T14:00:00.000Z", hlc: stamp(0, "device2") };
+    const clocks = clockOrder([wrong, ...finished.map(lastWork)], NOW);
+    expect(buildFacts(finished, NOW, DAY, clocks).latest?.runId).toBe(other.runId);
+    expect(dayLists(finished, [], suggestNext(finished, NOW, DAY, [], clocks)).map(({ standing }) => standing)).toEqual(["done", "next", "not-yet", "not-yet"]);
+  });
+
   it("goes by the order the lists were finished in when a clock ran ahead at the build", () => {
     const later = "2026-12-19T18:00:00.000Z";
     const finished = [run("preflight", built, { stamp: "0" }), run("assembly", later, { stamp: "1" }), run("preflight", flown, { stamp: "2" })];
     expect(day(finished)).toEqual(["assembly: done", "preflight: done", `${AFTER_DIVE_SECTION}: next`, `${END_OF_DAY_SECTION}: not-yet`]);
-    expect(dayLists(finished, [], buildFacts(finished, NOW, DAY), suggestNext(finished, NOW, DAY))[1]?.endedAt).toBe(flown);
+    expect(dayLists(finished, [], suggestNext(finished, NOW, DAY))[1]?.endedAt).toBe(flown);
   });
 });

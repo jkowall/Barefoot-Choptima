@@ -86,6 +86,8 @@ export { activity } from "./stats/activity";
 export type { Activity, LatestRun, RunCounts } from "./stats/activity";
 export { scrubberFacts } from "./stats/scrubber";
 export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
+export { BY_THEMSELVES, clockOrder, DATE_AHEAD_MS } from "./stats/clocks";
+export type { ClockOrder } from "./stats/clocks";
 export { lastWork, laterFirst, liveRuns, mayFollow, orderUnknown } from "./stats/types";
 export type { Moment, StatsRun } from "./stats/types";
 

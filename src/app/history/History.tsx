@@ -3,7 +3,7 @@ import { activity, compareInstants, orderedSteps, progress, runLinearity, staleS
 import type { StatsRun } from "../../engine";
 import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, AlertIcon, Button, Callout, CautionIcon, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, severityTone, Stage, UnofficialNotice } from "../../ui";
-import { acknowledgementText } from "../acknowledgements";
+import { acknowledgementText, acknowledgementTitle } from "../acknowledgements";
 import { CellCheckReport } from "../cellCheck";
 import { addedMark, addedMarkFor, allFieldsAddedNote, isNewerContent, stepsOf, titleOfRun, usedSorbAlert, type RunContent } from "../content";
 import { formatClock, formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetween } from "../format";
@@ -327,7 +327,7 @@ function SheetBody({ run, content }: { readonly run: LoadedRun; readonly content
           <ul className="bf-summary__list">
             {state.acknowledgements.map((item) => (
               <li key={`${item.at}-${item.kind}`}>
-                <p className="bf-summary__item-title">{SUMMARY.acknowledgementKinds[item.kind]}, {formatDateTime(item.at)}</p>
+                <p className="bf-summary__item-title">{acknowledgementTitle(item)}, {formatDateTime(item.at)}</p>
                 <p>{acknowledgementText(item)}</p>
               </li>
             ))}

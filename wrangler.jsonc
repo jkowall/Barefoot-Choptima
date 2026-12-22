@@ -3,7 +3,7 @@
   "name": "barefoot-choptima",
   "compatibility_date": "2026-12-01",
   // The API (worker/). It runs only for /api/*; every other path is a static asset.
-  // Sign-in and sync stay off until AUTH_ENABLED and SYNC_ENABLED are "true" (documentation/auth.md).
+  // AUTH_ENABLED and SYNC_ENABLED switch sign-in and sync on and off (documentation/backend.md).
   "main": "worker/index.ts",
   // Each branch build gets its own preview address, so a change can be looked at before it merges.
   // Previews are served on the account's workers.dev subdomain, but the live app is not: a second
@@ -40,8 +40,8 @@
   // Public configuration only. The Google client secret is set with `wrangler secret put`.
   "vars": {
     "APP_ORIGIN": "https://choptima.barefootdive.app",
-    "AUTH_ENABLED": "false",
-    "SYNC_ENABLED": "false",
+    "AUTH_ENABLED": "true",
+    "SYNC_ENABLED": "true",
     "GOOGLE_CLIENT_ID": "358454280641-qm9tmkh81m3su7tg303vedh695iivucs.apps.googleusercontent.com",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootchoptima.web"
   },

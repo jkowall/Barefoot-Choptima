@@ -16,6 +16,11 @@ function seconds(value: string | number | undefined): number | undefined {
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 }
 
+/** What was acknowledged, as a heading. With several builds that may be the last, a recent one can be among them. */
+export function acknowledgementTitle({ kind, detail }: Pick<RunAcknowledgement, "kind" | "detail">): string {
+  return kind === "stale-build" && detail.otherBuilds !== undefined ? SUMMARY.ackUnsureTitle : SUMMARY.acknowledgementKinds[kind];
+}
+
 export function acknowledgementText(item: Pick<RunAcknowledgement, "kind" | "detail">): string {
   const { detail } = item;
   if (item.kind === "expired-cell") {
@@ -34,7 +39,9 @@ export function acknowledgementText(item: Pick<RunAcknowledgement, "kind" | "det
   const setting = seconds(detail.staleBuildSeconds);
   if (setting === undefined) return SUMMARY.ackUnreadable;
   if (detail.lastBuild === "none") return SUMMARY.ackNoBuild(formatSpan(setting));
-  if (detail.lastBuild === "ahead") return SUMMARY.ackBuildAhead(formatSpan(setting));
+  // Another build may have been the last one, since the clocks of two devices did not agree.
+  const unsure = detail.otherBuilds !== undefined;
+  if (detail.lastBuild === "ahead") return (unsure ? SUMMARY.ackOneAhead : SUMMARY.ackBuildAhead)(formatSpan(setting));
   const age = seconds(detail.ageSeconds);
-  return age === undefined ? SUMMARY.ackUnreadable : SUMMARY.ackOldBuild(formatSpan(age), formatSpan(setting));
+  return age === undefined ? SUMMARY.ackUnreadable : (unsure ? SUMMARY.ackOlderBuild : SUMMARY.ackOldBuild)(formatSpan(age), formatSpan(setting));
 }

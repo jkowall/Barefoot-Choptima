@@ -148,7 +148,8 @@ export function ClashNotice({ run, inRunner = false }: { readonly run: ClashRun;
             {standing.conflicts.map((conflict) => (
               // One event can be listed for two reasons: an id two events share, and one of them set aside.
               <li key={`${conflict.eventId}-${conflict.kind}-${conflict.kind === "anomaly" ? conflict.reason : ""}`}>
-                <p>{conflictText(conflict)} <span className="bf-reading">{conflict.eventId}</span></p>
+                {/* The entry shown below says which one it is. Only one that is not here has nothing but its id. */}
+                <p>{conflictText(conflict)}{entriesOf(run, conflict).length === 0 && <> <span className="bf-reading">{conflict.eventId}</span></>}</p>
                 {"stepIds" in conflict && (
                   <dl className="bf-clash__entry"><Row label={CONFLICT.steps}>{conflict.stepIds.map((stepId) => <span key={stepId}>{stepName(run, stepId)}</span>)}</Row></dl>
                 )}

@@ -20,13 +20,13 @@ Not yet. The first release will be a web app that you can add to your Home Scree
 
 ### Does it need an account or a connection?
 
-No account exists, and after the first load the app works offline. See [Getting started](getting-started.md#working-offline).
+No. After the first load the app works offline, and everything but syncing works without an account. See [Account and sync](account-and-sync.md) and [Getting started](getting-started.md#working-offline).
 
 ## Records and storage
 
 ### Where are my records?
 
-In your browser, on this device, in IndexedDB. Your records leave the device only when you export or print them. The hosted website may count page views, as the privacy page says. See [Settings and your records](settings.md).
+In your browser, on this device, in IndexedDB. Your records leave the device only when you export or print them, or once you sign in and start syncing it: then your account on the server holds copies too. The hosted website may count page views, as the privacy page says. See [Settings and your records](settings.md).
 
 ### My records disappeared. What happened?
 

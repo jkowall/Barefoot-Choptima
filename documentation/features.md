@@ -93,19 +93,19 @@ See [Settings and your records](guide/settings.md).
 ### The platform
 
 - A web app that works offline after the first load, and can be added to the Home Screen.
-- Records stay in the browser. There is no account, no server that receives records, and no sync. Records leave the device only when you export or print them, and the hosted website may count page views. Browser storage is not a backup, and an export is a copy only once you save the file somewhere else.
+- An optional account, with Google or Apple, that syncs your own devices on the website. Each device syncs only after you start it there. You can end sessions and delete the account in Settings. See [Account and sync](guide/account-and-sync.md).
+- Records stay in the browser unless you sign in and start syncing the device. Without that, records leave the device only when you export or print them. The hosted website may count page views. Browser storage is not a backup, and an export is a copy only once you save the file somewhere else.
 - Open source under Apache 2.0.
 
 ## What it does not do
 
-The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no accounts, sync, notifications, or native apps yet: reminders show on Today and in a calendar file. See [Safety and limits](guide/safety-and-limits.md).
+The app does not give a safe-to-dive verdict, does not verify a unit, does not replace the manufacturer's procedure, and does not make validation or compatibility claims. It has no notifications or native apps yet: reminders show on Today and in a calendar file. See [Safety and limits](guide/safety-and-limits.md).
 
 ## Planned
 
 Planned means not built. Nothing here exists in the app today. The phases are ordered, not dated. The [roadmap](../ROADMAP.md) is the source.
 
 - **Phase 2, still to do:** keeping every released content version beside the new one, and visual regression baselines once the owner signs off the screens.
-- **Phase 3:** a backend, Sign in with Google and Sign in with Apple, multi-device sync, and in-app account deletion.
-- **Phase 4:** iOS and Android apps, local notifications for timers and reminders, and a native subscription.
+- **Phase 4:** iOS and Android apps with sign-in, local notifications for timers and reminders, and a native subscription.
 - **Phase 5:** store release.
 - **Phase 6 and later:** personal add-on steps, buddy cross-check, hands-free mode, NFC tags, gas data shared with the other Barefoot apps, and more. See the [roadmap](../ROADMAP.md) for the full list.

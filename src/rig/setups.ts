@@ -42,8 +42,10 @@ export function addSetup(rig: Rig, name: string): Rig {
   return withOthers(alone(rig, name), [...(rig.others ?? []), alone(rig)]);
 }
 
-export function renameSetup(rig: Rig, name: string): Rig {
-  return { ...rig, name };
+/** Gives the setup named `from` another name, also when another one is in use by now. */
+export function renameSetup(rig: Rig, name: string, from = setupName(rig)): Rig {
+  if (setupName(rig) === from) return { ...rig, name };
+  return withOthers(rig, (rig.others ?? []).map(other => (other.name === from ? { ...other, name } : other)));
 }
 
 /** Deletes the named setup when it is the one in use, and puts the first of the others in use. The last one stays. */

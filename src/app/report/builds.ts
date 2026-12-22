@@ -3,8 +3,8 @@
  * with the counts History shows for each. Pure: it reads loaded runs and computes nothing new.
  */
 import type { ChecklistKind } from "../../checklists/types";
-import { activity, compareInstants, laterFirst, mayFollow, runCellReadings } from "../../engine";
-import type { Hlc, LinearityThresholds, Moment, StatsRun } from "../../engine";
+import { activity, BY_THEMSELVES, compareInstants, laterFirst, runCellReadings } from "../../engine";
+import type { ClockOrder, Hlc, LinearityThresholds, Moment, StatsRun } from "../../engine";
 import type { Settings } from "../../storage";
 import { cellFlagCount } from "../stats";
 import { lastOf, lastReading } from "../omitted";
@@ -81,10 +81,10 @@ export function firstRunAt(runs: readonly LoadedRun[]): string | undefined {
  * when `after` is absent. Such a run cannot be read into points, so the report's latest reading may not be the
  * cell's latest.
  */
-export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: string, after?: Moment): boolean {
+export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: string, after?: Moment, clocks: ClockOrder = BY_THEMSELVES): boolean {
   return runs.some((run) => run.content === undefined && Object.values(run.state.steps).some((step) =>
     step.status === "completed"
-    && (after === undefined || (step.completedAt !== undefined && step.completedHlc !== undefined && mayFollow({ at: step.completedAt, hlc: step.completedHlc }, after)))
+    && (after === undefined || (step.completedAt !== undefined && step.completedHlc !== undefined && clocks.mayFollow({ at: step.completedAt, hlc: step.completedHlc }, after)))
     && Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId === cellId)));
 }
 

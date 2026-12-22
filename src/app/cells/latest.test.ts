@@ -60,6 +60,15 @@ describe("a cell's latest readings", () => {
     expect(latestReadings([here], [], { cellId: "cell-1" }).orderUnknown).toBe(false);
   });
 
+  it("say so when only the last check is in doubt, and neither gas nor ratio is", () => {
+    const reading = (raw: string, time: string, stamped: string, device: string) => ({ raw, millivolts: Number(raw), at: `2026-12-19T${time}:00.000Z`, hlc: `${String(Date.parse(`2026-12-19T${stamped}:00.000Z`))}-0000-${device}` });
+    const [air, oxygen, later] = [reading("11.0", "08:45", "08:45", "device1"), reading("53", "09:00", "14:00", "device1"), reading("10.8", "10:00", "10:00", "device2")];
+    const pair = { ...point(oxygen.at, { air, oxygen }), hlc: oxygen.hlc, ratio: 4.8 };
+    const half = { ...point(later.at, { air: later }), hlc: later.hlc };
+    expect(latestReadings([half, pair], [], { cellId: "cell-1" })).toMatchObject({ air: { raw: "10.8" }, oxygen: { raw: "53" }, orderUnknown: true });
+    expect(latestReadings([half], [], { cellId: "cell-1" }).orderUnknown).toBe(false);
+  });
+
   it("are absent when nothing was read", () => {
     expect(latestReadings([], [], { position: "2" })).toEqual({ air: undefined, oxygen: undefined, airFrom: undefined, oxygenFrom: undefined, ratioFrom: undefined, newerLeftOut: false, newerPairLeftOut: false, orderUnknown: false });
   });

@@ -127,7 +127,7 @@ export function Today() {
     const last = basis.build?.latest;
     const body = basis.build === undefined
       ? [ACKNOWLEDGE.expiredBody]
-      : [last === undefined ? ACKNOWLEDGE.staleNone : last.ageSeconds === undefined ? ACKNOWLEDGE.staleAhead : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody];
+      : [last === undefined ? ACKNOWLEDGE.staleNone : last.ageSeconds === undefined ? ACKNOWLEDGE.staleAhead : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ...(basis.build?.others === undefined ? [] : [last?.ageSeconds === undefined ? TODAY.buildOrderAhead : TODAY.buildOrder]), ACKNOWLEDGE.staleBody];
     setPending({ choice, title: choiceTitle(choice, generation), body, basis });
   };
 
@@ -175,7 +175,7 @@ export function Today() {
 
           {openedFromTag === true && <TagPrompt active={active.filter((run) => unitRuns.includes(run))} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
 
-          <DiveDay generation={generation} lists={dayLists(states, going.filter((run) => unitRuns.includes(run)).map((run) => run.state), facts, suggestion)} now={now} />
+          <DiveDay generation={generation} lists={dayLists(states, going.filter((run) => unitRuns.includes(run)).map((run) => run.state), suggestion)} now={now} />
 
           {active.length > 0 ? (
             <section aria-label={TODAY.inProgress}>
@@ -431,6 +431,7 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
           </div>
         )}
       </dl>
+      {facts.others !== undefined && <Callout title={ageSeconds === undefined ? TODAY.buildOrderAhead : TODAY.buildOrder} tone="caution" />}
       {facts.stale && (
         <Callout title={ageSeconds === undefined ? TODAY.aheadTitle : TODAY.staleTitle} tone="caution">
           {ageSeconds === undefined ? TODAY.aheadBody : TODAY.staleBody(formatSpan(ageSeconds), formatSpan(staleSeconds))}

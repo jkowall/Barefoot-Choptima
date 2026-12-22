@@ -144,6 +144,12 @@ describe("whether a version of this device's own is of this installation", () =>
     expect(sameRun(run("1", "X"), came)).toBe(false);
     expect(sameRun(run("2", "Y"), came)).toBe(true);
     expect(sameRun(run("3", "Z"), came)).toBe(true);
+    // Nor does a pressure changed here since, by itself, make it this installation's.
+    const pressure = (record: MutableRecords["runRecord"]) => applyChange("runRecord", record, new Map<string, unknown>([["header.surfacePressure", 1010]]), "6");
+    expect(sameRun(pressure(run("1", "X")), came)).toBe(false);
+    expect(sameRun(pressure(run("1", "X")), applyChange("runRecord", run("2", ""), new Map<string, unknown>([["header.surfacePressure", 1000]]), "5"))).toBe(false);
+    expect(sameRun(pressure(run("2", "Y")), came)).toBe(true);
+    expect(sameRun(pressure(run("3", "")), came)).toBe(true);
   });
 
   it("is refused when it holds a field set after something that is still here", () => {

@@ -25,6 +25,24 @@ async function stubStorage(page: Page, persisted: boolean): Promise<void> {
   }, persisted);
 }
 
+/** Stores the settings with these fields changed, as nothing in this tab does. */
+async function writeSettings(page: Page, change: Record<string, unknown>): Promise<void> {
+  await page.evaluate((fields) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("settings", "readwrite");
+      const store = tx.objectStore("settings");
+      const request = store.get("settings");
+      request.onsuccess = () => {
+        const wrapped = request.result as { value: Record<string, unknown> };
+        store.put({ ...wrapped, value: { ...wrapped.value, ...fields } }, "settings");
+      };
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+    };
+  }), change);
+}
+
 async function settingsRecord(page: Page): Promise<Record<string, unknown>> {
   return page.evaluate(() => new Promise<Record<string, unknown>>((resolve, reject) => {
     const open = indexedDB.open("barefoot-choptima");
@@ -633,4 +651,112 @@ test("a name saved in a tab that has not heard of a new unit serial leaves the s
   await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0002");
   await openSetting(second, "Diver");
   await expect(there.getByLabel("Diver name")).toHaveValue("Ana");
+});
+
+test("a serial typed for one unit is not saved for another that was chosen in another tab meanwhile", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const people = await openSetting(first, "Unit and rig");
+  await people.getByLabel("Unit serial").fill("CM-0001");
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  await expect(second.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  const unit = await openSetting(second, "Unit and rig");
+  await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  await second.getByRole("dialog").getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  // The first tab hears of it and drops what was typed.
+  await expect(people.getByLabel("Unit serial")).toHaveValue("");
+  await people.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await settingsRecord(first)).unitSerial).toBeUndefined();
+});
+
+test("a serial saved before the tab hears of another unit is refused", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const people = await openSetting(first, "Unit and rig");
+  await people.getByLabel("Unit serial").fill("CM-0001");
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  await expect(second.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  const unit = await openSetting(second, "Unit and rig");
+  await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await holdChanges(first);
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  await second.getByRole("dialog").getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  // The first tab still shows what was typed for the first generation.
+  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  await people.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(people.getByText("The unit was changed in another tab or on another device, so the serial was not saved.")).toBeVisible();
+  await expect(people.getByLabel("Unit serial")).toHaveValue("");
+  expect(await settingsRecord(first)).toMatchObject({ generation: "gen2" });
+  expect((await settingsRecord(first)).unitSerial).toBeUndefined();
+});
+
+test("a change of generation is refused when a serial came in while its question was open", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const unit = await openSetting(first, "Unit and rig");
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  const there = await openSetting(second, "Unit and rig");
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  const question = first.getByRole("dialog");
+  await expect(question).toBeVisible();
+  await there.getByLabel("Unit serial").fill("CM-0001");
+  await there.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(there.getByText("Saved.")).toBeVisible();
+  await question.getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByText("The unit was changed in another tab or on another device, so the generation was not changed.")).toBeVisible();
+  await expect(unit.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  expect(await settingsRecord(first)).toMatchObject({ generation: "gen1", unitSerial: "CM-0001" });
+  // Asked again with the serial in view, the change goes through and the serial goes along.
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  await question.getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  expect(await settingsRecord(first)).toMatchObject({ generation: "gen2", unitSerial: "CM-0001", unitSerialGeneration: "gen2" });
+});
+
+test("a change of generation is refused when a serial of that generation came in while its question was open", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const unit = await openSetting(first, "Unit and rig");
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  const question = first.getByRole("dialog");
+  await expect(question).toBeVisible();
+  // As a merge leaves it: this device's generation, and the serial another entered for its own.
+  await writeSettings(first, { unitSerial: "CM-0001", unitSerialGeneration: "gen2" });
+  await question.getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByText("The unit was changed in another tab or on another device, so the generation was not changed.")).toBeVisible();
+  await expect(unit.getByText("Serial CM-0001 was entered on another device")).toBeVisible();
+  expect(await settingsRecord(first)).toMatchObject({ generation: "gen1" });
+});
+
+test("a change of generation goes through when only the form of a serial from version 0.1.0 changed meanwhile", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const unit = await openSetting(first, "Unit and rig");
+  await unit.getByLabel("Unit serial").fill("CM-0001");
+  await unit.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(unit.getByText("Saved.")).toBeVisible();
+  // Version 0.1.0 stored no generation with the serial. Any later write of the settings adds it.
+  await writeSettings(first, { unitSerialGeneration: undefined });
+  await first.reload();
+  await openSetting(first, "Unit and rig");
+  await expect(unit.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  const question = first.getByRole("dialog");
+  await expect(question).toBeVisible();
+  await writeSettings(first, { unitSerialGeneration: "gen1" });
+  await question.getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  expect(await settingsRecord(first)).toMatchObject({ generation: "gen2", unitSerial: "CM-0001", unitSerialGeneration: "gen2" });
 });

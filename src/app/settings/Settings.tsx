@@ -359,22 +359,29 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
   const serial = unitSerialOf(settings) ?? "";
   // The generation selects the list content, so a change asks first; the control shows the stored
-  // generation until the diver confirms.
-  const [pending, setPending] = useState<UnitGeneration | undefined>(undefined);
+  // generation until the diver confirms. The question is about the unit as it was then: a serial goes
+  // along to another generation, or is of that one and comes into use with it, and one that came in
+  // meanwhile was never seen with it. A serial stored with no generation is of the one in use.
+  const unitOf = (of: Settings | undefined) => JSON.stringify([of?.generation, of?.unitSerial, of?.unitSerial === undefined ? undefined : of.unitSerialGeneration ?? of.generation]);
+  const unit = unitOf(settings);
+  const [asked, setAsked] = useState<{ readonly generation: UnitGeneration; readonly unit: string } | undefined>(undefined);
+  const pending = asked?.generation;
+  const [changed, setChanged] = useState(false);
   return (
     <>
       <SegmentedChoice
         hint={SETTINGS.generationHint}
         label={FIRST_RUN.generationLabel}
         name="settings-generation"
-        onChange={(generation) => { if (generation !== settings.generation) setPending(generation); }}
+        onChange={(generation) => { setChanged(false); if (generation !== settings.generation) setAsked({ generation, unit }); }}
         options={[
           { value: "gen1", label: FIRST_RUN.generationOptions.gen1 },
           { value: "gen2", label: FIRST_RUN.generationOptions.gen2 },
         ]}
         value={settings.generation}
       />
-      <TextSetting field="unitSerial" hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" stored={serial} />
+      {changed && <div role="alert"><InlineFlag tone="caution">{SETTINGS.unitChanged}</InlineFlag></div>}
+      <TextSetting field="unitSerial" generation={settings.generation} hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" stored={serial} />
       {settings.unitSerial !== undefined && serial === "" && settings.unitSerialGeneration !== undefined && settings.generation !== undefined && (
         <p className="bf-field__hint">{SETTINGS.serialOfOther(settings.unitSerial, GENERATION_SHORT[settings.unitSerialGeneration], GENERATION_SHORT[settings.generation])}</p>
       )}
@@ -393,11 +400,15 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
       <ConfirmDialog
         body={<p>{pending === undefined ? "" : SETTINGS.generationBody(GENERATION_WORDS[pending])}</p>}
         confirmLabel={pending === undefined ? "" : SETTINGS.generationConfirm(GENERATION_WORDS[pending])}
-        onCancel={() => setPending(undefined)}
+        onCancel={() => setAsked(undefined)}
         onConfirm={() => {
-          const generation = pending;
-          setPending(undefined);
-          if (generation !== undefined) void save({ generation });
+          setAsked(undefined);
+          if (asked === undefined) return;
+          let other = false;
+          void save((stored) => {
+            other = unitOf(stored) !== asked.unit;
+            return other ? {} : { generation: asked.generation };
+          }).then((error) => setChanged(error === undefined && other));
         }}
         open={pending !== undefined}
         title={pending === undefined ? "" : SETTINGS.generationTitle(GENERATION_WORDS[pending])}
@@ -425,9 +436,11 @@ function AppearancePanel({ settings }: { readonly settings: Settings }) {
 }
 
 /** The diver's name or the unit's serial: one field with its own Save, trimmed, and removed when nothing is left. */
-function TextSetting({ field, stored, label, hint, maxLength, name }: {
+function TextSetting({ field, stored, generation, label, hint, maxLength, name }: {
   readonly field: "diverName" | "unitSerial";
   readonly stored: string;
+  /** For the serial: the generation of the unit it is typed for. It is not the serial of a unit of another. */
+  readonly generation?: UnitGeneration | undefined;
   readonly label: string;
   readonly hint: ReactNode;
   readonly maxLength: number;
@@ -435,21 +448,28 @@ function TextSetting({ field, stored, label, hint, maxLength, name }: {
 }) {
   // As in NumberSetting: a draft over the stored value, which shows it again once it changes.
   const [draft, setDraft] = useState<{ readonly raw: string; readonly base: string } | undefined>(undefined);
-  const raw = draft !== undefined && draft.base === stored ? draft.raw : stored;
+  const base = `${stored}\u0000${generation ?? ""}`;
+  const raw = draft !== undefined && draft.base === base ? draft.raw : stored;
   const [outcome, setOutcome] = useState<Outcome>(undefined);
   const submit = async () => {
+    let otherUnit = false;
     // Only what was typed over: the value can have changed in another tab, or on another device, and
     // a serial that is put back makes the builds of another unit count.
-    const error = await updateSettings(raw.trim() === stored ? {} : { [field]: trimmedOrAbsent(raw) });
-    setOutcome(error === undefined ? "saved" : "not-saved");
+    const error = await updateSettings((record) => {
+      if (raw.trim() === stored) return {};
+      // Another generation can have been stored that this screen has not heard of yet.
+      otherUnit = field === "unitSerial" && record?.generation !== generation;
+      return otherUnit ? {} : { [field]: trimmedOrAbsent(raw) };
+    });
+    setOutcome(error !== undefined ? "not-saved" : otherUnit ? "refused" : "saved");
     if (error === undefined) setDraft(undefined);
   };
   return (
     <div className="bf-setting">
-      <TextField hint={hint} label={label} maxLength={maxLength} name={name} onChange={(value) => { setDraft({ raw: value, base: stored }); setOutcome(undefined); }} value={raw} />
+      <TextField hint={hint} label={label} maxLength={maxLength} name={name} onChange={(value) => { setDraft({ raw: value, base }); setOutcome(undefined); }} value={raw} />
       <div className="bf-setting__actions">
         <Button onClick={() => void submit()} variant="secondary">{SETTINGS.save}</Button>
-        <OutcomeLine outcome={outcome} refused="" />
+        <OutcomeLine outcome={outcome} refused={SETTINGS.serialUnitChanged} />
       </div>
     </div>
   );

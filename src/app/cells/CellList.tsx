@@ -5,6 +5,7 @@ import { Button, Callout, ChevronRightIcon, PlusIcon, severityTone, Stage, Statu
 import { DueCellNotices, MissingCellDetails } from "../DueCells";
 import { cellsWithoutDetails, dueCells, existingCells, othersWithoutDetails } from "../due";
 import { formatCalendarDate, localCalendarDate } from "../format";
+import { clocksOf } from "../clocks";
 import { useNow } from "../hooks";
 import { Mark } from "../Mark";
 import { statsRuns } from "../stats";
@@ -29,9 +30,11 @@ export function CellList({ chosen, onChoose, onAdd }: {
   readonly onAdd: () => void;
 }) {
   const { cells, cellEvents, runs, settings } = useApp();
-  const today = localCalendarDate(useNow(60_000));
+  const now = useNow(60_000);
+  const today = localCalendarDate(now);
   const current = thresholds(settings);
   const counted = statsRuns(runs);
+  const clocks = clocksOf(runs, now);
   const byPosition = positionSeries(counted, current, existingCells(cells, cellEvents));
   const due = dueCells(cells, today);
   const withoutDetails = new Map(cellsWithoutDetails(cells, cellEvents).map((state) => [state.position, state]));
@@ -44,7 +47,7 @@ export function CellList({ chosen, onChoose, onAdd }: {
       position,
       entry,
       due: due.find((item) => item.entry === entry),
-      latest: latestReadings(points, runs, cellId === undefined ? { position } : { cellId }),
+      latest: latestReadings(points, runs, cellId === undefined ? { position } : { cellId }, clocks),
     };
   });
   const shown = positions.find((item) => item.position === chosen) ?? positions.find((item) => item.due) ?? positions.find((item) => item.entry) ?? positions[0];

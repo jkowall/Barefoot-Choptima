@@ -8,6 +8,7 @@ import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspec
 import { CellCheckReport, CellFlagBody } from "../cellCheck";
 import { titleOfRun } from "../content";
 import { formatDateTime, localCalendarDate } from "../format";
+import { clocksOf } from "../clocks";
 import { clockNow, useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
@@ -71,7 +72,7 @@ type Dialog =
 function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdit: () => void }) {
   const { cells, cellEvents, cellsRevision, runs, settings, busy } = useApp();
   const syncs = useSyncs();
-  useNow(60_000);
+  const now = useNow(60_000);
   const today = localCalendarDate(clockNow());
   const [dialog, setDialog] = useState<Dialog>(undefined);
   /** The version of the cells when the open dialog was opened: what it asks was judged by it. */
@@ -158,7 +159,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         )}
         {ratioFrom !== undefined && (ratioFrom !== airFrom || ratioFrom !== oxygenFrom) && <p className="bf-panel__note">{CELLS.ratioFrom(listName(runs, ratioFrom.runId), formatDateTime(ratioFrom.at))}</p>}
 
-        <LatestCheck cellId={record.id} points={points} runs={runs} />
+        <LatestCheck cellId={record.id} now={now} points={points} runs={runs} />
 
         <section aria-labelledby="cell-details" className="bf-panel">
           <h2 className="bf-panel__title" id="cell-details">{CELLS.detailsTitle}</h2>
@@ -304,10 +305,10 @@ function listName(runs: readonly LoadedRun[], runId: string): string {
 }
 
 /** The cell check of the latest run that read this cell, in the wording module's words, with the standing surface note. */
-function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
+function LatestCheck({ cellId, now, points, runs }: { readonly cellId: string; readonly now: number; readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const latest = points.at(-1);
-  const { newerLeftOut, newerPairLeftOut, orderUnknown } = latestReadings(points, runs, { cellId });
+  const { newerLeftOut, newerPairLeftOut, orderUnknown } = latestReadings(points, runs, { cellId }, clocksOf(runs, now));
   const run = latest === undefined ? undefined : runs.find((candidate) => candidate.runId === latest.runId);
   const report = run?.content === undefined ? undefined : describeLinearityResult(runLinearity(run.content.definition, run.state, thresholds(settings)));
   return (

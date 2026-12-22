@@ -41,6 +41,9 @@ describe("saved rig setups", () => {
     expect(checkName(initialRig, DEFAULT_SETUP_NAME)).toEqual({ refused: "taken" });
     expect(checkName(two, " Cave ")).toEqual({ name: "Cave" });
     expect(setupNames(renameSetup(two, "Cave"))).toEqual(["Cave", DEFAULT_SETUP_NAME]);
+    // Another one can be in use by the time the name is stored.
+    expect(setupName(renameSetup(two, "Cave", DEFAULT_SETUP_NAME))).toBe(setupName(two));
+    expect(setupNames(renameSetup(two, "Cave", DEFAULT_SETUP_NAME))).toEqual(["Cave", setupName(two)].sort());
   });
 
   it("stores a late edit in the setup it was made on, not in the one in use by then", () => {

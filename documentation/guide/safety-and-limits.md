@@ -23,9 +23,9 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufactu
 - **It does not reproduce or replace the manufacturer's checklist.** The step wording is this project's own, keyed to the official step numbers, with the same values. The manufacturer's document is authoritative where the two differ. Where the app added something, it says so with "Added by this app".
 - **It does not replace the manufacturer's procedure.** The "Why" notes say why a step matters. They never say how to do it, and they add no limit or interval their sources do not state. The [3D explorer's](../rig.md) motion for eleven Assembly steps is an approximate illustration that cannot verify assembly. The manufacturer's manual and your training are the authority for how a step is done.
 - **It makes no compatibility or validation claim.** Nothing in the app says it has been validated against any unit, standard, or training agency.
-- **It is not a backup.** Records live in one browser on one device. See [Getting started](getting-started.md#keeping-your-records).
+- **It is not a backup.** Records live in the browser of each device you use. See [Getting started](getting-started.md#keeping-your-records).
 - **It does not notify you.** Maintenance reminders show on Today and in the Maintenance screen while the app is open, and in your calendar if you add the calendar file. There is no notification and no background alert. Timer signals work only while the app is showing. See [features](../features.md) for what is planned.
-- **It does not sync, and there are no accounts.** Your records leave the device only when you export or print them. The hosted website may count page views, as the privacy page says.
+- **Sync is not a backup, and it is not proof of a whole record.** A deletion on one device deletes on all of them. A device that has not synced since it was last used can hold records that are missing on the others. See [Account and sync](account-and-sync.md).
 
 ## How the app words things
 
@@ -50,7 +50,7 @@ Deleting a record and abandoning a run are neutral buttons, and their confirmati
 
 ## What the app records about you
 
-Your records stay on the device, and leave it only when you export or print them. Diver name, unit serial, location, and buddy are optional and appear on build sheets and in your own exports. See [Permissions and data boundary](../permissions.md).
+Your records stay on the device, and leave it only when you export or print them, or once you start syncing. Diver name, unit serial, location, and buddy are optional and appear on build sheets and in your own exports. Of these, only the unit serial syncs. See [Permissions and data boundary](../permissions.md).
 
 ## Your responsibilities
 

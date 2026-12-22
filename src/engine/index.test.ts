@@ -4,6 +4,7 @@ import type { CommandContext, CommandResult, RunEvent, RunState } from "./index"
 import { THRESHOLDS, createDriver, checklistText, definition, testId, textPack } from "./testing/fixtures";
 
 const EXPECTED_EXPORTS = [
+  "BY_THEMSELVES",
   "CALENDAR_UID_DOMAIN",
   "LINK_MAX_IDS",
   "linkCount",
@@ -100,6 +101,8 @@ const EXPECTED_EXPORTS = [
   "cancelTimer",
   "canonicalJson",
   "checkDefinition",
+  "clockOrder",
+  "DATE_AHEAD_MS",
   "compareInstants",
   "completeRun",
   "completeStep",

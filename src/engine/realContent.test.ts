@@ -187,7 +187,7 @@ describe("real content: reopening calibration late reopens the later steps too (
     it(`assembly.${generation}: declares it, so the engine names no step itself`, () => {
       const definition = getChecklist("assembly", generation);
       expect(definition.redoReopensLaterSteps).toBe(true);
-      expect(definition.structureVersion).toBe(6);
+      expect(definition.structureVersion).toBe(7);
     });
 
     it(`assembly.${generation}: a reopening of step 14 with steps 16 to 28 done returns them all to pending in one event, in list order`, () => {

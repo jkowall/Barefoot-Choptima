@@ -1,6 +1,6 @@
 /**
- * Field groups that more than one checklist records: cell millivolts, the slow-response marks, and
- * the two battery voltages. Building them in one place keeps the bindings, roles, ranges, and
+ * Field groups that more than one checklist records: cell millivolts and the two battery
+ * voltages, and the slow-response marks of released lists. Building them in one place keeps the bindings, roles, ranges, and
  * marks of origin identical wherever they appear.
  *
  * Two marks of origin are set here, and they answer different questions:
@@ -107,7 +107,9 @@ export function cellMillivoltFields(gas: ReadingGas, officialBlanks = true): rea
 
 /**
  * One optional mark per cell position: the cell was slow to respond during the oxygen flush.
- * Added on every list: no official item has a blank for it.
+ * Added on every list: no official item has a blank for it. No current list has these marks: the
+ * owner removed them on 22 December 2026. The released versions that had them still do
+ * (`released.ts`), so a run made with one opens as it was run.
  */
 export function cellSlowResponseFields(): readonly ToggleField[] {
   return CELL_POSITIONS.map(({ position, slug }) => ({

@@ -4,7 +4,7 @@ Status shows what your records say over time, as charts and tables. It reports w
 
 Status shows one chart at a time, your oxygen readings first. The other charts and records are listed under it with their latest values as you typed them, and a mark beside one that is flagged. Press one to show it.
 
-**Explore in 3D**, at the top, opens the [3D rig explorer](../rig.md). It is an illustration of the unit for your generation and records nothing. To change what it shows, use [Rig setup in Settings](settings.md#rig-setup). The charts show only what you recorded.
+**Explore in 3D**, at the top, opens the [3D rig explorer](../rig.md). It is an illustration of the unit for your generation and records nothing. To change what it shows, use [Unit and rig in Settings](settings.md#unit-and-rig). The charts show only what you recorded.
 
 ## Choosing a period
 

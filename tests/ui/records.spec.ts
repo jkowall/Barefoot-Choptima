@@ -235,7 +235,7 @@ test("no built screen holds a verdict word", async ({ page }) => {
     ["history", async () => { await page.goto("/#/history"); }],
     ["build sheet", async () => { await page.goto("/#/history"); await page.locator(".bf-history__run").first().click(); }],
     ["settings", async () => { await page.goto("/#/settings"); }],
-    ...["Your unit", "Rig setup", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Storage", "Export and import", "About"].map((row): [string, () => Promise<void>] => [`settings, ${row}`, async () => { await openSetting(page, row); }]),
+    ...["Unit and rig", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Storage", "Export and import", "About"].map((row): [string, () => Promise<void>] => [`settings, ${row}`, async () => { await openSetting(page, row); }]),
   ];
   for (const [name, open] of screens) {
     await open();
@@ -301,12 +301,16 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   test.setTimeout(180_000);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await openSetting(page, "Diver and unit");
-  const people = page.getByRole("region", { name: "Diver and unit" });
-  await people.getByLabel("Diver name").fill("Ana Diver");
-  await people.getByLabel("Unit serial").fill("CM-0042");
-  await people.getByRole("button", { name: "Save" }).click();
-  await expect(people.getByText("Saved.")).toBeVisible();
+  await openSetting(page, "Diver");
+  const diver = page.getByRole("region", { name: "Diver" });
+  await diver.getByLabel("Diver name").fill("Ana Diver");
+  await diver.getByRole("button", { name: "Save" }).click();
+  await expect(diver.getByText("Saved.")).toBeVisible();
+  await openSetting(page, "Unit and rig");
+  const unit = page.getByRole("region", { name: "Unit and rig" });
+  await unit.getByLabel("Unit serial").fill("CM-0042");
+  await unit.getByRole("button", { name: "Save" }).click();
+  await expect(unit.getByText("Saved.")).toBeVisible();
 
   await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
@@ -329,10 +333,10 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   // Once the run is completed its details are read only: no field to type into.
   await expect(page.getByRole("textbox", { name: "Location" })).toHaveCount(0);
 
-  await openSetting(page, "Diver and unit");
-  await people.getByLabel("Unit serial").fill("CM-9999");
-  await people.getByRole("button", { name: "Save" }).click();
-  await expect(people.getByText("Saved.")).toBeVisible();
+  await openSetting(page, "Unit and rig");
+  await unit.getByLabel("Unit serial").fill("CM-9999");
+  await unit.getByRole("button", { name: "Save" }).click();
+  await expect(unit.getByText("Saved.")).toBeVisible();
 
   await page.goto("/#/history");
   const row = page.locator(".bf-history__run").first();

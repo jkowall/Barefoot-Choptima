@@ -1,27 +1,28 @@
 # Settings and your records
 
-Settings is a list. Each row shows its current value and opens a screen of its own, and "Settings" at the top of that screen goes back to the list. On a phone, open Settings from the button at the top of Today. A change is saved when you make it. A failed write reads "Not saved", with nothing recorded. A number outside its bounds is refused at its field with the bounds in the message, in violet. Nothing failed and nothing was written.
+Settings is a list. Each row shows its current value and opens a screen of its own, and "Settings" at the top of that screen goes back to the list. On a wide screen your rig stands beside the list in 3D, with what it is made of, and "Change the rig" opens its fields. On a phone, open Settings from the button at the top of Today. A change is saved when you make it. A failed write reads "Not saved", with nothing recorded. A number outside its bounds is refused at its field with the bounds in the message, in violet. Nothing failed and nothing was written.
 
-## Your unit
+## Unit and rig
+
+Three groups of fields, with the 3D model of your unit always in view. The model is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
+
+**Your unit** decides which lists you get and which builds count as this unit's:
 
 - **Unit generation.** First generation or Second generation. A change asks first ("Use the second generation lists?") and applies to runs you start afterwards. Runs already started keep theirs.
+- **Unit serial.** Up to 40 characters, optional and trimmed. It tells your builds apart from another unit's and appears on the build sheet of runs you start afterwards. It is kept on this device and in your own exports, and would be sent only by syncing, which is not switched on yet.
 - **Pressure unit.** bar or psi, changed on one tap. Pressures you type from now on are recorded in this unit, exactly as typed, including in a run that is already open. A value already typed but not yet recorded keeps the unit it shows until you clear the field. Values already recorded keep the unit they were typed in. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. Stored values are never converted, and a chart converts only to plot values of mixed units on one axis, while its table shows each value as typed.
 
-## Rig setup
+**Unit parts** and **Tanks & BCD** are your rig. What you choose there changes the pictures and the 3D model, and no list, limit, or reading. Unit parts holds the bag color, oxygen cylinder, diluent fitting, controller, secondary display, scrubber, skid plate, and scooter ring. Tanks & BCD holds the tank mount, cylinders, BCD, regulators, and stage cylinders. Each change is saved to the setup in use when you make it.
 
-What the pictures and the 3D model of your unit show. It changes no list, limit, or reading. **Unit setup** holds the bag color, oxygen cylinder, diluent fitting, controller, secondary display, scrubber, skid plate, and scooter ring. **Tanks & BCD** holds the tank mount, cylinders, BCD, regulators, and stage cylinders. Each change is saved to the setup in use when you make it.
-
-**Setup in use**, at the top, switches between your saved setups. **New setup** copies the one in use under a name you type, **Rename** changes its name, and **Delete** removes it after asking and puts another in use. You can keep up to ten, and the last one cannot be deleted. Switching never changes your unit's generation, its serial, or a list.
-
-The 3D model stays in view while you change the setup, so each choice shows as you make it. It is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
+**Setup in use**, above both, switches between your saved setups. **New setup** copies the one in use under a name you type, **Rename** changes its name, and **Delete** removes it after asking and puts another in use. You can keep up to ten, and the last one cannot be deleted. Switching never changes your unit's generation, its serial, or a list.
 
 ## Appearance
 
 Choose Dark, Sunlight, or Match device. Sunlight is a high-contrast light theme for bright daylight. Match device follows your device's light or dark setting. Colors mean the same thing in every theme.
 
-## Diver and unit
+## Diver
 
-Diver name (up to 80 characters) and unit serial (up to 40). Both are optional, trimmed, and kept on this device and in your own exports. The diver name is sent nowhere, and the serial would be sent only by syncing, which is not switched on yet. They appear on the build sheet of runs you start afterwards.
+Your name, up to 80 characters. It is optional, trimmed, and kept on this device and in your own exports, and it is sent nowhere. It appears on the build sheet of runs you start afterwards.
 
 ## Time limits
 

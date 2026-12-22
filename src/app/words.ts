@@ -1025,7 +1025,7 @@ export const CELL_FORM = {
 export const SETTINGS = {
   /** What each row of the list is set to now. */
   values: {
-    unit: (generation: string, pressureUnit: string) => `${generation}, ${pressureUnit}`,
+    unit: (generation: string, rig: string) => `${generation}, ${rig}`,
     notEntered: "Not entered",
     off: "Off",
     reminders: (count: number) => (count === 0 ? "No reminders" : count === 1 ? "1 reminder" : `${count.toString()} reminders`),
@@ -1033,7 +1033,26 @@ export const SETTINGS = {
     records: "This device only",
   },
   recordsTitle: "Export and import",
-  unitTitle: "Your unit",
+  unitTitle: "Unit and rig",
+  /** Its three groups of fields. */
+  unitParts: { unit: "Your unit", parts: "Unit parts", tanks: "Tanks & BCD" },
+  modelNote: "Illustration only. The model cannot verify installation.",
+  /** Beside the list on a wide screen. */
+  overview: {
+    change: "Change the rig",
+    generation: "Unit",
+    tanks: "Tanks",
+    bcd: "BCD",
+    stages: "Stage cylinders",
+    none: "None",
+    oxygen: "Oxygen cylinder",
+    scrubber: "Scrubber",
+    controller: "Controller",
+    display: "Secondary display",
+    extras: "Accessories",
+    skidPlate: "Skid plate",
+    scooterRing: "Scooter ring",
+  },
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
   serialOfOther: (serial: string, of: string, here: string) => `Serial ${serial} was entered on another device for a ${of} unit. This device is set to ${here}, so it is not used here. Type the serial of the unit you dive now.`,
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
@@ -1042,8 +1061,8 @@ export const SETTINGS = {
   generationBody: (which: string) => `Lists you start from now on are the ${which} generation lists. Runs already started keep theirs. Choose the generation of the unit you dive.`,
   generationConfirm: (which: string) => `Use the ${which} generation lists`,
   rigTitle: "Rig setup",
-  rigIntro: "What the pictures and the 3D model of your unit show. It changes no list, limit, or reading.",
-  peopleTitle: "Diver and unit",
+  rigIntro: "What you choose here changes the pictures and the 3D model, and no list, limit, or reading.",
+  peopleTitle: "Diver",
   save: "Save",
   saved: "Saved.",
   timesTitle: "Time limits",
@@ -1075,7 +1094,7 @@ export const SETTINGS = {
   newTab: "opens in a new tab",
 } as const;
 
-/** The saved rig setups, at the top of Rig setup. */
+/** The saved rig setups, above the rig's fields in Unit and rig. */
 export const RIG_SETUPS = {
   group: "Saved setups",
   label: "Setup in use",

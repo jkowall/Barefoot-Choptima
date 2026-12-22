@@ -92,3 +92,24 @@ test("the skip link moves focus to the main region and keeps the screen it was u
   await expect(page).toHaveURL(/#\/cells$/);
   await expect(page.getByRole("heading", { level: 1, name: "Cells" })).toBeVisible();
 });
+
+test("every screen starts at the same left edge on a wide window, a run included", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const edge = async (selector: string) => Math.round((await page.locator(selector).first().boundingBox())!.x);
+  const navigation = page.getByRole("navigation", { name: "Primary" });
+  const today = await edge("h1");
+  const link = (await navigation.getByRole("link", { name: "Cells" }).boundingBox())!.x;
+  for (const screen of ["Cells", "Status", "History", "Run"]) {
+    await navigation.getByRole("link", { name: screen }).click();
+    await expect(page.getByRole("heading", { level: 1, name: screen })).toBeVisible();
+    expect(await edge("h1"), screen).toBe(today);
+    expect((await navigation.getByRole("link", { name: "Cells" }).boundingBox())!.x, screen).toBe(link);
+  }
+  await navigation.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await expect(page.getByRole("button", { name: "All steps" })).toBeVisible();
+  expect(await edge(".bf-stage__back")).toBe(today);
+  expect(await edge(".bf-runner__focus")).toBe(today);
+});

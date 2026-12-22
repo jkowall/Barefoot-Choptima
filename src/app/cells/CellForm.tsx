@@ -7,10 +7,9 @@ import { Button, Callout, InlineFlag, severityTone, Stage, TextField } from "../
 import { localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { CELL_SERIAL_MAX_LENGTH, CELL_TYPE_MAX_LENGTH, NOTE_MAX_LENGTH } from "../limits";
-import { cellStill } from "../stills";
-import { saveCellRecord, useApp } from "../store";
+import { saveCellRecord } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { CELL_FORM, STAGE } from "../words";
+import { CELL_FORM } from "../words";
 import type { CellFields } from "../../storage";
 
 /** Checks of what is typed. Every date is checked by the engine's own parsers, so 2026-02-30 is refused. */
@@ -59,7 +58,6 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
   const [tried, setTried] = useState(false);
   const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const [saving, setSaving] = useState(false);
-  const generation = useApp((state) => state.settings?.generation);
   const title = record === undefined ? CELL_FORM.addTitle : CELL_FORM.editTitle;
 
   const now = useNow(60_000);
@@ -79,7 +77,7 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
 
   return (
     <>
-      <Stage note={CELL_FORM.intro} picture={generation === undefined ? undefined : cellStill(generation)} illustration={STAGE.illustration} size="band" title={title} />
+      <Stage note={CELL_FORM.intro} size="band" title={title} />
       <div className="bf-screen">
         <form
           aria-label={title}

@@ -35,6 +35,26 @@ describe.each(GENERATIONS)("the %s stills", (generation) => {
     expect(stepStill(generation, undefined)).toEqual(unitStill(generation));
   });
 
+  it("shows the canister work off the unit, and keeps an EAC and sorb apart", () => {
+    for (const step of ["load-scrubber", "bore-plug"]) {
+      const eac = stepStill(generation, step, defaultUnit, "cartridge");
+      const sorb = stepStill(generation, step, defaultUnit, "granular");
+      expect(eac.src, step).not.toBe(sorb.src);
+      expect(eac.label, step).toMatch(/EAC/);
+      expect(sorb.label, step).toMatch(/sorb/);
+    }
+    for (const media of ["cartridge", "granular"] as const) {
+      expect(stepStill(generation, "install-head", defaultUnit, media).label).toBe(parts.head);
+      expect(stepStill(generation, "install-lid", defaultUnit, media).label).toBe(parts.lid);
+    }
+  });
+
+  it("does not say how a scrubber goes in before the run records which one it is", () => {
+    for (const step of ["load-scrubber", "bore-plug"]) {
+      expect(stepStill(generation, step), step).toEqual(partStill(generation, "scrubber"));
+    }
+  });
+
   it("does not show a part the diver's equipment setup replaces", () => {
     expect(stepStill(generation, "hud-check", { ...defaultUnit, display: "nerd2" }).label).toBe("Whole unit");
     expect(stepStill(generation, "computer-gases", { ...defaultUnit, controller: "nerd2" }).label).toBe("Whole unit");

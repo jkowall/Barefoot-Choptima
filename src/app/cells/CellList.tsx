@@ -71,8 +71,7 @@ export function CellList({ chosen, onChoose, onAdd }: {
         <CellNotices />
         {cells.length === 0 && <p className="bf-panel__note">{CELLS.intro}</p>}
         <div className="bf-position-rows">
-          {/* On a phone the positions are right above, on the stage; each value names its own for a screen reader. */}
-          <p aria-hidden="true" className="bf-position-rows__heads">{CELL_POSITIONS.map((position) => <span key={position}>{position}</span>)}</p>
+          {/* The positions are right above, on the stage; each value names its own for a screen reader. */}
           <PositionRow label={CELLS.lastAir} values={positions.map(({ position, latest }) => ({ position, value: latest.air?.raw }))} />
           <PositionRow label={CELLS.lastOxygen} values={positions.map(({ position, latest }) => ({ position, value: latest.oxygen?.raw }))} />
           <div className="bf-position-rows__row">

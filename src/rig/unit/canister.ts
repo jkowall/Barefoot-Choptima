@@ -1,4 +1,5 @@
 import { type Point, X, Y, tau } from "./geometry";
+import { boreNut, cartridge, granules, retainer, steelTube } from "./scrubber";
 import type { Unit } from "./index";
 import type { Media } from "../config";
 
@@ -7,25 +8,16 @@ import type { Media } from "../config";
 export function canister(unit: Unit, y: number, variant: Media) {
   const { scrubber, head, lid, solenoid } = unit;
   const pivot: Point = [0, y, 0];
-  scrubber.turn("graphite", pivot, X, [
-    [-110, 63], [-110, 69], [-107, 72], [-97, 72], [-95, 69], [95, 69],
-    [97, 72], [107, 72], [110, 69], [110, 63], [-110, 63],
-  ]);
-  scrubber.turn("steel", pivot, X, [[-120, 6], [-120, 8], [102, 8], [102, 6], [-120, 6]]);
-  const cartridge = variant === "cartridge";
-  const media = scrubber.detail(cartridge ? "Absorbent cartridge" : "Granular absorbent");
-  media.turn("ceramic", pivot, X, [
-    [-96, 9], [-96, 60], [-95, 62], [95, 62], [96, 60], [96, 9], [-96, 9],
-  ]);
-  if (cartridge) {
-    for (const s of [-1, 1]) media.ring("trim", [s * 90, y, 0], X, 62, 1);
-  } else {
-    // Represent loose media as a single volume with granules on its cut face.
-    for (let i = 0; i < 540; i++) {
-      const a = i * 2.39996, r = Math.sqrt(130 + i * 6.25);
-      media.cylinder(i % 6 === 0 ? "trim" : "ceramic", [-96, y + r * Math.sin(a), r * Math.cos(a)], X, 1.6, 1 + i % 4, 5);
-    }
-  }
+  scrubber.turn("polymer", pivot, X, [
+    [-110, 63], [-110, 66], [-109, 67], [-100, 67], [-100, 68], [-97, 68],
+    [-96, 67], [-94, 67], [-94, 71], [-93, 72], [-91, 72], [91, 72],
+    [93, 72], [94, 71], [94, 67], [96, 67], [97, 68], [100, 68], [100, 67],
+    [109, 67], [110, 66], [110, 63], [-110, 63],
+  ], 56);
+  steelTube(scrubber, y);
+  const eac = variant === "cartridge";
+  if (eac) cartridge(scrubber.detail("Absorbent cartridge"), y);
+  else granules(scrubber.detail("Granular absorbent"), y);
   const trap = lid.detail("Water trap");
   for (const s of [-1, 1]) {
     const end = s < 0 ? lid : head;
@@ -43,7 +35,7 @@ export function canister(unit: Unit, y: number, variant: Media) {
     for (const x of [102, 107]) end.ring("rubber", [s * x, y, 0], X, 62, 1.55);
     // Index marks on the cap and shell.
     end.box("ceramic", [s * 118, y, 74.4], [11, 2, 1]);
-    scrubber.box("ceramic", [s * 102, y, 72.4], [10, 2, 1]);
+    scrubber.box("ceramic", [s * 102, y, 67.4], [10, 2, 1]);
     // Grip ribs and recessed screw heads.
     for (let i = 0; i < 20; ++i) {
       const a = i * tau / 20;
@@ -59,33 +51,21 @@ export function canister(unit: Unit, y: number, variant: Media) {
     end.ring("rubber", [140 * s, y + 79, -14], Y, 26, 2);
   }
 
-  const nut = scrubber.detail("Bore plug nut");
-  nut.cylinder("polymer", [cartridge ? -102 : -113, y, 0], X, 13, 12, 6);
-  nut.turn("alloy", [cartridge ? -96 : -119, y, 0], [cartridge ? 1 : -1, 0, 0],
-    [[0, 0], [0, 9], [6, 6], [6, 0]]);
+  boreNut(scrubber.detail("Bore plug nut"), y, eac);
   const screen = scrubber.detail("Mesh screen & filter disc");
-  screen.cylinder("trim", [101, y, 0], X, 59, 1.6);
+  screen.turn("trim", pivot, X, [[100.2, 8.2], [100.2, 59], [101.8, 59], [101.8, 8.2], [100.2, 8.2]]);
   screen.ring("alloy", [98, y, 0], X, 58, 1.4);
   for (let i = -54; i <= 54; i += 6) {
     const length = 2 * Math.sqrt(58 * 58 - i * i);
-    screen.box("alloy", [98, y + i, 0], [.7, .9, length]);
-    screen.box("alloy", [98, y, i], [.7, length, .9]);
-  }
-  if (!cartridge) {
-    const plate = scrubber.detail("Top plate");
-    plate.turn("graphite", pivot, X, [[-102, 49], [-102, 60], [-100, 60], [-100, 49], [-102, 49]]);
-    for (let i = -48; i <= 48; i += 4) {
-      const length = 2 * Math.sqrt(50 * 50 - i * i);
-      plate.box("alloy", [-100, y + i, 0], [.5, .6, length]);
-      plate.box("alloy", [-100, y, i], [.5, length, .6]);
+    const gap = Math.abs(i) < 9 ? Math.sqrt(81 - i * i) : 0;
+    const span = length / 2 - gap;
+    for (const sign of [-1, 1]) {
+      const mid = sign * (gap + span / 2);
+      screen.box("alloy", [98, y + i, mid], [.7, .9, span]);
+      screen.box("alloy", [98, y + mid, i], [.7, span, .9]);
     }
-    plate.hose("steel", [[-102, -48 + y, 0], [-111, -35 + y, 0], [-111, 35 + y, 0], [-102, 48 + y, 0]], 1.2);
-    const spring = scrubber.detail("Wave spring");
-    spring.hose("steel", Array.from({ length: 37 }, (_, i) => {
-      const a = tau * i / 36;
-      return [-105 + 2 * Math.sin(5 * a), y + 54 * Math.cos(a), 54 * Math.sin(a)];
-    }), 1.1);
   }
+  if (!eac) retainer(scrubber.detail("Top plate"), scrubber.detail("Wave spring"), y);
 
   lid.turn("graphite", pivot, X, [[-172, 0], [-172, 38], [-169, 50], [-162, 59], [-159, 59], [-159, 0]]);
   lid.ring("rubber", [-171, y, 0], X, 45, 2);

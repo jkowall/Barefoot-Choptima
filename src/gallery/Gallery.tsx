@@ -81,7 +81,7 @@ export default function Gallery() {
       active="status"
       footer={<GalleryFooter />}
       onNavigate={(_route, event) => event.preventDefault()}
-      stage="narrow"
+      stage="top"
     >
       <Stage illustration={STAGE.illustration} picture={unitStill("gen2")} size="band" title="Component gallery" />
       <div className="bf-gallery bf-screen">

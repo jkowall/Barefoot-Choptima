@@ -11,6 +11,7 @@ import { announceChange, listenForChanges, tellOtherTabs } from "../platform/cha
 import { DEFAULT_IDLE_GAP_SECONDS, DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
 import type { AppendOutcome, ImportReport, CellFields, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
+import type { RecordGroup } from "../rig/parts";
 import { contentFor, type RunContent } from "./content";
 import { NOTICE_VERSION } from "./words";
 
@@ -69,8 +70,10 @@ interface AppState {
   readonly currentCellId?: string;
   /** The run History shows as a build sheet. Never in the address bar. */
   readonly currentSheetRunId?: string;
-  /** True while Status shows the 3D explorer, opened there or from Today. */
-  readonly exploring?: boolean;
+  /** The screen the rig explorer was opened from, where its way back leads. Without one, Today. */
+  readonly explorerFrom?: "today" | "status";
+  /** The records Status opens on, when the rig explorer asked for them. */
+  readonly statusRecords?: RecordGroup;
   /** The Settings row that is open. Without one, Settings shows its list. Never in the address bar. */
   readonly settingsSection?: SettingsSection;
   /** True after the app was opened from a Preflight tag, until the diver acts on Today's prompt or closes it. */
@@ -448,9 +451,14 @@ export function selectCell(cellId: string | undefined): void {
   useApp.setState(cellId === undefined ? { currentCellId: undefined } : { currentCellId: cellId });
 }
 
-/** Opens or closes the 3D explorer on Status. The model loads only once it is asked for. */
-export function showExplorer(open: boolean): void {
-  useApp.setState({ exploring: open });
+/** Notes the screen the rig explorer is opened from. The model loads only once its screen shows. */
+export function exploreFrom(screen: "today" | "status"): void {
+  useApp.setState({ explorerFrom: screen });
+}
+
+/** Has Status open on one group of records, or on its first chart. */
+export function openStatusRecords(records: RecordGroup | undefined): void {
+  useApp.setState(records === undefined ? { statusRecords: undefined } : { statusRecords: records });
 }
 
 /** Opens a row of Settings as its own screen, or its list of rows. */

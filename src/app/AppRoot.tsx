@@ -11,8 +11,10 @@ import { SettingsScreen } from "./settings/Settings";
 import { runInFocus } from "./runner/pickRun";
 import { Runner } from "./runner/Runner";
 import { Maintenance } from "./maintenance/Maintenance";
+import { RigViewer } from "../rig/RigViewer";
+import { BackLink } from "./StageLink";
 import { useTheme } from "./theme";
-import { firstRunComplete, noteOpenedFromTag, openApp, openSettingsSection, useApp } from "./store";
+import { firstRunComplete, noteOpenedFromTag, openApp, openSettingsSection, openStatusRecords, useApp } from "./store";
 import { useReturnsDue } from "./returnGap";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
@@ -42,7 +44,7 @@ function ReturnsDue() {
  * address bar only ever holds a route name; the open run is kept in app state.
  */
 export function AppRoot() {
-  const { phase, settings, storageError, runs, currentRunId } = useApp();
+  const { phase, settings, storageError, runs, currentRunId, explorerFrom = "today" } = useApp();
   const route = useRoute();
   useTimerSignals();
   useTheme(settings?.theme, phase === "ready");
@@ -81,23 +83,24 @@ export function AppRoot() {
   }
   // First run cannot be bypassed: whatever the address, nothing else shows until the settings record
   // holds an acceptance of the current notice and a unit generation.
-  if (!firstRunComplete(settings)) return <main className="bf-shell bf-shell__main" data-focused="" data-stage="wide"><FirstRun /></main>;
+  if (!firstRunComplete(settings)) return <div className="bf-shell" data-focused="" data-stage="side"><main className="bf-shell__main"><FirstRun /></main></div>;
 
   const active = route === "gallery" || route === "preflight" ? "today" : route;
   // Maintenance is a row of Settings, so Settings stays marked in the navigation while it shows.
-  const marked = active === "maintenance" ? "settings" : active;
+  const marked = active === "maintenance" ? "settings" : active === "explorer" ? undefined : active;
   return (
     <AppShell
-      active={marked}
-      focused={active === "run" && runInFocus(runs, currentRunId)}
+      {...(marked === undefined ? {} : { active: marked })}
+      focused={active === "explorer" || (active === "run" && runInFocus(runs, currentRunId))}
       footer={<UnofficialNotice variant="compact" />}
       navigation={NAVIGATION}
       onNavigate={(key, event) => {
         event.preventDefault();
         if (key === "settings") openSettingsSection(undefined);
+        if (key === "status") openStatusRecords(undefined);
         navigate(key);
       }}
-      stage={active === "today" || active === "run" ? "wide" : "narrow"}
+      stage={active === "today" || active === "run" ? "side" : active === "explorer" ? "none" : "top"}
     >
       <ReturnsDue />
       {active === "today" && <Today />}
@@ -107,6 +110,7 @@ export function AppRoot() {
       {active === "history" && <History />}
       {active === "settings" && <SettingsScreen />}
       {active === "maintenance" && <Maintenance />}
+      {active === "explorer" && settings?.generation !== undefined && <RigViewer back={<BackLink to={explorerFrom} />} generation={settings.generation} key={settings.generation} />}
     </AppShell>
   );
 }

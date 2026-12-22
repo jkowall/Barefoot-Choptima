@@ -226,7 +226,7 @@ export async function runUntil(page: Page, key: string, values?: StepValues): Pr
 
 /** The address bar holds a fixed route name only: never an id, a name, or an entered value. */
 export function expectFixedRoute(page: Page): void {
-  expect(new URL(page.url()).hash).toMatch(/^(#\/(today|run|cells|status|history|settings))?$/);
+  expect(new URL(page.url()).hash).toMatch(/^(#\/(today|run|cells|status|history|settings|explorer))?$/);
 }
 
 /** A row of the overview, by its official number. */

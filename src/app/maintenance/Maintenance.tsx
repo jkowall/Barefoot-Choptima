@@ -19,10 +19,9 @@ import { Button, Callout, ConfirmDialog, DeleteIcon, DocumentIcon, InlineFlag, N
 import { datedFileName, localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { BackLink } from "../StageLink";
-import { partsStill } from "../stills";
 import { deleteReminder, saveReminder, updateSettings, useApp, type ReminderFields } from "../store";
 import { useSyncs } from "../sync";
-import { ERRORS, EXPORT, MAINTENANCE, STAGE, SYNC } from "../words";
+import { ERRORS, EXPORT, MAINTENANCE, SYNC } from "../words";
 import { saveText } from "../settings/download";
 import { NumberSetting, wholeIn } from "../settings/Settings";
 import { calendarEvents } from "./calendarFile";
@@ -98,8 +97,6 @@ export function Maintenance() {
       <Stage
         actions={editing === undefined ? <Button icon={<PlusIcon />} onClick={() => setEditing({ kind: "add" })} variant="secondary">{MAINTENANCE.add}</Button> : undefined}
         back={<BackLink to="settings" />}
-        illustration={STAGE.illustration}
-        picture={settings?.generation === undefined ? undefined : partsStill(settings.generation)}
         size="band"
         title={MAINTENANCE.title}
       />

@@ -13,7 +13,7 @@ From top to bottom:
 5. **Last build.** The latest completed Assembly or Survival of the unit in [Settings](settings.md), how long ago and when. A build of the other generation, or one recorded with another unit serial, does not count. For an Assembly it also shows the time since its "Prebreathe step". With no build recorded it reads "No build is recorded on this device."
 6. **Cells due.** Registered cells that need attention. See below.
 7. **Maintenance due.** Your own reminders. See below.
-8. **Explore in 3D.** Opens the [3D rig explorer](../rig.md) on Status. It is an illustration and records nothing.
+8. **Explore in 3D.** Opens the [3D rig explorer](../rig.md). It is an illustration and records nothing.
 9. **All lists.** Every list for your unit generation, each with its purpose, a link to the official document that opens in a new tab, and its start button.
 10. **The storage line.** See [Getting started](getting-started.md#keeping-your-records).
 

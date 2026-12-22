@@ -41,10 +41,22 @@ describe.each(["gen1", "gen2"] as const)("a Post Dive whose records do not count
 
   it("holds a dive time that a total since the build leaves out", () => {
     expect(newerUnresolvedDiveTime([assembly, postDive], builtAt)).toBe(true);
-    // Without the content version its numbers cannot be told apart, so any may be one.
+    // Without the content version a number in minutes may be one, and no other number is.
     const { content, ...unknown } = postDive;
     expect(content).toBeDefined();
     expect(newerUnresolvedDiveTime([unknown], builtAt)).toBe(true);
+    const inVolts = unknown.events.map((event) => (event.type !== "step.completed" ? event : {
+      ...event,
+      values: Object.fromEntries(Object.entries(event.values).map(([id, value]) => [id, value.kind === "number" ? { ...value, unit: "V" as const } : value])),
+    }));
+    expect(newerUnresolvedDiveTime([{ ...unknown, events: inVolts }], builtAt)).toBe(false);
+    // The total leaves out a dive time of the build's own instant, however either is written.
+    const diveAt = postDive.events.find((event) => event.type === "step.completed" && Object.values(event.values).some((value) => value.kind === "number" && value.unit === "min"))?.at ?? "";
+    expect(newerUnresolvedDiveTime([postDive], new Date(Date.parse(diveAt) - 1).toISOString())).toBe(true);
+    expect(newerUnresolvedDiveTime([postDive], diveAt)).toBe(false);
+    expect(diveAt).toMatch(/\.000Z$/);
+    const short = postDive.events.map((event) => ({ ...event, at: event.at.replace(".000Z", "Z") }));
+    expect(newerUnresolvedDiveTime([{ ...postDive, events: short }], diveAt)).toBe(false);
     expect(newerUnresolvedDiveTime([assembly, postDive], postDive.state.endedAt ?? "")).toBe(false);
     expect(newerUnresolvedDiveTime([loaded(driveRun({ kind: "postDive", generation, seed: 202, startSeconds: 20_000 }).events)], builtAt)).toBe(false);
   });

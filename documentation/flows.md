@@ -40,7 +40,7 @@ Shown until the settings record holds a unit generation and an acknowledgement o
 The home screen, in this order:
 
 1. **In progress.** Each active run: its list, the next step that applies and is pending, how long it has been idle, and when it started. The first carries the gold Continue action.
-2. **Suggested next.** From completed runs only (`src/app/suggest.ts`), and never from an unresolved run, whose records clash, are incomplete, or could not be checked (engine.md 5.17, `src/app/standing.ts`). When the latest finished run is unresolved, a caution, in its own words for each of the three, beside the suggestion names it and says it does not count as a finished list and that the list is started again to record one. The latest completed run decides where the diver is in the day; a stale build changes only which list comes before the next dive:
+2. **Suggested next.** From completed runs only (`src/app/suggest.ts`). An unresolved run, whose records clash, are incomplete, or could not be checked (engine.md 5.17, `src/app/standing.ts`), is never the finished list that leads to the next one, but a later one can hold back a Preflight (below the table). When the latest finished run is unresolved, a caution, in its own words for each of the three, beside the suggestion names it and says it does not count as a finished list and that the list is started again to record one. The latest completed run decides where the diver is in the day; a stale build changes only which list comes before the next dive:
 
    | Latest completed run | Suggested | Alternatives |
    | --- | --- | --- |

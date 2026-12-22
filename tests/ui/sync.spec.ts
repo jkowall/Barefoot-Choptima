@@ -100,6 +100,34 @@ test("nothing is sent until the diver starts syncing, and a second device brings
   await expect(tablet.page.getByRole("button", { name: /A100/ })).toBeVisible();
 });
 
+test("starting to sync asks the browser to keep the data, and a device that syncs shows nothing more about it", async ({ browser }) => {
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await phone.page.addInitScript(() => {
+    const asked = window as Window & { askedToKeep?: number };
+    Object.defineProperty(navigator.storage, "persisted", { configurable: true, value: () => Promise.resolve(false) });
+    Object.defineProperty(navigator.storage, "persist", { configurable: true, value: () => { asked.askedToKeep = (asked.askedToKeep ?? 0) + 1; return Promise.resolve(false); } });
+  });
+  await phone.page.reload();
+  const asked = () => phone.page.evaluate(() => (window as Window & { askedToKeep?: number }).askedToKeep ?? 0);
+  const keeping = phone.page.getByRole("region", { name: "Keeping your records" });
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
+  await addCell(phone.page, "A100");
+  await phone.page.goto("/#/today");
+  await expect(keeping).toBeVisible();
+  await openSetting(phone.page, "Export and import");
+  await expect(keeping).toBeVisible();
+  expect(await asked()).toBe(0);
+  await startSyncing(phone.page);
+  expect(await asked()).toBe(1);
+  await openSetting(phone.page, "Export and import");
+  await expect(phone.page.getByRole("region", { name: "Export", exact: true })).toContainText("This device syncs");
+  await expect(keeping).toHaveCount(0);
+  await phone.page.goto("/#/today");
+  await expect(phone.page.getByRole("region", { name: "All lists" })).toBeVisible();
+  await expect(keeping).toHaveCount(0);
+});
+
 /** Signs in from first run as the Worker does: the start leaves the page, and the provider's answer comes back to `/?account=<outcome>`. */
 async function signInFromFirstRun(made: Device, outcome: "signed-in" | "cancelled", cookie = ""): Promise<void> {
   await made.page.route("**/api/auth/google/start", (route) => {

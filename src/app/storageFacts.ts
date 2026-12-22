@@ -1,6 +1,6 @@
 /**
- * The browser's answers about keeping the records, for Today's storage line and the Storage group
- * in Settings. The answers come from src/platform/storageFacts.ts, the one module that asks.
+ * The browser's answers about keeping the records, for Today's storage line and Export and
+ * import in Settings. The answers come from src/platform/storageFacts.ts, the one module that asks.
  */
 import { useEffect, useState } from "react";
 import { runningInstalled, storagePersisted, type BrowserAnswer } from "../platform/storageFacts";
@@ -24,7 +24,7 @@ export function useStorageFacts(): StorageFacts {
 }
 
 /**
- * Today's storage line shows while all three hold: the device holds at least one run or cell, the
+ * On a device that does not sync, Today's storage line shows while all three hold: the device holds at least one run or cell, the
  * app is not installed, and storage is not persistent. An answer of "unknown" is not a yes, so the
  * line shows; it waits for the browser's answer about persistence before it appears.
  */

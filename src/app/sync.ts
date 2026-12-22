@@ -7,6 +7,7 @@ import { Capacitor } from "@capacitor/core";
 import { create } from "zustand";
 import { createAccountClient } from "../auth";
 import { listenForOwnWrites, tellOtherTabs } from "../platform/changes";
+import { requestPersistentStorage } from "../platform/storageFacts";
 import type { Repository } from "../storage";
 import { createSyncCall } from "../sync/call";
 import { browserLock, createSyncService, type SyncService, type SyncStatus } from "../sync/service";
@@ -71,8 +72,14 @@ export function startSync(store: Repository["sync"]): () => void {
   };
 }
 
-/** The diver chose to sync this device with the account shown. `replace`: though it last synced with another. */
+/**
+ * The diver chose to sync this device with the account shown. `replace`: though it last synced with another.
+ * It also asks the browser to keep this site's storage, for what has not synced yet and the names
+ * that never do. The sync does not wait for the answer or depend on it.
+ */
 export async function beginSync(accountId: string, replace: boolean): Promise<void> {
+  // First, while the press still counts: a browser may show its question only then.
+  void requestPersistentStorage();
   await service?.begin(accountId, replace);
 }
 

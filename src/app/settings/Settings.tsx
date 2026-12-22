@@ -182,7 +182,6 @@ const SECTION_TITLES: Readonly<Record<SettingsSection, string>> = {
   account: ACCOUNT.title,
   subscription: SUBSCRIPTION.settingsTitle,
   tag: TAG.title,
-  storage: STORAGE.title,
   records: SETTINGS.recordsTitle,
   about: SETTINGS.aboutTitle,
 };
@@ -251,9 +250,9 @@ export function SettingsScreen() {
         {section === "account" && <Panel><AccountPanel account={account} /></Panel>}
         {section === "subscription" && <Panel><SubscriptionPanel /></Panel>}
         {section === "tag" && <Panel><TagPanel /></Panel>}
-        {section === "storage" && <StoragePanel />}
         {section === "records" && (
           <>
+            <KeepingGroup />
             <ExportGroup />
             <Group id="settings-import" title={IMPORT.title}>
               <p>{IMPORT.intro}</p>
@@ -274,7 +273,6 @@ function rowId(row: SettingsSection | "maintenance"): string {
 /** Every row with its current value. The values are the stored ones, in the words their screens use. */
 function SettingsList({ settings, account }: { readonly settings: Settings; readonly account: Account }) {
   const reminders = useApp((state) => state.reminders.length);
-  const facts = useStorageFacts();
   const limits = thresholds(settings);
   const signals = signalSettings(settings);
   const on = [...(signals.sound ? [SETTINGS.sound] : []), ...(signals.vibration ? [SETTINGS.vibration] : [])];
@@ -293,7 +291,6 @@ function SettingsList({ settings, account }: { readonly settings: Settings; read
       {subscriptionGates() && row("subscription", "")}
       <li key="maintenance"><Row id={rowId("maintenance")} onOpen={() => navigate("maintenance")} title={MAINTENANCE.title} value={SETTINGS.values.reminders(reminders)} /></li>
       {row("tag", canPrint() ? SETTINGS.values.print : "")}
-      {row("storage", facts.installed === "unknown" ? "" : STORAGE.installed[facts.installed])}
       {row("records", SETTINGS.values.records)}
       {row("about", SETTINGS.version(__APP_VERSION__))}
     </ul>
@@ -575,11 +572,13 @@ function SignalsPanel({ settings }: { readonly settings: Settings }) {
   );
 }
 
-function StoragePanel() {
+/** Whether the browser keeps the records, and the button that asks it to. Not on a device that syncs, which asks as it starts. */
+function KeepingGroup() {
   const facts = useStorageFacts();
   const syncs = useSyncs();
   const [answer, setAnswer] = useState<BrowserAnswer | undefined>(undefined);
   const [asking, setAsking] = useState(false);
+  if (syncs || facts.persisted === undefined) return null;
   const ask = async () => {
     setAsking(true);
     const result = await requestPersistentStorage();
@@ -587,22 +586,19 @@ function StoragePanel() {
     setAnswer(result);
     if (result !== "unknown") facts.setPersisted(result);
   };
+  const kept = facts.persisted === "yes";
   return (
-    <Panel>
-      <dl className="bf-facts bf-facts--inline">
-        <div><dt>{STORAGE.installedLabel}</dt><dd><span className="bf-settings__fact">{STORAGE.installed[facts.installed]}</span></dd></div>
-        <div><dt>{STORAGE.persistedLabel}</dt><dd><span className="bf-settings__fact">{facts.persisted === undefined ? "" : STORAGE.persisted[facts.persisted]}</span></dd></div>
-      </dl>
-      <div className="bf-settings__statement">
-        {(syncs ? [...STORAGE.statement.slice(0, -1), SYNC.copies] : STORAGE.statement).map((line) => <p key={line}>{line}</p>)}
+    <Group id="settings-keeping" title={STORAGE.title}>
+      <div className="bf-settings__statement" role="status">
+        <p>{kept ? STORAGE.kept : `${STORAGE.risk} ${facts.installed === "yes" ? STORAGE.help : STORAGE.helpInstall}`}</p>
+        {!kept && answer !== undefined && <InlineFlag tone="info">{answer === "unknown" ? STORAGE.noAnswer : STORAGE.refused}</InlineFlag>}
       </div>
-      {facts.persisted !== "yes" && (
+      {!kept && (
         <div className="bf-setting__actions">
           <Button disabled={asking} onClick={() => void ask()} variant="secondary">{STORAGE.request}</Button>
         </div>
       )}
-      {answer !== undefined && <InlineFlag tone="info"><span className="bf-sr-only">{STORAGE.answerTitle}: </span>{STORAGE.answer[answer]}</InlineFlag>}
-    </Panel>
+    </Group>
   );
 }
 

@@ -91,7 +91,7 @@ export function Today() {
   const going = active.filter(canGoOn);
 
   if (generation === undefined) return null;
-  const storageLine = showStorageLine(storageFacts, runs.length > 0 || cells.length > 0 || reminders.length > 0);
+  const storageLine = !syncs && showStorageLine(storageFacts, runs.length > 0 || cells.length > 0 || reminders.length > 0);
 
   const begin = async (choice: ListChoice, basis: StartBasis) => {
     setPending(undefined);
@@ -251,12 +251,12 @@ export function Today() {
 
       {storageLine && (
         <section aria-label={TODAY.storageLink} className="bf-storage-line">
-          <p>{syncs ? SYNC.storageLine : TODAY.storageLine}</p>
+          <p>{TODAY.storageLine}</p>
           <a
             href="#/settings"
             onClick={(event) => {
               event.preventDefault();
-              openSettingsSection("storage");
+              openSettingsSection("records");
               navigate("settings");
             }}
           >

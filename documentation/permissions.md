@@ -31,7 +31,7 @@ Names typed into a run, a buddy's included, are personal data. They stay on the 
 | Screen Wake Lock | Keeps the screen on while a run is active, where supported | `src/platform/wakeLock.ts` |
 | Vibration | A pulse when a timer reaches its minimum, if the diver's setting allows | `src/platform/signal.ts` |
 | Web Audio | A generated tone at a timer's minimum, with no audio file, if the setting allows | `src/platform/signal.ts` |
-| Storage manager (persistent storage) | Reports whether storage is persistent, and asks the browser to keep it only when the diver presses the button in Settings | `src/platform/storageFacts.ts` |
+| Storage manager (persistent storage) | Reports whether storage is persistent, and asks the browser to keep it only when the diver presses the button in Settings or starts syncing the device | `src/platform/storageFacts.ts` |
 | BroadcastChannel | Tells other open tabs of the app that something changed; carries no record contents | `src/platform/changes.ts` |
 | File download | Saves an export (JSON or CSV) built in memory | `src/app/settings/download.ts` |
 | File picker | Chooses a JSON export to import | `src/app/settings/ImportPanel.tsx` |

@@ -214,17 +214,25 @@ export interface ImportOptions {
 export type AppendOutcome = "added" | "present" | "skipped-deleted" | "stale" | "return-due" | "cells-stale";
 
 /**
- * Which version of a log something was read from: its latest stamp and how many events it held. An
- * import can add an event stamped before the latest one, and deleting a cell takes its events away,
- * so the count is compared too.
+ * Which version of a run's log something was read from: its latest stamp and how many events it held.
+ * An import can add an event stamped before the latest one, so the count is compared too.
  */
 export interface LogRevision {
   readonly lastHlc: Hlc;
   readonly eventCount: number;
 }
 
+/** Which version of all cell records and their events something was read from (`cellsRevision`). */
+export type CellsRevision = string;
+
 /** Which version of a run's log a command was checked against. */
 export interface RunRevision extends LogRevision {
-  /** The version of the log of all cells, for an event that names the cells in service. */
-  readonly cells?: LogRevision;
+  /** For an event that names the cells in service. */
+  readonly cells?: CellsRevision;
+}
+
+/** Every cell record and event, read in one transaction. */
+export interface StoredCells {
+  readonly records: readonly CellRecord[];
+  readonly events: readonly CellEvent[];
 }

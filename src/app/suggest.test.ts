@@ -7,7 +7,7 @@ const NOW = Date.parse("2026-12-19T15:00:00.000Z");
 const DAY = 24 * 60 * 60;
 let seed = 0;
 
-function run(kind: ChecklistKind, endedAt: string | undefined, options: { status?: RunStatus; sectionIds?: readonly string[]; lastHlc?: string } = {}): RunState {
+function run(kind: ChecklistKind, endedAt: string | undefined, options: { status?: RunStatus; sectionIds?: readonly string[]; stamp?: string } = {}): RunState {
   seed += 1;
   const status = options.status ?? "completed";
   return {
@@ -23,9 +23,10 @@ function run(kind: ChecklistKind, endedAt: string | undefined, options: { status
     acknowledgements: [],
     notes: [],
     lastEventAt: endedAt ?? "2026-12-19T08:00:00.000Z",
-    lastHlc: options.lastHlc ?? "",
+    lastHlc: "",
     lastWorkAt: endedAt ?? "2026-12-19T08:00:00.000Z",
-    lastWorkHlc: "",
+    // By default a device with a right clock: its stamps go up with its dates.
+    lastWorkHlc: options.stamp ?? String(Date.parse(endedAt ?? "2026-12-19T08:00:00.000Z")),
     heads: [],
     missing: [],
     anomalies: [],
@@ -167,14 +168,32 @@ describe("build facts", () => {
     expect(buildFacts([run("assembly", at(60))], NOW, DAY)).toMatchObject({ latest: { ageSeconds: 0 }, stale: false });
   });
 
-  it("goes by the order the builds were recorded in once one of them is dated later than now", () => {
+  it("goes by the order the builds were recorded in, whatever their dates", () => {
     const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
-    const [recent, ahead] = [run("survival", at(-600), { lastHlc: "2" }), run("assembly", at(7200), { lastHlc: "1" })];
+    const [recent, ahead] = [run("survival", at(-600), { stamp: "2" }), run("assembly", at(7200), { stamp: "1" })];
     // Built again after the clock was set right: that build is the last one, and it is recent.
     expect(buildFacts([ahead, recent], NOW, DAY)).toMatchObject({ latest: { runId: recent.runId, ageSeconds: 600 }, stale: false });
     expect(suggestNext([ahead, recent], NOW, DAY).reason).toBe("after-build");
     // The clock was set back after a later build: the one before it only looks recent.
-    const [before, later] = [run("survival", at(-600), { lastHlc: "3" }), run("assembly", at(7200), { lastHlc: "4" })];
+    const [before, later] = [run("survival", at(-600), { stamp: "3" }), run("assembly", at(7200), { stamp: "4" })];
     expect(buildFacts([before, later], NOW, DAY)).toMatchObject({ latest: { runId: later.runId }, stale: true });
+  });
+
+  it("goes on through a day begun with a clock that ran ahead and was then set right", () => {
+    const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+    const states = [run("assembly", at(3 * 3600), { stamp: "1" }), run("survival", at(-900), { stamp: "2" }), run("preflight", at(-600), { stamp: "3" })];
+    expect(suggestNext(states.slice(0, 2), NOW, DAY).reason).toBe("after-build");
+    expect(suggestNext(states, NOW, DAY).reason).toBe("after-preflight");
+    states.push(run("postDive", at(-300), { stamp: "4", sectionIds: [AFTER_DIVE_SECTION] }));
+    expect(suggestNext(states, NOW, DAY).reason).toBe("after-dive");
+    // A later unresolved build is still the last thing done, though the first one is dated after it.
+    expect(suggestNext(states, NOW, DAY, [run("assembly", at(-60), { stamp: "5" })]).reason).toBe("build-unresolved");
+    expect(suggestNext(states, NOW, DAY, [run("assembly", at(7200), { stamp: "0" })]).reason).toBe("after-dive");
+  });
+
+  it("keeps a build where it was when a note is added to it later", () => {
+    const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+    const [noted, ahead] = [run("assembly", at(-600), { stamp: "1" }), run("assembly", at(3 * 3600), { stamp: "2" })];
+    expect(suggestNext([{ ...noted, lastHlc: "3", lastEventAt: at(0) }, ahead], NOW, DAY).reason).toBe("build-ahead");
   });
 });

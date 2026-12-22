@@ -33,8 +33,8 @@ import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./expor
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import { isAt } from "./revision";
-import type { AppendOutcome, ContentLookup, LogRevision, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoredRecords, StoreName } from "./types";
+import { cellsRevision, isAt } from "./revision";
+import type { AppendOutcome, CellsRevision, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoredCells, StoredRecords, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -356,10 +356,17 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     return ok(event.type === "note.added" ? "ok" : "return-due");
   }
 
-  /** Whether the log of all cells is still the one these cells were read from. */
-  async function admitCellsIn(tx: IDBTransaction, basedOn: LogRevision): Promise<R<"ok" | "cells-stale">> {
-    const stored = await getAll(tx, "cellEvents", asCellEvent);
-    return stored.ok ? ok(isAt(basedOn, stored.value) ? "ok" : "cells-stale") : stored;
+  async function cellsIn(tx: IDBTransaction): Promise<R<StoredCells>> {
+    const records = await getAll(tx, "cellRecords", asCellRecord);
+    if (!records.ok) return records;
+    const events = await getAll(tx, "cellEvents", asCellEvent);
+    return events.ok ? ok({ records: records.value, events: events.value }) : events;
+  }
+
+  /** Whether the cells and their events are still the ones that a screen was read from. */
+  async function admitCellsIn(tx: IDBTransaction, basedOn: CellsRevision): Promise<R<"ok" | "cells-stale">> {
+    const stored = await cellsIn(tx);
+    return stored.ok ? ok(basedOn === cellsRevision(stored.value.records, stored.value.events) ? "ok" : "cells-stale") : stored;
   }
 
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
@@ -652,9 +659,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     /**
      * Stores one cell event. An event of a deleted cell is not stored (engine.md 1.3), nor is one
-     * whose ground changed: `basedOn` is the version of the log of all cells that it was built from.
+     * whose ground changed: `basedOn` is the version of the cells that it was built from.
      */
-    appendCellEvent: (event: CellEvent, basedOn?: LogRevision): Promise<R<AppendOutcome>> =>
+    appendCellEvent: (event: CellEvent, basedOn?: CellsRevision): Promise<R<AppendOutcome>> =>
       appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId), basedOn === undefined ? undefined : (tx) => admitCellsIn(tx, basedOn)),
 
     /** One cell's events, or every cell event when no id is given. */
@@ -687,6 +694,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         const put = await putCellRecordIn(tx, tombstone);
         return put.ok ? ok(put.value.record) : put;
       }),
+
+    /** Every cell record and event, as they stand together. */
+    readCells: (): Promise<R<StoredCells>> => read(["cellRecords", "cellEvents"], cellsIn),
 
     listCellRecords: (): Promise<R<CellRecord[]>> => read(["cellRecords"], (tx) => getAll(tx, "cellRecords", asCellRecord)),
 

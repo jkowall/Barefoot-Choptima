@@ -16,7 +16,7 @@ import { BUILD_KINDS, currentUnitRuns, lastBuild, nextList, startBasis, type Sta
 import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, openSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, type ListChoice } from "./suggest";
-import { newerUnresolvedFinish } from "./omitted";
+import { unresolvedLast } from "./omitted";
 import { canGoOn, countedStates, isUnresolved, standingOf } from "./standing";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
 import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, RESUME, STAGE, SUGGESTION_REASONS, TAG, TODAY, UNHELD } from "./words";
@@ -68,10 +68,7 @@ export function Today() {
   const states = countedStates(unitRuns);
   const facts = lastBuild({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   // An unresolved run finished after every run that counts, whichever list it was.
-  const latestCounted = states
-    .flatMap((state) => (state.status === "completed" && state.endedAt !== undefined ? [state.endedAt] : []))
-    .sort((a, b) => compareInstants(b, a))[0];
-  const unresolved = newerUnresolvedFinish(unitRuns, KINDS, latestCounted);
+  const unresolved = unresolvedLast(unitRuns);
   const unresolvedKind = unresolved === undefined ? "clear" : standingOf(unresolved).kind;
   const [unresolvedTitle, unresolvedBody] = unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
     : unresolvedKind === "incomplete" ? [CONFLICT.todayIncompleteTitle, CONFLICT.todayIncompleteBody]

@@ -11,6 +11,7 @@ import type { RunEvent } from "../engine";
 import { findStep } from "./content";
 import { isLeftOut } from "./standing";
 import type { LoadedRun } from "./store";
+import { laterFirst } from "./suggest";
 
 /** The readings of one registered cell, or those at a position. */
 export type ReadingOf = { readonly cellId: string } | { readonly position: CellPosition };
@@ -58,6 +59,12 @@ export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonl
     .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && kinds.includes(run.state.kind)
       && (after === undefined || compareInstants(run.state.endedAt, after) > 0) && isLeftOut(run))
     .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? ""))[0];
+}
+
+/** The finished run that came last of all, by `laterFirst`, when it is an unresolved one. */
+export function unresolvedLast(runs: readonly LoadedRun[]): LoadedRun | undefined {
+  const last = runs.filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined).sort((a, b) => laterFirst(a.state, b.state))[0];
+  return last !== undefined && isLeftOut(last) ? last : undefined;
 }
 
 /**

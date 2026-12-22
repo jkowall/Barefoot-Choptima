@@ -46,21 +46,27 @@ function endedMs(state: RunState): number {
   return state.endedAt === undefined ? Number.NaN : Date.parse(state.endedAt);
 }
 
+/**
+ * Sorts the run finished last first. It goes by the stamp of the run's last work, never by its date:
+ * a device's stamps only go up, whatever its clock is set to, and rise past every record it has
+ * received, so a build made while a clock ran ahead still sorts before what was done after it. Of
+ * two runs with right clocks the stamps say the same as the dates. A note, an acknowledgement, or a
+ * link added later is no work (engine.md 8.1), so it moves no run.
+ */
+export function laterFirst(a: Pick<RunState, "lastWorkHlc" | "runId">, b: Pick<RunState, "lastWorkHlc" | "runId">): number {
+  if (a.lastWorkHlc !== b.lastWorkHlc) return a.lastWorkHlc < b.lastWorkHlc ? 1 : -1;
+  return a.runId < b.runId ? 1 : a.runId > b.runId ? -1 : 0;
+}
+
 function completedRuns(states: readonly RunState[]): RunState[] {
-  return states
-    .filter((state) => state.status === "completed" && !Number.isNaN(endedMs(state)))
-    .sort((a, b) => endedMs(b) - endedMs(a) || (a.runId < b.runId ? 1 : -1));
+  return states.filter((state) => state.status === "completed" && !Number.isNaN(endedMs(state))).sort(laterFirst);
 }
 
 export function buildFacts(states: readonly RunState[], nowMs: number, staleBuildSeconds: number): BuildFacts {
-  const builds = completedRuns(states).filter((state) => BUILD_KINDS.has(state.kind));
-  const isAhead = (state: RunState) => endedMs(state) > nowMs + CLOCK_SLACK_SECONDS * 1000;
-  // With a build dated in the future, a clock was wrong, so the times do not say which build came
-  // last. Their stamps do: a device's stamps only go up, whatever its clock is set to.
-  const last = builds.some(isAhead) ? builds.reduce((latest, state) => (state.lastHlc > latest.lastHlc ? state : latest)) : builds[0];
+  const last = completedRuns(states).find((state) => BUILD_KINDS.has(state.kind));
   if (last?.endedAt === undefined) return { stale: true };
   const latest = { runId: last.runId, kind: last.kind, endedAt: last.endedAt };
-  if (isAhead(last)) return { latest, stale: true };
+  if (endedMs(last) > nowMs + CLOCK_SLACK_SECONDS * 1000) return { latest, stale: true };
   const ageSeconds = Math.max(0, Math.floor((nowMs - endedMs(last)) / 1000));
   return { latest: { ...latest, ageSeconds }, stale: ageSeconds > staleBuildSeconds };
 }
@@ -100,7 +106,7 @@ const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION
 export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = []): Suggestion {
   const facts = buildFacts(states, nowMs, staleBuildSeconds);
   const counted = completedRuns(states)[0];
-  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || endedMs(state) >= endedMs(counted)));
+  const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || laterFirst(state, counted) < 0));
   if (later !== undefined && BUILD_KINDS.has(later.kind)) {
     return later.kind === "survival" && !facts.stale
       ? { reason: "build-unresolved", primary: SURVIVAL, alternatives: [ASSEMBLY] }

@@ -1,7 +1,7 @@
 /**
  * Runtime validation of every record the repository reads, writes, or imports: shape, ids (UUIDv7),
  * stamps (`parseHlc`), and instants (`isInstant`). Each check returns the list of problems; an
- * empty list means the record is valid. Following Barefoot Dive's codec pattern, a record that fails
+ * empty list means the record is valid. Following Barefoot Planner's codec pattern, a record that fails
  * is reported, never dropped or repaired.
  */
 import { parseCalendarDate, parseYearMonth } from "../engine/cells/dates";

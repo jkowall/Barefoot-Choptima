@@ -5,6 +5,7 @@ Open **Today > Explore in 3D** or go to **Status**. The Today shortcut, the runn
 ## Inspect the model
 
 - Choose **Unit**, **Rig** or **Diver**. The four visibility controls independently show the rebreather, tanks, BCD and diver. At least one layer stays visible.
+- Choose **Diver**, then **Pose > Prone** to see the diver horizontally with the chest facing down. **Upright** turns the diver vertical. **Auto** (the default) chooses the view based on the shape of the canvas. Changing pose fits the whole diver in the frame. Resizing the window or choosing **Reset camera** keeps the selected pose. Leaving Status or reloading restores **Auto**.
 - Drag to orbit, pinch or scroll to zoom, or use the camera buttons. With the canvas focused, use arrow keys, plus, minus and Home. **Rear view** turns the model around. The same button offers **Front view** when facing the rear. The front is the side with the cutter and optional skid plate. Side labels use the diver's perspective.
 - In **Unit**, selecting a valve shows its side. The pocket controls turn the camera to the corresponding zipper. If other layers obscure the rear pocket, its control isolates the bag. **Show all** restores the other layers.
 - **Open cover** switches to the assembled Unit view and turns toward the rear buckles. The back of the scrubber wrap and lower straps fold away from the canister. The front fabric, optional skid plate and scooter ring stay in place.

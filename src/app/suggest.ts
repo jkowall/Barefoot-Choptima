@@ -22,7 +22,7 @@ export interface ListChoice {
   readonly sectionId?: string;
 }
 
-export type SuggestionReason = "no-build" | "build-stale" | "build-unresolved" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-day";
+export type SuggestionReason = "no-build" | "build-stale" | "build-unresolved" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-dive-no-build" | "after-day";
 
 export interface Suggestion {
   readonly reason: SuggestionReason;
@@ -80,7 +80,7 @@ const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION
  * | Preflight (whatever the build's age, or none)      | after-dive| Assembly, Survival            |
  * | Post Dive with the end-of-day items                | Assembly  | Survival                      |
  * | Post Dive, after-dive items only, build not stale  | Survival  | Assembly, end-of-day          |
- * | Post Dive, after-dive items only, build stale      | Assembly  | Survival, end-of-day          |
+ * | Post Dive, after-dive items only, build stale/none | Assembly  | Survival, end-of-day          |
  * | a build, not stale                                 | Preflight |                               |
  * | a build, stale                                     | Assembly  | Survival                      |
  *
@@ -110,7 +110,7 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
     // the day, whichever list did the build (its purpose line). A stale build needs a new build first.
     // Preflight is not offered here: the manuals put Survival, or Assembly, before the next
     // Preflight (owner's decision, 20 December 2026).
-    if (facts.stale) return { reason: "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
+    if (facts.stale) return { reason: facts.latest === undefined ? "after-dive-no-build" : "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
     return { reason: "after-dive", primary: SURVIVAL, alternatives: [ASSEMBLY, END_OF_DAY] };
   }
   if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };

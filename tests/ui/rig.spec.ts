@@ -52,6 +52,33 @@ test("camera moves change the rendered unit and picking selects geometry", async
   }
 });
 
+test("the diver can be prone on a phone and keeps that pose through a resize and camera reset", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await explore(page);
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await expect(group(page, "Camera")).toBeVisible();
+  const pose = group(page, "Diver pose");
+  const face = equipment(page).locator(".rig-caption span").first();
+  await expect(pose).toHaveCount(0);
+  await group(page, "View stage").getByRole("button", { name: "Diver" }).click();
+  await expect(pose.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+  const prone = pose.getByRole("button", { name: "Prone" });
+  await prone.click();
+  await expect(face).toHaveText("Diver’s left");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.setViewportSize({ width: 1440, height: 1024 });
+  await button(page, "Rear view").click();
+  await expect(face).toHaveText("Rear");
+  await button(page, "Reset camera").click();
+  await expect(face).toHaveText("Diver’s left");
+  await expect(prone).toHaveAttribute("aria-pressed", "true");
+  await pose.getByRole("button", { name: "Upright" }).click();
+  await expect(face).toHaveText("Front");
+  await button(page, "Unit").click();
+  await expect(pose).toHaveCount(0);
+});
+
 test("the unit, pockets, and valves open on their corresponding faces", async ({ page }) => {
   await explore(page);
   test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");

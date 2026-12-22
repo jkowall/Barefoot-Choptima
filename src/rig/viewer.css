@@ -46,6 +46,8 @@
 }
 .rig-pills button { flex: 1 1 auto; }
 .rig-top .rig-pills button { padding-inline: var(--bf-space-5); }
+.rig-pose { display: flex; align-items: center; gap: var(--bf-space-2); }
+.rig-pose .rig-pills button { padding-inline: var(--bf-space-3); }
 .rig-action { border-color: var(--bf-line-strong); color: var(--bf-text); background: var(--bf-surface-2); }
 .rig button:disabled { cursor: default; }
 .rig-action:disabled { opacity: .68; }
@@ -225,7 +227,7 @@
   .rig-camera button { width: clamp(34px, calc((100cqw - 24px) / 7), 44px); }
   .rig-playback { gap: var(--bf-space-2); padding-inline: var(--bf-space-2); }
   .rig-top, .rig-panel { padding: var(--bf-space-3); }
-  .rig-top .rig-pills { width: 100%; }
+  .rig-top .rig-pills, .rig-pose { width: 100%; }
   .rig-top .rig-pills button { padding-inline: 8px; }
   .rig-layers button { flex-direction: column; gap: 3px; font-size: var(--bf-text-xs); padding-inline: 3px; }
   .rig-panel .rig-pills button { font-size: var(--bf-text-xs); padding-inline: 4px; }

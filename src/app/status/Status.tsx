@@ -26,7 +26,7 @@ import { partsStill } from "../stills";
 import { selectCell, showExplorer, thresholds, useApp, type CellEntry } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { CELLS, DIVE_LOG, NAV, SIBLINGS, STAGE, STATUS } from "../words";
-import { BLENDER_URL, DIVE_URL } from "../siblings";
+import { BLENDER_URL, PLANNER_URL } from "../siblings";
 import { DiveLogPanel } from "./DiveLogPanel";
 import { CELL_MEASURES, CellChart, cellSeriesFor, MEASURE_TITLES, type CellLine, type CellMeasure } from "./charts";
 import { RigViewer } from "../../rig/RigViewer";
@@ -397,7 +397,7 @@ function gasSeries(view: GasView, inRange: readonly StatsRun[], pressureUnit: "b
 const GAS_EMPTY: Readonly<Record<GasView, string>> = { cylinder: STATUS.pressureEmpty, leak: STATUS.leakEmpty, mixes: STATUS.mixEmpty, bailout: STATUS.mixEmpty };
 
 function GasSection({ view, inRange, pressureUnit }: { readonly view: GasView; readonly inRange: readonly StatsRun[]; readonly pressureUnit: "bar" | "psi" }) {
-  const pointer = view === "mixes" ? { href: BLENDER_URL, words: SIBLINGS.mixPointer } : view === "bailout" ? { href: DIVE_URL, words: SIBLINGS.bailoutPointer } : undefined;
+  const pointer = view === "mixes" ? { href: BLENDER_URL, words: SIBLINGS.mixPointer } : view === "bailout" ? { href: PLANNER_URL, words: SIBLINGS.bailoutPointer } : undefined;
   return (
     <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
       <LineChart

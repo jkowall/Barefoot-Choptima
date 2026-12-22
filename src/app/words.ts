@@ -201,6 +201,7 @@ export const SUGGESTION_REASONS = {
   "after-preflight": "A Preflight run was finished. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival for divers thoroughly familiar with the unit and actively diving it, followed by Preflight before every entry.",
   "after-dive": "The after-dive run was finished. Before the next dive, run Survival (for divers thoroughly familiar with the unit and actively diving it) or Assembly, and then Preflight before entry. Once the day's diving is over, run the end-of-day items.",
   "after-dive-stale": "The after-dive run was finished. The last build is older than your stale-build setting, so a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
+  "after-dive-no-build": "The after-dive run was finished. No finished build of this unit counts on this device, so a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight come before the next entry. Once the day's diving is over, the end-of-day items close the day.",
   "after-day": "The end-of-day run was finished. The next diving day starts with a build (Assembly, or Survival if thoroughly familiar with the unit and actively diving it) and Preflight before every entry.",
 } as const;
 
@@ -975,10 +976,10 @@ export const SIBLINGS = {
   intro: "Separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.",
   blenderName: "Barefoot Blender",
   blenderPurpose: "Gas blending and analysis calculations for your oxygen, diluent, and bailout fills.",
-  diveName: "Barefoot Dive",
-  divePurpose: "Dive planning, including the bailout gases a plan uses.",
+  plannerName: "Barefoot Planner",
+  plannerPurpose: "Dive planning, including the bailout gases a plan uses.",
   mixPointer: "Blending the next fill? Open Barefoot Blender",
-  bailoutPointer: "Planning with this bailout? Open Barefoot Dive",
+  bailoutPointer: "Planning with this bailout? Open Barefoot Planner",
   newTab: "opens in a new tab",
 } as const;
 

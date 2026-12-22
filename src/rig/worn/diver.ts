@@ -1,36 +1,6 @@
 import { ExtrudeGeometry, Matrix4, Shape } from "three";
 import { Layer, sides, type Section } from "./geometry";
-
-// The hand rises from a flexed elbow, with fingers curling in towards the palm.
-// Each digit has a tapered distal joint. The thumb opposes the other fingers.
-function hand(d: Layer, s: number) {
-  const x = 323 * s;
-  d.loft("skin", [
-    [x, 157, 211, 26, 30], [x, 182, 213, 23, 30], [x, 204, 218, 22, 37],
-    [x, 237, 221, 19, 44], [x, 254, 222, 16, 41], [x, 263, 222, 11, 34],
-  ], [1, 0, 0], 16);
-  const lengths = [79, 87, 78, 63];
-  for (let i = 0; i < lengths.length; i++) {
-    const z = 255 - 21 * i;
-    const r = 10 - 0.55 * i, y = 250 + lengths[i];
-    const curl = 24 + 6 * i;
-    const tipY = y - i * 3;
-    d.loft("skin", [
-      [x, 243, z, r + 2, r + 1], [x + 2 * s, 263, z, r, r],
-      [x - 4 * s, y - 39, z + 1, r, r], [x - s * curl * 0.52, tipY - 14, z + 1, r * 0.86, r * 0.86],
-      [x - s * curl, tipY - 3, z, r * 0.81, r * 0.8], [x - s * (curl + 5), tipY, z, 3, 4],
-    ], [0, 0, 1], 10);
-    d.oval("nail", [x - s * (curl - 6), tipY, z], [3, 7, r * 0.6], 0, 0, s);
-    d.oval("skin", [x + s * 7, 246 - 2 * i, z], [9, 15, r + 1]);
-  }
-  d.oval("skin", [x - 12 * s, 218, 243], [18, 30, 19], 0.45);
-  d.loft("skin", [
-    [x - 9 * s, 207, 237, 18, 15], [x - 20 * s, 230, 258, 16, 15],
-    [x - 31 * s, 247, 273, 12, 12], [x - 38 * s, 269, 275, 11, 11],
-    [x - 39 * s, 285, 270, 9, 9], [x - 39 * s, 290, 268, 4, 4],
-  ], [1, 0, 0], 12);
-  d.oval("nail", [x - 38 * s, 279, 282], [6, 8, 3], -0.34);
-}
+import { hand } from "./hand";
 
 // The left elbow stays forward of the sling. Carry the cuff and hand along
 // the last segment of the sleeve, with the fingers pointing ahead in trim.
@@ -38,9 +8,9 @@ function leftArm(d: Layer) {
   const sleeve = d.loft("suit", [
     [166, 196, -216, 49, 57], [208, 178, -185, 72, 74], [244, 168, -130, 67, 69],
     [272, 169, -62, 61, 61], [292, 163, 8, 55, 58], [303, 154, 72, 48, 50],
-    [307, 147, 113, 48, 48], [309, 154, 154, 53, 53], [312, 168, 199, 49, 50],
-    [316, 186, 245, 43, 43], [320, 209, 283, 36, 36], [323, 225, 308, 33, 32],
-    [325, 239, 329, 31, 31],
+    [307, 147, 113, 48, 48], [309, 155, 153, 53, 53], [312, 179, 194, 49, 50],
+    [316, 213, 229, 43, 43], [320, 249, 254, 36, 36], [323, 276, 267, 33, 32],
+    [325, 299, 276, 31, 31],
   ], [1, 0, 0], 24);
   sleeve.seam(.7, 1, 11, 1.55, "stitching");
   sleeve.seam(-.85, 1, 11, 1.65, "seal");
@@ -48,9 +18,8 @@ function leftArm(d: Layer) {
   for (const z of [86, 106, 126]) {
     d.tube("trim", 2.6, [[268, 122, z], [290, 103, z], [320, 101, z], [345, 120, z]]);
   }
-  const wrist = new Matrix4().makeRotationY(.10).multiply(new Matrix4().makeRotationX(.99))
-    .multiply(new Matrix4().makeRotationY(.65))
-    .setPosition(325, 239, 329).multiply(new Matrix4().makeTranslation(-323, -169, -211));
+  const wrist = new Matrix4().makeRotationZ(-.08).multiply(new Matrix4().makeRotationX(.37))
+    .setPosition(325, 299, 276).multiply(new Matrix4().makeTranslation(-323, -169, -211));
   d.transformBy(wrist, () => cuff(d, 1));
 }
 
@@ -60,7 +29,8 @@ function cuff(d: Layer, s: number) {
     const r = 35 - (h - 162) * .2;
     d.rod("trim", [323 * s, h, 211], [323 * s, h + 2, 211], r, r - .5, 24);
   }
-  hand(d, s);
+  const pose = new Matrix4().makeRotationY(s > 0 ? .88 : -.71).setPosition(323 * s, 169, 211);
+  d.transformBy(pose, () => hand(d, s));
 }
 
 function arm(d: Layer, s: number) {

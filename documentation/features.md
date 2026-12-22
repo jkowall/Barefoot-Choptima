@@ -46,7 +46,7 @@ See [Cells](guide/cells.md) and [Cell specification](cells.md).
 - Charts and tables of what you recorded on this device: each cell's millivolt readings and oxygen-to-air ratio, battery voltages, oxygen cylinder pressure, leak-down, analyzed mixes and bailout, scrubber facts, and activity counts. 30 days, 90 days, 1 year, or all.
 - Every chart has a table, and every value is shown as typed. A chart converts only to plot values of mixed units on one axis. The short range line on a chart does not say where its range comes from; the full flag on the step and the build sheet does.
 - Compare cells from a dive log: open a CSV file your controller's software exported, see each cell charted against the others through the dive, and see a stretch where one cell sat apart from the others flagged as possible, with its threshold. The file is read on the device and nothing is saved. Millivolt logs are charted but not compared.
-- Links to Barefoot Blender and Barefoot Dive beside the analyzed mixes. No record goes from one app to another.
+- Links to Barefoot Blender and Barefoot Planner beside the analyzed mixes. No record goes from one app to another.
 
 See [Status](guide/status.md).
 

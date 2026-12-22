@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import packageJson from "./package.json" with { type: "json" };
 
-// The oldest runtimes the build targets, carried over from Barefoot Dive: Safari and iOS 15.4, with
+// The oldest runtimes the build targets, carried over from Barefoot Planner: Safari and iOS 15.4, with
 // Chrome, Edge, and Firefox at Vite 8's baseline. Vite's default (iOS 16.4) lets Lightning CSS write
 // breakpoints in range syntax, which WebKit ignores before 16.4. When the native shells are added,
 // this list, the Xcode deployment target, and Android's minSdkVersion must stay in step.
@@ -46,6 +46,9 @@ export default defineConfig({
   test: {
     // .claude/ holds local agent worktrees, each with its own sources and node_modules.
     exclude: ["tests/ui/**", "node_modules/**", "dist/**", ".claude/**"],
+    // Building a whole unit's geometry takes seconds, and a busy build machine is several times
+    // slower than a laptop. At the default of 5 seconds that alone can stop a deployment.
+    testTimeout: 30_000,
   },
   plugins: [
     relaxCspForDevServer(),

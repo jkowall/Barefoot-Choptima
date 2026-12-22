@@ -453,8 +453,15 @@ test("run details keep a field whose save failed, and save it with the next chan
   await page.evaluate(() => { (window as unknown as { refuseRunRecords: boolean }).refuseRunRecords = false; });
   await page.getByRole("textbox", { name: "Buddy" }).fill("Sam");
   await page.clock.runFor(1_000);
-  // The warning goes only once the next write saved both fields.
+  // Leaving Location saves it, and the warning goes; Buddy is saved by a write of its own after it.
   await expect(alert).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onsuccess = () => {
+      const all = open.result.transaction("runRecords").objectStore("runRecords").getAll();
+      all.onsuccess = () => { open.result.close(); resolve(all.result.map((record: { value: { header: { buddy: string } } }) => record.value.header.buddy)); };
+    };
+  }))).toEqual(["Sam"]);
   await page.reload();
   await page.getByRole("button", { name: "All steps" }).click();
   await page.locator("summary", { hasText: "Run details" }).click();

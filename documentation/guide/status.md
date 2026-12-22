@@ -18,7 +18,7 @@ There are three charts: air readings, oxygen readings, and the oxygen-to-air rat
 
 - The charts show at most four lines: the four cells or positions read most recently in the period. A line tells you how many more have readings, and each cell's page has its full history.
 - The ratio chart draws the expected ratio and a band around it for 100% oxygen, with the thresholds the latest point's check used. A run on weaker oxygen is expected to sit lower, and its point may still sit inside the band, so its caption says why it differs. A point is marked only when that run's own cell check flagged it, with that flag's headline in words. The legend calls the marker "Flagged reading".
-- A point from an abandoned run, or from a run on oxygen below 100%, carries a caption saying so.
+- A point from an abandoned run, or from a run on oxygen below 100%, carries a caption saying so. If the oxygen cylinder analysis was invalid, the oxygen and ratio charts explain why the comparison with the expected ratio could not run.
 - On every chart with a range, a value outside its range carries a short line. The short line does not say where the range comes from. The full flag on the step, the run summary, and the build sheet does, with the range's condition (for example, for Analytical Industries cells, and applied from it to a Quick check).
 
 Under Cells by position, "Every cell" lists each cell, retired ones included, as a link to its page in [Cells](cells.md).

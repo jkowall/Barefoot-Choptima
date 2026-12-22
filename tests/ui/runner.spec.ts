@@ -296,6 +296,55 @@ test("a timer another device started, finished here with a reason, never reads a
   await tablet.context().close();
 });
 
+test("Build gas analysis checks each cylinder live and carries cautions into the record", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Build");
+  await runUntil(page, "3");
+  const card = activeCard(page);
+  const complete = card.getByRole("button", { name: "Complete step 3" });
+  await fillValues(page, { "oxygen-o2": "100", "diluent-o2": "21" });
+  await expect(complete).toBeEnabled();
+  await expect(card.locator(".bf-gas .bf-flag")).toHaveCount(0);
+  await fillValues(page, { "oxygen-o2": "0", "diluent-he": "80", "bailout2-he": "0" });
+  await expect(complete).toBeDisabled();
+  await expect(card).toContainText("above 0% and at most 100%");
+  await expect(card).toContainText("add up to more than 100%");
+  await expect(card).toContainText("no matching O₂ analysis");
+  await fillValues(page, { "oxygen-o2": "99,50", "diluent-o2": "16", "diluent-he": "65", "bailout2-o2": "50" });
+  await expect(card).toContainText("Low oxygen for surface use");
+  await fillValues(page, { "diluent-o2": "12" });
+  await expect(card).not.toContainText("Low oxygen for surface use");
+  await expect(card.locator('input[name="diluent-o2"]')).toHaveAccessibleDescription(/Hypoxic mix/);
+  await expect(card).toContainText("12% O₂ · 65% He · 23% balance (estimated N₂)");
+  await expect(card).toContainText("loss of consciousness");
+  await expect(card.locator('.bf-gas [data-tone="caution"]')).toHaveCount(3);
+  await expect(card.locator('.bf-gas [data-tone="alert"]')).toHaveCount(0);
+  const why = card.locator("summary", { hasText: "Hypoxic mix" });
+  await why.click();
+  await expect(card.getByText(/Oxygen pressure falls as you ascend/)).toBeVisible();
+  await why.click();
+  await expect(complete).toBeEnabled();
+  await complete.click();
+  await expect(activeCard(page)).toHaveAttribute("aria-label", /^Step 4:/);
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 3)).toContainText("Hypoxic mix");
+  await overviewRow(page, 3).locator(".bf-step-row__hit").click();
+  await expect(page.locator('article.bf-step-card[data-state="completed"]')).toContainText("Hypoxic mix");
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  const flags = page.getByRole("region", { name: "Flags" });
+  await expect(flags).toContainText("99,50% O₂");
+  await expect(flags).toContainText("Calibration gas below 100%");
+  await expect(flags).toContainText("Bailout 1 (diluent) · Hypoxic mix");
+  await expect(flags).toContainText("Bailout 2 · Oxygen-enriched mix");
+  await expect(flags).not.toContainText("No value outside");
+  await page.goto("/#/history");
+  await page.locator(".bf-history__run").first().click();
+  await expect(page.locator(".bf-sheet__step").filter({ hasText: "Hypoxic mix" })).toContainText("12% O₂ · 65% He");
+});
+
 test("skips a step with a reason, and reopens and corrects a completed step", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "First generation");

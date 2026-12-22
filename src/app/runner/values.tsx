@@ -5,6 +5,8 @@
  * line beside a field or a recorded value, the short line in a row of the list of steps.
  */
 import type { ChecklistText, FieldDefinition, StepDefinition } from "../../checklists/types";
+import { analyzeGas } from "../../engine/gas";
+import { describeGas } from "../../engine/gasMessages";
 import { rangeFlags } from "../../engine";
 import type { FieldInput, NumberUnit, RangeFlag, RecordedValue } from "../../engine";
 import { describeRangeFlag } from "../../engine/rangeMessages";
@@ -63,9 +65,13 @@ export function liveRangeFlags(step: StepDefinition, inputs: Readonly<Record<str
 /** The range flags of a completion, each after its field's label and a colon, for a row in the list of steps. */
 export function rowFlags(step: StepDefinition, values: Readonly<Record<string, RecordedValue>>, text: ChecklistText) {
   const flags = rangeFlags(step, values);
-  if (flags.length === 0) return undefined;
+  const messages = analyzeGas(step.fields, values).flatMap((group) => describeGas(group).messages);
+  if (flags.length === 0 && messages.length === 0) return undefined;
   return (
     <>
+      {messages.map((message) => (
+        <InlineFlag key={message.title + message.risk} tone={severityTone(message.severity)}>{message.title}. {message.risk}</InlineFlag>
+      ))}
       {flags.map((flag) => {
         const field = step.fields.find((candidate) => candidate.id === flag.fieldId);
         const value = values[flag.fieldId];

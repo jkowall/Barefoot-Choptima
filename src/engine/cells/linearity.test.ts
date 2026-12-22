@@ -33,8 +33,8 @@ interface Vector {
   readonly thresholds?: LinearityThresholds;
   readonly ratios: readonly (readonly [CellPosition, number])[];
   readonly median?: number;
-  readonly expected: number;
-  readonly fraction: readonly [number, "analyzed" | "default"];
+  readonly expected: number | undefined;
+  readonly fraction: readonly [number | undefined, "analyzed" | "default" | "invalid"];
   readonly betweenChecked: boolean;
   readonly notMeasured: readonly CellPosition[];
   readonly resolution?: number;
@@ -203,7 +203,7 @@ const VECTORS: readonly Vector[] = [
     flags: [],
   },
   { ...DEFAULT, id: "L18", pairs: [], ratios: [], betweenChecked: false, flags: [] },
-  { ...DEFAULT, id: "L19", pairs: L1, oxygen: "100.4", ratios: L1_RATIOS, median: 4.774194, fraction: [1, "analyzed"], betweenChecked: true, resolution: 0.005423, flags: [] },
+  { ...DEFAULT, id: "L19", pairs: L1, oxygen: "100.4", ratios: L1_RATIOS, median: 4.774194, fraction: [undefined, "invalid"], expected: undefined, betweenChecked: true, resolution: 0.005423, flags: [] },
   {
     ...DEFAULT,
     id: "L20",
@@ -232,7 +232,7 @@ const VECTORS: readonly Vector[] = [
       ["ratio-off-expected", ["2"], "low", 0.059025, 0.05],
     ],
   },
-  { ...DEFAULT, id: "L23", pairs: L1, oxygen: "0", ratios: L1_RATIOS, median: 4.774194, betweenChecked: true, resolution: 0.005423, flags: [] },
+  { ...DEFAULT, id: "L23", pairs: L1, oxygen: "0", fraction: [undefined, "invalid"], expected: undefined, ratios: L1_RATIOS, median: 4.774194, betweenChecked: true, resolution: 0.005423, flags: [] },
   {
     ...DEFAULT,
     id: "L27",
@@ -346,8 +346,14 @@ describe("linearity rules", () => {
     expect(result.ratios.every((ratio) => Number.isFinite(ratio.ratio))).toBe(true);
   });
 
-  it("3.4.2 an oxygen percentage that does not parse falls back to the default; a decimal comma is read", () => {
-    expect(checkLinearity({ readings: readings(L1), oxygenPercent: "pure", thresholds: DEFAULT_LINEARITY_THRESHOLDS }).oxygenFraction).toEqual({ value: 1, origin: "default" });
+  it("invalid oxygen preserves between-cell flags but cannot raise an absolute flag", () => {
+    const result = checkLinearity({ readings: readings([["1", "10", "20"], ["2", "10", "20"], ["3C", "10", "30"]]), oxygenPercent: "0", thresholds: DEFAULT_LINEARITY_THRESHOLDS });
+    expect(result.flags.map((flag) => flag.kind)).toEqual(["ratio-outlier"]);
+    expect(result.expectedRatio).toBeUndefined();
+  });
+
+  it("3.4.2 an unreadable oxygen percentage is invalid and a decimal comma is read", () => {
+    expect(checkLinearity({ readings: readings(L1), oxygenPercent: "pure", thresholds: DEFAULT_LINEARITY_THRESHOLDS }).oxygenFraction).toEqual({ value: undefined, origin: "invalid" });
     expect(checkLinearity({ readings: readings(L1), oxygenPercent: " 99,5 ", thresholds: DEFAULT_LINEARITY_THRESHOLDS }).oxygenFraction).toEqual({ value: 0.995, origin: "analyzed" });
   });
 

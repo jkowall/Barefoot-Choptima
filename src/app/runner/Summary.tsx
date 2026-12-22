@@ -19,6 +19,8 @@ import { acknowledgementText, acknowledgementTitle } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { NAV, RUNNER, STAGE, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
 import { unitStill } from "../stills";
+import { analyzeGas } from "../../engine/gas";
+import { GasNotices } from "./GasNotices";
 import { Overview } from "./Overview";
 import { displayValue, flagFor } from "./values";
 
@@ -66,6 +68,8 @@ export function Summary({ run, content, message }: {
     const values = state.steps[step.id]?.values ?? {};
     return rangeFlags(step, values).map((flag) => ({ step, flag, value: values[flag.fieldId] }));
   });
+  const gases = withValues.flatMap(({ step }) => analyzeGas(step.fields, state.steps[step.id]?.values ?? {}))
+    .filter((group) => group.errors.length > 0 || group.caution);
   const slow = withValues.flatMap(({ step }) =>
     step.fields.filter((field) => field.role === "cell-slow-response" && state.steps[step.id]?.values[field.id]?.kind === "toggle" && (state.steps[step.id]?.values[field.id] as { on: boolean }).on).map((field) => ({ step, field })),
   );
@@ -141,8 +145,11 @@ export function Summary({ run, content, message }: {
         <section aria-labelledby="summary-flags" className="bf-panel">
           <h3 className="bf-panel__title" id="summary-flags">{SUMMARY.flagsTitle}</h3>
           {standing.kind !== "clear" && <p>{SUMMARY.flagsUnresolved}</p>}
-          {flags.length === 0 && slow.length === 0 && sorb.length === 0 ? standing.kind === "clear" && <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
+          {flags.length === 0 && slow.length === 0 && sorb.length === 0 && gases.length === 0 ? standing.kind === "clear" && <p className="bf-panel__empty">{SUMMARY.noFlags}</p> : (
             <ul className="bf-summary__list">
+              {gases.map((group) => (
+                <li key={group.cylinder}><GasNotices group={group} /></li>
+              ))}
               {sorb.map(({ step, alert }) => (
                 <li key={`${step.id}-sorb`}>
                   <p className="bf-summary__item-title">{stepName(step.officialNumber, step.id)}</p>

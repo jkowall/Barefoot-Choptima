@@ -71,7 +71,7 @@ export function runLinearityInput(definition: ChecklistDefinition, state: RunSta
   const oxygen = valueByRole(definition, state, "oxygen-o2-percent");
   return {
     readings: runCellReadings(definition, state),
-    ...(oxygen?.kind === "number" ? { oxygenPercent: oxygen.raw } : {}),
+    ...(oxygen === undefined ? {} : { oxygenPercent: oxygen.kind === "number" && oxygen.unit === "%" ? oxygen.raw : "" }),
     thresholds: runThresholds(state, currentThresholds),
   };
 }

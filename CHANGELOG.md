@@ -6,6 +6,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Added
 
+- Build step 3 groups gas readings by cylinder and shows calibration, low-oxygen and oxygen-enrichment cautions. The summary and build sheet also show them for earlier runs. Impossible percentages and helium without an oxygen reading prevent recording the step.
 - A menu under your initials, at the top of every screen except during a run: sign in and sync, Unit and rig, export, Settings, the user guide, and a quick switch between Dark and Sunlight. The initials come from the name in Settings, which stays on your device, on the color of your own bag. It replaces the Settings link.
 - A switcher for the Barefoot apps beside it, or in the menu on a phone. Nothing is passed between the apps.
 - Save up to ten rig setups under your own names and switch between them in Settings > Unit and rig. Each keeps its own unit parts, tanks, BCD, and stage cylinders. Switching changes the pictures and the 3D model, and never your lists, your unit's generation, or its serial.
@@ -48,6 +49,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 ### Fixed
 
 - In both generations, the illustrated premix tube now runs through the scrubber and projects slightly past the threaded center tube.
+- A recorded oxygen cylinder analysis of zero, above 100% or otherwise invalid no longer counts as pure oxygen in cell checks. Earlier readings stay in the record. The app shows when it can only compare cells with one another.
 - A run started in a version of the app before 0.1.0 no longer leaves you stuck: its screen says why it cannot go on and lets you abandon it, with its records kept. The Run screen no longer opens such a run by itself.
 - Messages about runs the app has to leave out say so in plain words, and the one on Status opens each run it means.
 - A build dated later than this device's clock no longer counts as a recent build. The app says it cannot tell how old the build is, and asks before a Preflight. Today's next list goes by the order you finished lists in, so setting a wrong clock right, or adding a note to an older run, no longer changes it.

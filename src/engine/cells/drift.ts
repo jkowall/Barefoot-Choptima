@@ -1,7 +1,7 @@
 /**
  * Cell trend estimates (documentation/cells.md section 12): how a cell's oxygen reading has moved
  * across the builds it was read in, as a straight-line fit through the readings as typed, or
- * normalized for surface pressure when every reading in the fit has one. It describes what was
+ * normalized when each reading has both a usable pressure and oxygen fraction. It describes what was
  * recorded. It is never a verdict, a threshold, or a projection of when a cell will fail.
  */
 import { instantMs } from "../instant";
@@ -47,11 +47,11 @@ export interface DriftPoint {
   readonly pressureMbar?: number;
   /**
    * The reading scaled to 1013.25 mbar and to 100% oxygen with the oxygen fraction that run's check
-   * used. Present only when the run recorded a usable surface pressure. Never stored.
+   * used. Requires usable pressure and an oxygen fraction. Never stored.
    */
   readonly normalized?: number;
-  /** True when that run's check had no usable oxygen analysis, so 100% oxygen was assumed. */
-  readonly fractionAssumed: boolean;
+  /** Distinguishes a default from a reading that prevents normalization. */
+  readonly oxygenOrigin: CellPoint["oxygenFraction"]["origin"];
 }
 
 export type DriftBasis = "normalized" | "as-typed";
@@ -59,7 +59,7 @@ export type DriftBasis = "normalized" | "as-typed";
 export type DriftEstimate =
   | {
       readonly kind: "estimate";
-      /** `normalized` when every reading in the fit had a usable surface pressure. */
+      /** `normalized` when every reading in the fit had a usable surface pressure and oxygen fraction. */
       readonly basis: DriftBasis;
       /** The fitted change, in millivolts per DRIFT_PER_DAYS days. Negative is a falling reading. */
       readonly changePerPeriod: number;
@@ -67,7 +67,7 @@ export type DriftEstimate =
       readonly from: Instant;
       readonly to: Instant;
       readonly spanDays: number;
-      /** How many readings in the fit had a usable surface pressure. */
+      /** How many readings in the fit had a usable surface pressure and oxygen fraction. */
       readonly withPressure: number;
       /** How many normalized readings assumed 100% oxygen because no analysis was recorded. */
       readonly fractionAssumed: number;
@@ -109,7 +109,7 @@ export function cellDrift(points: readonly CellPoint[], pressures: ReadonlyMap<s
     if (oxygen === undefined || !Number.isFinite(oxygen.millivolts) || instantMs(oxygen.at) === undefined) continue;
     const pressure = usableSurfacePressure(pressures.get(point.runId));
     const fraction = point.oxygenFraction.value;
-    const normalized = pressure === undefined || !(fraction > 0) ? undefined : (oxygen.millivolts * STANDARD_PRESSURE_MBAR) / pressure / fraction;
+    const normalized = pressure === undefined || fraction === undefined || !(fraction > 0) ? undefined : (oxygen.millivolts * STANDARD_PRESSURE_MBAR) / pressure / fraction;
     used.push({
       runId: point.runId,
       position: point.position,
@@ -118,7 +118,7 @@ export function cellDrift(points: readonly CellPoint[], pressures: ReadonlyMap<s
       millivolts: oxygen.millivolts,
       ...(pressure === undefined ? {} : { pressureMbar: pressure }),
       ...(normalized === undefined ? {} : { normalized }),
-      fractionAssumed: point.oxygenFraction.origin === "default",
+      oxygenOrigin: point.oxygenFraction.origin,
     });
   }
   const times = used.map((point) => instantMs(point.at) ?? 0);
@@ -132,7 +132,7 @@ export function cellDrift(points: readonly CellPoint[], pressures: ReadonlyMap<s
   const ys = used.map((point) => (basis === "normalized" ? point.normalized ?? point.millivolts : point.millivolts));
   const perDay = slope(xs, ys);
   if (perDay === undefined) return { kind: "not-enough", points: used, spanDays, withPressure };
-  const fractionAssumed = basis === "normalized" ? used.filter((point) => point.fractionAssumed).length : 0;
+  const fractionAssumed = basis === "normalized" ? used.filter((point) => point.oxygenOrigin === "default").length : 0;
   const ordered = [...used].sort((a, b) => (instantMs(a.at) ?? 0) - (instantMs(b.at) ?? 0));
   return {
     kind: "estimate",

@@ -38,6 +38,8 @@ import { ALERT_WORDING_MANIFEST, ALERT_WORDING_VERSION } from "./alertWording";
 import * as cellMessages from "./cells/messages";
 import type { CellExpiry, CellStatus, ExpiryClock, ExpiryLevel, LinearityFlag, LinearityFlagKind, LinearityResult } from "./cells/types";
 import cellTypesSource from "./cells/types.ts?raw";
+import * as gasMessages from "./gasMessages";
+import type { GasAnalysis } from "./gas";
 import * as rangeMessages from "./rangeMessages";
 import * as statsMessages from "./stats/messages";
 import * as divergenceMessages from "./cells/divergenceMessages";
@@ -60,7 +62,7 @@ const CLOCKS = ["unpackaged-12-months", "label-do-not-use-after", "manufacture-1
 const MISSING = ["unpackagedOn", "doNotUseAfter", "manufactureMonth"] as const satisfies CellExpiry["missing"];
 const FLAG_KINDS = ["ratio-outlier", "ratio-off-expected", "all-cells-off-expected", "cells-disagree"] as const satisfies readonly LinearityFlagKind[];
 const FLAG_DIRECTIONS = ["low", "high"] as const satisfies readonly NonNullable<LinearityFlag["direction"]>[];
-const OXYGEN_ORIGINS = ["analyzed", "default"] as const satisfies readonly LinearityResult["oxygenFraction"]["origin"][];
+const OXYGEN_ORIGINS = ["analyzed", "default", "invalid"] as const satisfies readonly LinearityResult["oxygenFraction"]["origin"][];
 const POSITIONS = ["1", "2", "3C", "3H"] as const satisfies readonly CellPosition[];
 const RANGE_DIRECTIONS = ["below", "above"] as const satisfies readonly RangeFlag["direction"][];
 const RANGE_ORIGINS = ["manufacturer", "app"] as const satisfies readonly ExpectedRange["origin"][];
@@ -99,9 +101,10 @@ const THRESHOLDS: LinearityThresholds = { betweenCells: 0.03, absolute: 0.05 };
 const OTHER_THRESHOLDS: LinearityThresholds = { betweenCells: 0.025, absolute: 0.075 };
 
 /** Oxygen as analyzed at full, near-full, and reduced fractions, and as assumed. */
-const OXYGENS: readonly LinearityResult["oxygenFraction"][] = OXYGEN_ORIGINS.flatMap((origin) =>
-  (origin === "default" ? [1] : [1, 0.985, 0.6]).map((value) => ({ value, origin })),
-);
+const OXYGENS: readonly LinearityResult["oxygenFraction"][] = [
+  { value: 1, origin: "analyzed" }, { value: 0.985, origin: "analyzed" }, { value: 0.6, origin: "analyzed" },
+  { value: 1, origin: "default" }, { value: undefined, origin: "invalid" },
+];
 
 const FLAG_POSITIONS: readonly (readonly CellPosition[])[] = [[], ["1"], ["2", "1"], ["3C", "3H"], POSITIONS];
 
@@ -118,7 +121,7 @@ function linearityResult(
     thresholds: THRESHOLDS,
     ...(resolution === undefined ? {} : { resolution }),
     ...(measured >= 2 ? { medianRatio: 4.7 } : {}),
-    expectedRatio: oxygen.value / 0.2095,
+    expectedRatio: oxygen.value === undefined ? undefined : oxygen.value / 0.2095,
     oxygenFraction: oxygen,
     flags,
     betweenCellsChecked: measured >= 3,
@@ -147,7 +150,26 @@ const WHOLE_SET_HIGH: LinearityFlag = { kind: "all-cells-off-expected", position
 
 /** The corpus the hash is taken over: one key per export, and the marks. */
 function buildCorpus() {
+  const gasInputs: GasAnalysis[] = [
+    { fields: [], cylinder: "oxygen", oxygen: "0", errors: ["oxygen-percent"] },
+    { fields: [], cylinder: "oxygen", oxygen: "55", errors: [], caution: "below-calibration" },
+    { fields: [], cylinder: "oxygen", oxygen: "98", errors: [], caution: "calibration" },
+    { fields: [], cylinder: "diluent", oxygen: "-1", errors: ["oxygen-percent"] },
+    { fields: [], cylinder: "diluent", helium: "101", errors: ["helium-percent"] },
+    { fields: [], cylinder: "diluent", oxygen: "20", helium: "81", errors: ["total"] },
+    { fields: [], cylinder: "diluent", oxygen: "12", helium: "65", balance: "23", errors: [], caution: "hypoxic" },
+    { fields: [], cylinder: "bailout2", helium: "45", errors: ["missing-oxygen"] },
+    { fields: [], cylinder: "bailout2", oxygen: "0", errors: [], caution: "anoxic" },
+    { fields: [], cylinder: "bailout2", oxygen: "17", errors: [], caution: "low" },
+    { fields: [], cylinder: "bailout2", oxygen: "50", errors: [], caution: "enriched" },
+  ];
+  const gas = {
+    GAS_SCOPE: gasMessages.GAS_SCOPE,
+    GAS_ENTRY_ERROR: gasMessages.GAS_ENTRY_ERROR,
+    describeGas: gasInputs.map((input) => ({ input, output: gasMessages.describeGas(input) })),
+  };
   const cells = {
+    INVALID_OXYGEN_NOTE: cellMessages.INVALID_OXYGEN_NOTE,
     CAUSES_TITLE: cellMessages.CAUSES_TITLE,
     MESSAGE_SEVERITIES: cellMessages.MESSAGE_SEVERITIES,
     POSITION_NOT_CHECKED: cellMessages.POSITION_NOT_CHECKED,
@@ -312,7 +334,7 @@ function buildCorpus() {
     describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells, input.skipped ?? 0) })),
   };
 
-  const driftPoint = (at: string, normalized?: number): DriftPoint => ({ runId: at, position: "1", at, raw: "55", millivolts: 55, fractionAssumed: false, ...(normalized === undefined ? {} : { pressureMbar: 1000, normalized }) });
+  const driftPoint = (at: string, normalized?: number): DriftPoint => ({ runId: at, position: "1", at, raw: "55", millivolts: 55, oxygenOrigin: "analyzed", ...(normalized === undefined ? {} : { pressureMbar: 1000, normalized }) });
   const threePoints = [driftPoint("2026-01-01T09:00:00Z", 55.7), driftPoint("2026-02-01T09:00:00Z"), driftPoint("2026-03-01T09:00:00Z")];
   const estimate = (basis: "normalized" | "as-typed", changePerPeriod: number, withPressure: number, fractionAssumed = 0): DriftEstimate => ({
     kind: "estimate", basis, changePerPeriod, points: threePoints, from: "2026-01-01T09:00:00Z", to: "2026-03-01T09:00:00Z", spanDays: 59, withPressure, fractionAssumed,
@@ -331,6 +353,7 @@ function buildCorpus() {
     estimate("as-typed", -0.05, 1),
   ];
   const trend = {
+    TREND_INVALID_OXYGEN: driftMessages.TREND_INVALID_OXYGEN,
     DRIFT_LIMITS: driftMessages.DRIFT_LIMITS,
     SURFACE_PRESSURE_NOTE: driftMessages.SURFACE_PRESSURE_NOTE,
     SURFACE_PRESSURE_UNUSABLE: driftMessages.SURFACE_PRESSURE_UNUSABLE,
@@ -363,7 +386,7 @@ function buildCorpus() {
   };
 
   const addedMarks = { ADDED_STEP_MARK, ADDED_FIELD_MARK, ADDED_FIELD_NOTE, ALL_FIELDS_ADDED_NOTE, USED_SORB_ALERT };
-  return { cells, range, stats, divergence, trend, reminders, marks: addedMarks };
+  return { cells, range, gas, stats, divergence, trend, reminders, marks: addedMarks };
 }
 
 // Reading the declarations, so a member added to a union fails a test as well as the type check.
@@ -435,6 +458,7 @@ describe("alert wording manifest", () => {
     const corpus = buildCorpus();
     expect(Object.keys(corpus.stats).sort()).toEqual(Object.keys(statsMessages).sort());
     expect(Object.keys(corpus.cells).sort()).toEqual(Object.keys(cellMessages).sort());
+    expect(Object.keys(corpus.gas).sort()).toEqual(Object.keys(gasMessages).sort());
     expect(Object.keys(corpus.range).sort()).toEqual(Object.keys(rangeMessages).sort());
     expect(Object.keys(corpus.divergence).sort()).toEqual(Object.keys(divergenceMessages).sort());
     expect(Object.keys(corpus.trend).sort()).toEqual(Object.keys(driftMessages).sort());
@@ -452,7 +476,8 @@ describe("alert wording manifest", () => {
       ["LinearityFlag.direction", interfaceField(cellTypesSource, "LinearityFlag", /readonly direction\?: ([^;]*);/), FLAG_DIRECTIONS, []],
       [
         "LinearityResult.oxygenFraction.origin",
-        interfaceField(cellTypesSource, "LinearityResult", /readonly oxygenFraction: \{[^}]*readonly origin: ([^;}]*)/),
+        [...interfaceField(cellTypesSource, "LinearityResult", /readonly oxygenFraction:([\s\S]*?)\n\s+readonly flags:/)
+          .matchAll(/readonly origin: ([^;}]*)/g)].map((match) => match[1]).join("|"),
         OXYGEN_ORIGINS,
         [],
       ],

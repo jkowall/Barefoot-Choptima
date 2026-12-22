@@ -622,9 +622,9 @@ describe("linearity flags", () => {
     expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).causes[1]).toBe("Oxygen content below the 98.5% used by the check from the run's analysis.");
     expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).detail).toContain("than the expected ratio for the 98.5% oxygen fraction used for the check");
     expect(describeLinearityFlag(ALL_LOW_FLAG, analyzed).action).toContain("Review the oxygen analysis.");
-    // An analyzed 100% is capped at 100%, and the cause says so. The assumed 100% says it was assumed.
-    const capped = { ...ALL_LOW, oxygenFraction: { value: 1, origin: "analyzed" } as const };
-    expect(describeLinearityFlag(ALL_LOW_FLAG, capped).causes[1]).toBe("Oxygen content below the 100% used by the check (from the run's analysis, capped at 100%).");
+    // An analyzed 100% is labeled as analyzed. The assumed 100% says it was assumed.
+    const analyzedFull = { ...ALL_LOW, oxygenFraction: { value: 1, origin: "analyzed" } as const };
+    expect(describeLinearityFlag(ALL_LOW_FLAG, analyzedFull).causes[1]).toBe("Oxygen content below the 100% used by the check (from the run's analysis).");
     expect(describeLinearityFlag(ALL_LOW_FLAG, ALL_LOW).causes[1]).toBe("Oxygen content below the 100% assumed by the check.");
 
     const high = { ...ALL_HIGH, oxygenFraction: { value: 0.985, origin: "analyzed" } as const };
@@ -712,7 +712,7 @@ describe("linearity results", () => {
       headline: "No flag up to 1.0 bar (100% oxygen assumed)",
       summary: [
         "Cells measured: Cell 1, Cell 2, and Cell 3C.",
-        "No usable oxygen analysis above 0% was available in this run. The check assumed 100% oxygen.",
+        "No oxygen analysis was recorded in this run. The check assumed 100% oxygen.",
         "Each measured cell was compared with the median of the measured cells and with the expected ratio.",
         "Thresholds: 3% between cells, 5% against the expected ratio.",
       ],
@@ -766,9 +766,9 @@ describe("linearity results", () => {
     // 98.5% oxygen reaches 0.985 bar at most. The headline rounds down to a tenth, so it never reads 1.0.
     expect(analyzed.headline).toBe("No flag up to 0.9 bar");
     expect(analyzed.summary[1]).toBe("Oxygen fraction used for the check: 98.5%, from the run's analysis.");
-    const capped = describeLinearityResult({ ...NO_FLAG, oxygenFraction: { value: 1, origin: "analyzed" } });
-    expect(capped.headline).toBe("No flag up to 1.0 bar");
-    expect(capped.summary[1]).toBe("Oxygen fraction used for the check: 100%, from the run's analysis (entries above 100% are capped at 100%).");
+    const analyzedFull = describeLinearityResult({ ...NO_FLAG, oxygenFraction: { value: 1, origin: "analyzed" } });
+    expect(analyzedFull.headline).toBe("No flag up to 1.0 bar");
+    expect(analyzedFull.summary[1]).toBe("Oxygen fraction used for the check: 100%, from the run's analysis.");
 
     expect(describeLinearityResult(DISAGREE).summary).toContain(
       "Two cells were measured. They were compared with each other and with the expected ratio. Two cells cannot show which one is off.",
@@ -915,7 +915,7 @@ describe("linearity results", () => {
 
   test("the chart band caption shows the expected ratio and the threshold", () => {
     expect(describeRatioBand(1, DEFAULTS).text).toBe(
-      "The reference line and band are drawn for 100% oxygen: expected ratio 4.77, plus or minus 5%. A run on weaker oxygen is expected lower (its own caption shows how much lower its expected ratio sits), and whether it leaves the band depends on how much weaker the oxygen was; each run's own check uses that run's oxygen fraction. A point inside the band is not a verdict on the cell.",
+      "The reference line and band are drawn for 100% oxygen: expected ratio 4.77, plus or minus 5%. A run on weaker oxygen is expected lower (its own caption shows how much lower its expected ratio sits), and whether it leaves the band depends on how much weaker the oxygen was. An invalid oxygen analysis leaves the expected ratio unavailable. A point inside the band is not a verdict on the cell.",
     );
     expect(describeRatioBand(0.985, DEFAULTS).text).toContain(
       "The reference line and band are drawn for 98.5% oxygen: expected ratio 4.70, plus or minus 5%.",
@@ -1186,6 +1186,7 @@ describe("display boundaries (cells.md section 3.7): what is shown keeps the sid
     for (let hundredths = 1; hundredths <= 10000; hundredths += 1) {
       const typed = (hundredths / 100).toFixed(2);
       const fraction = oxygenFraction(typed).value;
+      if (fraction === undefined) throw new Error(typed);
       expect(formatPercent(fraction)).toBe(`${String(Number(typed))}%`);
       expect(fraction < 0.95).toBe(hundredths < 9500);
       expect(checkReachBar(fraction)).toBe((Math.floor(hundredths / 1000) / 10).toFixed(1));
@@ -1196,7 +1197,7 @@ describe("display boundaries (cells.md section 3.7): what is shown keeps the sid
     expect(oxygenFraction("94.99").value).toBe(0.9499);
     expect(oxygenFraction("0.35").value).toBe(0.0035);
     expect(oxygenFraction("98,5")).toEqual({ value: 0.985, origin: "analyzed" });
-    expect(oxygenFraction("120")).toEqual({ value: 1, origin: "analyzed" });
+    expect(oxygenFraction("120")).toEqual({ value: undefined, origin: "invalid" });
   });
 
   test("formatPercentBelowFull works out the gap below 100% exactly and never shows 0% for a gap", () => {
@@ -1209,6 +1210,7 @@ describe("display boundaries (cells.md section 3.7): what is shown keeps the sid
     expect(formatPercentBelowFull(1)).toBe("0%");
     for (let hundredths = 1; hundredths < 10000; hundredths += 1) {
       const fraction = oxygenFraction((hundredths / 100).toFixed(2)).value;
+      if (fraction === undefined) throw new Error(String(hundredths));
       expect(Number(formatPercent(fraction).replace("%", "")) + Number(formatPercentBelowFull(fraction).replace("%", ""))).toBeCloseTo(100, 9);
     }
   });

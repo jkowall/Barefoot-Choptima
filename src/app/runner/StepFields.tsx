@@ -5,6 +5,9 @@ import type { FieldInput, PressureUnit, RunState } from "../../engine";
 import { InlineFlag, NumberField, ReadingGroup, SegmentedChoice, TagIcon, TextField, Toggle } from "../../ui";
 import { allFieldsAddedNote, fieldLabel, fieldMark, fieldUnit, unitName } from "../content";
 import { RUNNER } from "../words";
+import { analyzeGas } from "../../engine/gas";
+import { GAS_SCOPE } from "../../engine/gasMessages";
+import { GasNotices } from "./GasNotices";
 import { flagFor, liveRangeFlags } from "./values";
 
 export interface StepFieldsProps {
@@ -44,7 +47,9 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
   const visible = visibleFields(step, state, inputs);
   const shared = sharedHint(step, text, visible);
   const sharedId = useId();
-  const render = (field: FieldDefinition, grouped: boolean): ReactNode => {
+  const gases = analyzeGas(visible, inputs);
+  const byCylinder = gases.length > 0 && gases.flatMap((group) => group.fields).length === visible.length;
+  const render = (field: FieldDefinition, grouped: boolean, gasId?: string): ReactNode => {
     const label = fieldLabel(text, step.id, field);
     const fieldText = text.steps[step.id]?.fields?.[field.id];
     const input = inputs[field.id];
@@ -56,13 +61,13 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
         // A value typed keeps the unit it was typed in; an empty field takes the unit set now.
         const unit = input?.kind === "number" && input.raw !== "" ? input.unit : fieldUnit(field, pressureUnit);
         const raw = input?.kind === "number" ? input.raw : "";
-        const unreadable = raw.trim() !== "" && !parseDecimal(raw.trim()).ok;
+        const unreadable = !gasId && raw.trim() !== "" && !parseDecimal(raw.trim()).ok;
         const flag = flags.find((candidate) => candidate.fieldId === field.id);
         return (
           <NumberField
             {...marked}
             flag={unreadable ? <InlineFlag tone="alert">{RUNNER.invalidNumber}</InlineFlag> : flag ? flagFor(flag, unit) : undefined}
-            {...(shared !== undefined && fieldText?.hint === shared ? { hintedBy: sharedId } : { hint: fieldText?.hint })}
+            {...(gasId ? { hintedBy: gasId } : shared !== undefined && fieldText?.hint === shared ? { hintedBy: sharedId } : { hint: fieldText?.hint })}
             grouped={grouped}
             key={field.id}
             label={label}
@@ -119,7 +124,18 @@ export function StepFields({ step, text, state, inputs, pressureUnit, onChange }
     <>
       {allAdded && <p className="bf-fields-note"><TagIcon />{allAdded}</p>}
       {shared && <p className="bf-field__hint bf-fields-hint" id={sharedId}>{shared}</p>}
-      {runsOf(visible).map((run) => (
+      {byCylinder && <p className="bf-field__hint">{GAS_SCOPE}</p>}
+      {byCylinder ? gases.map((group) => {
+        const id = sharedId + "-" + group.cylinder;
+        return (
+          <div className="bf-gas-fields" key={group.cylinder}>
+            <ReadingGroup count={group.fields.length}>
+              {group.fields.map((field) => render(field, group.fields.length > 1, id))}
+            </ReadingGroup>
+            <GasNotices group={group} liveId={id} />
+          </div>
+        );
+      }) : runsOf(visible).map((run) => (
         run[0]?.kind === "number"
           ? <ReadingGroup count={run.length} key={run[0].id}>{run.map((field) => render(field, run.length > 1))}</ReadingGroup>
           : run.map((field) => render(field, false))

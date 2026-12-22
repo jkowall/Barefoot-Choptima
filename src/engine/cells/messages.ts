@@ -14,9 +14,8 @@
  * - A result with no flag states the nominal sea-level figure from the oxygen fraction used:
  *   "No flag up to 1.0 bar" on 100% analyzed oxygen, "No flag up to 1.0 bar (100% oxygen
  *   assumed)" when 100% oxygen was assumed, and a lower figure rounded down to a tenth of a bar
- *   when the oxygen used was weaker (`checkReachBar`). Ambient air pressure is not recorded, and
- *   analyses above 100% are capped at 100%. Nothing here calls a cell or a result good, passed, or
- *   OK, and nothing here says a cell is fit to dive.
+ *   when the oxygen used was weaker (`checkReachBar`). An invalid analysis has no bar figure.
+ *   Nothing here calls a cell or a result good, passed, or OK, or says a cell is fit to dive.
  * - A line about something the diver recorded relays it as the diver's, and a rule of the
  *   manufacturer's as the manufacturer's, in the scope the manual states it. It adds no verdict.
  * - The standing note says what a surface check cannot show.
@@ -135,7 +134,7 @@ export const POSITION_NOT_CHECKED: Notice = { severity: "caution", text: "Not ch
 /** The standing note shown with every linearity result and beside every cell chart. */
 export const SURFACE_CHECK_NOTE: Notice = {
   severity: "note",
-  text: "Surface readings cannot rule out a current-limited cell. The bar figure in a result with no flag is a nominal sea-level figure from the oxygen fraction used (1.0 bar only at 100%, with analyses above 100% capped at 100% and 100% assumed when no usable analysis is recorded). Ambient air pressure is not recorded, so the actual oxygen pressure at the cells depends on air pressure and gas purity and is lower at altitude or with an incomplete flush. A cell can stay proportional at surface oxygen pressure and still limit at a higher PO2.",
+  text: "Surface readings cannot rule out a current-limited cell. The bar figure in a result with no flag is a nominal sea-level figure from the oxygen fraction used (1.0 bar only at 100%, with 100% assumed only when no analysis is recorded). The actual oxygen pressure at the cells depends on air pressure and gas purity and is lower at altitude or with an incomplete flush. A cell can stay proportional at surface oxygen pressure and still limit at a higher PO2.",
 };
 
 /**
@@ -412,7 +411,7 @@ type Direction = "low" | "high" | undefined;
 type FlagWords = Omit<CellMessage, "severity" | "causesTitle">;
 
 function oxygenPercent(result: LinearityResult): string {
-  return formatPercent(result.oxygenFraction.value);
+  return result.oxygenFraction.value === undefined ? "unknown" : formatPercent(result.oxygenFraction.value);
 }
 
 /** The positions a flag concerns, in display order. */
@@ -423,7 +422,7 @@ function flagPositions(flag: LinearityFlag): CellPosition[] {
 function oxygenBelowCause(result: LinearityResult): string {
   if (result.oxygenFraction.origin === "default") return "Oxygen content below the 100% assumed by the check.";
   return result.oxygenFraction.value === 1
-    ? "Oxygen content below the 100% used by the check (from the run's analysis, capped at 100%)."
+    ? "Oxygen content below the 100% used by the check (from the run's analysis)."
     : `Oxygen content below the ${oxygenPercent(result)} used by the check from the run's analysis.`;
 }
 
@@ -644,6 +643,11 @@ function resolutionNote(resolution: number | undefined, thresholds: LinearityThr
   ];
 }
 
+export const INVALID_OXYGEN_NOTE: Notice = {
+  severity: "caution",
+  text: "The recorded oxygen cylinder analysis is invalid. The check needs a percentage above 0% and at most 100% to compare cells with an expected ratio.",
+};
+
 /** The result of one surface linearity check, in words. */
 export function describeLinearityResult(result: LinearityResult): LinearityReport {
   const measured = inPositionOrder(result.ratios.map((ratio) => ratio.position));
@@ -660,15 +664,30 @@ export function describeLinearityResult(result: LinearityResult): LinearityRepor
 
   if (measured.length === 0) {
     return {
-      severity: unflagged,
+      severity: result.oxygenFraction.origin === "invalid" ? "caution" : unflagged,
       headline: "Not checked",
       summary: ["No cell position has a usable, comparable air and oxygen reading pair in this run.", ...notMeasuredLine],
       flags: [],
-      notes: [SURFACE_CHECK_NOTE],
+      notes: result.oxygenFraction.origin === "invalid" ? [INVALID_OXYGEN_NOTE, SURFACE_CHECK_NOTE] : [SURFACE_CHECK_NOTE],
     };
   }
 
   const flags = result.flags.map((flag) => describeLinearityFlag(flag, result));
+  if (result.oxygenFraction.origin === "invalid") {
+    return {
+      severity: flags.length > 0 ? "alert" : "caution",
+      headline: flags.length > 0 ? "Possible cell problem in the comparison between cells"
+        : measured.length < 2 ? "Not checked" : "Only the comparison between cells ran",
+      summary: [
+        ...notMeasuredLine,
+        ...(measured.length < 2 ? ["One cell was measured. There was no other cell to compare it with."] : [
+          `Cells compared: ${joinWith(measured.map(cellLabel), "and")}. Threshold: ${formatPercent(result.thresholds.betweenCells)} between cells.`,
+        ]),
+      ],
+      flags,
+      notes: [INVALID_OXYGEN_NOTE, ...resolutionNote(result.resolution, result.thresholds), SURFACE_CHECK_NOTE],
+    };
+  }
   const reach = checkReachBar(result.oxygenFraction.value);
   const assumed = result.oxygenFraction.origin === "default" ? " (100% oxygen assumed)" : "";
   const headline =
@@ -678,10 +697,8 @@ export function describeLinearityResult(result: LinearityResult): LinearityRepor
 
   const oxygenLine =
     result.oxygenFraction.origin === "analyzed"
-      ? result.oxygenFraction.value === 1
-        ? "Oxygen fraction used for the check: 100%, from the run's analysis (entries above 100% are capped at 100%)."
-        : `Oxygen fraction used for the check: ${oxygenPercent(result)}, from the run's analysis.`
-      : "No usable oxygen analysis above 0% was available in this run. The check assumed 100% oxygen.";
+      ? `Oxygen fraction used for the check: ${oxygenPercent(result)}, from the run's analysis.`
+      : "No oxygen analysis was recorded in this run. The check assumed 100% oxygen.";
   const thresholdLine = `Thresholds: ${formatPercent(result.thresholds.betweenCells)} between cells, ${formatPercent(result.thresholds.absolute)} against the expected ratio.`;
   // A caution below 95% oxygen (markedly lower oxygen fraction); an informative note between 95% and under 100% explaining the downward rounding.
   const reachNote: Notice[] =
@@ -738,6 +755,7 @@ export function describeCellCheck(result: LinearityResult, position: CellPositio
   if (!result.ratios.some((ratio) => ratio.position === position)) return { kind: "not-checked", notice: POSITION_NOT_CHECKED };
   const flags = flagsForPosition(result, position).map((flag) => describeLinearityFlag(flag, result));
   if (flags.length > 0) return { kind: "flags", flags };
+  if (result.oxygenFraction.origin === "invalid") return { kind: "not-checked", notice: INVALID_OXYGEN_NOTE };
   const assumed = result.oxygenFraction.origin === "default" ? " (100% oxygen assumed)" : "";
   return {
     kind: "no-flag",
@@ -754,6 +772,6 @@ export function describeRatioBand(oxygenFraction: number, thresholds: LinearityT
   const percent = formatPercent(oxygenFraction);
   return {
     severity: "note",
-    text: `The reference line and band are drawn for ${percent} oxygen: expected ratio ${expected}, plus or minus ${formatPercent(thresholds.absolute)}. A run on weaker oxygen is expected lower (its own caption shows how much lower its expected ratio sits), and whether it leaves the band depends on how much weaker the oxygen was; each run's own check uses that run's oxygen fraction. A point inside the band is not a verdict on the cell.`,
+    text: `The reference line and band are drawn for ${percent} oxygen: expected ratio ${expected}, plus or minus ${formatPercent(thresholds.absolute)}. A run on weaker oxygen is expected lower (its own caption shows how much lower its expected ratio sits), and whether it leaves the band depends on how much weaker the oxygen was. An invalid oxygen analysis leaves the expected ratio unavailable. A point inside the band is not a verdict on the cell.`,
   };
 }

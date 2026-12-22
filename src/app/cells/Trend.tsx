@@ -1,13 +1,13 @@
 /**
  * A cell's trend on its page: the engine's estimate of how its oxygen reading has moved, in the
  * neutral note treatment, the limits that go with every trend, and a chart of the readings the
- * estimate used, as typed and, where the build recorded a surface pressure, normalized. Every word
+ * estimate used, as typed and, where pressure and oxygen fraction are available, normalized. Every word
  * comes from src/engine/cells/driftMessages.ts; nothing here judges the cell.
  */
 import { useMemo } from "react";
 import { cellDrift } from "../../engine";
 import type { CellPoint } from "../../engine";
-import { describeDrift, DRIFT_LIMITS } from "../../engine/cells/driftMessages";
+import { describeDrift, DRIFT_LIMITS, TREND_INVALID_OXYGEN } from "../../engine/cells/driftMessages";
 import { Callout, LineChart, severityTone, type ChartSeriesInput } from "../../ui";
 import { cellReadingRangeWords, statsRuns } from "../stats";
 import type { LoadedRun } from "../store";
@@ -29,12 +29,14 @@ export function CellTrend({ points, runs }: { readonly points: readonly CellPoin
     };
   }, [points, runs]);
   const message = describeDrift(estimate);
+  const unavailable = (point: (typeof estimate.points)[number]) =>
+    point.oxygenOrigin === "invalid" ? TREND_INVALID_OXYGEN : CELLS.trendNoPressure;
   const series: readonly ChartSeriesInput[] = [
     {
       id: "as-typed",
       label: CELLS.trendAsTyped,
       slot: 0,
-      points: estimate.points.map((point) => ({ at: Date.parse(point.at), value: point.millivolts, display: `${point.raw} mV`, ...flagFor(point.runId, point.position), ...(point.normalized === undefined ? { note: CELLS.trendNoPressure } : {}) })),
+      points: estimate.points.map((point) => ({ at: Date.parse(point.at), value: point.millivolts, display: `${point.raw} mV`, ...flagFor(point.runId, point.position), ...(point.normalized === undefined ? { note: unavailable(point) } : {}) })),
     },
     {
       id: "normalized",
@@ -45,7 +47,7 @@ export function CellTrend({ points, runs }: { readonly points: readonly CellPoin
         value: point.normalized ?? null,
         display: point.normalized === undefined ? "" : CELLS.trendNormalizedValue(point.normalized.toFixed(1)),
         ...flagFor(point.runId, point.position),
-        ...(point.pressureMbar === undefined ? { note: CELLS.trendNoPressure } : { note: `${String(point.pressureMbar)} mbar` }),
+        note: point.normalized === undefined ? unavailable(point) : `${String(point.pressureMbar)} mbar`,
       })),
     },
   ];

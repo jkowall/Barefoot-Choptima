@@ -20,7 +20,7 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 
 **Cell.** An oxygen cell. Registered cells have a serial, dates, a position or spare status, and a history. See [Cells](cells.md).
 
-**Cell check.** The surface linearity check that runs on a run's cell readings when the run is finished or abandoned. Its results are flags or "No flag up to" a nominal figure in bar, worked out from the oxygen fraction used and rounded down (a Quick check assumes 100%, an analysis above 100% is capped, and the air pressure is not recorded). The figure never shows that a cell works up to that pressure, and the check cannot rule out a current-limited cell.
+**Cell check.** The surface linearity check that runs on a run's cell readings when the run is finished or abandoned. Its results are flags or "No flag up to" a nominal figure in bar, worked out from the oxygen fraction used and rounded down (a Quick check assumes 100%). An invalid oxygen cylinder reading leaves the expected ratio and pressure figure unavailable. The figure never shows that a cell works up to that pressure, and the check cannot rule out a current-limited cell.
 
 **Content version.** The version of the checklist wording and values a run was made with. A run records it, so a record is shown as it was run. See [Checklist content](../checklist-content.md).
 

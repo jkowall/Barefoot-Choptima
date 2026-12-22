@@ -6,14 +6,14 @@ Phases are ordered, not dated. The web version comes first, then sync, then the 
 | --- | --- |
 | 0. Foundation | Done |
 | 1. First public web release | Released as 0.1.0 on 21 December 2026 |
-| Web v1.1 | Live |
-| 2. Cells, reminders, and polish | Live, except the visual regression baselines |
-| 3. Accounts and sync | Live on the website since 22 December 2026 |
+| Web v1.1 | Released in 0.2.0 on 22 December 2026 |
+| 2. Cells, reminders, and polish | Released in 0.2.0, except the visual regression baselines |
+| 3. Accounts and sync | Released in 0.2.0, on the website |
 | 4. Native apps | In progress: the app shells and the subscription are built, and sign-in and notifications are not |
 | 5. Store release | On hold until the Build list's step-by-step screens have been tuned |
 | 6. v1.x | Not started, apart from what web v1.1 pulled forward |
 
-"Live" means it is on https://choptima.barefootdive.app. Everything since 0.1.0 is under Unreleased in the [changelog](CHANGELOG.md).
+"Live" means it is on https://choptima.barefootdive.app. The [changelog](CHANGELOG.md) says what each release added.
 
 ## Phase 0: foundation (done)
 

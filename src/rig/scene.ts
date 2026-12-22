@@ -409,11 +409,12 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       && !last.isolated && !last.spread && (selection && (selection.part === "bag" || selection.part === "electronics")));
     // The diver's head would hide the bite and lenses from behind.
     const wearer = selection && (!last.layers.diver || last.isolated) && wearerAngle(selection, options, last.step);
+    const rearClear = last.isolated || !(last.layers.diver || last.layers.bcd || last.layers.tanks);
     const angle = mode === "current" ? direction()
       : mode === "rear" ? new T.Vector3(0, 0, -1).applyQuaternion(world.quaternion)
       : inspectCover ? coverAngle()
       : mode === "focus" && wearer ? wearer.applyQuaternion(unit.dsv.quaternion)
-      : mode === "focus" && selection ? focusAngle(selection, last.step).applyQuaternion(world.quaternion)
+      : mode === "focus" && selection ? focusAngle(selection, last.step, rearClear).applyQuaternion(world.quaternion)
       : last.layers.diver && !last.isolated ? diverAngle(last.diverPose)
       : last.step && (last.tanksLit || last.bcdLit) && !last.selected ? gearAngle(!!last.tanksLit)
       : last.spread > 0 && !last.isolated ? new T.Vector3(.09, .05, 1)

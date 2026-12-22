@@ -1,4 +1,4 @@
-import { Box3, Mesh, Raycaster, Vector3, type Group } from "three";
+import { Box3, Group, Mesh, Raycaster, TubeGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { defaultUnit, unitChoices } from "../config";
 import { poseMotion } from "./geometry";
@@ -14,6 +14,73 @@ function wheelBounds(part: Group, id: string) {
 }
 
 describe.each(["gen1", "gen2"] as const)("%s oxygen geometry", generation => {
+  it.each(["AL13", "offboard"] as const)("keeps the %s oxygen junction above the scrubber and the hoses under the rear straps", oxygen => {
+    const unit = buildUnit(generation, "cartridge", { ...defaultUnit, oxygen });
+    const block = unit.gasLines.getObjectByName("Y-block & hoses")!;
+    const supply = oxygen === "offboard" ? block : unit.regulator;
+    const port = supply.children.find(child => child.userData.motion?.id === "supplyEnd")!;
+    const clip = new Box3().setFromObject(unit.gasLines.getObjectByName("Safety clip")!);
+    const y = new Box3().setFromObject(unit.scrubber).max.y;
+    expect(clip.min.y).toBeGreaterThan(y);
+    expect(clip.max.z).toBeLessThan(0);
+    expect(Math.abs(clip.getCenter(new Vector3()).x)).toBeLessThan(.05);
+    const joint = new Box3().setFromObject(port).getCenter(new Vector3());
+    expect(joint.y).toBeGreaterThan(y);
+    expect(joint.x).toBeLessThan(clip.min.x);
+
+    // No strand should cross the barrel, even when the sleeve is hidden.
+    let lowest = Infinity;
+    for (const part of [block, unit.regulator]) part.traverse(obj => {
+      if (!(obj instanceof Mesh)) return;
+      const positions = obj.geometry.attributes.position;
+      for (let i = 0; i < positions.count; ++i) {
+        if (Math.abs(positions.getX(i)) < .12) lowest = Math.min(lowest, positions.getY(i));
+      }
+    });
+
+    expect(lowest).toBeGreaterThan(y);
+    const strap = generation === "gen1" ? .092 : .102;
+    const shutoff = block.children.find(child => child.userData.motion?.id === "shutoff")!;
+    const level = new Box3().setFromObject(shutoff).getCenter(new Vector3()).y;
+    for (const [x, height, line] of [[strap, level, block], [-strap, level + .01, block], [-strap, level - .01, supply]] as const) {
+      const ray = new Raycaster(new Vector3(x, height, -.5), new Vector3(0, 0, 1));
+      const hose = ray.intersectObject(line)[0];
+      const keeper = ray.intersectObjects([unit.bag, unit.mounts])[0];
+      expect(keeper.distance).toBeLessThan(hose.distance);
+      expect(hose.point.z).toBeLessThan(-.08);
+    }
+  });
+
+  it.each(["lp", "qc6"] as const)("keeps the solenoid hose on its elbow and clear of the %s diluent hose during travel", fitting => {
+    const { gasLines, solenoid } = buildUnit(generation, "cartridge", { ...defaultUnit, fitting });
+    const joint = gasLines.getObjectByName("Y-block & hoses")!.children.filter(o => o.userData.motion?.id === "solenoidEnd");
+    const elbow = joint.find(o => o instanceof Group)!;
+    const hose = joint.find(o => o instanceof Mesh)!;
+    const diluent = gasLines.getObjectByName("Diluent hose")!.children.find(
+      o => o instanceof Mesh && !("worn" in o.userData) && o.geometry instanceof TubeGeometry,
+    ) as Mesh<TubeGeometry>;
+    const { path, radius } = diluent.geometry.parameters;
+    const axis = path.getSpacedPoints(80);
+    const port = new Box3().setFromObject(solenoid);
+    const last = hose.geometry.attributes.position.count - 1;
+    const start = hose.getVertexPosition(0, new Vector3());
+    const end = hose.getVertexPosition(last, new Vector3());
+    for (const fraction of [0, .5, 1]) {
+      for (const node of joint) poseMotion(node, fraction);
+      expect(new Box3().setFromObject(elbow).intersectsBox(port)).toBe(fraction === 0);
+      expect(hose.getVertexPosition(0, new Vector3()).distanceTo(start)).toBeLessThan(.001);
+      const tip = hose.getVertexPosition(last, new Vector3());
+      expect(tip.distanceTo(end.clone().add(elbow.position))).toBeLessThan(.001);
+      const point = new Vector3();
+      let closest = Infinity;
+      for (let i = 0; i <= last; ++i) {
+        hose.getVertexPosition(i, point).multiplyScalar(1000);
+        for (const sample of axis) closest = Math.min(closest, point.distanceTo(sample));
+      }
+      expect(closest).toBeGreaterThan(radius);
+    }
+  });
+
   it("keeps the handwheel down, first stage up behind the valve and gauge facing out on every bottle", () => {
     for (const oxygen of Object.keys(unitChoices.oxygen) as (keyof typeof unitChoices.oxygen)[]) {
       if (oxygen === "offboard") continue;

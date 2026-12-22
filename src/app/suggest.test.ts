@@ -206,6 +206,12 @@ describe("build facts", () => {
     const between = run("postDive", "2026-12-19T10:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("2026-12-19T10:00:00.000Z", "device2") });
     expect(suggestNext([build, day], NOW, DAY, [between]).primary.kind).toBe("assembly");
     expect(suggestNext([build], NOW, DAY, [between]).primary.kind).toBe("survival");
+    // One that a later build on its own device followed closes nothing, whatever its date says.
+    const closed = run("postDive", "2026-12-19T14:00:00.000Z", { stamp: stamp("2026-12-19T14:00:00.000Z", "device1") });
+    const rebuilt = run("assembly", "2026-12-19T09:00:00.000Z", { stamp: stamp("2026-12-19T14:00:01.000Z", "device1") });
+    const heard = run("postDive", "2026-12-19T11:00:00.000Z", { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("2026-12-19T14:00:02.000Z", "device2") });
+    expect(suggestNext([closed, rebuilt, heard], NOW, DAY)).toMatchObject({ reason: "after-dive", primary: { kind: "survival" } });
+    expect(suggestNext([{ ...closed, endedAt: "2026-12-19T08:00:00.000Z" }, rebuilt], NOW, DAY, [between]).primary.kind).toBe("survival");
     // Of two runs under one stamp, the order of their ids decides, here as everywhere.
     expect(suggestNext([{ ...build, runId: "1" }], NOW, DAY, [{ ...dive, runId: "2", lastWorkHlc: build.lastWorkHlc }]).primary.kind).toBe("survival");
     // The same device cannot be in doubt, and neither are two whose clocks say what the stamps do.

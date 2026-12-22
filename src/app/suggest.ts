@@ -108,8 +108,11 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
       : { reason: "build-unresolved", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   }
   const lastDone = later ?? counted;
+  // A build known to have followed a Post Dive began a new day after it, whatever else is in doubt.
+  const everyRun = completedRuns([...states, ...unresolved]);
+  const mayBeSinceBuilds = (state: RunState) => everyRun.every((other) => !BUILD_KINDS.has(other.kind) || mayFollow(state, other));
   // The end-of-day items close the day, also when it is only possible that they came last.
-  const closing = lastDone?.kind !== "postDive" ? undefined : completedRuns([...states, ...unresolved]).find((state) => state.kind === "postDive" && covers(state, END_OF_DAY_SECTION) && mayFollow(state, lastDone));
+  const closing = lastDone?.kind !== "postDive" ? undefined : everyRun.find((state) => state.kind === "postDive" && covers(state, END_OF_DAY_SECTION) && mayFollow(state, lastDone) && mayBeSinceBuilds(state));
   const latest = closing ?? lastDone;
   // A Preflight is followed by a dive, so its after-dive items come next. A new diving day starts
   // with a build, so both builds are offered beside them, with no time window to choose between.
@@ -127,7 +130,7 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
   if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   if (facts.stale) return { reason: facts.latest.ageSeconds === undefined ? "build-ahead" : "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   // Preflight only when no dive can have come between: two devices' clocks can leave that open.
-  const doubtful = completedRuns(states).filter((state) => state.kind === "postDive" && latest !== undefined && orderUnknown(lastWork(state), lastWork(latest)));
+  const doubtful = completedRuns(states).filter((state) => state.kind === "postDive" && latest !== undefined && orderUnknown(lastWork(state), lastWork(latest)) && mayBeSinceBuilds(state));
   if (doubtful.some((state) => covers(state, END_OF_DAY_SECTION))) return { reason: "order-unknown", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   if (doubtful.length > 0) return { reason: "order-unknown", primary: SURVIVAL, alternatives: [ASSEMBLY] };
   return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };

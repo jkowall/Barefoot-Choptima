@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { foldRun, type RunEvent, lastWork } from "../engine";
 import { as010, finish, handOf } from "../engine/testing/release010";
 import { driveRun, type DrivenRun } from "../engine/testing/realRuns";
-import { contentFor } from "./content";
+import type { ChecklistDefinition } from "../checklists/types";
+import { contentFor, findStep } from "./content";
 import { latestUnknown, newerUnresolvedDiveTime } from "./omitted";
 import { isUnresolved } from "./standing";
 import { nextList } from "./startBasis";
@@ -97,5 +98,26 @@ describe("whether the latest run or value may not be the latest", () => {
     // A later run in which nothing stands hides that no more than it raises it alone.
     expect(latestUnknown([first, second, counts("device1", 100_000, 90_000, true, 50_000)])).toBe(true);
     expect(latestUnknown([first, counts("device2", 3000, 80_000, true)])).toBe(false);
+  });
+
+  it("looks at each gas by itself, as the charts do", () => {
+    const run = loaded(driveRun({ kind: "survival", generation: "gen1", seed: 1, startSeconds: 0 }).events);
+    const gasOf = (stepId: string) => findStep(run.content?.definition as ChecklistDefinition, stepId)?.step.fields.flatMap((field) => (field.kind === "number" && field.cell !== undefined ? [field.cell.gas] : []))[0];
+    const read = (runId: string, times: { readonly air: ReturnType<typeof moment>; readonly oxygen?: ReturnType<typeof moment> }, worked: ReturnType<typeof moment>): LoadedRun => {
+      const steps = Object.fromEntries(Object.entries(run.state.steps).flatMap(([id, step]) => {
+        const gas = gasOf(id);
+        if (gas === undefined) return [];
+        const time = times[gas];
+        // The voltages of the same step are left out: they would tell of the clocks too.
+        const values = Object.fromEntries(Object.entries(step.values).filter(([, value]) => value.kind === "number" && value.unit === "mV"));
+        return [[id, time === undefined ? { ...step, status: "skipped" as const } : { ...step, values, completedAt: time.at, completedHlc: time.hlc }]];
+      }));
+      return { ...run, runId, state: { ...run.state, runId, steps, lastWorkAt: worked.at, lastWorkHlc: worked.hlc } };
+    };
+    const here = read("a", { air: moment("09:00", "14:00", "device1"), oxygen: moment("09:10", "14:01", "device1") }, moment("09:25", "14:02", "device1"));
+    const there = read("b", { air: other }, moment("09:20", "09:20", "device2"));
+    expect(Object.keys(here.state.steps).length).toBeGreaterThan(1);
+    expect(latestUnknown([here, there])).toBe(true);
+    expect(latestUnknown([here, read("b", { air: moment("08:55", "08:55", "device2") }, moment("09:20", "09:20", "device2"))])).toBe(false);
   });
 });

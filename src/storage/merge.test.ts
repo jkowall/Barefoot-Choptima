@@ -136,6 +136,16 @@ describe("whether a version of this device's own is of this installation", () =>
     expect(same(applyChange("cellRecord", cell("3"), new Map([["notes", "n"]]), "6"), came, "3")).toBe(true);
   });
 
+  it("is judged by a run's record as a whole, though its serial may be left out of one", () => {
+    const run = (updated: string, unitSerial: string): MutableRecords["runRecord"] => ({ id: "r", header: { diver: "", buddy: "", location: "", unitSerial }, updated, deleted: false });
+    const sameRun = (stored: MutableRecords["runRecord"], came: MutableRecords["runRecord"]) => sameWrites("runRecord", stored, came, (stamp) => stamp !== "5", "3");
+    // The copy changed the serial at 2, and another device then the pressure.
+    const came = applyChange("runRecord", run("2", "Y"), new Map<string, unknown>([["header.surfacePressure", 1000]]), "5");
+    expect(sameRun(run("1", "X"), came)).toBe(false);
+    expect(sameRun(run("2", "Y"), came)).toBe(true);
+    expect(sameRun(run("3", "Z"), came)).toBe(true);
+  });
+
   it("is refused when it holds a field set after something that is still here", () => {
     const stored = applyChange("cellRecord", cell("1"), new Map([["notes", "n"]]), "3");
     expect(same(stored, applyChange("cellRecord", cell("1"), new Map([["doNotUseAfter", "2027-01-01"]]), "2"))).toBe(false);

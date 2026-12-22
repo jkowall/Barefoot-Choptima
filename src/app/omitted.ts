@@ -107,17 +107,22 @@ export function latestUnknown(runs: readonly LoadedRun[]): boolean {
     else known.push(moment);
   };
   for (const run of runs) {
-    // Assembly and Survival are both builds, and hold the same readings.
+    // Assembly and Survival are both builds. A value with a role is shown whichever list recorded it.
     const list = run.state.kind === "survival" ? "assembly" : run.state.kind;
     add(list, lastWork(run.state));
     for (const { stepId, at, hlc, values } of recorded(run)) {
       const fields = run.content === undefined ? undefined : findStep(run.content.definition, stepId)?.step.fields;
       const names = Object.entries(values).flatMap(([fieldId, value]) => {
         if (value.kind !== "number") return [];
-        // Without the list's content, a number recorded with a cell is a reading.
-        return fields?.find((field) => field.id === fieldId)?.role ?? (value.cellId === undefined ? fieldId : "cell-mv");
+        const field = fields?.find((candidate) => candidate.id === fieldId);
+        // Without the list's content, a number recorded with a cell is a reading, in either gas.
+        if (field === undefined) return value.cellId === undefined ? [`${list}/${fieldId}`] : ["cell-mv", `air/${value.cellId}`, `oxygen/${value.cellId}`];
+        if (field.kind !== "number" || field.cell === undefined) return [field.role ?? `${list}/${fieldId}`];
+        // A check is of a run's readings together, and a chart of each cell's or position's in one gas.
+        const { gas, position } = field.cell;
+        return ["cell-mv", `${gas}/${position}`, ...(value.cellId === undefined ? [] : [`${gas}/${value.cellId}`])];
       });
-      for (const name of new Set(names)) add(`${list}/${name}`, { at, hlc });
+      for (const name of new Set(names)) add(name, { at, hlc });
     }
   }
   return [...moments.values()].some((of) => {

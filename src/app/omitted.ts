@@ -60,12 +60,15 @@ export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonl
     .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? ""))[0];
 }
 
-/** True when an unresolved run holds a dive time recorded after `after`, whatever became of the run, applied or not. */
+/**
+ * True when an unresolved run holds a dive time recorded after `after`, whatever became of the run,
+ * applied or not. "After" is the total's own rule (`scrubberFacts`): a later instant, however written.
+ */
 export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: string): boolean {
   return runs.some((run) => run.state.kind === "postDive" && isUnresolved(run) && run.events.some((event) => {
-    if (event.type !== "step.completed" || compareInstants(event.at, after) <= 0) return false;
+    if (event.type !== "step.completed" || !(Date.parse(event.at) > Date.parse(after))) return false;
     const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
-    // Without the list's content any number may be the dive time.
-    return Object.entries(event.values).some(([fieldId, value]) => value.kind === "number" && (fields === undefined || fields.some((field) => field.id === fieldId && field.role === "dive-time-minutes")));
+    // Without the list's content only a number in minutes may be the dive time.
+    return Object.entries(event.values).some(([fieldId, value]) => value.kind === "number" && (fields === undefined ? value.unit === "min" : fields.some((field) => field.id === fieldId && field.role === "dive-time-minutes")));
   }));
 }

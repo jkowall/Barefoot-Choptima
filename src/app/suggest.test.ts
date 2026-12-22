@@ -124,6 +124,8 @@ describe("a finished run that does not count, later than every one that does", (
     expect(suggestNext([assembly], NOW, DAY, [afterDive])).toEqual({ reason: "after-dive", primary: { kind: "survival" }, alternatives: both });
     expect(suggestNext([assembly], NOW, 60, [afterDive])).toMatchObject({ reason: "after-dive-stale", primary: { kind: "assembly" } });
     expect(suggestNext([assembly], NOW, DAY, [run("postDive", "2026-12-19T11:00:00.000Z")])).toMatchObject({ reason: "after-day", primary: { kind: "assembly" } });
+    // With no build that counts, it never says that one is stale.
+    expect(suggestNext([], NOW, DAY, [afterDive])).toMatchObject({ reason: "after-dive-no-build", primary: { kind: "assembly" } });
     // Nor when a Preflight that does not count was finished after it.
     expect(suggestNext([assembly], NOW, DAY, [afterDive, run("preflight", "2026-12-19T12:00:00.000Z")])).toMatchObject({ primary: { kind: "survival" } });
   });

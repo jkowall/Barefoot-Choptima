@@ -1,9 +1,9 @@
 /** How long the work goes on before the page gets its turn, in milliseconds. */
 const TURN_MS = 10;
 
-/** Lets the page answer a tap, and draw, before the work goes on. */
-export function turn(): Promise<void> {
-  return new Promise(resolve => { setTimeout(resolve); });
+/** Lets the page answer a tap, and draw, before the work goes on, or for as long as `after` says, in milliseconds. */
+export function turn(after = 0): Promise<void> {
+  return new Promise(resolve => { setTimeout(resolve, after); });
 }
 
 /**

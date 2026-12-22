@@ -45,6 +45,9 @@ function sameSubject(a: View, b: View) {
     && a.step === b.step && a.cue === b.cue && a.isolated === b.isolated;
 }
 
+/** How long a changed view waits for the graphics card to compile, in milliseconds. Then it is drawn all the same. */
+const COMPILE_MS = 4000;
+
 const behindCover: Partial<Record<PartId, PartId[]>> = {
   scrubber: ["bag", "mounts"], lid: ["bag", "mounts"], head: ["bag", "mounts"],
   cells: ["bag", "mounts", "scrubber", "head", "lid", "solenoid"],
@@ -284,6 +287,8 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
   let inView = false;
   // Set until the next picture is ready to be drawn.
   let preparing: symbol | undefined = Symbol();
+  // Whether the graphics card can say when it is done compiling. Without this extension, nobody can ask.
+  let asks = renderer.extensions.has("KHR_parallel_shader_compile");
   // The camera is on the selected part. Only a step, isolating a part, or Focus part moves it there.
   let focused = false;
   // The covers over the selected part are see-through, so it shows from where the camera already is.
@@ -325,8 +330,8 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     clip?.visible(false, performance.now());
     if (breath) await inTurns(breath.pieces, () => preparing === mine);
     if (preparing !== mine) return;
-    // Without this extension nobody can ask whether the card is done, so there is nothing to wait for.
-    if (renderer.extensions.has("KHR_parallel_shader_compile")) await renderer.compileAsync(scene, camera);
+    // A card that does not answer in time is not asked again, so that no step keeps the picture of the one before.
+    if (asks) asks = await Promise.race([renderer.compileAsync(scene, camera).then(() => true), turn(COMPILE_MS).then(() => false)]);
     if (preparing !== mine) return;
     preparing = undefined;
     clip?.visible(inView, performance.now());

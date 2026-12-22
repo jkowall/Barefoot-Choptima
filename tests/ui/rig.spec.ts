@@ -35,6 +35,38 @@ const startList = (page: Page, list: string) => page.getByRole("region", { name:
 const stage = (page: Page) => page.locator(".bf-stage");
 const live = (page: Page) => expect(stage(page)).toHaveAttribute("data-model", "live");
 const shown = (page: Page) => stage(page).locator(".bf-stage__name");
+/** How much of the model's picture has the gold of the parts a step is about, from 0 to 1. */
+async function gold(page: Page): Promise<number> {
+  const picture = (await stage(page).locator("canvas").screenshot()).toString("base64");
+  return page.evaluate(async (picture) => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(picture), byte => byte.charCodeAt(0))]));
+    const pen = new OffscreenCanvas(64, 64).getContext("2d")!;
+    pen.drawImage(image, 0, 0, 64, 64);
+    const { data } = pen.getImageData(0, 0, 64, 64);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 150 && data[i] - data[i + 2] > 60) count += 1;
+    return count / (data.length / 4);
+  }, picture);
+}
+/** A graphics card that compiles on its own time and can be asked whether it is done, as on most phones. The test machines have none. */
+async function askedCard(page: Page, answers: boolean) {
+  await page.addInitScript((answers) => {
+    const DONE = 0x91b1, linked = new WeakMap<WebGLProgram, number>(), card = WebGL2RenderingContext.prototype;
+    const { getExtension, getProgramParameter, linkProgram } = card;
+    Object.assign(card, {
+      getExtension(this: WebGL2RenderingContext, name: string): unknown {
+        return name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR: DONE } : getExtension.call(this, name);
+      },
+      linkProgram(this: WebGL2RenderingContext, program: WebGLProgram) {
+        linked.set(program, performance.now());
+        linkProgram.call(this, program);
+      },
+      getProgramParameter(this: WebGL2RenderingContext, program: WebGLProgram, name: number): unknown {
+        return name === DONE ? answers && performance.now() - linked.get(program)! > 150 : getProgramParameter.call(this, program, name);
+      },
+    });
+  }, answers);
+}
 
 /** The explorer from Status, whose button opens it as a screen of its own. */
 async function openExplorer(page: Page) {
@@ -315,6 +347,7 @@ test("the Quick check shows the scrubber in its parts, the gauge with the cylind
   await completeActive(page, SURVIVAL_VALUES);
   await expect(shown(page)).toHaveText("Oxygen cylinder, Gauge, Tanks");
   await expect(motion).toHaveCount(0);
+  await expect.poll(() => gold(page)).toBeGreaterThan(.05);
 
   await completeActive(page, SURVIVAL_VALUES);
   await expect(shown(page)).toHaveText("DSV, Hoses");
@@ -398,6 +431,25 @@ test("a phone that takes the graphics from a run gets the still picture, and the
   await live(page);
   await expect(stage(page).locator("img")).toHaveCount(0);
 });
+
+for (const answers of [true, false]) {
+  test(`the model follows the steps on a graphics card that ${answers ? "says when it is done compiling" : "never says that it is done compiling"}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await askedCard(page, answers);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await acceptAndSetUp(page, "Second generation");
+    test.skip(!await drawn(page), "Requires WebGL 2.");
+    await startList(page, "Quick check");
+    await expect(stage(page)).toHaveAttribute("data-model", "live", { timeout: 15_000 });
+    expect(await gold(page)).toBeLessThan(.03);
+    await completeActive(page, SURVIVAL_VALUES);
+    await expect(shown(page)).toHaveText("Oxygen cylinder, Gauge, Tanks");
+    await expect.poll(() => gold(page), { timeout: 15_000 }).toBeGreaterThan(.05);
+    expect(errors).toEqual([]);
+  });
+}
 
 test("detached parts stay in the tray through stage changes, inspection and reassembly", async ({ page }) => {
   const errors: string[] = [];

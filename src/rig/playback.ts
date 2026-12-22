@@ -85,10 +85,10 @@ export function playback(sample: (progress: number) => void, report: (state: Pla
   publish();
   return {
     // Temporarily sample endpoints and any intermediate extremes for camera and shadow bounds.
-    measure(bounds: () => void) {
+    measure(bounds: (progress: number) => void) {
       for (const t of [0, ...extremes, 1]) {
         sample(t);
-        bounds();
+        bounds(t);
       }
       sample(progress);
     },

@@ -84,7 +84,8 @@ Nineteen steps have short illustrations. The camera frames the full travel of th
 | Build 7 and 8, the first item of the Quick check, and removing the scrubber in Post Dive | The canister off the unit, coming apart: the head and lid, the bore plug nut, the cartridge or the plate and spring, and the premix tube, laid out clear of each other. It is empty at step 7. The others highlight the scrubber, and the Quick check item the bore plug nut and the premix tube with it. |
 | Build 9 | The canister alone. A marker draws a line across the outward face of the cartridge and lifts away, then the cartridge slides in with the line on it. Loose media has a static view of the filled canister. |
 | Build 10 | The bore plug nut turning onto the center tube, with the canister alone. The tapered end goes into a cartridge, and faces out with loose media. |
-| Build 11, 12 | Head and lid pressed on from both ends together, then both locks. The step's own part is highlighted. |
+| Build 11 | A close-up of the head seal, then the premix tube O-ring highlighted on its own. The head, cells and solenoid move together as the head seats and turns. The lid is out of view. |
+| Build 12 | A close-up of the lid seal, then the water trap highlighted on its own. Only the lid moves and turns. The head stays in place. |
 | Build 16, 17 | Water trap tubes in the bag cutaway, then the assembled canister |
 | Build 19, 20 | Hose ends at the DSV and bag |
 | Build 21 | Display plugs and tethered electronics |
@@ -100,6 +101,8 @@ The swelling and drawing in is exaggerated, so that it shows on a small screen. 
 Each illustration is independent. Hiding the unit or putting a related part in the tray suppresses its motion in the explorer. Manual controls return to their previous positions on leaving Checklist. Camera position and playback progress are temporary. The motions are approximate visualizations and cannot verify assembly, perform a test, enter a reading or complete a step.
 
 ## Model sources and limits
+
+The two seal close-ups show a bottle with “Tribolube 71” in plain lettering and a fingertip tracing a short arc on the flat seal. The caption reads “as needed” even in the small phone view. The motion controls give screen readers the name and caption together. The temporary sheen illustrates contact only. It gives no quantity or coverage target and disappears before the separate part highlight. The props belong to the replay and never appear in the parts tray or a record. The [assembly checklist](https://diverite.com/wp-content/uploads/2024/08/O2ptima-CM-Assembly-Checklist.pdf) and the end cap and electronics head sections of the [Gen 1 manual](https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf#page=23) and [Gen 2 manual](https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf#page=22) informed the illustrations.
 
 The [scrubber canister](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/scrubber-canister/), [cartridge](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-install-a-micropore-extendair-cartridge/) and [packing](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-pack-the-scrubber/) pages of the manual informed the bore plug nut, the wound cartridge, the top plate and the wave spring. The nut's lobes, size, taper, collar and thread, the fold of the plate's wire handle, and the angle of the marker line are estimates.
 
@@ -128,7 +131,7 @@ The following examples set diameter and body length in inches before conversion 
 
 ### Gen 2 photo references
 
-The black Gen 2 study uses the [manufacturer's gallery](https://diverite.com/products/o2ptima/o2ptima-cm/). The model uses original meshes and generated surface textures. Reference photos, logos and product labels are excluded from the app. The oxygen hose and handwheel have neutral finishes to preserve the app's color conventions.
+The black Gen 2 study uses the [manufacturer's gallery](https://diverite.com/products/o2ptima/o2ptima-cm/). The model uses original meshes and generated surface textures. The app excludes reference photos, logos and manufacturers' label artwork. The oxygen hose and handwheel have neutral finishes to preserve the app's color conventions.
 
 | Reference | Visible features used in the study |
 | --- | --- |

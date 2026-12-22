@@ -3,6 +3,9 @@ import { boreNut, cartridge, granules, retainer, steelTube } from "./scrubber";
 import type { Unit } from "./index";
 import type { Media } from "../config";
 
+// The exposed face and the two radii of the flat seal, in model millimetres.
+export const flatSeal = { face: 109, inner: 62, outer: 71 };
+
 // All positions are illustration coordinates. The electronics end is on the
 // diver's left (+X). Inner faces are modeled too so they survive isolation.
 export function canister(unit: Unit, y: number, variant: Media) {
@@ -29,8 +32,9 @@ export function canister(unit: Unit, y: number, variant: Media) {
     ]);
     end.ring("graphite", [s * 116, y, 0], X, 74, 1.4);
     end.ring("gasket", [s * 128, y, 0], X, 71, 1.35);
+    const { face, inner, outer } = flatSeal;
     (s < 0 ? trap : head).turn("gasket", pivot, axis, [
-      [109, 62], [109, 71], [111, 71], [111, 62], [109, 62],
+      [face, inner], [face, outer], [111, outer], [111, inner], [face, inner],
     ]);
     for (const x of [102, 107]) end.ring("rubber", [s * x, y, 0], X, 62, 1.55);
     // Index marks on the cap and shell.

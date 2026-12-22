@@ -46,10 +46,11 @@ Every value is stored in an envelope `{ v, value }`. `v` is the record format ve
 
 - **Events** are keyed by id. Appending the same event again is harmless: one record, reported as `present`. An event whose id is already stored with different content is rejected as `conflicting-event` (engine.md 3.2), and the stored event is kept.
 - **Cell events** follow the same storage rule. If two different cell events sharing an id still reach the cell fold (for example both in one list handed to it), the fold settles it the way the run fold does: the lower stamp is kept, then the lower canonical JSON. The cell fold does not report it yet, because `CellState` has no anomaly list.
-- **Records** (run records, cell records, drafts, settings) merge last write wins by their `updated` stamp. A stored record with an equal or later stamp is kept. The exception is the tombstone, below.
+- **Records** (run records, cell records, reminders, settings) merge field by field, last write wins by each field's own stamp ([Sync](sync.md), section 4; `src/storage/merge.ts`). A record without field stamps, as 0.1.0 wrote, takes its `updated` as the stamp of every value it holds, and a value it lacks removes nothing. The diver name, the unit serial, and a run's diver, serial, location, and buddy have no stamps: an import takes them from the version with the later `updated`, and under one stamp a value stands over an empty one. The exception is the tombstone, below. **Drafts** merge as a whole by their `updated` stamp; a stored one with an equal or later stamp is kept.
+- **Local writes.** Every write of such a record reads and changes the stored one in one transaction, and stamps only the fields whose value it changes (sync.md 4.3). The cell form and the reminder form pass the version they opened with: when the stored one holds another value or stamp by then, nothing is written and the form says so.
 - **Rule 8.7 across devices.** A merge keeps every event, and the fold applies them in stamp order, whichever device made them. Readings typed but not recorded are spent by a reopening that names their step (Records and versioning, above).
 - **Clashes.** A merge can bring together entries of two devices that each went on with a run without the other's. The merge stores them all; engine.md rule 5.17 lists them, and the app shows such a run as unresolved and never counts it as a finished list. A file that holds part of a run is stored too, and the run reads as incomplete until the rest arrives, when an entry it holds names one it lacks. A part that ends before the missing entries, or a part of a run that version 0.1.0 recorded, can go unnoticed (engine.md 5.17, "What it does not cover"). Storage decides nothing here.
-- **Sync** merges by these rules too, with two differences: mutable records merge field by field, and a pulled version this device cannot apply is held and shown instead of failing the merge ([Sync](sync.md)). There is no sync client yet.
+- **Sync** merges by these rules too, with one difference: a pulled version this device cannot apply is held and shown instead of failing the merge ([Sync](sync.md)). There is no sync client yet.
 
 ## Deleting
 
@@ -82,7 +83,7 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 ```json
 {
   "format": "barefoot-choptima-export",
-  "version": 2,
+  "version": 3,
   "exportedAt": "2026-12-19T12:00:00.000Z",
   "sourceDeviceId": "k3j9...",
   "runRecords": [],
@@ -94,7 +95,8 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 }
 ```
 
-- **Version 2** holds the same lists as version 1. Its events may carry `after`, which says what their device held. Version 0.1.0 does not read it, so it could take a build whose calibration was done again on another device for a finished one. It refuses a version 2 file as one from a newer version instead, and imports nothing from it. This build still reads version 1, whole.
+- **Version 2** holds the same lists as version 1. Its events may carry `after`, which says what their device held. Version 0.1.0 does not read it, so it could take a build whose calibration was done again on another device for a finished one. It refuses a version 2 file as one from a newer version instead, and imports nothing from it. 
+- **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole.
 - Records appear without their storage envelopes. `settings` is absent when none were saved.
 - The JSON export is the exact record: every value as stored, nothing escaped or reformatted.
 - A deleted run or cell appears only as its tombstone. None of its events, drafts, or values are exported.
@@ -110,7 +112,7 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 - A deleted run has no row.
 - `role` and `official_number` come from the content and are empty when this app does not hold the run's content version.
 
-- `reminders` (added in phase 2) holds every reminder, tombstones included. A document without the key imports as having none, and an older build ignores the key. On import, reminders merge last write wins like cell records.
+- `reminders` (added in phase 2) holds every reminder, tombstones included. A document without the key imports as having none, and an older build ignores the key. On import, reminders merge like cell records.
 - A run record's header may hold `surfacePressure`, the surface pressure in millibar exactly as typed (at most 12 characters), added in phase 2 and optional, so an older record still reads.
 
 ## Import
@@ -127,19 +129,19 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 
 ## Settings
 
-One record, keyed `"settings"`, last write wins by `updated` as a whole record. If the older of two records wins on a device, a field set only in the newer one is lost there; that is accepted for one diver on a few devices with imports. [Sync](sync.md) specifies a merge field by field, for this record and the other mutable records, which the sync client brings to imports too. No default is stored: readers apply the exported defaults. Every field added after the first record format is optional, so an older record still reads.
+One record, keyed `"settings"`, merged field by field (Merging, above). Each threshold and each signal is a field of its own. No default is stored: readers apply the exported defaults. Every field added after the first record format is optional, so an older record still reads.
 
 | Field | Rule | Default for readers |
 | --- | --- | --- |
 | `pressureUnit` | `bar` or `psi` | chosen by the app |
-| `idleGapThresholdSeconds` | whole number from 600 to 86,400 (`IDLE_GAP_MIN_SECONDS`, `IDLE_GAP_MAX_SECONDS`) | chosen by the app |
+| `idleGapThresholdSeconds` | optional, whole number from 600 to 86,400 (`IDLE_GAP_MIN_SECONDS`, `IDLE_GAP_MAX_SECONDS`) | chosen by the app |
 | `generation` | optional, `gen1` or `gen2` | none |
 | `rig` | optional, one [equipment preview](rig.md) validated by `isRig` in `src/rig/config.ts`. The `bcd` field accepts `wing`, `halcyon`, `jacket`, `backInflate` or `sidemount`. | matched independent steel LP50 doubles, generic backplate and wing, cartridge, black bag, AL13, standard LP, Petrel 3 and LED HUD |
-| `linearityThresholds` | optional, each a number above 0 and at most 1 | `DEFAULT_LINEARITY_THRESHOLDS` in the engine |
+| `linearityThresholds` | optional `{ betweenCells, absolute }`, each optional, a number above 0 and at most 1 | `DEFAULT_LINEARITY_THRESHOLDS` in the engine |
 | `diverName` | optional text, no surrounding space, at most 80 characters | none |
 | `unitSerial` | optional text, no surrounding space, at most 40 characters | none |
 | `staleBuildThresholdSeconds` | optional whole number from 3,600 to 604,800 | `DEFAULT_STALE_BUILD_SECONDS` (86,400) |
-| `signals` | optional `{ sound, vibration }`, two booleans | `DEFAULT_SIGNALS` (both on) |
+| `signals` | optional `{ sound, vibration }`, each an optional boolean | `DEFAULT_SIGNALS` (both on) |
 | `acknowledgement` | optional `{ at, noticeVersion }`: an instant and a whole number of at least 1 | none: the app decides which notice version is current |
 | `theme` | optional, `dark`, `light-hc`, or `system`. Choosing dark removes the field. | dark |
 | `cellOrderLeadDays` | optional whole number from 1 to 365 (`CELL_ORDER_LEAD_MIN_DAYS`, `CELL_ORDER_LEAD_MAX_DAYS`) | none: no cell order reminder |

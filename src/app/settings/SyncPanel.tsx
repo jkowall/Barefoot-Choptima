@@ -22,21 +22,21 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
 
   if (state === undefined) {
     return (
-      <>
-        <h3 className="bf-account__subhead">{SYNC.title}</h3>
-        <p className="bf-panel__note">{SYNC.offer}</p>
-        <p className="bf-panel__note">{SYNC.offerDeletes}</p>
+      <div className="bf-account__part">
+        <h2 className="bf-panel__title">{SYNC.title}</h2>
+        <p>{SYNC.offer}</p>
+        <p>{SYNC.offerDeletes}</p>
         {outcome !== undefined && <SyncOutcomeLine />}
         <div className="bf-setting__actions">
           <Button disabled={held} onClick={() => void beginSync(accountId, false)} variant="secondary">{SYNC.start}</Button>
         </div>
-      </>
+      </div>
     );
   }
   if (state.accountId !== accountId) {
     return (
-      <>
-        <h3 className="bf-account__subhead">{SYNC.title}</h3>
+      <div className="bf-account__part">
+        <h2 className="bf-panel__title">{SYNC.title}</h2>
         <Callout actions={<Button disabled={held} onClick={() => setConfirming(true)} variant="secondary">{SYNC.otherAdd}</Button>} title={SYNC.otherTitle} tone="caution">
           <p>{SYNC.otherBody}</p>
         </Callout>
@@ -48,12 +48,12 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
           open={confirming}
           title={SYNC.otherConfirmTitle}
         />
-      </>
+      </div>
     );
   }
   return (
-    <>
-      <h3 className="bf-account__subhead">{SYNC.title}</h3>
+    <div className="bf-account__part">
+      <h2 className="bf-panel__title">{SYNC.title}</h2>
       <dl className="bf-account__times">
         <div><dt>{SYNC.lastSynced}</dt><dd>{state.syncedAt === undefined || state.step === "pull" ? SYNC.neverFinished : formatDateTime(state.syncedAt)}</dd></div>
         <div><dt>{SYNC.waiting}</dt><dd>{String(sync?.waiting ?? 0)}</dd></div>
@@ -64,7 +64,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <Button disabled={held} onClick={() => void syncNow()} variant="secondary">{SYNC.now}</Button>
       </div>
       <p className="bf-field__hint">{SYNC.signOutNote}</p>
-    </>
+    </div>
   );
 }
 
@@ -134,7 +134,7 @@ function Unsent({ entry }: { readonly entry: UnsentEntry }) {
     : [SYNC.unsentKinds.settings, undefined];
   return (
     <li className="bf-account__item">
-      <span>{what}: {SYNC.unsentReasons[entry.reason]}</span>
+      <span className="bf-account__session">{what}: {SYNC.unsentReasons[entry.reason]}</span>
       {open !== undefined && <Button onClick={open} variant="quiet">{SYNC.unsentOpen}</Button>}
     </li>
   );

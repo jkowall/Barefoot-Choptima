@@ -8,7 +8,7 @@ import type { RunHold, SyncOverview } from "../storage";
 import { Button, Callout } from "../ui";
 import { navigate } from "./hooks";
 import { useSyncStatus } from "./sync";
-import { dismissCellNotice, dismissReopened, requestSettingsSection, useApp, type LoadedRun } from "./store";
+import { dismissCellNotice, dismissReopened, openSettingsSection, useApp, type LoadedRun } from "./store";
 import { SYNC } from "./words";
 
 /** Whether anything did not come here or did not go out. */
@@ -26,7 +26,7 @@ export function SyncLine() {
   const paused = sync?.state !== undefined && waitsForDiver;
   return (
     <Callout
-      actions={<Button onClick={() => { requestSettingsSection("account"); navigate("settings"); }} variant="secondary">{SYNC.toAccount}</Button>}
+      actions={<Button onClick={() => { openSettingsSection("account"); navigate("settings"); }} variant="secondary">{SYNC.toAccount}</Button>}
       title={!paused ? SYNC.todayIssues : outcome === "stamp-reused" ? SYNC.todayStoppedTitle : SYNC.todayPausedTitle}
       tone="caution"
     >

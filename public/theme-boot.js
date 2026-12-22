@@ -10,7 +10,7 @@
     if (!light) return;
     document.documentElement.setAttribute("data-theme", "light-hc");
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", "#f7f3ea");
+    if (meta) meta.setAttribute("content", "#cfd8d7");
   } catch {
     // A browser that refuses localStorage: the first paint is dark until settings load.
   }

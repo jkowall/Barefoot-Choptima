@@ -5,7 +5,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { createServer, type Server } from "../../worker/testing/devices";
-import { acceptAndSetUp, activeCard, activeStepNumber, openFresh, overviewRow, runUntil, START } from "./app";
+import { acceptAndSetUp, activeCard, activeStepNumber, openFresh, openCells, openSetting, overviewRow, runUntil, START } from "./app";
 
 interface Device {
   readonly page: Page;
@@ -33,8 +33,7 @@ async function device(browser: Browser, server: Server, account: string | undefi
 }
 
 async function accountGroup(page: Page): Promise<Locator> {
-  await page.goto("/#/settings");
-  const group = page.getByRole("region", { name: "Account", exact: true });
+  const group = await openSetting(page, "Account");
   await expect(group.getByRole("heading", { name: "Sync", exact: true })).toBeVisible();
   return group;
 }
@@ -57,9 +56,7 @@ async function startSyncing(page: Page): Promise<void> {
 }
 
 async function addCell(page: Page, serial: string): Promise<void> {
-  await page.goto("/#/cells");
-  const back = page.getByRole("button", { name: "All cells" });
-  if (await back.isVisible()) await back.click();
+  await openCells(page);
   await page.getByRole("button", { name: "Add a cell" }).click();
   await page.getByRole("textbox", { name: /^Serial/ }).fill(serial);
   await page.getByRole("button", { name: "Save the cell" }).click();

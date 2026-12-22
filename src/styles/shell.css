@@ -1,8 +1,20 @@
-/* Application shell: top bar, bottom navigation on phones, side rail from 720 px, safe areas.
-   Under 720 px: top bar and a bottom bar of five glove-size targets.
-   720 to 1199 px: a compact rail (icon over label) for a tablet propped on a bench.
-   1200 px and up: a labeled rail. */
+/* Application shell: the stage, the navigation, and the panel, inside the safe areas.
+   Under 900 px: the stage on top, the panel under it, and a bottom bar of five glove-size targets.
+   900 px and up: the stage is a column on the left that stays put, the panel scrolls beside it, and
+   the navigation is a row of words over the panel. */
 .bf-shell { min-height: 100svh; background: var(--bf-bg); }
+
+/* The device's status bar sits on the stage's color, also once the stage has scrolled away. */
+.bf-shell::before {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 30;
+  height: env(safe-area-inset-top);
+  background: var(--bf-stage);
+  content: "";
+}
 
 .bf-skip-link {
   position: absolute;
@@ -16,78 +28,149 @@
   font-weight: 600;
   text-decoration: none;
 }
-.bf-skip-link:focus { top: var(--bf-space-2); }
+.bf-skip-link:focus { top: calc(var(--bf-space-2) + env(safe-area-inset-top)); }
 
-.bf-rail { display: none; }
-.bf-shell__workspace { display: flex; min-width: 0; min-height: 100svh; flex-direction: column; }
-
-.bf-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--bf-space-3);
-  height: calc(var(--bf-topbar-h) + env(safe-area-inset-top) + 3px);
-  padding: env(safe-area-inset-top) max(var(--bf-content-pad), env(safe-area-inset-right)) 0 max(var(--bf-content-pad), env(safe-area-inset-left));
-  /* Brand chrome: the ribbon red, as a rule across the top. */
-  border-top: 3px solid var(--bf-brand-red);
-  border-bottom: 1px solid var(--bf-line);
-  background: var(--bf-surface-1);
-}
-.bf-topbar__brand { display: flex; }
-.bf-brand__mark { width: 36px; height: 36px; flex: none; }
-.bf-topbar__title {
-  overflow: hidden;
-  font-family: var(--bf-font-display);
-  font-size: var(--bf-text-md);
-  font-weight: 500;
-  letter-spacing: .01em;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Labelled, so the way to Settings (diver name, unit, account) is found without guessing an icon. */
-.bf-topbar__settings {
-  display: inline-flex;
-  min-height: var(--bf-control-h);
-  flex: none;
-  align-items: center;
-  gap: var(--bf-space-2);
-  padding: 0 var(--bf-space-3);
-  border: 1px solid var(--bf-line-strong);
-  border-radius: var(--bf-radius-lg);
-  color: var(--bf-text);
-  font-size: var(--bf-text-sm);
-  font-weight: 500;
-  text-decoration: none;
-  transition: background-color var(--bf-motion-fast) ease;
-}
-.bf-topbar__settings:hover { background: var(--bf-surface-2); }
-.bf-topbar__actions { display: flex; align-items: center; gap: var(--bf-space-2); margin-right: calc(-1 * var(--bf-space-2)); }
-
-.bf-shell__main {
-  width: 100%;
-  max-width: var(--bf-content-max);
-  flex: 1;
-  margin: 0 auto;
-  padding: var(--bf-space-5) max(var(--bf-content-pad), env(safe-area-inset-right)) var(--bf-space-8) max(var(--bf-content-pad), env(safe-area-inset-left));
-}
 .bf-shell__main:focus { outline: none; }
-
+/* The panel: everything beside the stage. */
+.bf-shell__main > .bf-screen,
+.bf-lead,
 .bf-shell__footer {
-  width: 100%;
-  max-width: var(--bf-content-max);
-  margin: 0 auto;
-  padding: var(--bf-space-4) max(var(--bf-content-pad), env(safe-area-inset-right)) calc(var(--bf-nav-h) + env(safe-area-inset-bottom) + var(--bf-space-5)) max(var(--bf-content-pad), env(safe-area-inset-left));
-  border-top: 1px solid var(--bf-line);
+  padding-right: max(var(--bf-content-pad), env(safe-area-inset-right));
+  padding-left: max(var(--bf-content-pad), env(safe-area-inset-left));
+}
+.bf-shell__main > .bf-screen { padding-top: var(--bf-space-6); padding-bottom: var(--bf-space-8); }
+/* Before the app can open: no stage and no navigation. */
+.bf-shell--plain { padding: calc(var(--bf-space-6) + env(safe-area-inset-top)) max(var(--bf-content-pad), env(safe-area-inset-right)) var(--bf-space-8) max(var(--bf-content-pad), env(safe-area-inset-left)); }
+.bf-shell__footer {
+  padding-top: var(--bf-space-4);
+  padding-bottom: calc(var(--bf-nav-h) + env(safe-area-inset-bottom) + var(--bf-space-5));
   color: var(--bf-text-muted);
   font-size: var(--bf-text-sm);
 }
+.bf-shell[data-focused] .bf-shell__footer { padding-bottom: calc(env(safe-area-inset-bottom) + var(--bf-space-5)); }
 
-/* Navigation items, shared by the bottom bar and the rail. The active item is marked by a cream
-   bar, a filled pill behind its icon, and a heavier label: no color is needed to find it. */
+/* The first screen: a stage that takes what its panel leaves free, so the action is in reach. */
+.bf-first { display: flex; min-height: calc(100svh - var(--bf-nav-h) - env(safe-area-inset-bottom)); flex-direction: column; }
+.bf-shell[data-focused] .bf-first { min-height: 100svh; }
+.bf-lead { display: grid; flex: none; align-content: start; gap: var(--bf-space-4); padding-top: var(--bf-space-4); padding-bottom: var(--bf-space-3); }
+
+/* The stage. Its role tokens are in tokens.css. */
+.bf-stage {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  padding: calc(14px + env(safe-area-inset-top)) max(var(--bf-space-4), env(safe-area-inset-right)) var(--bf-space-4) max(var(--bf-content-pad), env(safe-area-inset-left));
+  color: var(--bf-text);
+  background: var(--bf-stage);
+}
+/* The light behind the equipment stands where the picture stands. */
+.bf-stage[data-has] { background: radial-gradient(ellipse 62% 58% at 50% 54%, var(--bf-stage-light), var(--bf-stage)) var(--bf-stage); }
+.bf-stage[data-has][data-lead] { background-image: radial-gradient(ellipse 62% 62% at 66% 54%, var(--bf-stage-light), var(--bf-stage)); }
+.bf-stage[data-size="fill"] { min-height: clamp(12rem, 34svh, 18rem); flex: 1 1 auto; }
+.bf-stage[data-size="short"] { min-height: 19rem; }
+.bf-stage[data-size="short"][data-lead] { min-height: 22rem; }
+.bf-stage__bar { position: relative; z-index: 1; display: flex; min-height: var(--bf-target-min); flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bf-space-2) var(--bf-space-3); }
+.bf-stage__title { font-size: var(--bf-text-2xl); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.bf-stage__actions { display: flex; flex-wrap: wrap; gap: var(--bf-space-2); margin-left: auto; }
+.bf-stage__note { position: relative; z-index: 1; display: flex; max-width: var(--bf-measure); flex-wrap: wrap; gap: 0 var(--bf-space-3); line-height: 1.4; }
+.bf-stage__corner { position: absolute; right: max(var(--bf-space-4), env(safe-area-inset-right)); bottom: 12px; z-index: 2; }
+.bf-stage .bf-button,
+.bf-stage .bf-stage__link {
+  display: inline-flex;
+  min-height: var(--bf-target-min);
+  align-items: center;
+  gap: var(--bf-space-2);
+  padding: 0 14px;
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  color: var(--bf-text);
+  background: var(--bf-surface-1);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.bf-stage .bf-button:not(:disabled):hover,
+.bf-stage .bf-stage__link:hover { background: var(--bf-surface-2); }
+.bf-stage .bf-button .bf-icon,
+.bf-stage .bf-stage__link .bf-icon { width: 20px; height: 20px; }
+.bf-stage .bf-stage__back { padding-left: var(--bf-space-2); }
+
+.bf-stage__figure { position: absolute; inset: 0; }
+.bf-stage__picture {
+  position: absolute;
+  top: calc(66px + env(safe-area-inset-top));
+  right: var(--bf-space-5);
+  bottom: 52px;
+  left: var(--bf-space-5);
+  width: calc(100% - 2 * var(--bf-space-5));
+  height: calc(100% - 118px - env(safe-area-inset-top));
+  object-fit: contain;
+}
+/* A picture drawn once for each theme shows the one that fits. */
+:root[data-theme="light-hc"] .bf-stage__picture[data-theme-only="dark"],
+:root:not([data-theme="light-hc"]) .bf-stage__picture[data-theme-only="light-hc"] { display: none; }
+.bf-stage__figure[data-grounded] .bf-stage__picture { bottom: 0; height: calc(100% - 66px - env(safe-area-inset-top)); object-position: center bottom; }
+/* Beside figures, the unit stands to the right. */
+.bf-stage[data-lead] .bf-stage__picture { right: 0; bottom: 10px; left: 32%; width: 68%; height: calc(100% - 68px - env(safe-area-inset-top)); }
+.bf-stage[data-lead]:not([data-bar]) .bf-stage__picture { top: calc(20px + env(safe-area-inset-top)); height: calc(100% - 32px - env(safe-area-inset-top)); }
+.bf-stage[data-size="short"]:not([data-lead]) .bf-stage__picture { bottom: 32px; height: calc(100% - 98px - env(safe-area-inset-top)); }
+.bf-stage[data-size="band"] .bf-stage__figure { display: none; }
+.bf-stage__caption {
+  position: absolute;
+  right: var(--bf-space-4);
+  bottom: 14px;
+  left: max(var(--bf-content-pad), env(safe-area-inset-left));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-1) var(--bf-space-3);
+  color: var(--bf-text-muted);
+  font-size: 13px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+/* The words under a picture end before the control in its corner. */
+.bf-stage[data-corner] .bf-stage__caption { right: 9.5rem; }
+@media (max-width: 899px) {
+  /* A band shows no picture on a phone, so it needs no light. */
+  .bf-stage[data-size="band"] { background-image: none; }
+  /* Beside that control a part's name can push the illustration line to a second row. */
+  .bf-stage[data-corner] .bf-stage__caption { row-gap: 2px; }
+  .bf-stage[data-corner] .bf-stage__figure[data-part]:not([data-grounded]) .bf-stage__picture { bottom: 68px; height: calc(100% - 134px - env(safe-area-inset-top)); }
+}
+.bf-stage__name { padding: 4px 9px; border-radius: 6px; border: 1px solid var(--bf-chosen-edge); color: var(--bf-chosen-ink); background: var(--bf-chosen); font-size: 15px; font-weight: 600; }
+
+/* With the interactive model on it, the stage grows, and its control follows the model. */
+.bf-stage[data-has="content"] .bf-stage__corner { position: static; align-self: flex-end; }
+
+/* Figures beside the picture: how long since, how many done, and what needs a look. */
+.bf-stage__lead { position: relative; z-index: 1; display: grid; width: min(38%, 11rem); flex: 1; align-content: space-evenly; justify-items: start; gap: var(--bf-space-3); padding-bottom: var(--bf-space-4); }
+.bf-stage__figureline { display: grid; gap: 2px; font-size: 15px; line-height: 1.3; }
+.bf-stage__number { font-family: var(--bf-font-display); font-size: var(--bf-text-3xl); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.04; white-space: nowrap; }
+.bf-stage__number--rest { margin-bottom: var(--bf-space-1); font-size: var(--bf-text-xl); }
+.bf-stage__flag {
+  display: grid;
+  min-height: var(--bf-target-min);
+  gap: 2px;
+  padding: 9px 10px;
+  border: 2px dashed var(--bf-caution);
+  border-radius: var(--bf-radius-lg);
+  color: var(--bf-text);
+  background: var(--bf-caution-bg);
+  font-size: var(--bf-text-sm);
+  line-height: 1.35;
+  text-align: left;
+}
+.bf-stage__flag strong { display: flex; align-items: center; gap: 6px; color: var(--bf-caution); font-size: var(--bf-text-base); font-weight: 700; line-height: 1.25; }
+.bf-stage__flag strong .bf-icon { width: 18px; height: 18px; stroke-width: 2.25; }
+.bf-stage__flag[data-tone="alert"] { border: 2px solid var(--bf-danger); }
+.bf-stage__flag[data-tone="alert"] strong { color: var(--bf-danger); }
+
+/* Navigation. The active item is marked by a bar and a heavier label: no color is needed to find it. */
+.bf-topnav { display: none; }
 .bf-nav__item {
   position: relative;
   display: flex;
@@ -100,56 +183,28 @@
   padding: var(--bf-space-1);
   border-radius: var(--bf-radius-lg);
   color: var(--bf-text-muted);
-  font-size: var(--bf-text-xs);
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: .02em;
   line-height: 1.1;
   text-align: center;
   text-decoration: none;
-  transition: color var(--bf-motion-fast) ease, background-color var(--bf-motion-fast) ease;
-}
-.bf-nav__item .bf-icon {
-  width: 52px;
-  height: 30px;
-  padding: 3px 14px;
-  border-radius: var(--bf-radius-pill);
-  transition: background-color var(--bf-motion-fast) ease;
+  transition: color var(--bf-motion-fast) ease;
 }
 .bf-nav__item[data-active] { color: var(--bf-text); font-weight: 600; }
-.bf-nav__item[data-active] .bf-icon { background: var(--bf-surface-3); }
 .bf-nav__item::before {
   position: absolute;
   top: 0;
-  right: 30%;
-  left: 30%;
+  right: 22%;
+  left: 22%;
   height: 3px;
-  border-radius: 0 0 3px 3px;
   background: var(--bf-text);
   content: "";
   opacity: 0;
 }
 .bf-nav__item[data-active]::before { opacity: 1; }
-.bf-nav__badge {
-  position: absolute;
-  top: 6px;
-  left: calc(50% + 10px);
-  min-width: 20px;
-  padding: 0 5px;
-  border: 2px solid var(--bf-surface-1);
-  border-radius: var(--bf-radius-pill);
-  color: var(--bf-bg);
-  background: var(--bf-text);
-  font-family: var(--bf-font-mono);
-  font-size: var(--bf-text-xs);
-  font-weight: 600;
-  line-height: 16px;
-}
-
 @media (hover: hover) {
   .bf-nav__item:not([data-active]):hover { color: var(--bf-text); }
-  .bf-nav__item:not([data-active]):hover .bf-icon { background: var(--bf-surface-2); }
 }
-
 .bf-nav--bottom {
   position: fixed;
   right: 0;
@@ -160,61 +215,70 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 0 max(var(--bf-space-1), env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--bf-space-1), env(safe-area-inset-left));
   border-top: 1px solid var(--bf-line);
-  background: var(--bf-surface-1);
+  background: var(--bf-bg);
 }
 
-@media (min-width: 720px) {
-  .bf-shell { display: grid; grid-template-columns: var(--bf-rail-w) minmax(0, 1fr); }
-  .bf-rail {
+@media (min-width: 600px) {
+  .bf-stage__lead { width: min(38%, 15rem); }
+  .bf-stage[data-size="fill"] { min-height: min(22rem, 40svh); }
+}
+
+@media (min-width: 900px) {
+  .bf-shell[data-stage] { --bf-stage-w: clamp(24rem, 44vw, 44rem); padding-left: var(--bf-stage-w); }
+  .bf-shell[data-stage="narrow"] { --bf-stage-w: clamp(17rem, 28vw, 26rem); }
+  .bf-shell .bf-stage {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--bf-stage-w);
+    min-height: 0;
+    padding: calc(20px + env(safe-area-inset-top)) var(--bf-space-6) var(--bf-space-6) max(var(--bf-space-8), env(safe-area-inset-left));
+  }
+  .bf-shell .bf-stage[data-has="content"] { overflow-y: auto; }
+  .bf-stage[data-size="band"] .bf-stage__figure { display: block; }
+  .bf-stage__title { font-size: 2.75rem; }
+  .bf-stage__corner { right: var(--bf-space-6); bottom: var(--bf-space-5); }
+  .bf-stage__caption { bottom: var(--bf-space-5); left: max(var(--bf-space-8), env(safe-area-inset-left)); font-size: var(--bf-text-sm); }
+  /* The picture takes what the title, its controls and its note leave free. */
+  .bf-stage:not([data-lead]) .bf-stage__figure { position: relative; inset: auto; min-height: 0; flex: 1 1 auto; margin-top: var(--bf-space-4); }
+  .bf-stage:not([data-lead]) .bf-stage__picture,
+  .bf-stage[data-size="short"]:not([data-lead]) .bf-stage__picture { inset: 0 0 3.5rem; width: 100%; height: calc(100% - 3.5rem); }
+  .bf-stage:not([data-lead]) .bf-stage__caption { bottom: 0; left: 0; }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-part]:not([data-grounded]) .bf-stage__picture { right: 15%; left: 15%; width: 70%; }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] { margin-bottom: calc(-1 * var(--bf-space-6)); }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] .bf-stage__picture { bottom: 0; height: 100%; }
+  .bf-stage:not([data-lead]) .bf-stage__figure[data-grounded] .bf-stage__caption { bottom: var(--bf-space-6); }
+  /* The picture starts where the figures end: they are dark type, and the unit is black. */
+  .bf-stage[data-lead] .bf-stage__picture { right: var(--bf-space-3); bottom: 2rem; left: 12.5rem; width: calc(100% - 12.5rem - var(--bf-space-3)); height: calc(100% - 9rem); }
+  /* In a narrow column the picture stands under the figures. */
+  .bf-shell[data-stage="narrow"] .bf-stage__lead { width: 100%; flex: none; }
+  .bf-shell[data-stage="narrow"] .bf-stage[data-lead] .bf-stage__picture { top: 20rem; right: var(--bf-space-8); left: var(--bf-space-8); width: calc(100% - 2 * var(--bf-space-8)); height: calc(100% - 24rem); object-position: center top; }
+  .bf-stage__lead { width: 11rem; align-content: space-evenly; font-size: var(--bf-text-md); }
+  .bf-stage__number { font-size: 4.5rem; }
+  .bf-stage__number--rest { font-size: 2.25rem; }
+  .bf-stage__figureline { font-size: var(--bf-text-md); }
+  .bf-stage__flag { font-size: var(--bf-text-base); padding: var(--bf-space-3) 14px; }
+
+  .bf-first, .bf-shell[data-focused] .bf-first { display: block; min-height: 0; }
+  .bf-lead { gap: var(--bf-space-6); padding-top: var(--bf-space-8); padding-bottom: var(--bf-space-6); }
+  .bf-shell__main > .bf-screen { padding-top: var(--bf-space-8); }
+  .bf-shell__footer, .bf-shell[data-focused] .bf-shell__footer { padding-bottom: var(--bf-space-6); }
+
+  .bf-nav--bottom, .bf-stage .bf-stage__settings { display: none; }
+  .bf-topnav {
     position: sticky;
     top: 0;
+    z-index: 20;
     display: flex;
-    height: 100svh;
-    flex-direction: column;
-    gap: var(--bf-space-4);
-    padding: calc(var(--bf-space-3) + env(safe-area-inset-top)) var(--bf-space-2) calc(var(--bf-space-4) + env(safe-area-inset-bottom)) calc(var(--bf-space-2) + env(safe-area-inset-left));
-    border-top: 3px solid var(--bf-brand-red);
-    border-right: 1px solid var(--bf-line);
-    background: var(--bf-surface-1);
+    justify-content: space-between;
+    gap: var(--bf-space-6);
+    padding: env(safe-area-inset-top) max(var(--bf-content-pad), env(safe-area-inset-right)) 0 var(--bf-content-pad);
+    border-bottom: 1px solid var(--bf-line);
+    background: var(--bf-bg);
   }
-  .bf-brand { display: flex; justify-content: center; padding: var(--bf-space-1) 0 var(--bf-space-2); }
-  .bf-brand .bf-brand__mark { width: 48px; height: 48px; }
-  .bf-brand__name { display: none; }
-  .bf-nav--rail { display: grid; gap: var(--bf-space-1); }
-  .bf-nav--rail .bf-nav__item { min-height: 68px; }
-  .bf-nav--rail .bf-nav__item::before { top: 18px; right: auto; bottom: 18px; left: 0; width: 3px; height: auto; border-radius: 0 3px 3px 0; }
-  .bf-rail__footer { margin-top: auto; }
-  .bf-nav--bottom { display: none; }
-  .bf-topbar { grid-template-columns: minmax(0, 1fr) auto; border-top: 0; height: var(--bf-topbar-h); padding-top: 0; }
-  .bf-topbar .bf-topbar__brand, .bf-topbar .bf-topbar__settings { display: none; }
-  .bf-topbar__title { font-size: var(--bf-text-lg); }
-  .bf-shell__footer { padding-bottom: var(--bf-space-6); }
-}
-
-@media (min-width: 1200px) {
-  .bf-rail { padding-right: var(--bf-space-3); padding-left: var(--bf-space-3); }
-  .bf-brand { justify-content: flex-start; align-items: center; gap: var(--bf-space-3); padding: var(--bf-space-1) var(--bf-space-2) var(--bf-space-3); border-bottom: 1px solid var(--bf-line); }
-  .bf-brand__name {
-    display: grid;
-    color: var(--bf-text-muted);
-    font-family: var(--bf-font-display);
-    font-size: var(--bf-text-xs);
-    font-weight: 600;
-    letter-spacing: .18em;
-    line-height: 1.2;
-    text-transform: uppercase;
-  }
-  .bf-brand__name span { color: var(--bf-text); font-size: var(--bf-text-lg); font-weight: 500; letter-spacing: .02em; text-transform: none; }
-  .bf-nav--rail .bf-nav__item {
-    min-height: 52px;
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: var(--bf-space-3);
-    padding: 0 var(--bf-space-3) 0 var(--bf-space-2);
-    font-size: var(--bf-text-base);
-    text-align: left;
-  }
-  .bf-nav--rail .bf-nav__item::before { top: 12px; bottom: 12px; }
-  .bf-nav--rail .bf-nav__item .bf-icon { width: 48px; height: 32px; padding: 4px 12px; }
-  .bf-nav--rail .bf-nav__badge { position: static; margin-left: auto; border-color: transparent; }
+  .bf-nav--top { display: flex; gap: clamp(var(--bf-space-3), 2.2vw, var(--bf-space-8)); }
+  .bf-nav--top .bf-nav__item { min-height: 60px; flex-direction: row; gap: var(--bf-space-2); padding: 0 var(--bf-space-1); font-size: clamp(15px, 1.3vw, 17px); font-weight: 600; }
+  .bf-nav--top .bf-nav__item::before { right: 0; left: 0; }
+  .bf-nav--top .bf-icon { width: 20px; height: 20px; }
 }

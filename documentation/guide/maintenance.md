@@ -1,6 +1,6 @@
 # Maintenance
 
-Open Maintenance from Today's "Maintenance due" group or from Settings.
+Open Maintenance from "Maintenance due" on Today, or from Settings.
 
 ## Your reminders
 

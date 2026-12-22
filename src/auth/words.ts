@@ -9,6 +9,10 @@ export const PROVIDER_NAMES: Readonly<Record<Provider, string>> = { google: "Goo
 
 export const ACCOUNT = {
   title: "Account",
+  /** The state in Settings' list. */
+  valueSignedIn: "Signed in",
+  valueSignedOut: "Not signed in",
+  valueUnavailable: "Not available yet",
   checking: "Checking whether accounts are available.",
   /** While the account is read again after an action. */
   rereading: "Reading the account from the server again.",
@@ -35,7 +39,6 @@ export const ACCOUNT = {
   endsAt: "Ends",
   endSession: "End this session",
   signOut: "Sign out",
-  deleteTitle: "Delete the account",
   deleteIntro: "Deletes the account from the server. Records on this device stay.",
   deleteButton: "Delete the account",
   confirmTitle: "Delete the account?",

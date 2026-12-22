@@ -14,6 +14,9 @@
   text-size-adjust: 100%;
 }
 
+/* A field or button scrolled to by the keyboard stops clear of the navigation, at the top or the bottom. */
+html { scroll-padding: calc(var(--bf-topnav-h) + env(safe-area-inset-top)) 0 calc(var(--bf-bottomnav-h) + env(safe-area-inset-bottom)); }
+
 body {
   min-width: 320px;
   min-height: 100svh;
@@ -54,13 +57,10 @@ svg text { font-variant-numeric: tabular-nums; }
 
 .bf-eyebrow {
   color: var(--bf-text-muted);
-  font-family: var(--bf-font-mono);
-  font-size: var(--bf-text-xs);
+  font-size: var(--bf-text-sm);
   font-weight: 500;
-  letter-spacing: .1em;
-  text-transform: uppercase;
 }
 .bf-eyebrow--warning { color: var(--bf-caution); }
 
-/* Measured values: tabular monospace, so columns of readings align. */
-.bf-reading { font-family: var(--bf-font-mono); font-variant-numeric: tabular-nums; font-weight: 500; }
+/* Measured values: tabular figures, so columns of readings align. */
+.bf-reading { font-variant-numeric: tabular-nums; font-weight: 500; }

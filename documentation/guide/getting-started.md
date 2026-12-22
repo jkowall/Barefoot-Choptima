@@ -38,9 +38,9 @@ You can change the generation, the pressure unit, and the other choices later in
 Your runs, cells, and settings live in one browser on one device. Whether and when a browser removes what a site saves depends on the browser and the platform. The app keeps no copy outside this browser until you export one and save the file somewhere else.
 :::
 
-- Today shows a short line, "Your records are kept only in this browser, and the browser can remove them.", while three things hold: the device holds at least one run or cell, the app is not running as an installed app, and the browser has not granted persistent storage. It links to the storage group in Settings.
+- Today shows a short line, "Your records are kept only in this browser, and the browser can remove them.", while three things hold: the device holds at least one run or cell, the app is not running as an installed app, and the browser has not granted persistent storage. It opens Storage in Settings.
 - **Settings > Storage** shows whether the app is running as an installed app or in a browser tab, and whether the browser granted persistent storage. The button "Ask the browser to keep this data" asks the browser and shows its answer. Browsers decide by their own rules, and some do not say.
-- **Settings > Export** makes everything into a JSON file you can import later. The file is a copy only once you save it somewhere other than this browser, so keep it somewhere you control. The app also shows the time of your last export on this device. That time says when the app made the file. It cannot tell whether you saved the file or whether it is still there.
+- **Settings > Export and import** makes everything into a JSON file you can import later. The file is a copy only once you save it somewhere other than this browser, so keep it somewhere you control. The app also shows the time of your last export on this device. That time says when the app made the file. It cannot tell whether you saved the file or whether it is still there.
 
 The app's [support page](../../public/support/index.html), served with the app once it is deployed, explains browser deletion in more detail, including how Safari treats sites you have not visited.
 

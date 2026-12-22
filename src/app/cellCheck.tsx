@@ -7,6 +7,7 @@
  */
 import type { CellMessage, LinearityReport } from "../engine/cells/messages";
 import { Callout, severityTone } from "../ui";
+import { NoticeLines } from "./NoticeLines";
 
 /**
  * One flag's words below its headline: what was measured with the threshold it was compared with,
@@ -40,7 +41,7 @@ export function CellCheckReport({ report }: { readonly report: LinearityReport }
           <CellFlagBody flag={flag} />
         </Callout>
       ))}
-      {report.notes.map((note) => <Callout key={note.text} title={note.text} tone={severityTone(note.severity)} />)}
+      {report.notes.length > 0 && <NoticeLines notices={report.notes} />}
     </>
   );
 }

@@ -50,7 +50,7 @@ export function FirstRunAccount() {
       {outcome !== undefined && <Callout title={OUTCOME_MESSAGES[outcome].text} tone={OUTCOME_MESSAGES[outcome].tone} />}
       <p className="bf-panel__note">{SYNC.firstRunBody}</p>
       {standing === "signed-out" ? (
-        <div className="bf-account__providers">
+        <div className="bf-account__buttons">
           {PROVIDERS.map((provider) => (
             <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
           ))}

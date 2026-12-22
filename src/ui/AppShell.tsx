@@ -6,8 +6,6 @@ export type RouteKey = "today" | "run" | "cells" | "status" | "history" | "setti
 export interface NavigationItem {
   readonly key: RouteKey;
   readonly label: string;
-  /** A short count or mark beside the label, for example the number of cells due. */
-  readonly badge?: string;
 }
 
 export const DEFAULT_NAVIGATION: readonly NavigationItem[] = [
@@ -28,23 +26,19 @@ const ROUTE_ICONS: Record<RouteKey, () => ReactNode> = {
 };
 
 export interface AppShellProps {
-  /** The current screen's title, shown in the top bar. */
-  readonly title: string;
   readonly active?: RouteKey;
   readonly navigation?: readonly NavigationItem[];
   /** Called on a navigation click. Routes are fixed hash names such as #/today. */
   readonly onNavigate?: (route: RouteKey, event: MouseEvent<HTMLAnchorElement>) => void;
-  /** Extra controls at the end of the top bar. */
-  readonly actions?: ReactNode;
+  /** Hides the navigation while a list is run: the stage carries the way out. */
+  readonly focused?: boolean;
+  /** How wide the stage's column is from 900 px. */
+  readonly stage?: "wide" | "narrow";
+  /** The screen: a Stage, which holds the title, then its panel. */
   readonly children: ReactNode;
   readonly footer?: ReactNode;
 }
 
-/**
- * The application frame. Phones get a top bar and a bottom navigation bar inside the safe-area
- * insets; from 720 px a side rail replaces the bottom bar, compact (icon over label) on a tablet
- * and labeled beside the icon from 1200 px. Navigation uses fixed hash routes only.
- */
 /**
  * The skip link moves focus to the main region without following its "#bf-main" address: the
  * address bar holds only a route name, and an unknown one opens Today.
@@ -54,8 +48,13 @@ function skipToMain(event: MouseEvent<HTMLAnchorElement>): void {
   document.getElementById("bf-main")?.focus();
 }
 
-export function AppShell({ title, active, navigation = DEFAULT_NAVIGATION, onNavigate, actions, children, footer }: AppShellProps) {
-  const link = (item: NavigationItem, place: "rail" | "bottom") => (
+/**
+ * The application frame. Under 900 px the stage tops the screen and a navigation bar sits at the
+ * bottom, inside the safe-area insets. From 900 px the stage is a column on the left, and the
+ * navigation a row of words over the panel. Navigation uses fixed hash routes only.
+ */
+export function AppShell({ active, navigation = DEFAULT_NAVIGATION, onNavigate, focused = false, stage = "wide", children, footer }: AppShellProps) {
+  const link = (item: NavigationItem, place: "top" | "bottom") => (
     <a
       aria-current={item.key === active ? "page" : undefined}
       className="bf-nav__item"
@@ -64,42 +63,22 @@ export function AppShell({ title, active, navigation = DEFAULT_NAVIGATION, onNav
       key={`${place}-${item.key}`}
       onClick={onNavigate ? (event) => onNavigate(item.key, event) : undefined}
     >
-      {ROUTE_ICONS[item.key]()}
+      {(place === "bottom" || item.key === "settings") && ROUTE_ICONS[item.key]()}
       <span className="bf-nav__label">{item.label}</span>
-      {item.badge && <span className="bf-nav__badge">{item.badge}</span>}
     </a>
   );
-  const settings: NavigationItem = { key: "settings", label: "Settings" };
   return (
-    <div className="bf-shell">
+    <div className="bf-shell" data-focused={focused ? "" : undefined} data-stage={stage}>
       <a className="bf-skip-link" href="#bf-main" onClick={skipToMain}>Skip to content</a>
-      <aside className="bf-rail">
-        <div className="bf-brand">
-          <img alt="" className="bf-brand__mark" height={64} src="/logo-64.png" width={64} />
-          <span className="bf-brand__name">Barefoot <span>Choptima</span></span>
+      {!focused && (
+        <div className="bf-topnav">
+          <nav aria-label="Primary" className="bf-nav bf-nav--top">{navigation.map((item) => link(item, "top"))}</nav>
+          <nav aria-label="Settings" className="bf-nav bf-nav--top">{link({ key: "settings", label: "Settings" }, "top")}</nav>
         </div>
-        <nav aria-label="Primary" className="bf-nav bf-nav--rail">{navigation.map((item) => link(item, "rail"))}</nav>
-        <nav aria-label="Settings" className="bf-nav bf-nav--rail bf-rail__footer">{link(settings, "rail")}</nav>
-      </aside>
-      <div className="bf-shell__workspace">
-        <header className="bf-topbar">
-          <span className="bf-topbar__brand">
-            <img alt="" className="bf-brand__mark" height={64} src="/logo-64.png" width={64} />
-            <span className="bf-sr-only">Barefoot Choptima</span>
-          </span>
-          <h1 className="bf-topbar__title">{title}</h1>
-          <div className="bf-topbar__actions">
-            {actions}
-            <a className="bf-topbar__settings" href="#/settings" onClick={onNavigate ? (event) => onNavigate("settings", event) : undefined}>
-              <SettingsIcon />
-              <span>Settings</span>
-            </a>
-          </div>
-        </header>
-        <main className="bf-shell__main" id="bf-main" tabIndex={-1}>{children}</main>
-        {footer && <footer className="bf-shell__footer">{footer}</footer>}
-      </div>
-      <nav aria-label="Primary" className="bf-nav bf-nav--bottom">{navigation.map((item) => link(item, "bottom"))}</nav>
+      )}
+      <main className="bf-shell__main" id="bf-main" tabIndex={-1}>{children}</main>
+      {footer && <footer className="bf-shell__footer">{footer}</footer>}
+      {!focused && <nav aria-label="Primary" className="bf-nav bf-nav--bottom">{navigation.map((item) => link(item, "bottom"))}</nav>}
     </div>
   );
 }

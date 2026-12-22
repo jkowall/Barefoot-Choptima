@@ -8,10 +8,11 @@ import { Cells } from "./cells/Cells";
 import { History } from "./history/History";
 import { Status } from "./status/Status";
 import { SettingsScreen } from "./settings/Settings";
+import { runInFocus } from "./runner/pickRun";
 import { Runner } from "./runner/Runner";
 import { Maintenance } from "./maintenance/Maintenance";
 import { useTheme } from "./theme";
-import { firstRunComplete, noteOpenedFromTag, openApp, useApp } from "./store";
+import { firstRunComplete, noteOpenedFromTag, openApp, openSettingsSection, useApp } from "./store";
 import { useReturnsDue } from "./returnGap";
 import { useTimerSignals } from "./timerSignals";
 import { Today } from "./Today";
@@ -41,7 +42,7 @@ function ReturnsDue() {
  * address bar only ever holds a route name; the open run is kept in app state.
  */
 export function AppRoot() {
-  const { phase, settings, storageError } = useApp();
+  const { phase, settings, storageError, runs, currentRunId } = useApp();
   const route = useRoute();
   useTimerSignals();
   useTheme(settings?.theme, phase === "ready");
@@ -67,32 +68,36 @@ export function AppRoot() {
   if (phase === "loading") return <p className="bf-sr-only" role="status">{LOADING}</p>;
   if (phase === "error") {
     return (
-      <main className="bf-first-run">
-        <Callout title={ERRORS.storageTitle} tone="alert">
-          <p>{ERRORS.storageBody}</p>
-          {storageError && <p className="bf-reading">{storageError.code}</p>}
-        </Callout>
-        <UnofficialNotice />
+      <main className="bf-shell bf-shell--plain">
+        <div className="bf-screen">
+          <Callout title={ERRORS.storageTitle} tone="alert">
+            <p>{ERRORS.storageBody}</p>
+            {storageError && <p className="bf-reading">{storageError.code}</p>}
+          </Callout>
+          <UnofficialNotice />
+        </div>
       </main>
     );
   }
   // First run cannot be bypassed: whatever the address, nothing else shows until the settings record
   // holds an acceptance of the current notice and a unit generation.
-  if (!firstRunComplete(settings)) return <main><FirstRun /></main>;
+  if (!firstRunComplete(settings)) return <main className="bf-shell bf-shell__main" data-focused="" data-stage="wide"><FirstRun /></main>;
 
   const active = route === "gallery" || route === "preflight" ? "today" : route;
-  // Maintenance is reached from Today, so Today stays marked in the navigation while it shows.
-  const marked = active === "maintenance" ? "today" : active;
+  // Maintenance is a row of Settings, so Settings stays marked in the navigation while it shows.
+  const marked = active === "maintenance" ? "settings" : active;
   return (
     <AppShell
       active={marked}
+      focused={active === "run" && runInFocus(runs, currentRunId)}
       footer={<UnofficialNotice variant="compact" />}
       navigation={NAVIGATION}
       onNavigate={(key, event) => {
         event.preventDefault();
+        if (key === "settings") openSettingsSection(undefined);
         navigate(key);
       }}
-      title={NAV[active]}
+      stage={active === "today" || active === "run" ? "wide" : "narrow"}
     >
       <ReturnsDue />
       {active === "today" && <Today />}

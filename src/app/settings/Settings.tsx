@@ -16,23 +16,27 @@ import {
 } from "../../storage";
 import type { Settings } from "../../storage";
 import type { UnitGeneration } from "../../checklists/types";
-import { Button, Callout, ConfirmDialog, DocumentIcon, InlineFlag, NumberField, SegmentedChoice, TextField, Toggle, UnofficialNotice } from "../../ui";
+import { Button, Callout, ChevronRightIcon, ConfirmDialog, DocumentIcon, InlineFlag, NumberField, SegmentedChoice, Stage, TextField, Toggle, UnofficialNotice, type StagePicture } from "../../ui";
+import { canPrint } from "../../platform/print";
+import { subscriptionGates } from "../../platform/subscription";
+import { ACCOUNT } from "../../auth";
 import { datedFileName, formatDateTime, formatSpan } from "../format";
+import { navigate } from "../hooks";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
-import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, requestSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsUpdate } from "../store";
+import { SIBLING_APPS } from "../siblings";
+import { BackLink } from "../StageLink";
+import { partStill, unitStill } from "../stills";
+import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
 import { useSyncs } from "../sync";
-import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, SYNC, TAG } from "../words";
-import { navigate } from "../hooks";
-import { SIBLING_APPS } from "../siblings";
+import { SubscriptionPanel } from "../subscription/Paywall";
 import { TagPanel } from "../tag/TagPanel";
-
-const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
+import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, NAV, SETTINGS, SIBLINGS, STAGE, STORAGE, SUBSCRIPTION, SYNC, TAG } from "../words";
+import { AccountPanel, accountValue, showHeading, useAccount, type Account } from "./Account";
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
-import { AccountGroup } from "./Account";
-import { SubscriptionPanel } from "../subscription/Paywall";
-import { subscriptionGates } from "../../platform/subscription";
+
+const GENERATION_WORDS: Readonly<Record<UnitGeneration, string>> = { gen1: "first", gen2: "second" };
 
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
 // The documentation site, built from documentation/ and published to GitHub Pages from main.
@@ -144,63 +148,177 @@ export function NumberSetting({ label, unit, unitName, hint, initial, name, refu
   );
 }
 
-function Group({ id, title, children, headingRef }: { readonly id: string; readonly title: string; readonly children: ReactNode; readonly headingRef?: React.Ref<HTMLHeadingElement> }) {
+/** The title of the open screen, on its stage. It names the panel beside it. */
+const HEADING_ID = "settings-heading";
+
+/** A screen's one group, named by the screen's title. */
+function Panel({ children }: { readonly children: ReactNode }) {
+  return <section aria-labelledby={HEADING_ID} className="bf-settings__group">{children}</section>;
+}
+
+/** One of several groups on a screen, under its own heading. */
+function Group({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="bf-panel bf-settings__group">
-      <h2 className="bf-panel__title" id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h2>
+    <section aria-labelledby={id} className="bf-settings__group">
+      <h2 className="bf-panel__title" id={id}>{title}</h2>
       {children}
     </section>
   );
 }
 
+const SECTION_TITLES: Readonly<Record<SettingsSection, string>> = {
+  unit: SETTINGS.unitTitle,
+  appearance: APPEARANCE.title,
+  people: SETTINGS.peopleTitle,
+  times: SETTINGS.timesTitle,
+  thresholds: SETTINGS.thresholdsTitle,
+  signals: SETTINGS.signalsTitle,
+  account: ACCOUNT.title,
+  subscription: SUBSCRIPTION.settingsTitle,
+  tag: TAG.title,
+  storage: STORAGE.title,
+  records: SETTINGS.recordsTitle,
+  about: SETTINGS.aboutTitle,
+};
+
 /**
- * Settings: every control states its bounds, and every write puts the stored record with one
- * change in it back through the repository. App state then holds what the repository returned.
+ * Settings: a list of rows with what each is set to now. A row opens as a screen of its own. Every
+ * control states its bounds, and every write puts the stored record with one change in it back
+ * through the repository. App state then holds what the repository returned.
  */
 export function SettingsScreen() {
   const settings = useApp((state) => state.settings);
   const section = useApp((state) => state.settingsSection);
-  const storageRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const account = useAccount(headingRef);
+  const { dismiss } = account;
+  // The row that was open, so the focus goes back to it with the list.
+  const opened = useRef<SettingsSection | undefined>(undefined);
 
   useEffect(() => {
-    if (section !== "storage") return;
-    storageRef.current?.scrollIntoView({ block: "start" });
-    storageRef.current?.focus({ preventScroll: true });
-    requestSettingsSection(undefined);
-  }, [section]);
+    if (section !== undefined) {
+      opened.current = section;
+      showHeading(headingRef.current);
+      return;
+    }
+    if (opened.current === undefined) return;
+    document.getElementById(rowId(opened.current))?.focus();
+    if (opened.current === "account") dismiss();
+    opened.current = undefined;
+  }, [section, dismiss]);
 
-  if (settings === undefined) return null;
+  if (settings?.generation === undefined) return null;
+  const unit = unitStill(settings.generation, settings.rig?.unit);
+  if (section === undefined) {
+    return (
+      <>
+        <Stage back={<BackLink to="today" />} illustration={STAGE.illustration} picture={unit} size="band" title={NAV.settings} />
+        <div className="bf-screen bf-settings"><SettingsList account={account} settings={settings} /></div>
+      </>
+    );
+  }
+  const picture: StagePicture = section === "thresholds" ? partStill(settings.generation, "cells") : unit;
+  const signedIn = section === "account" && account.view.kind === "signed-in";
   return (
-    <div className="bf-screen bf-settings">
-      <UnitGroup settings={settings} />
-      <AppearanceGroup settings={settings} />
-      <PeopleGroup settings={settings} />
-      <TimesGroup settings={settings} />
-      <ThresholdsGroup settings={settings} />
-      <SignalsGroup settings={settings} />
-      <Group id="settings-maintenance" title={MAINTENANCE.title}>
-        <p className="bf-panel__note">{SETTINGS.maintenanceIntro}</p>
-        <div className="bf-setting__actions">
-          <Button onClick={() => navigate("maintenance")} variant="secondary">{SETTINGS.maintenanceOpen}</Button>
-        </div>
-      </Group>
-      <StorageGroup headingRef={storageRef} />
-      <Group id="settings-tag" title={TAG.title}>
-        <TagPanel />
-      </Group>
-      <ExportGroup />
-      <Group id="settings-import" title={IMPORT.title}>
-        <p className="bf-panel__note">{IMPORT.intro}</p>
-        <ImportPanel />
-      </Group>
-      <AccountGroup />
-      {subscriptionGates() && (
-        <Group id="settings-subscription" title={SUBSCRIPTION.settingsTitle}>
-          <SubscriptionPanel />
-        </Group>
-      )}
+    <>
+      <Stage
+        back={<BackLink to="settings" />}
+        illustration={STAGE.illustration}
+        note={signedIn ? ACCOUNT.signedIn : undefined}
+        picture={picture}
+        size="band"
+        title={SECTION_TITLES[section]}
+        titleId={HEADING_ID}
+        titleRef={headingRef}
+      />
+      <div className="bf-screen bf-settings">
+        {section === "unit" && <UnitPanel settings={settings} />}
+        {section === "appearance" && <AppearancePanel settings={settings} />}
+        {section === "people" && <PeoplePanel settings={settings} />}
+        {section === "times" && <TimesPanel settings={settings} />}
+        {section === "thresholds" && <ThresholdsPanel settings={settings} />}
+        {section === "signals" && <SignalsPanel settings={settings} />}
+        {section === "account" && <Panel><AccountPanel account={account} /></Panel>}
+        {section === "subscription" && <Panel><SubscriptionPanel /></Panel>}
+        {section === "tag" && <Panel><TagPanel /></Panel>}
+        {section === "storage" && <StoragePanel />}
+        {section === "records" && (
+          <>
+            <ExportGroup />
+            <Group id="settings-import" title={IMPORT.title}>
+              <p>{IMPORT.intro}</p>
+              <ImportPanel />
+            </Group>
+          </>
+        )}
+        {section === "about" && <AboutPanel />}
+      </div>
+    </>
+  );
+}
+
+function rowId(row: SettingsSection | "maintenance"): string {
+  return `settings-row-${row}`;
+}
+
+/** Every row with its current value. The values are the stored ones, in the words their screens use. */
+function SettingsList({ settings, account }: { readonly settings: Settings; readonly account: Account }) {
+  const reminders = useApp((state) => state.reminders.length);
+  const facts = useStorageFacts();
+  const limits = thresholds(settings);
+  const signals = signalSettings(settings);
+  const people = [settings.diverName, settings.unitSerial].filter((value) => value !== undefined);
+  const on = [...(signals.sound ? [SETTINGS.sound] : []), ...(signals.vibration ? [SETTINGS.vibration] : [])];
+  const row = (section: SettingsSection, value: string) => (
+    <li key={section}><Row id={rowId(section)} onOpen={() => openSettingsSection(section)} title={SECTION_TITLES[section]} value={value} /></li>
+  );
+  return (
+    <ul className="bf-rows bf-settings__list">
+      {row("unit", settings.generation === undefined ? "" : SETTINGS.values.unit(FIRST_RUN.generationOptions[settings.generation], settings.pressureUnit))}
+      {row("appearance", APPEARANCE.themes[settings.theme ?? "dark"])}
+      {row("people", people.length === 0 ? SETTINGS.values.notEntered : people.join(", "))}
+      {row("times", `${formatSpan(idleThreshold(settings))}, ${formatSpan(staleThreshold(settings))}`)}
+      {row("thresholds", `${formatPercent(limits.betweenCells)}, ${formatPercent(limits.absolute)}`)}
+      {row("signals", on.length === 0 ? SETTINGS.values.off : on.join(", "))}
+      {row("account", accountValue(account))}
+      {subscriptionGates() && row("subscription", "")}
+      <li key="maintenance"><Row id={rowId("maintenance")} onOpen={() => navigate("maintenance")} title={MAINTENANCE.title} value={SETTINGS.values.reminders(reminders)} /></li>
+      {row("tag", canPrint() ? SETTINGS.values.print : "")}
+      {row("storage", facts.installed === "unknown" ? "" : STORAGE.installed[facts.installed])}
+      {row("records", SETTINGS.values.records)}
+      {row("about", SETTINGS.version(__APP_VERSION__))}
+    </ul>
+  );
+}
+
+function Row({ id, title, value, onOpen }: { readonly id: string; readonly title: string; readonly value: string; readonly onOpen: () => void }) {
+  return (
+    <button className="bf-row" id={id} onClick={onOpen} type="button">
+      <span className="bf-row__title">{title}</span>
+      <span className="bf-row__value">{value}</span>
+      <ChevronRightIcon className="bf-icon bf-row__chevron" />
+    </button>
+  );
+}
+
+function AboutPanel() {
+  return (
+    <>
+      <Panel>
+        <p>{SETTINGS.version(__APP_VERSION__)}</p>
+        <UnofficialNotice />
+        <p>{SETTINGS.license}</p>
+        <nav aria-label={SETTINGS.projectLinks} className="bf-link-list">
+          {PROJECT_LINKS.map(({ label, href }) => (
+            <a aria-label={`${label} (${SETTINGS.newTab})`} href={href} key={href} rel="noopener noreferrer" target="_blank">{label}</a>
+          ))}
+        </nav>
+        <nav aria-label={SETTINGS.legal} className="bf-link-list">
+          {LEGAL_LINKS.map(({ label, href }) => <a href={href} key={href}>{label}</a>)}
+        </nav>
+      </Panel>
       <Group id="settings-siblings" title={SIBLINGS.title}>
-        <p className="bf-panel__note">{SIBLINGS.intro}</p>
+        <p>{SIBLINGS.intro}</p>
         <ul className="bf-siblings">
           {SIBLING_APPS.map((app) => (
             <li className="bf-siblings__item" key={app.href}>
@@ -210,20 +328,7 @@ export function SettingsScreen() {
           ))}
         </ul>
       </Group>
-      <Group id="settings-about" title={SETTINGS.aboutTitle}>
-        <p className="bf-reading">{SETTINGS.version(__APP_VERSION__)}</p>
-        <UnofficialNotice />
-        <p className="bf-panel__note">{SETTINGS.license}</p>
-        <nav aria-label={SETTINGS.projectLinks} className="bf-link-list">
-          {PROJECT_LINKS.map(({ label, href }) => (
-            <a aria-label={`${label} (${SETTINGS.newTab})`} href={href} key={href} rel="noopener noreferrer" target="_blank">{label}</a>
-          ))}
-        </nav>
-        <nav aria-label={SETTINGS.legal} className="bf-link-list">
-          {LEGAL_LINKS.map(({ label, href }) => <a href={href} key={href}>{label}</a>)}
-        </nav>
-      </Group>
-    </div>
+    </>
   );
 }
 
@@ -241,13 +346,13 @@ function NotSaved({ failed }: { readonly failed: boolean }) {
   return failed ? <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout> : null;
 }
 
-function UnitGroup({ settings }: { readonly settings: Settings }) {
+function UnitPanel({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
   // The generation selects the list content, so a change asks first; the control shows the stored
   // generation until the diver confirms.
   const [pending, setPending] = useState<UnitGeneration | undefined>(undefined);
   return (
-    <Group id="settings-unit" title={SETTINGS.unitTitle}>
+    <Panel>
       <SegmentedChoice
         hint={SETTINGS.generationHint}
         label={FIRST_RUN.generationLabel}
@@ -283,14 +388,14 @@ function UnitGroup({ settings }: { readonly settings: Settings }) {
         open={pending !== undefined}
         title={pending === undefined ? "" : SETTINGS.generationTitle(GENERATION_WORDS[pending])}
       />
-    </Group>
+    </Panel>
   );
 }
 
-function AppearanceGroup({ settings }: { readonly settings: Settings }) {
+function AppearancePanel({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
   return (
-    <Group id="settings-appearance" title={APPEARANCE.title}>
+    <Panel>
       <SegmentedChoice
         hint={APPEARANCE.themeHint}
         label={APPEARANCE.themeLabel}
@@ -301,11 +406,11 @@ function AppearanceGroup({ settings }: { readonly settings: Settings }) {
         value={settings.theme ?? "dark"}
       />
       <NotSaved failed={failed} />
-    </Group>
+    </Panel>
   );
 }
 
-function PeopleGroup({ settings }: { readonly settings: Settings }) {
+function PeoplePanel({ settings }: { readonly settings: Settings }) {
   // As in NumberSetting: a draft over the stored values, which shows them again once they change.
   const storedName = settings.diverName ?? "";
   const storedSerial = settings.unitSerial ?? "";
@@ -324,24 +429,24 @@ function PeopleGroup({ settings }: { readonly settings: Settings }) {
     if (error === undefined) setDraft(undefined);
   };
   return (
-    <Group id="settings-people" title={SETTINGS.peopleTitle}>
+    <Panel>
       <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" onChange={(value) => { setDiverName(value); setOutcome(undefined); }} value={diverName} />
       <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" onChange={(value) => { setUnitSerial(value); setOutcome(undefined); }} value={unitSerial} />
       <div className="bf-setting__actions">
         <Button onClick={() => void submit()} variant="secondary">{SETTINGS.save}</Button>
         <OutcomeLine outcome={outcome} refused="" />
       </div>
-    </Group>
+    </Panel>
   );
 }
 
-function TimesGroup({ settings }: { readonly settings: Settings }) {
+function TimesPanel({ settings }: { readonly settings: Settings }) {
   const idleMin = IDLE_GAP_MIN_SECONDS / 60;
   const idleMax = IDLE_GAP_MAX_SECONDS / 60;
   const staleMin = STALE_BUILD_MIN_SECONDS / 3600;
   const staleMax = STALE_BUILD_MAX_SECONDS / 3600;
   return (
-    <Group id="settings-times" title={SETTINGS.timesTitle}>
+    <Panel>
       <p className="bf-panel__note">{SETTINGS.ownChoice}</p>
       <NumberSetting
         hint={<>{SETTINGS.idleHint(String(idleMin), String(idleMax), String(DEFAULT_IDLE_GAP_SECONDS / 60))} {SETTINGS.current(formatSpan(idleThreshold(settings)))}</>}
@@ -365,11 +470,11 @@ function TimesGroup({ settings }: { readonly settings: Settings }) {
         unit="h"
         unitName="hours"
       />
-    </Group>
+    </Panel>
   );
 }
 
-function ThresholdsGroup({ settings }: { readonly settings: Settings }) {
+function ThresholdsPanel({ settings }: { readonly settings: Settings }) {
   const current = thresholds(settings);
   const { failed, save } = useSave();
   // One threshold is written alone: the other stays as stored, or at its default.
@@ -377,7 +482,7 @@ function ThresholdsGroup({ settings }: { readonly settings: Settings }) {
   const bounds = SETTINGS.thresholdBounds(`${MIN_PERCENT}%`, `${MAX_PERCENT}%`);
   const refused = SETTINGS.thresholdRefused(MIN_PERCENT, MAX_PERCENT);
   return (
-    <Group id="settings-thresholds" title={SETTINGS.thresholdsTitle}>
+    <Panel>
       <p className="bf-panel__note">{SETTINGS.thresholdsIntro}</p>
       <NumberSetting
         hint={<>{bounds} {THRESHOLD_NOTES.betweenCells.text}</>}
@@ -409,24 +514,24 @@ function ThresholdsGroup({ settings }: { readonly settings: Settings }) {
         </div>
       )}
       <NotSaved failed={failed} />
-    </Group>
+    </Panel>
   );
 }
 
-function SignalsGroup({ settings }: { readonly settings: Settings }) {
+function SignalsPanel({ settings }: { readonly settings: Settings }) {
   const signals = signalSettings(settings);
   const { failed, save } = useSave();
   return (
-    <Group id="settings-signals" title={SETTINGS.signalsTitle}>
+    <Panel>
       <p className="bf-panel__note">{SETTINGS.signalsIntro}</p>
       <Toggle checked={signals.sound} label={SETTINGS.sound} onChange={(sound) => void save({ signals: { sound } })} />
       <Toggle checked={signals.vibration} description={SETTINGS.vibrationHint} label={SETTINGS.vibration} onChange={(vibration) => void save({ signals: { vibration } })} />
       <NotSaved failed={failed} />
-    </Group>
+    </Panel>
   );
 }
 
-function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadingElement> }) {
+function StoragePanel() {
   const facts = useStorageFacts();
   const syncs = useSyncs();
   const [answer, setAnswer] = useState<BrowserAnswer | undefined>(undefined);
@@ -439,7 +544,7 @@ function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadi
     if (result !== "unknown") facts.setPersisted(result);
   };
   return (
-    <Group headingRef={headingRef} id="settings-storage" title={STORAGE.title}>
+    <Panel>
       <dl className="bf-facts bf-facts--inline">
         <div><dt>{STORAGE.installedLabel}</dt><dd><span className="bf-settings__fact">{STORAGE.installed[facts.installed]}</span></dd></div>
         <div><dt>{STORAGE.persistedLabel}</dt><dd><span className="bf-settings__fact">{facts.persisted === undefined ? "" : STORAGE.persisted[facts.persisted]}</span></dd></div>
@@ -453,13 +558,13 @@ function StorageGroup({ headingRef }: { readonly headingRef: React.Ref<HTMLHeadi
         </div>
       )}
       {answer !== undefined && <InlineFlag tone="info"><span className="bf-sr-only">{STORAGE.answerTitle}: </span>{STORAGE.answer[answer]}</InlineFlag>}
-    </Group>
+    </Panel>
   );
 }
 
 function ExportGroup() {
-  const [last, setLast] = useState<string | undefined>(lastExportAt);
   const syncs = useSyncs();
+  const [last, setLast] = useState<string | undefined>(lastExportAt);
   const [failed, setFailed] = useState<"read" | "save" | undefined>(undefined);
   const exportJson = async () => {
     const result = await exportEverything();

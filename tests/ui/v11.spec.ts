@@ -1,6 +1,6 @@
 /** Browser tests for the web-only v1.1 items: the Preflight tag and the links to the other Barefoot apps. */
 import { expect, test } from "@playwright/test";
-import { acceptAndSetUp, openFresh } from "./app";
+import { acceptAndSetUp, openFresh, openSetting, openStatusView } from "./app";
 
 test("a Preflight tag opens Today with a prompt that starts nothing until the diver taps", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-19T08:00:00-05:00") });
@@ -40,11 +40,12 @@ test("closing the tag prompt leaves Today as it was, and Back does not reopen it
 test("Settings shows the tag's address and its QR code, and links to the other Barefoot apps", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/settings");
+  await openSetting(page, "Preflight tag");
   const tag = page.getByRole("region", { name: "Preflight tag" });
   await expect(tag.getByRole("img", { name: "QR code that opens Preflight in this app" })).toBeVisible();
   await expect(tag).toContainText(/http:\/\/[^ ]+\/#\/preflight/);
   await expect(tag.getByRole("button", { name: "Print the tag" })).toBeVisible();
+  await openSetting(page, "About");
   const siblings = page.getByRole("region", { name: "Other Barefoot apps" });
   await expect(siblings.getByRole("link", { name: /Barefoot Blender/ })).toHaveAttribute("href", "https://trimix-blender.com/");
   await expect(siblings.getByRole("link", { name: /Barefoot Planner/ })).toHaveAttribute("href", "https://planner.barefootdive.app/");
@@ -60,7 +61,7 @@ function diveCsv(third: (seconds: number) => string): string {
 test("a dive log is compared on the device, a stretch apart is flagged as possible with its threshold, and nothing is saved", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/status");
+  await openStatusView(page, "Compare cells from a dive log");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
   await panel.locator('input[type="file"]').setInputFiles({ name: "dive-7.csv", mimeType: "text/csv", buffer: Buffer.from(diveCsv((t) => (t >= 240 && t <= 330 ? "0.85" : "1.19"))) });
   await expect(panel).toContainText("dive-7.csv");
@@ -104,6 +105,7 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   // Nothing on the device holds the file: a reload shows the panel empty.
   await page.reload();
+  await openStatusView(page, "Compare cells from a dive log");
   await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Compare cells from a dive log" })).not.toContainText("dive-8.csv");
 });
@@ -111,7 +113,7 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
 test("a log without recognized columns asks for them, and a millivolt log is charted but not compared", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/status");
+  await openStatusView(page, "Compare cells from a dive log");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
   // A quoted value that never closes would swallow the rows after it: the file is refused.
   await panel.locator('input[type="file"]').setInputFiles({ name: "broken.csv", mimeType: "text/csv", buffer: Buffer.from('Time (sec),Sensor 1 PPO2,Sensor 2 PPO2,Note\n0,1.2,1.2,"open\n10,1.2,1.2,') });
@@ -146,7 +148,7 @@ test("a log without recognized columns asks for them, and a millivolt log is cha
 test("a cell column whose header names another unit is never compared as bar, even when the diver confirms bar", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/status");
+  await openStatusView(page, "Compare cells from a dive log");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
   const rows = ["Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (kPa)"];
   for (let t = 0; t <= 120; t += 10) rows.push(`${String(t)},1.2,1.2,120`);
@@ -164,7 +166,7 @@ test("a cell column whose header names another unit is never compared as bar, ev
 test("a cell the header names but no column is picked for keeps a result with no flag from speaking for every cell", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/status");
+  await openStatusView(page, "Compare cells from a dive log");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
   await panel.locator('input[type="file"]').setInputFiles({ name: "dive-9.csv", mimeType: "text/csv", buffer: Buffer.from(diveCsv(() => "1.19")) });
   await expect(panel).toContainText("No cell apart by more than 0.20 bar for 600 seconds or longer");
@@ -178,7 +180,7 @@ test("a cell the header names but no column is picked for keeps a result with no
 test("a time column picked by hand takes the unit its header states", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/status");
+  await openStatusView(page, "Compare cells from a dive log");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
   const rows = ["Time (min),a,b,c"];
   for (let t = 0; t <= 10; t++) rows.push(`${String(t)},1.20,1.20,1.19`);
@@ -191,7 +193,7 @@ test("a time column picked by hand takes the unit its header states", async ({ p
 test("a reading that stands alone between gaps is drawn as a marker, and the gaps are named", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/status");
+  await openStatusView(page, "Compare cells from a dive log");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
   const csv = ["Time (sec),Sensor 1 PPO2 (bar),Sensor 2 PPO2 (bar),Sensor 3 PPO2 (bar)", "0,1.20,1.20,0.80", "600,1.20,1.20,0.80"].join("\n");
   await panel.locator('input[type="file"]').setInputFiles({ name: "sparse.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });

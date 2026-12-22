@@ -17,18 +17,24 @@ export function DueCellList({ due }: { readonly due: readonly DueCell[] }) {
             <span>{item.position === undefined ? TODAY.spare : TODAY.position(item.position)}</span>
             <span className="bf-reading">{TODAY.serial} {item.entry.record.serial}</span>
           </p>
-          {item.suspect && (
-            <Callout title={item.suspect.text} tone={severityTone(item.suspect.severity)}>
-              {item.entry.state.suspectReason}
-            </Callout>
-          )}
-          {item.expiry && (
-            <Callout title={item.expiry.headline} tone={severityTone(item.expiry.severity)}>
-              {[item.expiry.detail, item.expiry.basis, ...item.expiry.missing, item.expiry.action].filter((line) => line !== "").map((line) => <p key={line}>{line}</p>)}
-            </Callout>
-          )}
+          <DueCellNotices due={item} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What is due for one cell: the suspect note with its reason, and the expiry message. `brief` leaves the basis to the cell's own page. */
+export function DueCellNotices({ due, brief = false }: { readonly due: DueCell; readonly brief?: boolean }) {
+  const { suspect, expiry, entry } = due;
+  return (
+    <>
+      {suspect && <Callout title={suspect.text} tone={severityTone(suspect.severity)}>{entry.state.suspectReason}</Callout>}
+      {expiry && (
+        <Callout title={expiry.headline} tone={severityTone(expiry.severity)}>
+          {[expiry.detail, brief ? "" : expiry.basis, ...expiry.missing, expiry.action].filter((line) => line !== "").map((line) => <p key={line}>{line}</p>)}
+        </Callout>
+      )}
+    </>
   );
 }

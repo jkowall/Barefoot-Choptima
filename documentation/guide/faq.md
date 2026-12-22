@@ -38,7 +38,7 @@ Export everything (JSON) on one, import the file on the other. Records are not s
 
 ### Why does Today say my records are kept only in this browser?
 
-That line shows while the device holds at least one run or cell, the app is not installed, and the browser has not granted persistent storage. It links to the storage group in Settings. See [Getting started](getting-started.md#keeping-your-records).
+That line shows while the device holds at least one run or cell, the app is not installed, and the browser has not granted persistent storage. It opens Storage in Settings. See [Getting started](getting-started.md#keeping-your-records).
 
 ### Can I import a CSV?
 
@@ -46,7 +46,7 @@ No. "Export runs (CSV)" is for a spreadsheet and cannot be imported. Only "Expor
 
 ### The import was refused. Why?
 
-The message says why, and always that nothing on this device was changed. The causes are a file that is not an export of this app, a damaged file, a file the browser could not read, a file made by a newer version of the app (update, then import again), a file over 50 MB, or a file holding an event that differs from one with the same id here (the app refuses it, and changes nothing). If the file holds times ahead of this device's clock, check the device's date and time first. See [Settings and your records](settings.md#import).
+The message says why, and always that nothing on this device was changed. The causes are a file that is not an export of this app, a damaged file, a file the browser could not read, a file made by a newer version of the app (update, then import again), a file over 50 MB, or a file holding an event that differs from one with the same id here (the app refuses it, and changes nothing). If the file holds times ahead of this device's clock, check the device's date and time first. See [Settings and your records](settings.md#importing).
 
 ## Running a list
 

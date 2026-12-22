@@ -1,6 +1,6 @@
 # Settings and your records
 
-Settings holds your unit choices, time limits, thresholds, timer signals, the storage facts, export and import, and the About group. Each group saves when you change it. A failed write reads "Not saved", with nothing recorded. A number outside its bounds is refused at its field with the bounds in the message, in violet. Nothing failed and nothing was written.
+Settings is a list. Each row shows its current value and opens a screen of its own, and "Settings" at the top of that screen goes back to the list. On a phone, open Settings from the button at the top of Today. A change is saved when you make it. A failed write reads "Not saved", with nothing recorded. A number outside its bounds is refused at its field with the bounds in the message, in violet. Nothing failed and nothing was written.
 
 ## Your unit
 
@@ -42,15 +42,11 @@ Opens the Maintenance screen, where you set your own reminders, the cell order l
 
 Shows a QR code that holds this app's own address and nothing else: no name, serial, or record. "Print the tag" prints the code alone. Stick it on your unit, covered with clear tape or laminated. Scanning it with a phone camera opens the app on Today with a prompt to start or continue Preflight. Scanning starts nothing on its own.
 
-## Other Barefoot apps
-
-Links to Barefoot Blender and Barefoot Planner, separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.
-
 ## Storage
 
 Shows whether the app is running as an installed app or in a browser tab, and whether the browser granted persistent storage. The statement beside it: a browser can remove what a site saves, for example when the site has not been opened for a while or the device is short of space; installing the app and requesting persistent storage can make that less likely, depending on the browser; and the app keeps no copy outside this browser until you export a file. The button "Ask the browser to keep this data" asks the browser and shows its answer ("The browser granted persistent storage", "The browser did not grant persistent storage", or that the browser offers no way to ask). Each browser decides by its own rules.
 
-## Export
+## Export and import
 
 ::: warning Browser storage is not a backup
 Clearing the site's data, or removing the app on a platform that clears its storage, removes the records. An export creates a file, which is a copy only once you save it somewhere other than this browser.
@@ -62,7 +58,7 @@ Clearing the site's data, or removing the app on a platform that clears its stor
 
 A deleted run or cell appears in an export only as a marker, with none of its events or values. A deleted cell's readings stay in the runs that recorded them. The format is documented in [Local storage](../storage.md).
 
-## Import
+### Importing
 
 "Import a file" takes a JSON export of this app, for example from another browser or device. An import is all or nothing. For runs and cells it keeps every event from both sides. Where both sides hold a copy of the same record (a run's header, a cell's details, a draft, or a setting), it keeps the copy with the later clock stamp. It applies a deletion record from either side permanently, so a run or cell the file records as deleted is deleted here, and one deleted here stays deleted when the file holds it. A file that holds an event that differs from the event with the same id on this device is refused.
 
@@ -80,7 +76,7 @@ If you have the app open in more than one tab, a change in one tab makes the oth
 
 ## About
 
-The version, the unofficial notice, the license (Apache 2.0, open source), project links that open in a new tab, and the legal pages: Privacy, Terms, and Support. The project links are this user guide, the release notes, the repository, the license, and "Report an issue".
+The version, the unofficial notice, the license (Apache 2.0, open source), project links that open in a new tab, and the legal pages: Privacy, Terms, and Support. The project links are this user guide, the release notes, the repository, the license, and "Report an issue". The other Barefoot apps are listed here too: Barefoot Blender and Barefoot Planner, separate apps from the same family. Each opens in a new tab, and no record goes from one app to another.
 
 ## What stays on the device
 

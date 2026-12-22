@@ -8,8 +8,8 @@ The design system lives in `src/styles/` (tokens and component styles) and `src/
 
 Every screen has two parts.
 
-- **The stage** carries the screen's title and a still picture of the unit. In the dark theme it is a dark bench with one soft light behind the equipment; in Sunlight it is a pale, flat ground. On Today it is the whole unit in the diver's own bag color. In a run it is the part the step concerns, or the whole unit when the step concerns no single part. On Cells it is the cell at each position.
-- **The panel** under it, or beside it from 900 px, is where the diver reads, types, and confirms. It is near-black in the dark theme and white in Sunlight.
+- **The stage** carries the screen's title and a still picture of the unit. In the dark theme it is a dark bench with one soft light behind the equipment; in Sunlight it is a pale, flat ground. On Today it is the whole unit in the diver's own bag color. In a run it is the part the step concerns, or the whole unit when the step concerns no single part. Assembly steps 9 to 12, done on the canister before it is mounted, show that work off the unit. On Cells it is the cell at each position. The other screens show it only where it adds something: the parts laid out on Status on a phone, and nothing on History, Settings, and Maintenance.
+- **The panel** under it is where the diver reads, types, and confirms. It is near-black in the dark theme and white in Sunlight.
 
 The pictures are rendered from the 3D explorer's own model by `node scripts/render-rig-stills.mjs` into `src/rig/stills/`, and `src/app/stills.ts` chooses one through the explorer's step-to-part map, so a still and the 3D view never point at different parts. The two parts drawn inside a see-through outline of the unit (the counterlungs and the electronics) have a second picture for Sunlight, because the outline takes the theme's neutral. Every stage with a picture says "Illustration only". A still shows equipment and never a state: no color, light, or mark on it says anything about the diver's unit. The interactive model still opens only on request.
 
@@ -155,7 +155,10 @@ A theme is one attribute on the root element: no attribute or `data-theme="dark"
 - Radii: 4 px and 8 px, and a pill for badges.
 - Controls are 48 px tall (44 px with a fine pointer at 900 px and up). The primary action is 60 px. Nothing interactive is under 44 px.
 - Under 900 px the stage tops the screen and a five-item navigation bar sits at the bottom, both clear of the safe areas. Settings opens from the stage on Today. The stage is tall on Today and shorter in a run, so the step and its fields stay in reach.
-- From 900 px the stage is a fixed column on the left (44% of the width on Today and in a run, 28% elsewhere), and the navigation is a row of words over the panel. A run also lists the next two steps when the window is tall enough.
+- From 900 px the navigation is a row of words across the top, and every screen starts at the same left edge: its title row, then its panel. Nothing moves sideways between screens or on opening a run.
+- From 900 px the picture is a fixed column on the right (42% of the width, 22rem to 44rem) on Today, in a run, and in setup, where it shows the unit or the part in hand. The other screens have no picture column, because it would only repeat what they say: their panel takes the width, up to 80rem.
+- In a run, Today and All steps stand in the row the navigation has elsewhere and stay there while the step scrolls. A run also lists the next two steps when the window is tall enough.
+- The rig explorer is a screen of its own that fills the window: the model, its controls, and the way back. It has no navigation and no stage.
 - The active navigation item has a bar and heavier type, not only a color. A run shows no navigation.
 - The step's primary action spans the panel, within thumb reach on a phone, with Back at the start of its row. From 1400 px Skip, Add a note, and Why share the row. A pause point, the finish panel, and setup have Back in the same place.
 - Keyboard scrolling stops clear of the navigation (`scroll-padding` in `src/styles/base.css`).

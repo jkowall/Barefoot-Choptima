@@ -5,7 +5,7 @@ const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment
 const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });
 const group = (page: Page, name: string) => equipment(page).getByRole("group", { name, exact: true });
 
-/** The explorer on Status, which opens on request. */
+/** The explorer from Status, whose button opens it as a screen of its own. */
 async function openExplorer(page: Page) {
   await page.goto("/#/status");
   await page.getByRole("button", { name: "Explore in 3D" }).click();
@@ -49,6 +49,46 @@ test("camera moves change the rendered unit and picking selects geometry", async
     await button(page, "Retry 3D").click();
     await expect(group(page, "Camera")).toBeVisible();
     await expect(button(page, "Isolate")).toBeVisible();
+  }
+});
+
+test("the explorer is a screen of its own, without Status, and goes back to where it was opened", async ({ page }) => {
+  await explore(page);
+  await expect(page).toHaveURL(/#\/explorer$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Rig explorer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Status" })).toHaveCount(0);
+  await expect(page.locator(".bf-status, .bf-stage")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Today" }).click();
+  await expect(page).toHaveURL(/#\/today$/);
+  await openExplorer(page);
+  await page.getByRole("link", { name: "Status" }).click();
+  await expect(page).toHaveURL(/#\/status$/);
+  await expect(page.getByRole("heading", { name: "Oxygen readings" })).toBeVisible();
+  await openExplorer(page);
+  await equipment(page).getByRole("combobox", { name: /Component/ }).selectOption("power");
+  await button(page, "View electronics records").click();
+  await expect(page).toHaveURL(/#\/status$/);
+  await expect(page.getByRole("heading", { name: "Batteries" })).toBeVisible();
+});
+
+test("selecting a part never moves the model, in Unit, Rig, or Diver", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await explore(page);
+  test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
+  await expect(group(page, "Camera")).toBeVisible();
+  const canvas = equipment(page).locator("canvas");
+  const component = equipment(page).getByRole("combobox", { name: /Component/ });
+  for (const stage of ["Unit", "Rig", "Diver"]) {
+    await group(page, "View stage").getByRole("button", { name: stage }).click();
+    // Off the opening view, so a camera that went back to it would show.
+    await button(page, "Zoom out").click();
+    await button(page, "Rotate left").click();
+    const before = await canvas.screenshot();
+    await component.selectOption("dsv");
+    await expect.poll(async () => (await canvas.screenshot()).equals(before), stage).toBe(false);
+    await component.selectOption("");
+    await expect.poll(async () => (await canvas.screenshot()).equals(before), stage).toBe(true);
   }
 });
 
@@ -101,15 +141,19 @@ test("the unit, pockets, and valves open on their corresponding faces", async ({
   await press("Unzip front pocket");
   await expect(face).toHaveText("Front");
   await expect(button(page, "Zip rear pocket")).toHaveAttribute("aria-pressed", "true");
+  // Selecting a part leaves the camera where it is. Focus part turns to it.
   await choose("opv");
-  await expect(face).toHaveText("Diver’s right");
-  await press("Reset camera");
   await expect(face).toHaveText("Front");
   await press("Focus part");
   await expect(face).toHaveText("Diver’s right");
+  await press("Reset camera");
+  await expect(face).toHaveText("Front");
   await choose("oxygenMav");
+  await press("Focus part");
   await expect(face).toHaveText("Diver’s right");
   await choose("diluent");
+  await expect(face).toHaveText("Diver’s right");
+  await press("Focus part");
   await expect(face).toHaveText("Diver’s left");
   await choose("electronics");
   await press("Open cover");
@@ -156,7 +200,16 @@ test("assembly playback follows the focused step without advancing it or writing
   expect(await activeStepNumber(page)).toBe(9);
   await completeActive(page);
   await expect(preview).toContainText("Bore plug nut");
-  await expect(position).toHaveCount(0);
+  await expect(position).toBeVisible();
+  await position.press("End");
+  await expect(replay).toBeVisible();
+  await position.press("Home");
+  await expect(position).toHaveValue("0");
+  await expect(preview.getByRole("button", { name: "Play assembly motion" })).toBeVisible();
+  await position.press("End");
+  await expect(position).toHaveValue("100");
+  await expect(replay).toBeVisible();
+  expect(await activeStepNumber(page)).toBe(10);
   await completeActive(page);
   await expect(preview).toContainText("Head & connections");
   await expect(position).toBeVisible();

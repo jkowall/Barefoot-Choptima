@@ -147,3 +147,32 @@ export function armorMaps() {
   }
   return { map: tile(color, n), normalMap: tile(normal, n) };
 }
+
+// End grain of the wound sheet. Follow one continuous spiral, spacing the
+// breaks by arc length so the corrugations stay small at the outer edge.
+export function winding() {
+  const n = 256, pixels = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const u = x + .5 - n / 2, v = y + .5 - n / 2;
+      const turns = Math.hypot(u, v) / 4.8;
+      const row = turns - Math.atan2(v, u) / (2 * Math.PI);
+      const across = row - Math.round(row);
+      const along = Math.PI * (turns - across) ** 2 / 1.45;
+      const groove = Math.max(0, 1 - Math.abs(across) * 3);
+      const dash = Math.min(1, Math.max(0, (Math.abs(along - Math.round(along)) - .09) * 8));
+      const shade = 248 - groove * (45 + 182 * dash);
+      pixels.set([shade, shade, shade, 255], 4 * (y * n + x));
+    }
+  }
+  return tile(pixels, n);
+}
+
+export function wrapper() {
+  const n = 32, pixels = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const shade = 232 + 21 * Math.cos(i * Math.PI / 4);
+    pixels.set([shade, shade, shade, 255], 4 * i);
+  }
+  return tile(pixels, n);
+}

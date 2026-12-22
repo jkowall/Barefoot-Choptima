@@ -75,10 +75,15 @@ const DISAGREE_CAUSES = [
   "The calibration of one cell in the controller",
 ];
 
-/** "25% (0.30 bar)", with `of` after the percentage, or the bar alone when the middle reading was 0. */
+/**
+ * "25% (0.30 bar)", with `of` after the percentage. When the two were largest at different times,
+ * each is stated on its own; with a middle reading of 0, which has no percentage, the bar is.
+ */
 function largestDifference(stretch: DivergenceStretch, of = ""): string {
   const bar = `${formatGap(stretch.largestBar)} bar`;
-  return Number.isFinite(stretch.largestPercent) ? `${formatGapPercent(stretch.largestPercent)}${of} (${bar})` : `${bar}, with a middle reading of 0`;
+  if (!Number.isFinite(stretch.largestPercent)) return `${bar}, with a middle reading of 0 at least once`;
+  const percent = `${formatGapPercent(stretch.largestPercent)}${of}`;
+  return stretch.largestTogether ? `${percent} (${bar})` : `${percent} and, at another time, by up to ${bar}`;
 }
 
 export function describeStretch(stretch: DivergenceStretch, thresholds: DivergenceThresholds): CellMessage {

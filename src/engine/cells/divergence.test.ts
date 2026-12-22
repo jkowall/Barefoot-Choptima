@@ -108,18 +108,52 @@ describe("in-water cell comparison", () => {
     expect(compareCells(spread, T30).stretches).toMatchObject([{ kind: "disagree", cells: [0, 2], largestPercent: expect.closeTo(30, 6) as number }]);
   });
 
-  it("reports the largest percentage and the bar it was at, not the largest bar", () => {
+  it("keeps the largest percentage and the largest bar apart, so neither understates the difference", () => {
     // 0.30 of 1.2 is 25%; the later 0.28 of 0.7 is 40%.
     const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: i < 4 ? [1.2, 1.2, 0.9] : [0.7, 0.7, 0.42] }));
     const result = compareCells(samples, T30);
-    expect(result.stretches).toMatchObject([{ largestPercent: expect.closeTo(40, 6) as number, largestBar: expect.closeTo(0.28, 6) as number }]);
-    expect(describeComparison(result, "ppo2", 3).flags[0]?.detail).toContain("from the middle reading by up to 40% (0.28 bar)");
+    expect(result.stretches).toMatchObject([{ largestPercent: expect.closeTo(40, 6) as number, largestBar: expect.closeTo(0.3, 6) as number, largestTogether: false }]);
+    expect(describeComparison(result, "ppo2", 3).flags[0]?.detail).toContain("from the middle reading by up to 40% and, at another time, by up to 0.30 bar.");
+  });
+
+  it("never lets one near-zero sample hide the largest bar", () => {
+    const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: i === 3 ? [0, 0, 0.01] : [1.2, 1.2, 0.8] }));
+    const detail = describeComparison(compareCells(samples, T30), "ppo2", 3).flags[0]?.detail;
+    expect(detail).toContain("by up to 0.40 bar, with a middle reading of 0 at least once.");
+  });
+
+  it("keeps a pair open while another reading drops out or returns for a moment and moves the middle reading", () => {
+    // 1.00 and 1.23 are 20.6% of their own mean apart; a third reading of 1.23 makes that 18.7%.
+    const returns = Array.from({ length: 61 }, (_, i) => ({ seconds: i * 10, values: [1, 1.23, i === 30 ? 1.23 : undefined] }));
+    expect(compareCells(returns).stretches).toMatchObject([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 600 }]);
+    // 1.00 and 1.21: 21% from a middle reading of 1.00, 19% of their own mean when the third drops out.
+    const drops = Array.from({ length: 61 }, (_, i) => ({ seconds: i * 10, values: [1, 1.21, i === 30 ? undefined : 1] }));
+    expect(compareCells(drops).stretches).toMatchObject([{ kind: "disagree", cells: [0, 1], fromSeconds: 0, toSeconds: 600 }]);
+  });
+
+  it("ends the pair when the change lasts past the longest interval, or the pair closes with the same cells present", () => {
+    const lasting = Array.from({ length: 61 }, (_, i) => ({ seconds: i * 10, values: [1, 1.23, i >= 27 && i <= 33 ? 1.23 : undefined] }));
+    expect(compareCells(lasting).stretches).toEqual([]);
+    const sixty = Array.from({ length: 61 }, (_, i) => ({ seconds: i * 10, values: [1, 1.23, i >= 27 && i <= 31 ? 1.23 : undefined] }));
+    expect(compareCells(sixty).stretches).toHaveLength(1);
+    // 0.19 is inside the threshold with the same three cells present: the ten minutes start again.
+    const dips = Array.from({ length: 61 }, (_, i) => ({ seconds: i * 10, values: [1, 1, i === 30 ? 0.81 : 0.79] }));
+    expect(compareCells(dips).stretches).toEqual([]);
+    // A pair that comes together ends, whatever the cells present.
+    const closes = Array.from({ length: 61 }, (_, i) => ({ seconds: i * 10, values: [1, i === 30 ? 1.05 : 1.23, i === 30 ? 1.05 : undefined] }));
+    expect(compareCells(closes).stretches).toEqual([]);
+    // Samples 40 seconds apart: 80 seconds pass between the two that show the pair, though no single interval is too long.
+    const sparse = [0, 40, 80, 120, 160].map((seconds) => ({ seconds, values: [1, 1.23, seconds === 80 ? 1.23 : undefined] }));
+    expect(compareCells(sparse, { percent: 20, seconds: 60 }).stretches).toEqual([]);
+    // The bridged samples are never the stretch's end.
+    const tail = Array.from({ length: 64 }, (_, i) => ({ seconds: i * 10, values: [1, 1.23, i > 60 ? 1.23 : undefined] }));
+    expect(compareCells(tail).stretches).toMatchObject([{ toSeconds: 600, toSample: 60 }]);
   });
 
   it("states bar alone when the middle reading is 0", () => {
     const samples = Array.from({ length: 7 }, (_, i) => ({ seconds: i * 10, values: [0, 0, 1.2] }));
     const detail = describeComparison(compareCells(samples, T30), "ppo2", 3).flags[0]?.detail;
-    expect(detail).toContain("by up to 1.20 bar, with a middle reading of 0.");
+    expect(detail).toContain("by up to 1.20 bar, with a middle reading of 0 at least once.");
     expect(detail).not.toMatch(/Infinity|NaN/);
     expect(compareCells(samples.map((s) => ({ ...s, values: [0, 0, 0] })), T30).stretches).toEqual([]);
   });

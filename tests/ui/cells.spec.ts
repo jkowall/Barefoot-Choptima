@@ -279,7 +279,7 @@ test("an action on a cell another tab changed since records nothing and shows th
   await mark(second, "Wet connector");
   await expect(second.getByText("Wet connector").first()).toBeVisible();
   await first.getByRole("button", { name: "Clear the suspect mark in this record" }).click();
-  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or window of the app, so nothing was recorded.");
+  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or on another device, so nothing was recorded.");
   await expect(first.getByText("Wet connector").first()).toBeVisible();
   expect((await storedCellEvents(first)).map((event) => event.type)).toEqual(["cell.marked-suspect", "cell.cleared-suspect", "cell.marked-suspect"]);
 });
@@ -304,7 +304,7 @@ test("a step that reads the cells records nothing when another tab replaced one"
   await fillValues(first, SURVIVAL_VALUES["#5"] ?? {});
   const complete = activeCard(first).getByRole("button", { name: /^Complete (step \d+|this step)/ });
   await complete.click();
-  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or window of the app, so nothing was recorded.");
+  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or on another device, so nothing was recorded.");
   // What was typed is kept, and the step can be completed on the cells as they are.
   await expect(activeCard(first).locator('input[name="cell-1-mv"]')).toHaveValue(SURVIVAL_VALUES["#5"]?.["cell-1-mv"] ?? "");
   await complete.click();

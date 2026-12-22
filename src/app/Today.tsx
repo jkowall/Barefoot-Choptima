@@ -127,7 +127,7 @@ export function Today() {
     const last = basis.build?.latest;
     const body = basis.build === undefined
       ? [ACKNOWLEDGE.expiredBody]
-      : [last === undefined ? ACKNOWLEDGE.staleNone : last.ageSeconds === undefined ? ACKNOWLEDGE.staleAhead : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ACKNOWLEDGE.staleBody];
+      : [last === undefined ? ACKNOWLEDGE.staleNone : last.ageSeconds === undefined ? ACKNOWLEDGE.staleAhead : ACKNOWLEDGE.staleOld(formatSpan(last.ageSeconds), formatSpan(staleSeconds)), ...(basis.build?.others === undefined ? [] : [TODAY.buildOrder]), ACKNOWLEDGE.staleBody];
     setPending({ choice, title: choiceTitle(choice, generation), body, basis });
   };
 
@@ -431,6 +431,7 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
           </div>
         )}
       </dl>
+      {facts.others !== undefined && <Callout title={TODAY.buildOrder} tone="caution" />}
       {facts.stale && (
         <Callout title={ageSeconds === undefined ? TODAY.aheadTitle : TODAY.staleTitle} tone="caution">
           {ageSeconds === undefined ? TODAY.aheadBody : TODAY.staleBody(formatSpan(ageSeconds), formatSpan(staleSeconds))}

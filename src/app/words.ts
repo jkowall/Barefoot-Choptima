@@ -188,6 +188,7 @@ export const TODAY = {
   buildCompleted: "Completed",
   prebreathe: "Prebreathe step",
   ago: (text: string) => `${text} ago`,
+  buildOrder: "The clocks of two devices do not agree on which build came last. The app goes by the older one.",
   staleTitle: "The last build is older than your stale-build setting",
   staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This limit is an app setting you choose: the manufacturer's manuals and checklists state no validity window.`,
   aheadAge: "Later than now",

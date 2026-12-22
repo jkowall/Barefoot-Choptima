@@ -31,3 +31,5 @@ Deleting a run, a cell, or a reminder on a device that syncs deletes it on your 
 ## Another account
 
 If this device last synced with another account, nothing syncs until you choose. "Add this device's records to this account" copies every record on the device to the account you are signed in to now. The other account keeps what it has.
+
+The records on a device are kept with its browser, not with an account. Everyone who uses the same browser profile sees them, whichever account is signed in, and signing out does not hide them. What is recorded while another account is signed in goes to the account this device last synced with, the next time that account is signed in here. Two divers who share a device should each use a browser profile of their own.

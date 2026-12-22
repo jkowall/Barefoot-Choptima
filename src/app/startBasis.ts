@@ -59,10 +59,14 @@ export function startBasis(choice: ListChoice, records: StartRecords, nowMs: num
   if (choice.kind !== "preflight") return { key: JSON.stringify(unit), acknowledgements: [] };
   const staleBuildSeconds = staleThreshold(settings);
   const build = lastBuild(records, nowMs);
-  const run = records.runs.find((candidate) => candidate.runId === build.latest?.runId);
+  // Every build that may be the last one, as it was read: one that came in meanwhile can be it.
+  const read = [build.latest?.runId, ...[...build.others ?? []].sort()].flatMap((runId) => {
+    const run = records.runs.find((candidate) => candidate.runId === runId);
+    return run === undefined ? [] : [[run.runId, revisionOf(run)]];
+  });
   // The build's age moves on by itself. What it is judged by, and what it counts as, may not.
   const age = build.latest === undefined ? "none" : build.latest.ageSeconds === undefined ? "ahead" : build.stale ? "old" : "recent";
-  const key = JSON.stringify([...unit, staleBuildSeconds, age, run === undefined ? null : [run.runId, revisionOf(run)]]);
+  const key = JSON.stringify([...unit, staleBuildSeconds, age, read]);
   if (!build.stale) return { key, acknowledgements: [], build };
   const detail: PendingAcknowledgement["detail"] = build.latest === undefined
     ? { lastBuild: "none", staleBuildSeconds }

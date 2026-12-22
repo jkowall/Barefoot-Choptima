@@ -6,7 +6,7 @@
  * apply still holds a reading the diver took. Pure.
  */
 import type { CellPosition, ChecklistKind, ReadingGas } from "../checklists/types";
-import { BY_THEMSELVES, lastWork, laterFirst } from "../engine";
+import { BY_THEMSELVES, DEFAULT_LINEARITY_THRESHOLDS, lastWork, laterFirst, runLinearity } from "../engine";
 import type { ClockOrder, Moment, RunEvent } from "../engine";
 import { findStep } from "./content";
 import { isLeftOut } from "./standing";
@@ -114,8 +114,8 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
     // The last finished one of each kind is shown too, and a run of the other kind, or one that was
     // abandoned, can hide that two of these disagree.
     if (run.state.status === "completed") add(`completed/${run.state.kind}`, lastWork(run.state));
-    // The readings of the run by cell or position, for the ones it read in both gases: a ratio is of these.
-    const pairs = new Map<string, Partial<Record<ReadingGas, Moment>>>();
+    // The readings of the run by position: a ratio is of two of them.
+    const pairs = new Map<CellPosition, Moment[]>();
     for (const { stepId, at, hlc, values } of recorded(run)) {
       const fields = run.content === undefined ? undefined : findStep(run.content.definition, stepId)?.step.fields;
       const names = Object.entries(values).flatMap(([fieldId, value]) => {
@@ -126,14 +126,17 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
         if (field.kind !== "number" || field.cell === undefined) return [field.role ?? `${list}/${fieldId}`];
         // A check is of a run's readings together, and a chart of each cell's or position's in one gas.
         const { gas, position } = field.cell;
-        for (const of of [position, ...(value.cellId === undefined ? [] : [value.cellId])]) pairs.set(of, { ...pairs.get(of), [gas]: { at, hlc } });
-        return ["cell-mv", `${gas}/${position}`, ...(value.cellId === undefined ? [] : [`${gas}/${value.cellId}`])];
+        pairs.set(position, [...(pairs.get(position) ?? []), { at, hlc }]);
+        // The readings of a position with no registered cell are a line of their own.
+        return ["cell-mv", `${gas}/${position}`, `${gas}/${value.cellId ?? `no-cell/${position}`}`];
       });
       for (const name of new Set(names)) add(name, { at, hlc });
     }
-    for (const [of, { air, oxygen }] of pairs) {
-      const last = air === undefined || oxygen === undefined ? undefined : lastOf([air, oxygen]);
-      if (last !== undefined) add(`pair/${of}`, last);
+    // Only what the engine makes a ratio of: not a reading of zero, nor two of different cells.
+    const ratios = run.content === undefined || pairs.size === 0 ? [] : runLinearity(run.content.definition, run.state, DEFAULT_LINEARITY_THRESHOLDS).ratios;
+    for (const { position, cellId } of ratios) {
+      const last = lastOf(pairs.get(position) ?? []);
+      if (last !== undefined) for (const line of [position, cellId ?? `no-cell/${position}`]) add(`ratio/${line}`, last);
     }
   }
   return [...moments.values()].some((of) => {

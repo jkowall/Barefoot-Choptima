@@ -38,6 +38,8 @@ export interface BuildFacts {
   readonly latest?: { readonly runId: string; readonly kind: ChecklistKind; readonly endedAt: string; /** Absent when the build is dated later than the clock now: its age cannot be told. */ readonly ageSeconds?: number };
   /** True when the latest build is older than the stale-build setting, or of an age that cannot be told, or there is none. */
   readonly stale: boolean;
+  /** The other builds that may be the last one instead, because two devices' clocks do not agree. Absent when there is none. */
+  readonly others?: readonly string[];
 }
 
 const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]);
@@ -70,14 +72,14 @@ function mayBeLast(runs: readonly RunState[], clocks: ClockOrder): readonly RunS
 }
 
 /**
- * The Post Dives whose own date and stamp say that they may have come after the last run and after
- * every build, whatever else is known. They are asked too: another run of the same device can have
- * come after one of these and be misdated itself, and then this one is all that shows the doubt.
+ * The Post Dives whose own date and stamp say that they may have come after every build and after one
+ * of the runs that may be the last (`asked`), whatever else is known. They are asked too: another run
+ * of the same device can have come after one of these and be misdated itself, and then this one is all
+ * that shows the doubt.
  */
-function divesInDoubt(runs: readonly RunState[]): readonly RunState[] {
-  const [last] = runs;
+function divesInDoubt(runs: readonly RunState[], asked: readonly RunState[]): readonly RunState[] {
   const mayFollow = (state: RunState, other: RunState) => BY_THEMSELVES.mayFollow(lastWork(state), lastWork(other));
-  return runs.filter((state) => state.kind === "postDive" && last !== undefined && mayFollow(state, last) && runs.every((other) => !BUILD_KINDS.has(other.kind) || mayFollow(state, other)));
+  return runs.filter((state) => state.kind === "postDive" && asked.some((other) => mayFollow(state, other)) && runs.every((other) => !BUILD_KINDS.has(other.kind) || mayFollow(state, other)));
 }
 
 /**
@@ -101,7 +103,10 @@ export function buildFacts(states: readonly RunState[], nowMs: number, staleBuil
     return [{ latest: { ...latest, ageSeconds }, stale: ageSeconds > staleBuildSeconds }];
   });
   const age = ({ latest }: BuildFacts) => latest?.ageSeconds ?? Number.POSITIVE_INFINITY;
-  return facts.reduce<BuildFacts | undefined>((oldest, next) => (oldest === undefined || age(next) > age(oldest) ? next : oldest), undefined) ?? { stale: true };
+  const oldest = facts.reduce<BuildFacts | undefined>((found, next) => (found === undefined || age(next) > age(found) ? next : found), undefined);
+  if (oldest === undefined) return { stale: true };
+  const others = facts.flatMap(({ latest }) => (latest === undefined || latest.runId === oldest.latest?.runId ? [] : [latest.runId]));
+  return others.length === 0 ? oldest : { ...oldest, others };
 }
 
 /** True when the run covers the section: a run with no section scope covers the whole list. */
@@ -176,14 +181,16 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
     return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
   };
 
-  const asked = new Set([...mayBeLast(relevant, clocks), ...divesInDoubt(relevant)]);
+  const maybeLast = mayBeLast(relevant, clocks);
+  const asked = new Set([...maybeLast, ...divesInDoubt(relevant, maybeLast)]);
   const answers = relevant.filter((state) => asked.has(state)).map((state) => ({ state, suggestion: after(state) }));
   const care = ({ suggestion }: (typeof answers)[number]) => CARE.indexOf(suggestion.primary.kind);
   const chosen = [...answers].sort((a, b) => care(a) - care(b))[0];
   if (chosen === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
-  // The stamps put a build that counts last, and a dive may have come after it all the same.
+  // The stamps put a build that counts last, and a dive may have come after it all the same. Nor is a
+  // dive whose run does not count, and that may not be the last, said to be finished.
   const last = answers[0]?.state;
-  if (chosen.state.kind === "postDive" && last !== undefined && BUILD_KINDS.has(last.kind) && last === counted && !uncounted.has(chosen.state.runId)) {
+  if (chosen.state.kind === "postDive" && last !== undefined && chosen.state !== last && (uncounted.has(chosen.state.runId) || (BUILD_KINDS.has(last.kind) && last === counted))) {
     return { reason: "order-unknown", primary: chosen.suggestion.primary, alternatives: [chosen.suggestion.primary === ASSEMBLY ? SURVIVAL : ASSEMBLY] };
   }
   return chosen.suggestion;

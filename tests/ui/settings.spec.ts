@@ -629,3 +629,24 @@ test("a name saved in a tab that has not heard of a new unit serial leaves the s
   await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0002");
   await expect(there.getByLabel("Diver name")).toHaveValue("Ana");
 });
+
+test("a serial typed for one unit is not saved for another that was chosen in another tab meanwhile", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const people = await openSetting(first, "Diver and unit");
+  await people.getByLabel("Unit serial").fill("CM-0001");
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  await expect(second.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await openSetting(second, "Your unit");
+  const unit = second.getByRole("region", { name: "Your unit" });
+  await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  await second.getByRole("dialog").getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  // The first tab hears of it and drops what was typed.
+  await expect(people.getByLabel("Unit serial")).toHaveValue("");
+  await people.getByRole("button", { name: "Save" }).click();
+  expect((await settingsRecord(first)).unitSerial).toBeUndefined();
+});

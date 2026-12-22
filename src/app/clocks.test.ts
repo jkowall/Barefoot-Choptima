@@ -4,7 +4,7 @@ import { driveRun, type DrivenRun } from "../engine/testing/realRuns";
 import { clocksOf } from "./clocks";
 import { contentFor } from "./content";
 import { statsRuns } from "./stats";
-import { lastBuild, nextList } from "./startBasis";
+import { lastBuild, nextList, startBasis } from "./startBasis";
 import type { LoadedRun } from "./store";
 
 const HOUR = 3600_000;
@@ -60,6 +60,22 @@ describe("what the entries of every run say of the devices' clocks", () => {
     expect(lastBuild({ runs, settings }, at)).toMatchObject({ stale: true });
     expect(nextList({ runs, settings }, at)).toMatchObject({ primary: { kind: "assembly" } });
     expect(lastBuild({ runs: [first, second], settings }, at)).toMatchObject({ latest: { runId: second.runId }, stale: false });
+  });
+
+  it("asks again before a Preflight when a build that may be the last one came in, though the older one is still gone by", () => {
+    const wrong = on("device1", drive("preflight", 21, 1), 9);
+    const older = on("device1", drive("survival", 22, 4), 6);
+    const came = on("device2", drive("assembly", 23, 7), 4);
+    const settings = { generation: "gen1", pressureUnit: "bar", idleGapThresholdSeconds: 1800, staleBuildThresholdSeconds: 3600, updated: "" } as const;
+    const at = Date.parse(came.state.endedAt ?? "") + HOUR / 2;
+    // An entry of the first device under its clock when it was wrong.
+    const first = wrong.events[0] as RunEvent;
+    const seen = { ...wrong, events: [{ ...first, at: new Date(Date.parse(first.at) + 9 * HOUR).toISOString() }, ...wrong.events.slice(1)] };
+    const basis = (runs: readonly LoadedRun[]) => startBasis({ kind: "preflight" }, { runs, settings, cells: [], cellEvents: [], cellsHeld: [] }, at);
+    const [before, after] = [basis([seen, older]), basis([seen, older, came])];
+    expect(after.build).toMatchObject({ latest: { runId: older.runId }, stale: true, others: [came.runId] });
+    expect(before.build).toMatchObject({ latest: { runId: older.runId }, stale: true });
+    expect(after.key).not.toBe(before.key);
   });
 
   it("is worked out again only for other runs, or once a date that was more than a day to come no longer is", () => {

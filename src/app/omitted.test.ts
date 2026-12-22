@@ -141,6 +141,11 @@ describe("whether the latest run or value may not be the latest", () => {
     const halves = [read("c", { air }, air), read("d", { oxygen }, oxygen)];
     expect(latestUnknown([...pairs, ...halves])).toBe(true);
     expect(latestUnknown([...pairs.slice(0, 1), ...halves])).toBe(false);
+    // Air read as zero makes no ratio, so a later pair with it hides nothing.
+    const both = read("e", { air: oxygen, oxygen }, oxygen);
+    const zeroed = { ...both, state: { ...both.state, steps: Object.fromEntries(Object.entries(both.state.steps).map(([id, step]) => [id, gasOf(id) === "air" ? { ...step, values: Object.fromEntries(Object.entries(step.values).map(([field, value]) => [field, value.kind === "number" ? { ...value, raw: "0" } : value])) } : step])) } };
+    expect(latestUnknown([...pairs, both])).toBe(false);
+    expect(latestUnknown([...pairs, zeroed])).toBe(true);
   });
 
   it("is so on Status when the charts' own readings are in doubt, whatever a run outside the range says", () => {

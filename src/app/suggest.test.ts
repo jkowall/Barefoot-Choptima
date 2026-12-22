@@ -334,6 +334,28 @@ describe("build facts", () => {
     expect(suggestNext([farAhead, build, second], now, DAY, [], clockOrder([farAhead, build, second].map(lastWork), now)).primary.kind).toBe("survival");
   });
 
+  it("asks a closed day that may have followed a dive in doubt, whatever a settings change did to its stamp", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device4") });
+    const preflight = run("preflight", at("10:00"), { stamp: stamp("14:00", 9, "device1") });
+    const dive = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2") });
+    // Its clock was set ahead for a settings change alone, which no run shows, and then back too far.
+    const day = run("postDive", at("09:00"), { stamp: stamp("14:00", 2, "device3") });
+    expect(suggestNext([build, preflight, day], NOW, DAY, [dive], seenIn(build, preflight, dive, day)).primary.kind).toBe("assembly");
+  });
+
+  it("does not say that a run which does not count was finished when it may not be the last", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("14:00"), { stamp: stamp("14:00", 0, "device1") });
+    const right = run("preflight", at("09:15"), { status: "abandoned", stamp: stamp("14:00", 1, "device1") });
+    const day = run("postDive", at("11:00"), { stamp: stamp("11:00", 0, "device2") });
+    expect(suggestNext([build], NOW, DAY, [day], seenIn(build, right, day))).toEqual({ reason: "order-unknown", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] });
+    // As the last one it is said to be, and Today says beside it that it does not count.
+    expect(suggestNext([], NOW, DAY, [day]).reason).toBe("after-day");
+  });
+
   it("goes by what was done last, on any of three devices with right clocks, whatever they have heard of each other", () => {
     let seed = 1;
     const draw = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
@@ -369,6 +391,8 @@ describe("build facts", () => {
     const clocks = seenIn(ahead, right, other);
     expect(buildFacts([ahead, other], NOW, 3600)).toMatchObject({ latest: { runId: ahead.runId }, stale: false });
     expect(buildFacts([ahead, other], NOW, 3600, clocks)).toMatchObject({ latest: { runId: other.runId, ageSeconds: 7200 }, stale: true });
+    expect(buildFacts([ahead, other], NOW, 3600, clocks).others).toEqual([ahead.runId]);
+    expect(buildFacts([ahead, other], NOW, 3600).others).toBeUndefined();
     expect(suggestNext([ahead, other], NOW, 3600, [], clocks)).toMatchObject({ reason: "build-stale", primary: { kind: "assembly" } });
     // One dated later than now is not in doubt with a build that another device made after hearing of it.
     const wrong = run("assembly", "2027-12-19T09:00:00.000Z", { stamp: `${String(Date.parse("2027-12-19T09:00:00.000Z"))}-0000-device1` });

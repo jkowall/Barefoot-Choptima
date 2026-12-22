@@ -422,7 +422,8 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
   const storedName = settings.diverName ?? "";
   const storedSerial = unitSerialOf(settings) ?? "";
   const [draft, setDraft] = useState<{ readonly name: string; readonly serial: string; readonly base: string } | undefined>(undefined);
-  const base = `${storedName}\u0000${storedSerial}`;
+  // The generation too: a serial typed for one unit is not the serial of another that was chosen meanwhile.
+  const base = `${storedName}\u0000${storedSerial}\u0000${settings.generation ?? ""}`;
   const current = draft !== undefined && draft.base === base ? draft : { name: storedName, serial: storedSerial };
   const diverName = current.name;
   const unitSerial = current.serial;

@@ -11,7 +11,7 @@ import { cellsWithoutDetails, expiredInService } from "./due";
 import { localCalendarDate } from "./format";
 import { countedStates, isUnresolved } from "./standing";
 import { revisionOf, staleThreshold, type LoadedRun, type StartRecords } from "./store";
-import { buildFacts, possibleLastBuilds, suggestNext, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
+import { buildFacts, suggestNext, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
 import type { PendingAcknowledgement } from "./start";
 import { otherUnit, unitSerialOf } from "./unit";
 
@@ -31,17 +31,8 @@ export function nextList(records: Pick<StartRecords, "runs" | "settings">, nowMs
 
 /** The last build of this unit whose records count (engine.md rule 5.17), and whether it is stale. */
 export function lastBuild(records: Pick<StartRecords, "runs" | "settings">, nowMs: number): BuildFacts {
-  const staleSeconds = staleThreshold(records.settings);
-  const clocks = clocksOf(records.runs, nowMs);
-  let runs = currentUnitRuns(records);
-  // Only the ones that may be the last: judging a run's records asks the engine about each of its events.
-  for (;;) {
-    const states = runs.map((run) => run.state);
-    const possible = new Set(possibleLastBuilds(states, nowMs, clocks).map((state) => state.runId));
-    const unresolved = new Set(runs.filter((run) => possible.has(run.runId) && isUnresolved(run)));
-    if (unresolved.size === 0) return buildFacts(states, nowMs, staleSeconds, clocks);
-    runs = runs.filter((run) => !unresolved.has(run));
-  }
+  // All that do not count are left out first, as in `nextList`: one of them must not show that a build which counts came before it.
+  return buildFacts(countedStates(currentUnitRuns(records)), nowMs, staleThreshold(records.settings), clocksOf(records.runs, nowMs));
 }
 
 export interface StartBasis {

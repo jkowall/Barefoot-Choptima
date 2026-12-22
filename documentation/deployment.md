@@ -22,16 +22,12 @@ Workers Builds is **connected**. Every push to `main` deploys the app to https:/
 | Production branch | `main` |
 | Root directory | `/` |
 | Build command | `npm run check` |
-| Deploy command | `npx wrangler deploy` |
+| Deploy command | `npx wrangler d1 migrations apply barefoot-choptima --remote && npx wrangler deploy` |
 | Non-production branch command | `npx wrangler versions upload` |
 
 A successful build from `main` promotes the Worker version to production, so work happens on branches. Other branches create preview versions only. `preview_urls` is on in `wrangler.jsonc`, so each preview version gets its own address on the account's workers.dev subdomain, shown on the build and the version in the Cloudflare dashboard. `workers_dev` stays off, so the live app has no workers.dev address of its own. A second address would be a separate origin in the browser: records kept there would not show at the custom domain, and a tag printed there would hold that address. Records kept on a preview address are likewise separate, so use previews only to look at a change.
 
-**Before sign-in is turned on.** The schema in `migrations/` has to be applied first, and from then on the deploy command becomes:
-
-```sh
-npx wrangler d1 migrations apply barefoot-choptima --remote && npx wrangler deploy
-```
+The deploy command applies any new migration in `migrations/` to the live database before it deploys. If a migration fails, nothing is deployed and the live version stays. A migration is not undone when the deploy after it fails, so each one has to leave the version that is live working. Migrations `0001` and `0002` were applied on December 22, 2026.
 
 No Cloudflare token, account identifier, or application secret belongs in the repository or the client bundle. Provider secrets for the future Worker are set by the owner with `wrangler secret put`.
 

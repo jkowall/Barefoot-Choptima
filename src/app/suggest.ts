@@ -57,12 +57,16 @@ function knownAfter(later: RunState, earlier: RunState, clocks: ClockOrder): boo
 
 /**
  * Those of these runs, last first by stamp, that may have come last: the ones that no other is known
- * to have followed. A run of another device shows that only while its own place before the last stamp
- * (`last`) is not in doubt, since then its date is.
+ * to have followed. A later run of the same device always shows that. One of another device does only
+ * if it may be last itself, since two clocks may differ by a minute, and over a run in between that
+ * would be two, and only while its own place before the last stamp is not in doubt, since then its date is.
  */
-function mayBeLast(runs: readonly RunState[], clocks: ClockOrder, last: RunState | undefined = runs[0]): readonly RunState[] {
+function mayBeLast(runs: readonly RunState[], clocks: ClockOrder): readonly RunState[] {
+  const [last] = runs;
   const settled = (state: RunState) => last === undefined || !clocks.orderUnknown(lastWork(state), lastWork(last));
-  return runs.filter((state) => !runs.some((other) => knownAfter(other, state, clocks) && (deviceOf(other.lastWorkHlc) === deviceOf(state.lastWorkHlc) || settled(other))));
+  const sameDevice = (a: RunState, b: RunState) => deviceOf(a.lastWorkHlc) === deviceOf(b.lastWorkHlc);
+  return runs.reduce<readonly RunState[]>((kept, state) =>
+    runs.some((other) => sameDevice(other, state) && knownAfter(other, state, clocks)) || kept.some((other) => settled(other) && knownAfter(other, state, clocks)) ? kept : [...kept, state], []);
 }
 
 /**
@@ -76,13 +80,19 @@ export function possibleLastBuilds(states: readonly RunState[], nowMs: number, c
   return mayBeLast(builds, clocks).filter((state) => !ahead(state) || !builds.some((other) => !ahead(other) && laterFirst(other, state) < 0));
 }
 
-/** The last build. Of several that may be it, the oldest, or one whose age cannot be told, so that a doubt never makes a build look recent. */
+/**
+ * The last build. Of several that may be it, the oldest, or one whose age cannot be told, so that a
+ * doubt never makes a build look recent. For the same reason a build is as old as the earliest date
+ * its device gave from then on: when its clock went back, the build's own date may be the wrong one.
+ */
 export function buildFacts(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, clocks: ClockOrder = BY_THEMSELVES): BuildFacts {
   const facts = possibleLastBuilds(states, nowMs, clocks).flatMap((last): readonly BuildFacts[] => {
     if (last.endedAt === undefined) return [];
     const latest = { runId: last.runId, kind: last.kind, endedAt: last.endedAt };
     if (endedMs(last) > nowMs + CLOCK_SLACK_SECONDS * 1000) return [{ latest, stale: true }];
-    const ageSeconds = Math.max(0, Math.floor((nowMs - endedMs(last)) / 1000));
+    const earliest = clocks.earliest(lastWork(last)) ?? endedMs(last);
+    const builtMs = earliest < endedMs(last) - CLOCK_SLACK_SECONDS * 1000 ? earliest : endedMs(last);
+    const ageSeconds = Math.max(0, Math.floor((nowMs - builtMs) / 1000));
     return [{ latest: { ...latest, ageSeconds }, stale: ageSeconds > staleBuildSeconds }];
   });
   const age = ({ latest }: BuildFacts) => latest?.ageSeconds ?? Number.POSITIVE_INFINITY;
@@ -120,8 +130,7 @@ const CARE: readonly ChecklistKind[] = ["assembly", "survival", "postDive", "pre
  *
  * Two devices' clocks can leave open which run that is. Then every run that may have come last is
  * asked, and the most careful of their answers is given: a doubt never leads to a lesser list. A run
- * that another is known to have followed did not come last. A Preflight that counts is asked only when
- * it has the last stamp.
+ * that another is known to have followed did not come last.
  *
  * `unresolved` holds the finished runs that do not count (engine.md 5.17). Such a run never leads on
  * to anything, but one that finished after every run that counts must not leave Preflight suggested
@@ -135,10 +144,8 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
   const facts = buildFacts(states, nowMs, staleBuildSeconds, clocks);
   const uncounted = new Set(unresolved.map((state) => state.runId));
   const counted = completedRuns(states)[0];
-  const preflight = counted?.kind === "preflight" ? counted : undefined;
   // Last first, by stamp, so of two answers that are as careful the one of the later run is given.
-  const relevant = completedRuns([...states, ...unresolved]).filter((state) => state.kind !== "preflight" || state === preflight);
-  const maybeLast = mayBeLast(relevant.filter((state) => state !== preflight), clocks, relevant[0]);
+  const relevant = completedRuns([...states, ...unresolved]).filter((state) => state.kind !== "preflight" || !uncounted.has(state.runId));
 
   /** What comes next if this run came last. */
   const after = (state: RunState): Suggestion => {
@@ -164,8 +171,7 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
     return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
   };
 
-  const asked = preflight === undefined ? maybeLast : [...maybeLast.filter((state) => !knownAfter(preflight, state, clocks)), preflight].sort(laterFirst);
-  const answers = asked.map((state) => ({ state, suggestion: after(state) }));
+  const answers = mayBeLast(relevant, clocks).map((state) => ({ state, suggestion: after(state) }));
   const care = ({ suggestion }: (typeof answers)[number]) => CARE.indexOf(suggestion.primary.kind);
   const chosen = [...answers].sort((a, b) => care(a) - care(b))[0];
   if (chosen === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };

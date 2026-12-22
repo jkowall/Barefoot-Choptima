@@ -111,6 +111,8 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
     // Assembly and Survival are both builds. A value with a role is shown whichever list recorded it.
     const list = run.state.kind === "survival" ? "assembly" : run.state.kind;
     add(list, lastWork(run.state));
+    // Each is also shown as the last of its own kind, and one kind can hide that two of the other disagree.
+    add(`only/${run.state.kind}`, lastWork(run.state));
     for (const { stepId, at, hlc, values } of recorded(run)) {
       const fields = run.content === undefined ? undefined : findStep(run.content.definition, stepId)?.step.fields;
       const names = Object.entries(values).flatMap(([fieldId, value]) => {

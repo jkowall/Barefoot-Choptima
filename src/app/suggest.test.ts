@@ -284,11 +284,36 @@ describe("build facts", () => {
     // A build that may have come after it leads to no Preflight: a dive may have come after both.
     const rebuilt = run("survival", at("11:00"), { stamp: stamp("11:00", 0, "device1") });
     expect(suggestNext([build, rebuilt, preflight], NOW, DAY).reason).toBe("after-preflight");
+    // Nor does one that a Preflight may have followed, though the stamps put the build last.
+    const mine = run("survival", at("09:00"), { stamp: stamp("14:00", 1, "device2") });
+    const theirs = run("preflight", at("11:00"), { stamp: stamp("11:00", 0, "device1") });
+    expect(suggestNext([mine, theirs], NOW, DAY)).toMatchObject({ reason: "after-preflight", primary: { kind: "postDive" } });
     // The date of a run whose own place is in doubt shows of no other that it came first.
     const early = run("survival", at("07:00"), { stamp: stamp("07:00", 0, "device3") });
     const wrong = run("survival", at("08:00"), { stamp: stamp("08:00", 0, "device1") });
     const heard = run("assembly", at("06:00"), { stamp: stamp("08:00", 1, "device2") });
     expect(suggestNext([wrong, heard], NOW, DAY, [early])).toMatchObject({ reason: "build-unresolved", primary: { kind: "survival" } });
+  });
+
+  it("does not take two clocks' minute twice, over a run in between, for an order of the first and the last", () => {
+    const at = (time: string) => `2026-12-19T${time}.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("09:00:00"), { stamp: stamp("14:00:00", 1, "device1") });
+    const dive = run("postDive", at("09:00:45"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("12:00:00", 1, "device2") });
+    const day = run("postDive", at("09:01:30"), { stamp: stamp("09:01:30", 0, "device3") });
+    expect(suggestNext([build, dive, day], NOW, DAY, [], seenIn(build, dive, day))).toMatchObject({ reason: "order-unknown", primary: { kind: "assembly" } });
+  });
+
+  it("lets no Preflight whose own place is in doubt show that a closed day came before it", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device1") });
+    const day = run("postDive", at("11:00"), { stamp: stamp("11:00", 0, "device3") });
+    const preflight = run("preflight", at("12:00"), { stamp: stamp("12:00", 0, "device1") });
+    const dive = run("postDive", at("10:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("12:05", 1, "device2") });
+    const right = run("preflight", at("11:15"), { status: "abandoned", stamp: stamp("12:05", 2, "device1") });
+    const now = Date.parse(at("11:30"));
+    expect(suggestNext([build, day, preflight], now, DAY, [dive], clockOrder([build, day, preflight, dive, right].map(lastWork), now))).toMatchObject({ reason: "after-day", primary: { kind: "assembly" } });
   });
 
   it("goes by what was done last, on any of three devices with right clocks, whatever they have heard of each other", () => {
@@ -325,12 +350,27 @@ describe("build facts", () => {
     const other = run("survival", at("13:00"), { stamp: stamp("13:00", 0, "device2") });
     const clocks = seenIn(ahead, right, other);
     expect(buildFacts([ahead, other], NOW, 3600)).toMatchObject({ latest: { runId: ahead.runId }, stale: false });
-    expect(buildFacts([ahead, other], NOW, 3600, clocks)).toMatchObject({ latest: { runId: other.runId, ageSeconds: 7200 }, stale: true });
+    expect(buildFacts([ahead, other], NOW, 3600, clocks)).toMatchObject({ latest: { runId: ahead.runId, ageSeconds: 10_500 }, stale: true });
+    const early = run("survival", at("12:00"), { stamp: stamp("12:00", 0, "device2") });
+    expect(buildFacts([ahead, early], NOW, 3600, seenIn(ahead, right, early))).toMatchObject({ latest: { runId: ahead.runId, ageSeconds: 10_500 }, stale: true });
+    expect(buildFacts([ahead, other], NOW, 3600, seenIn(ahead, other, run("preflight", at("14:00"), { status: "abandoned", stamp: stamp("14:30", 1, "device1") })))).toMatchObject({ latest: { runId: ahead.runId } });
     expect(suggestNext([ahead, other], NOW, 3600, [], clocks)).toMatchObject({ reason: "build-stale", primary: { kind: "assembly" } });
     // One dated later than now is not in doubt with a build that another device made after hearing of it.
     const wrong = run("assembly", "2027-12-19T09:00:00.000Z", { stamp: `${String(Date.parse("2027-12-19T09:00:00.000Z"))}-0000-device1` });
     const heard = run("assembly", at("14:00"), { stamp: `${String(Date.parse("2027-12-19T09:00:00.000Z"))}-0001-device2` });
     expect(buildFacts([wrong, heard], NOW, DAY, seenIn(wrong, heard))).toMatchObject({ latest: { runId: heard.runId }, stale: false });
+  });
+
+  it("takes a build to be as old as the earliest date its device gave afterwards", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (counter: number) => `${String(Date.parse(at("14:30")))}-000${String(counter)}-device1`;
+    const build = run("assembly", at("14:30"), { stamp: stamp(0) });
+    const since = (time: string) => seenIn(build, run("preflight", at(time), { status: "abandoned", stamp: stamp(1) }));
+    expect(buildFacts([build], NOW, 3600, since("14:40"))).toMatchObject({ latest: { ageSeconds: 1800 }, stale: false });
+    expect(buildFacts([build], NOW, 3600, since("12:05"))).toMatchObject({ latest: { endedAt: at("14:30"), ageSeconds: 10_500 }, stale: true });
+    expect(suggestNext([build], NOW, 3600, [], since("12:05"))).toMatchObject({ reason: "build-stale", primary: { kind: "assembly" } });
+    // What two clocks may differ by is no change of one.
+    expect(buildFacts([build], NOW, 3600, seenIn(build, run("preflight", "2026-12-19T14:29:30.000Z", { status: "abandoned", stamp: stamp(1) })))).toMatchObject({ latest: { ageSeconds: 1800 } });
   });
 
   it("keeps a build where it was when a note is added to it later", () => {

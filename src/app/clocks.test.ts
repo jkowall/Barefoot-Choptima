@@ -4,6 +4,7 @@ import { driveRun, type DrivenRun } from "../engine/testing/realRuns";
 import { clocksOf } from "./clocks";
 import { contentFor } from "./content";
 import { statsRuns } from "./stats";
+import { lastBuild, nextList } from "./startBasis";
 import type { LoadedRun } from "./store";
 
 const HOUR = 3600_000;
@@ -22,7 +23,7 @@ function on(device: string, driven: DrivenRun, stampedHours: number): LoadedRun 
 }
 
 describe("what the entries of every run say of the devices' clocks", () => {
-  const drive = (kind: "assembly" | "preflight" | "postDive", seed: number, startHours: number) => driveRun({ kind, generation: "gen1", seed, startSeconds: startHours * 3600 });
+  const drive = (kind: "assembly" | "survival" | "preflight" | "postDive", seed: number, startHours: number) => driveRun({ kind, generation: "gen1", seed, startSeconds: startHours * 3600 });
   // The first device's clock ran ten hours ahead when it built, and was then set right.
   const build = on("device1", drive("assembly", 1, 10), 0);
   const dive = on("device2", drive("postDive", 2, 6), 0);
@@ -46,6 +47,27 @@ describe("what the entries of every run say of the devices' clocks", () => {
     const later = { ...right, state: { ...right.state, lastWorkAt: new Date(now).toISOString() }, events: [...right.events.slice(0, -1), { ...last, at: new Date(now - HOUR).toISOString() }] };
     const runs = [build, dive, later];
     expect(clocksOf(runs, now).orderUnknown(lastWork(build.state), lastWork(dive.state))).toBe(true);
+  });
+
+  it("gives Today and the start of a Preflight the same last build when a build that does not count came between", () => {
+    const first = on("device1", drive("assembly", 11, 8), 0);
+    const unresolved: LoadedRun = { ...on("device1", drive("survival", 12, 14), 0), hold: { reason: "missing" } as unknown as NonNullable<LoadedRun["hold"]> };
+    const second = on("device2", drive("assembly", 13, 11), 4);
+    const back = on("device2", drive("preflight", 14, 5), 14);
+    const runs = [first, unresolved, second, back];
+    const settings = { generation: "gen1", pressureUnit: "bar", idleGapThresholdSeconds: 1800, staleBuildThresholdSeconds: 3600, updated: "" } as const;
+    const at = Date.parse(second.state.endedAt ?? "") + HOUR / 6;
+    expect(lastBuild({ runs, settings }, at)).toMatchObject({ stale: true });
+    expect(nextList({ runs, settings }, at)).toMatchObject({ primary: { kind: "assembly" } });
+    expect(lastBuild({ runs: [first, second], settings }, at)).toMatchObject({ latest: { runId: second.runId }, stale: false });
+  });
+
+  it("is worked out again as soon as a date to come is within what two clocks may differ by", () => {
+    const runs = [build, dive];
+    const next = Date.parse(dive.events[0]?.at ?? "");
+    const before = clocksOf(runs, next - 61_000);
+    expect(clocksOf(runs, next - 60_500)).toBe(before);
+    expect(clocksOf(runs, next - 60_000)).not.toBe(before);
   });
 
   it("is worked out again only for other runs, or once a date that was to come has passed", () => {

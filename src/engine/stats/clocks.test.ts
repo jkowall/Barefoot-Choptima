@@ -45,6 +45,32 @@ describe("which of two devices' moments came first", () => {
     expect(clockOrder([other, back, toCome], Date.parse(`${DAY}T23:30:00.000Z`)).orderUnknown(back, other)).toBe(true);
   });
 
+  it("is known when the later device then held what the other had recorded, whatever the dates", () => {
+    // The first device's clock ran ahead once. It dived, then began a build that the second one finished.
+    const ahead = moment("device1", "14:00");
+    const dive = moment("device1", "08:00", "14:00", 1);
+    const start = { ...moment("device1", "08:10", "14:00", 2), id: "start", after: [] };
+    const end = { ...moment("device2", "09:00", "14:00", 3), id: "end", after: ["start"] };
+    expect(clockOrder([ahead, dive, start, { ...end, after: [] }], NOW).orderUnknown(dive, end)).toBe(true);
+    const clocks = clockOrder([end, start, dive, ahead], NOW);
+    expect([clocks.orderUnknown(dive, end), clocks.mayFollow(dive, end), clocks.mayFollow(end, dive)]).toEqual([false, false, true]);
+    // What the second device does next came after it too, and so does what a third takes over from it.
+    const next = { ...moment("device2", "09:30", "14:00", 4), id: "next", after: [] };
+    const third = { ...moment("device3", "10:00", "14:00", 5), id: "third", after: ["next"] };
+    const all = clockOrder([ahead, dive, start, end, next, third], NOW);
+    expect([next, third].map((later) => all.orderUnknown(dive, later))).toEqual([false, false]);
+    // What the first one recorded after that is as much in doubt as before.
+    const since = moment("device1", "13:00", "14:00", 3);
+    expect(clockOrder([ahead, dive, start, since, end, next], NOW).orderUnknown(since, next)).toBe(true);
+  });
+
+  it("gives the earliest date a device gave from a moment on", () => {
+    const [ahead, right] = [moment("device1", "14:00"), moment("device1", "09:00", "14:00", 1)];
+    const clocks = clockOrder([ahead, right, moment("device2", "08:00", "14:00", 2)], NOW);
+    expect([ahead, right].map((of) => clocks.earliest(of))).toEqual([Date.parse(right.at), Date.parse(right.at)]);
+    expect(clocks.earliest(moment("device3", "10:00"))).toBe(Date.parse(`${DAY}T10:00:00.000Z`));
+  });
+
   it("is known within a device, whatever its dates", () => {
     const [ahead, right] = [moment("device1", "14:00"), moment("device1", "09:00", "14:00", 1)];
     const clocks = clockOrder([ahead, right], NOW);

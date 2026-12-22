@@ -76,6 +76,14 @@ describe("whether the latest run or value may not be the latest", () => {
     expect(latestUnknown([])).toBe(false);
   });
 
+  it("is so when two of one kind of build disagree and the other kind came last", () => {
+    const mark = { kind: "toggle", on: true };
+    const [here, there] = [of("assembly", late, late, mark), of("assembly", moment("10:00", "10:00", "device2"), moment("10:00", "10:00", "device2"), mark)];
+    const after = moment("11:00", "14:05", "device1");
+    expect(latestUnknown([here, there, of("survival", after, after, mark)])).toBe(true);
+    expect(latestUnknown([here, of("survival", after, after, mark)])).toBe(false);
+  });
+
   it("is so when they agree on the runs, and not on what was read last in them", () => {
     expect(latestUnknown([of("assembly", late, later), of("assembly", other, otherEnd)])).toBe(true);
     // Only a number is shown as the latest of its kind.

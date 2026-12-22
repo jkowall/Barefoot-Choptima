@@ -156,7 +156,16 @@ test("assembly playback follows the focused step without advancing it or writing
   expect(await activeStepNumber(page)).toBe(9);
   await completeActive(page);
   await expect(preview).toContainText("Bore plug nut");
-  await expect(position).toHaveCount(0);
+  await expect(position).toBeVisible();
+  await position.press("End");
+  await expect(replay).toBeVisible();
+  await position.press("Home");
+  await expect(position).toHaveValue("0");
+  await expect(preview.getByRole("button", { name: "Play assembly motion" })).toBeVisible();
+  await position.press("End");
+  await expect(position).toHaveValue("100");
+  await expect(replay).toBeVisible();
+  expect(await activeStepNumber(page)).toBe(10);
   await completeActive(page);
   await expect(preview).toContainText("Head & connections");
   await expect(position).toBeVisible();

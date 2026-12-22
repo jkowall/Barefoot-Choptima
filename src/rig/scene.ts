@@ -6,7 +6,8 @@ import type { Media, Rig, UnitOptions } from "./config";
 import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Selection } from "./parts";
 import { controlsFor } from "./controls";
 import { coverAngle, diverAngle, fit, focusAngle, projectedBounds, rigRotation, shadowFrame, transition, type DiverPose, type Pose } from "./framing";
-import type { Cue } from "./guide";
+import { markingFor } from "./marking";
+import { benchFor, canisterStep, hiddenForLoading, type Cue } from "./guide";
 import { bindClip, playback, type Playback } from "./playback";
 import { buildUnit } from "./unit";
 import { poseMotion, tiltLoop } from "./unit/geometry";
@@ -72,6 +73,8 @@ function detailOffsets(group: T.Group, details: T.Object3D[], offsets: Map<T.Obj
   const bounds = restingBounds(group);
   const center = bounds.getCenter(new T.Vector3());
   const gap = .028;
+  // The cartridge otherwise eclipses the nut at its inspection angle.
+  const spacing = group.name === "scrubber" ? .095 : gap;
   const columns = Math.min(details.length, 4);
   let top = bounds.min.y - gap;
   for (let i = 0; i < details.length; i += columns) {
@@ -81,11 +84,11 @@ function detailOffsets(group: T.Group, details: T.Object3D[], offsets: Map<T.Obj
       return { obj, source: box.getCenter(new T.Vector3()), width: Math.hypot(size.x, size.z * .7), height: size.y };
     });
     const height = Math.max(...row.map(item => item.height));
-    let x = center.x - (row.reduce((sum, item) => sum + item.width + gap, 0) - gap) / 2;
+    let x = center.x - (row.reduce((sum, item) => sum + item.width + spacing, 0) - spacing) / 2;
     for (const { obj, source, width } of row) {
       const dest = new T.Vector3(x + width / 2, top - height / 2, center.z);
       offsets.set(obj, group.worldToLocal(dest).sub(group.worldToLocal(source)));
-      x += width + gap;
+      x += width + spacing;
     }
     top -= height + gap;
   }
@@ -255,6 +258,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   let disposed = false;
   let animation: ((time: number) => boolean) | undefined;
   let flight: ((time: number) => boolean) | undefined;
+  let mark: ReturnType<typeof markingFor> | undefined;
   let clip: ReturnType<typeof playback> | undefined;
   let inView = false;
   let focused = false;
@@ -295,13 +299,14 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   controls.addEventListener("start", stopFlight);
 
   function subject(mesh: T.Mesh) {
+    if (mark?.meshes.has(mesh)) return true;
     if (last?.tanksLit && worn && mesh.parent === worn.tanks) return true;
     const item = surfaces.get(mesh);
     const selection = last?.selected;
     if (!selection || !item) return false;
     const { part, detail } = selection;
     if (last?.isolated && !detail) return mesh.material !== shell;
-    const bench = last?.cue?.bench;
+    const bench = benchFor(last?.step, last?.cue);
     if (bench) return bench.includes(item.selection.part) && item.selection.part !== "bag";
     if (last?.step === "cover-and-cylinder") return item.selection.part === "oxygen" || item.motions.includes("cover");
     if (last?.step === "oxygen-supply") return item.motions.some(id => id === "solenoidEnd" || id === "mavEnd");
@@ -344,7 +349,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     if (bounds.isEmpty()) bounds.copy(projectedBounds(world, angle, undefined, worn?.diver));
     if (bounds.isEmpty()) return;
     const display = selection && !selection.detail && (selection.part === "controller" || selection.part === "hud");
-    const coverage = inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
+    const coverage = canisterStep(last.step) ? .93 : inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
     const end = fit(bounds, angle, ratio, coverage);
     if (selection && !last.isolated) {
       const minSpan = display ? .155 : selection.part === "dsv" ? .205 : .115;
@@ -366,7 +371,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   function lightSubject() {
     const bounds = new T.Box3();
     const measure = () => bounds.union(projectedBounds(world, keyOffset,
-      obj => obj.castShadow && (!focused || surfaces.has(obj))));
+      obj => obj.castShadow && (!focused || surfaces.has(obj) || !!mark?.meshes.has(obj))));
     if (clip) clip.measure(measure);
     else measure();
     if (bounds.isEmpty()) return;
@@ -386,13 +391,13 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const reveal = focused && !isolated && !spread && selected
       ? behindCover[selected.part] : undefined;
     const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
-    for (const id of partIds) unit[id].visible = (isolated || layers.unit) && (!cue?.bench || cue.bench.includes(id));
+    const bench = benchFor(view.step, cue);
+    for (const id of partIds) unit[id].visible = (isolated || layers.unit) && (!bench || bench.includes(id));
     for (const [obj, { selection, normal, motions }] of surfaces) {
       const covered = !isolated && !!alsoParts?.includes(selection.part);
       const active = covered || (selection.part === selected?.part && (!selected.detail || selection.detail === selected.detail));
       const detached = isRemoved(selection, tray);
       const empty = selection.detail === "Granular absorbent" && view.actions?.includes("empty");
-      const load = view.step === "load-scrubber";
       // Retain the mating fitting when it belongs to an adjacent assembly.
       const context = isolated && (
         (selected?.part === "counterlungs" && selection.part === "bag")
@@ -404,12 +409,11 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
         || (selected?.part === "electronics" && selection.part === "power" && !selection.detail?.startsWith("Controller"))
         || motions.some(id => fittings.has(id));
       const cutaway = context || (reveal?.includes(selection.part) && !(view.actions?.includes("cover") && motions.includes("cover")))
-        || (isolated && selected?.detail === "Granular absorbent" && !active)
-        || (load && selection.part === "scrubber" && !selection.detail)
-        || (focused && view.step === "bore-plug" && selection.part === "lid");
-      obj.visible = within && !empty && (!detached || active) && !(load && selection.detail === "Bore plug nut");
+        || (isolated && selected?.detail === "Granular absorbent" && !active);
+      obj.visible = within && !empty && (!detached || active) && !hiddenForLoading(view.step, selection.detail);
       obj.castShadow = obj.receiveShadow = !detached && !cutaway;
-      const lit = active && (!isolated || !!selected?.detail) && selection.part !== "bag";
+      const loadBody = view.step === "load-scrubber" && !selection.detail;
+      const lit = active && !loadBody && (!isolated || !!selected?.detail) && selection.part !== "bag";
       if (detached) obj.material = ghost;
       else if (cutaway) obj.material = selection.part === "bag" && (selected?.part === "counterlungs" || view.step === "mount-canister") ? ghost : shell;
       else obj.material = lit ? (Array.isArray(normal) ? normal.map(highlight) : highlight(normal)) : normal;
@@ -424,6 +428,9 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   }
 
   const update = (view: View, resize = false) => {
+    if (view.layers.unit && canisterStep(view.step)) {
+      view = { ...view, layers: { unit: true, diver: false, bcd: false, tanks: false } };
+    }
     const { layers, isolated, rig, selected, spread } = view;
     const was = last;
     const newSubject = !was || !sameSubject(was, view);
@@ -476,6 +483,11 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     showSurfaces(view);
     if (clip && newSubject) {
       clip.restore();
+      if (mark) {
+        mark.props.removeFromParent();
+        release(mark.props);
+        mark = undefined;
+      }
       clip = undefined;
     }
     const moves: ((progress: number) => void)[] = [];
@@ -508,10 +520,15 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     // would both chase the moving subject and fight manual camera input.
     moveTo(1);
     if (view.cue && !clip) {
-      clip = playback(bindClip(view.cue, tagged, actuators.keys()), state => {
+      mark = markingFor(view.step, unit.scrubber);
+      const sample = bindClip(view.cue, tagged, actuators.keys());
+      clip = playback(t => {
+        sample(t);
+        mark?.sample(t);
+      }, state => {
         renderer.shadowMap.needsUpdate = true;
         onPlayback?.(state);
-      }, motion.matches, performance.now(), was ? 600 : 350);
+      }, motion.matches, performance.now(), was ? 600 : 350, view.cue);
       clip.visible(inView, performance.now());
     }
     const cover = operate && changed("cover");
@@ -566,7 +583,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const uv = new T.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
     ray.setFromCamera(uv, camera);
     const visible: T.Object3D[] = [];
-    world.traverseVisible(obj => { if (obj instanceof T.Mesh && obj.material !== ghost && obj.material !== shell) visible.push(obj); });
+    world.traverseVisible(obj => { if (obj instanceof T.Mesh && !mark?.meshes.has(obj) && obj.material !== ghost && obj.material !== shell) visible.push(obj); });
     const first = ray.intersectObjects(visible, false)[0]?.object;
     return first instanceof T.Mesh ? surfaces.get(first)?.selection : undefined;
   };

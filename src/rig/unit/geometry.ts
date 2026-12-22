@@ -1,7 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { armorMaps, grain, hoseGrain, turnedUV } from "../finishes";
+import { armorMaps, grain, hoseGrain, turnedUV, winding, wrapper } from "../finishes";
 
 export type Point = [number, number, number];
 export const X: Point = [1, 0, 0];
@@ -42,6 +42,7 @@ const finishes = {
   jacket: ["hose", 0x36322b], thread: ["matte", 0x7d7566],
   steel: ["metal", 0xc2b8a6], alloy: ["metal", 0xa39985],
   gasket: ["matte", 0x0c0b09], ceramic: ["matte", 0xf4eee2], trim: ["matte", 0xa39985],
+  winding: ["winding", 0xf4eee2], wrap: ["wrap", 0xf4eee2], core: ["core", 0xf4eee2],
   glass: ["glass", 0x0c0b09],
 } as const;
 
@@ -49,6 +50,17 @@ export function surfaces(gen2 = false, fabric?: string) {
   const finish = (roughness: number, metalness = 0) =>
     new T.MeshStandardMaterial({ vertexColors: true, roughness, metalness });
   const materials = {
+    // Only the cartridge requests these batches. Scene teardown owns the maps.
+    get winding() {
+      const map = winding();
+      return Object.assign(finish(.84), { map, bumpMap: map, bumpScale: .18 });
+    },
+    get wrap() {
+      const map = wrapper();
+      map.repeat.set(42, 1);
+      return Object.assign(finish(.56), { map, bumpMap: map, bumpScale: .09 });
+    },
+    get core() { return Object.assign(finish(.34), { transparent: true, opacity: .88, color: new T.Color(.70, .76, .8) }); },
     armor: finish(.63, .05), brushed: finish(.53, .82), hose: finish(.55), cloth: finish(.84),
     resin: finish(.58, .05), metal: finish(.38, .73), matte: finish(.66), glass: finish(.11, .35),
   };

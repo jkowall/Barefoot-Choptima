@@ -4,7 +4,7 @@ import { as010, finish, handOf } from "../engine/testing/release010";
 import { driveRun, type DrivenRun } from "../engine/testing/realRuns";
 import type { ChecklistDefinition } from "../checklists/types";
 import { contentFor, findStep } from "./content";
-import { latestUnknown, newerUnresolvedDiveTime } from "./omitted";
+import { latestShownUnknown, latestUnknown, newerUnresolvedDiveTime } from "./omitted";
 import { isUnresolved } from "./standing";
 import { nextList } from "./startBasis";
 import type { LoadedRun } from "./store";
@@ -100,24 +100,38 @@ describe("whether the latest run or value may not be the latest", () => {
     expect(latestUnknown([first, counts("device2", 3000, 80_000, true)])).toBe(false);
   });
 
+  /** A finished run holding one reading of a gas, read then, and last worked on then. */
+  const base = loaded(driveRun({ kind: "survival", generation: "gen1", seed: 1, startSeconds: 0 }).events);
+  const gasOf = (stepId: string) => findStep(base.content?.definition as ChecklistDefinition, stepId)?.step.fields.flatMap((field) => (field.kind === "number" && field.cell !== undefined ? [field.cell.gas] : []))[0];
+  const read = (runId: string, times: { readonly air: ReturnType<typeof moment>; readonly oxygen?: ReturnType<typeof moment> }, worked: ReturnType<typeof moment>): LoadedRun => {
+    const steps = Object.fromEntries(Object.entries(base.state.steps).flatMap(([id, step]) => {
+      const gas = gasOf(id);
+      if (gas === undefined) return [];
+      const time = times[gas];
+      // The voltages of the same step are left out: they would tell of the clocks too.
+      const values = Object.fromEntries(Object.entries(step.values).filter(([, value]) => value.kind === "number" && value.unit === "mV"));
+      return [[id, time === undefined ? { ...step, status: "skipped" as const } : { ...step, values, completedAt: time.at, completedHlc: time.hlc }]];
+    }));
+    return { ...base, runId, state: { ...base.state, runId, steps, lastWorkAt: worked.at, lastWorkHlc: worked.hlc } };
+  };
+
   it("looks at each gas by itself, as the charts do", () => {
-    const run = loaded(driveRun({ kind: "survival", generation: "gen1", seed: 1, startSeconds: 0 }).events);
-    const gasOf = (stepId: string) => findStep(run.content?.definition as ChecklistDefinition, stepId)?.step.fields.flatMap((field) => (field.kind === "number" && field.cell !== undefined ? [field.cell.gas] : []))[0];
-    const read = (runId: string, times: { readonly air: ReturnType<typeof moment>; readonly oxygen?: ReturnType<typeof moment> }, worked: ReturnType<typeof moment>): LoadedRun => {
-      const steps = Object.fromEntries(Object.entries(run.state.steps).flatMap(([id, step]) => {
-        const gas = gasOf(id);
-        if (gas === undefined) return [];
-        const time = times[gas];
-        // The voltages of the same step are left out: they would tell of the clocks too.
-        const values = Object.fromEntries(Object.entries(step.values).filter(([, value]) => value.kind === "number" && value.unit === "mV"));
-        return [[id, time === undefined ? { ...step, status: "skipped" as const } : { ...step, values, completedAt: time.at, completedHlc: time.hlc }]];
-      }));
-      return { ...run, runId, state: { ...run.state, runId, steps, lastWorkAt: worked.at, lastWorkHlc: worked.hlc } };
-    };
     const here = read("a", { air: moment("09:00", "14:00", "device1"), oxygen: moment("09:10", "14:01", "device1") }, moment("09:25", "14:02", "device1"));
     const there = read("b", { air: other }, moment("09:20", "09:20", "device2"));
     expect(Object.keys(here.state.steps).length).toBeGreaterThan(1);
     expect(latestUnknown([here, there])).toBe(true);
     expect(latestUnknown([here, read("b", { air: moment("08:55", "08:55", "device2") }, moment("09:20", "09:20", "device2"))])).toBe(false);
+  });
+
+  it("is so on Status when the charts' own readings are in doubt, whatever a run outside the range says", () => {
+    const now = Date.parse("2027-01-18T08:50:00.000Z");
+    const start = (run: LoadedRun, at: string): LoadedRun => ({ ...run, state: { ...run.state, startedAt: `2026-12-19T${at}:00.000Z` } });
+    // The readings disagree and the ends do not. Of the run before the range, neither is in doubt.
+    const mine = start(read("a", { air: late }, moment("09:15", "14:02", "device1")), "08:51");
+    const theirs = start(read("b", { air: other }, moment("09:10", "09:10", "device2")), "08:51");
+    const before = start(read("c", { air: moment("09:30", "14:05", "device1") }, moment("09:30", "14:05", "device1")), "08:45");
+    expect(latestShownUnknown([mine, theirs, before], "30d", now)).toBe(true);
+    expect(latestShownUnknown([mine, theirs, before], "all", now)).toBe(false);
+    expect(latestShownUnknown([mine, before], "30d", now)).toBe(false);
   });
 });

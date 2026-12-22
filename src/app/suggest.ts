@@ -10,8 +10,8 @@
  * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { CLOCK_SLACK_SECONDS, lastWork, laterFirst, orderUnknown } from "../engine";
-import type { RunState } from "../engine";
+import { CLOCK_SLACK_SECONDS, deviceOf, lastWork, laterFirst, orderUnknown } from "../engine";
+import type { Moment, RunState } from "../engine";
 
 /** Post Dive's two sections, as the content names them. Each is run as its own scoped run. */
 export const AFTER_DIVE_SECTION = "after-dive";
@@ -70,9 +70,24 @@ const PREFLIGHT: ListChoice = { kind: "preflight" };
 const AFTER_DIVE: ListChoice = { kind: "postDive", sectionId: AFTER_DIVE_SECTION };
 const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION };
 
-/** True when `state` may have come after `other`, in the order of `laterFirst` or by the clocks of two devices. */
-function mayFollow(state: RunState, other: RunState): boolean {
-  return laterFirst(state, other) < 0 || orderUnknown(lastWork(state), lastWork(other));
+/**
+ * When each run was last worked on, with what its device showed later: of one device the stamps are
+ * always right, so a date later than that of work done after it is from a clock that ran ahead. The
+ * earliest date from then on stands in for it. Without this, such a date could settle an order that
+ * nobody can tell.
+ */
+function correctedWork(runs: readonly RunState[]): (state: RunState) => Moment {
+  const earliest = new Map<string | undefined, Moment>();
+  const corrected = new Map<string, Moment>();
+  for (const run of [...runs].sort(laterFirst)) {
+    const [work, device] = [lastWork(run), deviceOf(run.lastWorkHlc)];
+    const after = earliest.get(device);
+    const at = after !== undefined && Date.parse(after.at) < Date.parse(work.at) ? after.at : work.at;
+    const moment = { at, hlc: work.hlc };
+    earliest.set(device, moment);
+    corrected.set(run.runId, moment);
+  }
+  return (state) => corrected.get(state.runId) ?? lastWork(state);
 }
 
 /**
@@ -97,9 +112,16 @@ function mayFollow(state: RunState, other: RunState): boolean {
  * on an earlier build: a dive, or another build, came between. So a later Post Dive decides the day
  * as one that counts would, and a later build is suggested again, Survival only while a build that
  * counts is not stale. A later Preflight decides nothing, and the lists before it do.
+ *
+ * `others` are runs that say nothing of the day, such as active ones, and still show that their
+ * device's clock was set right.
  */
-export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = []): Suggestion {
+export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = [], others: readonly RunState[] = []): Suggestion {
   const facts = buildFacts(states, nowMs, staleBuildSeconds);
+  const work = correctedWork([...states, ...unresolved, ...others]);
+  const inDoubt = (a: RunState, b: RunState) => orderUnknown(work(a), work(b));
+  /** True when `state` may have come after `other`, in the order of `laterFirst` or by the clocks of two devices. */
+  const mayFollow = (state: RunState, other: RunState) => laterFirst(state, other) < 0 || inDoubt(state, other);
   const counted = completedRuns(states)[0];
   const later = completedRuns(unresolved).find((state) => state.kind !== "preflight" && (counted === undefined || mayFollow(state, counted)));
   if (later !== undefined && BUILD_KINDS.has(later.kind)) {
@@ -130,7 +152,7 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
   if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   if (facts.stale) return { reason: facts.latest.ageSeconds === undefined ? "build-ahead" : "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   // Preflight only when no dive can have come between: two devices' clocks can leave that open.
-  const doubtful = completedRuns(states).filter((state) => state.kind === "postDive" && latest !== undefined && orderUnknown(lastWork(state), lastWork(latest)) && mayBeSinceBuilds(state));
+  const doubtful = completedRuns(states).filter((state) => state.kind === "postDive" && latest !== undefined && inDoubt(state, latest) && mayBeSinceBuilds(state));
   if (doubtful.some((state) => covers(state, END_OF_DAY_SECTION))) return { reason: "order-unknown", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   if (doubtful.length > 0) return { reason: "order-unknown", primary: SURVIVAL, alternatives: [ASSEMBLY] };
   return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };

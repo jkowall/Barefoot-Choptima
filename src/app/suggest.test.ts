@@ -224,6 +224,24 @@ describe("build facts", () => {
     expect(suggestNext([build, close], NOW, DAY).reason).toBe("after-build");
   });
 
+  it("takes no date for an order that work done later on the same device shows to be from a clock that ran ahead", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    // An Assembly under the wrong clock, then a Survival. The dive on another device came after both, or before them.
+    const [assembly, survival] = [run("assembly", at("14:00"), { stamp: stamp("14:00", 0, "device1") }), run("survival", at("09:00"), { stamp: stamp("14:00", 1, "device1") })];
+    const dive = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2") });
+    expect(suggestNext([assembly, survival, dive], NOW, DAY)).toEqual({ reason: "order-unknown", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }] });
+    // A run in progress shows it as well.
+    const active = run("preflight", undefined, { status: "active", stamp: stamp("14:00", 1, "device1") });
+    expect(suggestNext([assembly, dive], NOW, DAY).reason).toBe("after-build");
+    expect(suggestNext([assembly, dive], NOW, DAY, [], [active]).reason).toBe("order-unknown");
+    // An end-of-day run that does not count, and that a build and then a dive followed, closes nothing.
+    const closed = run("postDive", at("14:00"), { stamp: stamp("14:00", 0, "device1") });
+    const heard = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("14:00", 2, "device2") });
+    const rebuilt = run("assembly", at("09:00"), { stamp: stamp("14:00", 1, "device1") });
+    expect(suggestNext([rebuilt, heard], NOW, DAY, [closed])).toEqual({ reason: "after-dive", primary: { kind: "survival" }, alternatives: [{ kind: "assembly" }, { kind: "postDive", sectionId: END_OF_DAY_SECTION }] });
+  });
+
   it("keeps a build where it was when a note is added to it later", () => {
     const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
     const [noted, ahead] = [run("assembly", at(-600), { stamp: "1" }), run("assembly", at(3 * 3600), { stamp: "2" })];

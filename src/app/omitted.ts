@@ -10,6 +10,7 @@ import { lastWork, laterFirst, mayFollow, orderUnknown } from "../engine";
 import type { Moment, RunEvent } from "../engine";
 import { findStep } from "./content";
 import { isLeftOut } from "./standing";
+import { runsInRange, type StatusRange } from "./stats";
 import type { LoadedRun } from "./store";
 
 /** The readings of one registered cell, or those at a position. */
@@ -129,4 +130,13 @@ export function latestUnknown(runs: readonly LoadedRun[]): boolean {
     const last = lastOf(of);
     return last !== undefined && of.some((moment) => orderUnknown(moment, last));
   });
+}
+
+/**
+ * The same for Status with this range: of all runs, and of those its charts show. A reading that no
+ * chart holds, of a run before the range or one left out, can be the last of all and in no doubt,
+ * and must not hide that two that a chart does hold are in doubt.
+ */
+export function latestShownUnknown(runs: readonly LoadedRun[], range: StatusRange, nowMs: number): boolean {
+  return latestUnknown(runs) || latestUnknown(runsInRange(runs.filter((run) => !isLeftOut(run)), range, nowMs));
 }

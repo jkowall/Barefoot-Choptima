@@ -406,9 +406,9 @@ export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K],
  * one, or the same with another value, or when it lacks what a write here set, though it has
  * something else of that very write. `wholeUntil`: the last stamp this device gave in a build that
  * wrote records whole. A whole write gave every field that a record can have its stamp, also one that
- * it left out, so one of these that is older here shows that this installation did not make it. It
- * kept nothing of a field it did not know and removed, and an older version can have brought that
- * back since, so such a field shows nothing.
+ * it left out, so one of these that is older here shows that this installation did not make it,
+ * whichever field came under that stamp. It kept nothing of a field it did not know and removed, and
+ * an older version can have brought that back since, so such a field by itself shows nothing.
  * And a field under such a stamp that came with an older one beside it was written alone, which this
  * installation did not do until then.
  */
@@ -425,7 +425,8 @@ export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecord
     const [mine, theirs] = [s.get(name), t.get(name)];
     if (mine !== theirs) {
       if (theirs !== undefined && isOwn(theirs)) {
-        if (wasWhole(theirs) ? wroteAlone(theirs) || missed(theirs) : mine === undefined || mine < theirs) return false;
+        if ((mine === undefined || mine < theirs) && (!wasWhole(theirs) || known.includes(name))) return false;
+        if (wasWhole(theirs) && (wroteAlone(theirs) || missed(theirs))) return false;
       }
       if (mine !== undefined && isOwn(mine) && writes.has(mine) && (theirs === undefined || theirs < mine)) return false;
     } else if (mine !== undefined && isOwn(mine) && canonicalJson([x.get(name) ?? null, x.has(name)]) !== canonicalJson([y.get(name) ?? null, y.has(name)])) return false;

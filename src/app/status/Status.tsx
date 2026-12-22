@@ -21,7 +21,7 @@ import { Mark } from "../Mark";
 import { NoticeLines } from "../NoticeLines";
 import { MissingCellDetails } from "../DueCells";
 import { cellsUncertain, cellsWithoutDetails, existingCells, othersWithoutDetails } from "../due";
-import { hidesRecords, lastOf, latestUnknown, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
+import { hidesRecords, lastOf, latestShownUnknown, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
 import { exploreFrom, selectCell, selectSheet, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
@@ -119,7 +119,7 @@ export function Status() {
             </div>
           )}
           {leftOut.length > 0 && <LeftOut runs={leftOut} />}
-          {latestUnknown(runs) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
+          {latestShownUnknown(runs, range, now) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {(view === "oxygen" || view === "air" || view === "ratio") && (
             <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
               {cells.length === 0 && !uncertain && <p className="bf-panel__note">{STATUS.noCells}</p>}

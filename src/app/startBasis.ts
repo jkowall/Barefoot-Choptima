@@ -25,7 +25,7 @@ export function currentUnitRuns({ runs, settings }: Pick<StartRecords, "runs" | 
 export function nextList(records: Pick<StartRecords, "runs" | "settings">, nowMs: number): Suggestion {
   const runs = currentUnitRuns(records);
   const unresolved = runs.filter((run) => run.state.status === "completed" && isUnresolved(run)).map((run) => run.state);
-  return suggestNext(countedStates(runs), nowMs, staleThreshold(records.settings), unresolved);
+  return suggestNext(countedStates(runs), nowMs, staleThreshold(records.settings), unresolved, records.runs.map((run) => run.state));
 }
 
 /** The last build of this unit whose records count (engine.md rule 5.17), and whether it is stale. */

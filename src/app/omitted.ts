@@ -59,3 +59,13 @@ export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonl
       && (after === undefined || compareInstants(run.state.endedAt, after) > 0) && isUnresolved(run))
     .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? ""))[0];
 }
+
+/** True when an unresolved run holds a dive time recorded after `after`, whatever became of the run, applied or not. */
+export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: string): boolean {
+  return runs.some((run) => run.state.kind === "postDive" && isUnresolved(run) && run.events.some((event) => {
+    if (event.type !== "step.completed" || compareInstants(event.at, after) <= 0) return false;
+    const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
+    // Without the list's content any number may be the dive time.
+    return Object.entries(event.values).some(([fieldId, value]) => value.kind === "number" && (fields === undefined || fields.some((field) => field.id === fieldId && field.role === "dive-time-minutes")));
+  }));
+}

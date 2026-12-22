@@ -120,4 +120,3 @@ for (const generation of ["gen1", "gen2"] as const) {
     });
   });
 }
-

@@ -15,7 +15,7 @@ import { Callout, ChevronRightIcon, LineChart, SegmentedChoice, severityTone, St
 import { currentContent, runTitle } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { navigate, useNow } from "../hooks";
-import { newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
+import { newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { isUnresolved } from "../standing";
 import { selectCell, thresholds, useApp, type CellEntry } from "../store";
@@ -326,6 +326,8 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
   const facts = scrubberFacts(all);
   const build = facts.build;
   const newer = newerUnresolvedFinish(runs, ["assembly"], build?.endedAt);
+  // The total runs from the build on, whatever the period shown, so it says itself what it leaves out.
+  const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.endedAt);
   const run = build === undefined ? undefined : all.find((candidate) => candidate.state.runId === build.runId);
   const text = build === undefined ? undefined : runs.find((candidate) => candidate.runId === build.runId)?.content?.text;
   const fact = (label: string, role: FieldRole, value: RecordedValue | undefined) => {
@@ -357,9 +359,11 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
               <dd>
                 <span className="bf-facts__value bf-reading">{total(facts.diveMinutesSince)}{"\u00a0"}min</span>
                 <span className="bf-summary__mark">{STATUS.diveCount(facts.diveTimesSince.length)}</span>
+                {missingTime && <span className="bf-summary__mark">{STATUS.diveTimePartial}</span>}
               </dd>
             </div>
           </dl>
+          {missingTime && <Callout title={STATUS.diveTimeUnresolved} tone="caution" />}
         </>
       )}
       <NoticeLines notices={build === undefined ? [SCRUBBER_NOTE] : [SCRUBBER_NOTE, SCRUBBER_TIME_NOTE]} />
@@ -378,6 +382,8 @@ function ActivitySection({ all, inRange, now, generation }: { readonly all: read
   const runs = useApp((state) => state.runs);
   const counts = activity(inRange);
   const lastBuild = activity(all).latestCompleted.assembly;
+  // Over every run, whatever the period shown, like the time since it.
+  const newerBuild = newerUnresolvedFinish(runs, ["assembly"], lastBuild?.endedAt);
   const since = lastBuild === undefined ? undefined : secondsBetween(lastBuild.endedAt, now);
   const recent = counts.runs.filter((run) => run.kind === "assembly" && run.status === "completed").slice(-5).reverse();
   const title = (runId: string) => {
@@ -395,6 +401,7 @@ function ActivitySection({ all, inRange, now, generation }: { readonly all: read
         <div><dt>{STATUS.diveTime}</dt><dd>{total(counts.diveMinutes)}<span className="bf-counts__unit">{"\u00a0"}min</span></dd></div>
         <div><dt>{STATUS.sinceBuild}</dt><dd>{since === undefined ? <span className="bf-counts__none">{STATUS.noBuild}</span> : formatSpan(since)}</dd></div>
       </dl>
+      {newerBuild !== undefined && <Callout title={STATUS.newerUnresolvedBuild} tone="caution" />}
       <h3 className="bf-summary__subhead">{STATUS.recentBuilds}</h3>
       {recent.length === 0 ? <p className="bf-panel__empty">{STATUS.noBuilds}</p> : (
         <div className="bf-table-wrap">

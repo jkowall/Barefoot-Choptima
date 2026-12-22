@@ -14,6 +14,7 @@ export {
   settingsProblems,
 } from "./codec";
 export { DATABASE_NAME, DATABASE_VERSION, RECORD_VERSION } from "./schema";
+export { logRevision } from "./revision";
 export type * from "./types";
 export {
   DEFAULT_SIGNALS,

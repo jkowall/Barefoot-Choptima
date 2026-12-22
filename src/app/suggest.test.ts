@@ -7,7 +7,7 @@ const NOW = Date.parse("2026-12-19T15:00:00.000Z");
 const DAY = 24 * 60 * 60;
 let seed = 0;
 
-function run(kind: ChecklistKind, endedAt: string | undefined, options: { status?: RunStatus; sectionIds?: readonly string[] } = {}): RunState {
+function run(kind: ChecklistKind, endedAt: string | undefined, options: { status?: RunStatus; sectionIds?: readonly string[]; lastHlc?: string } = {}): RunState {
   seed += 1;
   const status = options.status ?? "completed";
   return {
@@ -23,7 +23,7 @@ function run(kind: ChecklistKind, endedAt: string | undefined, options: { status
     acknowledgements: [],
     notes: [],
     lastEventAt: endedAt ?? "2026-12-19T08:00:00.000Z",
-    lastHlc: "",
+    lastHlc: options.lastHlc ?? "",
     lastWorkAt: endedAt ?? "2026-12-19T08:00:00.000Z",
     lastWorkHlc: "",
     heads: [],
@@ -155,5 +155,26 @@ describe("build facts", () => {
   it("counts a build exactly at the threshold as within it", () => {
     expect(buildFacts([run("assembly", new Date(NOW - DAY * 1000).toISOString())], NOW, DAY).stale).toBe(false);
     expect(buildFacts([run("assembly", new Date(NOW - DAY * 1000 - 1000).toISOString())], NOW, DAY).stale).toBe(true);
+  });
+
+  it("never counts a build dated later than now as recent: its age cannot be told", () => {
+    const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+    const ahead = run("assembly", at(61));
+    expect(buildFacts([ahead], NOW, DAY)).toEqual({ latest: { runId: ahead.runId, kind: "assembly", endedAt: at(61) }, stale: true });
+    expect(suggestNext([ahead], NOW, DAY)).toEqual({ reason: "build-ahead", primary: { kind: "assembly" }, alternatives: [{ kind: "survival" }] });
+    expect(suggestNext([ahead, run("postDive", at(90), { sectionIds: [AFTER_DIVE_SECTION] })], NOW, DAY)).toMatchObject({ reason: "after-dive-ahead", primary: { kind: "assembly" } });
+    // A clock set by the network steps back by a little, which says nothing of the build.
+    expect(buildFacts([run("assembly", at(60))], NOW, DAY)).toMatchObject({ latest: { ageSeconds: 0 }, stale: false });
+  });
+
+  it("goes by the order the builds were recorded in once one of them is dated later than now", () => {
+    const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+    const [recent, ahead] = [run("survival", at(-600), { lastHlc: "2" }), run("assembly", at(7200), { lastHlc: "1" })];
+    // Built again after the clock was set right: that build is the last one, and it is recent.
+    expect(buildFacts([ahead, recent], NOW, DAY)).toMatchObject({ latest: { runId: recent.runId, ageSeconds: 600 }, stale: false });
+    expect(suggestNext([ahead, recent], NOW, DAY).reason).toBe("after-build");
+    // The clock was set back after a later build: the one before it only looks recent.
+    const [before, later] = [run("survival", at(-600), { lastHlc: "3" }), run("assembly", at(7200), { lastHlc: "4" })];
+    expect(buildFacts([before, later], NOW, DAY)).toMatchObject({ latest: { runId: later.runId }, stale: true });
   });
 });

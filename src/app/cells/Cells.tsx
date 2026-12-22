@@ -71,6 +71,8 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const { cells, cellEvents, runs, settings, busy } = useApp();
   const today = localCalendarDate(useNow(60_000));
   const [dialog, setDialog] = useState<Dialog>(undefined);
+  /** The cells' events when the open dialog was opened: what it asks was judged by them. */
+  const [asked, setAsked] = useState(cellEvents);
   const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const { record, state } = entry;
   const offered = offeredActions(state);
@@ -79,9 +81,14 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const expiryMessage = describeExpiry(expiry, level, state.status, record.doNotUseAfter);
   const points = cellSeries(statsRuns(runs), record.id, thresholds(settings));
 
+  const ask = (next: Dialog) => {
+    setAsked(cellEvents);
+    setDialog(next);
+  };
   const act = async (make: Parameters<typeof recordCellEvent>[0]) => {
+    const seen = dialog === undefined ? cellEvents : asked;
     setDialog(undefined);
-    setMessage(cellOutcomeMessage(await recordCellEvent(make)));
+    setMessage(cellOutcomeMessage(await recordCellEvent(make, seen)));
   };
 
   // Deleting this cell deletes its installs: a cell one of them took out of service goes back in.
@@ -93,7 +100,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     const displaced = displacedBy(position, record.id, cells.map((cell) => cell.state));
     const displacedEntry = displaced === undefined ? undefined : cells.find((cell) => cell.record.id === displaced.cellId);
     const prompt = installPrompt(state, level === "expired", displaced);
-    if (prompt.ask) setDialog({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
+    if (prompt.ask) ask({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
     else void act((context) => installEvent(state, position, context));
   };
 
@@ -173,9 +180,9 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
                 <Button disabled={busy} key={position} onClick={() => install(position)} variant="secondary">{CELLS.installAt(position)}</Button>
               ))}
               {offered.remove && <Button disabled={busy} onClick={() => void act((context) => removeEvent(state, context))} variant="secondary">{CELLS.remove}</Button>}
-              {offered.markSuspect && <Button disabled={busy} onClick={() => setDialog({ kind: "suspect" })} variant="secondary">{CELLS.markSuspect}</Button>}
+              {offered.markSuspect && <Button disabled={busy} onClick={() => ask({ kind: "suspect" })} variant="secondary">{CELLS.markSuspect}</Button>}
               {offered.clearSuspect && <Button disabled={busy} onClick={() => void act((context) => clearSuspectEvent(state, context))} variant="secondary">{CELLS.clearSuspect}</Button>}
-              {offered.retire && <Button disabled={busy} onClick={() => setDialog({ kind: "retire" })} variant="secondary">{CELLS.retire}</Button>}
+              {offered.retire && <Button disabled={busy} onClick={() => ask({ kind: "retire" })} variant="secondary">{CELLS.retire}</Button>}
             </div>
           )}
         </section>

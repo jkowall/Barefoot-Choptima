@@ -19,6 +19,11 @@ describe("what a screen shows for a command's outcome", () => {
     expect(outcomeMessage({ ok: false, deleted: true })).toEqual({ title: ERRORS.commandTitle, body: ERRORS.runDeletedBody });
   });
 
+  it("says that cells another tab changed left nothing recorded, on a step and on a cell's page", () => {
+    expect(outcomeMessage({ ok: false, cellsChanged: true })).toEqual({ title: ERRORS.commandTitle, body: ERRORS.stepCellsChangedBody });
+    expect(cellOutcomeMessage({ ok: false, cellsChanged: true })).toEqual({ title: ERRORS.commandTitle, body: ERRORS.cellsChangedBody });
+  });
+
   it("reads the same way for a cell: nothing for success, busy, or an action not offered; deleted and failed writes said plainly", () => {
     expect(cellOutcomeMessage(undefined)).toBeUndefined();
     expect(cellOutcomeMessage({ ok: true, cellId: "cell" })).toBeUndefined();

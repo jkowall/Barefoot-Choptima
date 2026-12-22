@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, holdableChanges, holdChanges, openCell, openCells, openFresh, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
+import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, fillValues, holdableChanges, holdChanges, openCell, openCells, openFresh, runToFinish, runUntil, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /** Adds a cell from the Cells screen and returns to the list. Dates are typed as the label prints them. */
 async function addCell(page: Page, serial: string, dates: { readonly label?: string; readonly unpackaged?: string; readonly month?: string } = {}): Promise<void> {
@@ -218,6 +218,22 @@ test("deletes a cell only after a confirmation with no gold button that opens on
   await expect(page.getByRole("region", { name: "Spares" })).toContainText("No spare cell is registered.");
 });
 
+test("a build dated later than the clock asks before a Preflight and says its age is not known", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await survival(page);
+  await page.clock.setSystemTime(new Date("2026-12-18T08:00:00-05:00"));
+  await page.goto("/#/today");
+  await page.reload();
+  const last = page.getByRole("region", { name: "Last build" });
+  await expect(last).toContainText("Later than now");
+  await expect(last).toContainText("The last build is dated later than now");
+  await expect(page.locator(".bf-stage")).toContainText("Your last build is dated later than now");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Start Preflight with no recent build?" })).toContainText("the app cannot tell how old it is");
+});
+
 test("an action on a cell another tab deleted says nothing was recorded", async ({ context }) => {
   await holdableChanges(context);
   const first = await context.newPage();
@@ -240,6 +256,60 @@ test("an action on a cell another tab deleted says nothing was recorded", async 
   // Once the first tab reads again, the cell is gone from it too.
   await deliverChanges(first);
   await expect(first.getByRole("button", { name: /^Serial Z-2 / })).toHaveCount(0);
+});
+
+test("an action on a cell another tab changed since records nothing and shows the cell as it is now", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await addCell(first, "Z-3");
+  const mark = async (page: Page, reason: string) => {
+    await page.getByRole("button", { name: "Mark suspect" }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill(reason);
+    await page.getByRole("dialog").getByRole("button", { name: "Mark suspect" }).click();
+  };
+  await mark(first, "Reads low");
+  await expect(first.getByRole("button", { name: "Clear the suspect mark in this record" })).toBeVisible();
+  const second = await context.newPage();
+  await openCell(second, "Z-3");
+  await holdChanges(first);
+  await second.getByRole("button", { name: "Clear the suspect mark in this record" }).click();
+  await mark(second, "Wet connector");
+  await expect(second.getByText("Wet connector").first()).toBeVisible();
+  await first.getByRole("button", { name: "Clear the suspect mark in this record" }).click();
+  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or window of the app, so nothing was recorded.");
+  await expect(first.getByText("Wet connector").first()).toBeVisible();
+  expect((await storedCellEvents(first)).map((event) => event.type)).toEqual(["cell.marked-suspect", "cell.cleared-suspect", "cell.marked-suspect"]);
+});
+
+test("a step that reads the cells records nothing when another tab replaced one", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await addCell(first, "N-1");
+  await addCell(first, "N-2");
+  await install(first, "N-1", "1");
+  await first.goto("/#/today");
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await runUntil(first, "#5", SURVIVAL_VALUES);
+  const second = await context.newPage();
+  await holdChanges(first);
+  await openCell(second, "N-2");
+  await second.getByRole("button", { name: "Install at position 1", exact: true }).click();
+  await second.getByRole("dialog").getByRole("button", { name: /^Install/ }).click();
+  await expect(second.locator(".bf-cell-page__status")).toContainText("In service at position 1");
+  await fillValues(first, SURVIVAL_VALUES["#5"] ?? {});
+  const complete = activeCard(first).getByRole("button", { name: /^Complete (step \d+|this step)/ });
+  await complete.click();
+  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or window of the app, so nothing was recorded.");
+  // What was typed is kept, and the step can be completed on the cells as they are.
+  await expect(activeCard(first).locator('input[name="cell-1-mv"]')).toHaveValue(SURVIVAL_VALUES["#5"]?.["cell-1-mv"] ?? "");
+  await complete.click();
+  await expect(first.getByRole("alert")).toHaveCount(0);
+  await openCell(second, "N-2");
+  await expect(second.getByText(SURVIVAL_VALUES["#5"]?.["cell-1-mv"] ?? "none").first()).toBeVisible();
 });
 
 test("deleting a cell that took another out of service names that cell and its position first", async ({ page }) => {

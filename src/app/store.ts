@@ -8,7 +8,7 @@ import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges } from "../platform/changes";
-import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
+import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, logRevision, openRepository } from "../storage";
 import type { AppendOutcome, ImportReport, Repository, RunRevision, Settings, StepDraft, StorageError, StoredRecords } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { RecordGroup } from "../rig/parts";
@@ -48,7 +48,9 @@ export type IssueOutcome =
   /** Another command is still being written; this one was not sent. */
   | { readonly ok: false; readonly busy: true }
   /** Another tab or window changed the run after this tab checked the command: nothing was stored. */
-  | { readonly ok: false; readonly changed: true };
+  | { readonly ok: false; readonly changed: true }
+  /** Another tab or window changed the cells since, and the command names the ones in service: nothing was stored. */
+  | { readonly ok: false; readonly cellsChanged: true };
 
 /** Every way a command can end without an event. */
 export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
@@ -428,8 +430,9 @@ export async function deleteRun(runId: string): Promise<StorageError | undefined
     ...(currentRunId === runId ? { currentRunId: undefined } : {}),
     ...(currentSheetRunId === runId ? { currentSheetRunId: undefined } : {}),
   });
-  await reload();
+  // Told first: this tab can be closed as soon as the screen shows that it is gone.
   announceChange();
+  await reload();
   return undefined;
 }
 
@@ -471,6 +474,8 @@ export type CellOutcome =
   | { readonly ok: false; readonly storage: StorageError }
   /** The cell was deleted, in another tab or window, before this write: nothing was stored. */
   | { readonly ok: false; readonly deleted: true }
+  /** Another tab or window changed the cells after the screen showed them: nothing was stored. */
+  | { readonly ok: false; readonly cellsChanged: true }
   | { readonly ok: false; readonly busy: true };
 
 /** Writes a cell record. A new cell gets a fresh UUIDv7; an edit writes the stored record with its changes. */
@@ -487,16 +492,19 @@ export async function saveCellRecord(fields: Omit<CellRecord, "id" | "updated" |
   if (!written.ok) return { ok: false, storage: written.error };
   // A deletion is final: an edit of a cell deleted since this tab read it is not stored.
   if (!written.value.written && written.value.record.deleted) return { ok: false, deleted: true };
-  await reloadCells();
   announceChange();
+  await reloadCells();
   return { ok: true, cellId: id };
 }
 
 /**
  * Stores one cell event, built by `make` from a fresh context taken from the repository's clock
  * (the instant, a stamp, and a UUIDv7). `make` returns undefined when the action is not offered.
+ * `seen`: the cells' events as the screen showed them when the diver chose the action. Storage
+ * appends the event only while they are still all there is, so nothing another tab recorded in
+ * between, such as a newer suspect mark, is acted on unseen.
  */
-export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined): Promise<CellOutcome | undefined> {
+export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: readonly CellEvent[]): Promise<CellOutcome | undefined> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
@@ -505,12 +513,16 @@ export async function recordCellEvent(make: (context: CommandContext) => CellEve
     if (!context.ok) return { ok: false, storage: context.error };
     const event = make(context.value);
     if (event === undefined) return undefined;
-    const appended = await repo().appendCellEvent(event);
+    const appended = await repo().appendCellEvent(event, logRevision(seen));
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a cell deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
-    await reloadCells();
+    if (appended.value === "cells-stale") {
+      await reloadCells();
+      return { ok: false, cellsChanged: true };
+    }
     announceChange();
+    await reloadCells();
     return { ok: true, cellId: event.cellId };
   } finally {
     useApp.setState({ busy: false });
@@ -522,8 +534,9 @@ export async function deleteCell(cellId: string): Promise<StorageError | undefin
   const deleted = await repo().deleteCell(cellId);
   if (!deleted.ok) return deleted.error;
   useApp.setState({ currentCellId: undefined });
-  await reload();
+  // Told first: this tab can be closed as soon as the screen shows that it is gone.
   announceChange();
+  await reload();
   return undefined;
 }
 
@@ -613,9 +626,10 @@ export function revisionOf(run: LoadedRun): RunRevision {
  * Issues a command on a run as the caller holds it. A screen passes the run it shows, so what the
  * diver pressed is checked against what the screen said, and storage appends the event only while
  * the log is still that one: an import, or another tab's entry, that lands in between is never
- * acted on unseen, and the outcome says that the run changed.
+ * acted on unseen, and the outcome says that the run changed. `cells`: the cells' events that a
+ * command naming the cells in service was built from. It is stored only while they still stand too.
  */
-export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult): Promise<IssueOutcome> {
+export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult, cells?: readonly CellEvent[]): Promise<IssueOutcome> {
   return issue(run.runId, (context) => {
     // Rule 8.2: a return once found due stays due, whatever the clock reads now, until it is recorded.
     // Storage read its own in the context; this tab may have found one it has not stored yet.
@@ -623,7 +637,8 @@ export function issueOn(run: LoadedRun, make: (context: CommandContext, state: R
     const result = make(here > (context.returnDueHlc ?? "") ? { ...context, returnDueHlc: here } : context, run.state);
     if (!result.ok && result.error.code === "idle-gap") keepReturnDue(run);
     return result;
-  }, (event) => repo().appendEvent(event, revisionOf(run)), async (outcome) => {
+  }, (event) => repo().appendEvent(event, { ...revisionOf(run), ...(cells === undefined ? {} : { cells: logRevision(cells) }) }), async (outcome) => {
+    if (outcome === "cells-stale") await reloadCells();
     // Another tab found a return due, or the threshold changed, while this command was on its way.
     if (outcome === "return-due") keepReturnDue(run);
     await reloadRun(run.runId);
@@ -708,8 +723,9 @@ async function issue(
     const appended = await append(result.value);
     if (!appended.ok) return { ok: false, storage: appended.error };
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
-    if (appended.value === "stale" || appended.value === "return-due") {
+    if (appended.value === "stale" || appended.value === "return-due" || appended.value === "cells-stale") {
       await refused(appended.value);
+      if (appended.value === "cells-stale") return { ok: false, cellsChanged: true };
       return appended.value === "stale" ? { ok: false, changed: true } : { ok: false, error: { code: "idle-gap" } };
     }
     await reloadRun(result.value.runId);

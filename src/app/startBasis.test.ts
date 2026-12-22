@@ -69,6 +69,16 @@ for (const generation of ["gen1", "gen2"] as const) {
       expect(started()[0]?.state.acknowledgements).toMatchObject([{ kind: "stale-build", detail: { lastBuildRunId: assembly[0]?.runId } }]);
     });
 
+    it("asks before a Preflight on a build dated later than now, and records that its age was not known", async () => {
+      const fresh = shown();
+      setNow(endOf(assembly) - HOUR);
+      expect(await startList(PREFLIGHT, generation, fresh)).toEqual(CHANGED);
+      const asked = shown();
+      expect(asked.acknowledgements).toEqual([{ kind: "stale-build", detail: { lastBuildRunId: assembly[0]?.runId, lastBuildEndedAt: new Date(endOf(assembly)).toISOString(), lastBuild: "ahead", staleBuildSeconds: 86_400 } }]);
+      expect(await startList(PREFLIGHT, generation, asked)).toMatchObject({ ok: true });
+      expect(started()[0]?.state.acknowledgements).toMatchObject([{ kind: "stale-build", detail: { lastBuild: "ahead" } }]);
+    });
+
     it("does not record an acknowledgement about a build deleted while the confirmation was open", async () => {
       setNow(endOf(assembly) + 30 * HOUR);
       const confirming = shown();
@@ -109,7 +119,7 @@ for (const generation of ["gen1", "gen2"] as const) {
       if (!saved.ok) throw new Error("not saved");
       const cell = useApp.getState().cells.find((entry) => entry.record.id === saved.cellId);
       if (cell === undefined) throw new Error("No cell");
-      const installed = await recordCellEvent((context) => installEvent(cell.state, "1", context));
+      const installed = await recordCellEvent((context) => installEvent(cell.state, "1", context), useApp.getState().cellEvents);
       expect(installed).toMatchObject({ ok: true });
       const confirming = shown("survival");
       expect(confirming.acknowledgements).toMatchObject([{ kind: "expired-cell", detail: { serial: "OLD-1" } }]);

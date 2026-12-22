@@ -1,7 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { completeStep, reopenStep, resumeRun, skipStep } from "../engine";
-import { installEvent } from "./cellActions";
+import { clearSuspectEvent, installEvent, markSuspectEvent } from "./cellActions";
 import { currentContent } from "./content";
 import { spendIds } from "./runner/completions";
 import { startList } from "./start";
@@ -219,9 +219,71 @@ describe("a run or a cell another tab deleted first", () => {
     if (cell === undefined) throw new Error("No cell");
     // Another tab deletes the cell, and this tab has not read it again yet.
     expect((await repo.deleteCell(saved.cellId)).ok).toBe(true);
-    expect(await recordCellEvent((context) => installEvent(cell.state, "1", context))).toEqual({ ok: false, deleted: true });
+    expect(await recordCellEvent((context) => installEvent(cell.state, "1", context), useApp.getState().cellEvents)).toEqual({ ok: false, deleted: true });
     expect(await saveCellRecord({ serial: "A-2", sensorType: "R22D", notes: "" }, saved.cellId)).toEqual({ ok: false, deleted: true });
     expect(await repo.listCellEvents(saved.cellId)).toEqual({ ok: true, value: [] });
+  });
+});
+
+describe("an action judged by cells another tab has changed since", () => {
+  const cellsNow = () => useApp.getState().cellEvents;
+  const stateOf = (cellId: string) => {
+    const entry = useApp.getState().cells.find((cell) => cell.record.id === cellId);
+    if (entry === undefined) throw new Error("No cell");
+    return entry.state;
+  };
+  async function open(serials: readonly string[]): Promise<readonly string[]> {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const ids: string[] = [];
+    for (const serial of serials) {
+      const saved = await saveCellRecord({ serial, sensorType: "R22D", notes: "" });
+      if (!saved.ok) throw new Error("The cell was not saved");
+      ids.push(saved.cellId);
+    }
+    return ids;
+  }
+  /** Stores an event as another tab would: this one does not hear of it. */
+  async function elsewhere(make: Parameters<typeof recordCellEvent>[0]): Promise<void> {
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const context = await repo.commandContext(1800);
+    const event = context.ok ? make(context.value) : undefined;
+    if (event === undefined) throw new Error("No event");
+    expect(await repo.appendCellEvent(event)).toEqual({ ok: true, value: "added" });
+  }
+
+  it("does not clear a suspect mark this tab has not shown", async () => {
+    const [id = ""] = await open(["A-1"]);
+    expect(await recordCellEvent((context) => markSuspectEvent(stateOf(id), "Reads low", context), cellsNow())).toMatchObject({ ok: true });
+    const [seen, state] = [cellsNow(), stateOf(id)];
+    await elsewhere((context) => clearSuspectEvent(state, context));
+    await elsewhere((context) => markSuspectEvent({ ...state, suspect: false }, "Wet", context));
+    expect(await recordCellEvent((context) => clearSuspectEvent(state, context), seen)).toEqual({ ok: false, cellsChanged: true });
+    // This tab holds them now, and the diver decides on what it shows.
+    expect(stateOf(id)).toMatchObject({ suspect: true, suspectReason: "Wet" });
+    expect(await recordCellEvent((context) => clearSuspectEvent(stateOf(id), context), cellsNow())).toMatchObject({ ok: true });
+    expect(stateOf(id).suspect).toBe(false);
+  });
+
+  it("does not record a reading with a cell another tab replaced", async () => {
+    const [first = "", second = ""] = await open(["A-1", "A-2"]);
+    expect(await recordCellEvent((context) => installEvent(stateOf(first), "1", context), cellsNow())).toMatchObject({ ok: true });
+    const started = await startList({ kind: "survival" }, "gen2");
+    if (!started.ok) throw new Error("A run did not start");
+    const { definition } = currentContent("survival", "gen2");
+    const step = definition.sections.flatMap((section) => section.steps).find((candidate) => candidate.fields.some((field) => field.kind === "number" && field.cell !== undefined));
+    if (step === undefined) throw new Error("No step reads the cells");
+    const values = Object.fromEntries(step.fields.flatMap((field) => (field.kind === "number" ? [[field.id, { kind: "number" as const, ...(field.cell === undefined ? { raw: "8.0", unit: "V" as const } : { raw: "50.0", unit: "mV" as const }) }]] : [])));
+    const complete = (cellId: string) => {
+      const run = heldRun(started.runId);
+      return issueOn(run, (context, state) => completeStep(definition, state, { stepId: step.id, values, cellsByPosition: { "1": cellId } }, context), cellsNow());
+    };
+    await elsewhere((context) => installEvent(stateOf(second), "1", context));
+    expect(await complete(first)).toEqual({ ok: false, cellsChanged: true });
+    expect(heldRun(started.runId).state.steps[step.id]?.status ?? "pending").toBe("pending");
+    expect(stateOf(second).position).toBe("1");
+    expect(await complete(second)).toMatchObject({ ok: true });
   });
 });
 

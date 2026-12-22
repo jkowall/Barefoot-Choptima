@@ -10,6 +10,7 @@
  * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
+import { CLOCK_SLACK_SECONDS } from "../engine";
 import type { RunState } from "../engine";
 
 /** Post Dive's two sections, as the content names them. Each is run as its own scoped run. */
@@ -22,7 +23,7 @@ export interface ListChoice {
   readonly sectionId?: string;
 }
 
-export type SuggestionReason = "no-build" | "build-stale" | "build-unresolved" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-dive-no-build" | "after-day";
+export type SuggestionReason = "no-build" | "build-stale" | "build-ahead" | "build-unresolved" | "after-build" | "after-preflight" | "after-dive" | "after-dive-stale" | "after-dive-ahead" | "after-dive-no-build" | "after-day";
 
 export interface Suggestion {
   readonly reason: SuggestionReason;
@@ -34,8 +35,8 @@ export interface Suggestion {
 
 export interface BuildFacts {
   /** The latest completed build, Assembly or Survival. */
-  readonly latest?: { readonly runId: string; readonly kind: ChecklistKind; readonly endedAt: string; readonly ageSeconds: number };
-  /** True when the latest build is older than the stale-build setting, or there is none. */
+  readonly latest?: { readonly runId: string; readonly kind: ChecklistKind; readonly endedAt: string; /** Absent when the build is dated later than the clock now: its age cannot be told. */ readonly ageSeconds?: number };
+  /** True when the latest build is older than the stale-build setting, or of an age that cannot be told, or there is none. */
   readonly stale: boolean;
 }
 
@@ -52,10 +53,16 @@ function completedRuns(states: readonly RunState[]): RunState[] {
 }
 
 export function buildFacts(states: readonly RunState[], nowMs: number, staleBuildSeconds: number): BuildFacts {
-  const build = completedRuns(states).find((state) => BUILD_KINDS.has(state.kind));
-  if (build === undefined || build.endedAt === undefined) return { stale: true };
-  const ageSeconds = Math.max(0, Math.floor((nowMs - endedMs(build)) / 1000));
-  return { latest: { runId: build.runId, kind: build.kind, endedAt: build.endedAt, ageSeconds }, stale: ageSeconds > staleBuildSeconds };
+  const builds = completedRuns(states).filter((state) => BUILD_KINDS.has(state.kind));
+  const isAhead = (state: RunState) => endedMs(state) > nowMs + CLOCK_SLACK_SECONDS * 1000;
+  // With a build dated in the future, a clock was wrong, so the times do not say which build came
+  // last. Their stamps do: a device's stamps only go up, whatever its clock is set to.
+  const last = builds.some(isAhead) ? builds.reduce((latest, state) => (state.lastHlc > latest.lastHlc ? state : latest)) : builds[0];
+  if (last?.endedAt === undefined) return { stale: true };
+  const latest = { runId: last.runId, kind: last.kind, endedAt: last.endedAt };
+  if (isAhead(last)) return { latest, stale: true };
+  const ageSeconds = Math.max(0, Math.floor((nowMs - endedMs(last)) / 1000));
+  return { latest: { ...latest, ageSeconds }, stale: ageSeconds > staleBuildSeconds };
 }
 
 /** True when the run covers the section: a run with no section scope covers the whole list. */
@@ -110,10 +117,10 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
     // the day, whichever list did the build (its purpose line). A stale build needs a new build first.
     // Preflight is not offered here: the manuals put Survival, or Assembly, before the next
     // Preflight (owner's decision, 20 December 2026).
-    if (facts.stale) return { reason: facts.latest === undefined ? "after-dive-no-build" : "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
+    if (facts.stale) return { reason: facts.latest === undefined ? "after-dive-no-build" : facts.latest.ageSeconds === undefined ? "after-dive-ahead" : "after-dive-stale", primary: ASSEMBLY, alternatives: [SURVIVAL, END_OF_DAY] };
     return { reason: "after-dive", primary: SURVIVAL, alternatives: [ASSEMBLY, END_OF_DAY] };
   }
   if (facts.latest === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
-  if (facts.stale) return { reason: "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
+  if (facts.stale) return { reason: facts.latest.ageSeconds === undefined ? "build-ahead" : "build-stale", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
 }

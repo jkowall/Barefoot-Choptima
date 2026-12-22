@@ -33,7 +33,8 @@ import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./expor
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import type { AppendOutcome, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoredRecords, StoreName } from "./types";
+import { isAt } from "./revision";
+import type { AppendOutcome, ContentLookup, LogRevision, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoredRecords, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -331,11 +332,14 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
    * was checked.
    * That a return is due is then kept in the same transaction.
    */
-  async function admitIn(tx: IDBTransaction, event: RunEvent, basedOn: RunRevision): Promise<R<"ok" | "stale" | "return-due">> {
+  async function admitIn(tx: IDBTransaction, event: RunEvent, basedOn: RunRevision): Promise<R<"ok" | "stale" | "return-due" | "cells-stale">> {
     const stored = await eventsIn(tx, event.runId);
     if (!stored.ok) return stored;
-    const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), "");
-    if (latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount) return ok("stale");
+    if (!isAt(basedOn, stored.value)) return ok("stale");
+    if (basedOn.cells !== undefined) {
+      const admitted = await admitCellsIn(tx, basedOn.cells);
+      if (!admitted.ok || admitted.value !== "ok") return admitted;
+    }
     if (event.type === "run.resumed" || event.type === "run.abandoned") return ok("ok");
     const state = foldRun(stored.value);
     const threshold = await idleGapIn(tx, Number.POSITIVE_INFINITY);
@@ -352,6 +356,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     return ok(event.type === "note.added" ? "ok" : "return-due");
   }
 
+  /** Whether the log of all cells is still the one these cells were read from. */
+  async function admitCellsIn(tx: IDBTransaction, basedOn: LogRevision): Promise<R<"ok" | "cells-stale">> {
+    const stored = await getAll(tx, "cellEvents", asCellEvent);
+    return stored.ok ? ok(isAt(basedOn, stored.value) ? "ok" : "cells-stale") : stored;
+  }
+
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
   const write = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readwrite", work);
 
@@ -361,7 +371,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     problems: readonly string[],
     decode: Decoder<T>,
     deleted: (tx: IDBTransaction) => Promise<R<boolean>>,
-    admit?: (tx: IDBTransaction) => Promise<R<"ok" | "stale" | "return-due">>,
+    admit?: (tx: IDBTransaction) => Promise<R<"ok" | "stale" | "return-due" | "cells-stale">>,
     added?: (tx: IDBTransaction) => Promise<void>,
   ): Promise<R<AppendOutcome>> {
     const bad = invalidInput<AppendOutcome>(store, problems);
@@ -640,9 +650,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         return ok(summaries);
       }),
 
-    /** Stores one cell event. An event of a deleted cell is not stored (engine.md 1.3). */
-    appendCellEvent: (event: CellEvent): Promise<R<AppendOutcome>> =>
-      appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId)),
+    /**
+     * Stores one cell event. An event of a deleted cell is not stored (engine.md 1.3), nor is one
+     * whose ground changed: `basedOn` is the version of the log of all cells that it was built from.
+     */
+    appendCellEvent: (event: CellEvent, basedOn?: LogRevision): Promise<R<AppendOutcome>> =>
+      appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId), basedOn === undefined ? undefined : (tx) => admitCellsIn(tx, basedOn)),
 
     /** One cell's events, or every cell event when no id is given. */
     listCellEvents: (cellId?: string): Promise<R<CellEvent[]>> =>

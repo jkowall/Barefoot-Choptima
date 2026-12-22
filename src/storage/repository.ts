@@ -531,7 +531,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       await write([...STORES], (tx) => mergeIn(tx, "settings", settings)),
 
     /** Why runs that their entries show as whole are not (documentation/sync.md section 7.6). */
-    listRunHolds: (runId?: string): Promise<R<readonly RunHold[]>> => read(["runEvents", "secondVersions", "held", "runMarks"], (tx) => holdsIn(tx, runId)),
+    listRunHolds: (runId?: string): Promise<R<readonly RunHold[]>> => read(["runEvents", "runRecords", "secondVersions", "held", "runMarks"], (tx) => holdsIn(tx, runId)),
 
     /** What sync keeps and does here (documentation/sync.md). */
     sync: sync.api,
@@ -555,8 +555,11 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (!settings.ok) return settings;
         const reminders = await getAll(tx, "reminders", asReminder);
         if (!reminders.ok) return reminders;
+        const overview = await sync.overviewIn(tx);
+        if (!overview.ok) return overview;
         const partialRuns = await sync.partialRunsIn(tx);
         if (!partialRuns.ok) return partialRuns;
+        const { held, seconds } = overview.value;
         // Rule 1.3: tombstones travel; nothing else of a deleted run or cell does.
         const deletedRuns = new Set(runRecords.value.filter((record) => record.deleted).map((record) => record.id));
         const deletedCells = new Set(cellRecords.value.filter((record) => record.deleted).map((record) => record.id));
@@ -573,6 +576,8 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           drafts: drafts.value.filter((draft) => !deletedRuns.has(draft.runId)),
           reminders: reminders.value,
           ...(partialRuns.value.length === 0 ? {} : { partialRuns: partialRuns.value }),
+          ...(held.length === 0 ? {} : { held }),
+          ...(seconds.length === 0 ? {} : { secondVersions: seconds }),
         });
       }),
 
@@ -676,6 +681,11 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!queued.ok) return queued;
         }
         if (conflicts.length > 0) return fail({ code: "conflicting-event", store: "cellEvents", ids: conflicts.sort() });
+        // What the file's device held of the server's, and could not apply or keeps beside another.
+        const seconds = await sync.takeSecondsIn(tx, doc.secondVersions ?? []);
+        if (!seconds.ok) return seconds;
+        const retried = await sync.retryIn(tx, doc.held ?? [], false);
+        if (!retried.ok) return retried;
 
         // Drafts are judged against the events as merged. First the ones stored here, which an event
         // this file brought in may spend, so that none of them stands in the way of the file's.

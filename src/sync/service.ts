@@ -189,11 +189,14 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       case "rate-limited":
       case "storage":
       case "account-changed":
+        // A write during this try planned one of its own, which would pass over the wait.
+        cancel("written");
         regularIn(Math.min(FIRST_RETRY_MS * 2 ** failures, REGULAR_MS));
         failures += 1;
         return;
       default:
         // Signed out, switched off, or a question for the diver: a timer would only ask again.
+        cancel("written");
         nextRegularAt = undefined;
         return;
     }

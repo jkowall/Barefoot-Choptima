@@ -324,3 +324,16 @@ describe("field stamps the codec refuses", () => {
     for (const name of ["diverName", "signals", "linearityThresholds"]) expect(settingsProblems({ ...settings, fieldStamps: { at: settings.updated, stamps: { ...settings.fieldStamps?.stamps, [name]: stamp(1) } } })).toHaveLength(1);
   });
 });
+
+describe("keys this build does not know, in imports", () => {
+  it("merge the same in any order, with a null, an empty text, a value, or none", () => {
+    const at = "1797681600000-0000-aaaaaaaaaaaaaaaa";
+    const versions = [undefined, null, "", "x", "y"].map((later) => ({ pressureUnit: "psi", updated: at, ...(later === undefined ? {} : { later }) }) as unknown as Settings);
+    const merge = (a: Settings, b: Settings) => mergeRecords("settings", a, b, "import");
+    const laterOf = (record: Settings) => (record as unknown as { later?: unknown }).later;
+    for (const a of versions) for (const b of versions) for (const c of versions) {
+      expect(laterOf(merge(merge(a, b), c))).toBe(laterOf(merge(a, merge(b, c))));
+      expect(laterOf(merge(a, b))).toBe(laterOf(merge(b, a)));
+    }
+  });
+});

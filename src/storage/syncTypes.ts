@@ -52,6 +52,11 @@ export interface SyncState {
   readonly step: "pull" | "push";
   /** How many answers this device has taken in. One asked for before the latest cannot end the pull (section 9.2). */
   readonly answers: number;
+  /**
+   * Cell entries sent since the pull was last at its end. The server keeps none of a cell that is
+   * deleted there, so until the rest is here nothing says that it took them (section 5.4).
+   */
+  readonly sentCells?: readonly string[];
   /** When everything the server had was last here, and everything that waited was there. */
   readonly syncedAt?: Instant;
 }
@@ -71,18 +76,6 @@ export interface ArrivingPull {
   readonly accountId: string;
 }
 
-/** An entry of a run that a device held and could not apply, by its own id and stamp, whatever they are, and the accounts it came from. */
-export interface HeldEntry {
-  readonly id: string;
-  readonly hlc: string;
-  readonly accounts: readonly string[];
-}
-/** An entry of which a device held two versions, and the accounts the one not in the file came from. */
-export interface ConflictingEntry {
-  readonly id: string;
-  readonly accounts: readonly string[];
-}
-
 /** Why a run can read as whole here and not be (section 8.6). Kept beside the run, one for each. */
 export interface RunMarks {
   readonly runId: string;
@@ -90,12 +83,10 @@ export interface RunMarks {
   readonly arriving: readonly (ArrivingPull & { readonly exported?: true })[];
   /** Pulls known to have reached their end, passed on so that a file made during one stops counting. */
   readonly arrived: readonly string[];
-  /** Entries a file's device held and could not apply. */
-  readonly held: readonly HeldEntry[];
   /** Entries of version 0.1.0 that only a pull, or a file that marked them, brought: this device must not link them. */
   readonly foreign: readonly string[];
-  /** Entries a file's device held two versions of. */
-  readonly conflicting: readonly ConflictingEntry[];
+  /** Entries came here before the run's record did, so which unit it is of is not known. Ends once a record is here. */
+  readonly headerless?: true;
 }
 
 /** What a file says of a run its own device did not show as whole (section 8.6). */
@@ -103,9 +94,8 @@ export interface PartialRun {
   readonly runId: string;
   readonly arriving?: readonly ArrivingPull[];
   readonly arrived?: readonly string[];
-  readonly held?: readonly HeldEntry[];
   readonly uncovered?: readonly string[];
-  readonly conflicting?: readonly ConflictingEntry[];
+  readonly headerless?: true;
 }
 
 /** What keeps a run unresolved that its entries do not show. A run with none of it has no hold. */
@@ -117,8 +107,8 @@ export interface RunHold {
   readonly arriving: boolean;
   /** Entries of version 0.1.0 that nothing vouches for. */
   readonly uncovered: readonly string[];
-  /** Entries with two versions. */
-  readonly conflicting: readonly string[];
+  /** Its record, which names its unit, has not come here, or is held while the one here names none. */
+  readonly headerless: boolean;
 }
 
 /** A cell deleted on another device, and the cells that put back in service here (section 5.4). Shown until dismissed. */

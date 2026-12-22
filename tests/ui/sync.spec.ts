@@ -170,7 +170,7 @@ test("a run with an entry this device cannot apply counts as no finished list, a
   await expect(group).toContainText("1 change from a newer version of the app. Update the app on this device.");
   await accessible(phone.page);
   await phone.page.goto("/#/run");
-  await expect(phone.page.getByText("This run has changes from another device that are not applied here")).toBeVisible();
+  await expect(phone.page.getByText("Some of this run's records from another device are missing here")).toBeVisible();
   await expect(phone.page.getByRole("button", { name: /^Complete/ })).toHaveCount(0);
   await expect(phone.page.getByRole("button", { name: "Abandon the run" })).toBeVisible();
   await accessible(phone.page);
@@ -286,4 +286,39 @@ test("a run deleted on another device while it is open says so, and no other run
   await accessible(phone.page);
   await phone.page.getByRole("button", { name: "Go to Today" }).click();
   await expect(phone.page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+});
+
+test("a finished run deleted on another device while a note is typed for it gives its place to no other run", async ({ browser }) => {
+  const server = createServer();
+  const { page } = await device(browser, server, "account-1");
+  await acceptAndSetUp(page, "Second generation");
+  for (const list of ["Survival", "Assembly"]) {
+    await page.goto("/#/today");
+    await page.getByRole("button", { name: new RegExp(`^Start ${list}`) }).first().click();
+    await page.getByRole("button", { name: "All steps" }).click();
+    await page.getByRole("button", { name: "Abandon the run" }).click();
+    await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+    await expect(activeCard(page)).toHaveCount(0);
+    await page.clock.runFor(1_000);
+  }
+  await startSyncing(page);
+  // Opened again, the runner comes to the latest one by itself.
+  await page.reload();
+  await page.goto("/#/run");
+  await page.getByRole("button", { name: "Add a note" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Meant for the Assembly run");
+  const events = server.rows().filter((row) => row.kind === "runEvent" && row.body?.includes("assembly"));
+  const { runId } = (JSON.parse(events[0]?.body ?? "") as { value: { runId: string } }).value;
+  server.db.raw.prepare("INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES ('account-1', 'runRecord', ?, ?, 'elsewhere', 1, NULL, 0)").run(runId, (events[0]?.hlc ?? "").replace(/[^-]+$/, "elsewhere1"));
+  await page.clock.runFor(301_000);
+  await expect(page.getByText("This run was deleted")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Go to Today" }).click();
+  // The run it came to by itself is let go on the way out, so a run in progress comes first again.
+  await page.goto("/#/run");
+  await expect(page.getByRole("button", { name: "Add a note" })).toBeVisible();
+  await page.goto("/#/today");
+  await page.getByRole("button", { name: /^Start Survival/ }).first().click();
+  await expect(activeCard(page)).toBeVisible();
 });

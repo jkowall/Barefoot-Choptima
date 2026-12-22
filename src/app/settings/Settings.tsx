@@ -424,8 +424,13 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
   const setUnitSerial = (serial: string) => setDraft({ name: diverName, serial, base });
   const [outcome, setOutcome] = useState<Outcome>(undefined);
   const submit = async () => {
-    // Storage refuses text with surrounding space: trim, and leave the field out when nothing is left.
-    const error = await updateSettings({ diverName: trimmedOrAbsent(diverName), unitSerial: trimmedOrAbsent(unitSerial) });
+    // Only what was typed over: the other field can have changed in another tab, or on another device,
+    // and a serial that is put back makes the builds of another unit count. Storage refuses text with
+    // surrounding space: trim, and remove the field when nothing is left.
+    const error = await updateSettings({
+      ...(diverName === storedName ? {} : { diverName: trimmedOrAbsent(diverName) }),
+      ...(unitSerial === storedSerial ? {} : { unitSerial: trimmedOrAbsent(unitSerial) }),
+    });
     setOutcome(error === undefined ? "saved" : "not-saved");
     if (error === undefined) setDraft(undefined);
   };

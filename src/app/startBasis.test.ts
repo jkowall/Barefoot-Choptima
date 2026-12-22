@@ -1,12 +1,13 @@
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChecklistKind, UnitGeneration } from "../checklists/types";
+import { abandonRun, DEFAULT_LINEARITY_THRESHOLDS } from "../engine";
 import type { RunEvent } from "../engine";
 import { driveRun } from "../engine/testing/realRuns";
 import { installEvent } from "./cellActions";
 import { startList } from "./start";
 import { lastBuild, startBasis, type StartBasis } from "./startBasis";
-import { deleteRun, importDocument, openApp, recordCellEvent, saveCellRecord, updateSettings, useApp, type LoadedRun } from "./store";
+import { deleteRun, importDocument, issueOn, openApp, recordCellEvent, saveCellRecord, updateSettings, useApp, type LoadedRun } from "./store";
 
 const HOUR = 3_600_000;
 const build = (seed: number, generation: UnitGeneration = "gen2", kind: ChecklistKind = "assembly", startSeconds = 0): readonly RunEvent[] => driveRun({ kind, generation, seed, startSeconds }).events;
@@ -94,6 +95,25 @@ for (const generation of ["gen1", "gen2"] as const) {
       await importRuns(unnamed);
       expect(await updateSettings({ unitSerial: "C" })).toBeUndefined();
       expect(lastBuild(useApp.getState(), Date.now()).latest?.runId).toBe(unnamed[0]?.runId);
+    });
+
+    it("lets a run be abandoned whose latest entry has another version under a later stamp", async () => {
+      expect(await startList({ kind: "survival" }, generation, shown("survival"))).toMatchObject({ ok: true });
+      const running = () => useApp.getState().runs.find((run) => run.state.kind === "survival");
+      const first = running()?.events[0];
+      const repo = useApp.getState().repo;
+      if (first === undefined || repo === undefined) throw new Error("no run");
+      const [stored, later] = [await repo.exportAll(), await repo.nextStamp()];
+      if (!stored.ok || !later.ok) throw new Error("no file");
+      const second = { kind: "runEvent", id: first.id, hlc: later.value, deviceId: "elsewhere", parent: `runRecord:${first.runId}`, accounts: ["a"], event: { ...first, hlc: later.value } };
+      expect(await importDocument({ ...stored.value, secondVersions: [second] }, false)).toMatchObject({ ok: true });
+      const run = running();
+      if (run?.content === undefined) throw new Error("no run");
+      const { definition } = run.content;
+      expect(run.events).toHaveLength(2);
+      expect(run.state.lastHlc < later.value).toBe(true);
+      expect(await issueOn(run, (context, state) => abandonRun(definition, state, { linearityThresholds: DEFAULT_LINEARITY_THRESHOLDS }, context))).toMatchObject({ ok: true });
+      expect(running()?.state.status).toBe("abandoned");
     });
 
     it("does not start for a unit that Settings no longer names", async () => {

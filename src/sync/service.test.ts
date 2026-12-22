@@ -280,4 +280,22 @@ describe("when this tab syncs", () => {
     await pass(2 * REGULAR_MS);
     expect(world.calls).toHaveLength(1);
   });
+
+  it("does not let a write made during a sync that failed pass over the wait", async () => {
+    const { world, service } = setUp({ state: synced });
+    world.waiting = 1;
+    let answer: (result: CallResult) => void = () => undefined;
+    world.answer = () => new Promise((resolve) => { answer = resolve; });
+    const running = service.now();
+    await pass(1_000);
+    service.written();
+    answer({ kind: "offline" });
+    await running;
+    expect(world.calls).toHaveLength(1);
+    await pass(FIRST_RETRY_MS - 1_000);
+    expect(world.calls).toHaveLength(1);
+    await pass(1_000);
+    expect(world.calls).toHaveLength(2);
+    service.close();
+  });
 });

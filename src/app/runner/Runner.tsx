@@ -35,10 +35,20 @@ export function Runner() {
   // replaces the active run must still say that nothing was recorded.
   const [message, setMessage] = useState<{ readonly runId: string; readonly message: ScreenMessage | undefined } | undefined>(undefined);
   const gone = chosenRunGone(runs, currentRunId);
-  // The run in progress that the runner came to by itself is the one chosen from here on, so that
-  // its deletion elsewhere is noticed.
-  const picked = currentRunId === undefined && run?.state.status === "active" ? run.runId : undefined;
-  useEffect(() => { if (picked !== undefined) selectRun(picked); }, [picked]);
+  // The run that the runner came to by itself is the one chosen from here on, so that its deletion
+  // elsewhere is noticed and no other run takes its place under what the diver is typing. One that
+  // had ended is let go again when the diver leaves: the next time, a run in progress comes first.
+  const picked = currentRunId === undefined && run !== undefined ? run.runId : undefined;
+  const ended = run !== undefined && run.state.status !== "active";
+  const letGo = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (picked === undefined) return;
+    letGo.current = ended ? picked : undefined;
+    selectRun(picked);
+  }, [picked, ended]);
+  useEffect(() => () => {
+    if (letGo.current !== undefined && useApp.getState().currentRunId === letGo.current) selectRun(undefined);
+  }, []);
   if (settings === undefined) return null;
   if (gone) {
     return (
@@ -82,7 +92,7 @@ export function Runner() {
   const shown = message?.runId === run.runId ? message.message : undefined;
   const runId = run.runId;
   if (run.state.status !== "active") {
-    return <Summary content={run.content} message={shown} run={run} />;
+    return <Summary content={run.content} key={run.runId} message={shown} run={run} />;
   }
   return <ActiveRun content={run.content} error={shown} key={run.runId} run={run} setError={(next) => setMessage({ runId, message: next })} />;
 }

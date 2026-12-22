@@ -610,9 +610,12 @@ export async function importDocument(document: unknown, allowFutureStamps: boole
   return { ok: true, report: imported.value };
 }
 
-/** The revision of a run as this tab holds it: its latest stamp and how many events it has. */
+/**
+ * The revision of a run as this tab holds it: its latest stamp and how many events it has. Of the
+ * events, as storage reads it, not of the state: of two versions of one entry the state has one.
+ */
 export function revisionOf(run: LoadedRun): RunRevision {
-  return { lastHlc: run.state.lastHlc, eventCount: run.events.length };
+  return { lastHlc: run.events.reduce<string>((latest, { hlc }) => (hlc > latest ? hlc : latest), ""), eventCount: run.events.length };
 }
 
 /**

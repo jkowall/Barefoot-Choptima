@@ -599,3 +599,31 @@ test("an action refused because another tab abandoned the run still says so on t
   await expect(activeCard(first)).toHaveCount(0);
   await deliverChanges(first);
 });
+
+test("a name saved in a tab that has not heard of a new unit serial leaves the serial as it is", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  const people = await openSetting(first, "Diver and unit");
+  await people.getByLabel("Unit serial").fill("CM-0001");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("Saved")).toBeVisible();
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  const there = await openSetting(second, "Diver and unit");
+  await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  await holdChanges(first);
+  await there.getByLabel("Unit serial").fill("CM-0002");
+  await there.getByRole("button", { name: "Save" }).click();
+  await expect(there.getByText("Saved")).toBeVisible();
+  // This tab still shows the first serial. It saves the name alone, and then shows what is stored.
+  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  await people.getByLabel("Diver name").fill("Ana");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0002");
+  await second.reload();
+  await openSetting(second, "Diver and unit");
+  await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0002");
+  await expect(there.getByLabel("Diver name")).toHaveValue("Ana");
+});

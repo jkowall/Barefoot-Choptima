@@ -212,7 +212,9 @@ export async function context(device: Device): Promise<CommandContext> {
 }
 
 export async function start(device: Device, runId: string): Promise<void> {
-  await issue(device.repo, (c) => startRun(definition, null, { runId, textPack }, c));
+  const started = startRun(definition, null, { runId, textPack }, await context(device));
+  if (!started.ok) throw new Error(started.error.code);
+  value(await device.repo.startRun([started.value], () => ({ diver: "", unitSerial: "", location: "", buddy: "" })));
 }
 
 export async function command(device: Device, runId: string, make: (state: NonNullable<ReturnType<typeof foldRun>>, context: CommandContext) => CommandResult): Promise<RunEvent> {

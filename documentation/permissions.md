@@ -14,8 +14,8 @@ Database `barefoot-choptima` (see [storage.md](storage.md)):
 | `cellRecords`, `cellEvents` | Cells: serials, dates, status, notes, and the history of installs, marks, and retirement |
 | `settings` | Unit generation, pressure unit, time limits, thresholds, timer signals, optional diver name and unit serial, the acknowledgement |
 | `drafts` | What was typed in a step but not completed |
-| `runMarks` | For a run that an imported file says is held in part: why |
-| `sync`, `outbox`, `unsent`, `held`, `secondVersions`, `exchanged` | Sync's own state. Empty on a device that never started syncing, which is every device while sync is off |
+| `runMarks` | For a run that is here in part, as sync or an imported file left it: why |
+| `sync`, `outbox`, `unsent`, `held`, `secondVersions`, `exchanged` | Sync's own state. Empty on a device that never started syncing, which is every device while sync is off, unless it imported a file from one that did |
 | `device` | A random device id, the last clock stamp this installation issued, and which runs in progress are owed a return after a gap, by run id and clock stamp |
 
 Two more items sit in the browser's `localStorage`: the time of the last export on this device (`src/platform/lastExport.ts`) and a copy of the theme choice so the first paint uses it (`src/platform/theme.ts`, read before the stylesheet paints by `public/theme-boot.js`, a same-origin script in the page head). Neither is exported or synced, and nor is the `device` store. The calendar file is made on the device and handed to the browser's download; nothing is sent.

@@ -18,7 +18,7 @@ import type { Decoder, R } from "./records";
 import { DEVICE_KEY, SETTINGS_KEY, SYNC_STATE_KEY } from "./schema";
 import { DEFAULT_IDLE_GAP_SECONDS } from "./types";
 import type { RepositoryOptions } from "./repository";
-import type { ConflictingEntry, DeviceMeta, HeldChange, HeldEntry, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
+import type { DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
 
 export function parentKey(kind: TombstoneKind, id: string): ParentKey {
   return `${kind}:${id}`;
@@ -29,26 +29,16 @@ export function asOwn<T>(value: unknown): T | undefined {
   return isObject(value) ? (value as T) : undefined;
 }
 
-/** Entries that name the same version, as one that came from the accounts of all of them. */
-export function joined<T extends { readonly id: string; readonly hlc?: string; readonly accounts: readonly string[] }>(entries: readonly T[]): readonly T[] {
-  const byKey = new Map<string, T>();
-  for (const entry of entries) {
-    const key = JSON.stringify([entry.id, entry.hlc]);
-    const known = byKey.get(key);
-    byKey.set(key, known === undefined ? entry : { ...known, accounts: [...new Set([...known.accounts, ...entry.accounts])] });
-  }
-  return [...byKey.values()];
-}
-
 /** What a run's own entries do not show of it (sync.md 7.6 and 8.6). */
 interface RunParts {
   readonly runId: string;
-  readonly held: readonly HeldEntry[];
+  /** Its entries that are held. */
+  readonly held: readonly HeldChange[];
   readonly arriving: RunMarks["arriving"];
   readonly uncovered: readonly string[];
-  readonly conflicting: readonly ConflictingEntry[];
-  /** Of the held ones, those stored under the same id and stamp with other content. */
-  readonly otherVersions: readonly ConflictingEntry[];
+  readonly headerless: boolean;
+  /** The second versions of its entries. Its entries show these themselves. */
+  readonly seconds: readonly SecondVersion[];
 }
 
 export type Core = ReturnType<typeof createCore>;
@@ -363,10 +353,10 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
 
   async function marksIn(tx: IDBTransaction, runId: string): Promise<R<RunMarks>> {
     const marks = await getOne(tx, "runMarks", runId, asOwn<RunMarks>);
-    return marks.ok ? ok(marks.value ?? { runId, arriving: [], arrived: [], held: [], foreign: [], conflicting: [] }) : marks;
+    return marks.ok ? ok(marks.value ?? { runId, arriving: [], arrived: [], foreign: [] }) : marks;
   }
   function saysNothing(marks: RunMarks): boolean {
-    return [marks.arriving, marks.arrived, marks.held, marks.foreign, marks.conflicting].every((list) => list.length === 0);
+    return marks.headerless !== true && [marks.arriving, marks.arrived, marks.foreign].every((list) => list.length === 0);
   }
   async function putMarksIn(tx: IDBTransaction, marks: RunMarks): Promise<void> {
     const store = tx.objectStore("runMarks");
@@ -376,15 +366,14 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
 
   /**
    * Why each run that is not whole here is not, where its entries do not show it (sync.md 7.6 and
-   * 8.6): an entry of it is held, the pull that brings it goes on, or nothing vouches for an entry
-   * of version 0.1.0. With `runId`, that run's alone.
+   * 8.6): an entry of it is held, the pull that brings it goes on, nothing vouches for an entry of
+   * version 0.1.0, or nothing here says which unit it is of. With `runId`, that run's alone.
    */
   async function holdsIn(tx: IDBTransaction, runId?: string): Promise<R<readonly RunHold[]>> {
     const parts = await partsIn(tx, runId);
     if (!parts.ok) return parts;
-    const ids = (entries: readonly { readonly id: string }[]) => [...new Set(entries.map((entry) => entry.id))];
-    const holds = parts.value.map((part): RunHold => ({ runId: part.runId, held: ids(part.held), arriving: part.arriving.length > 0, uncovered: part.uncovered, conflicting: ids(part.conflicting) }));
-    return ok(holds.filter((hold) => hold.arriving || hold.held.length > 0 || hold.uncovered.length > 0 || hold.conflicting.length > 0));
+    const holds = parts.value.map(({ runId: id, held, arriving, uncovered, headerless }): RunHold => ({ runId: id, held: [...new Set(held.map((change) => change.id))], arriving: arriving.length > 0, uncovered, headerless }));
+    return ok(holds.filter((hold) => hold.arriving || hold.headerless || hold.held.length > 0 || hold.uncovered.length > 0));
   }
 
   /** What this device has word of for each run and does not hold in it, whichever store says so, and from which accounts. */
@@ -394,34 +383,40 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     if (!heldAll.ok) return heldAll;
     const marksAll = runId === undefined ? await getAll(tx, "runMarks", asOwn<RunMarks>) : await marksIn(tx, runId);
     if (!marksAll.ok) return marksAll;
-    const seconds = await getAll(tx, "secondVersions", asOwn<SecondVersion>, only === undefined ? undefined : { name: "parent", key: only });
-    if (!seconds.ok) return seconds;
+    const secondsAll = await getAll(tx, "secondVersions", asOwn<SecondVersion>, only === undefined ? undefined : { name: "parent", key: only });
+    if (!secondsAll.ok) return secondsAll;
     const marks = new Map((Array.isArray(marksAll.value) ? marksAll.value : [marksAll.value]).filter((mark) => !saysNothing(mark)).map((mark) => [mark.runId, mark]));
-    const held = new Map<string, HeldEntry[]>();
-    const conflicting = new Map<string, ConflictingEntry[]>();
-    const add = <T>(map: Map<string, T[]>, parent: string | undefined, entry: T) => {
-      const run = parent?.startsWith("runRecord:") === true ? parent.slice("runRecord:".length) : undefined;
-      if (run !== undefined) map.set(run, [...(map.get(run) ?? []), entry]);
+    const byRun = <T extends { readonly parent?: ParentKey }>(entries: readonly T[]) => {
+      const lists = new Map<string, T[]>();
+      for (const entry of entries) {
+        if (entry.parent?.startsWith("runRecord:") !== true) continue;
+        const run = entry.parent.slice("runRecord:".length);
+        lists.set(run, [...(lists.get(run) ?? []), entry]);
+      }
+      return lists;
     };
-    for (const { kind, parent, id, hlc, accounts } of heldAll.value) if (kind === "runEvent") add(held, parent, { id, hlc, accounts });
-    for (const { parent, id, accounts } of seconds.value) add(conflicting, parent, { id, accounts });
+    const [held, seconds] = [byRun(heldAll.value), byRun(secondsAll.value)];
     const parts: RunParts[] = [];
-    for (const id of new Set([...marks.keys(), ...held.keys(), ...conflicting.keys()])) {
-      const events = await eventsIn(tx, id);
-      if (!events.ok) return events;
+    for (const id of new Set([...marks.keys(), ...held.keys(), ...seconds.keys()])) {
       const mark = marks.get(id);
-      const isStored = (entry: HeldEntry) => events.value.some((event) => event.id === entry.id && event.hlc === entry.hlc);
-      const foreign = new Set(mark?.foreign ?? []);
       const heldHere = held.get(id) ?? [];
+      const headerHeld = heldHere.some((change) => change.kind === "runRecord");
+      let headerless = false;
+      if (headerHeld || mark?.headerless === true) {
+        const record = await getOne(tx, "runRecords", id, asRunRecord);
+        if (!record.ok) return record;
+        headerless = record.value === undefined || (headerHeld && record.value.header.unitSerial.trim() === "");
+      }
+      const foreign = new Set(mark?.foreign ?? []);
+      const events = foreign.size === 0 ? ok<RunEvent[]>([]) : await eventsIn(tx, id);
+      if (!events.ok) return events;
       parts.push({
         runId: id,
-        // One that a file told of is here once an entry with its id and stamp is. One held here is
-        // not applied, though an entry with its id and stamp is stored: it is another version of it.
-        held: joined([...heldHere, ...(mark?.held ?? []).filter((entry) => !isStored(entry))]),
+        held: heldHere.filter((change) => change.kind === "runEvent"),
         arriving: mark?.arriving ?? [],
-        uncovered: foreign.size === 0 ? [] : uncoveredEntries(events.value).filter((event) => foreign.has(event)),
-        conflicting: joined([...(conflicting.get(id) ?? []), ...(mark?.conflicting ?? [])]),
-        otherVersions: joined(heldHere.filter(isStored).map(({ id: event, accounts }) => ({ id: event, accounts }))),
+        uncovered: uncoveredEntries(events.value).filter((event) => foreign.has(event)),
+        headerless,
+        seconds: seconds.get(id) ?? [],
       });
     }
     return ok(parts);
@@ -442,7 +437,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const parts = await partsIn(tx, runId);
     if (!parts.ok) return parts;
     const elsewhere = (entries: readonly { readonly accounts: readonly string[] }[]) => entries.some(({ accounts }) => !accounts.includes(accountId));
-    const isPart = parts.value.some((part) => part.arriving.some((pull) => pull.accountId !== accountId) || elsewhere(part.held) || elsewhere(part.conflicting));
+    const isPart = parts.value.some((part) => part.arriving.some((pull) => pull.accountId !== accountId) || elsewhere(part.held) || elsewhere(part.seconds));
     const [from, to] = [tx.objectStore(isPart ? "outbox" : "unsent"), tx.objectStore(isPart ? "unsent" : "outbox")];
     for (const key of await request(from.index("parent").getAllKeys(parentKey("runRecord", runId)))) {
       const entry = asOwn<{ readonly value: OutboxEntry | UnsentEntry }>(await request(from.get(key)))?.value;

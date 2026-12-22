@@ -42,15 +42,14 @@ function holdWords(hold: RunHold): readonly (readonly [title: string, body: stri
     ...(hold.held.length > 0 ? [[SYNC.runHeldTitle, SYNC.runHeld] as const] : []),
     // While records arrive, what they lack is not known yet, so it is not said.
     ...(hold.uncovered.length > 0 && !hold.arriving ? [[SYNC.uncoveredTitle, SYNC.uncovered] as const] : []),
+    ...(hold.headerless && !hold.arriving ? [[SYNC.headerlessTitle, SYNC.headerless] as const] : []),
   ];
 }
 
 /** Why a run may lack records that its entries do not show. Nothing for a run without a hold. */
 export function HoldNotice({ run }: { readonly run: Pick<LoadedRun, "hold"> }) {
   if (run.hold === undefined) return null;
-  const words = holdWords(run.hold);
-  const shown = words.length === 0 ? [[SYNC.otherVersionTitle, SYNC.otherVersion] as const] : words;
-  return shown.map(([title, body]) => <Callout key={title} title={title} tone="caution"><p>{body}</p></Callout>);
+  return holdWords(run.hold).map(([title, body]) => <Callout key={title} title={title} tone="caution"><p>{body}</p></Callout>);
 }
 
 /** A version of the run's details, or of a cell, that is held says that what is shown may be out of date, and blocks nothing. */

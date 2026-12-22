@@ -14,19 +14,36 @@ function listProblems(doc: Record<string, unknown>, key: string, check: (value: 
   return list.flatMap((item, index) => check(item, `${key}[${index}]`));
 }
 
+const isText = (value: unknown) => typeof value === "string" && value !== "";
+const isAccounts = (value: unknown) => Array.isArray(value) && value.every(isText);
+
+/** A change the file's device could not apply. Its id, stamp, and body can be anything: that can be why. */
+function heldProblems(change: unknown, path: string): string[] {
+  if (!isObject(change)) return [`${path} is not an object`];
+  const problems = ["kind", "id", "hlc", "deviceId", "heldAt"].filter((key) => !isText(change[key])).map((key) => `${path}.${key} is not a text`);
+  if (typeof change.deleted !== "boolean") problems.push(`${path}.deleted is not true or false`);
+  if (change.body !== null && typeof change.body !== "string") problems.push(`${path}.body is not a text`);
+  if (!isAccounts(change.accounts)) problems.push(`${path}.accounts is not a list of ids`);
+  return problems;
+}
+
+/** Another version of an event the file holds. */
+function secondProblems(second: unknown, path: string): readonly string[] {
+  if (!isObject(second)) return [`${path} is not an object`];
+  if (second.kind !== "runEvent" && second.kind !== "cellEvent") return [`${path}.kind is not a kind of event`];
+  if (!isText(second.deviceId) || !isAccounts(second.accounts)) return [`${path} does not say where it came from`];
+  return second.kind === "runEvent" ? runEventProblems(second.event, `${path}.event`) : cellEventProblems(second.event, `${path}.event`);
+}
+
 /** What a file says of runs in part (documentation/sync.md section 8.6): lists of ids, one entry for each run. */
 function partialRunProblems(doc: Record<string, unknown>): string[] {
-  const isText = (value: unknown) => typeof value === "string" && value !== "";
   const isIds = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string" && isUuidV7(id)));
   const isPulls = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((pull) => isObject(pull) && isIds([pull.id]) && isText(pull.accountId)));
-  // An entry that could not be applied can have any id: that can be why it was not.
-  const isEntries = (value: unknown, stamped: boolean) =>
-    value === undefined || (Array.isArray(value) && value.every((entry) => isObject(entry) && isText(entry.id) && (!stamped || isText(entry.hlc)) && Array.isArray(entry.accounts) && entry.accounts.every(isText)));
   const runs = new Set<unknown>();
   return listProblems(doc, "partialRuns", (run, path) => {
     if (!isObject(run)) return [`${path} is not an object`];
     const problems = ["arrived", "uncovered"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
-    for (const key of ["held", "conflicting"]) if (!isEntries(run[key], key === "held")) problems.push(`${path}.${key} is not a list of entries`);
+    if (run.headerless !== undefined && run.headerless !== true) problems.push(`${path}.headerless is not true`);
     if (!isPulls(run.arriving)) problems.push(`${path}.arriving is not a list of pulls`);
     if (typeof run.runId !== "string" || !isUuidV7(run.runId)) problems.push(`${path}.runId is not an id`);
     if (runs.has(run.runId)) problems.push(`${path}.runId is listed twice`);
@@ -61,6 +78,8 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
     // Added after the first release: a document without the key has no reminders.
     ...(value.reminders === undefined ? [] : listProblems(value, "reminders", reminderProblems)),
     ...(value.partialRuns === undefined ? [] : partialRunProblems(value)),
+    ...(value.held === undefined ? [] : listProblems(value, "held", heldProblems)),
+    ...(value.secondVersions === undefined ? [] : listProblems(value, "secondVersions", secondProblems)),
   ];
   if (problems.length > 0) return { ok: false, error: { code: "invalid-import", problems } };
   const doc = value as unknown as ExportDocument;
@@ -104,6 +123,7 @@ function documentStamps(doc: ExportDocument): readonly string[] {
   return [
     ...doc.runEvents.map((event) => event.hlc),
     ...doc.cellEvents.map((event) => event.hlc),
+    ...(doc.secondVersions ?? []).map(({ event }) => event.hlc),
     ...doc.runRecords.map((record) => record.updated),
     ...doc.cellRecords.map((record) => record.updated),
     ...doc.drafts.map((draft) => draft.updated),

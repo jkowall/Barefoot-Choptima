@@ -5,7 +5,7 @@
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, ContentRef, UnitGeneration } from "../checklists/types";
 import type { CellEvent, CellRecord, LinearityThresholds } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
-import type { PartialRun, RunHold, SyncOverview } from "./syncTypes";
+import type { HeldChange, PartialRun, RunHold, SecondVersion, SyncOverview } from "./syncTypes";
 import type { FieldInput, FieldStamps, Hlc, Instant, PressureUnit, Progress, RunEvent, RunRecord, RunStatus } from "../engine";
 
 export type * from "./syncTypes";
@@ -214,6 +214,10 @@ export interface ExportDocument {
   readonly reminders?: readonly ReminderRecord[];
   /** Runs the exporting device did not show as whole for a reason their events do not show (documentation/sync.md section 8.6). */
   readonly partialRuns?: readonly PartialRun[];
+  /** Changes the exporting device pulled and could not apply, as it holds them. The importing device may be able to. */
+  readonly held?: readonly HeldChange[];
+  /** The other versions of events of which the exporting device holds two (documentation/sync.md section 3.2). */
+  readonly secondVersions?: readonly SecondVersion[];
 }
 
 export interface ImportReport {

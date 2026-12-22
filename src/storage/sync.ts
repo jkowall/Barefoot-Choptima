@@ -12,7 +12,7 @@ import type { RunEvent } from "../engine";
 import { MAX_CHANGES_PER_PUSH, MAX_REQUEST_BYTES, SYNC_KINDS, TOMBSTONE_KINDS } from "../sync/transport";
 import type { PulledChange, PushedChange, SyncKind, SyncPage, TombstoneKind, VersionKey } from "../sync/transport";
 import { asCellEvent, asCellRecord, asReminder, asRunEvent, asRunRecord, isObject } from "./codec";
-import { asOwn, joined, parentKey } from "./core";
+import { asOwn, parentKey } from "./core";
 import type { Core } from "./core";
 import { IMPORT_CLOCK_LIMIT_MS, IMPORT_CLOCK_TOLERANCE_MS } from "./exportFormat";
 import { request } from "./idb";
@@ -22,7 +22,7 @@ import { MUTABLE, fail, getAll, getOne, isTombstone, ok, wrap } from "./records"
 import type { R } from "./records";
 import type { RepositoryOptions } from "./repository";
 import { DEVICE_KEY, RECORD_VERSION, STORES, SYNC_STATE_KEY } from "./schema";
-import type { CellNotice, ConflictingEntry, Exchanged, ExportDocument, HeldChange, HeldEntry, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
+import type { CellNotice, Exchanged, ExportDocument, HeldChange, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
 
 type Transact = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => Promise<R<T>>;
 
@@ -109,7 +109,7 @@ function parentOf(change: Pick<PulledChange, "kind" | "id">, body: Record<string
 
 export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "randomBytes">, core: Core, read: Transact, write: Transact) {
   const { nowMs, randomBytes } = options;
-  const { stateIn, stampIn, putRecordIn, queueingIn, queueRecordIn, queueRunEventIn, queueCellEventIn, republishIn, mergeIn, deviceIn, observeIn, secondsIn, eventsIn, allCellEventsIn, marksIn, putMarksIn, partsIn, placeRunIn, linkRunIn, dropSpentDraftsIn, runDeletedIn } = core;
+  const { stateIn, stampIn, putRecordIn, queueingIn, queueRecordIn, queueRunEventIn, queueCellEventIn, republishIn, mergeIn, deviceIn, observeIn, secondsIn, changeIn, eventsIn, allCellEventsIn, marksIn, putMarksIn, partsIn, placeRunIn, linkRunIn, dropSpentDraftsIn, runDeletedIn } = core;
 
   async function putStateIn(tx: IDBTransaction, state: SyncState): Promise<void> {
     await request(tx.objectStore("sync").put(wrap(state), SYNC_STATE_KEY));
@@ -130,6 +130,17 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     if (!known.ok) return known;
     if (known.value === undefined || known.value.hlc < hlc) await request(tx.objectStore("exchanged").put(wrap({ accountId, kind, id, hlc } satisfies Exchanged)));
     return ok(undefined);
+  }
+
+  /**
+   * Notes what the server of an account has shown it holds. Not an event kept as a second version, or
+   * held: the one stored here under its id is another, which that server may lack. And a deletion that
+   * is held deleted nothing here, so one of this device's own still has to go out.
+   */
+  async function noteExchangedIn(tx: IDBTransaction, accountId: string, change: Omit<PulledChange, "seq">, outcome: Outcome): Promise<R<void>> {
+    const { kind, id, hlc, deleted } = change;
+    if (!isSyncKind(kind) || outcome === "held" || outcome === "second") return ok(undefined);
+    return deleted || kind === "runEvent" || kind === "cellEvent" ? exchangedIn(tx, accountId, { kind, id, hlc }) : ok(undefined);
   }
 
   /** The version of a record this change carries, checked by section 6, steps 2 to 4, or why it is held. */
@@ -182,7 +193,16 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       await request(tx.objectStore("held").put(wrap({ ...held, accounts: [...new Set([...held.accounts, ...accounts])] })));
       return ok("held");
     };
-    if (gone.value && !(change.deleted && isTombstoneKind(change.kind))) return ok("deleted");
+    if (gone.value && !(change.deleted && isTombstoneKind(change.kind))) {
+      // Section 9.5: a version with this device's id, under the very stamp it deleted the record with.
+      if (isTombstoneKind(change.kind) && deviceOf(change.hlc) === intake.deviceId) {
+        const { store, decode } = MUTABLE[change.kind];
+        const stored = await getOne<{ readonly updated: string }>(tx, store, change.id, decode);
+        if (!stored.ok) return stored;
+        if (stored.value?.updated === change.hlc) intake.copy = true;
+      }
+      return ok("deleted");
+    }
     const version = readChange(change, body);
     if (typeof version === "string") return hold(version);
     if ("event" in version) {
@@ -200,10 +220,18 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       // Section 9.5: this device holds every version it made, or a later one.
       const stored = await getOne<{ readonly updated: string }>(tx, MUTABLE[version.kind].store, change.id, MUTABLE[version.kind].decode);
       if (!stored.ok) return stored;
-      if (!gone.value && (stored.value === undefined || stored.value.updated < change.hlc)) intake.copy = true;
+      if (!gone.value && (stored.value === undefined || stored.value.updated < change.hlc || (change.deleted && stored.value.updated === change.hlc))) intake.copy = true;
     }
     const merged = elsewhere ? await mergeIn(tx, version.kind, fromPull(version.kind, version.record), "import") : await mergeIn(tx, version.kind, version.record as never, "pull");
-    if (merged.ok) return ok("merged");
+    if (merged.ok) {
+      if (version.kind === "runRecord") {
+        const marks = await marksIn(tx, change.id);
+        if (!marks.ok) return marks;
+        const { headerless, ...rest } = marks.value;
+        if (headerless === true) await putMarksIn(tx, rest);
+      }
+      return ok("merged");
+    }
     return merged.error.code === "invalid-input" ? hold("merge-failed") : merged;
   }
 
@@ -218,12 +246,16 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       outcome = "added";
       if (kind === "runEvent") {
         intake.runs.add(event.runId);
-        // Section 8.4: an entry of version 0.1.0 that came by a pull is not this device's to vouch for.
-        if (event.after === undefined) {
-          const marks = await marksIn(tx, event.runId);
-          if (!marks.ok) return marks;
-          await putMarksIn(tx, { ...marks.value, foreign: [...new Set([...marks.value.foreign, event.id])] });
-        }
+        const record = await getOne(tx, "runRecords", event.runId, asRunRecord);
+        if (!record.ok) return record;
+        const marks = await marksIn(tx, event.runId);
+        if (!marks.ok) return marks;
+        await putMarksIn(tx, {
+          ...marks.value,
+          // Section 8.4: an entry of version 0.1.0 that came by a pull is not this device's to vouch for.
+          ...(event.after === undefined ? { foreign: [...new Set([...marks.value.foreign, event.id])] } : {}),
+          ...(record.value === undefined ? { headerless: true } : {}),
+        });
       }
     } else if (canonicalJson(existing.value) !== canonicalJson(event)) {
       const seconds = await secondsIn(tx, kind, event.id);
@@ -288,6 +320,15 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     return ok([...again.values()]);
   }
 
+  /** The tombstone of a deleted record, under a fresh stamp, stored and queued. */
+  async function deleteAgainIn(tx: IDBTransaction, kind: TombstoneKind, id: string): Promise<R<void>> {
+    const updated = await stampIn(tx, nowMs());
+    if (!updated.ok) return updated;
+    const tombstone = tombstoneOf(kind, id, updated.value);
+    await putRecordIn(tx, kind, tombstone);
+    return queueRecordIn(tx, kind, id, tombstone);
+  }
+
   async function republishAgainIn(tx: IDBTransaction, again: readonly Collision[]): Promise<R<void>> {
     for (const { kind, id, deleted } of again) {
       const stored = await getOne<MutableRecords[MutableKind]>(tx, MUTABLE[kind].store, id, MUTABLE[kind].decode);
@@ -296,11 +337,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       if (kind !== "settings" && isTombstone(stored.value)) {
         // A deletion that came with the page is on the server already.
         if (!deleted) continue;
-        const updated = await stampIn(tx, nowMs());
-        if (!updated.ok) return updated;
-        const tombstone = tombstoneOf(kind, id, updated.value);
-        await putRecordIn(tx, kind, tombstone);
-        const queued = await queueRecordIn(tx, kind, id, tombstone);
+        const queued = await deleteAgainIn(tx, kind, id);
         if (!queued.ok) return queued;
         continue;
       }
@@ -356,6 +393,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     if (ids.size === 0) return ok(undefined);
     const events = await allCellEventsIn(tx);
     if (!events.ok) return events;
+    const state = await stateIn(tx);
+    if (!state.ok) return state;
+    const unsure = new Set(state.value?.sentCells ?? []);
     const cells: { cellId: string; serial: string; lost: number }[] = [];
     for (const cellId of ids) {
       const record = await getOne(tx, "cellRecords", cellId, asCellRecord);
@@ -366,7 +406,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         if (event.cellId !== cellId) continue;
         const known = accountId === undefined ? ok(undefined) : await getOne(tx, "exchanged", [accountId, "cellEvent", event.id], asOwn<Exchanged>);
         if (!known.ok) return known;
-        if (known.value === undefined) lost += 1;
+        if (known.value === undefined || unsure.has(event.id)) lost += 1;
       }
       cells.push({ cellId, serial: record.value?.serial ?? "", lost });
     }
@@ -408,12 +448,23 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     return ok(undefined);
   }
 
+  /** A run's record with nothing in it, where none is, so that a device that gets the run knows there is no more to come. Not for one whose record may still come here. */
+  async function giveHeaderIn(tx: IDBTransaction, runId: string): Promise<R<void>> {
+    const record = await getOne(tx, "runRecords", runId, asRunRecord);
+    if (!record.ok) return record;
+    const marks = await marksIn(tx, runId);
+    if (!marks.ok) return marks;
+    if (record.value !== undefined || marks.value.headerless === true) return ok(undefined);
+    const given = await changeIn(tx, "runRecord", runId, undefined, new Map());
+    return given.ok ? ok(undefined) : given;
+  }
+
   /** Section 8.6: what a file says of its runs, for each that its device did not show as whole or has word of. */
   async function partialRunsIn(tx: IDBTransaction): Promise<R<readonly PartialRun[]>> {
     const parts = await partsIn(tx);
     if (!parts.ok) return parts;
     const partial: PartialRun[] = [];
-    for (const { runId, arriving, held, uncovered, conflicting, otherVersions } of parts.value) {
+    for (const { runId, arriving, uncovered, headerless } of parts.value) {
       // A run that only a held change names, by an id no run has, is nothing a file can tell of.
       if (!isUuidV7(runId)) continue;
       const mark = await marksIn(tx, runId);
@@ -421,13 +472,10 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       const lists = {
         arriving: arriving.map(({ id, accountId }) => ({ id, accountId })),
         arrived: mark.value.arrived,
-        held,
         uncovered,
-        // Where an entry with its id and stamp is stored, a held one can only be told of as another version.
-        conflicting: joined<ConflictingEntry>([...conflicting, ...otherVersions]),
       };
       const said = Object.entries(lists).filter(([, list]) => list.length > 0);
-      if (said.length > 0) partial.push({ runId, ...Object.fromEntries(said) });
+      if (said.length > 0 || headerless) partial.push({ runId, ...Object.fromEntries(said), ...(headerless ? { headerless } : {}) });
       if (arriving.length > 0) await putMarksIn(tx, { ...mark.value, arriving: mark.value.arriving.map((pull) => ({ ...pull, exported: true })) });
     }
     return ok(partial);
@@ -448,6 +496,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     }
     const queueing = await queueingIn(tx);
     if (!queueing.ok) return queueing;
+    const state = await stateIn(tx);
+    if (!state.ok) return state;
+    let told = false;
     const union = (...lists: readonly (readonly string[] | undefined)[]) => [...new Set(lists.flatMap((list) => list ?? []))];
     for (const runId of new Set([...inFile.keys(), ...partial.keys()])) {
       const gone = await runDeletedIn(tx, runId);
@@ -460,15 +511,22 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       const unmarked = new Set((inFile.get(runId) ?? []).filter((id) => !marked.has(id)));
       const arrived = union(marks.value.arrived, run?.arrived);
       const known = new Set([...arrived, ...marks.value.arriving.map((arriving) => arriving.id)]);
+      const arriving = (run?.arriving ?? []).filter(({ id }) => !known.has(id)).map(({ id, accountId }) => ({ id, accountId, exported: true as const }));
+      told ||= arriving.some(({ accountId }) => accountId === state.value?.accountId);
+      const record = await getOne(tx, "runRecords", runId, asRunRecord);
+      if (!record.ok) return record;
       await putMarksIn(tx, {
         runId,
-        arriving: [...marks.value.arriving.filter((arriving) => !arrived.includes(arriving.id)), ...(run?.arriving ?? []).filter(({ id }) => !known.has(id)).map(({ id, accountId }) => ({ id, accountId, exported: true as const }))],
+        arriving: [...marks.value.arriving.filter(({ id }) => !arrived.includes(id)), ...arriving],
         arrived,
-        held: joined<HeldEntry>([...marks.value.held, ...(run?.held ?? [])].map(({ id, hlc, accounts }) => ({ id, hlc, accounts }))),
         foreign: union(marks.value.foreign.filter((id) => !unmarked.has(id)), [...marked].filter((id) => added.has(id))),
-        conflicting: joined<ConflictingEntry>([...marks.value.conflicting, ...(run?.conflicting ?? [])].map(({ id, accounts }) => ({ id, accounts }))),
+        ...(record.value === undefined && (marks.value.headerless === true || run?.headerless === true) ? { headerless: true } : {}),
       });
       if (!queueing.value) continue;
+      if (inFile.has(runId)) {
+        const given = await giveHeaderIn(tx, runId);
+        if (!given.ok) return given;
+      }
       const links = await linkRunIn(tx, runId);
       if (!links.ok) return links;
       for (const link of links.value) {
@@ -478,7 +536,70 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       const placed = await placeRunIn(tx, runId);
       if (!placed.ok) return placed;
     }
+    // The answer to a call that is on its way says nothing of what a pull this file tells of has
+    // still to bring, so it must not end that one's mark (section 9.2).
+    if (told && state.value !== undefined) await putStateIn(tx, { ...state.value, answers: state.value.answers + 1 });
     return ok(undefined);
+  }
+
+  /** Stores the second versions a file holds, beside the ones that are here (section 8.6). */
+  async function takeSecondsIn(tx: IDBTransaction, seconds: readonly SecondVersion[]): Promise<R<void>> {
+    if (seconds.length === 0) return ok(undefined);
+    const state = await stateIn(tx);
+    if (!state.ok) return state;
+    const meta = await deviceIn(tx);
+    if (!meta.ok) return meta;
+    const intake: Intake = { deviceId: meta.value.deviceId, accountId: state.value?.accountId, acceptAhead: false, copy: false, runs: new Set() };
+    for (const { kind, event, deviceId, accounts } of seconds) {
+      const parent = kind === "runEvent" ? parentKey("runRecord", event.runId) : parentKey("cellRecord", event.cellId);
+      const gone = await parentDeletedIn(tx, parent);
+      if (!gone.ok) return gone;
+      if (gone.value) continue;
+      const change = { kind, id: event.id, hlc: event.hlc, deviceId, deleted: false, body: null };
+      const taken = await applyEventIn(tx, kind, event as RunEvent, change, parent, false, intake, accounts, true);
+      if (!taken.ok) return taken;
+    }
+    return settleIn(tx, intake);
+  }
+
+  /**
+   * Tries held changes again, each from the first step on (section 6, step 7): those stored here that
+   * can have become readable, and those a file brings, which this device may be able to read. Returns
+   * how many are not held any longer.
+   */
+  async function retryIn(tx: IDBTransaction, brought: readonly HeldChange[], acceptAhead: boolean): Promise<R<number>> {
+    const held = await getAll(tx, "held", asOwn<HeldChange>);
+    if (!held.ok) return held;
+    const stored = held.value.filter((change) => RETRIED.includes(change.reason));
+    const tried = [...stored, ...brought].sort((a, b) => (a.hlc < b.hlc ? -1 : 1));
+    if (tried.length === 0) return ok(0);
+    const state = await stateIn(tx);
+    if (!state.ok) return state;
+    const meta = await deviceIn(tx);
+    if (!meta.ok) return meta;
+    const accountId = state.value?.accountId;
+    const cells = await cellsBeforeIn(tx, tried, accountId);
+    if (!cells.ok) return cells;
+    const intake: Intake = { deviceId: meta.value.deviceId, accountId, acceptAhead, copy: false, runs: new Set() };
+    let left = 0;
+    for (const { kind, id, hlc, deviceId } of stored) await request(tx.objectStore("held").delete([kind, id, hlc, deviceId]));
+    for (const { kind, id, hlc, deviceId, deleted, body, accounts, heldAt } of tried) {
+      const change = { kind, id, hlc, deviceId, deleted, body };
+      const outcome = await applyIn(tx, change, intake, accounts, heldAt);
+      if (!outcome.ok) return outcome;
+      const parent = kind === "runEvent" ? parentOf(change, parseBody(body)) : undefined;
+      // The run can be whole now, and what waited for that can go. Or a file brought a part it lacks.
+      if (parent !== undefined && outcome.value !== "deleted") intake.runs.add(parent.slice(parent.indexOf(":") + 1));
+      if (outcome.value === "held") continue;
+      left += 1;
+      if (accountId === undefined || !accounts.includes(accountId)) continue;
+      const noted = await noteExchangedIn(tx, accountId, change, outcome.value);
+      if (!noted.ok) return noted;
+    }
+    const noted = await noteDeletedCellsIn(tx, cells.value);
+    if (!noted.ok) return noted;
+    const settled = await settleIn(tx, intake);
+    return settled.ok ? ok(left) : settled;
   }
 
   async function overviewIn(tx: IDBTransaction): Promise<R<SyncOverview>> {
@@ -599,13 +720,8 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         for (const change of page.changes) {
           const outcome = await applyIn(tx, change, intake, [accountId]);
           if (!outcome.ok) return outcome;
-          // Of an event kept as a second version the server may not have the one stored here yet.
-          // And a deletion that is held deleted nothing here, so one of this device's own still has to go out.
-          const { kind } = change;
-          if (isSyncKind(kind) && (change.deleted ? outcome.value !== "held" : outcome.value !== "second" && (kind === "runEvent" || kind === "cellEvent"))) {
-            const noted = await exchangedIn(tx, accountId, { ...change, kind });
-            if (!noted.ok) return noted;
-          }
+          const noted = await noteExchangedIn(tx, accountId, change, outcome.value);
+          if (!noted.ok) return noted;
           const parent = change.kind === "runEvent" && outcome.value !== "deleted" ? parentOf(change, parseBody(change.body)) : undefined;
           if (parent !== undefined) brought.add(parent.slice(parent.indexOf(":") + 1));
         }
@@ -629,7 +745,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         const again = await republishAgainIn(tx, collisions.value);
         if (!again.ok) return again;
         const finished = ended && state.value.step === "push" && (await request(tx.objectStore("outbox").count())) === 0;
-        await putStateIn(tx, { ...state.value, cursor: Math.max(state.value.cursor, page.cursor), answers: state.value.answers + 1, ...(finished ? { syncedAt: new Date(nowMs()).toISOString() } : {}) });
+        const { sentCells = [], ...rest } = state.value;
+        const unsure = ended ? [] : [...new Set([...sentCells, ...sent.filter(({ kind }) => kind === "cellEvent").map(({ id }) => id)])];
+        await putStateIn(tx, { ...rest, ...(unsure.length === 0 ? {} : { sentCells: unsure }), cursor: Math.max(state.value.cursor, page.cursor), answers: state.value.answers + 1, ...(finished ? { syncedAt: new Date(nowMs()).toISOString() } : {}) });
         return ok<PageOutcome>({ kind: page.changes.length > 0 || marks > 0 ? "applied" : "unchanged", ended });
       }),
 
@@ -638,35 +756,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
      * (section 6, step 7). `acceptAhead`: the diver accepts the ones whose clock is ahead, and this
      * device's clock then follows them.
      */
-    retryHeld: (acceptAhead = false): Promise<R<number>> =>
-      write([...STORES], async (tx) => {
-        const held = await getAll(tx, "held", asOwn<HeldChange>);
-        if (!held.ok) return held;
-        const tried = held.value.filter((change) => RETRIED.includes(change.reason)).sort((a, b) => (a.hlc < b.hlc ? -1 : 1));
-        if (tried.length === 0) return ok(0);
-        const state = await stateIn(tx);
-        if (!state.ok) return state;
-        const meta = await deviceIn(tx);
-        if (!meta.ok) return meta;
-        const accountId = state.value?.accountId;
-        const cells = await cellsBeforeIn(tx, tried, accountId);
-        if (!cells.ok) return cells;
-        const intake: Intake = { deviceId: meta.value.deviceId, accountId, acceptAhead, copy: false, runs: new Set() };
-        let left = 0;
-        for (const change of tried) {
-          await request(tx.objectStore("held").delete([change.kind, change.id, change.hlc, change.deviceId]));
-          const outcome = await applyIn(tx, change, intake, change.accounts, change.heldAt);
-          if (!outcome.ok) return outcome;
-          if (outcome.value === "held") continue;
-          left += 1;
-          // The run can be whole now, and what waited for that can go.
-          if (change.kind === "runEvent" && change.parent !== undefined) intake.runs.add(change.parent.slice(change.parent.indexOf(":") + 1));
-        }
-        const noted = await noteDeletedCellsIn(tx, cells.value);
-        if (!noted.ok) return noted;
-        const settled = await settleIn(tx, intake);
-        return settled.ok ? ok(left) : settled;
-      }),
+    retryHeld: (acceptAhead = false): Promise<R<number>> => write([...STORES], (tx) => retryIn(tx, [], acceptAhead)),
 
     /**
      * The second step of a first sync (section 9.4), once the pull has reached its end: everything
@@ -692,7 +782,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
             const deleted = isDeleted(kind, record);
             // The server may have another device's deletion of it, and this one is the later.
             if (deleted && known.get(`${kind}:${id}`) === record.updated) continue;
-            const queued = deleted ? await queueRecordIn(tx, kind, id, record as never) : await republishIn(tx, kind, id, record as never);
+            // Under a stamp of its own like every other: a copy of this installation can have given the
+            // one it has to something else, and once the outbox was cleared nothing here would show it.
+            const queued = deleted && kind !== "settings" ? await deleteAgainIn(tx, kind, id) : await republishIn(tx, kind, id, record as never);
             if (!queued.ok) return queued;
           }
         }
@@ -706,6 +798,8 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           const linked = await linkRunIn(tx, runId);
           if (!linked.ok) return linked;
           links.push(...linked.value);
+          const given = await giveHeaderIn(tx, runId);
+          if (!given.ok) return given;
         }
         for (const event of [...runEvents.value, ...links]) {
           if (known.has(`runEvent:${event.id}`)) continue;
@@ -747,5 +841,5 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       }),
   };
 
-  return { api, overviewIn, partialRunsIn, takeMarksIn };
+  return { api, overviewIn, partialRunsIn, takeMarksIn, takeSecondsIn, retryIn };
 }

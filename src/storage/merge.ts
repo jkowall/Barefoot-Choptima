@@ -289,7 +289,10 @@ export function mergeRecords<K extends MutableKind>(kind: K, stored: MutableReco
     if (a === undefined && b === undefined) {
       if (source === "pull") value = x;
       else if (stored.updated !== incoming.updated) value = later === stored ? x : y;
-      else value = x === undefined || x === "" ? (y ?? x) : y === undefined || y === "" || firstByText(x, y) ? x : y;
+      // In one order for every pair, so that three versions merge the same in any: absent, then empty, then by text.
+      else if (x === undefined || y === undefined) value = x === undefined ? y : x;
+      else if (x === "" || y === "") value = x === "" ? y : x;
+      else value = firstByText(x, y) ? x : y;
     } else {
       if (a === b) value = x === undefined ? y : y === undefined || firstByText(x, y) ? x : y;
       else value = b === undefined || (a !== undefined && a > b) ? x : y;

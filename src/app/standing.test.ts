@@ -42,8 +42,8 @@ describe("rule 5.17 in the app: a run whose merged records clash counts as no fi
 
   it("counts a run this device may hold only part of as unresolved, whatever its entries show, and no longer once it holds all", () => {
     const run = loaded(alone.union);
-    const none = { runId: run.runId, held: [], arriving: false, uncovered: [], conflicting: [] };
-    for (const hold of [{ ...none, arriving: true }, { ...none, held: ["e"] }, { ...none, uncovered: ["e"] }, { ...none, conflicting: ["e"] }]) {
+    const none = { runId: run.runId, held: [], arriving: false, uncovered: [], headerless: false };
+    for (const hold of [{ ...none, arriving: true }, { ...none, held: ["e"] }, { ...none, uncovered: ["e"] }, { ...none, headerless: true }]) {
       const held = { ...run, hold };
       expect(standingOf(held)).toEqual({ kind: "incomplete", conflicts: [] });
       expect([countedStates([held]), countedRuns([held]), statsRuns([held])]).toEqual([[], [], []]);

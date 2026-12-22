@@ -97,7 +97,7 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 ```
 
 - **Version 2** holds the same lists as version 1. Its events may carry `after`, which says what their device held. Version 0.1.0 does not read it, so it could take a build whose calibration was done again on another device for a finished one. It refuses a version 2 file as one from a newer version instead, and imports nothing from it.
-- **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole. It also carries `partialRuns` when it holds a run that its own device did not show as whole: for each, why, and from which accounts by their random ids (sync.md 8.6). An import takes the list over, so the run does not read as whole there either. A run's log may hold `run.linked` entries (engine.md 4.14).
+- **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole. It also carries `partialRuns` when it holds a run that its own device did not show as whole: for each, why, with the random ids of the accounts it concerns; `held`, the changes from the server that the device could not apply, as they came; and `secondVersions`, the other versions of events it holds two of (sync.md 8.6). An import takes all of it over, so a run or a cell reads there as it did on the device that wrote the file. A run's log may hold `run.linked` entries (engine.md 4.14).
 - Records appear without their storage envelopes. `settings` is absent when none were saved.
 - The JSON export is the exact record: every value as stored, nothing escaped or reformatted.
 - A deleted run or cell appears only as its tombstone. None of its events, drafts, or values are exported.
@@ -168,7 +168,7 @@ One record, keyed `"settings"`, merged field by field (Merging, above). Each thr
 | `cellOrderLeadDays` | optional whole number from 1 to 365 (`CELL_ORDER_LEAD_MIN_DAYS`, `CELL_ORDER_LEAD_MAX_DAYS`) | none: no cell order reminder |
 
 - The codec checks every field when the record is written, read, and imported, and names the field in the problem. A record with a field out of bounds is refused like any other invalid record. Text that is not trimmed is refused, not trimmed: the writer trims it.
-- `diverName` and `unitSerial` go on the printed build sheet. They are personal data: they stay on this device and in the diver's own exports, and are sent nowhere, by sync neither (sync.md 2.5).
+- `diverName` and `unitSerial` go on the printed build sheet. They are personal data. The name stays on this device and in the diver's own exports, and is sent nowhere. The serial stays here too until the diver starts syncing this device: then it goes to the diver's other devices by way of the server, in the settings and in each run's record (sync.md 2.5).
 - Both exports carry the settings in the JSON document. The CSV of runs does not include settings.
 
 ## What local storage is not

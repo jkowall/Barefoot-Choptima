@@ -72,7 +72,7 @@ export function ReopenedNotice({ runId, stepLabel }: { readonly runId: string; r
   );
 }
 
-/** Each cell deleted on another device whose deletion put other cells back in service here, until closed. */
+/** Each cell deleted on another device whose deletion put other cells back in service here, or took entries that only this device had, until closed. */
 export function CellNotices() {
   const notices = useApp((state) => state.sync?.notices) ?? [];
   const cells = useApp((state) => state.cells);
@@ -81,7 +81,7 @@ export function CellNotices() {
   const shown = notices.map((notice) => ({
     ...notice,
     returned: notice.returned.filter(({ cellId, position }) => cells.some(({ record, state }) => record.id === cellId && state.status === "in-service" && state.position === position)),
-  })).filter(({ returned }) => returned.length > 0);
+  })).filter(({ returned, lost }) => returned.length > 0 || lost > 0);
   return shown.map((notice) => (
     <Callout
       actions={<Button onClick={() => void dismissCellNotice(notice.cellId)} variant="secondary">{SYNC.cellDismiss}</Button>}
@@ -89,8 +89,12 @@ export function CellNotices() {
       title={SYNC.cellDeletedTitle(notice.serial)}
       tone="caution"
     >
-      <p>{SYNC.cellReturned}</p>
-      <ul className="bf-dialog-list">{notice.returned.map(({ cellId, position }) => <li key={cellId}>{SYNC.cellReturnedAt(serialOf(cellId), position ?? "")}</li>)}</ul>
+      {notice.returned.length > 0 && (
+        <>
+          <p>{SYNC.cellReturned}</p>
+          <ul className="bf-dialog-list">{notice.returned.map(({ cellId, position }) => <li key={cellId}>{SYNC.cellReturnedAt(serialOf(cellId), position ?? "")}</li>)}</ul>
+        </>
+      )}
       {notice.lost > 0 && <p>{SYNC.cellLost(notice.lost)}</p>}
     </Callout>
   ));

@@ -3,10 +3,10 @@ import type { ChecklistKind, UnitGeneration } from "../checklists/types";
 import { compareInstants, nextStep, progress } from "../engine";
 import { AddedBadge, Button, Callout, CautionIcon, CheckIcon, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, severityTone, Stage, StatusBadge } from "../ui";
 import { dayLists, type DayList } from "./day";
-import { DueCellList } from "./DueCells";
+import { DueCellList, MissingCellDetails } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, runTitle } from "./content";
-import { dueCells, type DueCell } from "./due";
+import { cellsWithoutDetails, dueCells, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
 import { SettingsLink } from "./StageLink";
@@ -46,7 +46,7 @@ interface PendingStart {
 }
 
 export function Today() {
-  const { runs, cells, reminders, settings, busy, openedFromTag } = useApp();
+  const { runs, cells, cellEvents, reminders, settings, busy, openedFromTag } = useApp();
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
@@ -204,12 +204,11 @@ export function Today() {
 
         <section aria-labelledby="today-due" className="bf-panel">
           <h2 className="bf-panel__title" id="today-due" tabIndex={-1}>{TODAY.dueTitle}</h2>
-          {cells.length === 0 ? (
-            <p className="bf-panel__empty">{TODAY.dueNoCells}</p>
-          ) : due.length === 0 ? (
-            <p className="bf-panel__empty">{TODAY.dueNone}</p>
-          ) : (
+          <MissingCellDetails />
+          {due.length > 0 ? (
             <DueCellList due={due} />
+          ) : cellsWithoutDetails(cells, cellEvents).length > 0 ? null : (
+            <p className="bf-panel__empty">{cells.length === 0 ? TODAY.dueNoCells : TODAY.dueNone}</p>
           )}
         </section>
       </div>

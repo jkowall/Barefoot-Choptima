@@ -684,8 +684,10 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         // What the file's device held of the server's, and could not apply or keeps beside another.
         const seconds = await sync.takeSecondsIn(tx, doc.secondVersions ?? []);
         if (!seconds.ok) return seconds;
-        const retried = await sync.retryIn(tx, doc.held ?? [], false);
+        const retried = await sync.retryIn(tx, doc, false);
         if (!retried.ok) return retried;
+        eventsAdded += retried.value.filter((outcome) => outcome === "added").length;
+        recordsWritten += retried.value.filter((outcome) => outcome === "merged").length;
 
         // Drafts are judged against the events as merged. First the ones stored here, which an event
         // this file brought in may spend, so that none of them stands in the way of the file's.

@@ -5,8 +5,18 @@
  * `dueCells`; an empty action line is not shown.
  */
 import { Callout, severityTone } from "../ui";
-import type { DueCell } from "./due";
-import { TODAY } from "./words";
+import { cellsWithoutDetails, type DueCell } from "./due";
+import { useApp } from "./store";
+import { CELLS, TODAY } from "./words";
+
+/** A cell in service whose details have not come here: it can be past its date, and no other line would say so. */
+export function MissingCellDetails() {
+  const cells = useApp((state) => state.cells);
+  const events = useApp((state) => state.cellEvents);
+  return cellsWithoutDetails(cells, events).map((position) => (
+    <Callout key={position} title={CELLS.noDetailsTitle(position)} tone="caution">{CELLS.noDetailsBody}</Callout>
+  ));
+}
 
 export function DueCellList({ due }: { readonly due: readonly DueCell[] }) {
   return (

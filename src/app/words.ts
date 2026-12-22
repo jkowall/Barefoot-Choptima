@@ -678,7 +678,7 @@ export const SYNC = {
   held: {
     newer: (count: number) => `${changes(count)} from a newer version of the app. Update the app on this device.`,
     ahead: (count: number) => `${changes(count)} dated more than a day in the future. Check the date and time on this device and on the others.`,
-    far: (count: number) => `${changes(count)} dated years in the future. The app cannot use ${count === 1 ? "it" : "them"}. Check the date and time on the device that recorded ${count === 1 ? "it" : "them"}.`,
+    far: (count: number) => `${changes(count)} dated years in the future. The app cannot use ${count === 1 ? "it" : "them"}. Check the date and time on this device and on the one that recorded ${count === 1 ? "it" : "them"}.`,
     invalid: (count: number) => `${changes(count)} that the app cannot read.`,
     failed: (count: number) => `${changes(count)} that the app could not combine with what is here, because of a fault in the app. Report the issue from this screen.`,
     conflicting: (count: number) => `${count === 1 ? "1 entry exists" : `${String(count)} entries exist`} in two different versions. Both are kept, and the app shows one of them.`,
@@ -886,6 +886,9 @@ export const CELLS = {
   installDisplaces: (serial: string, position: string) => `Cell ${serial} is in service at position ${position} now. Installing this cell there makes cell ${serial} a spare.`,
   installConfirm: (position: string) => `Install at position ${position}`,
   remove: "Take out of service",
+  noDetails: "Details missing",
+  noDetailsTitle: (position: string) => `The details of the cell at position ${position} are missing here`,
+  noDetailsBody: "The app does not have its dates, so it cannot tell you whether the cell has expired. Check the date on the cell itself. To bring the details here, sync the device you added the cell on, or import a file from it.",
   markSuspect: "Mark suspect",
   suspectTitle: "Mark this cell suspect",
   suspectDescription: "The cell shows as suspect here and on Today until the mark is cleared in this record. The manufacturer's manual requires replacing a cell suspected of current limiting before diving and recommends replacing suspect sensors immediately; this app applies the replace-before-diving rule to every suspect cell. Clearing the mark changes only this record, not the cell itself. The reason is kept in the cell's history exactly as written.",

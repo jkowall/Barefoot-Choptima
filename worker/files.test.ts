@@ -1,0 +1,338 @@
+/**
+ * What a device keeps of changes it cannot apply, entries with two versions, and runs in part, and
+ * what its files say of them (documentation/sync.md sections 3.2, 5.4, 6, 7.6, 8.6, and 9).
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import { runStanding } from "../src/engine";
+import type { RunEvent } from "../src/engine";
+import { foldCells } from "../src/engine/cells/fold";
+import { checklistText, definition } from "../src/engine/testing/fixtures";
+import type { ExportDocument } from "../src/storage";
+import { addCell, battery, createWorld, editCell, install, offline, overview, pushRaw, settleAll, shared, stampAt, start, value } from "./testing/devices";
+import type { Device, World } from "./testing/devices";
+
+const RUN = "0193e1a0-0000-7000-8000-0000000000f1";
+const content = { definition, text: checklistText };
+const DAY = 86_400;
+
+let world: World;
+let phone: Device;
+let tablet: Device;
+beforeEach(async () => {
+  world = createWorld();
+  phone = await world.device("phone");
+  tablet = await world.device("tablet");
+});
+
+const holdOf = async (device: Device, runId = RUN) => value(await device.repo.listRunHolds(runId))[0];
+const standing = async (device: Device) => runStanding(value(await device.repo.listEvents(RUN)), content).kind;
+const fileOf = async (device: Device) => JSON.parse(JSON.stringify(value(await device.repo.exportAll()))) as ExportDocument;
+const cellsOf = async (device: Device) => foldCells(value(await device.repo.listCellEvents()));
+const refusedBy = async (device: Device, file: unknown) => {
+  const result = await device.repo.importAll(file);
+  return result.ok ? undefined : result.error;
+};
+const body = (record: unknown, v = 1) => JSON.stringify({ v, value: record });
+async function switchTo(device: Device, account: string): Promise<void> {
+  device.account = account;
+  device.cookie = await world.server.signIn(account);
+  expect((await device.sync({ replace: true })).kind).toBe("done");
+}
+/** Lets this many of a device's calls through, then none. */
+async function cutAfter(device: Device, calls: number): Promise<void> {
+  let left = calls;
+  device.network = (send) => {
+    left -= 1;
+    return left < 0 ? offline() : send();
+  };
+  await device.sync();
+  device.network = (send) => send();
+}
+
+describe("a file that says something this app cannot take in", () => {
+  it("is refused when it gives a reason it does not know for a run in part, or a second version of nothing it holds", async () => {
+    await start(phone, RUN);
+    const event = await battery(phone, RUN);
+    const file = await fileOf(phone);
+    for (const reason of ["held", "conflicting"]) expect(await refusedBy(tablet, { ...file, partialRuns: [{ runId: RUN, [reason]: [event.id] }] })).toMatchObject({ code: "invalid-import" });
+    const second = { kind: "runEvent", id: event.id, hlc: event.hlc, deviceId: "elsewhere", parent: `runRecord:${RUN}`, accounts: ["account-1"], nth: 0, event: { ...event, stepId: "loop" } };
+    expect(await refusedBy(tablet, { ...file, secondVersions: [second] })).toBeUndefined();
+    const other = await world.device("other");
+    for (const doc of [
+      { ...file, runEvents: file.runEvents.filter(({ id }) => id !== event.id), secondVersions: [second] },
+      { ...file, secondVersions: [{ ...second, event }] },
+      { ...file, secondVersions: [{ ...second, event: { ...event, runId: "0193e1a0-0000-7000-8000-0000000000f2" } }] },
+    ]) expect(await refusedBy(other, doc)).toMatchObject({ code: "invalid-import", problems: ["secondVersions[0] is not another version of an entry in the file"] });
+    expect(value(await other.repo.listEvents(RUN))).toEqual([]);
+  });
+});
+
+describe("a held change", () => {
+  it("whose body is damaged in a file still belongs to its run", async () => {
+    await start(phone, RUN);
+    const file = await fileOf(phone);
+    const change = { kind: "runEvent", id: "x", hlc: stampAt(1, "elsewhere"), deviceId: "elsewhere", deleted: false, body: "{", accounts: ["account-1"], reason: "invalid", heldAt: "2026-12-21T00:00:00.000Z", parent: `runRecord:${RUN}` };
+    value(await tablet.repo.importAll({ ...file, held: [change] }));
+    expect((await holdOf(tablet))?.held).toEqual(["x"]);
+    expect((await fileOf(tablet)).held).toMatchObject([{ body: "{", parent: `runRecord:${RUN}` }]);
+    expect(await refusedBy(tablet, { ...file, held: [{ ...change, parent: "elsewhere" }] })).toMatchObject({ code: "invalid-import" });
+  });
+
+  it("stands beside another under the same key, on this device and in its files, and one that comes twice is one", async () => {
+    await start(phone, RUN);
+    const event = await battery(phone, RUN);
+    const file = await fileOf(phone);
+    const held = (more: number, account: string) => ({ kind: "runEvent", id: "x", hlc: event.hlc, deviceId: "elsewhere", deleted: false, body: body({ ...event, id: "x", more }, 2), accounts: [account], reason: "newer-format", heldAt: "2026-12-21T00:00:00.000Z", parent: `runRecord:${RUN}` });
+    for (const changes of [[held(1, "account-1")], [held(2, "account-1")], [held(1, "account-2")]]) value(await tablet.repo.importAll({ ...file, held: changes }));
+    const kept = [{ body: held(1, "").body, accounts: ["account-1", "account-2"] }, { body: held(2, "").body, accounts: ["account-1"] }];
+    const byBody = async (device: Device) => [...(await overview(device)).held].sort((a, b) => ((a.body ?? "") < (b.body ?? "") ? -1 : 1));
+    expect(await byBody(tablet)).toMatchObject(kept);
+    const third = await world.device("third");
+    value(await third.repo.importAll(await fileOf(tablet)));
+    value(await third.repo.importAll(await fileOf(tablet)));
+    expect(await byBody(third)).toMatchObject(kept);
+  });
+
+  it("dated years ahead is applied once this device's clock is right", async () => {
+    world.setSkew(tablet, -11 * 365.25 * DAY);
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    await tablet.settle();
+    expect((await overview(tablet)).held).toMatchObject([{ reason: "clock-far-ahead" }]);
+    world.setSkew(tablet, 0);
+    await tablet.settle();
+    expect((await overview(tablet)).held).toEqual([]);
+    expect(value(await tablet.repo.readCellRecord(cell))?.serial).toBe("S1");
+  });
+
+  it("that a file does not name stays held when the file is imported, and what the file's own do is counted", async () => {
+    const [mine, theirs] = [await addCell(tablet, "S1"), await addCell(tablet, "S2")];
+    await tablet.settle();
+    const ahead = stampAt(DAY + 100, "elsewhere");
+    const gone = (id: string) => ({ kind: "cellRecord", id, hlc: ahead, deleted: true, body: null });
+    await pushRaw(world, "account-1", "elsewhere", [gone(mine)]);
+    await tablet.settle();
+    expect((await overview(tablet)).held).toHaveLength(1);
+    world.wait(200);
+    const file = await fileOf(await world.device("other"));
+    const change = { ...gone(theirs), deviceId: "elsewhere", accounts: ["account-1"], reason: "clock-ahead", heldAt: "2026-12-21T00:00:00.000Z" };
+    expect(value(await tablet.repo.importAll({ ...file, held: [change] }))).toMatchObject({ recordsWritten: 1 });
+    expect(value(await tablet.repo.listCellRecords()).filter(({ deleted }) => deleted).map(({ id }) => id)).toEqual([theirs]);
+    expect((await overview(tablet)).held).toMatchObject([{ id: mine }]);
+    await tablet.settle();
+    expect((await overview(tablet)).held).toEqual([]);
+  });
+});
+
+describe("the unit a run is of", () => {
+  const record = (unitSerial: string, hlc: string) => ({ id: RUN, header: { diver: "", unitSerial, location: "", buddy: "" }, updated: hlc, deleted: false });
+
+  it("is in doubt while a later version that names another, or that cannot be read, is held", async () => {
+    await start(phone, RUN);
+    value(await phone.repo.changeRunHeader(RUN, { unitSerial: "A" }));
+    await settleAll([phone, tablet]);
+    const push = (seconds: number, serial: string, v: number) => pushRaw(world, "account-1", "elsewhere", [{ kind: "runRecord", id: RUN, hlc: stampAt(seconds, "elsewhere"), deleted: false, body: body(record(serial, stampAt(seconds, "elsewhere")), v) }]);
+    // Of an earlier version than the serial here, and of one that names the same unit, nothing is to be feared.
+    await push(-50, "B", 2);
+    await push(DAY + 50, "A", 1);
+    await tablet.settle();
+    expect((await overview(tablet)).held).toHaveLength(2);
+    expect(await holdOf(tablet)).toBeUndefined();
+    await push(DAY + 100, "B", 1);
+    await tablet.settle();
+    expect(await holdOf(tablet)).toMatchObject({ headerless: true });
+    world.wait(200);
+    await tablet.settle();
+    expect(value(await tablet.repo.readRunRecord(RUN))?.header.unitSerial).toBe("B");
+    expect(await holdOf(tablet)).toBeUndefined();
+    await push(DAY + 300, "B", 2);
+    await tablet.settle();
+    expect(await holdOf(tablet)).toMatchObject({ headerless: true });
+  });
+
+  it("is in doubt whichever came first, a file without the run's record or one that says it is missing, until a record says", async () => {
+    await start(tablet, RUN);
+    const whole = await fileOf(tablet);
+    const without = { ...whole, runRecords: [] };
+    const told = { ...without, partialRuns: [{ runId: RUN, headerless: true }] };
+    for (const [index, files] of [[without, told], [told, without]].entries()) {
+      const device = await world.device(`x${String(index)}`, `account-x${String(index)}`);
+      // It syncs, so it gives a run that came without a record an empty one.
+      await device.settle();
+      for (const file of files) {
+        value(await device.repo.importAll(file));
+        await device.settle();
+      }
+      expect(await holdOf(device)).toMatchObject({ headerless: true });
+      expect((await fileOf(device)).partialRuns).toMatchObject([{ headerless: true }]);
+      // The device the run is from names no unit, and says so.
+      value(await device.repo.importAll(whole));
+      expect(await holdOf(device)).toBeUndefined();
+    }
+  });
+
+  it("keeps a run from another account as a part while that account's version of its record is held", async () => {
+    await start(phone, RUN);
+    await settleAll([phone, tablet]);
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "runRecord", id: RUN, hlc: stampAt(DAY + 100, "elsewhere"), deleted: false, body: body(record("B", stampAt(DAY + 100, "elsewhere"))) }]);
+    await tablet.settle();
+    await switchTo(tablet, "account-2");
+    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial" }]);
+    world.wait(200);
+    await tablet.settle();
+    expect((await overview(tablet)).unsent).toEqual([]);
+    const fresh = await world.device("fresh", "account-2");
+    await fresh.settle();
+    expect(value(await fresh.repo.readRunRecord(RUN))?.header.unitSerial).toBe("B");
+    expect(await holdOf(fresh)).toBeUndefined();
+    expect(value(await fresh.repo.listEvents(RUN))).toHaveLength(1);
+  });
+});
+
+describe("a pull that goes on", () => {
+  it("is not ended by word that it ended as it was when an earlier file was made", async () => {
+    await start(phone, RUN);
+    await battery(phone, RUN);
+    await phone.settle();
+    world.server.setPage(1);
+    await cutAfter(tablet, 1);
+    expect((await holdOf(tablet))?.arriving).toBe(true);
+    const midway = await fileOf(tablet);
+    // Another device of the account takes the file, pulls to the end, and says so in its own.
+    value(await phone.repo.importAll(midway));
+    await phone.settle();
+    const receipt = await fileOf(phone);
+    expect(receipt.partialRuns?.[0]?.arrived).toHaveLength(1);
+    // Meanwhile more of the run comes to the first one, and not all of it.
+    const last = value(await phone.repo.listEvents(RUN)).find(({ type }) => type === "step.completed");
+    if (last === undefined) throw new Error("no step");
+    const note = (id: string): RunEvent => ({ runId: RUN, id, hlc: stampAt(5, "elsewhere"), at: last.at, type: "note.added", text: id, after: [last.id] });
+    const ids = ["0193e1a0-0000-7000-8000-0000000000a1", "0193e1a0-0000-7000-8000-0000000000a2"];
+    await pushRaw(world, "account-1", "elsewhere", ids.map((id) => ({ kind: "runEvent", id, hlc: stampAt(5, "elsewhere"), deleted: false, parent: RUN, body: body(note(id)) })));
+    for (let calls = 0; calls < 10 && !value(await tablet.repo.listEvents(RUN)).some(({ id }) => id === ids[0]); calls += 1) await cutAfter(tablet, 1);
+    expect(value(await tablet.repo.listEvents(RUN)).some(({ id }) => id === ids[1])).toBe(false);
+    value(await tablet.repo.importAll(receipt));
+    expect((await holdOf(tablet))?.arriving).toBe(true);
+    // Its own end ends what every earlier file of it said.
+    const third = await world.device("third", "account-3");
+    value(await third.repo.importAll(midway));
+    await tablet.settle();
+    expect(await holdOf(tablet)).toBeUndefined();
+    value(await third.repo.importAll(await fileOf(tablet)));
+    expect(await holdOf(third)).toBeUndefined();
+  });
+
+  it("is not ended by an answer to a call from before the account was left and came back", async () => {
+    value(await tablet.repo.sync.beginAccount("account-1", false));
+    const early = value(await tablet.repo.sync.nextBatch("account-1"));
+    if (early === undefined) throw new Error("no batch");
+    for (const account of ["account-2", "account-1"]) value(await tablet.repo.sync.beginAccount(account, true));
+    expect(value(await tablet.repo.sync.applyPage(early, { accepted: 0, cursor: 0, more: false, changes: [] }))).toMatchObject({ ended: false });
+  });
+});
+
+describe("a copy of an installation", () => {
+  it("does not stop syncing for good over a deletion that a file brings under a stamp both gave", async () => {
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    const copy = await world.device("copy", "account-1", phone);
+    await editCell(phone, cell, { notes: "phone" });
+    const gone = value(await copy.repo.deleteCell(cell));
+    expect(gone.updated).toBe(value(await phone.repo.readCellRecord(cell))?.updated);
+    // The server has the edit under that stamp, and takes no deletion under it from this device.
+    await phone.settle();
+    value(await phone.repo.importAll(await fileOf(copy)));
+    await settleAll([phone, tablet, copy]);
+    for (const device of [tablet, phone, copy]) expect(value(await device.repo.readCellRecord(cell))).toMatchObject({ deleted: true });
+  });
+
+  it("is found by what it wrote to one record under one stamp, when nothing waited here any more", async () => {
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    const copy = await world.device("copy", "account-1", phone);
+    await editCell(phone, cell, { notes: "phone" });
+    await editCell(copy, cell, { notes: "copy" });
+    await phone.settle();
+    // What the copy had waiting goes with the account it leaves.
+    for (const account of ["account-9", "account-1"]) value(await copy.repo.sync.beginAccount(account, true));
+    await cutAfter(copy, 1);
+    expect(value(await phone.repo.deviceId())).not.toBe(value(await copy.repo.deviceId()));
+    await settleAll([phone, copy]);
+    expect(await shared(phone)).toEqual(await shared(copy));
+  });
+
+  it("is not suspected by a device that meets its own versions again", async () => {
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    await editCell(phone, cell, { notes: "n" });
+    await settleAll([phone, tablet]);
+    const id = value(await phone.repo.deviceId());
+    await editCell(tablet, cell, { serial: "S2" });
+    await settleAll([phone, tablet]);
+    await switchTo(phone, "account-9");
+    await switchTo(phone, "account-1");
+    await phone.settle();
+    expect(value(await phone.repo.deviceId())).toBe(id);
+  });
+});
+
+describe("an entry with two versions", () => {
+  it("keeps the one stored here from passing for sent when the other comes again", async () => {
+    await start(phone, RUN);
+    const event = await battery(phone, RUN);
+    const twin = { ...event, hlc: stampAt(5, "elsewhere"), values: { volts: { kind: "number", raw: "1.4", unit: "V" } } };
+    const pushed = { kind: "runEvent", id: twin.id, hlc: twin.hlc, deleted: false, parent: RUN, body: body(twin) };
+    await pushRaw(world, "account-1", "elsewhere", [pushed]);
+    await cutAfter(phone, 1);
+    // The first sync begins again, so the same version comes a second time.
+    for (const account of ["account-9", "account-1"]) value(await phone.repo.sync.beginAccount(account, true));
+    await phone.settle();
+    expect(world.server.rows().filter((row) => row.id === event.id).map((row) => row.hlc).sort()).toEqual([event.hlc, twin.hlc].sort());
+    await tablet.settle();
+    expect(await standing(tablet)).toBe(await standing(phone));
+    expect((await overview(phone)).seconds).toHaveLength(1);
+  });
+
+  it("of a cell goes to another account as the one the cell stands by", async () => {
+    const cell = await addCell(phone, "S1");
+    const installed = await install(phone, cell, "1");
+    await phone.settle();
+    const twin = { ...installed, hlc: stampAt(-5, "elsewhere"), position: "2" };
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "cellEvent", id: twin.id, hlc: twin.hlc, deleted: false, parent: cell, body: body(twin) }]);
+    await phone.settle();
+    expect((await cellsOf(phone))[cell]?.position).toBe("2");
+    const file = await fileOf(phone);
+    await switchTo(phone, "account-2");
+    const fresh = await world.device("fresh", "account-2");
+    await fresh.settle();
+    expect((await cellsOf(fresh))[cell]?.position).toBe("2");
+    // From a file too, on a device that syncs already.
+    const third = await world.device("third", "account-3");
+    await third.settle();
+    value(await third.repo.importAll(file));
+    await third.settle();
+    const fourth = await world.device("fourth", "account-3");
+    await fourth.settle();
+    expect((await cellsOf(fourth))[cell]?.position).toBe("2");
+  });
+});
+
+describe("what a deletion takes", () => {
+  it("is told of when no cell comes back in service, and when the deletion was held until later", async () => {
+    const [first, second] = [await addCell(phone, "S1"), await addCell(phone, "S2")];
+    await settleAll([phone, tablet]);
+    value(await phone.repo.deleteCell(first));
+    await phone.settle();
+    await install(tablet, first, "2");
+    await tablet.settle();
+    expect((await overview(tablet)).notices).toEqual([{ cellId: first, serial: "S1", returned: [], lost: 1 }]);
+    // The server knows of the deletion, and keeps nothing more of the cell. This device cannot apply it yet.
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "cellRecord", id: second, hlc: stampAt(DAY + 100, "elsewhere"), deleted: true, body: null }]);
+    await install(tablet, second, "1");
+    await tablet.settle();
+    expect((await overview(tablet)).held).toHaveLength(1);
+    world.wait(200);
+    await tablet.settle();
+    expect((await overview(tablet)).notices.find(({ cellId }) => cellId === second)).toEqual({ cellId: second, serial: "S2", returned: [], lost: 1 });
+  });
+});

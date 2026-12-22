@@ -24,6 +24,7 @@ function heldProblems(change: unknown, path: string): string[] {
   if (typeof change.deleted !== "boolean") problems.push(`${path}.deleted is not true or false`);
   if (change.body !== null && typeof change.body !== "string") problems.push(`${path}.body is not a text`);
   if (!isAccounts(change.accounts)) problems.push(`${path}.accounts is not a list of ids`);
+  if (change.parent !== undefined && !(typeof change.parent === "string" && /^(runRecord|cellRecord|reminder):./.test(change.parent))) problems.push(`${path}.parent is not a record`);
   return problems;
 }
 
@@ -39,10 +40,13 @@ function secondProblems(second: unknown, path: string): readonly string[] {
 function partialRunProblems(doc: Record<string, unknown>): string[] {
   const isIds = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string" && isUuidV7(id)));
   const isPulls = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((pull) => isObject(pull) && isIds([pull.id]) && isText(pull.accountId)));
+  const known = new Set(["runId", "arriving", "arrived", "uncovered", "headerless"]);
   const runs = new Set<unknown>();
   return listProblems(doc, "partialRuns", (run, path) => {
     if (!isObject(run)) return [`${path} is not an object`];
     const problems = ["arrived", "uncovered"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
+    // Each says why the run is not whole. One this build does not know must not be passed over.
+    problems.push(...Object.keys(run).filter((key) => !known.has(key)).map((key) => `${path}.${key} is not known`));
     if (run.headerless !== undefined && run.headerless !== true) problems.push(`${path}.headerless is not true`);
     if (!isPulls(run.arriving)) problems.push(`${path}.arriving is not a list of pulls`);
     if (typeof run.runId !== "string" || !isUuidV7(run.runId)) problems.push(`${path}.runId is not an id`);
@@ -97,6 +101,16 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
     }
     if (conflicts.size > 0) return { ok: false, error: { code: "conflicting-event", store: key, ids: [...conflicts].sort() } };
   }
+  // A second version is of an entry that the file holds too. Alone, it would be taken for the only one.
+  const entries = new Map<string, { readonly record: string; readonly json: string }>([
+    ...doc.runEvents.map((event) => [`runEvent:${event.id}`, { record: event.runId, json: canonicalJson(event) }] as const),
+    ...doc.cellEvents.map((event) => [`cellEvent:${event.id}`, { record: event.cellId, json: canonicalJson(event) }] as const),
+  ]);
+  const alone = (doc.secondVersions ?? []).flatMap(({ kind, event }, index) => {
+    const first = entries.get(`${kind}:${event.id}`);
+    return first?.record === ("runId" in event ? event.runId : event.cellId) && first.json !== canonicalJson(event) ? [] : [`secondVersions[${index}] is not another version of an entry in the file`];
+  });
+  if (alone.length > 0) return { ok: false, error: { code: "invalid-import", problems: alone } };
   return { ok: true, value: doc };
 }
 

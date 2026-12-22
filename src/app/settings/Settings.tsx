@@ -423,8 +423,8 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
     // and a serial that is put back makes the builds of another unit count. Storage refuses text with
     // surrounding space: trim, and remove the field when nothing is left.
     const error = await updateSettings({
-      ...(diverName === storedName ? {} : { diverName: trimmedOrAbsent(diverName) }),
-      ...(unitSerial === storedSerial ? {} : { unitSerial: trimmedOrAbsent(unitSerial) }),
+      ...(diverName.trim() === storedName ? {} : { diverName: trimmedOrAbsent(diverName) }),
+      ...(unitSerial.trim() === storedSerial ? {} : { unitSerial: trimmedOrAbsent(unitSerial) }),
     });
     setOutcome(error === undefined ? "saved" : "not-saved");
     if (error === undefined) setDraft(undefined);

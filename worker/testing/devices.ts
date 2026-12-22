@@ -5,7 +5,7 @@
  */
 import { cellEventProblems, runEventProblems } from "../../src/storage/codec";
 import type { CommandContext, CommandResult, RunEvent } from "../../src/engine";
-import { completeStep, foldRun, startRun } from "../../src/engine";
+import { completeStep, foldRun, formatHlc, startRun } from "../../src/engine";
 import type { CellEvent } from "../../src/engine/cells/types";
 import { definition, textPack } from "../../src/engine/testing/fixtures";
 import type { ExportDocument, Repository } from "../../src/storage";
@@ -262,5 +262,18 @@ export function as010(doc: ExportDocument): ExportDocument {
   if (runEvents.some((event) => runEventProblems(event).length > 0)) throw new Error("event");
   return { ...doc, version: 1, runEvents };
 }
+
+/** A device's stamp, in seconds after the start of the shared clock. */
+export function stampAt(secondsAhead: number, device: string): string {
+  const stamp = formatHlc({ ms: BASE_MS + secondsAhead * 1000, counter: 0, deviceId: device });
+  if (!stamp.ok) throw new Error("stamp");
+  return stamp.value;
+}
+
+export async function overview(device: Device) {
+  return value(await device.repo.sync.overview());
+}
+
+export const offline = () => Promise.reject(new Error("offline"));
 
 export { BASE_MS };

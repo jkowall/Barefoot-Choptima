@@ -27,17 +27,19 @@ export type UnsentReason = "too-large" | "invalid" | "conflicting" | "partial";
 /** Why a pulled change is held instead of applied (section 6). */
 export type HeldReason = "unknown-kind" | "newer-format" | "invalid" | "clock-ahead" | "clock-far-ahead" | "merge-failed";
 
-/** A pulled change this device cannot apply, as pulled. Keyed by kind, id, stamp, and pushing device. */
+/** A pulled change this device cannot apply, as pulled. Keyed by kind, id, stamp, pushing device, and `nth`. */
 export interface HeldChange extends Omit<PulledChange, "seq"> {
   /** The accounts it came from. Another account may never have been sent it. */
   readonly accounts: readonly string[];
   readonly reason: HeldReason;
   readonly heldAt: Instant;
   readonly parent?: ParentKey;
+  /** Counts from 0 the changes held here with different content under one kind, id, stamp, and device. */
+  readonly nth: number;
 }
 
 /** Another event under an id this device holds. The folds read both (section 3.2). */
-export type SecondVersion = { readonly id: string; readonly hlc: Hlc; readonly deviceId: string; readonly parent: ParentKey; readonly accounts: readonly string[] } & (
+export type SecondVersion = { readonly id: string; readonly hlc: Hlc; readonly deviceId: string; readonly parent: ParentKey; readonly accounts: readonly string[]; readonly nth: number } & (
   | { readonly kind: "runEvent"; readonly event: RunEvent }
   | { readonly kind: "cellEvent"; readonly event: CellEvent }
 );
@@ -80,13 +82,22 @@ export interface ArrivingPull {
 export interface RunMarks {
   readonly runId: string;
   /** Pulls that brought part of the run and have not reached their end: this device's own, or one a file told of. */
-  readonly arriving: readonly (ArrivingPull & { readonly exported?: true })[];
+  readonly arriving: readonly (ArrivingPull & {
+    readonly exported?: true;
+    /** The ids it had in earlier files, before it brought more of the run: they end with it, and word that one of them ended says nothing of it. */
+    readonly was?: readonly string[];
+  })[];
   /** Pulls known to have reached their end, passed on so that a file made during one stops counting. */
   readonly arrived: readonly string[];
   /** Entries of version 0.1.0 that only a pull, or a file that marked them, brought: this device must not link them. */
   readonly foreign: readonly string[];
   /** Entries came here before the run's record did, so which unit it is of is not known. Ends once a record is here. */
   readonly headerless?: true;
+  /**
+   * A file says so of the device that made it. Ends only once the record here says which unit the
+   * run is of, or that it names none: one that a device made for a run without a record says neither.
+   */
+  readonly headerTold?: true;
 }
 
 /** What a file says of a run its own device did not show as whole (section 8.6). */
@@ -107,7 +118,7 @@ export interface RunHold {
   readonly arriving: boolean;
   /** Entries of version 0.1.0 that nothing vouches for. */
   readonly uncovered: readonly string[];
-  /** Its record, which names its unit, has not come here, or is held while the one here names none. */
+  /** Its record, which names its unit, has not come here, or a version is held that can name another than the one here. */
   readonly headerless: boolean;
 }
 

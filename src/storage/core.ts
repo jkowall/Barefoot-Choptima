@@ -10,12 +10,12 @@ import { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES } from "../engine";
 import { maxBodyBytes } from "../sync/transport";
 import type { SyncKind, TombstoneKind } from "../sync/transport";
 import { asCellEvent, asCellRecord, asDevice, asDraft, asReturnDue, asRunEvent, asRunRecord, asSettings, isObject } from "./codec";
-import { applyChange, changeBetween, formChange, forSending, fromPull, isDeleted, mergeRecords, recordId, republished, sameFields, tombstoneOf } from "./merge";
+import { applyChange, changeBetween, fieldStampsOf, formChange, forSending, fromPull, isDeleted, mergeRecords, namesUnit, recordId, republished, sameFields, tombstoneOf } from "./merge";
 import type { FieldChange, MutableKind, MutableRecords } from "./merge";
 import { request } from "./idb";
 import { MUTABLE, deleteByIndex, draftSpent, fail, getAll, getOne, isTombstone, ok, returnDueKey, wrap } from "./records";
 import type { Decoder, R } from "./records";
-import { DEVICE_KEY, SETTINGS_KEY, SYNC_STATE_KEY } from "./schema";
+import { DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, SYNC_STATE_KEY } from "./schema";
 import { DEFAULT_IDLE_GAP_SECONDS } from "./types";
 import type { RepositoryOptions } from "./repository";
 import type { DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
@@ -29,11 +29,31 @@ export function asOwn<T>(value: unknown): T | undefined {
   return isObject(value) ? (value as T) : undefined;
 }
 
+export function parseBody(body: string | null): Record<string, unknown> | undefined {
+  if (body === null) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return isObject(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The unit serial that a held version of a run's record names, "" for none, or undefined when this build cannot tell. */
+function serialHeld(change: HeldChange): string | undefined {
+  const body = parseBody(change.body);
+  const header = body?.v === RECORD_VERSION && isObject(body.value) ? body.value.header : undefined;
+  const serial = isObject(header) ? header.unitSerial : undefined;
+  return typeof serial === "string" ? serial.trim() : undefined;
+}
+
 /** What a run's own entries do not show of it (sync.md 7.6 and 8.6). */
 interface RunParts {
   readonly runId: string;
   /** Its entries that are held. */
   readonly held: readonly HeldChange[];
+  /** Held versions of its record. */
+  readonly headers: readonly HeldChange[];
   readonly arriving: RunMarks["arriving"];
   readonly uncovered: readonly string[];
   readonly headerless: boolean;
@@ -50,7 +70,10 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
   async function putHeaderIn(tx: IDBTransaction, runId: string, stored: RunRecord | undefined, changes: Partial<RunHeader>): Promise<R<void>> {
     const header: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "", ...stored?.header };
     const next = { ...(stored ?? { id: runId, deleted: false }), header: { ...header, ...changes } };
-    const put = await changeIn(tx, "runRecord", runId, stored, changeBetween("runRecord", stored, next));
+    const change = new Map(changeBetween("runRecord", stored, next));
+    // A run that starts for no named unit says so: only then is its empty serial not one still to come.
+    if (stored === undefined && changes.unitSerial !== undefined && !change.has("header.unitSerial")) change.set("header.unitSerial", undefined);
+    const put = await changeIn(tx, "runRecord", runId, stored, change);
     return put.ok ? ok(undefined) : put;
   }
 
@@ -157,6 +180,16 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return queued.ok ? ok(next) : queued;
   }
 
+  /** The tombstone of a deleted record, under a fresh stamp, stored and queued. */
+  async function deleteAgainIn(tx: IDBTransaction, kind: TombstoneKind, id: string): Promise<R<MutableRecords[TombstoneKind]>> {
+    const updated = await stampIn(tx, nowMs());
+    if (!updated.ok) return updated;
+    const tombstone = tombstoneOf(kind, id, updated.value);
+    await putRecordIn(tx, kind, tombstone);
+    const queued = await queueRecordIn(tx, kind, id, tombstone);
+    return queued.ok ? ok(tombstone) : queued;
+  }
+
   /** Deletes a record: its tombstone under a fresh stamp. One already deleted keeps the tombstone it has. */
   async function deleteIn<K extends "runRecord" | "cellRecord" | "reminder">(tx: IDBTransaction, kind: K, id: string): Promise<R<MutableRecords[K]>> {
     const { store, problems, decode } = MUTABLE[kind];
@@ -183,9 +216,9 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
    * tombstone final (sync.md 4.4). Not written when the stored one already holds all of it. When the
    * result is a tombstone, what belonged to the record leaves the device.
    *
-   * On a device that syncs, what an import changed is sent: a tombstone as it is, and any other
-   * record as a version of this device's own, since the merge's stamp can already stand for another
-   * body (sync.md 9.1). What a pull brought is never sent back.
+   * On a device that syncs, what an import changed is stored and sent as a version of this device's
+   * own, a deletion too, since the merge's stamp can already stand for another body (sync.md 9.1).
+   * What a pull brought is never sent back.
    */
   async function mergeIn<K extends MutableKind>(tx: IDBTransaction, kind: K, record: MutableRecords[K], source: "pull" | "import" = "import"): Promise<R<{ readonly written: boolean; readonly record: MutableRecords[K] }>> {
     const { store, problems, decode } = MUTABLE[kind];
@@ -207,19 +240,17 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
       if (bad.length > 0) return fail({ code: "invalid-input", store, problems: bad });
       const observed = await observeIn(tx, merged.updated);
       if (!observed.ok) return observed;
-      if (queueing.value && !isDeleted(kind, merged)) {
+      if (queueing.value && kind !== "settings" && isDeleted(kind, merged)) {
+        const deleted = await deleteAgainIn(tx, kind, id);
+        if (!deleted.ok) return deleted;
+        result = deleted.value as MutableRecords[K];
+      } else if (queueing.value) {
         const sent = await republishIn(tx, kind, id, merged);
         if (!sent.ok) return sent;
         result = sent.value;
       } else await putRecordIn(tx, kind, merged);
     }
-    if (kind !== "settings" && isDeleted(kind, merged)) {
-      await purgeIn(tx, kind, id);
-      if (written && queueing.value) {
-        const queued = await queueRecordIn(tx, kind, id, merged);
-        if (!queued.ok) return queued;
-      }
-    }
+    if (kind !== "settings" && isDeleted(kind, merged)) await purgeIn(tx, kind, id);
     return ok({ written, record: written ? result : (stored ?? merged) });
   }
 
@@ -356,7 +387,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return marks.ok ? ok(marks.value ?? { runId, arriving: [], arrived: [], foreign: [] }) : marks;
   }
   function saysNothing(marks: RunMarks): boolean {
-    return marks.headerless !== true && [marks.arriving, marks.arrived, marks.foreign].every((list) => list.length === 0);
+    return marks.headerless !== true && marks.headerTold !== true && [marks.arriving, marks.arrived, marks.foreign].every((list) => list.length === 0);
   }
   async function putMarksIn(tx: IDBTransaction, marks: RunMarks): Promise<void> {
     const store = tx.objectStore("runMarks");
@@ -400,12 +431,16 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     for (const id of new Set([...marks.keys(), ...held.keys(), ...seconds.keys()])) {
       const mark = marks.get(id);
       const heldHere = held.get(id) ?? [];
-      const headerHeld = heldHere.some((change) => change.kind === "runRecord");
+      const headers = heldHere.filter((change) => change.kind === "runRecord");
       let headerless = false;
-      if (headerHeld || mark?.headerless === true) {
+      if (headers.length > 0 || mark?.headerless === true || mark?.headerTold === true) {
         const record = await getOne(tx, "runRecords", id, asRunRecord);
         if (!record.ok) return record;
-        headerless = record.value === undefined || (headerHeld && record.value.header.unitSerial.trim() === "");
+        const named = record.value?.header.unitSerial.trim();
+        const namedAt = record.value === undefined ? undefined : fieldStampsOf("runRecord", record.value).get("header.unitSerial");
+        headerless = record.value === undefined || (mark?.headerTold === true && !namesUnit(record.value))
+          // One this build cannot read, or that names another unit, can hold a later serial than the one here.
+          || headers.some((change) => !change.deleted && (namedAt === undefined || change.hlc >= namedAt) && serialHeld(change) !== named);
       }
       const foreign = new Set(mark?.foreign ?? []);
       const events = foreign.size === 0 ? ok<RunEvent[]>([]) : await eventsIn(tx, id);
@@ -413,6 +448,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
       parts.push({
         runId: id,
         held: heldHere.filter((change) => change.kind === "runEvent"),
+        headers,
         arriving: mark?.arriving ?? [],
         uncovered: uncoveredEntries(events.value).filter((event) => foreign.has(event)),
         headerless,
@@ -437,7 +473,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const parts = await partsIn(tx, runId);
     if (!parts.ok) return parts;
     const elsewhere = (entries: readonly { readonly accounts: readonly string[] }[]) => entries.some(({ accounts }) => !accounts.includes(accountId));
-    const isPart = parts.value.some((part) => part.arriving.some((pull) => pull.accountId !== accountId) || elsewhere(part.held) || elsewhere(part.seconds));
+    const isPart = parts.value.some((part) => part.arriving.some((pull) => pull.accountId !== accountId) || elsewhere(part.held) || elsewhere(part.headers) || elsewhere(part.seconds));
     const [from, to] = [tx.objectStore(isPart ? "outbox" : "unsent"), tx.objectStore(isPart ? "unsent" : "outbox")];
     for (const key of await request(from.index("parent").getAllKeys(parentKey("runRecord", runId)))) {
       const entry = asOwn<{ readonly value: OutboxEntry | UnsentEntry }>(await request(from.get(key)))?.value;
@@ -565,6 +601,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     queueRunEventIn,
     queueCellEventIn,
     republishIn,
+    deleteAgainIn,
     deleteIn,
     mergeIn,
     saveFormIn,

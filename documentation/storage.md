@@ -125,12 +125,12 @@ Seven stores, added in version 4, hold what a syncing device needs beside the re
 | `sync` | `"state"`, and one entry for each notice | The account this device last synced with (a random id), the cursor, the first sync's step, how many responses were applied, when everything had last arrived and been sent, and the notices of cells deleted on another device |
 | `outbox` | kind, id, stamp | Versions waiting to be sent, each as the exact text that will be sent |
 | `unsent` | kind, id, stamp | Versions that are not sent, with their size and why: too large, refused, conflicting, or an event of a run that another account has more of, which waits until the run is whole here |
-| `held` | kind, id, stamp, pushing device | Pulled changes this device cannot apply, as pulled, with why and from which accounts |
-| `secondVersions` | kind, id, stamp, pushing device | A second version of an event held here, with the accounts it came from. The folds read both |
+| `held` | kind, id, stamp, pushing device, and a number that tells apart two that share them | Pulled changes this device cannot apply, as pulled, with why and from which accounts |
+| `secondVersions` | kind, id, stamp, pushing device, and a number as above | A second version of an event held here, with the accounts it came from. The folds read both |
 | `exchanged` | account, kind, id | Which events the server of an account has, and of each deleted record the latest tombstone, with its stamp |
 | `runMarks` | run id | Why a run can read as whole here and not be: a pull under way, or what a file said (sync.md 8.6) |
 
-- A device that never started syncing keeps nothing in `sync`, `outbox`, `unsent`, `held`, or `exchanged`. An import can still leave `runMarks`, taken from the file.
+- A device that never started syncing keeps nothing in `sync`, `outbox`, `unsent`, or `exchanged`. An import can still leave `runMarks`, `held`, and `secondVersions`, taken from the file.
 - From the first sync on, a write adds its outbox entry in the transaction that stores the record (sync.md 9.1). So does an import, for the events and deletions it added and for one new version of each record it changed.
 - Before the first event of 0.1.0 that it may vouch for goes out, a device adds the linking entries (sync.md 8.4), in the same transaction as their outbox entries.
 - `listRunHolds` gives, for each run, what keeps it from counting that its entries do not show: entries held, a pull under way, entries of 0.1.0 that nothing covers, or an entry with two versions.

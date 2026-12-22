@@ -619,7 +619,9 @@ test("a name saved in a tab that has not heard of a new unit serial leaves the s
   await expect(there.getByText("Saved")).toBeVisible();
   // This tab still shows the first serial. It saves the name alone, and then shows what is stored.
   await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  // A space after the serial is no change to it.
   await people.getByLabel("Diver name").fill("Ana");
+  await people.getByLabel("Unit serial").fill("CM-0001 ");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0002");
   await second.reload();

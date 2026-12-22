@@ -367,6 +367,28 @@ export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K],
   return text(a) === text(b);
 }
 
+/**
+ * Whether two versions of a record that one device made are of one installation (sync.md 9.5). They
+ * are not when a field has one stamp of that device's in both and two values, or when, both under
+ * one stamp, only one of them says that the write of that stamp set a field.
+ */
+export function sameWrites<K extends MutableKind>(kind: K, a: MutableRecords[K], b: MutableRecords[K], isOwn: (stamp: Hlc) => boolean): boolean {
+  const [x, y] = [fieldValues(kind, a), fieldValues(kind, b)];
+  const [s, t] = [fieldStampsOf(kind, a), fieldStampsOf(kind, b)];
+  for (const name of new Set([...s.keys(), ...t.keys()])) {
+    const [mine, theirs] = [s.get(name), t.get(name)];
+    if (mine !== theirs) {
+      if (a.updated === b.updated && (mine === a.updated || theirs === a.updated)) return false;
+    } else if (mine !== undefined && isOwn(mine) && canonicalJson([x.get(name) ?? null, x.has(name)]) !== canonicalJson([y.get(name) ?? null, y.has(name)])) return false;
+  }
+  return true;
+}
+
+/** Whether a run's record says which unit the run is of, or that it names none. One made for a run that had no record does not. */
+export function namesUnit(record: RunRecord): boolean {
+  return fieldStampsOf("runRecord", record).has("header.unitSerial");
+}
+
 /** The record as it is sent: without the fields that stay on the device and their stamps, the header's as empty texts (sync.md 2.5). */
 export function forSending<K extends MutableKind>(kind: K, record: MutableRecords[K]): MutableRecords[K] {
   if (isDeleted(kind, record)) return record;

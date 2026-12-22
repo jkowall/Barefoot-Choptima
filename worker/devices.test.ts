@@ -1,11 +1,11 @@
 /** Two and more devices through the real Worker: documentation/sync.md section 11.1. */
 import * as fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addNote, completeStep, foldRun, formatHlc, reopenStep, resumeRun, runStanding, skipStep } from "../src/engine";
+import { addNote, completeStep, foldRun, reopenStep, resumeRun, runStanding, skipStep } from "../src/engine";
 import type { RunEvent } from "../src/engine";
 import { foldCells } from "../src/engine/cells/fold";
 import { checklistText, definition } from "../src/engine/testing/fixtures";
-import { BASE_MS, addCell, as010, battery, command, context, createWorld, editCell, install, pushRaw, settleAll, shared, start, value } from "./testing/devices";
+import { BASE_MS, addCell, as010, battery, command, context, createWorld, editCell, install, offline, overview, pushRaw, settleAll, shared, stampAt, start, value } from "./testing/devices";
 import type { Device, World } from "./testing/devices";
 
 const RUN = "0193e1a0-0000-7000-8000-0000000000f1";
@@ -87,22 +87,12 @@ describe("two devices", () => {
   });
 });
 
-function stampAt(secondsAhead: number, device: string): string {
-  const stamp = formatHlc({ ms: BASE_MS + secondsAhead * 1000, counter: 0, deviceId: device });
-  if (!stamp.ok) throw new Error("stamp");
-  return stamp.value;
-}
 const reminderFields = { title: "Service", interval: { count: 12, unit: "months" }, noticeDays: 30, notes: "" } as const;
 async function addReminder(device: Device): Promise<string> {
   const id = value(device.repo.newId());
   value(await device.repo.saveReminder(id, reminderFields));
   return id;
 }
-async function overview(device: Device) {
-  return value(await device.repo.sync.overview());
-}
-const offline = () => Promise.reject(new Error("offline"));
-
 describe("pushing", () => {
   it("sends both versions of a record written twice before a push, byte for byte, though a pull replaced it meanwhile", async () => {
     const cell = await addCell(phone, "S1");
@@ -346,7 +336,7 @@ describe("imports", () => {
     expect(value(await phone.repo.readCellRecord(cell))?.notes).toBe("newer");
   });
 
-  it("forwards restored events and deletions once, under the stamps they have", async () => {
+  it("forwards restored events once, under the stamps they have, and a deletion under one of its own", async () => {
     const old = await world.device("old");
     await start(old, RUN);
     const event = await battery(old, RUN);

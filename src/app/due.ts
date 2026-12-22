@@ -3,9 +3,9 @@
  * in service with no dates. A retired cell is never due. The levels and every word come from the
  * engine's cell modules; this file only chooses which cells to list.
  */
-import { cellExpiry, expiryLevel } from "../engine";
+import { CELL_POSITIONS, cellExpiry, expiryLevel, foldCells } from "../engine";
 import type { CellPosition } from "../checklists/types";
-import type { ExpiryLevel } from "../engine";
+import type { CellEvent, ExpiryLevel } from "../engine";
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import type { ExpiryMessage, Notice } from "../engine/cells/messages";
 import type { CellEntry } from "./store";
@@ -39,6 +39,16 @@ export function dueCells(cells: readonly CellEntry[], today: string): readonly D
     });
   }
   return due.sort((a, b) => POSITION_ORDER.indexOf(a.position ?? "z") - POSITION_ORDER.indexOf(b.position ?? "z") || (a.entry.record.serial < b.entry.record.serial ? -1 : 1));
+}
+
+/**
+ * The positions of cells in service whose record is not here, as when only a cell's entries have
+ * come from another device: nothing here says when such a cell expires.
+ */
+export function cellsWithoutDetails(cells: readonly CellEntry[], events: readonly CellEvent[]): readonly CellPosition[] {
+  const known = new Set(cells.map(({ record }) => record.id));
+  const missing = Object.values(foldCells(events)).filter(({ cellId, status }) => status === "in-service" && !known.has(cellId)).map(({ position }) => position);
+  return CELL_POSITIONS.filter((position) => missing.includes(position));
 }
 
 /** In-service cells past their expiry date: starting a build with one needs an acknowledgement. */

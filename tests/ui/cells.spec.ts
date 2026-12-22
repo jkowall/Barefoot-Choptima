@@ -1,5 +1,6 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, holdableChanges, holdChanges, openCell, openCells, openFresh, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
+import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, holdableChanges, holdChanges, openCell, openCells, openFresh, openSetting, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /** Adds a cell from the Cells screen and returns to the list. Dates are typed as the label prints them. */
 async function addCell(page: Page, serial: string, dates: { readonly label?: string; readonly unpackaged?: string; readonly month?: string } = {}): Promise<void> {
@@ -318,4 +319,33 @@ test("an older run's coarse readings carry that run's rounding caution on the ce
   // Newest first: the later run has no caution, the older one carries its own.
   await expect(rows.nth(0).locator(".bf-readings__caution")).toHaveCount(0);
   await expect(rows.nth(1).locator(".bf-readings__caution")).toContainText("The readings as typed are coarse.");
+});
+
+test("an installed cell whose details have not come here is named on Today, on Cells, and in a build", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const installed = { id: "0194a000-0000-7000-8000-000000000001", cellId: "0194a000-0000-7000-8000-000000000002", hlc: "1766000000000-0000-other1", at: "2025-12-17T19:33:20.000Z", type: "cell.installed", position: "2" };
+  const file = { format: "barefoot-choptima-export", version: 3, exportedAt: "2026-12-19T12:00:00.000Z", sourceDeviceId: "other1", runRecords: [], runEvents: [], cellRecords: [], cellEvents: [installed], drafts: [], reminders: [] };
+  await openSetting(page, "Export and import");
+  const region = page.getByRole("region", { name: "Import" });
+  await region.locator('input[type="file"]').setInputFiles({ name: "records.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(region).toContainText("Imported");
+  const caution = page.getByText("The details of the cell at position 2 are missing here");
+  await page.goto("/#/today");
+  await expect(caution).toBeVisible();
+  await expect(page.getByText("No cells are registered on this device.")).toHaveCount(0);
+  await openCells(page);
+  await expect(caution).toBeVisible();
+  await expect(page.getByRole("button", { name: /Position 2/ })).toContainText("Details missing");
+  // A theme that changes at once: a color halfway between two themes is not one the diver reads.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["dark", "light-hc"]) {
+    await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.target.join(" ")} ${node.failureSummary ?? ""}`))).toEqual([]);
+    await page.screenshot({ path: `/tmp/cells-${theme}.png` });
+  }
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(caution).toBeVisible();
 });

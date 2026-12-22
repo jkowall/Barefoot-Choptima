@@ -49,7 +49,8 @@ export const MIGRATIONS: readonly ((db: IDBDatabase, tx: IDBTransaction) => void
   // What sync keeps (documentation/sync.md sections 6, 8.6, and 9). An older build still open in
   // another tab would write records without queueing them; the raised version closes it.
   (db) => {
-    for (const [name, key] of [["outbox", []], ["unsent", []], ["held", ["value.deviceId"]], ["secondVersions", ["value.deviceId"]]] as const) {
+    // Two different versions can come under one id, stamp, and device: `nth` tells them apart.
+    for (const [name, key] of [["outbox", []], ["unsent", []], ["held", ["value.deviceId", "value.nth"]], ["secondVersions", ["value.deviceId", "value.nth"]]] as const) {
       const store = db.createObjectStore(name, { keyPath: ["value.kind", "value.id", "value.hlc", ...key] });
       store.createIndex("record", ["value.kind", "value.id"]);
       // A version with no parent, as of the settings, is not in this index.

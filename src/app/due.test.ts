@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CellRecord, CellState } from "../engine";
-import { dueCells } from "./due";
+import { cellsWithoutDetails, dueCells } from "./due";
 import type { CellEntry } from "./store";
 
 const TODAY = "2026-12-19";
@@ -31,5 +31,15 @@ describe("cells due on Today", () => {
 
   it("never lists a retired cell", () => {
     expect(dueCells([cell("retired", "2026-12-01", { status: "retired", position: undefined })], TODAY)).toHaveLength(0);
+  });
+});
+
+describe("cells whose details are missing here", () => {
+  it("are the ones in service with no record, by position, and never one that was taken out or replaced", () => {
+    const at = "2026-12-19T12:00:00.000Z";
+    const install = (cellId: string, position: "1" | "2" | "3C", hlc: string) => ({ id: `e-${hlc}`, cellId, hlc, at, type: "cell.installed" as const, position });
+    const events = [install("id-A", "1", "1"), install("x", "3C", "2"), install("y", "2", "3"), install("z", "2", "4"), install("w", "1", "0")];
+    expect(cellsWithoutDetails([cell("A", undefined)], events)).toEqual(["2", "3C"]);
+    expect(cellsWithoutDetails([cell("A", undefined)], events.slice(0, 1))).toEqual([]);
   });
 });

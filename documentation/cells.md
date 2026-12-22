@@ -571,7 +571,7 @@ No new contract request comes from this revision. The severity of a message live
 
 ## 11. In-water comparison from a dive log
 
-**Status:** added for web v1.1 by the lead. Proofread and approved by the owner on 21 December 2026. The percentage threshold and its wording (alert wording version 12, 22 December 2026) are not yet proofread. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 12 (`src/engine/alertWording.ts`).
+**Status:** added for web v1.1 by the lead. Proofread and approved by the owner on 21 December 2026. The percentage threshold and its wording (alert wording version 12, 21 December 2026) are not yet proofread. Not yet reviewed by the safety designer or the second-model wording review that AGENTS.md requires for cell math and alert wording. The wording is pinned as alert wording version 12 (`src/engine/alertWording.ts`).
 
 ### 11.1 What is read
 
@@ -589,10 +589,10 @@ The median is used, not the mean, so one cell far off does not pull the referenc
 
 | Threshold | Default | Bounds | Basis |
 | --- | --- | --- | --- |
-| PPO2 apart by more than | 20% of the middle reading | 5% to 100%, whole percent | No published standard was found for comparing cells after a dive. An expert the owner asked chose a percentage, measured from the middle reading (22 December 2026). The 20% follows Shearwater's voting: the [Petrel 3 manual](https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf) (sections 3.2 and 10.2.9) passes a sensor that is within 20% of either other sensor, at each moment. For comparison, [Silent Diving](https://silentdiving.com/blog/ccr-cell-warnings-diagnosis-response/) describes AP rebreathers warning at more than a fixed 0.2 bar from the average of the two closest cells. |
+| PPO2 apart by more than | 20% of the middle reading | 5% to 100%, whole percent | No published standard was found for comparing cells after a dive. An expert the owner asked chose a percentage, measured from the middle reading (21 December 2026). The 20% follows Shearwater's voting: the [Petrel 3 manual](https://diverite.com/wp-content/uploads/2025/01/Petrel-3-Manual.pdf) (sections 3.2 and 10.2.9) passes a sensor that is within 20% of either other sensor, at each moment. For comparison, [Silent Diving](https://silentdiving.com/blog/ccr-cell-warnings-diagnosis-response/) describes AP rebreathers warning at more than a fixed 0.2 bar from the average of the two closest cells. |
 | For at least | 600 seconds (ten minutes) | 5 to 3,600 seconds | None published. Set by the owner and kept on the same expert's advice: it catches a lasting failure, where a shorter difference is more likely a wet cell. |
 
-Both are inputs on the screen for one comparison and are not saved; opening another file starts again from the defaults. A value outside the bounds stops the comparison until it is corrected; no default stands in for it. A millivolt log, which is never compared, is still charted. The screen says the defaults are this app's starting point, not a published limit, and every flag carries the threshold that raised it. The expert named no percentage; 20% is the owner's to confirm.
+Both are inputs on the screen for one comparison and are not saved; opening another file starts again from the defaults. A value outside the bounds stops the comparison until it is corrected; no default stands in for it. A millivolt log, which is never compared, is still charted. The screen says the defaults are this app's starting point, not a published limit, and every flag carries the threshold that raised it. The expert named no percentage; the owner confirmed 20% on 21 December 2026.
 
 ### 11.4 Millivolt logs
 

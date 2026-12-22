@@ -19,7 +19,7 @@ export interface DivergenceThresholds {
 
 /**
  * Defaults the diver can change for each comparison. They are this app's starting point, not a
- * published limit, and the screen says so. On an expert's advice (2026-12-22) the difference is a
+ * published limit, and the screen says so. On an expert's advice (2026-12-21) the difference is a
  * percentage of the middle reading, and ten minutes stays: a shorter difference is more likely a
  * wet cell. 20% is the figure Shearwater's controllers vote with, against either other sensor and
  * with no time window.

@@ -1,12 +1,12 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { completeStep, resumeRun, skipStep } from "../engine";
+import { completeStep, reopenStep, resumeRun, skipStep } from "../engine";
 import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
 import { spendIds } from "./runner/completions";
 import { startList } from "./start";
 import { startBasis } from "./startBasis";
-import { deleteSpentDrafts, firstRunComplete, issueOn, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
+import { deleteSpentDrafts, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 /** The run as this tab holds it now, as a screen would pass it. */
@@ -156,6 +156,8 @@ describe("spent drafts", () => {
     expect(completed.ok).toBe(true);
     expect(await deleteSpentDrafts(run.runId, [stepId])).toEqual([]);
     expect(await repo.readDraft(run.runId, stepId)).toEqual({ ok: true, value: undefined });
+    const reopened = await issueOn(heldRun(run.runId), (context, state) => reopenStep(definition, state, { stepId }, context));
+    expect(reopened.ok).toBe(true);
     // The step reopened and typed again, here or in another tab: the delete queued behind that
     // write judges the draft as stored, typed by a tab that had seen the completion, and keeps it.
     const typed = writeDraft({ runId: run.runId, stepId, values: {} }, spendIds(heldRun(run.runId).events, stepId));
@@ -268,6 +270,48 @@ describe("run header writes", () => {
   });
 });
 
+describe("a run's start", () => {
+  it("is stored with the header of the settings it was judged by, though another tab changes them right after", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar", unitSerial: "A" })).toBeUndefined();
+    const repo = useApp.getState().repo;
+    const settings = useApp.getState().settings;
+    if (repo === undefined || settings === undefined) throw new Error("not open");
+    const start = repo.startRun;
+    const changed = vi.spyOn(repo, "startRun").mockImplementation(async (...args) => {
+      const result = await start(...args);
+      const stamp = await repo.nextStamp();
+      if (stamp.ok) await repo.writeSettings({ ...settings, unitSerial: "B", updated: stamp.value });
+      await reload();
+      return result;
+    });
+    const run = await startList({ kind: "survival" }, "gen2");
+    changed.mockRestore();
+    if (!run.ok) throw new Error("A run did not start");
+    expect(useApp.getState().settings?.unitSerial).toBe("B");
+    expect(heldRun(run.runId).header?.unitSerial).toBe("A");
+  });
+
+  it("carries its acknowledgement from the first moment, so a clock set back at once cannot lose it", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const clock = vi.spyOn(Date, "now");
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    clock.mockReturnValue(now);
+    const start = repo.startRun;
+    vi.spyOn(repo, "startRun").mockImplementation(async (...args) => {
+      clock.mockReturnValue(now - 61_000);
+      return start(...args);
+    });
+    const run = await startList({ kind: "preflight" }, "gen2", startBasis({ kind: "preflight" }, useApp.getState(), now));
+    vi.restoreAllMocks();
+    if (!run.ok) throw new Error("A run did not start");
+    expect(heldRun(run.runId).state.acknowledgements).toMatchObject([{ kind: "stale-build" }]);
+  });
+});
+
 describe("a device id that could not be read when the app opened", () => {
   it("is learned from the first command, even one that is refused", async () => {
     await openApp(new IDBFactory());
@@ -284,6 +328,31 @@ describe("a device id that could not be read when the app opened", () => {
 });
 
 describe("a return found due", () => {
+  it("is written again when storage refused it once, so a reload still asks for it", async () => {
+    const factory = new IDBFactory();
+    await openApp(factory);
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    const run = await startList({ kind: "survival" }, "gen2");
+    const repo = useApp.getState().repo;
+    if (!run.ok || repo === undefined) throw new Error("A run did not start");
+    const { runId, state } = heldRun(run.runId);
+    const write = vi.spyOn(repo, "keepReturnDue").mockResolvedValueOnce({ ok: false, error: { code: "quota", message: "The device is full." } });
+    keepReturnDue(heldRun(runId));
+    await write.mock.results[0]?.value;
+    expect(useApp.getState().returnsDue).toEqual({ [runId]: state.lastWorkHlc });
+    expect(await repo.listReturnsDue()).toEqual({ ok: true, value: {} });
+    // Seen due again at the next tick, then once more: written once.
+    keepReturnDue(heldRun(runId));
+    keepReturnDue(heldRun(runId));
+    expect(write).toHaveBeenCalledTimes(2);
+    await write.mock.results[1]?.value;
+    write.mockRestore();
+    useApp.setState({ returnsDue: {} });
+    await openApp(factory);
+    expect(useApp.getState().returnsDue).toEqual({ [runId]: state.lastWorkHlc });
+  });
+
+
   it("is still asked for after the clock is corrected, and only until it is recorded", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();

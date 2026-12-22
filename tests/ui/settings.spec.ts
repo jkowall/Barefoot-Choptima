@@ -385,6 +385,22 @@ test("run details typed for a run that another tab ended are not added, and the 
   await expect(page.getByText("Ginnie Springs")).toHaveCount(0);
 });
 
+test("run details still waiting to be written when the run is abandoned are written with it", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+  await page.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  // At once, without waiting for the pause that writes it.
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: /abandoned/ })).toBeVisible();
+  await expect(page.getByText("Ginnie Springs")).toBeVisible();
+  await expect(page.getByText("before the details you typed were saved")).toHaveCount(0);
+});
+
 test("run details keep a field whose save failed, and save it with the next change", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");

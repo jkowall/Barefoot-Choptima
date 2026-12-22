@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent, RunRecord, RunState } from "../engine";
-import { abandonRun, completeStep, foldRun, formatHlc, parseHlc, reopenStep, resumeRun, skipStep, startRun, startTimer, uuidv7 } from "../engine";
+import { abandonRun, acknowledge, addNote, completeStep, foldRun, formatHlc, parseHlc, reopenStep, resumeRun, skipStep, startRun, startTimer, uuidv7 } from "../engine";
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import { checklistText, definition, textPack } from "../engine/testing/fixtures";
 import type { Repository } from "./repository";
@@ -39,6 +39,14 @@ async function startedRun(repo: Repository, runId = RUN_ID): Promise<void> {
 /** The id of the run's latest event, as a tab that had read it would name it in a draft. */
 async function lastEventId(repo: Repository): Promise<string> {
   return value(await repo.listEvents(RUN_ID)).reduce((last, event) => (event.hlc > last.hlc ? event : last)).id;
+}
+
+/** Reopens the cells step to type it again, and returns the id of the completion that had stood. */
+async function reopenCells(repo: Repository): Promise<string> {
+  const completion = await lastEventId(repo);
+  const held = await state(repo);
+  await issue(repo, (c) => reopenStep(definition, held, { stepId: "cells" }, c));
+  return completion;
 }
 
 const num = (raw: string, unit: "mV" | "bar" | "psi" | "V" | "min" = "mV") => ({ kind: "number", raw, unit }) as const;
@@ -187,6 +195,23 @@ describe("validation on read", () => {
     expect(value(await repo.readSettings())).toEqual(settings);
     expect(value(await repo.listReminders())).toEqual([]);
   });
+
+  it("a build for version 2 still open in another tab loses the database once this one opens it, and its records stay", async () => {
+    const env = testEnvironment("older-tab");
+    const openOlder = () => new Promise<IDBDatabase>((resolve, reject) => {
+      const req = env.factory.open(env.name, 2);
+      req.onupgradeneeded = () => { const tx = req.transaction; if (tx !== null) for (const step of MIGRATIONS.slice(0, 2)) step(req.result, tx); };
+      req.onsuccess = () => { const db = req.result; db.onversionchange = () => db.close(); resolve(db); };
+      req.onerror = () => reject(req.error ?? new Error("refused"));
+    });
+    const older = await openOlder();
+    const settings: Settings = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: formatStamp(BASE_MS) };
+    await putRaw(env.factory, env.name, "settings", { v: 1, value: settings }, "settings");
+    const repo = await env.open();
+    expect(value(await repo.readSettings())).toEqual(settings);
+    expect(() => older.transaction("runEvents", "readwrite")).toThrow();
+    await expect(openOlder()).rejects.toMatchObject({ name: "VersionError" });
+  });
 });
 
 describe("records, drafts, settings, cells", () => {
@@ -211,7 +236,8 @@ describe("records, drafts, settings, cells", () => {
     await doCells(repo);
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
     // Typed again after a reopen, by a tab that had seen the completion, the draft is listed.
-    const later: StepDraft = { ...draft, values: { c1: num("10") }, seen: [await lastEventId(repo)], updated: value(await repo.nextStamp()) };
+    const completion = await reopenCells(repo);
+    const later: StepDraft = { ...draft, values: { c1: num("10") }, seen: [completion], updated: value(await repo.nextStamp()) };
     value(await repo.writeDraft(later));
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([later]);
   });
@@ -228,7 +254,8 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["cells", "pressure", "scrubber"]))).toEqual([untouched]);
     expect(value(await repo.readDraft(RUN_ID, "cells"))).toBeUndefined();
     // Typed again after a reopen, here or in another tab that had seen the completion: a tab that learns of that completion only now still leaves it in place.
-    const fresh: StepDraft = { ...spent, values: { c1: num("10") }, seen: [await lastEventId(repo)], updated: value(await repo.nextStamp()) };
+    const completion = await reopenCells(repo);
+    const fresh: StepDraft = { ...spent, values: { c1: num("10") }, seen: [completion], updated: value(await repo.nextStamp()) };
     value(await repo.writeDraft(fresh));
     expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["cells"]))).toEqual([fresh]);
     expect(value(await repo.readDraft(RUN_ID, "cells"))).toEqual(fresh);
@@ -472,8 +499,12 @@ describe("records, drafts, settings, cells", () => {
     const others = await state(second, "0193e1a0-0000-7000-8000-000000000701");
     await Promise.all([first.keepReturnDue(others.runId, others.lastWorkHlc), second.keepReturnDue(RUN_ID, held.lastWorkHlc)]);
     expect(value(await first.listReturnsDue())).toEqual({ [RUN_ID]: held.lastWorkHlc, [others.runId]: others.lastWorkHlc });
-    // Nothing of it is exported. The return settles it, and so does deleting the run.
-    expect(JSON.stringify(value(await first.exportAll()))).not.toContain("return-due");
+    // Nothing of it is exported: the file holds the same records, only events, records, and drafts.
+    const { sourceDeviceId, exportedAt, format, version, ...records } = value(await first.exportAll());
+    expect([sourceDeviceId, exportedAt, format, version]).not.toContain(undefined);
+    expect(Object.keys(records).sort()).toEqual(["cellEvents", "cellRecords", "drafts", "reminders", "runEvents", "runRecords"]);
+    expect(records.runEvents).toHaveLength(3);
+    // The return settles it, and so does deleting the run.
     const back = resumeRun(definition, held, {}, value(await first.commandContext(1800, RUN_ID)));
     if (!back.ok) throw new Error("return refused");
     expect(value(await first.appendEvent(back.value, revision))).toBe("added");
@@ -520,24 +551,76 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await first.listEvents(RUN_ID))).toHaveLength(2);
   });
 
-  it("a run is started only while what it was judged by still holds in storage, and never twice", async () => {
-    const repo = await testEnvironment("start-holds").open();
+  it("8.2 a note taken while a return is due keeps that it is due, whatever the clock says later", async () => {
+    const environment = testEnvironment("return-note");
+    const repo = await environment.open();
     await startedRun(repo);
-    const command = startRun(definition, null, { runId: "0193e1a0-0000-7000-8000-000000000702", textPack }, value(await repo.commandContext(1800)));
-    if (!command.ok) throw new Error("start refused");
-    const seen: number[] = [];
-    expect(value(await repo.startRun(command.value, (stored) => { seen.push(stored.runEvents.length); return false; }))).toBe("stale");
-    expect(value(await repo.listEvents(command.value.runId))).toEqual([]);
-    expect(value(await repo.startRun(command.value, (stored) => stored.runEvents.length === seen[0]))).toBe("added");
-    expect(value(await repo.startRun(command.value, () => true))).toBe("stale");
+    await doCells(repo);
+    const held = await state(repo);
+    environment.setClock(31 * 60_000);
+    const note = addNote(definition, held, { text: "valve was stiff" }, value(await repo.commandContext(1800, RUN_ID)));
+    if (!note.ok) throw new Error("refused");
+    value(await repo.writeSettings({ pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: value(await repo.nextStamp()) }));
+    expect(value(await repo.appendEvent(note.value, { lastHlc: held.lastHlc, eventCount: 2 }))).toBe("added");
+    environment.setClock(60_000);
+    const noted = await state(repo);
+    const again = value(await repo.commandContext(1800, RUN_ID));
+    expect(again.returnDueHlc).toBe(held.lastWorkHlc);
+    expect(completeStep(definition, noted, { stepId: "pressure", values: { o2: num("200", "bar") }, cellsByPosition: {} }, again)).toMatchObject({ ok: false, error: { code: "idle-gap" } });
   });
 
-  it("a finished run's header takes no late change, and an active one's keeps what another tab stored", async () => {
-    const repo = await testEnvironment("header-ended").open();
+  it("a run is started only while what it was judged by still holds in storage, whole or not at all, and never twice", async () => {
+    const repo = await testEnvironment("start-holds").open();
     await startedRun(repo);
-    expect(value(await repo.changeRunHeader(RUN_ID, { unitSerial: "A" }))).toBe("written");
-    expect(value(await repo.changeRunHeader(RUN_ID, { buddy: "Sam" }))).toBe("written");
+    const [first, second] = value(await repo.startContexts(2, 1800));
+    if (first === undefined || second === undefined) throw new Error("no contexts");
+    expect(second.hlc > first.hlc && second.now === first.now && second.newId !== first.newId).toBe(true);
+    const start = startRun(definition, null, { runId: "0193e1a0-0000-7000-8000-000000000702", textPack }, first);
+    const started = start.ok ? foldRun([start.value]) : null;
+    if (!start.ok || started === null) throw new Error("start refused");
+    const acknowledged = acknowledge(definition, started, { kind: "stale-build", detail: { lastBuild: "none" } }, second);
+    if (!acknowledged.ok) throw new Error("acknowledgement refused");
+    const events = [start.value, acknowledged.value];
+    const { runId } = start.value;
+    const header = { diver: "", unitSerial: "A", location: "", buddy: "" };
+    const nothing = async () => {
+      expect(value(await repo.listEvents(runId))).toEqual([]);
+      expect(value(await repo.readRunRecord(runId))).toBeUndefined();
+    };
+    const seen: number[] = [];
+    expect(value(await repo.startRun(events, (stored) => { seen.push(stored.runEvents.length); return undefined; }))).toBe("stale");
+    await nothing();
+    // An acknowledgement that cannot be stored, or a header that cannot, takes the start with it.
+    expect(await repo.startRun([start.value, { ...acknowledged.value, id: value(await repo.listEvents(RUN_ID))[0]?.id ?? "" }], () => header)).toMatchObject({ ok: false, error: { code: "conflicting-event" } });
+    await nothing();
+    expect(await repo.startRun(events, () => ({ ...header, unitSerial: 7 as never }))).toMatchObject({ ok: false, error: { code: "invalid-input" } });
+    await nothing();
+    expect(value(await repo.startRun(events, (stored) => stored.runEvents.length === seen[0] ? header : undefined))).toBe("added");
+    expect((await state(repo, runId)).acknowledgements).toHaveLength(1);
+    expect(value(await repo.readRunRecord(runId))?.header).toEqual(header);
+    expect(value(await repo.startRun(events, () => header))).toBe("stale");
+  });
+
+  it("a finished run's header takes no late change, nor one whose records clash, and two tabs' changes to an active one both stay", async () => {
+    const environment = testEnvironment("header-ended");
+    const [repo, other] = [await environment.open(), await environment.open()];
+    await startedRun(repo);
+    expect((await Promise.all([repo.changeRunHeader(RUN_ID, { unitSerial: "A" }), other.changeRunHeader(RUN_ID, { buddy: "Sam" })])).map(value)).toEqual(["written", "written"]);
     const held = await state(repo);
+    // Another device went on with a copy of the run, and so did this one.
+    const file = value(await repo.exportAll());
+    const away = await testEnvironment("header-away").open();
+    value(await away.importAll(file));
+    const resumed = await state(away);
+    await issue(away, (c) => resumeRun(definition, resumed, {}, c));
+    const clashing = await testEnvironment("header-clash").open();
+    value(await clashing.importAll(file));
+    await issue(clashing, (c) => resumeRun(definition, held, {}, c));
+    expect(value(await clashing.changeRunHeader(RUN_ID, { location: "Ginnie" }))).toBe("written");
+    value(await clashing.importAll(value(await away.exportAll())));
+    expect(value(await clashing.changeRunHeader(RUN_ID, { unitSerial: "B" }))).toBe("unresolved");
+    expect(value(await clashing.readRunRecord(RUN_ID))?.header.unitSerial).toBe("A");
+
     await issue(repo, (c) => abandonRun(definition, held, { linearityThresholds: { betweenCells: 0.05, absolute: 0.1 } }, c));
     expect(value(await repo.changeRunHeader(RUN_ID, { unitSerial: "B" }))).toBe("ended");
     expect(value(await repo.readRunRecord(RUN_ID))?.header).toEqual({ diver: "", unitSerial: "A", location: "", buddy: "Sam" });
@@ -816,7 +899,8 @@ describe("export and import", () => {
     expect(await state(second)).toEqual(await state(source));
 
     // A draft typed after the completion, once the step was reopened, is newer and is imported.
-    const retyped: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("10") }, seen: [await lastEventId(source)], updated: value(await source.nextStamp()) };
+    const completion = await reopenCells(source);
+    const retyped: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("10") }, seen: [completion], updated: value(await source.nextStamp()) };
     value(await source.writeDraft(retyped));
     const third = await testEnvironment("spent-retyped").open();
     expect(value(await third.importAll(value(await source.exportAll())))).toMatchObject({ draftsSuperseded: 0 });

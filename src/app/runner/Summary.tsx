@@ -10,6 +10,7 @@ import { navigate, useNow } from "../hooks";
 import { issueOn, staleThreshold, thresholds, useApp, type LoadedRun } from "../store";
 import { CellCheckReport } from "../cellCheck";
 import { NOTE_MAX_LENGTH } from "../limits";
+import { currentUnitRuns } from "../startBasis";
 import { suggestNext } from "../suggest";
 import { countedStates, standingOf } from "../standing";
 import { ClashNotice } from "../ClashNotice";
@@ -75,7 +76,8 @@ export function Summary({ run, content }: { readonly run: LoadedRun; readonly co
   // Rule 5.17: a run whose records do not fit or could not be checked, this one included, counts as no
   // finished list, and its readings are not judged as one set.
   const standing = standingOf(run);
-  const suggestion = suggestNext(countedStates(runs), now, staleThreshold(settings));
+  // The next list for the unit in Settings, as Today suggests it.
+  const suggestion = suggestNext(countedStates(currentUnitRuns({ runs, ...(settings === undefined ? {} : { settings }) })), now, staleThreshold(settings));
   const generation = settings?.generation ?? state.generation;
   const suggestedText = currentContent(suggestion.primary.kind, generation).text;
   const stepName = (number: number | null, stepId: string) => `${number === null ? "" : `${String(number)}. `}${text.steps[stepId]?.action ?? stepId}`;

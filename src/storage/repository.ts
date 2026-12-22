@@ -8,7 +8,7 @@
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { CommandContext, Hlc, Result, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
-import { canonicalJson, compareInstants, deviceOf, foldRun, newDeviceId, nextHlc, observeHlc, progress, returnGap, runOutcome, uuidv7 } from "../engine";
+import { canonicalJson, compareInstants, deviceOf, foldRun, newDeviceId, nextHlc, observeHlc, progress, returnGap, runOutcome, runStanding, uuidv7 } from "../engine";
 import { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES } from "../engine";
 import {
   asCellEvent,
@@ -125,11 +125,6 @@ function returnDueKey(runId: string): string {
   return `${RETURN_DUE_PREFIX}${runId}`;
 }
 
-/** The events a run takes while a return is due (engine.md 8.2): the return, an abandonment, and a note. */
-function acceptedInGap(event: RunEvent): boolean {
-  return event.type === "run.resumed" || event.type === "run.abandoned" || event.type === "note.added";
-}
-
 /** Rule 1.3: a deleted cell keeps only its tombstone. Its events leave the device. */
 async function purgeCell(tx: IDBTransaction, cellId: string): Promise<void> {
   await deleteByIndex(tx, "cellEvents", "cellId", cellId);
@@ -188,6 +183,17 @@ export type Repository = ReturnType<typeof createRepository>;
 
 function createRepository(db: IDBDatabase, options: RepositoryOptions) {
   const { nowMs, randomBytes, contentFor } = options;
+
+  /** A run's header with these fields over the stored one, under a fresh stamp. */
+  async function putHeaderIn(tx: IDBTransaction, runId: string, stored: RunRecord | undefined, changes: Partial<RunHeader>): Promise<R<void>> {
+    const updated = await stampIn(tx, nowMs());
+    if (!updated.ok) return updated;
+    const next: RunRecord = { id: runId, header: { diver: "", unitSerial: "", location: "", buddy: "", ...stored?.header, ...changes }, updated: updated.value, deleted: false };
+    const bad = runRecordProblems(next);
+    if (bad.length > 0) return fail({ code: "invalid-input", store: "runRecords", problems: bad });
+    const put = await putRunRecordIn(tx, next);
+    return put.ok ? ok(undefined) : put;
+  }
 
   /** The device record, created on first use with a fresh random id. */
   async function deviceIn(tx: IDBTransaction): Promise<R<DeviceMeta>> {
@@ -330,7 +336,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     if (!stored.ok) return stored;
     const latest = stored.value.reduce<Hlc>((max, other) => (other.hlc > max ? other.hlc : max), "");
     if (latest !== basedOn.lastHlc || stored.value.length !== basedOn.eventCount) return ok("stale");
-    if (acceptedInGap(event)) return ok("ok");
+    if (event.type === "run.resumed" || event.type === "run.abandoned") return ok("ok");
     const state = foldRun(stored.value);
     const threshold = await idleGapIn(tx, Number.POSITIVE_INFINITY);
     if (!threshold.ok) return threshold;
@@ -340,8 +346,10 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     // At the event's own time, and by the clock now: the transaction can have waited past the threshold.
     const times = [event.at, new Date(nowMs()).toISOString()];
     if (!times.some((now) => returnGap(state, now, deviceOf(event.hlc) ?? "", threshold.value, kept.value).due)) return ok("ok");
+    // Kept with a note too: a note is taken while a return is due, and settles nothing (rule 8.2).
     const noted = await keepReturnDueIn(tx, event.runId, state.lastWorkHlc);
-    return noted.ok ? ok("return-due") : noted;
+    if (!noted.ok) return noted;
+    return ok(event.type === "note.added" ? "ok" : "return-due");
   }
 
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
@@ -436,6 +444,27 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }),
 
     /**
+     * As `commandContext`, for a run's start and what is recorded with it: this many contexts at one
+     * moment of the clock, each with a later stamp than the one before. A run being started has no
+     * return due.
+     */
+    startContexts: (count: number, idleGapSeconds: number): Promise<R<readonly CommandContext[]>> =>
+      write(["device", "settings"], async (tx) => {
+        const ms = nowMs();
+        const threshold = await idleGapIn(tx, idleGapSeconds);
+        if (!threshold.ok) return threshold;
+        const contexts: CommandContext[] = [];
+        for (let index = 0; index < count; index += 1) {
+          const hlc = await stampIn(tx, ms);
+          if (!hlc.ok) return hlc;
+          const id = uuidv7(ms, randomBytes(UUID_RANDOM_BYTES));
+          if (!id.ok) return fail({ code: "clock", message: id.error.code });
+          contexts.push({ now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: threshold.value });
+        }
+        return ok(contexts);
+      }),
+
+    /**
      * Keeps that a return is due on a run after the work with this stamp, until work after it is
      * recorded (engine.md 8.2). It is a fact about this device: it is neither exported nor synced.
      * One entry for each run, so tabs that find different returns due never overwrite each other.
@@ -498,13 +527,18 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       ),
 
     /**
-     * Stores a run's first event, only while `stillHolds` accepts everything stored as it stands in
-     * this transaction: what the diver was shown and confirmed before the start (the last build, the
-     * cells in service, the unit, and the settings) is then what the run starts on. Otherwise, or
-     * when the run exists already, nothing is stored and the outcome is `stale`.
+     * Starts a run: its first events (the start, then what the diver acknowledged for it) and its
+     * header, all in one transaction or not at all, so a run never stands without an acknowledgement
+     * it was started on. `settle` is given everything stored as it stands in this transaction, and
+     * returns the header the run starts with, or undefined when what the diver was shown and confirmed
+     * (the last build, the cells in service, the unit, and the settings) no longer holds. Then, or when
+     * the run exists already, nothing is stored and the outcome is `stale`.
      */
-    startRun: (event: RunEvent, stillHolds: (stored: StoredRecords) => boolean): Promise<R<AppendOutcome>> =>
-      appendEventTo("runEvents", event, runEventProblems(event), asRunEvent, (tx) => runDeletedIn(tx, event.runId), async (tx) => {
+    startRun: async (events: readonly RunEvent[], settle: (stored: StoredRecords) => RunHeader | undefined): Promise<R<"added" | "stale">> => {
+      const runId = events[0]?.runId;
+      const problems = [...events.flatMap((event) => runEventProblems(event)), ...(runId === undefined || events.some((event) => event.runId !== runId) ? ["events: must be of one run"] : [])];
+      if (runId === undefined || problems.length > 0) return fail({ code: "invalid-input", store: "runEvents", problems });
+      return write([...STORES], async (tx) => {
         const runEvents = await getAll(tx, "runEvents", asRunEvent);
         if (!runEvents.ok) return runEvents;
         const runRecords = await getAll(tx, "runRecords", asRunRecord);
@@ -515,10 +549,19 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (!cellEvents.ok) return cellEvents;
         const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
         if (!settings.ok) return settings;
-        const exists = runEvents.value.some((other) => other.runId === event.runId);
-        const stored = { runEvents: runEvents.value, runRecords: runRecords.value, cellRecords: cellRecords.value, cellEvents: cellEvents.value, ...(settings.value === undefined ? {} : { settings: settings.value }) };
-        return ok(!exists && stillHolds(stored) ? "ok" : "stale");
-      }),
+        const exists = runEvents.value.some((other) => other.runId === runId) || runRecords.value.some((other) => other.id === runId);
+        const header = exists ? undefined : settle({ runEvents: runEvents.value, runRecords: runRecords.value, cellRecords: cellRecords.value, cellEvents: cellEvents.value, ...(settings.value === undefined ? {} : { settings: settings.value }) });
+        if (header === undefined) return ok("stale" as const);
+        for (const event of events) {
+          const put = await putEventIn(tx, "runEvents", event, asRunEvent);
+          if (!put.ok) return put;
+          const observed = await observeIn(tx, event.hlc);
+          if (!observed.ok) return observed;
+        }
+        const put = await putHeaderIn(tx, runId, undefined, header);
+        return put.ok ? ok("added" as const) : put;
+      });
+    },
 
     listEvents: (runId: string): Promise<R<RunEvent[]>> => read(["runEvents"], (tx) => eventsIn(tx, runId)),
 
@@ -537,22 +580,21 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     /**
      * Changes fields of an active run's header, over whatever is stored now and in one transaction,
      * so a field another tab stored since stays. A finished run's record does not change: once the
-     * run ended nothing is written, however long ago the change was typed, and the result says so.
+     * run ended nothing is written, however long ago the change was typed, and the result says so. The
+     * same goes for a run whose records do not fit together by now (engine.md 5.17): it only stays or
+     * is abandoned.
      */
-    changeRunHeader: (runId: string, changes: Partial<RunHeader>): Promise<R<"written" | "ended" | "deleted">> =>
+    changeRunHeader: (runId: string, changes: Partial<RunHeader>): Promise<R<"written" | "ended" | "unresolved" | "deleted">> =>
       write(["runRecords", "runEvents", "drafts", "device"], async (tx) => {
         const record = await getOne(tx, "runRecords", runId, asRunRecord);
         if (!record.ok) return record;
         if (isTombstone(record.value)) return ok("deleted" as const);
         const events = await eventsIn(tx, runId);
         if (!events.ok) return events;
-        if (foldRun(events.value)?.status !== "active") return ok("ended" as const);
-        const updated = await stampIn(tx, nowMs());
-        if (!updated.ok) return updated;
-        const next: RunRecord = { id: runId, header: { diver: "", unitSerial: "", location: "", buddy: "", ...record.value?.header, ...changes }, updated: updated.value, deleted: false };
-        const bad = runRecordProblems(next);
-        if (bad.length > 0) return fail({ code: "invalid-input", store: "runRecords", problems: bad });
-        const put = await putRunRecordIn(tx, next);
+        const state = foldRun(events.value);
+        if (state?.status !== "active") return ok("ended" as const);
+        if (runStanding(events.value, contentFor(state.content)).kind !== "clear") return ok("unresolved" as const);
+        const put = await putHeaderIn(tx, runId, record.value, changes);
         return put.ok ? ok("written" as const) : put;
       }),
 

@@ -57,22 +57,23 @@ export function Today() {
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
   const staleSeconds = staleThreshold(settings);
+  // Another unit's lists say nothing about this one: not its build, nor where its diver is in the day,
+  // and none stands in the way of a caution about this one.
+  const unitRuns = currentUnitRuns({ runs, ...(settings === undefined ? {} : { settings }) });
   // Rule 5.17: a run whose merged records clash counts as no finished list, for the suggestion,
   // the last build, the stale-build acknowledgement, and the start from a Preflight tag alike.
-  const states = countedStates(runs);
-  // Another unit's lists say nothing about this one: not its build, nor where its diver is in the day.
-  const unitStates = countedStates(currentUnitRuns({ runs, ...(settings === undefined ? {} : { settings }) }));
+  const states = countedStates(unitRuns);
   const facts = lastBuild({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   // An unresolved run finished after every run that counts, whichever list it was.
   const latestCounted = states
     .flatMap((state) => (state.status === "completed" && state.endedAt !== undefined ? [state.endedAt] : []))
     .sort((a, b) => compareInstants(b, a))[0];
-  const unresolved = newerUnresolvedFinish(runs, KINDS, latestCounted);
+  const unresolved = newerUnresolvedFinish(unitRuns, KINDS, latestCounted);
   const unresolvedKind = unresolved === undefined ? "clear" : standingOf(unresolved).kind;
   const [unresolvedTitle, unresolvedBody] = unresolvedKind === "unchecked" ? [CONFLICT.todayUncheckedTitle, CONFLICT.todayUncheckedBody]
     : unresolvedKind === "incomplete" ? [CONFLICT.todayIncompleteTitle, CONFLICT.todayIncompleteBody]
     : [CONFLICT.todayTitle, CONFLICT.todayBody];
-  const suggestion = suggestNext(unitStates, now, staleSeconds);
+  const suggestion = suggestNext(states, now, staleSeconds);
   const today = localCalendarDate(now);
   const due = dueCells(cells, today);
   const active = runs
@@ -88,7 +89,6 @@ export function Today() {
     setPending(undefined);
     setError(undefined);
     const outcome = await startList(choice, generation, basis);
-    // A run that started without its acknowledgement stays on Today, in progress, with the message.
     if (outcome.ok) navigate("run");
     else setError("basisChanged" in outcome ? { title: ERRORS.notStartedTitle, body: ERRORS.startChangedBody, tone: "caution" } : outcomeMessage(outcome));
   };
@@ -129,7 +129,7 @@ export function Today() {
     <div className="bf-screen">
       <OutcomeCallout message={error} />
 
-      {openedFromTag === true && <TagPrompt active={active} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
+      {openedFromTag === true && <TagPrompt active={active.filter((run) => unitRuns.includes(run))} busy={busy} onStart={() => { noteOpenedFromTag(false); requestStart({ kind: "preflight" }); }} />}
 
       {active.length > 0 && (
         <section aria-labelledby="today-progress" className="bf-panel">
@@ -337,7 +337,7 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
 
 /**
  * Shown after a Preflight tag opened the app. It starts nothing: the diver taps to continue the
- * Preflight in progress or to start one through Today's own start path and acknowledgements.
+ * Preflight of this unit in progress or to start one through Today's own start path and acknowledgements.
  */
 function TagPrompt({ active, busy, onStart }: { readonly active: readonly LoadedRun[]; readonly busy: boolean; readonly onStart: () => void }) {
   // One whose records are unresolved cannot be finished (rule 5.17), so a new one is offered instead.

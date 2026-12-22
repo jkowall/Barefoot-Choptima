@@ -1007,6 +1007,8 @@ export const ERRORS = {
   startChangedBody: "The last build, the cells, or the settings are no longer what Today showed, so this list was not started. Today now shows them as they stand. Check them, then start again.",
   /** A run's details typed here were not written, because the run ended first (title: notSavedTitle). */
   detailsEndedBody: "The run was finished or abandoned before the details you typed were saved, so they were not added. A finished run's record does not change.",
+  /** The same, because its records no longer fit together (title: notSavedTitle). */
+  detailsUnresolvedBody: "This run's records changed before the details you typed were saved, and it can no longer be finished, so they were not added.",
   /** Storage dropped typed values: the step was completed or reset elsewhere since they were typed. */
   draftDroppedBody: "This step changed in another tab or window of the app, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
   /** Storage kept a draft typed later in another tab or window over this one. */

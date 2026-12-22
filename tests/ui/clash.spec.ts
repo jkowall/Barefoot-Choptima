@@ -117,8 +117,8 @@ for (const from of ["Today", "the Preflight tag"]) {
   });
 }
 
-test("a stale build deleted while its acknowledgement is open is not acknowledged, and nothing starts", async ({ page }) => {
-  await page.addInitScript(() => { Reflect.deleteProperty(window, "BroadcastChannel"); });
+for (const hears of [true, false]) test(`a stale build deleted while its acknowledgement is open is not acknowledged, and nothing starts, in a tab that ${hears ? "has read its records again" : "never hears of it"}`, async ({ page }) => {
+  if (!hears) await page.addInitScript(() => { Reflect.deleteProperty(window, "BroadcastChannel"); });
   await openWith(page, driveRun({ kind: "assembly", generation: "gen2", seed: 96, startSeconds: -3 * 86_400 }).events);
   await page.goto("/#/today");
   await page.getByRole("button", { name: "Start Preflight" }).first().click();
@@ -136,6 +136,7 @@ test("a stale build deleted while its acknowledgement is open is not acknowledge
   await other.reload();
   await expect(other.getByText("No runs")).toBeVisible();
   await other.close();
+  if (hears) await expect(page.getByRole("region", { name: "Last build", includeHidden: true })).toContainText("No build is recorded");
 
   await dialog.getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await expect(page.getByText("so this list was not started")).toBeVisible();
@@ -151,6 +152,26 @@ test("a build of the other generation is no last build, and a Preflight after it
   await page.goto("/#/preflight");
   await page.getByRole("region", { name: "Opened from your Preflight tag" }).getByRole("button", { name: "Start Preflight" }).click();
   await expect(page.getByRole("dialog")).toContainText("Record the acknowledgement and start");
+});
+
+test("another unit's later runs neither hide this unit's clash nor take the Preflight tag", async ({ page }) => {
+  const other = driveRun({ kind: "preflight", generation: "gen1", seed: 98, startSeconds: 12_300 });
+  const ongoing = driveRun({ kind: "preflight", generation: "gen1", seed: 99, startSeconds: 14_000, end: "none" });
+  await openWith(page, merged(clashingBuild(51), other.events, ongoing.events));
+  await page.goto("/#/today");
+  await expect(page.getByText("The latest finished run has clashing records")).toBeVisible();
+  await expect(page.locator(".bf-suggestion__list")).toHaveText(/Assembly/);
+  await expect(page.getByRole("region", { name: "In progress" })).toContainText("Preflight");
+  await page.goto("/#/preflight");
+  const prompt = page.getByRole("region", { name: "Opened from your Preflight tag" });
+  await expect(prompt.getByRole("button", { name: "Start Preflight" })).toBeVisible();
+  await expect(prompt.getByRole("button", { name: "Continue Preflight" })).toHaveCount(0);
+  // What the finished list suggests next goes by the same unit.
+  await page.goto("/#/today");
+  await page.getByRole("region", { name: "In progress" }).getByRole("button", { name: /Continue|Open/ }).click();
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(page.locator(".bf-summary__next .bf-suggestion__list")).toHaveText(/Assembly/);
 });
 
 test("a run in progress whose records clash offers its record and Abandon, and nothing else", async ({ page }) => {

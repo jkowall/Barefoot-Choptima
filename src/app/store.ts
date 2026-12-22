@@ -214,6 +214,7 @@ let stopListening: (() => void) | undefined;
 
 /** Opens the repository on this device and loads what it holds. */
 export async function openApp(indexedDB: IDBFactory | undefined = globalThis.indexedDB): Promise<void> {
+  storedReturns.clear();
   if (indexedDB === undefined) {
     useApp.setState({ phase: "error", storageError: { code: "unavailable", message: "IndexedDB is not available" } });
     return;
@@ -274,10 +275,19 @@ function laterOf(one: AppState["returnsDue"], other: AppState["returnsDue"]): Ap
  */
 export function keepReturnDue({ runId, state }: Pick<LoadedRun, "runId" | "state">): void {
   const { returnsDue, repo: repository } = useApp.getState();
-  if ((returnsDue[runId] ?? "") >= state.lastWorkHlc) return;
-  useApp.setState({ returnsDue: { ...returnsDue, [runId]: state.lastWorkHlc } });
-  void repository?.keepReturnDue(runId, state.lastWorkHlc).then((kept) => { if (kept.ok && kept.value) announceChange(); });
+  const { lastWorkHlc } = state;
+  if ((returnsDue[runId] ?? "") < lastWorkHlc) useApp.setState({ returnsDue: { ...returnsDue, [runId]: lastWorkHlc } });
+  if (repository === undefined || (storedReturns.get(runId) ?? "") >= lastWorkHlc) return;
+  storedReturns.set(runId, lastWorkHlc);
+  void repository.keepReturnDue(runId, lastWorkHlc).then((kept) => {
+    // A write that failed is tried again the next time the return is seen due, each second.
+    if (!kept.ok) storedReturns.delete(runId);
+    else if (kept.value) announceChange();
+  });
 }
+
+/** By run, the returns due that storage holds, or that are being written to it now. */
+const storedReturns = new Map<string, string>();
 
 type Snapshot = Awaited<ReturnType<typeof loadEverything>>;
 
@@ -603,12 +613,58 @@ export function issueOn(run: LoadedRun, make: (context: CommandContext, state: R
 }
 
 /**
- * Issues a run's start, stored only while `stillHolds` accepts what storage holds at that moment.
- * `stillHolds` gets the time then, never before the start's own. When it does not hold, everything is read
- * again, and the outcome says that something changed.
+ * Issues a run's start and what is recorded with it, one event for each of `then`, each checked
+ * against the run as the ones before it leave it. All are stored with the run's header, or none:
+ * only while `stillHolds` accepts what storage holds at that moment. It gets the time then, never
+ * before the start's own. The header comes from the settings it accepted. When it does not hold,
+ * everything is read again, and the outcome says that something changed.
  */
-export function issueStart(make: (context: CommandContext) => CommandResult, stillHolds: (records: StartRecords, nowMs: number) => boolean): Promise<IssueOutcome> {
-  return issue(undefined, make, (event) => repo().startRun(event, (stored) => stillHolds(recordsFrom(stored), Math.max(Date.parse(event.at), Date.now()))), () => reload());
+export async function issueStart(
+  make: (context: CommandContext) => CommandResult,
+  then: readonly ((context: CommandContext, state: RunState) => CommandResult)[],
+  stillHolds: (records: StartRecords, nowMs: number) => boolean,
+): Promise<{ readonly ok: true; readonly runId: string } | IssueFailure> {
+  const app = useApp.getState();
+  if (app.busy) return { ok: false, busy: true };
+  useApp.setState({ busy: true });
+  try {
+    const contexts = await repo().startContexts(1 + then.length, idleThreshold(app.settings));
+    if (!contexts.ok) return { ok: false, storage: contexts.error };
+    const [context, ...others] = contexts.value;
+    const start = context === undefined ? undefined : make(context);
+    if (start === undefined || !start.ok) return { ok: false, error: start?.error ?? { code: "invalid-input", field: "runId" } };
+    const first = start.value;
+    const events = [first];
+    learnDeviceId(first.hlc);
+    for (const [index, command] of then.entries()) {
+      const [state, next] = [foldRun(events), others[index]];
+      if (state === null || next === undefined) return { ok: false, error: { code: "invalid-input", field: "runId" } };
+      const result = command(next, state);
+      if (!result.ok) return { ok: false, error: result.error };
+      events.push(result.value);
+    }
+    const started = await repo().startRun(events, (stored) =>
+      stillHolds(recordsFrom(stored), Math.max(Date.parse(first.at), Date.now())) ? headerFromSettings(stored.settings) : undefined);
+    if (!started.ok) return { ok: false, storage: started.error };
+    if (started.value === "stale") {
+      await reload();
+      return { ok: false, changed: true };
+    }
+    await reloadRun(first.runId);
+    announceChange();
+    return { ok: true, runId: first.runId };
+  } finally {
+    useApp.setState({ busy: false });
+  }
+}
+
+/**
+ * A device whose id could not be read when the app opened learns it from its own stamp, whether or
+ * not the command goes through: until then every run reads as last worked on elsewhere.
+ */
+function learnDeviceId(hlc: string): void {
+  const deviceId = deviceOf(hlc);
+  if (deviceId !== undefined && useApp.getState().deviceId === undefined) useApp.setState({ deviceId });
 }
 
 /**
@@ -617,7 +673,7 @@ export function issueStart(make: (context: CommandContext) => CommandResult, sti
  * whose ground changed since the command was checked; `refused` then brings this tab up to date.
  */
 async function issue(
-  runId: string | undefined,
+  runId: string,
   make: (context: CommandContext) => CommandResult,
   append: (event: RunEvent) => ReturnType<Repository["appendEvent"]>,
   refused: (outcome: AppendOutcome) => Promise<void>,
@@ -628,10 +684,7 @@ async function issue(
   try {
     const context = await repo().commandContext(idleThreshold(state.settings), runId);
     if (!context.ok) return { ok: false, storage: context.error };
-    // A device whose id could not be read when the app opened learns it from its own stamp, whether
-    // or not the command goes through: until then every run reads as last worked on elsewhere.
-    const deviceId = deviceOf(context.value.hlc);
-    if (deviceId !== undefined && useApp.getState().deviceId === undefined) useApp.setState({ deviceId });
+    learnDeviceId(context.value.hlc);
     const result = make(context.value);
     if (!result.ok) return { ok: false, error: result.error };
     const appended = await append(result.value);
@@ -661,15 +714,15 @@ export function headerFromSettings(settings: Settings | undefined): RunHeader {
  * Writes the given fields of a run's header, stamped by the repository's clock, then reads the run
  * again. The other fields keep what is stored, so an edit here never puts back a field another tab
  * changed since this one read it. Writes are queued in order with the drafts, so a later edit never
- * lands before an earlier one. A finished run's record does not change: once the run ended, in this
- * tab or another, nothing is written and the answer is `ended`.
+ * lands before an earlier one. Once the run ended, in this tab or another, or its records no longer
+ * fit together, nothing is written and the answer says which.
  */
-export function writeRunHeader(runId: string, changes: Partial<RunHeader>): Promise<StorageError | "ended" | undefined> {
+export function writeRunHeader(runId: string, changes: Partial<RunHeader>): Promise<StorageError | "ended" | "unresolved" | undefined> {
   return enqueue(async () => {
     const written = await repo().changeRunHeader(runId, changes);
     if (!written.ok) return written.error;
     await reloadRun(runId);
-    if (written.value === "ended") return "ended";
+    if (written.value === "ended" || written.value === "unresolved") return written.value;
     if (written.value === "written") announceChange();
     return undefined;
   });

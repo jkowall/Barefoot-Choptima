@@ -19,12 +19,12 @@ const EMPTY: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "" };
  * active each change is written to the run's record, exactly as typed. Once the run is completed or
  * abandoned the fields are read only: a finished run's record does not change.
  */
-export function RunDetails({ run, readOnly = false, onEnded }: {
+export function RunDetails({ run, readOnly = false, onRefused }: {
   readonly run: LoadedRun;
   /** For a run that cannot go on: its details are shown and take no typing. */
   readonly readOnly?: boolean;
-  /** When the run ended, in another tab for example, before what was typed here was written. */
-  readonly onEnded?: () => void;
+  /** When the run ended, or its records came not to fit together, before what was typed here was written. */
+  readonly onRefused?: (why: "ended" | "unresolved") => void;
 }) {
   const editable = run.state.status === "active" && !readOnly;
   // Only the fields typed here are held and written; the others show the run's latest record, so a
@@ -36,8 +36,8 @@ export function RunDetails({ run, readOnly = false, onEnded }: {
   const unsaved = useRef(new Set<keyof RunHeader>());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runId = run.runId;
-  const ended = useRef(onEnded);
-  useEffect(() => { ended.current = onEnded; });
+  const refused = useRef(onRefused);
+  useEffect(() => { refused.current = onRefused; });
   const header: RunHeader = { ...(run.header ?? EMPTY), ...edits };
   const pressure = header.surfacePressure ?? "";
 
@@ -49,9 +49,9 @@ export function RunDetails({ run, readOnly = false, onEnded }: {
     if (Object.keys(next).length === 0) return;
     const keys = Object.keys(next) as (keyof RunHeader)[];
     void writeRunHeader(runId, next).then((error) => {
-      if (error === "ended") {
+      if (error === "ended" || error === "unresolved") {
         setEdits({});
-        ended.current?.();
+        refused.current?.(error);
         return;
       }
       if (error !== undefined) {

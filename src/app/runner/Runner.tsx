@@ -376,7 +376,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     body = (
       <>
         {duePanel}
-        <RunDetails key={run.runId} onEnded={() => setError({ title: ERRORS.notSavedTitle, body: ERRORS.detailsEndedBody, tone: "caution" })} run={run} />
+        <RunDetails key={run.runId} onRefused={(why) => setError({ title: ERRORS.notSavedTitle, body: why === "ended" ? ERRORS.detailsEndedBody : ERRORS.detailsUnresolvedBody, tone: "caution" })} run={run} />
         <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
         <div className="bf-runner__footer">
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>

@@ -13,6 +13,8 @@ Every screen has two parts.
 
 The pictures are rendered from the 3D explorer's own model by `node scripts/render-rig-stills.mjs` into `src/rig/stills/`, and `src/app/stills.ts` chooses one through the explorer's step-to-part map, so a still and the 3D view never point at different parts. The two parts drawn inside a see-through outline of the unit (the counterlungs and the electronics) have a second picture for Sunlight, because the outline takes the theme's neutral. Every stage with a picture says "Illustration only". A still shows equipment and never a state: no color, light, or mark on it says anything about the diver's unit. The interactive model still opens only on request.
 
+The diver's menu is one button at the end of the navigation, on every screen but a run and the rig explorer: their initials, from the name in Settings, on a disc in their own bag's color. It opens over a small picture of their unit and leads to sign-in and sync, Unit and rig, export, Settings, and the user guide, with the theme switch in reach for a bright day. Beside it on a wide screen, nine dots open the other Barefoot apps by their badges; under 900 px they are the last part of the menu. On a phone the menu is a sheet from the bottom, and from 600 px a panel under its button. A run shows neither.
+
 A screen shows one thing at a time. A run hides the navigation and offers Today and All steps instead, with Back beside each step's main action. Status shows one chart, with the others listed beneath it by their latest values. Settings is a list of rows, each opening its own screen; on a wide screen the diver's rig stands beside the list.
 
 ## Brand identity
@@ -22,6 +24,7 @@ A screen shows one thing at a time. A run hides the navigation and offers Today 
 - `assets/logo.png` is the master (the artwork on a plain light background) and `assets/logo-transparent.png` is the cutout. Every other size is derived: run `node scripts/derive-icons.mjs` after changing the master, or pass a new image to replace it. Never edit a derived file by hand.
 - Derived files in `public/`: `logo.webp` for display inside the app, `logo-32.png` and `logo-64.png` for the favicon and header, `logo-180.png` for the Apple touch icon, and `logo-192.png`, `logo-512.png`, and `logo-512-maskable.png` for the web manifest. The three manifest icons are kept out of the offline cache.
 - Derived native files: the iOS app icon (1024 px, no alpha channel) and launch images in `ios/App/App/Assets.xcassets/`, and the Android adaptive icon foreground with legacy square and round icons in `android/app/src/main/res/mipmap-*/`.
+- The badges in the app switcher (`src/app/badges/`, 160 px WebP cutouts) are made from this app's `public/logo.webp` and from the masters in the Barefoot Blender and Barefoot Planner repositories. Replace one when its app changes its logo.
 - Derived files in `documentation/public/`: `logo.png` (a 384 px cutout) for the documentation site's header and home page, and `favicon.png` (a 64 px cutout) for its favicon.
 - The app background is `#131615`. It appears in these places, which must match: `--bf-bg` in `src/styles/tokens.css`, `APP_BACKGROUND` in `scripts/derive-icons.mjs`, the manifest's `background_color` in `vite.config.ts`, `backgroundColor` in `capacitor.config.ts`, `ic_launcher_background` in `android/app/src/main/res/values/ic_launcher_background.xml`, and the launch screen background in `ios/App/App/Base.lproj/LaunchScreen.storyboard`.
 - The stage tops every screen, so the browser bar takes its color, `#1b2221` in the dark theme and `#cfd8d7` in Sunlight: `--bf-stage` in `src/styles/tokens.css`, `BAR_COLORS` in `src/platform/theme.ts`, and `public/theme-boot.js`. The `theme-color` meta tag in `index.html` and the manifest's `theme_color` in `vite.config.ts` hold the dark one.
@@ -33,6 +36,7 @@ A screen shows one thing at a time. A run hides the navigation and offers Today 
 - The ribbon red (`--bf-brand-red`, `#9e2a1f`) belongs to the logo and to brand chrome, such as the rule across the top of the documentation site. The app's screens do not use it, and it never marks a state.
 - No button is red. Deleting or removing uses a neutral outlined button with the delete icon, and the confirmation dialog that follows carries the weight.
 - Status colors carry meaning only. They are never decoration.
+- The disc behind the diver's initials takes the bag color they chose (`--bf-rig-*`). It is their equipment, never a state, and those colors are used on no other control. A red bag leaves the disc dark, because a red button would read as a failure. When syncing waits for the diver, the disc carries the caution triangle, and the menu says why in words. There is no mark for a sync that works.
 
 ## Color meaning (safety rules)
 
@@ -154,7 +158,7 @@ A theme is one attribute on the root element: no attribute or `data-theme="dark"
 - Spacing is a 4 px scale, `--bf-space-1` to `--bf-space-16`.
 - Radii: 4 px and 8 px, and a pill for badges.
 - Controls are 48 px tall (44 px with a fine pointer at 900 px and up). The primary action is 60 px. Nothing interactive is under 44 px.
-- Under 900 px the stage tops the screen and a five-item navigation bar sits at the bottom, both clear of the safe areas. Settings opens from the stage on Today. The stage is tall on Today and shorter in a run, so the step and its fields stay in reach.
+- Under 900 px the stage tops the screen and a five-item navigation bar sits at the bottom, both clear of the safe areas. The menu button stands at the end of each screen's title row. The stage is tall on Today and shorter in a run, so the step and its fields stay in reach.
 - From 900 px the navigation is a row of words across the top, and every screen starts at the same left edge: its title row, then its panel. Nothing moves sideways between screens or on opening a run.
 - From 900 px the picture is a fixed column on the right (42% of the width, 22rem to 44rem) on Today, in a run, and in setup, where it shows the unit or the part in hand. The other screens have no picture column, because it would only repeat what they say: their panel takes the width, up to 80rem. Within that panel, the list of Settings and its Unit and rig screen show the 3D model on the right, because there it is what is being set.
 - In a run, Today and All steps stand in the row the navigation has elsewhere and stay there while the step scrolls. A run also lists the next two steps when the window is tall enough.

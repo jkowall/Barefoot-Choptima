@@ -1,6 +1,6 @@
 # Settings and your records
 
-Settings is a list. Each row shows its current value and opens a screen of its own, and "Settings" at the top of that screen goes back to the list. On a wide screen your rig stands beside the list in 3D, with what it is made of, and "Change the rig" opens its fields. On a phone, open Settings from the button at the top of Today. A change is saved when you make it. A failed write reads "Not saved", with nothing recorded. A number outside its bounds is refused at its field with the bounds in the message, in violet. Nothing failed and nothing was written.
+Settings is a list. Each row shows its current value and opens a screen of its own, and "Settings" at the top of that screen goes back to the list. On a wide screen your rig stands beside the list in 3D, with what it is made of, and "Change the rig" opens its fields. Open Settings from the [menu under your initials](today.md#the-menu-under-your-initials), at the top right. A change is saved when you make it. A failed write reads "Not saved", with nothing recorded. A number outside its bounds is refused at its field with the bounds in the message, in violet. Nothing failed and nothing was written.
 
 ## Unit and rig
 

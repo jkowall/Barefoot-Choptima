@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { CellIcon, HistoryIcon, RunIcon, SettingsIcon, StatusIcon, TodayIcon } from "./icons";
+import { StageTools } from "./Stage";
 
 export type RouteKey = "today" | "run" | "cells" | "status" | "history" | "settings";
 
@@ -38,6 +39,8 @@ export interface AppShellProps {
    * screen has no stage and fills the window.
    */
   readonly stage?: "side" | "top" | "none";
+  /** Buttons at the end of the navigation row, such as the menu. Under 900 px they stand at the end of the stage's title row. */
+  readonly tools?: ReactNode;
   /** The screen: a Stage, which holds the title, then its panel. */
   readonly children: ReactNode;
   readonly footer?: ReactNode;
@@ -58,7 +61,7 @@ function skipToMain(event: MouseEvent<HTMLAnchorElement>): void {
  * every screen starts at the same left edge, with the picture, where there is one, on the right.
  * Navigation uses fixed hash routes only.
  */
-export function AppShell({ active, navigation = DEFAULT_NAVIGATION, onNavigate, focused = false, stage = "side", children, footer }: AppShellProps) {
+export function AppShell({ active, navigation = DEFAULT_NAVIGATION, onNavigate, focused = false, stage = "side", tools, children, footer }: AppShellProps) {
   const link = (item: NavigationItem, place: "top" | "bottom") => (
     <a
       aria-current={item.key === active ? "page" : undefined}
@@ -68,7 +71,7 @@ export function AppShell({ active, navigation = DEFAULT_NAVIGATION, onNavigate, 
       key={`${place}-${item.key}`}
       onClick={onNavigate ? (event) => onNavigate(item.key, event) : undefined}
     >
-      {(place === "bottom" || item.key === "settings") && ROUTE_ICONS[item.key]()}
+      {place === "bottom" && ROUTE_ICONS[item.key]()}
       <span className="bf-nav__label">{item.label}</span>
     </a>
   );
@@ -78,10 +81,10 @@ export function AppShell({ active, navigation = DEFAULT_NAVIGATION, onNavigate, 
       {!focused && (
         <div className="bf-topnav">
           <nav aria-label="Primary" className="bf-nav bf-nav--top">{navigation.map((item) => link(item, "top"))}</nav>
-          <nav aria-label="Settings" className="bf-nav bf-nav--top">{link({ key: "settings", label: "Settings" }, "top")}</nav>
+          {tools}
         </div>
       )}
-      <main className="bf-shell__main" id="bf-main" tabIndex={-1}>{children}</main>
+      <main className="bf-shell__main" id="bf-main" tabIndex={-1}><StageTools.Provider value={focused ? undefined : tools}>{children}</StageTools.Provider></main>
       {footer && <footer className="bf-shell__footer">{footer}</footer>}
       {!focused && <nav aria-label="Primary" className="bf-nav bf-nav--bottom">{navigation.map((item) => link(item, "bottom"))}</nav>}
     </div>

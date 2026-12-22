@@ -9,7 +9,6 @@ import { addedMarkFor, currentContent, isNewerContent, listTitle, runTitle, titl
 import { cellsUncertain, dueCells, undatedCells, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
-import { SettingsLink } from "./StageLink";
 import { startList } from "./start";
 import { unitStill } from "./stills";
 import { BUILD_KINDS, currentUnitRuns, lastBuild, nextList, startBasis, type StartBasis } from "./startBasis";
@@ -164,7 +163,6 @@ export function Today() {
     <>
       <div className="bf-first">
         <Stage
-          actions={<SettingsLink />}
           illustration={STAGE.illustration}
           lead={<TodayFigures due={due} facts={facts} run={going[0]} />}
           picture={unitStill(generation, settings?.rig?.unit)}

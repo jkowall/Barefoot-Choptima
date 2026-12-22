@@ -139,6 +139,22 @@ export const APPEARANCE = {
   themes: { dark: "Dark", "light-hc": "Sunlight", system: "Match device" },
 } as const;
 
+/** The menu under the diver's initials. */
+export const MENU = {
+  title: "Menu",
+  /** The button's name for a screen reader. */
+  open: (name: string | undefined, attention: boolean) => `Menu${name === undefined ? "" : `, ${name}`}${attention ? ". Syncing needs a look" : ""}`,
+  close: "Close the menu",
+  addName: "Add your name",
+  account: "Account and sync",
+  signIn: "Sign in and sync",
+  notSyncing: "This device is not syncing",
+  syncing: "Syncing now",
+  synced: (when: string) => `Last synced ${when}`,
+  issues: "Some records are not synced",
+  guide: "User guide",
+} as const;
+
 /** The stage: the picture of the unit that leads each screen. */
 export const STAGE = {
   /** Said wherever a picture of the unit is shown (AGENTS.md). */
@@ -1233,6 +1249,15 @@ export const SIBLINGS = {
   mixPointer: "Blending the next fill? Open Barefoot Blender",
   bailoutPointer: "Planning with this bailout? Open Barefoot Planner",
   newTab: "opens in a new tab",
+  /** The app switcher. */
+  family: "Barefoot apps",
+  choptimaShort: "Choptima",
+  thisApp: "This app",
+  blenderShort: "Blender",
+  blenderDoes: "Gas blending",
+  plannerShort: "Planner",
+  plannerDoes: "Dive planning",
+  switcherNote: "The others open in a new tab. No record goes from one app to another.",
 } as const;
 
 export const STORAGE = {

@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { AIR_OXYGEN_FRACTION, ratioBand, runLinearity } from "../../engine";
 import type { CellPoint, LinearityResult, LinearityThresholds, StatsRun } from "../../engine";
-import { describeLinearityResult, formatPercent, type LinearityReport } from "../../engine/cells/messages";
+import { describeLinearityResult, formatPercent, INVALID_OXYGEN_NOTE, type LinearityReport } from "../../engine/cells/messages";
 import { ABANDONED_RUN_POINT_NOTE, airChartNotes, describeLowerOxygenPoint, oxygenChartNotes, POSITION_SERIES_NOTE, ratioChartNotes } from "../../engine/stats/messages";
 import { LineChart, SegmentedChoice, type ChartSeriesInput, type SeriesSlot } from "../../ui";
 import { NoticeLines } from "../NoticeLines";
@@ -29,7 +29,7 @@ function pointNote(point: CellPoint, withOxygen: boolean): string | undefined {
   const parts: string[] = [];
   if (point.runStatus === "abandoned") parts.push(ABANDONED_RUN_POINT_NOTE.text);
   if (withOxygen) {
-    const lower = describeLowerOxygenPoint(point.oxygenFraction.value);
+    const lower = point.oxygenFraction.origin === "invalid" ? INVALID_OXYGEN_NOTE : describeLowerOxygenPoint(point.oxygenFraction.value);
     if (lower !== undefined) parts.push(lower.text);
   }
   return parts.length === 0 ? undefined : parts.join(" ");

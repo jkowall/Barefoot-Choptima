@@ -8,6 +8,7 @@
  * Rules every string follows (AGENTS.md): no verdict ("safe", "ready", "pass", "good", "all
  * clear"), no em or en dashes, and nothing that describes a planned feature as present.
  */
+import { GAS_ENTRY_ERROR } from "../engine/gasMessages";
 import type { ChecklistKind } from "../checklists/types";
 import type { CommandError, RunConflict, RunEvent } from "../engine";
 import type { BrowserAnswer } from "../platform/storageFacts";
@@ -1380,6 +1381,8 @@ export function commandErrorText(error: CommandError | { readonly code: string }
   switch (error.code) {
     case "missing-value":
       return "A required field has no value.";
+    case "invalid-gas":
+      return GAS_ENTRY_ERROR;
     case "invalid-number":
       return "A number could not be read. Type it as the display shows it.";
     case "invalid-choice":

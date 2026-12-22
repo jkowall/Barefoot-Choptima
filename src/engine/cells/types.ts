@@ -155,10 +155,12 @@ export interface LinearityResult {
   readonly resolution?: number;
   /** The median of the measured ratios. Undefined with fewer than two cells. */
   readonly medianRatio?: number;
-  /** The ratio expected from the analyzed oxygen fraction. */
-  readonly expectedRatio: number;
+  /** Absent for an invalid analysis. A comparison between cells is still possible. */
+  readonly expectedRatio: number | undefined;
   /** The oxygen fraction the expected ratio was computed from, and where it came from. */
-  readonly oxygenFraction: { readonly value: number; readonly origin: "analyzed" | "default" };
+  readonly oxygenFraction:
+    | { readonly value: number; readonly origin: "analyzed" | "default" }
+    | { readonly value: undefined; readonly origin: "invalid" };
   readonly flags: readonly LinearityFlag[];
   /** True when at least three cells had both readings, so the between-cell check could run. */
   readonly betweenCellsChecked: boolean;

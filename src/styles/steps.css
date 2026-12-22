@@ -334,3 +334,19 @@ button.bf-step-row__hit { grid-template-columns: 36px 2.25rem minmax(0, 1fr) aut
   .bf-resume__actions .bf-button { width: auto; }
   .bf-resume { padding: var(--bf-space-5) var(--bf-space-6); }
 }
+
+/* A gas message follows its own cylinder, with the consequence always visible. */
+.bf-gas-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-2); }
+.bf-gas-fields .bf-readings-group { max-width: none; }
+.bf-gas { display: grid; gap: var(--bf-space-2); min-width: 0; overflow-wrap: anywhere; }
+.bf-gas:empty { display: none; }
+.bf-gas strong { display: block; }
+.bf-gas .bf-reading { font-size: var(--bf-text-sm); }
+.bf-gas summary {
+  width: fit-content;
+  cursor: pointer;
+  padding: var(--bf-space-2) 0;
+  font-size: var(--bf-text-sm);
+  font-weight: 600;
+}
+.bf-gas details p { max-width: var(--bf-measure); color: var(--bf-text-muted); }

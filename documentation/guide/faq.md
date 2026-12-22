@@ -110,7 +110,7 @@ A flag means the readings you typed, compared with the other cells or with the e
 
 ### The check says "No flag up to" a pressure. Is the cell good?
 
-The app does not say that. Surface readings cannot rule out a current-limited cell. The figure is a nominal reach worked out from the oxygen fraction used for the check, rounded down to a tenth of a bar: it is 1.0 bar only at 100% oxygen. A Quick check run records no analysis, so the check assumes 100% oxygen there, an analysis above 100% is capped, and the air pressure is not recorded. The result says only that the readings in that run raised no flag. It never shows that a cell works up to that pressure.
+The app does not say that. Surface readings cannot rule out a current-limited cell. The figure is a nominal reach worked out from the oxygen fraction used for the check, rounded down to a tenth of a bar: it is 1.0 bar only at 100% oxygen. A Quick check run records no analysis, so the check assumes 100% oxygen there. An invalid recorded oxygen analysis, including a value above 100%, gives no pressure figure. The result says only that the readings in that run raised no flag. It never shows that a cell works up to that pressure.
 
 ### Why is a new cell flagged?
 

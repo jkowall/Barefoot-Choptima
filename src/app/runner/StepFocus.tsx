@@ -13,6 +13,8 @@ import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { commandErrorText, RUNNER } from "../words";
 import { reopenDescription, stepLabelFor } from "./preview";
+import { analyzeGas } from "../../engine/gas";
+import { GasNotices } from "./GasNotices";
 import { StepFields, visibleFields } from "./StepFields";
 import { recordedEntries } from "./values";
 
@@ -159,6 +161,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     : step.fields.filter((field) => field.role === "cell-slow-response" && stepState?.values[field.id]?.kind === "toggle" && (stepState.values[field.id] as { on: boolean }).on)
   ).length > 0;
 
+  const gases = stepState?.status === "completed" ? analyzeGas(step.fields, stepState.values) : [];
+
   // The content's alert for used granular absorbent: live while the diver chooses, then on what was recorded.
   const sorbAlert = status === "pending" ? usedSorbAlert(step, given) : status === "completed" && stepState ? usedSorbAlert(step, stepState.values) : undefined;
 
@@ -257,8 +261,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
         detail={wording.detail ? <p>{wording.detail}</p> : undefined}
         listTitle={listTitle(text)}
         {...(note ? { note } : {})}
-        notices={(blocked || slowMarked || sorbAlert) ? (
+        notices={(blocked || slowMarked || sorbAlert || gases.length > 0) ? (
           <>
+            {gases.map((group) => <GasNotices key={group.cylinder} group={group} />)}
             {sorbAlert && <Callout announce={status === "pending"} title={sorbAlert.text} tone={severityTone(sorbAlert.severity)} />}
             {slowMarked && <Callout title={SLOW_RESPONSE_NOTE.text} tone={severityTone(SLOW_RESPONSE_NOTE.severity)} />}
             {blocked && <InlineFlag tone="info">{blocked}</InlineFlag>}

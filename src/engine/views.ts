@@ -21,6 +21,7 @@ import { allSteps, findStep, stepDependencies } from "./content";
 import { deviceOf } from "./hlc";
 import { instantMs } from "./instant";
 import { conditionHolds, fieldVisible, parseDecimal, stepApplies } from "./values";
+import { analyzeGas } from "./gas";
 import type { CurrentInput, FieldInput } from "./values";
 
 export interface StepView {
@@ -186,6 +187,7 @@ export function stepWording(text: StepText, state: RunState, current?: CurrentIn
 }
 
 export type ValueError =
+  | { readonly code: "invalid-gas"; readonly fieldIds: readonly string[] }
   | { readonly code: "missing-value"; readonly fieldIds: readonly string[] }
   | { readonly code: "invalid-number"; readonly fieldIds: readonly string[] }
   | { readonly code: "invalid-choice"; readonly fieldIds: readonly string[] }
@@ -300,6 +302,10 @@ export function valuesForCompletion(
   if (textTooLong.length > 0) return { ok: false, error: { code: "text-too-long", fieldIds: textTooLong } };
   if (invalidValue.length > 0) return { ok: false, error: { code: "invalid-value", fieldIds: invalidValue } };
   if (unexpected.length > 0) return { ok: false, error: { code: "unexpected-value", fieldIds: unexpected } };
+  const invalidGas = analyzeGas(visible, recorded).filter((group) => group.errors.length > 0);
+  if (invalidGas.length > 0) {
+    return { ok: false, error: { code: "invalid-gas", fieldIds: invalidGas.flatMap((group) => group.fields.map((field) => field.id)) } };
+  }
   return { ok: true, value: recorded };
 }
 

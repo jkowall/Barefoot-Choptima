@@ -62,6 +62,13 @@ interface EventBase {
   readonly runId: string;
   readonly hlc: Hlc;
   readonly at: Instant;
+  /**
+   * Rule 4.13: which entries of the run the device held when it recorded this one, as the ids of
+   * those that no other entry it held named (`RunState.heads`). Each of them names the ones before
+   * it, so together they say every entry the device had. Empty on a run's start. Absent on every
+   * event of version 0.1.0, which says nothing of what its device held.
+   */
+  readonly after?: readonly string[];
 }
 
 export type RunEvent = EventBase &
@@ -104,7 +111,8 @@ export type RunEvent = EventBase &
         /** What was acknowledged, for the record: ids, dates, ages, thresholds. */
         readonly detail: Readonly<Record<string, string | number>>;
       }
-    | { readonly type: "run.resumed"; readonly gapSeconds: number }
+    /** `gapSeconds` is absent when no clock measured the gap (rule 8.1). Version 0.1.0 always wrote it. */
+    | { readonly type: "run.resumed"; readonly gapSeconds?: number }
     | { readonly type: "note.added"; readonly text: string; readonly stepId?: string }
     | { readonly type: "run.completed"; readonly linearityThresholds?: LinearityThresholds }
     | { readonly type: "run.abandoned"; readonly reason?: string; readonly linearityThresholds?: LinearityThresholds }
@@ -148,8 +156,20 @@ export interface StepState {
   /** The stamp of the latest completion, reopening, or skip. Drives the stale check (engine.md 5.10). */
   readonly changedHlc?: Hlc;
   readonly timer?: TimerRecord;
+  /**
+   * Rule 7.6: set with `timer`, and cleared with it, when this log does not show that one clock
+   * gave the record's start and its end: the start that stood is not the one the record gives, or
+   * another device made it, or entries that could say so are missing. The time between the two is
+   * then no measurement.
+   */
+  readonly timerUnmeasured?: true;
   /** Set while a timer is running and the step is not completed. */
   readonly timerStartedAt?: Instant;
+  /**
+   * The stamp of the `timer.started` that set `timerStartedAt`, set and cleared with it. The device
+   * id inside it names the device whose clock the start was read from (rule 7.5).
+   */
+  readonly timerStartedHlc?: Hlc;
   readonly skippedReason?: string;
   /** Set when the standing completion was confirmed again after a resume. Cleared when the step changes. */
   readonly reverifiedAt?: Instant;
@@ -196,9 +216,17 @@ export interface RunState {
   readonly steps: Readonly<Record<string, StepState>>;
   readonly acknowledgements: readonly RunAcknowledgement[];
   readonly notes: readonly RunNote[];
-  /** The latest applied event's instant. Used for the idle-gap check. */
+  /** The latest applied event's instant. */
   readonly lastEventAt: Instant;
+  /** The instant of the latest applied event that is no note and no acknowledgement. The idle gap runs from it (rule 8.1). */
+  readonly lastWorkAt: Instant;
+  /** That event's stamp. The device id inside it names the clock `lastWorkAt` was read from. */
+  readonly lastWorkHlc: Hlc;
   /** The highest stamp among the run's events, applied or not. Commands must stamp later (engine.md 5.13). */
   readonly lastHlc: Hlc;
+  /** Rule 4.13: the ids of the entries no other entry names, in canonical order, which the next entry names in `after`. */
+  readonly heads: readonly string[];
+  /** Rule 4.13: the ids entries name that this copy of the run does not hold, sorted. With any, it holds part of the run. */
+  readonly missing: readonly string[];
   readonly anomalies: readonly FoldAnomaly[];
 }

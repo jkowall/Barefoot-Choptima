@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { abandonRun, compareInstants, completeRun, heldBy, idleGapSeconds, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
+import { abandonRun, compareInstants, completeRun, heldBy, nextStep, orderedSteps, progress, staleSteps, stepsToReverify } from "../../engine";
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, OriginNote, RunIcon, StatusBadge } from "../../ui";
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
-import { deleteSpentDrafts, idleThreshold, issue, listDrafts, reloadRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { useReturnGap } from "../returnGap";
+import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { spendCount, spendCounts, spentSince } from "./completions";
-import { ERRORS, GENERATION_SHORT, RUNNER } from "../words";
+import { spendIds, spendKeys, spentSince } from "./completions";
+import { CONFLICT, ERRORS, GENERATION_SHORT, RUNNER } from "../words";
+import { standingOf } from "../standing";
+import { ClashNotice } from "../ClashNotice";
 import { DueCellList } from "../DueCells";
 import { dueCells } from "../due";
 import { localCalendarDate } from "../format";
@@ -45,7 +48,16 @@ export function Runner() {
     );
   }
   if (run.content === undefined) {
-    return <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>;
+    // Its record, and the way to delete it, are in History: no command can be asked without the list.
+    return (
+      <div className="bf-runner">
+        <Callout title={ERRORS.unknownVersionTitle} tone="caution">{ERRORS.unknownVersionBody}</Callout>
+        <ClashNotice run={run} />
+        <div className="bf-runner__footer">
+          <Button onClick={() => { selectSheet(run.runId); navigate("history"); }} variant="secondary">{CONFLICT.toHistory}</Button>
+        </div>
+      </div>
+    );
   }
   const shown = message?.runId === run.runId ? message.message : undefined;
   const runId = run.runId;
@@ -71,7 +83,7 @@ interface ActiveRunProps {
 }
 
 function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
-  const { settings, busy, cells } = useApp();
+  const { busy, cells } = useApp();
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
@@ -98,6 +110,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   };
   const focusRef = useRef<HTMLDivElement>(null);
   useWakeLock(true);
+  const gap = useReturnGap(run, now);
 
   // What the diver typed but did not complete survives a reload: it is read back from the drafts.
   useEffect(() => {
@@ -121,7 +134,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   // saw it completed again, while storage was deciding. A reopening of Assembly's step 13 or 14
   // spends the same way what was typed for every step it names (rule 8.7): calibrating again takes
   // the unit apart, so readings typed for step 15 or later before it no longer describe the unit.
-  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, number> } | undefined>(undefined);
+  const completionsSeen = useRef<{ readonly runId: string; readonly stamps: ReadonlyMap<string, string> } | undefined>(undefined);
   const draftTurns = useRef(new Map<string, number>());
   const nextTurn = (stepId: string): number => {
     const turn = (draftTurns.current.get(stepId) ?? 0) + 1;
@@ -129,8 +142,8 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     return turn;
   };
   useEffect(() => {
-    // Counted, not stamped: an imported reset may carry an earlier stamp than the latest seen.
-    const stamps = spendCounts(run.events);
+    // By ids, not stamps: an imported reset may carry an earlier stamp than the latest seen.
+    const stamps = spendKeys(run.events);
     const seen = completionsSeen.current;
     completionsSeen.current = { runId: run.runId, stamps };
     if (seen?.runId !== run.runId) return;
@@ -172,7 +185,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     // The run as this tab knows it now: a draft typed before a completion or reopening it has not
     // heard of yet is then dropped by storage, not stamped as if typed after it.
     const known = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.events ?? run.events;
-    void writeDraft({ runId: run.runId, stepId, values }, spendCount(known, stepId)).then((result) => {
+    void writeDraft({ runId: run.runId, stepId, values }, spendIds(known, stepId)).then((result) => {
       if (draftTurns.current.get(stepId) !== turn) return;
       if (result !== undefined && "dropped" in result) {
         // Storage kept nothing of this write, though nothing failed: the step was spent, or
@@ -205,7 +218,9 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
 
   const abandon = async () => {
     setAbandoning(false);
-    const outcome = await issue((context) => abandonRun(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { linearityThresholds: thresholds(useApp.getState().settings) }, context));
+    // Details typed just before are written first: once the run ends, its record does not change.
+    await draftsSettled();
+    const outcome = await issueOn(run, (context, current) => abandonRun(definition, current, { linearityThresholds: thresholds(useApp.getState().settings) }, context));
     setError(outcomeMessage(outcome));
   };
 
@@ -221,27 +236,52 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     />
   );
 
+  // Rule 5.17: a run that cannot be finished shows no progress, so nothing in it reads as done.
+  const unresolved = standingOf(run).kind !== "clear";
   const header = (
     <header className="bf-runner__bar">
       <div className="bf-runner__heading">
         <p className="bf-runner__title">{title}</p>
         <StatusBadge tone="neutral">{GENERATION_SHORT[state.generation]}</StatusBadge>
       </div>
-      <div className="bf-runner__progress">
+      {!unresolved && <div className="bf-runner__progress">
         <label className="bf-sr-only" htmlFor="run-progress">{RUNNER.progressLabel}</label>
         <progress className="bf-progress" id="run-progress" max={counts.applicable} value={counts.completed + counts.skipped} />
         <span className="bf-runner__count">{RUNNER.progress(counts.completed + counts.skipped, counts.applicable)}</span>
-      </div>
+      </div>}
     </header>
   );
 
-  const gap = idleGapSeconds(state, new Date(now).toISOString()) ?? 0;
-  if (gap > idleThreshold(settings)) {
+  // Rule 5.17: records that clash, are incomplete, or could not be checked. The run is never finished: the
+  // diver abandons it and starts the list again, so it never stands as a finished list.
+  // Nothing more is done in it either: abandoning comes first, the steps offer nothing, and what was
+  // recorded stays in reach below.
+  if (unresolved) {
+    return (
+      <div className="bf-runner">
+        {header}
+        <ClashNotice inRunner run={run} />
+        <OutcomeCallout message={error} />
+        <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
+          <div className="bf-runner__footer">
+            <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
+          </div>
+          <RunDetails key={run.runId} readOnly run={run} />
+          <Overview content={content} recheck={stepsToReverify(definition, state)} stale={stale} state={state} />
+        </div>
+        {abandonDialog}
+      </div>
+    );
+  }
+
+  // Rule 8.1: when no clock can tell how long the run sat, that is a gap like one past the threshold.
+  // Rule 8.2: once shown, the return stays due whatever the clock reads next.
+  if (gap.due) {
     return (
       <div className="bf-runner">
         {header}
         <OutcomeCallout message={error} />
-        <ReturnGate content={content} gapSeconds={gap} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
+        <ReturnGate content={content} gapSeconds={gap.gapSeconds} onAbandon={() => setAbandoning(true)} onRunChanged={setError} run={run} />
         {abandonDialog}
       </div>
     );
@@ -298,7 +338,11 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   };
 
   const finish = async () => {
-    const outcome = await issue((context) => completeRun(definition, useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context));
+    // Finish was offered for the run on screen, whose records fit together (rule 5.17). The command
+    // is checked against that run, and storage appends it only while the log is still that one: an
+    // import, or another tab's entry, that lands while this waits is never finished unseen.
+    await draftsSettled();
+    const outcome = await issueOn(run, (context, current) => completeRun(definition, current, { text, linearityThresholds: thresholds(useApp.getState().settings) }, context));
     setError(outcomeMessage(outcome));
   };
 
@@ -332,7 +376,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     body = (
       <>
         {duePanel}
-        <RunDetails key={run.runId} run={run} />
+        <RunDetails key={run.runId} onRefused={(why) => setError({ title: ERRORS.notSavedTitle, body: why === "ended" ? ERRORS.detailsEndedBody : ERRORS.detailsUnresolvedBody, tone: "caution" })} run={run} />
         <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
         <div className="bf-runner__footer">
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>

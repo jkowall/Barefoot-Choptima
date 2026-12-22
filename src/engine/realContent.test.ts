@@ -3,12 +3,16 @@ import { CHECKLISTS, UNIT_GENERATIONS, getChecklist, getChecklistText } from "..
 import type { UnitGeneration } from "../checklists/types";
 import { checkDefinition } from "./content";
 import { runLinearity } from "./cells/readings";
-import { completeStep, reopenStep, reverifyStep, startTimer } from "./commands";
+import { completeRun, completeStep, reopenStep, resumeRun, reverifyStep, startTimer } from "./commands";
+import type { CommandResult } from "./commands";
+import { runStanding } from "./conflicts";
 import { foldRun } from "./fold";
+import { nextHlc, parseHlc } from "./hlc";
+import { uuidv7 } from "./ids";
 import type { RunEvent } from "./types";
 import type { FieldInput } from "./values";
 import { DEFAULT_THRESHOLDS, continueRun, driveRun } from "./testing/realRuns";
-import type { RunContinuation } from "./testing/realRuns";
+import type { DrivenRun, RunContinuation } from "./testing/realRuns";
 import { outstandingSteps, progress, reverificationKind, runOutcome, stepsToReverify } from "./views";
 
 describe("real content: a full Assembly run through the commands", () => {
@@ -91,6 +95,17 @@ function reopenIn(run: RunContinuation, stepId: string): RunEvent {
 }
 
 const SEQUENCE = ["oxygen-flush", "calibrate", "cells-in-oxygen"];
+
+function must(result: CommandResult): RunEvent {
+  if (!result.ok) throw new Error(`expected ok, got ${JSON.stringify(result.error)}`);
+  return result.value;
+}
+
+function assemblyText(generation: UnitGeneration) {
+  const text = getChecklistText(getChecklist("assembly", generation).id, "original");
+  if (text === undefined) throw new Error("text");
+  return text;
+}
 
 /** Every Assembly step after step 15, in list order: the steps a reopening of step 13 or 14 can take along. */
 function stepIdsAfterSequence(generation: UnitGeneration): readonly string[] {
@@ -272,11 +287,135 @@ describe("real content: reopening calibration late reopens the later steps too (
       // The same event as an older build wrote it: the sequence only.
       const older: RunEvent = { ...fresh, alsoReopened: ["oxygen-flush", "cells-in-oxygen"] };
       const state = foldRun([...driven.events, older]);
+      // Rule 4.13: the event carries alsoReopened, so it is a reset of the steps it names.
       for (const stepId of SEQUENCE) expect(state?.steps[stepId]).toEqual({ status: "pending", values: {}, changedHlc: fresh.hlc, completions: 1 });
       for (const stepId of stepIdsBetween(generation, 16, 28)) {
         expect(state?.steps[stepId]).toEqual(driven.state.steps[stepId]);
         expect(state?.steps[stepId]?.status).toBe("completed");
       }
+    });
+  }
+});
+
+/**
+ * One device's copy of a run, with its own device id and its own wall clock, for rule 4.13. Each
+ * command stamps with `nextHlc` on the copy's latest stamp, five seconds of its clock after the
+ * last, so a copy whose clock is behind still stamps after everything it holds.
+ */
+interface Copy extends RunContinuation {
+  /** Takes in events from another copy, as a merge does; ones it already holds are left as they are. */
+  readonly receive: (events: readonly RunEvent[]) => void;
+  /** Moves this copy's wall clock to `ms`. */
+  readonly setClock: (ms: number) => void;
+}
+
+function copyOf(driven: DrivenRun, deviceId: string, seed: number, clockMs: number): Copy {
+  const definition = driven.definition;
+  const events: RunEvent[] = [...driven.events];
+  const defaults = continueRun(driven, seed).defaults;
+  let ms = clockMs;
+  let sequence = 0;
+  const state = () => {
+    const folded = foldRun(events);
+    if (folded === null) throw new Error("no run");
+    return folded;
+  };
+  const context = () => {
+    const hlc = nextHlc(state().lastHlc, ms, deviceId);
+    const id = uuidv7(ms, Uint8Array.from([0, 0, 0, 0, 0, 2, seed % 256, 0, Math.floor(sequence / 256) % 256, sequence % 256]));
+    if (!hlc.ok || !id.ok) throw new Error("context");
+    return { now: new Date(ms).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: 7200 };
+  };
+  return {
+    definition,
+    events: () => events,
+    state,
+    context,
+    run: function run(command): CommandResult {
+      ms += 5000;
+      sequence += 1;
+      const result = command(context());
+      // A device that takes the run over records the return and confirms what it lists, as the app asks (rule 8.1).
+      if (!result.ok && result.error.code === "idle-gap" && result.error.gapSeconds === undefined) {
+        must(run((c) => resumeRun(definition, state(), {}, c)));
+        for (const stepId of stepsToReverify(definition, state())) must(run((c) => reverifyStep(definition, state(), { stepId }, c)));
+        return run(command);
+      }
+      if (result.ok) events.push(result.value);
+      return result;
+    },
+    defaults,
+    receive: (more) => {
+      const held = new Set(events.map((event) => event.id));
+      events.push(...more.filter((event) => !held.has(event.id)));
+    },
+    setClock: (next) => {
+      ms = next;
+    },
+  };
+}
+
+/** The latest stamp's milliseconds in a driven run. */
+function lastMs(driven: DrivenRun): number {
+  const parsed = parseHlc(driven.state.lastHlc);
+  if (!parsed.ok) throw new Error("stamp");
+  return parsed.value.ms;
+}
+
+describe("real content: a run gone on with on two devices apart is no finished list (rule 5.17)", () => {
+  const standing = (generation: UnitGeneration, ...copies: readonly Copy[]) => {
+    const events = [...new Map(copies.flatMap((copy) => copy.events()).map((event) => [event.id, event])).values()];
+    return runStanding(events, { definition: copies[0]?.definition ?? getChecklist("assembly", generation), text: assemblyText(generation) });
+  };
+
+  for (const generation of UNIT_GENERATIONS) {
+    it(`assembly.${generation}: finished on a device that had not seen the reopening of step 14, stamped before or after it`, () => {
+      for (const [aOffset, bOffset] of [[60_000, 120_000], [600_000, 60_000]] as const) {
+        const driven = driveRun({ kind: "assembly", generation, seed: 42, startSeconds: 0, stopBefore: "computer-gases" });
+        const a = copyOf(driven, "devicea", 42, lastMs(driven) + aOffset);
+        const b = copyOf(driven, "deviceb", 43, lastMs(driven) + bOffset);
+        const reset = reopenIn(a, "calibrate");
+        must(completeIn(b, "computer-gases"));
+        must(completeIn(b, "bailout-regulators"));
+        must(b.run((c) => completeRun(b.definition, b.state(), { text: assemblyText(generation), linearityThresholds: DEFAULT_THRESHOLDS }, c)));
+        expect(standing(generation, b)).toEqual({ kind: "clear" });
+        const both = standing(generation, a, b);
+        expect(both.kind).toBe("conflict");
+        expect(both.kind === "conflict" ? both.conflicts.flatMap((conflict) => (conflict.kind === "unseen" ? conflict.unseenIds : [conflict.eventId])) : []).toContain(reset.id);
+        // Either device reads the same once it holds both logs.
+        b.receive(a.events());
+        a.receive(b.events());
+        expect(a.state()).toEqual(b.state());
+        expect(standing(generation, a)).toEqual(standing(generation, b));
+      }
+    });
+
+    it(`assembly.${generation}: going on from the merged records on either device does not make it one`, () => {
+      const driven = driveRun({ kind: "assembly", generation, seed: 50, startSeconds: 0, stopBefore: "computer-gases" });
+      const a = copyOf(driven, "devicea", 50, lastMs(driven) + 60_000);
+      const b = copyOf(driven, "deviceb", 51, lastMs(driven) + 30_000);
+      reopenIn(a, "calibrate");
+      reopenIn(b, "oxygen-flush");
+      a.receive(b.events());
+      expect(standing(generation, a).kind).toBe("conflict");
+      a.setClock(lastMs(driven) + 600_000);
+      const redo = must(completeIn(a, "oxygen-flush"));
+      // It names both reopenings, so it clashes with neither; what it follows still does.
+      expect([...(redo.after ?? [])].sort()).toEqual([a, b].map((copy) => copy.events().find((event) => event.type === "step.reopened")?.id).sort());
+      expect(standing(generation, a).kind).toBe("conflict");
+    });
+
+    it(`assembly.${generation}: handed over whole, it goes on on the other device and stands`, () => {
+      const driven = driveRun({ kind: "assembly", generation, seed: 52, startSeconds: 0, stopBefore: "computer-gases" });
+      const a = copyOf(driven, "devicea", 52, lastMs(driven) + 60_000);
+      // Device B's clock is behind; its stamps still follow what it holds (rule 5.13).
+      const b = copyOf(driven, "deviceb", 53, lastMs(driven));
+      must(completeIn(a, "computer-gases"));
+      b.receive(a.events());
+      must(completeIn(b, "bailout-regulators"));
+      must(b.run((c) => completeRun(b.definition, b.state(), { text: assemblyText(generation), linearityThresholds: DEFAULT_THRESHOLDS }, c)));
+      expect(standing(generation, a, b)).toEqual({ kind: "clear" });
+      expect(runStanding(b.events())).toEqual({ kind: "clear" });
     });
   }
 });

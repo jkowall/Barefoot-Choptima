@@ -2,7 +2,7 @@
  * The export document and the runs CSV. Pure: no IndexedDB here, so both are tested directly.
  */
 import type { RunEvent, RecordedValue } from "../engine";
-import { canonicalJson, foldRun, parseDecimal, parseHlc } from "../engine";
+import { canonicalJson, foldRun, parseDecimal, parseHlc, runStanding } from "../engine";
 import type { Result } from "../engine";
 import { cellEventProblems, cellRecordProblems, draftProblems, isObject, reminderProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
 import type { ContentLookup, ExportDocument, StorageError } from "./types";
@@ -131,6 +131,7 @@ const CSV_COLUMNS = [
   "value",
   "unit",
   "cell_id",
+  "run_records",
 ] as const;
 
 /**
@@ -164,7 +165,9 @@ function valueColumns(value: RecordedValue): readonly [string, string, string, s
 /**
  * One row per recorded value, values exactly as typed. Every completion in the log is exported:
  * `completion` says whether it is the standing one, was superseded by a reopen or a later
- * completion, or was not applied by the fold (an anomaly). Roles and official step numbers come
+ * completion, or was not applied by the fold (an anomaly). `run_records` says whether the run's
+ * records count, by the rule the app uses (engine.md 5.17): `clear`, `conflict`, `unchecked`, or
+ * `incomplete`. The status and the completion stay what the events say. Roles and official step numbers come
  * from the content when this app holds the version the run started with.
  */
 export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): string {
@@ -176,6 +179,7 @@ export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): s
     const state = foldRun(runEvents);
     const content = state === null ? undefined : lookup(state.content);
     const steps = content?.definition.sections.flatMap((section) => section.steps) ?? [];
+    const standing = state === null ? "" : runStanding(runEvents, content).kind;
     const notApplied = new Set(state?.anomalies.map((anomaly) => anomaly.eventId) ?? []);
     const completions = runEvents
       .filter((event): event is Extract<RunEvent, { type: "step.completed" }> => event.type === "step.completed")
@@ -208,6 +212,7 @@ export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): s
           text,
           unit,
           cellId,
+          standing,
         ];
         rows.push(row.map(csvCell).join(","));
       }

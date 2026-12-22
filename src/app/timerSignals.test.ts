@@ -3,10 +3,17 @@ import { describe, expect, it } from "vitest";
 import { skipStep, startTimer } from "../engine";
 import { currentContent } from "./content";
 import { startList } from "./start";
-import { issue, openApp, updateSettings, useApp } from "./store";
+import { issueOn, openApp, updateSettings, useApp, type LoadedRun } from "./store";
 import { EMPTY_SIGNAL_MEMORY, evaluateTimers, LONGEST_TIMER_DELAY_MS, runningTimers, wakeDelayMs, type RunningTimer } from "./timerSignals";
 
 const timer = (key: string, minimumAtMs: number): RunningTimer => ({ key, minimumAtMs });
+
+/** The run as this tab holds it now, as a screen would pass it. */
+function heldRun(runId: string): LoadedRun {
+  const run = useApp.getState().runs.find((candidate) => candidate.runId === runId);
+  if (run === undefined) throw new Error("No run");
+  return run;
+}
 
 describe("when a timer's minimum is signaled", () => {
   it("signals once when a timer seen short of its minimum reaches it", () => {
@@ -57,29 +64,24 @@ describe("when a timer's minimum is signaled", () => {
   it("lists the started timers of pending steps in active runs, with when each reaches its minimum", async () => {
     await openApp(new IDBFactory());
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
-    const run = await startList({ kind: "assembly" }, "gen2", []);
+    const run = await startList({ kind: "assembly" }, "gen2");
     if (!run.ok) throw new Error("A run did not start");
-    expect(runningTimers(useApp.getState().runs)).toEqual([]);
+    expect(runningTimers(useApp.getState().runs, useApp.getState().deviceId)).toEqual([]);
     const { definition } = currentContent("assembly", "gen2");
     // A timed step after the calibration sequence waits for it (rule 8.7): the sequence is skipped here.
     for (const stepId of ["oxygen-flush", "calibrate", "cells-in-oxygen"]) {
-      const skipped = await issue((context) => {
-        const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-        if (state === undefined) throw new Error("No run");
-        return skipStep(definition, state, { stepId, reason: "not part of this test" }, context);
-      });
+      const skipped = await issueOn(heldRun(run.runId), (context, state) => skipStep(definition, state, { stepId, reason: "not part of this test" }, context));
       expect(skipped.ok).toBe(true);
     }
-    const outcome = await issue((context) => {
-      const state = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
-      if (state === undefined) throw new Error("No run");
-      return startTimer(definition, state, { stepId: "negative-test" }, context);
-    });
+    const outcome = await issueOn(heldRun(run.runId), (context, state) => startTimer(definition, state, { stepId: "negative-test" }, context));
     expect(outcome.ok).toBe(true);
     const startedAt = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state.steps["negative-test"]?.timerStartedAt;
     if (startedAt === undefined) throw new Error("The timer did not start");
-    expect(runningTimers(useApp.getState().runs)).toEqual([
+    expect(runningTimers(useApp.getState().runs, useApp.getState().deviceId)).toEqual([
       { key: `${run.runId} negative-test ${startedAt}`, minimumAtMs: Date.parse(startedAt) + 30_000 },
     ]);
+    // Another device's timer, or a timer this device cannot tell is its own, gives no signal here.
+    expect(runningTimers(useApp.getState().runs, "another-device")).toEqual([]);
+    expect(runningTimers(useApp.getState().runs)).toEqual([]);
   });
 });

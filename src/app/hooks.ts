@@ -10,6 +10,11 @@ export function useNow(intervalMs = 1000): number {
   return now;
 }
 
+/** The clock as it reads now, for a judgement that must not go by the last tick of `useNow`. */
+export function clockNow(): number {
+  return Date.now();
+}
+
 /** The fixed routes. The address bar never holds an id, a name, or an entered value. */
 export type Route = "today" | "run" | "cells" | "status" | "history" | "settings" | "maintenance" | "gallery" | "preflight";
 

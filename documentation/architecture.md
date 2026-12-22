@@ -1,8 +1,8 @@
 # Architecture
 
-## What exists today (phase 1, on `main`, unreleased)
+## What exists today
 
-Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There are no accounts, no sync, and no native shell: the backend groundwork in `worker/` is switched off and nothing in the app calls it. Phase 1 is not released: no version is tagged, and the app is not deployed.
+Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`. It keeps every record in one browser. There are no accounts and no sync: the backend groundwork in `worker/` is switched off, and the app's only request to it is the Account group's check of `GET /api/health`, which reads accounts as not available. Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.
 
 | Area | Location | Notes |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Barefoot Choptima is a client-only React 19 and strict TypeScript PWA built with
 | Legal pages | `public/privacy`, `public/terms`, `public/support`, `public/legal.css` | Static pages; no inline styles |
 | Headers and CSP | `public/_headers`, meta tag in `index.html` | Kept identical; enforced by `src/contentSecurityPolicy.test.ts` |
 | Hosting config | `wrangler.jsonc` | Worker `barefoot-choptima`, static assets from `dist/` with single-page-application fallback, custom domain `choptima.barefootdive.app`; the Worker script runs first only for `/api/*` |
-| [Backend](backend.md) (switched off) | `worker/`, `migrations/` | Phase 3 groundwork: Google and Apple sign-in, sessions, linking, account deletion, and a sync transport on D1. `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"`, so every account and sync endpoint answers 503; the app has no sign-in screen or sync client |
+| [Backend](backend.md) (switched off) | `worker/`, `migrations/` | Phase 3 groundwork: Google and Apple sign-in, sessions, linking, account deletion, and a sync transport on D1. `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app. The Account group in Settings (`src/auth/`) is built against it and says accounts are not available yet; there is no sync client |
 | [Native shells](native.md) | `capacitor.config.ts`, `ios/`, `android/` | App ID `com.trimixblender.barefootchoptima`; Capacitor shells around the web build, with Filesystem and Share for exports |
 | Documentation site | `documentation/`, `documentation/.vitepress/` | VitePress, deployed to GitHub Pages from `main` by `.github/workflows/docs.yml`. It shares no code with the app |
 
@@ -37,14 +37,13 @@ Everything below is planned. Section labels name the phase.
 
 The Worker side exists and is switched off ([backend.md](backend.md)). Still to come:
 
-- Sign-in, linking, session, and account deletion screens in Settings (`src/auth/`).
 - Native sign-in (phase 4): provider SDKs return an ID token the Worker verifies.
 
 ### Sync (phase 3)
 
-- Records carry a time-ordered ID, a hybrid logical clock stamp, and a tombstone flag. Immutable records merge as a set union; mutable records are last-write-wins by clock with the device ID as tiebreak.
-- One sync endpoint pushes the outbox and pulls changes after a cursor, idempotent under retry. The transport exists, switched off: it stores every version and resolves none ([backend.md](backend.md)). The merge rules and the client (`src/sync/`) wait for the phase 2 record types.
-- A merge keeps a recalibration in force. Rule 8.7 binds the commands on one device, not the fold, so stamp order alone can restore a completion of Assembly's step 15 or a later step that a device made before it saw a reopening of step 13 or 14 (engine.md 5.12). Sync must not let that happen. One way is for such a completion to record the reopening it observed, so a merge can tell it from one made after.
+- Records carry a time-ordered ID, a hybrid logical clock stamp, and a tombstone flag. Immutable records merge as a set union; mutable records merge last write wins field by field, by each field's stamp, with the device ID inside the stamp as tiebreak, and a tombstone is final. The merge rules are specified in [sync.md](sync.md).
+- One sync endpoint pushes the outbox and pulls changes after a cursor, idempotent under retry. The transport exists, switched off: it stores every version and resolves none ([backend.md](backend.md)). The client (`src/sync/`) is still to come, and builds on [sync.md](sync.md).
+- Every run entry names the last entries its device held (engine.md 4.13 and 5.16), so any copy shows whether it is whole, and whether an entry was made without an earlier one. Two devices that each go on with one run without the other's entries clash, whatever steps they did. The app shows such a run as unresolved, with a caution, and counts it as no finished list anywhere (engine.md 5.17, `src/app/standing.ts`); the diver starts the list again. A timer started on another device never shows its minimum as met (engine.md 7.5). All of it holds for imports today, and a recalibration on one device needs no rule of its own.
 - The app stays fully usable with no account.
 
 ### Subscription (phase 4)

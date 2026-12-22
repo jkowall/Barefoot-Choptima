@@ -9,6 +9,7 @@ import { rangeFlags, roleSeries, runLinearity } from "../engine";
 import { describeRangeFlag } from "../engine/rangeMessages";
 import type { CellPoint, LinearityThresholds, RangeFlag, SeriesPoint, StatsRun } from "../engine";
 import type { ChartPointInput } from "../ui";
+import { isUnresolved } from "./standing";
 import type { LoadedRun } from "./store";
 
 export type StatusRange = "30d" | "90d" | "1y" | "all";
@@ -18,9 +19,13 @@ export const STATUS_RANGES: readonly StatusRange[] = ["30d", "90d", "1y", "all"]
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RANGE_DAYS: Readonly<Record<Exclude<StatusRange, "all">, number>> = { "30d": 30, "90d": 90, "1y": 365 };
 
-/** The runs the statistics can read: those whose content version this build holds. */
+/**
+ * The runs the statistics can read: those whose content version this build holds. A run whose
+ * merged records clash (engine.md 5.17) is left out: its values do not fit together, and it
+ * counts as no finished list.
+ */
 export function statsRuns(runs: readonly LoadedRun[]): readonly StatsRun[] {
-  return runs.flatMap((run) => (run.content === undefined ? [] : [{ definition: run.content.definition, state: run.state }]));
+  return runs.flatMap((run) => (run.content === undefined || isUnresolved(run) ? [] : [{ definition: run.content.definition, state: run.state }]));
 }
 
 /**

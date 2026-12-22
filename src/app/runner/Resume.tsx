@@ -4,16 +4,12 @@ import type { CommandContext, CommandResult, RunEvent, RunState } from "../../en
 import { AddedBadge, Button, OriginNote, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
 import { addedMarkFor, allFieldsAddedNote, findStep, type RunContent } from "../content";
 import { formatSpan, formatTime } from "../format";
-import { draftsSettled, issue, useApp, type IssueOutcome, type LoadedRun } from "../store";
+import { draftsSettled, issueOn, useApp, type IssueOutcome, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { RESUME, RUNNER } from "../words";
 import { REASON_MAX_LENGTH } from "../limits";
 import { previewContext, reopenDescription } from "./preview";
 import { recordedEntries } from "./values";
-
-function latestState(runId: string, fallback: RunState): RunState {
-  return useApp.getState().runs.find((candidate) => candidate.runId === runId)?.state ?? fallback;
-}
 
 /**
  * The message for a command's outcome. When another tab changed the run first, the run is read
@@ -28,13 +24,13 @@ function routed(outcome: IssueOutcome, onRunChanged: ((message: ScreenMessage) =
   return message;
 }
 
+/** Every action here is on the run this panel shows, so it is refused when the run changed since. */
 async function send(
-  runId: string,
-  fallback: RunState,
+  run: LoadedRun,
   make: (context: CommandContext, current: RunState) => CommandResult,
   onRunChanged?: (message: ScreenMessage) => void,
 ): Promise<ScreenMessage | undefined> {
-  return routed(await issue((context) => make(context, latestState(runId, fallback))), onRunChanged);
+  return routed(await issueOn(run, make), onRunChanged);
 }
 
 /**
@@ -53,11 +49,15 @@ function previewRecheck(content: RunContent, run: LoadedRun): number {
   return state === null ? 0 : stepsToReverify(content.definition, state).length;
 }
 
-/** The run sat idle past the diver's threshold: the engine refuses everything until the return is recorded. */
+/**
+ * The run sat idle past the diver's threshold, or for a time no clock can tell (engine.md 8.1): the
+ * engine refuses everything until the return is recorded.
+ */
 export function ReturnGate({ run, content, gapSeconds, onAbandon, onRunChanged }: {
   readonly run: LoadedRun;
   readonly content: RunContent;
-  readonly gapSeconds: number;
+  /** Undefined when no clock can tell how long the run sat. */
+  readonly gapSeconds: number | undefined;
   readonly onAbandon: () => void;
   /** When another tab changed the run first and nothing was recorded. */
   readonly onRunChanged?: (message: ScreenMessage) => void;
@@ -71,26 +71,28 @@ export function ReturnGate({ run, content, gapSeconds, onAbandon, onRunChanged }
       <ResumePanel
         actions={(
           <>
-            <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => resumeRun(content.definition, current, {}, context), onRunChanged).then(setError)} size="large" variant="primary">{RESUME.record}</Button>
+            <Button disabled={busy} onClick={() => void send(run, (context, current) => resumeRun(content.definition, current, {}, context), onRunChanged).then(setError)} size="large" variant="primary">{RESUME.record}</Button>
             <Button disabled={busy} onClick={onAbandon} variant="secondary">{RUNNER.abandon}</Button>
           </>
         )}
         awaiting={awaiting}
         awaitingLabel={RESUME.awaitingLabel}
-        gap={formatSpan(gapSeconds)}
+        gap={gapSeconds === undefined ? RESUME.gapUnknown : formatSpan(gapSeconds)}
         gapLabel={RESUME.gapLabel}
-        title={RESUME.title}
+        title={gapSeconds === undefined ? RESUME.titleUnknown : RESUME.title}
       >
+        {gapSeconds === undefined && <p>{RESUME.unknownBody}</p>}
         <p>{awaiting === 0 ? RESUME.noneAwaiting : RESUME.body}</p>
       </ResumePanel>
     </>
   );
 }
 
-function lastResumeGap(events: readonly RunEvent[]): number | undefined {
-  const resumes = events.filter((event): event is RunEvent & { type: "run.resumed"; gapSeconds: number } => event.type === "run.resumed");
-  resumes.sort((a, b) => (a.hlc < b.hlc ? 1 : -1));
-  return resumes[0]?.gapSeconds;
+/** The gap the latest return recorded, in words. */
+function lastResumeGap(events: readonly RunEvent[]): string {
+  const latest = events.filter((event) => event.type === "run.resumed").sort((a, b) => (a.hlc < b.hlc ? 1 : -1))[0];
+  if (latest === undefined) return "";
+  return latest.gapSeconds === undefined ? RESUME.gapUnknown : formatSpan(latest.gapSeconds);
 }
 
 /**
@@ -119,7 +121,6 @@ export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith, onR
   const located = first === undefined ? undefined : findStep(definition, first);
   const added = first === undefined ? undefined : addedMarkFor(content, first);
   const stepState = first === undefined ? undefined : run.state.steps[first];
-  const gap = lastResumeGap(run.events);
   const index = orderedSteps(definition, run.state).findIndex((view) => view.stepId === first) + 1;
   const label = located ? RUNNER.stepLabel(located.step.officialNumber, index) : "";
   // A step with a timer, or one the content marks to be redone (Survival's flush and calibration), is
@@ -137,7 +138,7 @@ export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith, onR
         actions={<Button disabled={busy} onClick={onAbandon} variant="secondary">{RUNNER.abandon}</Button>}
         awaiting={awaiting.length}
         awaitingLabel={RESUME.awaitingLabel}
-        gap={gap === undefined ? "" : formatSpan(gap)}
+        gap={lastResumeGap(run.events)}
         gapLabel={RESUME.gapLabel}
         title={RESUME.recheckTitle}
       >
@@ -162,7 +163,7 @@ export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith, onR
           officialNumber={located.step.officialNumber}
           primaryAction={runAgain
             ? reopenButton("primary")
-            : <Button disabled={busy} onClick={() => void send(run.runId, run.state, (context, current) => reverifyStep(definition, current, { stepId: first }, context), onRunChanged).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
+            : <Button disabled={busy} onClick={() => void send(run, (context, current) => reverifyStep(definition, current, { stepId: first }, context), onRunChanged).then(setError)} size="large" variant="primary">{RESUME.confirm(label)}</Button>}
           recorded={stepState ? recordedEntries(located.step, stepState.values, text) : undefined}
           {...(allFieldsAddedNote(located.step) === undefined ? {} : { recordedNote: allFieldsAddedNote(located.step) })}
           reverifyLabel={RESUME.recheckNow}
@@ -184,14 +185,14 @@ export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith, onR
       )}
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
-        description={reopening && first !== undefined ? reopenDescription(definition, latestState(run.runId, run.state), first) : RUNNER.reopenDescription}
+        description={reopening && first !== undefined ? reopenDescription(definition, run.state, first) : RUNNER.reopenDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setReopening(false)}
         onConfirm={(reason) => {
           setReopening(false);
           if (first === undefined) return;
           // As in the runner: queued draft writes are stamped before the reopening, never after it.
-          void draftsSettled().then(() => issue((context) => reopenStep(definition, latestState(run.runId, run.state), { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then((outcome) => {
+          void draftsSettled().then(() => issueOn(run, (context, current) => reopenStep(definition, current, { stepId: first, ...(reason === "" ? {} : { reason }) }, context)).then((outcome) => {
             setError(routed(outcome, onRunChanged));
             // The runner focuses the earliest reopened step, as a reopening from the step itself does.
             if (outcome.ok && outcome.event.type === "step.reopened") onReopenedWith?.([outcome.event.stepId, ...(outcome.event.alsoReopened ?? [])]);

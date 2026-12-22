@@ -45,4 +45,36 @@ describe("the app's own words", () => {
     expect(words.CELLS.suspectDescription).not.toContain("The manufacturer's rule is to replace a suspect cell before diving");
     expect(words.CELLS.suspectDescription).toContain("Clearing the mark changes only this record");
   });
+
+  it("name every reason the fold sets an event aside", () => {
+    expect(Object.keys(words.SUMMARY.anomalyWords).sort()).toEqual(
+      ["after-run-ended", "before-run-started", "conflicting-id", "duplicate-start"],
+    );
+  });
+
+  it("5.17 and 7.5 name a clash and a timer from another device as what they are, with what to do", () => {
+    expect(words.conflictText({ eventId: "e", kind: "unseen", unseenIds: ["a"] })).toBe("This entry was made on a device that had not received an earlier entry of this run.");
+    expect(words.conflictText({ eventId: "e", kind: "unseen", unseenIds: ["a", "b"] })).toContain("2 earlier entries");
+    expect(words.conflictText({ eventId: "e", kind: "missing", missingIds: ["a"] })).toBe("This entry's device held an entry of this run that is not here.");
+    expect(words.conflictText({ eventId: "e", kind: "missing", missingIds: ["a", "b"] })).toBe("This entry's device held 2 entries of this run that are not here.");
+    expect(words.conflictText({ eventId: "e", kind: "start-differs" })).toContain("only part of a list that is done whole");
+    expect(words.conflictText({ eventId: "e", kind: "refused", code: "already-completed" })).toBe(words.CONFLICT.doesNotFollow);
+    expect(words.conflictText({ eventId: "e", kind: "differs" })).toBe(words.CONFLICT.doesNotFollow);
+    expect(words.conflictText({ eventId: "e", kind: "anomaly", reason: "after-run-ended" })).toBe(words.SUMMARY.anomalyWords["after-run-ended"]);
+    expect(words.CONFLICT.body).toContain("does not count as a finished list");
+    expect(words.CONFLICT.runnerBody).toContain("Abandon it and start the list again");
+    expect(words.RUNNER.timerElsewhereBody).toContain("none of its time counts toward the minimum here");
+    expect(words.RUNNER.overrideElsewhere("3:00")).toContain("writes an override, with your reason, to the run log");
+    expect(words.commandErrorText({ code: "timer-started-elsewhere" })).toContain("started on another device");
+    expect(words.commandErrorText({ code: "records-missing" })).toContain("cannot go on here");
+  });
+
+  it("7.6 say that an unmeasured timer's time is not known, with the minimum, and never that it was met", () => {
+    const lines = [`${words.RUNNER.timerUnmeasuredTitle}. ${words.RUNNER.timerUnmeasuredBody("0:30")}`, words.SUMMARY.ranUnmeasured("0:30"), words.SHEET.timerRanUnmeasured("0:30")];
+    for (const line of lines) {
+      expect(line).toMatch(/not known/);
+      expect(line).toMatch(/minimum (is )?0:30/i);
+      expect(line).not.toMatch(/\b(ran 0|done|met|reached|passed|ok|good)\b/i);
+    }
+  });
 });

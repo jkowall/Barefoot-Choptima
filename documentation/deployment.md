@@ -4,7 +4,7 @@ Barefoot Choptima is deployed as a Cloudflare Worker with static assets. Cloudfl
 
 ## Status
 
-Workers Builds is **not connected yet**. Nothing in this repository deploys the app. Phase 1 is on `main`, so connecting Workers Builds deploys it at once: connect it when the owner authorizes the first release (see [Releasing](releasing.md)). The settings below are what to configure then.
+Workers Builds is **connected**. Every push to `main` deploys the app to https://choptima.barefootdive.app, so a merge to `main` needs the owner's go-ahead (see [Releasing](releasing.md)). The settings below are the ones in use.
 
 ## Repository configuration
 
@@ -25,7 +25,7 @@ Workers Builds is **not connected yet**. Nothing in this repository deploys the 
 | Deploy command | `npx wrangler deploy` |
 | Non-production branch command | `npx wrangler versions upload` |
 
-Once connected, a successful build from `main` promotes the Worker version to production, so work happens on branches. Other branches create preview versions only. `preview_urls` is on in `wrangler.jsonc`, so each preview version gets its own address on the account's workers.dev subdomain, shown on the build and the version in the Cloudflare dashboard. `workers_dev` stays off, so the live app has no workers.dev address of its own. A second address would be a separate origin in the browser: records kept there would not show at the custom domain, and a tag printed there would hold that address. Records kept on a preview address are likewise separate, so use previews only to look at a change.
+A successful build from `main` promotes the Worker version to production, so work happens on branches. Other branches create preview versions only. `preview_urls` is on in `wrangler.jsonc`, so each preview version gets its own address on the account's workers.dev subdomain, shown on the build and the version in the Cloudflare dashboard. `workers_dev` stays off, so the live app has no workers.dev address of its own. A second address would be a separate origin in the browser: records kept there would not show at the custom domain, and a tag printed there would hold that address. Records kept on a preview address are likewise separate, so use previews only to look at a change.
 
 **Before sign-in is turned on.** The schema in `migrations/` has to be applied first, and from then on the deploy command becomes:
 
@@ -42,7 +42,7 @@ The documentation site is a separate build from the app. VitePress builds `docum
 - Pull requests build the site without deploying it. A push to `main` builds and deploys it.
 - The repository's Pages source is GitHub Actions, and the `github-pages` environment accepts deployments only from `main`.
 - The base path is `/Barefoot-Choptima/`. `DOCS_BASE` overrides it for a build served at another path; see [Configuration and secrets](variables.md).
-- The app links to the site from Settings > About and from the support page. Once Workers Builds is connected, a push to `main` deploys both.
+- The app links to the site from Settings > About and from the support page. A push to `main` deploys both.
 
 ## Releases
 

@@ -8,7 +8,7 @@
  * Rules every string follows (AGENTS.md): no verdict ("safe", "ready", "pass", "good", "all
  * clear"), no em or en dashes, and nothing that describes a planned feature as present.
  */
-import type { CommandError } from "../engine";
+import type { CommandError, RunConflict, RunEvent } from "../engine";
 import type { BrowserAnswer } from "../platform/storageFacts";
 
 export const APP_NAME = "Barefoot Choptima";
@@ -171,6 +171,7 @@ export const TODAY = {
 export const SUGGESTION_REASONS = {
   "no-build": "No build is recorded on this device.",
   "build-stale": "The last build is older than your stale-build setting.",
+  "build-unresolved": "The latest finished build does not count, because its records clash, are incomplete, or could not be checked. Run a build again before the next Preflight: Assembly, or Survival if thoroughly familiar with the unit and actively diving it.",
   "after-build": "A build run was finished. Preflight comes before every water entry.",
   "after-preflight": "A Preflight run was finished. After the dive, run the after-dive items. A new diving day starts with a build: Assembly, or Survival for divers thoroughly familiar with the unit and actively diving it, followed by Preflight before every entry.",
   "after-dive": "The after-dive run was finished. Before the next dive, run Survival (for divers thoroughly familiar with the unit and actively diving it) or Assembly, and then Preflight before entry. Once the day's diving is over, run the end-of-day items.",
@@ -210,6 +211,18 @@ export const RUNNER = {
   restartTimerTitle: "Restart the timer?",
   restartTimerBody: (ran: string) => `The timer has run ${ran}. Restarting starts it again from zero, and the time that has run will not count toward the minimum.`,
   restartTimerConfirm: "Restart the timer",
+  /** Rule 7.5: a timer whose start this device read from another device's clock. */
+  timerElsewhereTitle: "This timer was started on another device",
+  timerElsewhereBody: "This device cannot tell how long it has run, so none of its time counts toward the minimum here. Restart it on this device to time the minimum, or finish early with a reason, which the run log records.",
+  /** The same while this device's own id could not be read, so no timer can be shown to be its own. */
+  timerDeviceUnknownTitle: "This device could not check that it started this timer",
+  timerDeviceUnknownBody: "It cannot tell how long the timer has run, so none of its time counts toward the minimum. Restart it to time the minimum, or finish early with a reason, which the run log records.",
+  timerElsewhereBlocked: "Restart the timer on this device, or finish early with a reason.",
+  overrideElsewhere: (minimum: string) => `The minimum is ${minimum}. This device cannot tell how long the timer has run. Finishing now writes an override, with your reason, to the run log.`,
+  /** Rule 7.6: a recorded timer whose start and end this run's records do not show on one clock. */
+  timerUnmeasuredTitle: "How long this timer ran is not known",
+  timerUnmeasuredBody: (minimum: string) => `The records do not show its start and its end on one device's clock, so the time between them is not a measurement. The minimum is ${minimum}.`,
+  timerOverrideReason: "Override reason",
   timerWaiting: "Available when the minimum is reached. To finish before it, use Finish early.",
   timerNotStarted: "Start the timer to begin this step.",
   missingValues: (labels: string) => `Type a value for ${labels} to complete this step.`,
@@ -274,6 +287,10 @@ export const RUNNER = {
 
 export const RESUME = {
   title: "This run sat idle",
+  /** In place of the title and the time when no clock can tell how long the run sat (engine.md 8.1). */
+  titleUnknown: "How long this run sat is not known",
+  gapUnknown: "Not known",
+  unknownBody: "Its last entry was made on another device, or this device's clock has been changed since. How long the run sat cannot be told, so this counts as a gap.",
   gapLabel: "Sat idle",
   awaitingLabel: "Steps to recheck",
   body: "Record your return before continuing the run, or abandon the run. Before the run continues, each listed step that allows confirmation is confirmed again or reopened, and any step that must be redone (including listed timed steps and Survival's oxygen flush and calibration) is reopened and run again.",
@@ -289,6 +306,9 @@ export const RESUME = {
   /** Under the recheck body: whose rule a recheck after a gap is. */
   recheckOrigin: "Rechecks after a gap are this app's addition. The manufacturer's lists have no such step.",
 } as const;
+
+/** Rule 7.6: in place of how long a timer ran, on the summary and on the build sheet. */
+const unmeasuredTimer = (minimum: string) => `Time run not known: the records do not show its start and its end on one device's clock. Minimum ${minimum}`;
 
 export const SUMMARY = {
   finishedTitle: (title: string) => `${title} finished`,
@@ -306,6 +326,8 @@ export const SUMMARY = {
   noValues: "No values were recorded in this list.",
   flagsTitle: "Flags",
   noFlags: "No value outside its expected range was recorded.",
+  /** For an unresolved run (rule 5.17), above any flags and in place of the line that there are none. */
+  flagsUnresolved: "This run's records clash, are incomplete, or could not be checked, so this list may not hold every value outside its expected range.",
   skippedTitle: "Skipped steps",
   overridesTitle: "Timers finished early",
   reason: "Reason",
@@ -318,6 +340,14 @@ export const SUMMARY = {
     "before-run-started": "An event before the start of the run was not applied.",
     "conflicting-id": "Two different events shared one id; one was kept by a fixed rule.",
   },
+  /** Rule 5.17: the heading of a finished or abandoned run whose merged records clash. */
+  clashTitle: (title: string) => `${title}: records clash`,
+  /** The same for a run whose merged records could not be checked. */
+  uncheckedTitle: (title: string) => `${title}: records not checked`,
+  /** The same for a run whose records are incomplete. */
+  incompleteTitle: (title: string) => `${title}: records incomplete`,
+  unmeasuredTitle: "Timers with no measured time",
+  cellCheckUnresolved: "No result is given, because this run's records clash, are incomplete, or could not be checked. The readings stay on the steps that recorded them.",
   cellCheckTitle: "Cell check",
   thresholdsTitle: "Thresholds this run recorded",
   thresholdBetween: "Between cells",
@@ -336,6 +366,7 @@ export const SUMMARY = {
   ackOldBuild: (age: string, setting: string) => `The last build had been completed ${age} before. The stale-build setting was ${setting}.`,
   ackUnreadable: "The details of this acknowledgement could not be read.",
   ranOf: (ran: string, minimum: string) => `Ran ${ran} of the ${minimum} minimum`,
+  ranUnmeasured: unmeasuredTimer,
   stepsDisclosure: (count: number) => `All ${String(count)} steps`,
   recordTitle: "The record",
   outOfRange: "Out of range",
@@ -345,6 +376,11 @@ export const STATUS = {
   /** The legend's one neutral name for the flag marker; each point's own words come from the wording modules. */
   flagLegend: "Flagged reading",
   intro: "What your records show over time. Tables and labels keep each value as typed; pressure charts convert mixed units only to place points on one axis.",
+  /** Rule 5.17: runs left out of every figure on this screen. */
+  unresolvedLeftOut: (count: number) => `${String(count)} ${count === 1 ? "run" : "runs"} in this period ${count === 1 ? "has" : "have"} records that clash, are incomplete, or could not be checked`,
+  unresolvedLeftOutBody: "Nothing below counts them or shows their values, so a value shown as the latest may not be. They are in History.",
+  newerUnresolved: "A newer reading is in a run whose records clash, are incomplete, or could not be checked, so it is not shown.",
+  newerUnresolvedBuild: "A newer finished build has records that clash, are incomplete, or could not be checked, so it is not shown here. It is in History.",
   rangeLabel: "Showing",
   rangeHint: "Runs started in this period.",
   ranges: { "30d": "30 days", "90d": "90 days", "1y": "1 year", all: "All" },
@@ -406,6 +442,8 @@ export const STATUS = {
   scrubberMinutes: "Minutes entered",
   notRecorded: "Not recorded",
   diveTimeSince: "Dive time recorded since latest Assembly",
+  diveTimeUnresolved: "Dive time recorded after this Assembly is in a run whose records clash, are incomplete, or could not be checked, so this total leaves it out. The run is in History.",
+  diveTimePartial: "Not the full total",
   diveCount: (count: number) => `${String(count)} ${count === 1 ? "dive" : "dives"}`,
   activityTitle: "Activity",
   completedRuns: "Completed",
@@ -431,8 +469,104 @@ export const HISTORY = {
   columnFlags: "Flags",
   status: { active: "In progress", completed: "Completed", abandoned: "Abandoned" },
   openSteps: "Finished with open steps",
+  /** In place of the counts, for a run whose records clash, are incomplete, or could not be checked. */
+  countsUnresolved: "No counts given",
+  /** Rule 5.17: a run whose merged records clash. */
+  clash: "Records clash",
+  /** Rule 5.17: a run merged from more than one device whose list version this build does not hold. */
+  unchecked: "Records not checked",
+  /** Rule 5.17: a run one device recorded whose entries do not follow from each other. */
+  incomplete: "Records incomplete",
   unknownVersion: "Content version not held",
 } as const;
+
+/**
+ * Rule 5.17: a run whose records, merged from more than one device, do not fit together. It is a
+ * caution, never a verdict, and it never counts as a finished list. Drafts for the owner's proofread.
+ */
+export const CONFLICT = {
+  title: "Records from more than one device clash in this run",
+  body: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run does not count as a finished list anywhere in the app. Start the list again to record one.",
+  runnerBody: "Some entries were made on a device that had not received another device's records, so they do not fit together. This run cannot be finished. Abandon it and start the list again.",
+  uncheckedTitle: "This run's records could not be checked",
+  unchecked: "This build does not hold the list version this run used, and an earlier version of the app recorded some of its entries without noting what came before them, so they could not be checked against each other. This run does not count as a finished list anywhere in the app.",
+  incompleteTitle: "This run's records are incomplete",
+  incomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run does not count as a finished list anywhere in the app. Import a file that holds all of it, or start the list again.",
+  runnerIncomplete: "Some entries do not follow from the others, so records this run needs are missing or damaged here, for example because the file it was imported from held only part of them. This run cannot be finished. Import a file that holds all of it, or abandon it and start the list again.",
+  openSteps: "The run was finished, and steps in it are still open.",
+  listTitle: "What does not fit",
+  /** Beside each entry listed: whether the run's state holds it. */
+  notApplied: "Not applied to this run",
+  applied: "Applied to this run",
+  replaced: "Replaced by the entry above",
+  kept: "The one kept",
+  recordedAt: "Recorded",
+  step: "Step",
+  entry: "Entry",
+  timer: "Timer",
+  timerSpan: (from: string, to: string) => `${from} to ${to}`,
+  overrideReason: "Reason for finishing early",
+  reason: "Reason",
+  note: "Note",
+  thresholds: "Cell check thresholds",
+  thresholdPair: (between: string, absolute: string) => `${between} between cells, ${absolute} against the expected ratio`,
+  /** What an entry was, by its event type. */
+  entries: {
+    "run.started": "Run started",
+    "step.completed": "Step completed",
+    "step.reopened": "Step reopened",
+    "step.skipped": "Step skipped",
+    "step.reverified": "Step confirmed again after a gap",
+    "timer.started": "Timer started",
+    "timer.cancelled": "Timer stopped",
+    "run.resumed": "Run resumed after a gap",
+    "acknowledgement.recorded": "Acknowledgement",
+    "note.added": "Note",
+    "run.completed": "Run finished",
+    "run.abandoned": "Run abandoned",
+  } as Readonly<Record<RunEvent["type"], string>>,
+  /** What does not fit about an entry, for each clash rule 5.17 lists. */
+  unseen: (count: number) => `This entry was made on a device that had not received ${count === 1 ? "an earlier entry" : `${String(count)} earlier entries`} of this run.`,
+  missing: (count: number) => `This entry's device held ${count === 1 ? "an entry" : `${String(count)} entries`} of this run that ${count === 1 ? "is" : "are"} not here.`,
+  startDiffers: "The run's start does not match its list: it names another kind of list or another generation, or only part of a list that is done whole.",
+  unstated: "This entry does not say which entries came before it, though earlier ones from the same device do. Part of it is lost.",
+  doesNotFollow: "This entry does not follow from the ones before it.",
+  resetIncomplete: "This reopening of the calibration steps did not take along the steps below, which must be done again after it.",
+  /** The steps such a reopening left out. */
+  steps: "Steps",
+  /** On Today's card and in the runner, for a run in progress that is unresolved. */
+  activeNote: "Its records clash, are incomplete, or could not be checked, so it cannot be finished.",
+  activeOpen: "Open",
+  toHistory: "Open its record in History",
+  /** On Today, when the latest finished run is unresolved. */
+  todayIncompleteTitle: "The latest finished run has incomplete records",
+  todayIncompleteBody: (title: string, when: string) => `${title}, finished ${when}: some of its records are missing or damaged on this device, so it does not count as a finished list. Import a file that holds all of it, or start the list again.`,
+  todayTitle: "The latest finished run has clashing records",
+  todayUncheckedTitle: "The latest finished run could not be checked",
+  todayUncheckedBody: (title: string, when: string) => `${title}, finished ${when}: this build does not hold its list version, and an earlier version of the app recorded some of its entries, so they could not be checked against each other. It does not count as a finished list. Start the list again to record one.`,
+  todayBody: (title: string, when: string) => `${title}, finished ${when}: records from more than one device do not fit together, so it does not count as a finished list. Start the list again to record one.`,
+} as const;
+
+/** One line for each clash rule 5.17 lists. */
+export function conflictText(conflict: RunConflict): string {
+  switch (conflict.kind) {
+    case "anomaly":
+      return SUMMARY.anomalyWords[conflict.reason];
+    case "unseen":
+      return CONFLICT.unseen(conflict.unseenIds.length);
+    case "missing":
+      return CONFLICT.missing(conflict.missingIds.length);
+    case "unstated":
+      return CONFLICT.unstated;
+    case "start-differs":
+      return CONFLICT.startDiffers;
+    case "reset-incomplete":
+      return CONFLICT.resetIncomplete;
+    case "refused":
+    case "differs":
+      return CONFLICT.doesNotFollow;
+  }
+}
 
 export const SHEET = {
   back: "All runs",
@@ -458,6 +592,7 @@ export const SHEET = {
   completedAt: "Done at",
   timerTitle: "Timer",
   timerRan: (ran: string, minimum: string) => `Ran ${ran}, minimum ${minimum}`,
+  timerRanUnmeasured: unmeasuredTimer,
   timerStartedAt: (when: string) => `started ${when}`,
   timerOverride: "Finished early",
   reason: "Reason",
@@ -513,6 +648,10 @@ export const REPORT = {
   columnUnit: "Unit serial",
   unitNotRecorded: "Not recorded",
   newerUnreadable: "A newer reading of this cell is in a run recorded with a checklist version this app does not have, so it is not shown here. The latest reading above may not be this cell's latest.",
+  newerUnresolved: "A newer reading of this cell is in a run whose records clash, are incomplete, or could not be checked, so it is not shown here. The latest reading above may not be this cell's latest. The run is in History.",
+  onlyUnresolved: "This cell has a reading in a run whose records clash, are incomplete, or could not be checked, so it is not shown here. The run is in History.",
+  unresolvedBuilds: (count: number) => `${String(count)} finished ${count === 1 ? "build has" : "builds have"} records that clash, are incomplete, or could not be checked, and ${count === 1 ? "is" : "are"} left out of this list. ${count === 1 ? "It is" : "They are"} in History.`,
+  latestUnresolved: (list: string, when: string) => `The newest build with cell readings, ${list} finished ${when}, has records that clash, are incomplete, or could not be checked, so its cell check is not shown here. An older check would not be the latest.`,
   noReadableReading: "This cell has a reading in a run recorded with a checklist version this app does not have, so it is not shown here.",
   readingOtherUnit: (serial: string) => `Recorded for unit serial ${serial}, not this unit.`,
   otherUnits: (count: number) => `${String(count)} completed ${count === 1 ? "build was" : "builds were"} recorded for another unit serial and ${count === 1 ? "is" : "are"} left out of this report.`,
@@ -707,6 +846,7 @@ export const TAG = {
   printCaption: "Barefoot Choptima: scan to open Preflight",
   promptTitle: "Opened from your Preflight tag",
   promptBody: "Nothing has started. Start Preflight when you are at the unit.",
+  promptBodyUnresolved: "A Preflight in progress has records that clash, are incomplete, or could not be checked, so it cannot be finished. Nothing new has started. Start Preflight when you are at the unit.",
   promptBodyActive: "A Preflight is already in progress. Nothing new has started.",
   start: "Start Preflight",
   continue: "Continue Preflight",
@@ -865,6 +1005,13 @@ export const ERRORS = {
   cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
   runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",
+  /** What a start is judged by changed since Today showed it, or since its confirmation opened (title: notStartedTitle). */
+  notStartedTitle: "Not started",
+  startChangedBody: "The last build, the cells, or the settings are no longer what Today showed, so this list was not started. Today now shows them as they stand. Check them, then start again.",
+  /** A run's details typed here were not written, because the run ended first (title: notSavedTitle). */
+  detailsEndedBody: "The run was finished or abandoned before the details you typed were saved, so they were not added. A finished run's record does not change.",
+  /** The same, because its records no longer fit together (title: notSavedTitle). */
+  detailsUnresolvedBody: "This run's records changed before the details you typed were saved, and it can no longer be finished, so they were not added.",
   /** Storage dropped typed values: the step was completed or reset elsewhere since they were typed. */
   draftDroppedBody: "This step changed in another tab or window of the app, so what you typed was not saved. The screen now shows the step as it stands. Enter its values again.",
   /** Storage kept a draft typed later in another tab or window over this one. */
@@ -897,10 +1044,12 @@ export function commandErrorText(error: CommandError | { readonly code: string }
       return "Start the timer first.";
     case "timer-minimum-not-met":
       return "The timer's minimum has not been reached.";
+    case "timer-started-elsewhere":
+      return "The timer was started on another device, so its time does not count here. Restart it on this device, or finish early with a reason.";
     case "reason-too-short":
       return "Write a reason of at least 3 characters.";
     case "idle-gap":
-      return "The run sat idle past your setting. Record your return first.";
+      return "gapSeconds" in error && error.gapSeconds !== undefined ? "The run sat idle past your setting. Record your return first." : "How long the run sat is not known. Record your return first.";
     case "reverification-outstanding":
       return "Steps await a recheck after the idle gap.";
     case "steps-outstanding":
@@ -911,6 +1060,8 @@ export function commandErrorText(error: CommandError | { readonly code: string }
       return "Write the note first.";
     case "run-ended":
       return "This run has ended.";
+    case "records-missing":
+      return "Some of this run's records are not on this device, so it cannot go on here.";
     case "already-completed":
     case "not-pending":
     case "not-reopenable":

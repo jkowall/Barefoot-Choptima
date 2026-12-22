@@ -12,7 +12,8 @@ import { useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { CELLS } from "../words";
+import { CELLS, REPORT } from "../words";
+import { newerUnresolvedReading } from "../omitted";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
 import { CellForm } from "./CellForm";
@@ -224,7 +225,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         )}
       </section>
 
-      <LatestCheck points={points} runs={runs} />
+      <LatestCheck cellId={record.id} points={points} runs={runs} />
       <section aria-labelledby="cell-charts" className="bf-panel">
         <h2 className="bf-panel__title" id="cell-charts">{CELLS.chartsTitle}</h2>
         <CellCharts current={thresholds(settings)} emptyText={CELLS.noReadings} lines={[{ id: record.id, label: record.serial, slot: 0, points, byPosition: false }]} runs={statsRuns(runs)} />
@@ -331,7 +332,7 @@ function listName(runs: readonly LoadedRun[], runId: string): string {
 }
 
 /** The cell check of the latest run that read this cell, in the wording module's words, with the standing surface note. */
-function LatestCheck({ points, runs }: { readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
+function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readonly points: readonly CellPoint[]; readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const latest = points.at(-1);
   const run = latest === undefined ? undefined : runs.find((candidate) => candidate.runId === latest.runId);
@@ -339,6 +340,8 @@ function LatestCheck({ points, runs }: { readonly points: readonly CellPoint[]; 
   return (
     <section aria-labelledby="cell-latest-check" className="bf-panel bf-summary__section">
       <h2 className="bf-panel__title" id="cell-latest-check">{CELLS.latestCheckTitle}</h2>
+      {/* Rule 5.17: a reading in a run whose merged records clash is never silently passed over for an older one. */}
+      {newerUnresolvedReading(runs, { cellId }, latest?.at) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
       {latest === undefined || report === undefined ? (
         <>
           <p className="bf-panel__empty">{CELLS.noCheck}</p>

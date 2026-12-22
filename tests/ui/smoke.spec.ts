@@ -45,6 +45,9 @@ test("loads under the production Content-Security-Policy without errors", async 
   const problems: string[] = [];
   page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
   page.on("pageerror", (error) => problems.push(error.message));
+  // Settings asks /api/health. The preview server has no Worker and answers 404, which the browser
+  // logs as an error; the deployed Worker answers with accounts off, as here.
+  await page.route("**/api/health", (route) => route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ ok: true, accounts: false, sync: false }) }));
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await page.getByRole("button", { name: "Start Assembly" }).first().click();

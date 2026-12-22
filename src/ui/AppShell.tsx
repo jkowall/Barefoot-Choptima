@@ -90,8 +90,9 @@ export function AppShell({ title, active, navigation = DEFAULT_NAVIGATION, onNav
           <h1 className="bf-topbar__title">{title}</h1>
           <div className="bf-topbar__actions">
             {actions}
-            <a aria-label="Settings" className="bf-icon-button bf-icon-button--quiet bf-topbar__settings" href="#/settings" onClick={onNavigate ? (event) => onNavigate("settings", event) : undefined}>
+            <a className="bf-topbar__settings" href="#/settings" onClick={onNavigate ? (event) => onNavigate("settings", event) : undefined}>
               <SettingsIcon />
+              <span>Settings</span>
             </a>
           </div>
         </header>

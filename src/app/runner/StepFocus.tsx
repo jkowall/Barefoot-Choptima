@@ -7,8 +7,7 @@ import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, Red
 import type { StepVisualState } from "../../ui";
 import { addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, usedSorbAlert, type RunContent } from "../content";
 import { formatTime } from "../format";
-import { deleteSpentDrafts, draftsSettled, issue, revisionOf, useApp, type LoadedRun } from "../store";
-import type { RunRevision } from "../../storage";
+import { deleteSpentDrafts, draftsSettled, issueOn, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { commandErrorText, RUNNER } from "../words";
@@ -67,7 +66,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
 
 export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
   const { definition, text } = content;
-  const { settings, busy } = useApp();
+  const { settings, busy, deviceId } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const located = findStep(definition, stepId);
@@ -75,7 +74,10 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const stepState = state.steps[stepId];
   const status = stepState?.status ?? "pending";
   const nowIso = new Date(now).toISOString();
-  const timer = located ? timerStatus(located.step, stepState, nowIso) : ({ kind: "none" } as const);
+  // Rule 7.5: a timer started on another device never reaches its minimum here, nor does any while
+  // this device's own id could not be read.
+  const timer = located ? timerStatus(located.step, stepState, nowIso, deviceId ?? null) : ({ kind: "none" } as const);
+  const elsewhere = timer.kind === "running" && timer.startedElsewhere === true;
   // Reaching the minimum is a visible change in the Timer. The tone and vibration come from
   // useTimerSignals at the app's root, so they sound on any screen, not only this one.
 
@@ -90,9 +92,11 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const check = status === "pending" ? valuesForCompletion(definition, state, { stepId, values: given, cellsByPosition: {} }) : undefined;
   const visual: StepVisualState = status === "pending" ? "active" : status === "skipped" ? "skipped" : stale ? "stale" : "completed";
 
-  const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult, basedOn?: RunRevision): Promise<boolean> => {
+  // Every action is on the run this screen shows: if it changes before the action is stored, here or
+  // in another tab, or by an import, storage refuses it and the diver sees the run as it is now.
+  const run1 = async (make: (context: CommandContext, current: RunState) => CommandResult): Promise<boolean> => {
     setError(undefined);
-    const outcome = await issue((context) => make(context, latestState(run.runId, state)), basedOn);
+    const outcome = await issueOn(run, make);
     // A refusal that points to another step names it as this run's screens do.
     const message = outcomeMessage(outcome, (id) => stepLabelFor(definition, latestState(run.runId, state), id));
     if (!outcome.ok && "changed" in outcome && message !== undefined && onRunChanged !== undefined) {
@@ -106,13 +110,9 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   };
 
   const complete = async (overrideReason?: string) => {
-    // The values on screen were typed against the run as this tab held it now. If the run changes
-    // while queued draft writes settle, here or in another tab, storage refuses the completion.
-    const seen = revisionOf(run);
     await draftsSettled();
     const done = await run1((context, current) =>
-      completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context),
-    seen);
+      completeStep(definition, current, { stepId, values: given, cellsByPosition: cellMap(), ...(overrideReason === undefined ? {} : { overrideReason }) }, context));
     if (done) {
       // What comes next is decided before the stored draft is deleted: the run already shows the
       // completion, and waiting on the delete would show the next step before a pause point. Only a
@@ -142,6 +142,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     } else {
       blocked = commandErrorText(check.error);
     }
+  } else if (status === "pending" && elsewhere) {
+    blocked = RUNNER.timerElsewhereBlocked;
   } else if (status === "pending" && timer.kind === "running" && !timer.minimumMet) {
     blocked = RUNNER.timerWaiting;
   }
@@ -154,13 +156,40 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   // The content's alert for used granular absorbent: live while the diver chooses, then on what was recorded.
   const sorbAlert = status === "pending" ? usedSorbAlert(step, given) : status === "completed" && stepState ? usedSorbAlert(step, stepState.values) : undefined;
 
-  const elapsedSeconds = timer.kind === "running" ? Math.floor(timer.elapsedMs / 1000) : 0;
+  // A timer started elsewhere has run for no time this device can tell.
+  const elapsedSeconds = timer.kind === "running" && !elsewhere ? Math.floor(timer.elapsedMs / 1000) : 0;
   const askFirst = elapsedSeconds >= CONFIRM_TIMER_AFTER_SECONDS;
   const restart = () => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); };
   const stop = () => { void run1((context, current) => cancelTimer(definition, current, { stepId }, context)); };
 
   let timerElement = null;
-  if (step.timer !== undefined && stepText?.timerLabel !== undefined) {
+  if (step.timer !== undefined && stepText?.timerLabel !== undefined && status === "pending" && elsewhere) {
+    // No time is shown: none of it counts here. Restart times the minimum on this device.
+    timerElement = (
+      <Callout
+        actions={(
+          <>
+            <Button disabled={busy} icon={<TimerIcon />} onClick={() => setDialog("override")} variant="secondary">{RUNNER.finishEarly}</Button>
+            <Button disabled={busy} onClick={restart} variant="quiet">{RUNNER.restartTimer}</Button>
+            <Button disabled={busy} onClick={stop} variant="quiet">{RUNNER.stopTimer}</Button>
+          </>
+        )}
+        title={timer.kind === "running" && timer.deviceUnknown === true ? RUNNER.timerDeviceUnknownTitle : RUNNER.timerElsewhereTitle}
+        tone="caution"
+      >
+        <p>{stepText.timerLabel}. {timer.kind === "running" && timer.deviceUnknown === true ? RUNNER.timerDeviceUnknownBody : RUNNER.timerElsewhereBody}</p>
+      </Callout>
+    );
+  } else if (step.timer !== undefined && stepText?.timerLabel !== undefined && timer.kind === "recorded" && timer.unmeasured === true) {
+    // Rule 7.6: no one clock gave the start and the end. The Timer would work out the time between
+    // them all the same, and past the minimum it would read as done and leave the override out.
+    timerElement = (
+      <Callout title={RUNNER.timerUnmeasuredTitle} tone="caution">
+        <p>{stepText.timerLabel}. {RUNNER.timerUnmeasuredBody(formatDuration(timer.record.minimumSeconds))}</p>
+        {timer.record.override !== undefined && <p className="bf-timer__override"><span>{RUNNER.timerOverrideReason}</span>{timer.record.override.reason}</p>}
+      </Callout>
+    );
+  } else if (step.timer !== undefined && stepText?.timerLabel !== undefined) {
     const record = timer.kind === "recorded" ? timer.record : undefined;
     const startedAt = timer.kind === "running" || timer.kind === "unreadable" ? Date.parse(timer.startedAt) : record ? Date.parse(record.startedAt) : undefined;
     const endedAt = record ? Date.parse(record.endedAt) : undefined;
@@ -205,7 +234,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   const sectionTitle = text.sections[sectionId]?.title;
   const note = stepNote(definition.id, stepId);
   const added = addedMark(step, text);
-  const ran = timer.kind === "running" ? formatDuration(Math.floor(timer.elapsedMs / 1000)) : "0:00";
+  const ran = formatDuration(elapsedSeconds);
+  const minimumText = formatDuration(step.timer?.minimumSeconds ?? 0);
 
   return (
     <>
@@ -259,7 +289,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       />
       <ReasonDialog
         confirmLabel={RUNNER.reopenConfirm}
-        description={dialog === "reopen" ? reopenDescription(definition, latestState(run.runId, state), stepId) : RUNNER.reopenDescription}
+        description={dialog === "reopen" ? reopenDescription(definition, state, stepId) : RUNNER.reopenDescription}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => {
@@ -274,7 +304,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       />
       <ReasonDialog
         confirmLabel={RUNNER.overrideConfirm}
-        description={RUNNER.overrideDescription(ran, formatDuration(step.timer?.minimumSeconds ?? 0))}
+        description={elsewhere ? RUNNER.overrideElsewhere(minimumText) : RUNNER.overrideDescription(ran, minimumText)}
         maxLength={REASON_MAX_LENGTH}
         onCancel={() => setDialog(undefined)}
         onConfirm={(reason) => { setDialog(undefined); void complete(reason); }}

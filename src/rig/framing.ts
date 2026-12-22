@@ -7,14 +7,19 @@ export interface Pose {
   zoom: number;
 }
 
-export function diverAngle() {
-  return new Vector3(.4, -.12, 1);
+export type DiverPose = "auto" | "upright" | "prone";
+
+export function diverAngle(pose: DiverPose = "auto") {
+  // Look toward the mask from the head end when the diver faces left.
+  return new Vector3(pose === "prone" ? -.48 : .4, -.12, 1);
 }
 
-// In swim trim turn the slung side toward the viewer, keeping the stage
-// label and valve clear of the forearm in the home view.
-export function rigRotation(swimming: boolean, slung: boolean) {
-  return swimming ? new Euler(0, slung ? -.1 : .79, -1.42, "ZYX") : new Euler();
+export function rigRotation(wide: boolean, slung: boolean, pose: DiverPose = "auto") {
+  // Head (+Y) to screen left, chest (+Z) down, with a slight roll to
+  // show the chest unit and the near side of the harness (+X).
+  if (pose === "prone") return new Euler(0, -1.28, Math.PI / 2, "ZYX");
+  // Auto keeps the stage label and valve clear of the forearm on wide screens.
+  return pose === "auto" && wide ? new Euler(0, slung ? -.1 : .79, -1.42, "ZYX") : new Euler();
 }
 
 const angles: Partial<Record<PartId, [number, number, number]>> = {

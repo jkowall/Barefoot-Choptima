@@ -5,7 +5,7 @@ import type { UnitGeneration } from "../checklists/types";
 import type { Media, Rig, UnitOptions } from "./config";
 import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Selection } from "./parts";
 import { controlsFor } from "./controls";
-import { coverAngle, diverAngle, fit, focusAngle, projectedBounds, rigRotation, shadowFrame, transition, type Pose } from "./framing";
+import { coverAngle, diverAngle, fit, focusAngle, projectedBounds, rigRotation, shadowFrame, transition, type DiverPose, type Pose } from "./framing";
 import type { Cue } from "./guide";
 import { bindClip, playback, type Playback } from "./playback";
 import { buildUnit } from "./unit";
@@ -17,6 +17,7 @@ export type Details = Partial<Record<PartId, string[]>>;
 export interface View {
   rig: Rig;
   layers: Layers;
+  diverPose?: DiverPose;
   selected?: Selection;
   tray: readonly Selection[];
   spread: number;
@@ -329,7 +330,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       : inspectCover ? coverAngle()
       : mode === "focus" && nearEye ? new T.Vector3(selection.part === "hud" ? .36 : -.36, .16, -1)
       : mode === "focus" && selection ? focusAngle(selection, last.step).applyQuaternion(world.quaternion)
-      : last.layers.diver && !last.isolated ? diverAngle()
+      : last.layers.diver && !last.isolated ? diverAngle(last.diverPose)
       : last.spread > 0 && !last.isolated ? new T.Vector3(.09, .05, 1)
       : new T.Vector3(-.26, .12, 1);
     const bounds = new T.Box3();
@@ -429,9 +430,10 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const was = last;
     const newSubject = !was || !sameSubject(was, view);
     const layerChange = !was || (Object.keys(layers) as (keyof Layers)[]).some(k => was.layers[k] !== layers[k]);
+    const poseChange = !!was && was.diverPose !== view.diverPose;
     // Timer, hover and face updates can re-render the parent. Never restart
     // camera or joint movement when the underlying view is unchanged.
-    if (!resize && was && !newSubject && !layerChange && was.rig === rig && was.tray === view.tray
+    if (!resize && was && !newSubject && !layerChange && !poseChange && was.rig === rig && was.tray === view.tray
       && was.spread === spread && was.actions === view.actions) return;
     last = view;
     const showingGear = !isolated && (layers.diver || layers.bcd || layers.tanks);
@@ -452,8 +454,9 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       worn.tanks.visible = !isolated && layers.tanks;
       lightTanks(!!view.tanksLit && !isolated);
     }
-    const swimming = !isolated && layers.diver && canvas.clientWidth > canvas.clientHeight * 1.06;
-    world.rotation.copy(rigRotation(swimming, layers.tanks && !!rig.stages?.length));
+    const wide = canvas.clientWidth > canvas.clientHeight * 1.06;
+    const pose = !isolated && layers.diver ? view.diverPose : "upright";
+    world.rotation.copy(rigRotation(wide, layers.tanks && !!rig.stages?.length, pose));
     const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
     if (generation === "gen2") {
       // Pivot the resting loop around the shoulder sockets.
@@ -466,8 +469,8 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const changed = (key: string) => was && !!was.actions?.includes(key) !== !!view.actions?.includes(key);
     const pocket = selected?.part === "bag" && (changed("rearZipper") || changed("zipper"));
     const operate = !view.step && !was?.step && (pocket || changed("cover"));
-    const refit = resize || newSubject || layerChange || (showingGear && was?.rig !== rig);
-    if (operate) focused = false;
+    const refit = resize || newSubject || layerChange || poseChange || (showingGear && was?.rig !== rig);
+    if (operate || poseChange) focused = false;
     else if (newSubject || layerChange) {
       focused = !!selected && layers.unit && (!spread || !!selected.detail || !isolated)
         && (newSubject || !!view.step);
@@ -518,9 +521,9 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     if (operate) {
       frame(cover ? "cover" : changed("rearZipper") ? "rear" : "home", animate && !layerChange);
     } else if (refit || fitMotion) {
-      const home = newSubject || layerChange;
+      const home = newSubject || layerChange || poseChange;
       const mode = focused ? resize && !flight ? "current" : "focus" : home ? "home" : "current";
-      frame(mode, !!was && (!resize || !!flight) && !layerChange);
+      frame(mode, !!was && (!resize || !!flight) && !layerChange && !poseChange);
     }
     lightSubject();
     if (animate && moves.length) {

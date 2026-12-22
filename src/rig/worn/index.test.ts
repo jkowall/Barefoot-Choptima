@@ -228,11 +228,11 @@ describe("worn equipment geometry", () => {
     }
   });
 
-  it("keeps the arm clear of the label, handwheel and first stage in both home views", () => {
+  it("keeps the arm clear of the label, handwheel and first stage in each home view", () => {
     const body = diver();
-    for (const swimming of [true, false]) {
-      const rotation = new Quaternion().setFromEuler(rigRotation(swimming, true));
-      const towardEye = diverAngle().normalize().applyQuaternion(rotation.invert());
+    for (const pose of ["auto", "upright", "prone"] as const) {
+      const rotation = new Quaternion().setFromEuler(rigRotation(true, true, pose));
+      const towardEye = diverAngle(pose).normalize().applyQuaternion(rotation.invert());
       for (const side of [false, true]) for (const size of [40, 80] as const) {
         const { h, r, at } = stagePlace(0, [{ size, label: "" }], side);
         for (const point of [at(0, 33, 0), at(0, 54, 64), at(66, 33, 0), at(0, -.3 * h, r), at(-.6 * r, -.3 * h, .8 * r)]) {

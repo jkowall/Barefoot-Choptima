@@ -15,12 +15,12 @@ import { asOwn, parentKey } from "./core";
 import type { Core } from "./core";
 import { IMPORT_CLOCK_LIMIT_MS, IMPORT_CLOCK_TOLERANCE_MS } from "./exportFormat";
 import { request } from "./idb";
-import { tombstoneOf } from "./merge";
+import { isDeleted, recordId, tombstoneOf } from "./merge";
 import type { MutableKind, MutableRecords } from "./merge";
 import { MUTABLE, fail, getAll, getOne, isTombstone, ok, wrap } from "./records";
 import type { R } from "./records";
 import type { RepositoryOptions } from "./repository";
-import { DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, SYNC_STATE_KEY } from "./schema";
+import { DEVICE_KEY, RECORD_VERSION, STORES, SYNC_STATE_KEY } from "./schema";
 import type { CellNotice, Exchanged, ExportDocument, HeldChange, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
 
 type Transact = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => Promise<R<T>>;
@@ -118,7 +118,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       return event !== undefined && event.id === id && event.hlc === hlc ? { kind, event } : "invalid";
     }
     const record = MUTABLE[kind].decode(body.value);
-    const agrees = record !== undefined && record.updated === hlc && ("id" in record ? record.id === id && !record.deleted : id === SETTINGS_KEY);
+    const agrees = record !== undefined && record.updated === hlc && recordId(kind, record) === id && !isDeleted(kind, record);
     return agrees ? { kind, record } : "invalid";
   }
 
@@ -239,7 +239,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     for (const { kind, id } of again.values()) {
       const stored = await getOne<MutableRecords[MutableKind]>(tx, MUTABLE[kind].store, id, MUTABLE[kind].decode);
       if (!stored.ok) return stored;
-      if (stored.value === undefined || isTombstone(stored.value)) continue;
+      if (stored.value === undefined || isDeleted(kind, stored.value)) continue;
       const sent = await republishIn(tx, kind, id, stored.value as never);
       if (!sent.ok) return sent;
     }
@@ -579,9 +579,10 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           const records = await getAll<MutableRecords[MutableKind]>(tx, MUTABLE[kind].store, MUTABLE[kind].decode);
           if (!records.ok) return records;
           for (const record of records.value) {
-            const id = "id" in record ? record.id : SETTINGS_KEY;
-            if (isTombstone(record) && known.has(`${kind}:${id}`)) continue;
-            const queued = isTombstone(record) ? await queueRecordIn(tx, kind, id, record as never) : await republishIn(tx, kind, id, record as never);
+            const id = recordId(kind, record);
+            const deleted = isDeleted(kind, record);
+            if (deleted && known.has(`${kind}:${id}`)) continue;
+            const queued = deleted ? await queueRecordIn(tx, kind, id, record as never) : await republishIn(tx, kind, id, record as never);
             if (!queued.ok) return queued;
           }
         }

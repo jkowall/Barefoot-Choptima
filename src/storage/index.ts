@@ -16,6 +16,7 @@ export {
 export { DATABASE_NAME, DATABASE_VERSION, RECORD_VERSION } from "./schema";
 export type * from "./types";
 export {
+  DEFAULT_IDLE_GAP_SECONDS,
   DEFAULT_SIGNALS,
   DEFAULT_STALE_BUILD_SECONDS,
   DIVER_NAME_MAX_LENGTH,

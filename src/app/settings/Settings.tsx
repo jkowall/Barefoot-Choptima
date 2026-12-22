@@ -5,6 +5,7 @@ import { formatPercent, THRESHOLD_NOTES } from "../../engine/cells/messages";
 import { lastExportAt, noteExport } from "../../platform/lastExport";
 import { requestPersistentStorage, type BrowserAnswer } from "../../platform/storageFacts";
 import {
+  DEFAULT_IDLE_GAP_SECONDS,
   DEFAULT_STALE_BUILD_SECONDS,
   DIVER_NAME_MAX_LENGTH,
   IDLE_GAP_MAX_SECONDS,
@@ -26,7 +27,7 @@ import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { SIBLING_APPS } from "../siblings";
 import { BackLink } from "../StageLink";
 import { partStill, unitStill } from "../stills";
-import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
+import { exportEverything, exportRunsCsv, idleThreshold, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
 import { useSyncs } from "../sync";
 import { SubscriptionPanel } from "../subscription/Paywall";
@@ -431,7 +432,7 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
   return (
     <Panel>
       <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" onChange={(value) => { setDiverName(value); setOutcome(undefined); }} value={diverName} />
-      <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" onChange={(value) => { setUnitSerial(value); setOutcome(undefined); }} value={unitSerial} />
+      <TextField hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="settings-unit-serial" onChange={(value) => { setUnitSerial(value); setOutcome(undefined); }} value={unitSerial} />
       <div className="bf-setting__actions">
         <Button onClick={() => void submit()} variant="secondary">{SETTINGS.save}</Button>
         <OutcomeLine outcome={outcome} refused="" />
@@ -506,9 +507,9 @@ function ThresholdsPanel({ settings }: { readonly settings: Settings }) {
         unit="%"
         unitName="percent"
       />
-      {settings.linearityThresholds !== undefined && (
+      {(settings.linearityThresholds?.betweenCells ?? settings.linearityThresholds?.absolute) !== undefined && (
         <div className="bf-setting__actions">
-          <Button onClick={() => void save({ linearityThresholds: undefined })} variant="quiet">
+          <Button onClick={() => void save({ linearityThresholds: { betweenCells: undefined, absolute: undefined } })} variant="quiet">
             {SETTINGS.useDefaults} ({formatPercent(DEFAULT_LINEARITY_THRESHOLDS.betweenCells)}, {formatPercent(DEFAULT_LINEARITY_THRESHOLDS.absolute)})
           </Button>
         </div>

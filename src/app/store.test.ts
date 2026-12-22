@@ -350,7 +350,7 @@ describe("a reopening that arrives from another device", () => {
     const events = [...file.value.runEvents];
     // The other device takes the run over first, as every device does.
     for (const make of [(state: LoadedRun["state"], c: CommandContext) => resumeRun(definition, state, {}, c), (state: LoadedRun["state"], c: CommandContext) => reopenStep(definition, state, { stepId }, c)]) {
-      const context = await repo.commandContext(1800);
+      const context = await repo.commandContext();
       const state = foldRun(events.filter((event) => event.runId === runId));
       if (!context.ok || state === null) throw new Error("No context");
       const made = make(state, { ...context.value, hlc: context.value.hlc.replace(deviceId, "elsewhere1") });

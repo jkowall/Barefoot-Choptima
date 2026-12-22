@@ -10,12 +10,13 @@ import { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES } from "../engine";
 import { maxBodyBytes } from "../sync/transport";
 import type { SyncKind, TombstoneKind } from "../sync/transport";
 import { asCellEvent, asCellRecord, asDevice, asDraft, asReturnDue, asRunEvent, asRunRecord, asSettings, isObject } from "./codec";
-import { applyChange, changeBetween, formChange, forSending, fromPull, mergeRecords, republished, sameFields, tombstoneOf } from "./merge";
+import { applyChange, changeBetween, formChange, forSending, fromPull, isDeleted, mergeRecords, recordId, republished, sameFields, tombstoneOf } from "./merge";
 import type { FieldChange, MutableKind, MutableRecords } from "./merge";
 import { request } from "./idb";
 import { MUTABLE, deleteByIndex, draftSpent, fail, getAll, getOne, isTombstone, ok, returnDueKey, wrap } from "./records";
 import type { Decoder, R } from "./records";
 import { DEVICE_KEY, SETTINGS_KEY, SYNC_STATE_KEY } from "./schema";
+import { DEFAULT_IDLE_GAP_SECONDS } from "./types";
 import type { RepositoryOptions } from "./repository";
 import type { DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
 
@@ -118,7 +119,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
 
   function queueRecordIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, record: MutableRecords[K]): Promise<R<void>> {
     const parent = kind === "settings" ? {} : { parent: parentKey(kind, id) };
-    return queueIn(tx, { kind, id, hlc: record.updated, ...parent, ...(isTombstone(record) ? {} : { value: forSending(kind, record) }) });
+    return queueIn(tx, { kind, id, hlc: record.updated, ...parent, ...(isDeleted(kind, record) ? {} : { value: forSending(kind, record) }) });
   }
   function queueRunEventIn(tx: IDBTransaction, event: RunEvent): Promise<R<void>> {
     return queueIn(tx, { kind: "runEvent", id: event.id, hlc: event.hlc, parent: parentKey("runRecord", event.runId), value: event });
@@ -175,13 +176,13 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
    */
   async function mergeIn<K extends MutableKind>(tx: IDBTransaction, kind: K, record: MutableRecords[K], source: "pull" | "import" = "import"): Promise<R<{ readonly written: boolean; readonly record: MutableRecords[K] }>> {
     const { store, problems, decode } = MUTABLE[kind];
-    const id = "id" in record ? record.id : SETTINGS_KEY;
+    const id = recordId(kind, record);
     const existing = await getOne(tx, store, id, decode);
     if (!existing.ok) return existing;
     const stored = existing.value;
     // Merged with itself, a tombstone takes the one form it has.
     const merged = stored !== undefined ? mergeRecords(kind, stored, record, source)
-      : isTombstone(record) ? mergeRecords(kind, record, record, source)
+      : isDeleted(kind, record) ? mergeRecords(kind, record, record, source)
       : source === "pull" ? fromPull(kind, record) : record;
     const queueing = source === "import" ? await queueingIn(tx) : ok(false);
     if (!queueing.ok) return queueing;
@@ -193,13 +194,13 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
       if (bad.length > 0) return fail({ code: "invalid-input", store, problems: bad });
       const observed = await observeIn(tx, merged.updated);
       if (!observed.ok) return observed;
-      if (queueing.value && !isTombstone(merged)) {
+      if (queueing.value && !isDeleted(kind, merged)) {
         const sent = await republishIn(tx, kind, id, merged);
         if (!sent.ok) return sent;
         result = sent.value;
       } else await putRecordIn(tx, kind, merged);
     }
-    if (isTombstone(merged) && kind !== "settings") {
+    if (kind !== "settings" && isDeleted(kind, merged)) {
       await purgeIn(tx, kind, id);
       if (written && queueing.value) {
         const queued = await queueRecordIn(tx, kind, id, merged);
@@ -444,10 +445,10 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return ok(true);
   }
 
-  /** The diver's idle-gap threshold as stored now, or the one the caller applies when none is. */
-  async function idleGapIn(tx: IDBTransaction, whenNone: number): Promise<R<number>> {
+  /** The diver's idle-gap threshold as stored now, or the default. The same for a command's context and for the check of its event. */
+  async function idleGapIn(tx: IDBTransaction): Promise<R<number>> {
     const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
-    return settings.ok ? ok(settings.value?.idleGapThresholdSeconds ?? whenNone) : settings;
+    return settings.ok ? ok(settings.value?.idleGapThresholdSeconds ?? DEFAULT_IDLE_GAP_SECONDS) : settings;
   }
 
   /**
@@ -473,7 +474,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     }
     if (event.type === "run.resumed") return ok("ok");
     const state = foldRun(stored.value);
-    const threshold = await idleGapIn(tx, Number.POSITIVE_INFINITY);
+    const threshold = await idleGapIn(tx);
     if (!threshold.ok) return threshold;
     const kept = await returnDueIn(tx, event.runId);
     if (!kept.ok) return kept;

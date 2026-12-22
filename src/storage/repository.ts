@@ -136,17 +136,17 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     /**
      * Everything a command needs: now, a fresh stamp, a fresh UUIDv7, the idle-gap threshold as
-     * stored now (`idleGapSeconds` when none is), and, for a command on a run, the stamp of the last
+     * stored now, and, for a command on a run, the stamp of the last
      * work a return on it was already found due after (engine.md 8.2).
      */
-    commandContext: (idleGapSeconds: number, runId?: string): Promise<R<CommandContext>> =>
+    commandContext: (runId?: string): Promise<R<CommandContext>> =>
       write(["device", "settings"], async (tx) => {
         const ms = nowMs();
         const hlc = await stampIn(tx, ms);
         if (!hlc.ok) return hlc;
         const id = uuidv7(ms, randomBytes(UUID_RANDOM_BYTES));
         if (!id.ok) return fail({ code: "clock", message: id.error.code });
-        const threshold = await idleGapIn(tx, idleGapSeconds);
+        const threshold = await idleGapIn(tx);
         if (!threshold.ok) return threshold;
         const due = runId === undefined ? ok(undefined) : await returnDueIn(tx, runId);
         if (!due.ok) return due;
@@ -158,10 +158,10 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      * moment of the clock, each with a later stamp than the one before. A run being started has no
      * return due.
      */
-    startContexts: (count: number, idleGapSeconds: number): Promise<R<readonly CommandContext[]>> =>
+    startContexts: (count: number): Promise<R<readonly CommandContext[]>> =>
       write(["device", "settings"], async (tx) => {
         const ms = nowMs();
-        const threshold = await idleGapIn(tx, idleGapSeconds);
+        const threshold = await idleGapIn(tx);
         if (!threshold.ok) return threshold;
         const contexts: CommandContext[] = [];
         for (let index = 0; index < count; index += 1) {
@@ -472,8 +472,15 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         const change = update(stored.value);
         const next: Record<string, unknown> = { ...stored.value, ...change };
         // A threshold or a signal is a field of its own: one that is not named stays.
-        for (const key of ["linearityThresholds", "signals"] as const) if (change[key] !== undefined) next[key] = { ...stored.value?.[key], ...change[key] };
-        return changeIn(tx, "settings", SETTINGS_KEY, stored.value, changeBetween("settings", stored.value, next as unknown as Omit<Settings, "updated">));
+        // One named as undefined is removed, also when none is stored here: another copy may hold one.
+        const removed: [string, undefined][] = [];
+        for (const key of ["linearityThresholds", "signals"] as const) {
+          const members = change[key];
+          if (members === undefined) continue;
+          next[key] = { ...stored.value?.[key], ...members };
+          for (const [member, value] of Object.entries(members)) if (value === undefined) removed.push([`${key}.${member}`, undefined]);
+        }
+        return changeIn(tx, "settings", SETTINGS_KEY, stored.value, new Map([...changeBetween("settings", stored.value, next as unknown as Omit<Settings, "updated">), ...removed]));
       }),
 
     writeSettings: async (settings: Settings): Promise<R<{ readonly written: boolean; readonly record: Settings }>> =>

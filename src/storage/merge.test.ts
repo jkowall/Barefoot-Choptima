@@ -5,7 +5,7 @@ import type { CellRecord } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
 import { initialRig } from "../rig/config";
 import { cellRecordProblems, reminderProblems, runRecordProblems, settingsProblems } from "./codec";
-import { applyChange, changeBetween, fieldStampsOf, forSending, formChange, fromPull, mergeRecords, republished, sameFields, tombstoneOf, type MutableKind, type MutableRecords } from "./merge";
+import { applyChange, changeBetween, fieldStampsOf, forSending, formChange, fromPull, isDeleted, mergeRecords, recordId, republished, sameFields, tombstoneOf, type MutableKind, type MutableRecords } from "./merge";
 import type { Settings } from "./types";
 
 const ID = "019b7909-8268-7933-81af-a92223d2d0f2";
@@ -32,7 +32,7 @@ const FIRST: { readonly [K in MutableKind]: Omit<MutableRecords[K], "updated"> }
   settings: { pressureUnit: "bar" },
 };
 const CHANGES: { readonly [K in MutableKind]: readonly (readonly [string, readonly unknown[]])[] } = {
-  runRecord: [["header.surfacePressure", ["1013", "1020", undefined]], ["header.depth", ["30", undefined]], ["mood", [1, 2, undefined]], ["header.diver", ["Ana", ""]]],
+  runRecord: [["header.surfacePressure", ["1013", "1020", undefined]], ["header.depth", ["30", undefined]], ["mood", [1, 2, undefined]], ["header.diver", ["Ana", ""]], ["header.unitSerial", ["OC-7", "", "OC-8"]]],
   cellRecord: [["serial", ["A-1", "A-2"]], ["notes", ["", "spare"]], ["doNotUseAfter", ["2027-06", "2027-01", undefined]], ["manufactureMonth", ["2025-11", undefined]], ["a\\.key", ["x", { y: 1 }, undefined]]],
   reminder: [["title", ["Service", "O-rings"]], ["interval", [{ count: 90, unit: "days" }, { count: 6, unit: "months" }]], ["lastDoneOn", ["2026-12-19", "2026-12-20", undefined]], ["noticeDays", [7, 30]]],
   settings: [
@@ -45,6 +45,9 @@ const CHANGES: { readonly [K in MutableKind]: readonly (readonly [string, readon
     ["signals\\.sound", [3, undefined]],
     ["rig", [initialRig, undefined]],
     ["diverName", ["Ana", undefined]],
+    ["unitSerial", ["OC-7", undefined]],
+    ["id", ["x", undefined]],
+    ["deleted", [true, undefined]],
   ],
 };
 
@@ -92,7 +95,8 @@ function versions<K extends MutableKind>(kind: K, list: readonly Write[]): Mutab
 
 /** What syncs of a record: its values and stamps, without the fields that stay on a device. */
 function synced<K extends MutableKind>(kind: K, record: MutableRecords[K]): string {
-  return canonicalJson([forSending(kind, record), Object.fromEntries(fieldStampsOf(kind, record))]);
+  const sent = forSending(kind, record);
+  return canonicalJson([sent, Object.fromEntries(fieldStampsOf(kind, sent))]);
 }
 
 const KINDS: readonly MutableKind[] = ["runRecord", "cellRecord", "reminder", "settings"];
@@ -224,21 +228,58 @@ describe("the fields that stay on the device", () => {
   it("are never sent, and a pull never changes them", () => {
     const theirs = edit("settings", { ...mine, diverName: "Ben" }, { pressureUnit: "psi" }, 5, "device2");
     expect(forSending("settings", theirs)).not.toHaveProperty("diverName");
-    expect(forSending("settings", theirs)).not.toHaveProperty("unitSerial");
+    expect(forSending("settings", theirs)).toHaveProperty("unitSerial", "OC-7");
+    expect(JSON.stringify(forSending("settings", theirs))).not.toMatch(/diverName|deviceOnly/);
     expect(mergeRecords("settings", mine, theirs, "pull")).toMatchObject({ pressureUnit: "psi", diverName: "Ana", unitSerial: "OC-7" });
     expect(fromPull("settings", theirs)).not.toHaveProperty("diverName");
     const run = applyChange("runRecord", undefined, changeBetween("runRecord", undefined, { ...FIRST.runRecord, header: { diver: "Ana", buddy: "Sam", location: "Reef", unitSerial: "OC-7", surfacePressure: "1013" } }), stamp(1), ID);
-    expect(forSending("runRecord", run).header).toEqual({ diver: "", buddy: "", location: "", unitSerial: "", surfacePressure: "1013" });
-    expect(run.fieldStamps?.stamps).toEqual({ "header.surfacePressure": stamp(1) });
+    expect(forSending("runRecord", run).header).toEqual({ diver: "", buddy: "", location: "", unitSerial: "OC-7", surfacePressure: "1013" });
+    expect(forSending("runRecord", run).fieldStamps).toEqual({ at: stamp(1), stamps: { "header.surfacePressure": stamp(1), "header.unitSerial": stamp(1) } });
+    // Nor does a pull take one that a page holds all the same.
+    expect(mergeRecords("runRecord", { ...FIRST.runRecord, updated: stamp(0) }, run, "pull").header).toMatchObject({ diver: "", buddy: "", unitSerial: "OC-7" });
   });
 
-  it("are taken from the later version by an import, so an export restores them", () => {
+  it("merge by stamps of their own in an import, so an export restores them", () => {
     const newer = edit("settings", mine, { diverName: "Ana B" }, 5);
     expect(mergeRecords("settings", mine, newer, "import").diverName).toBe("Ana B");
     expect(mergeRecords("settings", newer, mine, "import").diverName).toBe("Ana B");
     // The same version without them, as another device was sent it, does not empty them.
     const bare = fromPull("settings", forSending("settings", newer));
     for (const [a, b] of [[bare, newer], [newer, bare]] as const) expect(mergeRecords("settings", a, b, "import").diverName).toBe("Ana B");
+    // Nor does a version another device made of that one since, whatever its stamp.
+    const again = edit("settings", republished("settings", bare, stamp(8, "device2")), { theme: "system" }, 9, "device2");
+    for (const [a, b] of [[again, newer], [newer, again]] as const) expect(mergeRecords("settings", a, b, "import")).toMatchObject({ diverName: "Ana B", theme: "system" });
+    // One that was cleared stays cleared when an older export comes back.
+    const cleared = edit("settings", newer, { diverName: undefined } as never, 10);
+    expect(mergeRecords("settings", cleared, newer, "import")).not.toHaveProperty("diverName");
+  });
+
+  it("include one that only a newer build knows, by its record's word", () => {
+    const newer = { ...mine, fieldStamps: { at: stamp(1), stamps: { pressureUnit: stamp(1), unitSerial: stamp(1) }, deviceOnly: { diverName: stamp(1), nickname: stamp(1) } }, nickname: "An" } as Settings;
+    expect(settingsProblems(newer)).toEqual([]);
+    const taken = mergeRecords("settings", { pressureUnit: "psi", updated: stamp(0) }, newer, "import");
+    expect(taken).toMatchObject({ nickname: "An", diverName: "Ana" });
+    expect(JSON.stringify(forSending("settings", edit("settings", taken, { theme: "system" }, 2)))).not.toMatch(/nickname|Ana/);
+  });
+
+  it("read as the live app stored them, without a stamp, and so does the unit serial that syncs now", () => {
+    const live = { pressureUnit: "bar", diverName: "Ana", unitSerial: "OC-7", updated: stamp(3), fieldStamps: { at: stamp(3), stamps: { pressureUnit: stamp(1) } } } as Settings;
+    expect(settingsProblems(live)).toEqual([]);
+    const next = edit("settings", live, { theme: "system" }, 4);
+    expect(next.fieldStamps).toEqual({ at: stamp(4), stamps: { pressureUnit: stamp(1), theme: stamp(4), unitSerial: stamp(3) }, deviceOnly: { diverName: stamp(3) } });
+    expect(settingsProblems(next)).toEqual([]);
+  });
+});
+
+describe("settings that hold keys named like a record's own", () => {
+  it("are still the settings", () => {
+    const odd = { pressureUnit: "psi", id: "extra", deleted: true, updated: stamp(2) } as unknown as Settings;
+    expect(settingsProblems(odd)).toEqual([]);
+    expect(recordId("settings", odd)).toBe("settings");
+    expect(isDeleted("settings", odd)).toBe(false);
+    const merged = mergeRecords("settings", { pressureUnit: "bar", theme: "system", updated: stamp(1) }, odd, "pull");
+    expect(merged).toMatchObject({ pressureUnit: "psi", theme: "system", id: "extra", deleted: true });
+    expect(forSending("settings", merged)).toMatchObject({ id: "extra", deleted: true });
   });
 });
 

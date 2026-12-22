@@ -47,6 +47,8 @@ export type StorageError =
 /** Bounds of the idle-gap threshold, in seconds (engine.md 8.2): 10 minutes to 24 hours. */
 export const IDLE_GAP_MIN_SECONDS = 600;
 export const IDLE_GAP_MAX_SECONDS = 86_400;
+/** The idle-gap threshold that every reader applies when none is stored, storage's own check included: 30 minutes. */
+export const DEFAULT_IDLE_GAP_SECONDS = 30 * 60;
 /** Bounds of the stale-build threshold, in seconds: 1 hour to 7 days. */
 export const STALE_BUILD_MIN_SECONDS = 3_600;
 export const STALE_BUILD_MAX_SECONDS = 604_800;

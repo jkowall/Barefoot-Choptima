@@ -175,7 +175,7 @@ function Setup({ onBack, kept, settings, accepted }: SetupProps) {
             />
           </div>
           <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="diver-name" onChange={setDiverName} value={diverName} />
-          <TextField hint={FIRST_RUN.personalHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="unit-serial" onChange={setUnitSerial} value={unitSerial} />
+          <TextField hint={FIRST_RUN.serialHint} label={FIRST_RUN.unitSerialLabel} maxLength={UNIT_SERIAL_MAX_LENGTH} name="unit-serial" onChange={setUnitSerial} value={unitSerial} />
         </div>
         {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
         <p className="bf-first-run__storage">{FIRST_RUN.storageNote}</p>

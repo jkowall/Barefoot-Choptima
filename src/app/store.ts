@@ -8,17 +8,11 @@ import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges, tellOtherTabs } from "../platform/changes";
-import { DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
+import { DEFAULT_IDLE_GAP_SECONDS, DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, openRepository } from "../storage";
 import type { AppendOutcome, ImportReport, CellFields, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
 import { contentFor, type RunContent } from "./content";
 import { NOTICE_VERSION } from "./words";
-
-/**
- * engine.md 8.2: the idle-gap threshold readers apply when none is stored, 30 minutes. Storage
- * leaves this default to the app; its bounds come from src/storage.
- */
-export const DEFAULT_IDLE_GAP_SECONDS = 30 * 60;
 
 export interface LoadedRun {
   readonly runId: string;
@@ -539,7 +533,7 @@ export async function recordCellEvent(make: (context: CommandContext) => CellEve
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
   try {
-    const context = await repo().commandContext(idleThreshold(state.settings));
+    const context = await repo().commandContext();
     if (!context.ok) return { ok: false, storage: context.error };
     const event = make(context.value);
     if (event === undefined) return undefined;
@@ -680,7 +674,7 @@ export async function issueStart(
   if (app.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
   try {
-    const contexts = await repo().startContexts(1 + then.length, idleThreshold(app.settings));
+    const contexts = await repo().startContexts(1 + then.length);
     if (!contexts.ok) return { ok: false, storage: contexts.error };
     const [context, ...others] = contexts.value;
     const start = context === undefined ? undefined : make(context);
@@ -734,7 +728,7 @@ async function issue(
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
   try {
-    const context = await repo().commandContext(idleThreshold(state.settings), runId);
+    const context = await repo().commandContext(runId);
     if (!context.ok) return { ok: false, storage: context.error };
     learnDeviceId(context.value.hlc);
     const result = make(context.value);

@@ -132,6 +132,8 @@ export type RunEventType = RunEvent["type"];
 export interface FieldStamps {
   readonly at: Hlc;
   readonly stamps: Readonly<Record<string, Hlc>>;
+  /** The same for the fields that stay on the device. An export carries them, and nothing sent does. */
+  readonly deviceOnly?: Readonly<Record<string, Hlc>>;
 }
 
 /** The mutable part of a run. Last write wins, field by field; the device id inside a stamp breaks ties. */

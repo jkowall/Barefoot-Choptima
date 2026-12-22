@@ -9,6 +9,7 @@ import { completeStep, foldRun, startRun } from "../../src/engine";
 import type { CellEvent } from "../../src/engine/cells/types";
 import { definition, textPack } from "../../src/engine/testing/fixtures";
 import type { ExportDocument, Repository } from "../../src/storage";
+import { forSending } from "../../src/storage/merge";
 import { BASE_MS, issue, testEnvironment } from "../../src/storage/testing";
 import { createSyncCall } from "../../src/sync/call";
 import { runSync } from "../../src/sync/run";
@@ -189,9 +190,9 @@ async function copyStorage(from: Device, factory: IDBFactory, name: string): Pro
 export async function shared(device: Device): Promise<unknown> {
   const doc = value(await device.repo.exportAll());
   const sorted = <T extends { readonly id: string }>(list: readonly T[]) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
-  const settings = Object.fromEntries(Object.entries(doc.settings ?? {}).filter(([key]) => key !== "diverName" && key !== "unitSerial"));
+  const settings = doc.settings === undefined ? {} : forSending("settings", doc.settings);
   return {
-    runRecords: sorted(doc.runRecords).map((record) => ({ ...record, header: { surfacePressure: record.header.surfacePressure } })),
+    runRecords: sorted(doc.runRecords).map((record) => forSending("runRecord", record)),
     runEvents: sorted(doc.runEvents),
     cellRecords: sorted(doc.cellRecords),
     cellEvents: sorted(doc.cellEvents),
@@ -207,7 +208,7 @@ export async function settleAll(devices: readonly Device[]): Promise<void> {
 
 /** A fresh context from the device's own clock. */
 export async function context(device: Device): Promise<CommandContext> {
-  return value(await device.repo.commandContext(3600));
+  return value(await device.repo.commandContext());
 }
 
 export async function start(device: Device, runId: string): Promise<void> {

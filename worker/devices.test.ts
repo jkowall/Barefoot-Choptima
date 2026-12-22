@@ -26,12 +26,12 @@ async function standing(device: Device, runId = RUN) {
 
 describe("two devices", () => {
   it("end with the same records, each with what stays on it", async () => {
-    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada", generation: "gen2" })));
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada", unitSerial: "OC-7", generation: "gen2" })));
     const cell = await addCell(phone, "S1");
     await install(phone, cell, "1");
     await start(phone, RUN);
     await battery(phone, RUN);
-    value(await phone.repo.changeRunHeader(RUN, { buddy: "Bo", surfacePressure: "1013" }));
+    value(await phone.repo.changeRunHeader(RUN, { buddy: "Bo", unitSerial: "OC-7", surfacePressure: "1013" }));
     world.wait(5);
     value(await tablet.repo.changeSettings(() => ({ pressureUnit: "psi", theme: "system", diverName: "Bea" })));
 
@@ -40,11 +40,11 @@ describe("two devices", () => {
     await phone.settle();
     expect(await shared(phone)).toEqual(await shared(tablet));
     const settings = value(await tablet.repo.readSettings());
-    expect(settings).toMatchObject({ pressureUnit: "psi", theme: "system", diverName: "Bea", generation: "gen2" });
-    expect(value(await tablet.repo.readRunRecord(RUN))?.header).toEqual({ diver: "", unitSerial: "", location: "", buddy: "", surfacePressure: "1013" });
+    expect(settings).toMatchObject({ pressureUnit: "psi", theme: "system", diverName: "Bea", unitSerial: "OC-7", generation: "gen2" });
+    expect(value(await tablet.repo.readRunRecord(RUN))?.header).toEqual({ diver: "", unitSerial: "OC-7", location: "", buddy: "", surfacePressure: "1013" });
     expect(await standing(tablet)).toEqual({ kind: "clear", hold: undefined });
     // Nothing that stays on a device reached the server.
-    expect(JSON.stringify(world.server.rows())).not.toMatch(/Ada|Bea|"Bo"|\\"Bo\\"/);
+    expect(JSON.stringify(world.server.rows())).not.toMatch(/Ada|Bea|Bo\\"|deviceOnly/);
     // Everything was sent once, and the next sync of each sends nothing.
     for (const device of [phone, tablet]) {
       const before = device.sent.length;

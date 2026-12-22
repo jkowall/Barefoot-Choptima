@@ -47,6 +47,7 @@ export const FIRST_RUN = {
   diverNameLabel: "Diver name",
   unitSerialLabel: "Unit serial",
   personalHint: "Optional. Kept on this device and in your own exports; this app sends it nowhere.",
+  serialHint: "Optional. Tells your builds apart from another unit's. Kept on this device and in your own exports, and sent only if you sign in and start syncing.",
   restoreTitle: "Restoring records?",
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
   setupTitle: "Your unit",
@@ -621,7 +622,7 @@ export const SYNC = {
   /** Beside the sign-in buttons, once the server takes records. */
   signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
   accountHolds: "Once you start syncing, the account also holds copies of your records.",
-  offer: "Syncing copies this device's runs, readings, cells, reminders, and settings to your account on the server, and brings the account's records to this device. Diver name, unit serial, location, and buddy stay on this device.",
+  offer: "Syncing copies this device's runs, readings, cells, reminders, and settings, the unit serial included, to your account on the server, and brings the account's records to this device. Diver name, location, and buddy stay on this device.",
   offerDeletes: "Sync is not a backup. A run, a cell, or a reminder deleted on one device is deleted on every device that syncs, and on the server.",
   start: "Start syncing this device",
   otherTitle: "This device last synced with another account",
@@ -658,7 +659,7 @@ export const SYNC = {
   todayIssues: "Some records are not synced. The lists here may lack changes from your other devices, or your other devices may lack changes from this one.",
   toAccount: "Open Account in Settings",
   /** In Settings, in place of the lines that say this browser holds the only copy. */
-  copies: "This device syncs, so the server holds copies of the records that have synced. Drafts, diver name, unit serial, location, and buddy are kept only in this browser. A deletion reaches every synced copy, so export a file for a copy of your own.",
+  copies: "This device syncs, so the server holds copies of the records that have synced. Drafts, diver name, location, and buddy are kept only in this browser. A deletion reaches every synced copy, so export a file for a copy of your own.",
   storageStatement: "The browser's storage is not a backup. Clearing site data, or uninstalling the app on platforms that clear its storage, removes the records stored here.",
   /** On Today, for a run in progress that this device may hold only part of. */
   activeHold: "Records of it from another device are missing or not applied here, so it cannot go on yet.",

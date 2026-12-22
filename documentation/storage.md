@@ -95,7 +95,7 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 }
 ```
 
-- **Version 2** holds the same lists as version 1. Its events may carry `after`, which says what their device held. Version 0.1.0 does not read it, so it could take a build whose calibration was done again on another device for a finished one. It refuses a version 2 file as one from a newer version instead, and imports nothing from it. 
+- **Version 2** holds the same lists as version 1. Its events may carry `after`, which says what their device held. Version 0.1.0 does not read it, so it could take a build whose calibration was done again on another device for a finished one. It refuses a version 2 file as one from a newer version instead, and imports nothing from it.
 - **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole. It also carries `partialRuns` when it holds a run that its own device did not show as whole: for each, why (sync.md 8.6). An import takes the list over, so the run does not read as whole there either. A run's log may hold `run.linked` entries (engine.md 4.14).
 - Records appear without their storage envelopes. `settings` is absent when none were saved.
 - The JSON export is the exact record: every value as stored, nothing escaped or reformatted.

@@ -7,6 +7,7 @@ import type { CellRecord } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { FieldStamps, Hlc, RunRecord } from "../engine";
 import { canonicalJson, parseHlc } from "../engine";
+import { SETTINGS_KEY } from "./schema";
 import type { Settings } from "./types";
 
 /** The kinds of record that merge field by field, and the record type of each. */
@@ -20,6 +21,16 @@ export type MutableKind = keyof MutableRecords;
 
 type Json = Record<string, unknown>;
 
+/** Whether a record is a tombstone. By its kind: the settings have none, whatever keys of a newer build's they hold. */
+export function isDeleted<K extends MutableKind>(kind: K, record: MutableRecords[K]): boolean {
+  return kind !== "settings" && "deleted" in record && record.deleted;
+}
+
+/** The key a record is stored and sent under. By its kind too: a key `id` in the settings is one this build does not know. */
+export function recordId<K extends MutableKind>(kind: K, record: MutableRecords[K]): string {
+  return kind !== "settings" && "id" in record ? record.id : SETTINGS_KEY;
+}
+
 interface KindRules {
   /** Objects whose members merge one by one. A name of one of them alone is not a field. */
   readonly split: readonly string[];
@@ -27,28 +38,33 @@ interface KindRules {
   readonly notFields: readonly string[];
   /** Every field this build knows and merges by its stamp, by name (sync.md 4.1). */
   readonly known: readonly string[];
-  /** Fields that stay on the device: never stamped, never taken from a pull (sync.md 2.5). */
+  /** Fields that stay on the device: stamped apart, never sent, never taken from a pull (sync.md 2.5). */
   readonly local: readonly string[];
+  /** Synced fields that a build before sync stored without a stamp, so a current map may lack them (sync.md 4.2). */
+  readonly late: readonly string[];
 }
 
 const RULES: Readonly<Record<MutableKind, KindRules>> = {
   runRecord: {
     split: ["header"],
     notFields: ["id", "updated", "deleted", "fieldStamps"],
-    known: ["header.surfacePressure"],
-    local: ["header.diver", "header.unitSerial", "header.location", "header.buddy"],
+    known: ["header.surfacePressure", "header.unitSerial"],
+    local: ["header.diver", "header.location", "header.buddy"],
+    late: ["header.unitSerial"],
   },
   cellRecord: {
     split: [],
     notFields: ["id", "updated", "deleted", "fieldStamps"],
     known: ["serial", "sensorType", "manufactureMonth", "doNotUseAfter", "unpackagedOn", "notes"],
     local: [],
+    late: [],
   },
   reminder: {
     split: [],
     notFields: ["id", "updated", "deleted", "fieldStamps"],
     known: ["title", "interval", "lastDoneOn", "noticeDays", "notes"],
     local: [],
+    late: [],
   },
   settings: {
     split: ["linearityThresholds", "signals"],
@@ -66,8 +82,10 @@ const RULES: Readonly<Record<MutableKind, KindRules>> = {
       "linearityThresholds.absolute",
       "signals.sound",
       "signals.vibration",
+      "unitSerial",
     ],
-    local: ["diverName", "unitSerial"],
+    local: ["diverName"],
+    late: ["unitSerial"],
   },
 };
 
@@ -96,6 +114,10 @@ function nameParts(name: string): readonly string[] | undefined {
   return parts;
 }
 
+/** The header's texts are required, so an empty one says that there is none (sync.md 4.1). */
+const HEADER_TEXTS = ["diver", "buddy", "location", "unitSerial"] as const;
+const EMPTY_IS_ABSENT: ReadonlySet<string> = new Set(HEADER_TEXTS.map((key) => `header.${key}`));
+
 /** Every field of a record that has a value, by name. */
 function fieldValues(kind: MutableKind, record: object): Map<string, unknown> {
   const { split, notFields } = RULES[kind];
@@ -103,7 +125,10 @@ function fieldValues(kind: MutableKind, record: object): Map<string, unknown> {
   for (const [key, value] of Object.entries(record)) {
     if (value === undefined || notFields.includes(key)) continue;
     if (split.includes(key) && isJson(value)) {
-      for (const [member, inner] of Object.entries(value)) if (inner !== undefined) values.set(`${escapePart(key)}.${escapePart(member)}`, inner);
+      for (const [member, inner] of Object.entries(value)) {
+        const name = `${escapePart(key)}.${escapePart(member)}`;
+        if (inner !== undefined && !(kind === "runRecord" && inner === "" && EMPTY_IS_ABSENT.has(name))) values.set(name, inner);
+      }
     } else values.set(escapePart(key), value);
   }
   return values;
@@ -122,10 +147,9 @@ function fromValues(kind: MutableKind, values: ReadonlyMap<string, unknown>): Js
       else list.push([second, value]);
     }
   }
-  // The header's texts are required, so a run whose device never recorded them has them empty.
   if (kind === "runRecord") {
     const header = members.get("header") ?? [];
-    for (const key of ["diver", "buddy", "location", "unitSerial"]) if (!header.some(([name]) => name === key)) header.push([key, ""]);
+    for (const key of HEADER_TEXTS) if (!header.some(([name]) => name === key)) header.push([key, ""]);
     members.set("header", header);
   }
   // `fromEntries` defines each key as its own, whatever it is called.
@@ -142,12 +166,29 @@ function currentMap(record: { readonly updated: Hlc; readonly fieldStamps?: Fiel
  * only an older map says what was removed. A field with no stamp takes no part in a merge.
  */
 export function fieldStampsOf<K extends MutableKind>(kind: K, record: MutableRecords[K]): ReadonlyMap<string, Hlc> {
-  const current = currentMap(record);
-  if (current !== undefined) return new Map(Object.entries(current.stamps));
-  const values = fieldValues(kind, record);
+  const { local, late } = RULES[kind];
   const stamps = new Map(Object.entries(record.fieldStamps?.stamps ?? {}));
-  for (const name of values.keys()) if (!RULES[kind].local.includes(name)) stamps.set(name, record.updated);
+  const current = currentMap(record) !== undefined;
+  const kept = deviceOnlyNames(kind, record);
+  for (const name of fieldValues(kind, record).keys()) {
+    if (local.includes(name) || kept.has(name)) continue;
+    if (!current || (late.includes(name) && !stamps.has(name))) stamps.set(name, record.updated);
+  }
   return stamps;
+}
+
+/** The same for the fields that stay on the device. One whose value was stored without a stamp takes the version's. */
+export function deviceStampsOf<K extends MutableKind>(kind: K, record: MutableRecords[K]): ReadonlyMap<string, Hlc> {
+  const stamps = new Map(Object.entries(record.fieldStamps?.deviceOnly ?? {}));
+  const current = currentMap(record) !== undefined;
+  const kept = deviceOnlyNames(kind, record);
+  for (const name of fieldValues(kind, record).keys()) if (kept.has(name) && !(current && stamps.has(name))) stamps.set(name, record.updated);
+  return stamps;
+}
+
+/** The fields of a record that stay on the device: the ones this build knows, and any other the record says does. */
+function deviceOnlyNames<K extends MutableKind>(kind: K, record: MutableRecords[K]): ReadonlySet<string> {
+  return new Set([...RULES[kind].local, ...Object.keys(record.fieldStamps?.deviceOnly ?? {})]);
 }
 
 /** What is wrong with a record's field stamps, if anything (sync.md 4.2). Absent stamps are fine. */
@@ -155,26 +196,37 @@ export function fieldStampProblems(kind: MutableKind, record: Json, path: string
   const map = record.fieldStamps;
   if (map === undefined) return [];
   const at = `${path}.fieldStamps`;
-  if (record.deleted === true) return [`${at} is present on a deleted record`];
+  if (kind !== "settings" && record.deleted === true) return [`${at} is present on a deleted record`];
   if (!isJson(map) || !isJson(map.stamps)) return [`${at} is not { at, stamps }`];
   const problems: string[] = [];
   const isStamp = (value: unknown): value is Hlc => typeof value === "string" && parseHlc(value).ok;
   if (!isStamp(map.at)) return [`${at}.at is not a clock stamp`];
   if (typeof record.updated === "string" && map.at > record.updated) problems.push(`${at}.at is later than ${path}.updated`);
-  const { split, notFields, known, local } = RULES[kind];
-  for (const [name, stamp] of Object.entries(map.stamps)) {
+  const { split, notFields, known, local, late } = RULES[kind];
+  const { stamps } = map;
+  const { deviceOnly = {} } = map;
+  if (!isJson(deviceOnly)) return [`${at}.deviceOnly is not a list of stamps`];
+  const isField = (name: string) => {
     const parts = nameParts(name);
     const [first = "", ...rest] = parts ?? [];
-    const isField = parts !== undefined && !notFields.includes(first) && (split.includes(first) ? rest.length === 1 : rest.length === 0);
-    if (!isField || local.includes(name)) problems.push(`${at}.stamps names ${JSON.stringify(name)}, which is not a field that syncs`);
-    if (!isStamp(stamp)) problems.push(`${at}.stamps of ${JSON.stringify(name)} is not a clock stamp`);
-    else if (stamp > map.at) problems.push(`${at}.stamps of ${JSON.stringify(name)} is later than ${at}.at`);
+    return parts !== undefined && !notFields.includes(first) && (split.includes(first) ? rest.length === 1 : rest.length === 0);
+  };
+  const lists = [
+    { key: "stamps", entries: stamps, wrong: (name: string) => local.includes(name), what: "a field that syncs" },
+    { key: "deviceOnly", entries: deviceOnly, wrong: (name: string) => known.includes(name) || Object.hasOwn(stamps, name), what: "a field that stays on the device" },
+  ];
+  for (const { key, entries, wrong, what } of lists) {
+    for (const [name, stamp] of Object.entries(entries)) {
+      if (!isField(name) || wrong(name)) problems.push(`${at}.${key} names ${JSON.stringify(name)}, which is not ${what}`);
+      if (!isStamp(stamp)) problems.push(`${at}.${key} of ${JSON.stringify(name)} is not a clock stamp`);
+      else if (stamp > map.at) problems.push(`${at}.${key} of ${JSON.stringify(name)} is later than ${at}.at`);
+    }
   }
-  // A value without its stamp has no place in the order. Only a field that stays on the device and a
-  // key this build does not know may have one.
+  // A value without its stamp has no place in the order. Only a field that a build before sync stored
+  // that way, one that stays on the device, and a key this build does not know may have one.
   if (map.at === record.updated) {
     const values = fieldValues(kind, record);
-    for (const name of known) if (values.has(name) && !Object.hasOwn(map.stamps, name)) problems.push(`${at}.stamps holds no entry for ${name}`);
+    for (const name of known) if (values.has(name) && !late.includes(name) && !Object.hasOwn(stamps, name)) problems.push(`${at}.stamps holds no entry for ${name}`);
   }
   return problems;
 }
@@ -189,13 +241,14 @@ export function tombstoneOf<K extends "runRecord" | "cellRecord" | "reminder">(k
   return forms[kind] as MutableRecords[K];
 }
 
-function build<K extends MutableKind>(kind: K, from: MutableRecords[K], updated: Hlc, values: ReadonlyMap<string, unknown>, stamps: ReadonlyMap<string, Hlc>): MutableRecords[K] {
+function build<K extends MutableKind>(kind: K, from: MutableRecords[K], updated: Hlc, values: ReadonlyMap<string, unknown>, stamps: ReadonlyMap<string, Hlc>, device: ReadonlyMap<string, Hlc>): MutableRecords[K] {
+  const sorted = (map: ReadonlyMap<string, Hlc>) => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
   // The fields came from records of this kind that the codec accepted, each whole (sync.md 4.5).
   return {
     ...fromValues(kind, values),
-    ...("id" in from ? { id: from.id, deleted: false } : {}),
+    ...(kind === "settings" ? {} : { id: recordId(kind, from), deleted: false }),
     updated,
-    fieldStamps: { at: updated, stamps: Object.fromEntries([...stamps].sort(([a], [b]) => (a < b ? -1 : 1))) },
+    fieldStamps: { at: updated, stamps: sorted(stamps), ...(device.size === 0 ? {} : { deviceOnly: sorted(device) }) },
   } as unknown as MutableRecords[K];
 }
 
@@ -209,22 +262,26 @@ function firstByText(a: unknown, b: unknown): boolean {
  * wins, then a value over a removal, then the value whose canonical JSON sorts first, so neither the
  * order of merges nor which side is stored decides anything. A tombstone is final.
  *
- * What has a value and no stamp, the fields that stay on the device and a newer build's keys of that
- * sort, is this device's own in a pull. An import, which can restore a whole device, takes them from
- * the version with the later `updated`; under one stamp, which a merge leaves on both sides, the one
- * that says something stands over an empty one.
+ * The fields that stay on the device are this device's own in a pull. An import, which can restore a
+ * whole device, merges them by their own stamps like the rest. A key this build does not know that
+ * has a value and no stamp at all is this device's own in a pull too, and an import takes it from the
+ * version with the later `updated`; under one stamp, which a merge leaves on both sides, the one that
+ * says something stands over an empty one.
  */
 export function mergeRecords<K extends MutableKind>(kind: K, stored: MutableRecords[K], incoming: MutableRecords[K], source: "pull" | "import"): MutableRecords[K] {
-  const deleted = (record: MutableRecords[K]) => "deleted" in record && record.deleted;
   const later = stored.updated >= incoming.updated ? stored : incoming;
-  if (kind !== "settings" && (deleted(stored) || deleted(incoming))) {
-    const winner = deleted(stored) && deleted(incoming) ? later : deleted(stored) ? stored : incoming;
-    if ("id" in winner) return tombstoneOf(kind, winner.id, winner.updated) as MutableRecords[K];
+  if (kind !== "settings" && (isDeleted(kind, stored) || isDeleted(kind, incoming))) {
+    const winner = isDeleted(kind, stored) && isDeleted(kind, incoming) ? later : isDeleted(kind, stored) ? stored : incoming;
+    return tombstoneOf(kind, recordId(kind, winner), winner.updated) as MutableRecords[K];
   }
   const [mine, theirs] = [fieldValues(kind, stored), fieldValues(kind, incoming)];
-  const [myStamps, theirStamps] = [fieldStampsOf(kind, stored), fieldStampsOf(kind, incoming)];
+  const own = new Set([...deviceOnlyNames(kind, stored), ...deviceOnlyNames(kind, incoming)]);
+  const myStamps = new Map([...fieldStampsOf(kind, stored), ...deviceStampsOf(kind, stored)]);
+  const theirStamps = new Map([...fieldStampsOf(kind, incoming), ...deviceStampsOf(kind, incoming)]);
+  if (source === "pull") for (const name of own) for (const map of [theirs, theirStamps]) map.delete(name);
   const values = new Map<string, unknown>();
   const stamps = new Map<string, Hlc>();
+  const device = new Map<string, Hlc>();
   for (const name of new Set([...mine.keys(), ...theirs.keys(), ...myStamps.keys(), ...theirStamps.keys()])) {
     const [a, b] = [myStamps.get(name), theirStamps.get(name)];
     const [x, y] = [mine.get(name), theirs.get(name)];
@@ -237,19 +294,19 @@ export function mergeRecords<K extends MutableKind>(kind: K, stored: MutableReco
       if (a === b) value = x === undefined ? y : y === undefined || firstByText(x, y) ? x : y;
       else value = b === undefined || (a !== undefined && a > b) ? x : y;
       const stamp = a === undefined || (b !== undefined && b > a) ? b : a;
-      if (stamp !== undefined) stamps.set(name, stamp);
+      if (stamp !== undefined) (own.has(name) ? device : stamps).set(name, stamp);
     }
     if (value !== undefined) values.set(name, value);
   }
-  return build(kind, stored, later.updated, values, stamps);
+  return build(kind, stored, later.updated, values, stamps, device);
 }
 
 /** The record a version from another device becomes where none is stored: without what stays there. */
 export function fromPull<K extends MutableKind>(kind: K, incoming: MutableRecords[K]): MutableRecords[K] {
-  if ("deleted" in incoming && incoming.deleted) return incoming;
+  if (isDeleted(kind, incoming)) return incoming;
   const stamps = fieldStampsOf(kind, incoming);
   const values = new Map([...fieldValues(kind, incoming)].filter(([name]) => stamps.has(name)));
-  return build(kind, incoming, incoming.updated, values, stamps);
+  return build(kind, incoming, incoming.updated, values, stamps, new Map());
 }
 
 /** What a write does to a record: the fields it sets, and those it removes (undefined), by name. */
@@ -275,21 +332,24 @@ export function formChange<K extends MutableKind>(kind: K, base: MutableRecords[
 
 /**
  * A stored record with a change made to it under a fresh stamp (sync.md 4.3). Only a field whose
- * value the change alters takes the stamp; every other keeps its value and its own. `id` names
+ * value the change alters takes the stamp; every other keeps its value and its own. A field the
+ * change removes takes it even when it has no value here: another copy may hold one. `id` names
  * the record when none is stored.
  */
 export function applyChange<K extends MutableKind>(kind: K, stored: MutableRecords[K] | undefined, change: FieldChange, stamp: Hlc, id?: string): MutableRecords[K] {
   const values = stored === undefined ? new Map<string, unknown>() : fieldValues(kind, stored);
   const stamps = new Map(stored === undefined ? [] : fieldStampsOf(kind, stored));
-  for (const [name, value] of change) {
+  const device = new Map(stored === undefined ? [] : deviceStampsOf(kind, stored));
+  for (const [name, given] of change) {
+    const value = kind === "runRecord" && given === "" && EMPTY_IS_ABSENT.has(name) ? undefined : given;
     const before = values.get(name);
-    if (value === undefined ? before === undefined : before !== undefined && canonicalJson(before) === canonicalJson(value)) continue;
+    if (value !== undefined && before !== undefined && canonicalJson(before) === canonicalJson(value)) continue;
     if (value === undefined) values.delete(name);
     else values.set(name, value);
-    if (!RULES[kind].local.includes(name)) stamps.set(name, stamp);
+    (RULES[kind].local.includes(name) || device.has(name) ? device : stamps).set(name, stamp);
   }
   const from = stored ?? ((id === undefined ? { updated: stamp } : { id, updated: stamp }) as MutableRecords[K]);
-  return build(kind, from, stamp, values, stamps);
+  return build(kind, from, stamp, values, stamps, device);
 }
 
 /** The same record under a fresh stamp: it sets and removes nothing, so no merge comes out differently (sync.md 9.4). */
@@ -300,15 +360,15 @@ export function republished<K extends MutableKind>(kind: K, stored: MutableRecor
 /** Whether two versions of one record hold the same values under the same stamps, whatever their `updated` (sync.md 4.3). */
 export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K], b: MutableRecords[K]): boolean {
   const text = (record: MutableRecords[K]) =>
-    canonicalJson([Object.fromEntries(fieldValues(kind, record)), Object.fromEntries(fieldStampsOf(kind, record)), "deleted" in record && record.deleted]);
+    canonicalJson([Object.fromEntries(fieldValues(kind, record)), Object.fromEntries(fieldStampsOf(kind, record)), Object.fromEntries(deviceStampsOf(kind, record)), isDeleted(kind, record)]);
   return text(a) === text(b);
 }
 
-/** The record as it is sent: without the fields that stay on the device (the ones with no stamp), the header's as empty texts (sync.md 2.5). */
+/** The record as it is sent: without the fields that stay on the device and their stamps, the header's as empty texts (sync.md 2.5). */
 export function forSending<K extends MutableKind>(kind: K, record: MutableRecords[K]): MutableRecords[K] {
-  if ("deleted" in record && record.deleted) return record;
+  if (isDeleted(kind, record)) return record;
   const sent = fieldStampsOf(kind, record);
   const kept = new Map([...fieldValues(kind, record)].filter(([name]) => sent.has(name)));
   const { updated, fieldStamps } = record;
-  return { ...fromValues(kind, kept), ...("id" in record ? { id: record.id, deleted: record.deleted } : {}), updated, ...(fieldStamps === undefined ? {} : { fieldStamps }) } as unknown as MutableRecords[K];
+  return { ...fromValues(kind, kept), ...(kind === "settings" ? {} : { id: recordId(kind, record), deleted: false }), updated, ...(fieldStamps === undefined ? {} : { fieldStamps: { at: fieldStamps.at, stamps: fieldStamps.stamps } }) } as unknown as MutableRecords[K];
 }

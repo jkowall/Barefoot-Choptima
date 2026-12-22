@@ -588,10 +588,16 @@
   /* The builds table fits the page: nothing clips it, and long words and badges wrap. */
   .bf-report .bf-table-wrap, .bf-report .bf-table-scroll { overflow: visible; }
   .bf-report__builds { table-layout: fixed; }
-  .bf-report__builds th, .bf-report__builds td { padding: 3pt 4pt; white-space: normal; overflow-wrap: anywhere; }
-  .bf-report__builds .bf-badge { white-space: normal; }
-  .bf-report__builds th:first-child { position: static; }
-  .bf-report__facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2pt 12pt; }
+  /* Two classes, to outrank the table's own rules, which load after this file. */
+  .bf-table.bf-report__builds th, .bf-table.bf-report__builds td { padding: 3pt 4pt; font-size: 8.5pt; white-space: normal; overflow-wrap: break-word; }
+  .bf-table.bf-report__builds th:first-child { position: static; width: 14%; border-right: 0; }
+  .bf-table.bf-report__builds th:nth-child(2) { width: 16%; }
+  .bf-table.bf-report__builds th:last-child { width: 24%; }
+  .bf-report__builds tr { break-inside: avoid; }
+  .bf-report__builds .bf-badge { min-height: 0; margin: 0; padding: 0; border: 0; font-size: inherit; text-align: left; white-space: normal; }
+  .bf-report__facts.bf-report__facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4pt 12pt; }
+  .bf-report__facts > div { align-content: start; }
+  .bf-report .bf-sheet__section { margin-top: 6pt; }
   /* Doubled classes outrank the shell's own layout rules, which load after this file. */
   .bf-shell.bf-shell, .bf-shell__main.bf-shell__main, .bf-shell__main.bf-shell__main > .bf-screen { display: block; width: auto; max-width: none; min-height: 0; padding: 0; margin: 0; background: var(--bf-bg); }
   .bf-sheet__kicker { display: block; }

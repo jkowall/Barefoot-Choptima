@@ -18,7 +18,6 @@ const keys: Record<string, CameraCommand> = { ArrowLeft: "left", ArrowRight: "ri
 interface Props {
   generation: UnitGeneration;
   view: View;
-  compact?: boolean;
   onPick?: (selection: Selection) => void;
   onDetails?: (details: Details) => void;
   rear?: boolean;
@@ -26,7 +25,7 @@ interface Props {
 }
 
 /** Lazy, on-demand WebGL. Keep every text and checklist control outside the canvas. */
-export function Viewport({ generation, view, compact = false, onPick, onDetails, onFace, rear = false }: Props) {
+export function Viewport({ generation, view, onPick, onDetails, onFace, rear = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof createScene> | null>(null);
   const [phase, setPhase] = useState<"loading" | "visible" | "fallback">("loading");
@@ -65,7 +64,7 @@ export function Viewport({ generation, view, compact = false, onPick, onDetails,
       try {
         const { createScene } = await import("./scene");
         if (closed) return;
-        scene.current = createScene(node!, generation, media, readUnit(), mount, compact, pick, report, fallback, interactive ? setHover : undefined, compact ? undefined : orientation, setPlayback);
+        scene.current = createScene(node!, generation, media, readUnit(), mount, pick, report, fallback, interactive ? setHover : undefined, orientation, setPlayback);
         initialize();
         setPhase("visible");
       } catch { fallback(); }
@@ -83,18 +82,18 @@ export function Viewport({ generation, view, compact = false, onPick, onDetails,
       scene.current?.dispose();
       scene.current = null;
     };
-  }, [compact, generation, media, mount, unitKey, retry, interactive]);
+  }, [generation, media, mount, unitKey, retry, interactive]);
   useEffect(() => { scene.current?.update(view); }, [view]);
   const setAspect = useEffectEvent(() => {
     if (rear || !view.selected) scene.current?.command(rear ? "rear" : "home");
   });
   useEffect(() => { setAspect(); }, [rear]);
-  const guide = !compact && phase === "visible" && view.cue && playback;
+  const guide = phase === "visible" && view.cue && playback;
   const label = guide && (guide.playing ? "Pause" : guide.percent === 100 ? "Replay" : "Play");
   return (
-    <div className={compact ? "rig-preview rig-preview--small" : view.cue ? "rig-preview rig-preview--guide" : "rig-preview"}>
-      <canvas ref={canvas} key={generation + media + mount + unitKey + retry} tabIndex={compact || phase !== "visible" ? undefined : 0}
-        aria-label="3D equipment model" aria-hidden={compact || phase === "fallback"}
+    <div className={view.cue ? "rig-preview rig-preview--guide" : "rig-preview"}>
+      <canvas ref={canvas} key={generation + media + mount + unitKey + retry} tabIndex={phase !== "visible" ? undefined : 0}
+        aria-label="3D equipment model" aria-hidden={phase === "fallback"}
         aria-description="Drag or use the arrow keys to rotate. Pinch or use plus and minus to zoom. Home resets the camera."
         onKeyDown={event => {
           if (Object.hasOwn(keys, event.key)) {
@@ -107,10 +106,10 @@ export function Viewport({ generation, view, compact = false, onPick, onDetails,
       {phase === "fallback" && (
         <div className="rig-loading">
           <span>3D unavailable</span>
-          {!compact && <button type="button" className="rig-action" onClick={() => { setPhase("loading"); setRetry(retry + 1); }}>Retry 3D</button>}
+          <button type="button" className="rig-action" onClick={() => { setPhase("loading"); setRetry(retry + 1); }}>Retry 3D</button>
         </div>
       )}
-      {!compact && phase === "visible" && (
+      {phase === "visible" && (
         <div className="rig-camera" role="group" aria-label="Camera">
           {(Object.keys(tools) as (keyof typeof tools)[]).map(k => {
             if (k === "focus" && (!view.selected || !view.layers.unit)) return null;

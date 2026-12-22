@@ -27,7 +27,7 @@ import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
 import { exploreFrom, selectCell, selectSheet, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
-import { CELLS, DIVE_LOG, NAV, SIBLINGS, STAGE, STATUS } from "../words";
+import { LIST_NAMES, CELLS, DIVE_LOG, NAV, SIBLINGS, STAGE, STATUS } from "../words";
 import { BLENDER_URL, PLANNER_URL } from "../siblings";
 import { DiveLogPanel } from "./DiveLogPanel";
 import { CELL_MEASURES, CellChart, cellSeriesFor, MEASURE_TITLES, type CellLine, type CellMeasure } from "./charts";
@@ -134,7 +134,7 @@ export function Status() {
           {view === "batteries" && <BatteriesSection generation={generation} inRange={inRange} />}
           {(view === "cylinder" || view === "leak" || view === "mixes" || view === "bailout") && <GasSection inRange={inRange} pressureUnit={pressureUnit} view={view} />}
           {view === "scrubber" && <ScrubberSection all={all} now={now} />}
-          {view === "activity" && <ActivitySection all={all} generation={generation} inRange={inRange} now={now} />}
+          {view === "activity" && <ActivitySection all={all} inRange={inRange} now={now} />}
         </div>
         <nav aria-label={STATUS.viewsLabel} className="bf-status__views">
           {GROUPS.map((group) => (
@@ -535,7 +535,7 @@ function total(value: number): string {
   return Number(value.toFixed(2)).toString();
 }
 
-function ActivitySection({ all, inRange, now, generation }: { readonly all: readonly StatsRun[]; readonly inRange: readonly StatsRun[]; readonly now: number; readonly generation: "gen1" | "gen2" }) {
+function ActivitySection({ all, inRange, now }: { readonly all: readonly StatsRun[]; readonly inRange: readonly StatsRun[]; readonly now: number }) {
   const runs = useApp((state) => state.runs);
   const counts = activity(inRange);
   const lastBuild = activity(all).latestCompleted.assembly;
@@ -552,7 +552,7 @@ function ActivitySection({ all, inRange, now, generation }: { readonly all: read
       <h2 className="bf-panel__title" id="status-activity">{STATUS.activityTitle}</h2>
       <dl className="bf-counts bf-status__counts">
         {KINDS.map((kind) => (
-          <div key={kind}><dt>{currentContent(kind, generation).text.title}: {STATUS.completedRuns}</dt><dd>{counts.byList[kind].completed}</dd></div>
+          <div key={kind}><dt>{LIST_NAMES[kind]}: {STATUS.completedRuns}</dt><dd>{counts.byList[kind].completed}</dd></div>
         ))}
         <div><dt>{STATUS.dives}</dt><dd>{counts.dives}</dd></div>
         <div><dt>{STATUS.diveTime}</dt><dd>{total(counts.diveMinutes)}<span className="bf-counts__unit">{"\u00a0"}min</span></dd></div>

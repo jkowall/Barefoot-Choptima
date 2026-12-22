@@ -16,15 +16,15 @@ The documentation site, with a user guide and the feature list, is at https://jk
 
 ## What the app does today (phase 1 branch)
 
-- Four lists for Gen 1 and Gen 2 (Assembly, Survival, Preflight, Post Dive), in this project's own wording keyed to the official step numbers, each linking to the official document.
-- No bulk complete. A step with a required reading needs the observed value typed, stored exactly as typed, while an optional reading may be left blank. Timed tests have minimums, and finishing early needs a reason that is logged. After an idle gap, a timed step and Survival's flush and calibration step are reopened and done again, never confirmed (for the calibration, that means checking it again and redoing it if needed). In Assembly the pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched.
+- Four lists for Gen 1 and Gen 2 (Build, Quick check, Preflight, Post Dive; the first two are Assembly and Survival in Dive Rite's manual), in this project's own wording keyed to the official step numbers, each linking to the official document.
+- No bulk complete. A step with a required reading needs the observed value typed, stored exactly as typed, while an optional reading may be left blank. Timed tests have minimums, and finishing early needs a reason that is logged. After an idle gap, a timed step and the Quick check's flush and calibration step are reopened and done again, never confirmed (for the calibration, that means checking it again and redoing it if needed). In a Build the pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched.
 - A "why this matters" note on steps, in this app's words with its sources. It explains purpose and leaves the procedure to the manufacturer's manual.
 - Cell inventory by serial with expiry warnings and "possible" flags computed from readings the checklist collects, with visible thresholds you can adjust.
 - Today, Status (readings, battery voltages, pressures, scrubber use, and activity as charts and tables of what was recorded), History with a printable build sheet, and Settings.
-- An illustrative [3D rig explorer](documentation/rig.md) on a screen of its own, opened from Today or Status, an optional step preview in the runner, and short motion illustrations for eleven Assembly steps. Exploring the model does not check equipment or record a step.
+- An illustrative [3D rig explorer](documentation/rig.md) on a screen of its own, opened from Today or Status, an optional step preview in the runner, and short motion illustrations for eleven Build steps. Exploring the model does not check equipment or record a step.
 - JSON export and import, and a CSV export of recorded values.
 - The app records what you entered. It never shows a verdict.
-- Timer sound and vibration run only while the app is open and active in this build, and a signal can still be missed, so watch the timer.
+- Timer sound and vibration run only while the app is open and active in this version, and a signal can still be missed, so watch the timer.
 - Your own maintenance reminders on Today, a cell order lead time, a calendar file of their dates, cell trends, and a Sunlight theme. Reminders do not notify you: they show when the app is open, and in your calendar if you add the file.
 
 ## Planned, not built

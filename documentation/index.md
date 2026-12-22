@@ -23,7 +23,7 @@ hero:
 
 features:
   - title: Four lists, one dive day
-    details: Assembly, Survival, Preflight, and Post Dive for Gen 1 and Gen 2 units, in Dive Rite's order and step numbers. Today shows which list comes next.
+    details: Build (Assembly in Dive Rite's manual), Quick check (Survival), Preflight, and Post Dive for Gen 1 and Gen 2 units, in Dive Rite's order and step numbers. Today shows which list comes next.
   - title: You type what you saw
     details: A step completes only once you type each reading it requires, and the app stores it exactly as typed. Nothing completes in bulk.
   - title: Timed tests on the record

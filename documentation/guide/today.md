@@ -6,11 +6,11 @@ Today is the home screen. It shows where your diving day stands and what the app
 
 From top to bottom:
 
-1. **Your unit.** A picture of the unit, in the bag color you chose, with the time since your last build, or how far along your open run is, and the first cell that needs attention. The picture is an illustration and says nothing about the state of your unit.
+1. **Your unit.** A picture of the unit, in the bag color you chose, with the time since your last Build or Quick check, or how far along your open run is, and the first cell that needs attention. The picture is an illustration and says nothing about the state of your unit.
 2. **Your diving day.** The day's lists in order, with where each stands: the time it was finished, "In progress", "Next", or "Not yet".
 3. **In progress.** Each run that is still open: its list, the next step that applies and is pending ("Next"), how long it has been idle, and when it started. The button "Continue" opens it. A run left open always comes first.
 4. **Suggested next.** A list the app suggests from the runs this device has recorded, with a one-line reason. Starting it is a gold button only when no run is in progress. Other lists the same records point to appear beside it. "Choose another list" moves to the list of every list.
-5. **Last build.** The latest completed Assembly or Survival of the unit in [Settings](settings.md), how long ago and when. A build of the other generation, or one recorded with another unit serial, does not count. For an Assembly it also shows the time since its "Prebreathe step". With no build recorded it reads "No build is recorded on this device."
+5. **Last Build or Quick check.** The latest completed Build or Quick check of the unit in [Settings](settings.md), how long ago and when. One of the other generation, or one recorded with another unit serial, does not count. For a Build it also shows the time since its "Prebreathe step". With neither recorded it reads "No Build or Quick check is recorded on this device."
 6. **Cells due.** Registered cells that need attention. See below.
 7. **Maintenance due.** Your own reminders. See below.
 8. **Explore in 3D.** Opens the [3D rig explorer](../rig.md). It is an illustration and records nothing.
@@ -23,25 +23,25 @@ The suggestion uses completed runs only. An abandoned or open run counts as noth
 
 | Latest completed run | Suggested | Also offered |
 | --- | --- | --- |
-| None, or no build yet | Assembly | Survival |
-| A build, not stale | Preflight | |
-| A build, stale | Assembly | Survival |
-| Preflight | The after-dive items of Post Dive | Assembly, Survival |
-| The after-dive items only, build not stale | Survival | Assembly, the end-of-day items |
-| The after-dive items only, build stale | Assembly | Survival, the end-of-day items |
-| Post Dive including the end-of-day items | Assembly | Survival |
+| None, or no Build or Quick check yet | Build | Quick check |
+| A Build or Quick check, not stale | Preflight | |
+| A Build or Quick check, stale | Build | Quick check |
+| Preflight | The after-dive items of Post Dive | Build, Quick check |
+| The after-dive items only, the last Build or Quick check not stale | Quick check | Build, the end-of-day items |
+| The after-dive items only, the last Build or Quick check stale | Build | Quick check, the end-of-day items |
+| Post Dive including the end-of-day items | Build | Quick check |
 
-Right after the after-dive items, Today does not offer Preflight beside Survival or Assembly. Any list can still be started from the list of all lists at the bottom, Preflight included.
+Right after the after-dive items, Today does not offer Preflight beside a Quick check or a Build. Any list can still be started from the list of all lists at the bottom, Preflight included.
 
-Post Dive has two sections that run as separate runs: "Right after the dive" and "End of the day". Each is started on its own. The reason line under the suggestion says why it was chosen, for example that a new diving day starts with a build.
+Post Dive has two sections that run as separate runs: "Right after the dive" and "End of the day". Each is started on its own. The reason line under the suggestion says why it was chosen, for example that a new diving day starts with a Build or Quick check.
 
-The table is the app's own navigation choice, a convenience and not a rule the app enforces. The order of lists is the manufacturer's: its manuals put Survival or Assembly before the next Preflight, and Preflight before every entry. Follow the manuals, not this table, if they differ.
+The table is the app's own navigation choice, a convenience and not a rule the app enforces. The order of lists is the manufacturer's: its manuals put Survival or Assembly, a Quick check or a Build here, before the next Preflight, and Preflight before every entry. Follow the manuals, not this table, if they differ.
 
-## A stale build
+## A stale Build or Quick check
 
-A build is stale when it is older than your stale-build setting. The default is 24 hours. You can change it in [Settings](settings.md) from 1 hour to 168 hours (7 days).
+A Build or Quick check is stale when it is older than your age limit. The default is 24 hours. You can change it in [Settings](settings.md) from 1 hour to 168 hours (7 days).
 
-When the last build is stale, Today shows a caution, "The last build is older than your stale-build setting", and says the setting is your own choice: the manufacturer's documents state no validity window. The app does not claim that any age makes a build valid or invalid. It also suggests a new build, and starting a Preflight with no recent build opens a confirmation, "Start Preflight with no recent build?". The button "Record the acknowledgement and start" records the acknowledgement in the run with the time. It does not stop you from starting.
+When the last one is stale, Today shows a caution, "The last Build or Quick check is older than the age limit in your settings", and says the setting is your own choice: the manufacturer's documents state no validity window. The app does not claim that any age makes one valid or invalid. It also suggests a new Build, and starting a Preflight with no recent Build or Quick check opens a confirmation, "Start Preflight with no recent Build or Quick check?". The button "Record the acknowledgement and start" records the acknowledgement in the run with the time. It does not stop you from starting.
 
 ## Cells due
 
@@ -56,7 +56,7 @@ A retired cell is never listed. If no cells are registered, the group says the l
 
 Each line carries the cell's position, serial, and the expiry message from the app's cell wording. See [Cells](cells.md) for how expiry is worked out.
 
-Starting a build with an expired cell in service opens a confirmation, "Start a build with an expired cell?". Confirming records the acknowledgement in the run with the time and the cell. It is recorded and shown on the build sheet, and it does not block the run.
+Starting a Build or Quick check with an expired cell in service opens a confirmation, "Start with an expired cell?". Confirming records the acknowledgement in the run with the time and the cell. It is recorded and shown on the build sheet, and it does not block the run.
 
 ## Maintenance due
 

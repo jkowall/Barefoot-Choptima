@@ -43,7 +43,7 @@ const DEFAULTS = { betweenCells: 0.03, absolute: 0.05 };
 const REPLACE_SUSPECT_CELL = "Replace a suspect cell before diving.";
 /** Said once, where the flush or the gas is among the candidates. It gives no procedure. */
 const CALIBRATION_NOTE =
-  "If calibration was done on this flush or with this gas, that calibration can be affected as well; if calibration was only confirmed from an earlier build, its inputs are not recorded here.";
+  "If calibration was done on this flush or with this gas, that calibration can be affected as well; if calibration was only confirmed from an earlier run, its inputs are not recorded here.";
 const CAUSES_TITLE_TEXT = "Possible causes, in order to check";
 const CHECK_TYPED_CONTROLLER = "Check the typed readings against the controller handset.";
 

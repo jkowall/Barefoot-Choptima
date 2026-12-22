@@ -26,11 +26,11 @@ async function install(page: Page, serial: string, position: string): Promise<vo
 
 async function survival(page: Page, values: StepValues = SURVIVAL_VALUES): Promise<void> {
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
   await runToFinish(page, values);
-  await page.getByRole("button", { name: "Finish Survival" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish Quick check" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Quick check finished" })).toBeVisible();
 }
 
 const LOW_3C: StepValues = { ...SURVIVAL_VALUES, "#5": { "cell-1-mv": "56.0", "cell-2-mv": "55.8", "cell-3c-mv": "53.5" } };
@@ -147,8 +147,8 @@ test("asks to acknowledge an expired cell before a build, and the summary shows 
   await expect(page.getByRole("region", { name: "History" })).toContainText("cell X-900 was installed at position 1");
 
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Start a build with an expired cell?" });
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start with an expired cell?" });
   await expect(dialog).toContainText("X-900");
   await dialog.getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await expect(activeCard(page)).toBeVisible();
@@ -167,7 +167,7 @@ test("shows a cell within 60 days of expiry on Today and above the first step of
   await install(page, "D-060", "2");
   await page.goto("/#/today");
   await expect(page.getByRole("region", { name: "Cells due" })).toContainText("D-060");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   const due = page.getByRole("region", { name: "Cells in service that are due" });
   await expect(due).toContainText("D-060");
   // It stays at the top of the list of steps for the whole run.
@@ -229,12 +229,12 @@ test("a build dated later than the clock asks before a Preflight and says its ag
   await page.clock.setSystemTime(new Date("2026-12-18T08:00:00-05:00"));
   await page.goto("/#/today");
   await page.reload();
-  const last = page.getByRole("region", { name: "Last build" });
+  const last = page.getByRole("region", { name: "Last Build or Quick check" });
   await expect(last).toContainText("Later than now");
-  await expect(last).toContainText("The last build is dated later than now");
-  await expect(page.locator(".bf-stage")).toContainText("Your last build is dated later than now");
+  await expect(last).toContainText("The last Build or Quick check is dated later than now");
+  await expect(page.locator(".bf-stage")).toContainText("Your last Build or Quick check is dated later than now");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Start Preflight with no recent build?" })).toContainText("the app cannot tell how old it is");
+  await expect(page.getByRole("dialog", { name: "Start Preflight with no recent Build or Quick check?" })).toContainText("the app cannot tell how old it is");
 });
 
 test("an action on a cell another tab deleted says nothing was recorded", async ({ context }) => {
@@ -295,7 +295,7 @@ test("a step that reads the cells records nothing when another tab replaced one"
   await addCell(first, "N-2");
   await install(first, "N-1", "1");
   await first.goto("/#/today");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await runUntil(first, "#5", SURVIVAL_VALUES);
   const second = await context.newPage();
   await holdChanges(first);
@@ -454,7 +454,7 @@ test("an installed cell whose details have not come here is named on Today, on C
     expect(violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.target.join(" ")} ${node.failureSummary ?? ""}`))).toEqual([]);
   }
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(caution).toBeVisible();
   await expect(suspect).toBeVisible();
 });
@@ -500,9 +500,9 @@ test("a cell read in two runs at once shows the last reading of each gas, and th
   await expect(cell).toContainText("Air 11.4\u00a0mV, oxygen 53.1\u00a0mV");
   await expect(cell).toContainText("The air reading is from another run, at position 1, taken");
   await expect(cell).not.toContainText("The oxygen reading is from another run");
-  await expect(page.getByText(/^The ratio is from Survival/)).toHaveCount(0);
+  await expect(page.getByText(/^The ratio is from Quick check/)).toHaveCount(0);
   await openCell(page, "T-1");
-  await expect(page.getByText(/^The ratio is from Survival, .* were not both taken with it\.$/)).toBeVisible();
+  await expect(page.getByText(/^The ratio is from Quick check, .* were not both taken with it\.$/)).toBeVisible();
   // Status: the air chart ends with that reading, and the list gives it as the latest.
   await page.goto("/#/status");
   await expect(page.getByRole("button", { name: /^Air/ })).toContainText("11.4");
@@ -573,7 +573,7 @@ test("a cell whose details are missing shows no reading of the position from bef
   await expect(page.locator(".bf-status__view")).toContainText("Position 1");
   // A build asks about the cells in service. A spare is not one.
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(page.getByText("The details of the cell at position 1 are missing here")).toBeVisible();
   await expect(named).toHaveCount(0);
 });
@@ -582,7 +582,7 @@ test("a cell reading typed in an earlier version is asked for again, once", asyn
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await runUntil(page, "#5", SURVIVAL_VALUES);
   const readings = SURVIVAL_VALUES["#5"] ?? {};
   await fillValues(page, readings);

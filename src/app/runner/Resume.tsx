@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { foldRun, nextStep, orderedSteps, resumeRun, reopenStep, reverificationKind, reverifyStep, stepsToReverify } from "../../engine";
 import type { CommandContext, CommandResult, RunEvent, RunState } from "../../engine";
 import { AddedBadge, Button, OriginNote, ReasonDialog, RedoIcon, ResumePanel, StepCard, StepList, StepRow } from "../../ui";
-import { addedMarkFor, allFieldsAddedNote, findStep, type RunContent } from "../content";
+import { listTitle, addedMarkFor, allFieldsAddedNote, findStep, type RunContent } from "../content";
 import { formatSpan, formatTime } from "../format";
 import { draftsSettled, issueOn, useApp, type IssueOutcome, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -159,7 +159,7 @@ export function Recheck({ run, content, awaiting, onAbandon, onReopenedWith, onR
           action={text.steps[first]?.action ?? first}
           {...(added ? { added } : {})}
           {...(stepState?.completedAt ? { completedAt: formatTime(stepState.completedAt) } : {})}
-          listTitle={text.title}
+          listTitle={listTitle(text)}
           officialNumber={located.step.officialNumber}
           primaryAction={runAgain
             ? reopenButton("primary")

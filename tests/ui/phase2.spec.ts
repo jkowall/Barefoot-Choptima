@@ -207,7 +207,7 @@ test("the theme setting switches the whole app, and Match device follows the dev
 test("a surface pressure is optional, typed in the run details, and one the trend cannot use is said so", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
   await page.getByRole("button", { name: "All steps" }).click();
   const details = page.locator(".bf-run-details");
@@ -235,7 +235,7 @@ test("a cell read in three builds over a month shows a trend, normalized when ea
   for (const [time, oxygen, pressure] of builds) {
     await page.clock.setSystemTime(new Date(time));
     await page.goto("/#/today");
-    await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+    await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
     await page.getByRole("button", { name: "All steps" }).click();
     const details = page.locator(".bf-run-details");
     await details.locator("summary").click();
@@ -243,8 +243,8 @@ test("a cell read in three builds over a month shows a trend, normalized when ea
     await page.waitForTimeout(600);
     await page.locator(".bf-overview").getByRole("button").first().click();
     await runToFinish(page, { ...SURVIVAL_VALUES, "#5": { ...SURVIVAL_VALUES["#5"], "cell-1-mv": oxygen } });
-    await page.getByRole("button", { name: "Finish Survival" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+    await page.getByRole("button", { name: "Finish Quick check" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Quick check finished" })).toBeVisible();
   }
 
   await page.goto("/#/cells");

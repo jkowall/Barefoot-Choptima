@@ -26,11 +26,11 @@ async function install(page: Page, serial: string, position: string): Promise<vo
 
 async function survival(page: Page, values: StepValues = SURVIVAL_VALUES): Promise<void> {
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
   await runToFinish(page, values);
-  await page.getByRole("button", { name: "Finish Survival" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish Quick check" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Quick check finished" })).toBeVisible();
 }
 
 /** A chart's table view on Status, which shows one chart at a time. */
@@ -196,7 +196,7 @@ test("deletes a run from History after a confirmation with no gold button, and i
   await survival(page);
   await page.goto("/#/today");
   // A Survival counts as a build, so Today names it until the run is deleted.
-  await expect(page.getByText("No build is recorded on this device.")).toHaveCount(0);
+  await expect(page.getByText("No Build or Quick check is recorded on this device.")).toHaveCount(0);
   await page.goto("/#/history");
   await page.locator(".bf-history__run").first().click();
   await page.getByRole("button", { name: "Delete the run" }).click();
@@ -211,10 +211,10 @@ test("deletes a run from History after a confirmation with no gold button, and i
   await expect(page.getByText("No runs yet")).toBeVisible();
   await page.goto("/#/status");
   await expect(page.locator(".bf-status")).not.toContainText("12.0\u00a0mV");
-  await expect(page.getByText("Cell readings appear here once Assembly or Survival records them.").first()).toBeVisible();
+  await expect(page.getByText("Cell readings appear here once a Build or Quick check records them.").first()).toBeVisible();
   await page.goto("/#/today");
   // Today reads from the runs that remain: none.
-  await expect(page.getByText("No build is recorded on this device.").first()).toBeVisible();
+  await expect(page.getByText("No Build or Quick check is recorded on this device.").first()).toBeVisible();
 });
 
 test("no built screen holds a verdict word", async ({ page }) => {
@@ -313,7 +313,7 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   await expect(unit.getByText("Saved.")).toBeVisible();
 
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
   await page.getByRole("button", { name: "All steps" }).click();
   const details = page.locator("details.bf-run-details");
@@ -326,8 +326,8 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   await page.clock.runFor(1_000);
   await page.getByRole("button", { name: "Back to the step" }).click();
   await runToFinish(page);
-  await page.getByRole("button", { name: "Finish Assembly" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Assembly finished" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish Build" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Build finished" })).toBeVisible();
   const header = page.locator(".bf-summary__header");
   await expect(header).toContainText("Ginnie Springs, Devil's Eye");
   // Once the run is completed its details are read only: no field to type into.
@@ -369,12 +369,12 @@ test("the unit report lists each cell with its dates, latest reading as typed, a
   await expect(cell).toContainText("Jun 2028");
   await expect(cell).toContainText(`${SURVIVAL_VALUES["#4"]?.["cell-1-mv"] ?? ""}\u00a0mV`);
   await expect(cell).toContainText("Installed at position 1");
-  const builds = page.getByRole("region", { name: "Recent builds" });
+  const builds = page.getByRole("region", { name: "Recent Builds and Quick checks" });
   await expect(builds.locator("tbody tr")).toHaveCount(1);
-  await expect(builds).toContainText("Survival");
+  await expect(builds).toContainText("Quick check");
   // The latest check carries the engine's whole result, notes included, and says which run it came from.
   const latest = page.getByRole("region", { name: "Latest cell check" });
-  await expect(latest).toContainText("From Survival");
+  await expect(latest).toContainText("From Quick check");
   await expect(latest.locator(".bf-callout")).not.toHaveCount(0);
   await expect(cell).toContainText("Checked in the run finished");
   await expect(cell.locator(".bf-callout")).not.toHaveCount(0);
@@ -402,7 +402,7 @@ test("a run on 70% oxygen sits below the ratio band drawn for 100% oxygen, with 
   await addCell(page, "S-70");
   await install(page, "S-70", "1");
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await runUntil(page, "16", SEVENTY);
   await openStatusView(page, "Oxygen-to-air ratio");
   const chart = page.locator("figure.bf-chart").filter({ has: page.getByRole("heading", { name: "Oxygen-to-air ratio", exact: true }) }).first();

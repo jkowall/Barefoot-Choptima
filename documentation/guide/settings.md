@@ -6,10 +6,10 @@ Settings is a list. Each row shows its current value and opens a screen of its o
 
 Three groups of fields, with the 3D model of your unit always in view. The model is an illustration only and cannot verify installation. See [Rig explorer](../rig.md#equipment-and-data).
 
-**Your unit** decides which lists you get and which builds count as this unit's:
+**Your unit** decides which lists you get and which Builds and Quick checks count as this unit's:
 
 - **Unit generation.** First generation or Second generation. A change asks first ("Use the second generation lists?") and applies to runs you start afterwards. Runs already started keep theirs.
-- **Unit serial.** Up to 40 characters, optional and trimmed. It tells your builds apart from another unit's and appears on the build sheet of runs you start afterwards. It is kept on this device and in your own exports, and is sent only if you sign in and start syncing.
+- **Unit serial.** Up to 40 characters, optional and trimmed. It tells your runs apart from another unit's and appears on the build sheet of runs you start afterwards. It is kept on this device and in your own exports, and is sent only if you sign in and start syncing.
 - **Pressure unit.** bar or psi, changed on one tap. Pressures you type from now on are recorded in this unit, exactly as typed, including in a run that is already open. A value already typed but not yet recorded keeps the unit it shows until you clear the field. Values already recorded keep the unit they were typed in. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. Stored values are never converted, and a chart converts only to plot values of mixed units on one axis, while its table shows each value as typed.
 
 **Unit parts** and **Tanks & BCD** are your rig. What you choose there changes the pictures and the 3D model, and no list, limit, or reading. Unit parts holds the bag color, oxygen cylinder, diluent fitting, controller, secondary display, scrubber, skid plate, and scooter ring. Tanks & BCD holds the tank mount, cylinders, BCD, regulators, and stage cylinders. Each change is saved to the setup in use when you make it.
@@ -31,7 +31,7 @@ Both limits are your own choice. The manufacturer's documents state no validity 
 | Setting | Label | Range | Default | What it does |
 | --- | --- | --- | --- | --- |
 | Idle gap | "Idle gap before a recheck" | 10 to 1,440 minutes (24 hours) | 30 minutes | A run idle longer than this is held until you record your return and recheck its steps. A timer reaching its minimum does not by itself let a step through the hold. See [Running a list](running-a-list.md#the-return-after-an-idle-gap). |
-| Stale build | "A build counts as stale after" | 1 to 168 hours (7 days) | 24 hours | After that, [Today](today.md#a-stale-build) suggests a new build, and starting a Preflight asks for an acknowledgement. |
+| Age limit | "Age limit for a Build or Quick check" | 1 to 168 hours (7 days) | 24 hours | After that, [Today](today.md#a-stale-build-or-quick-check) suggests a new Build, and starting a Preflight asks for an acknowledgement. |
 
 ## Cell check thresholds
 
@@ -41,7 +41,7 @@ A run's cell check uses the thresholds in force when the run is finished or aban
 
 ## Timer signals
 
-"Sound" and "Vibration" at a timer's minimum. Both are on by default. Vibration works where the device can vibrate. In this build they run only while the app is open and active, and the app sends no background or lock-screen notification. The timer counts from the clock, but a signal can still be missed, so watch the timer.
+"Sound" and "Vibration" at a timer's minimum. Both are on by default. Vibration works where the device can vibrate. In this version they run only while the app is open and active, and the app sends no background or lock-screen notification. The timer counts from the clock, but a signal can still be missed, so watch the timer.
 
 ## Maintenance
 
@@ -74,7 +74,7 @@ A deleted run or cell appears in an export only as a marker, with none of its ev
 - A file over 50 MB is refused before it is read.
 - A refused file says why, and always that nothing on this device changed: not an export of this app, damaged or incomplete, unreadable, made by a newer version of the app (update, then import again), or holding an event that differs from one with the same id here.
 - If the file holds times more than a day ahead of this device's clock, the app explains first how many and the latest, and asks you to check this device's date and time. Import anyway ("Import anyway") opens a confirmation that says that until the real time passes the latest imported time, this device orders every new record after the imported ones, and this cannot be undone. A time more than 10 years ahead cannot be imported.
-- If you continued the same Assembly on two devices, an import can show step 15 or a later step as done when the other device completed it before it saw a recalibration made here (reopening step 13 or 14). After such an import, use "Reopen to correct" on step 15 and on each later step that shows as done, then do them again in order once steps 13 and 14 are done. Readings typed but not recorded are not brought back this way.
+- If you continued the same Build on two devices, an import can show step 15 or a later step as done when the other device completed it before it saw a recalibration made here (reopening step 13 or 14). After such an import, use "Reopen to correct" on step 15 and on each later step that shows as done, then do them again in order once steps 13 and 14 are done. Readings typed but not recorded are not brought back this way.
 - A finished import shows counts: events added, events already on this device, records written, records kept because this device held the newer copy, and records skipped because their run or cell is deleted.
 
 Import is also offered on first run under "Restoring records?".

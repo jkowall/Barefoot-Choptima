@@ -83,7 +83,7 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByText("Saved.")).toBeVisible();
   await saveNumber(page, "Time limits", "Idle gap before a recheck", "45");
-  await saveNumber(page, "Time limits", "A build counts as stale after", "12");
+  await saveNumber(page, "Time limits", "Age limit for a Build or Quick check", "12");
   await saveNumber(page, "Cell check thresholds", "Between cells", "4");
   await saveNumber(page, "Cell check thresholds", "Against the expected ratio", "6.5");
   await openSetting(page, "Timer signals");
@@ -114,7 +114,7 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await expect(people.getByLabel("Diver name")).toHaveValue("Ana Diver");
   await openSetting(page, "Time limits");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Idle gap before a recheck")).toHaveValue("45");
-  await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("A build counts as stale after")).toHaveValue("12");
+  await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Age limit for a Build or Quick check")).toHaveValue("12");
   await openSetting(page, "Cell check thresholds");
   await expect(thresholds.getByLabel("Between cells")).toHaveValue("4");
   await expect(thresholds.getByLabel("Against the expected ratio")).toHaveValue("6.5");
@@ -181,7 +181,7 @@ test("exports everything, and an import on a cleared device restores the same ru
   await page.getByRole("textbox", { name: /^Serial/ }).fill("R-1");
   await page.getByRole("button", { name: "Save the cell" }).click();
   await page.goto("/#/today");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await completeActive(page, SURVIVAL_VALUES);
   await openSetting(page, "Export and import");
   const exportRegion = page.getByRole("region", { name: "Export" });
@@ -208,7 +208,7 @@ test("exports everything, and an import on a cleared device restores the same ru
   await page.getByText("Restoring records?").click();
   await page.locator('input[type="file"]').setInputFiles(path);
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "In progress" })).toContainText("Survival");
+  await expect(page.getByRole("region", { name: "In progress" })).toContainText("Quick check");
 
   await openSetting(page, "Export and import");
   const again = page.waitForEvent("download");
@@ -265,7 +265,7 @@ test("shows the storage line on Today while not installed and not persistent, an
   await acceptAndSetUp(page, "Second generation");
   // Nothing recorded yet: no line.
   await expect(page.getByRole("region", { name: "Keeping your records" })).toHaveCount(0);
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(activeCard(page)).toBeVisible();
   await page.goto("/#/today");
   const line = page.getByRole("region", { name: "Keeping your records" });
@@ -284,7 +284,7 @@ test("shows no storage line when storage is persistent", async ({ page }) => {
   await stubStorage(page, true);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(activeCard(page)).toBeVisible();
   await page.goto("/#/today");
   await expect(page.getByRole("region", { name: "Suggested next" })).toBeVisible();
@@ -297,7 +297,7 @@ test("shows a step completed in one tab in a second tab without a reload", async
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(activeCard(first)).toBeVisible();
   const second = await context.newPage();
   await second.goto("/#/run");
@@ -312,7 +312,7 @@ test("what a tab typed for a step that another tab completes is dropped, so reop
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await runUntil(first, "3");
   await fillValues(first, typed);
   await expectDraftsSaved(first, typed);
@@ -353,7 +353,7 @@ test("a tab that learns late of a completion keeps what another tab typed after 
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await runUntil(first, "3");
   const second = await context.newPage();
   await second.goto("/#/run");
@@ -385,7 +385,7 @@ test("run details show a field changed in another tab, and an edit here keeps it
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(activeCard(first)).toBeVisible();
   await first.getByRole("button", { name: "All steps" }).click();
   await first.locator("summary", { hasText: "Run details" }).click();
@@ -411,7 +411,7 @@ test("run details typed for a run that another tab ended are not added, and the 
   await page.addInitScript(() => { Reflect.deleteProperty(window, "BroadcastChannel"); });
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(activeCard(page)).toBeVisible();
   await page.getByRole("button", { name: "All steps" }).click();
   await page.locator("summary", { hasText: "Run details" }).click();
@@ -436,7 +436,7 @@ test("run details typed for a run that another tab ended are not added, and the 
 test("run details still waiting to be written when the run is abandoned are written with it", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(activeCard(page)).toBeVisible();
   await page.getByRole("button", { name: "All steps" }).click();
   await page.locator("summary", { hasText: "Run details" }).click();
@@ -452,7 +452,7 @@ test("run details still waiting to be written when the run is abandoned are writ
 test("run details keep a field whose save failed, and save it with the next change", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await expect(activeCard(page)).toBeVisible();
   await page.getByRole("button", { name: "All steps" }).click();
   await page.locator("summary", { hasText: "Run details" }).click();
@@ -493,15 +493,15 @@ test("after a Preflight on a stale build, the summary and Today both suggest the
   test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   await runToFinish(page, SURVIVAL_VALUES);
-  await page.getByRole("button", { name: "Finish Survival" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish Quick check" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Quick check finished" })).toBeVisible();
   // Two days later the build is stale; the diver still runs Preflight and dives.
   await page.clock.fastForward("48:00:00");
   await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
-  await page.getByRole("dialog", { name: "Start Preflight with no recent build?" }).getByRole("button", { name: "Record the acknowledgement and start" }).click();
+  await page.getByRole("dialog", { name: "Start Preflight with no recent Build or Quick check?" }).getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await runToFinish(page);
   await page.getByRole("button", { name: "Finish Preflight" }).click();
   const reason = "A Preflight run was finished. After the dive, run the after-dive items.";
@@ -519,7 +519,7 @@ test("a reopening of step 14 in another tab moves this tab's focus to step 13, a
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await runUntil(first, "18");
   // This tab picks step 20, still pending, from the list.
   await first.getByRole("button", { name: "All steps" }).click();
@@ -540,7 +540,7 @@ test("a tab that has not yet heard of a recalibration in another tab cannot comp
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await runUntil(first, "15");
   await fillValues(first, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
   await expectDraftsSaved(first, { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" });
@@ -569,7 +569,7 @@ test("readings a tab types for step 15 before it hears of a recalibration in ano
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await runUntil(first, "15");
   const second = await context.newPage();
   await second.goto("/#/run");
@@ -602,7 +602,7 @@ test("an action refused because another tab abandoned the run still says so on t
   const first = await context.newPage();
   await openFresh(first);
   await acceptAndSetUp(first, "Second generation");
-  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
+  await first.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build", exact: true }).click();
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 1:/);
   const second = await context.newPage();
   await second.goto("/#/run");

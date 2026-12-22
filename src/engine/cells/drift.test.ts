@@ -89,7 +89,7 @@ describe("cellDrift", () => {
     const estimate = cellDrift([point(0, "55", "run-0", 0.99), point(30, "55", "run-30", 1), point(60, "55", "run-60", 0.98)], pressures);
     if (estimate.kind !== "estimate") throw new Error("estimate");
     expect(estimate.fractionAssumed).toBe(1);
-    expect(describeDrift(estimate).basis).toContain("1 of 3 builds recorded no oxygen analysis, so 100% oxygen was assumed");
+    expect(describeDrift(estimate).basis).toContain("1 of 3 runs recorded no oxygen analysis, so 100% oxygen was assumed");
     const asTyped = cellDrift([point(0, "55"), point(30, "55"), point(60, "55")], new Map());
     if (asTyped.kind !== "estimate") throw new Error("estimate");
     expect(asTyped.fractionAssumed).toBe(0);
@@ -118,7 +118,7 @@ describe("describeDrift", () => {
     expect(messages[2]?.headline).toBe("Oxygen reading: falling about 1.0 mV per 30 days");
     expect(messages[3]?.headline).toBe("Oxygen reading: rising about 1.0 mV per 30 days");
     expect(messages[4]?.headline).toBe("Oxygen reading: changing by less than 0.1 mV per 30 days");
-    expect(messages[4]?.basis).toContain("1 of 3 builds");
+    expect(messages[4]?.basis).toContain("1 of 3 runs");
   });
 
   it("does not round a span just short of the minimum up to the minimum", () => {

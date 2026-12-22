@@ -28,6 +28,8 @@ export interface LineChartProps {
   /** Shown in place of the plot when no series has a point. */
   readonly emptyText?: ReactNode;
   readonly initialView?: "chart" | "table";
+  /** The title's heading level: 3 under a section's own heading, 2 where the chart is the section. */
+  readonly level?: 2 | 3;
   /**
    * The legend's name for the flag marker, from the caller's words, for example "Flagged reading".
    * One neutral label for every flag on the chart: the readout and the table carry each point's
@@ -74,7 +76,8 @@ function columnText(column: ChartColumn, series: readonly ChartSeriesInput[]): s
  * readout for the selected time that works by tap, drag, mouse, and keyboard; and a table view of
  * the same data. The model (scales, ticks, paths) lives in lineChartModel.ts.
  */
-export function LineChart({ title, description, axisLabel, series, reference, band, emptyText, initialView = "chart", flagLegend }: LineChartProps) {
+export function LineChart({ title, description, axisLabel, series, reference, band, emptyText, initialView = "chart", level = 3, flagLegend }: LineChartProps) {
+  const Title = `h${level}` as const;
   const titleId = useId();
   const hintId = useId();
   const [view, setView] = useState<"chart" | "table">(initialView);
@@ -120,7 +123,7 @@ export function LineChart({ title, description, axisLabel, series, reference, ba
     <figure aria-labelledby={titleId} className="bf-chart" ref={figureRef}>
       <div className="bf-chart__header">
         <div className="bf-chart__heading">
-          <h3 className="bf-chart__title" id={titleId}>{title}</h3>
+          <Title className="bf-chart__title" id={titleId}>{title}</Title>
           {description && <div className="bf-chart__description">{description}</div>}
         </div>
         {!model.empty && (

@@ -22,7 +22,7 @@ const only = new Set(process.argv.slice(3));
 
 // The canvas is square; the longest side of each cropped picture is scaled down to `size`.
 const CANVAS = 1400;
-const SIZE = { unit: 1000, part: 720 };
+const SIZE = { unit: 1000, part: 720, piece: 400 };
 const QUALITY = 0.78;
 
 const layers = { unit: true, tanks: false, bcd: false, diver: false };
@@ -38,6 +38,8 @@ const VIEWS = {
   lid: part("lid"), counterlungs: part("counterlungs"), loopHoses: part("loopHoses"), dsv: part("dsv"),
   electronics: part("electronics"), gasLines: part("gasLines"), oxygen: part("oxygen"), regulator: part("regulator"),
   controller: part("controller", { crop: { gen1: 0.29, gen2: 0.42 } }),
+  // One of the four cells: the first in the picture of them all.
+  cell: part("cells", { firstQuarter: true }),
   valves: { selected: { part: "diluent" }, alsoParts: ["oxygenMav"], step: "adv-and-mavs", home: true },
 };
 
@@ -78,11 +80,11 @@ try {
         const pen = copy.getContext("2d");
         pen.drawImage(canvas, 0, 0);
         const { data: pixels } = pen.getImageData(0, 0, copy.width, copy.height);
-        // The bounds of the artwork in the rows above `limit`.
-        const boundsAbove = (limit) => {
-          let [left, top, right, bottom] = [copy.width, limit, 0, 0];
+        // The bounds of the artwork above row `limit` and left of column `edge`.
+        const boundsAbove = (limit, edge = copy.width) => {
+          let [left, top, right, bottom] = [edge, limit, 0, 0];
           for (let y = 0; y < limit; y += 1) {
-            for (let x = 0; x < copy.width; x += 1) {
+            for (let x = 0; x < edge; x += 1) {
               if (pixels[(y * copy.width + x) * 4 + 3] < 8) continue;
               left = Math.min(left, x); right = Math.max(right, x);
               top = Math.min(top, y); bottom = Math.max(bottom, y);
@@ -92,6 +94,7 @@ try {
         };
         let [left, top, right, bottom] = boundsAbove(copy.height);
         if (view.crop) [left, top, right, bottom] = boundsAbove(top + Math.round((bottom - top) * view.crop[generation]));
+        if (view.firstQuarter) [left, top, right, bottom] = boundsAbove(Math.round((top + bottom) / 2), Math.round((left + right) / 2));
         scene.dispose();
         const [width, height] = [right - left + 1, bottom - top + 1];
         const scale = Math.min(1, longest / Math.max(width, height));
@@ -101,7 +104,7 @@ try {
         cropPen.drawImage(copy, left, top, width, height, 0, 0, crop.width, crop.height);
         const bytes = new Uint8Array(await (await crop.convertToBlob({ type: "image/webp", quality })).arrayBuffer());
         return { width: crop.width, height: crop.height, bytes: Array.from(bytes) };
-      }, { generation, view, layers, canvasSize: CANVAS, longest: view.selected ? SIZE.part : SIZE.unit, quality: QUALITY });
+      }, { generation, view, layers, canvasSize: CANVAS, longest: view.firstQuarter ? SIZE.piece : view.selected ? SIZE.part : SIZE.unit, quality: QUALITY });
       await writeFile(path.join(output, `${file}.webp`), Uint8Array.from(data.bytes));
       console.log(`${file}.webp ${String(data.width)}x${String(data.height)} ${String(Math.round(data.bytes.length / 1024))} KB`);
     }

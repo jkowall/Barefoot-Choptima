@@ -10,7 +10,7 @@ export interface StagePicture {
 }
 
 export interface StageProps {
-  /** The screen's title: the page's one level 1 heading. Left out only where the panel holds it. */
+  /** The screen's title: the page's one level 1 heading. Left out only where the lead or the panel holds it. */
   readonly title?: string;
   /** Keeps the title for assistive technology alone, where the panel leads with its own heading. */
   readonly titleHidden?: boolean;

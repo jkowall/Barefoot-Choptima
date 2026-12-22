@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
-import { CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
+import { cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
 import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
 import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellCheckLine, type Notice } from "../../engine/cells/messages";
-import { Button, Callout, CellIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, PlusIcon, ReasonDialog, StatusBadge, severityTone } from "../../ui";
+import { Button, Callout, ChevronLeftIcon, ConfirmDialog, DeleteIcon, ReasonDialog, Stage, StatusBadge, severityTone } from "../../ui";
 import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspectEvent, offeredActions, removeEvent, restoredByDeleting, retireEvent, type InstallPrompt } from "../cellActions";
 import { CellCheckReport, CellFlagBody } from "../cellCheck";
 import { runTitle } from "../content";
@@ -12,11 +12,15 @@ import { useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { CELLS, REPORT } from "../words";
+import { CELLS, REPORT, STAGE } from "../words";
 import { newerUnresolvedReading } from "../omitted";
 import { statsRuns } from "../stats";
 import { CellCharts } from "../status/charts";
+import { NoticeLines } from "../NoticeLines";
+import { cellStill } from "../stills";
 import { CellForm } from "./CellForm";
+import { CellList } from "./CellList";
+import { latestReadings } from "./latest";
 import { CellTrend } from "./Trend";
 import { cellHistoryLine } from "./historyLine";
 
@@ -30,97 +34,29 @@ export function Cells() {
   const cells = useApp((state) => state.cells);
   const currentCellId = useApp((state) => state.currentCellId);
   const [editing, setEditing] = useState<Editing>(undefined);
+  const [chosen, setChosen] = useState<CellPosition | undefined>(undefined);
 
   if (editing !== undefined) {
     const record = editing.kind === "edit" ? cells.find((entry) => entry.record.id === editing.cellId)?.record : undefined;
     return (
-      <div className="bf-screen">
-        <CellForm
-          onDone={(cellId) => {
-            setEditing(undefined);
-            if (cellId !== undefined) selectCell(cellId);
-          }}
-          record={record}
-        />
-      </div>
+      <CellForm
+        onDone={(cellId) => {
+          setEditing(undefined);
+          if (cellId !== undefined) selectCell(cellId);
+        }}
+        record={record}
+      />
     );
   }
 
   const open = currentCellId === undefined ? undefined : cells.find((entry) => entry.record.id === currentCellId);
   if (open !== undefined) return <CellPage entry={open} onEdit={() => setEditing({ kind: "edit", cellId: open.record.id })} />;
-  return <CellList cells={cells} onAdd={() => setEditing({ kind: "add" })} />;
-}
-
-function bySerial(a: CellEntry, b: CellEntry): number {
-  return a.record.serial < b.record.serial ? -1 : a.record.serial > b.record.serial ? 1 : 0;
-}
-
-function CellList({ cells, onAdd }: { readonly cells: readonly CellEntry[]; readonly onAdd: () => void }) {
-  const today = localCalendarDate(useNow(60_000));
-  const spares = cells.filter((entry) => entry.state.status === "spare").sort(bySerial);
-  const retired = cells.filter((entry) => entry.state.status === "retired").sort(bySerial);
-  return (
-    <div className="bf-screen">
-      <div className="bf-cells__intro">
-        <p className="bf-panel__note">{CELLS.intro}</p>
-        <Button icon={<PlusIcon />} onClick={onAdd} variant="primary">{CELLS.add}</Button>
-      </div>
-      <section aria-labelledby="cells-in-service" className="bf-panel">
-        <h2 className="bf-panel__title" id="cells-in-service">{CELLS.inServiceTitle}</h2>
-        <ul className="bf-cell-grid">
-          {CELL_POSITIONS.map((position) => {
-            const entry = cells.find((candidate) => candidate.state.status === "in-service" && candidate.state.position === position);
-            return (
-              <li key={position}>
-                <p className="bf-cell-grid__position">{CELLS.position(position)}</p>
-                {entry === undefined ? <p className="bf-cell-card bf-cell-card--empty">{CELLS.emptyPosition}</p> : <CellCard entry={entry} today={today} />}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      <section aria-labelledby="cells-spares" className="bf-panel">
-        <h2 className="bf-panel__title" id="cells-spares">{CELLS.sparesTitle}</h2>
-        {spares.length === 0 ? <p className="bf-panel__empty">{CELLS.noSpares}</p> : (
-          <ul className="bf-cell-list">{spares.map((entry) => <li key={entry.record.id}><CellCard entry={entry} today={today} /></li>)}</ul>
-        )}
-      </section>
-      <section aria-labelledby="cells-retired" className="bf-panel">
-        <h2 className="bf-panel__title" id="cells-retired">{CELLS.retiredTitle}</h2>
-        {retired.length === 0 ? <p className="bf-panel__empty">{CELLS.noRetired}</p> : (
-          <ul className="bf-cell-list">{retired.map((entry) => <li key={entry.record.id}><CellCard entry={entry} today={today} /></li>)}</ul>
-        )}
-      </section>
-    </div>
-  );
+  return <CellList chosen={chosen} onAdd={() => setEditing({ kind: "add" })} onChoose={setChosen} />;
 }
 
 function statusText(state: CellState): string {
   if (state.status === "in-service") return CELLS.statusInService(state.position ?? "");
   return state.status === "retired" ? CELLS.statusRetired : CELLS.statusSpare;
-}
-
-/** One cell in a list: serial, type, status, the expiry headline in its own severity, and a suspect mark. */
-function CellCard({ entry, today }: { readonly entry: CellEntry; readonly today: string }) {
-  const { record, state } = entry;
-  const expiry = cellExpiry(record);
-  const message = describeExpiry(expiry, expiryLevel(expiry, today), state.status, record.doNotUseAfter);
-  return (
-    // The content names the button, so its status, expiry, and suspect mark are announced with the serial.
-    <button className="bf-cell-card" onClick={() => selectCell(record.id)} type="button">
-      <span className="bf-cell-card__head">
-        <CellIcon />
-        <span className="bf-reading bf-cell-card__serial"><span className="bf-sr-only">{CELLS.serial} </span>{record.serial}</span>
-      </span>
-      <span className="bf-cell-card__type">{record.sensorType === "" ? CELLS.noType : record.sensorType}</span>
-      <span className="bf-cell-card__badges">
-        {state.status !== "in-service" && <StatusBadge tone="neutral">{statusText(state)}</StatusBadge>}
-        <StatusBadge tone={severityTone(message.severity)}>{message.headline}</StatusBadge>
-        {state.suspect && state.status !== "retired" && <StatusBadge tone={severityTone(SUSPECT_CELL_NOTE.severity)}>{CELLS.suspect}</StatusBadge>}
-      </span>
-      <ChevronRightIcon className="bf-icon bf-cell-card__chevron" />
-    </button>
-  );
 }
 
 type Dialog =
@@ -161,49 +97,68 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     else void act((context) => installEvent(state, position, context));
   };
 
-  return (
-    <div className="bf-screen bf-cell-page">
-      <div className="bf-cell-page__top">
-        <Button icon={<ChevronLeftIcon />} onClick={() => selectCell(undefined)} variant="quiet">{CELLS.back}</Button>
-      </div>
-      <header className="bf-cell-page__header">
-        <h2 className="bf-cell-page__serial"><span className="bf-sr-only">{CELLS.serial} </span><span className="bf-reading">{record.serial}</span></h2>
-        <p className="bf-cell-page__status">
-          <StatusBadge tone="neutral">{statusText(state)}</StatusBadge>
-          {state.suspect && state.status !== "retired" && <StatusBadge tone={severityTone(SUSPECT_CELL_NOTE.severity)}>{CELLS.suspect}</StatusBadge>}
-        </p>
-      </header>
+  const suspect = state.suspect && state.status !== "retired";
+  const { air, oxygen } = latestReadings(points, runs, { cellId: record.id });
+  const ratio = [...points].reverse().find((point) => point.ratio !== undefined)?.ratio;
 
+  return (
+    <>
+      <Stage
+        back={<Button icon={<ChevronLeftIcon />} onClick={() => selectCell(undefined)} variant="secondary">{CELLS.back}</Button>}
+        illustration={STAGE.illustration}
+        lead={
+          <div className="bf-cell-page__lead">
+            {state.position !== undefined && <p aria-hidden="true" className="bf-stage__number">{state.position}</p>}
+            <h1 className="bf-cell-page__serial"><span className="bf-sr-only">{CELLS.serial} </span>{record.serial}</h1>
+            {record.sensorType !== "" && <p>{record.sensorType}</p>}
+            <p className="bf-cell-page__status">
+              <span>{statusText(state)}</span>
+              {suspect && <StatusBadge tone={severityTone(SUSPECT_CELL_NOTE.severity)}>{CELLS.suspect}</StatusBadge>}
+            </p>
+          </div>
+        }
+        picture={settings?.generation === undefined ? undefined : cellStill(settings.generation)}
+        size="short"
+      />
+      <div className="bf-screen bf-cell-page">
       <OutcomeCallout message={message} />
-      {state.suspect && state.status !== "retired" && (
+      {suspect && (
         <Callout title={SUSPECT_CELL_NOTE.text} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>
           {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
         </Callout>
       )}
 
-      <div className="bf-screen__columns">
-        <section aria-labelledby="cell-expiry" className="bf-panel">
-          <h2 className="bf-panel__title" id="cell-expiry">{CELLS.expiryTitle}</h2>
-          <Callout title={expiryMessage.headline} tone={severityTone(expiryMessage.severity)}>
-            {[expiryMessage.detail, expiryMessage.basis, ...expiryMessage.missing, expiryMessage.action].filter((line) => line !== "").map((line) => <p key={line}>{line}</p>)}
-          </Callout>
-        </section>
+      <section aria-labelledby="cell-expiry" className="bf-panel">
+        <h2 className="bf-panel__title" id="cell-expiry">{CELLS.expiryTitle}</h2>
+        <Callout title={expiryMessage.headline} tone={severityTone(expiryMessage.severity)}>
+          {[expiryMessage.detail, expiryMessage.basis, ...expiryMessage.missing, expiryMessage.action].filter((line) => line !== "").map((line) => <p key={line}>{line}</p>)}
+        </Callout>
+      </section>
 
-        <section aria-labelledby="cell-details" className="bf-panel">
-          <h2 className="bf-panel__title" id="cell-details">{CELLS.detailsTitle}</h2>
-          <dl className="bf-facts bf-facts--inline">
-            <Fact label={CELLS.serial} value={record.serial} mono />
-            <Fact label={CELLS.sensorType} value={record.sensorType} />
-            <Fact label={CELLS.manufactureMonth} value={record.manufactureMonth} mono />
-            <Fact label={CELLS.labelDate} value={record.doNotUseAfter} mono />
-            <Fact label={CELLS.unpackagedOn} value={record.unpackagedOn} mono />
-            <Fact label={CELLS.notes} value={record.notes} />
-          </dl>
-          <div className="bf-cell-page__actions">
-            <Button onClick={onEdit} variant="secondary">{CELLS.edit}</Button>
-          </div>
-        </section>
-      </div>
+      {points.length > 0 && (
+        <dl aria-label={CELLS.latestReadings} className="bf-counts bf-cell-page__figures">
+          <div><dt>{CELLS.lastAir}</dt><dd>{air?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+          <div><dt>{CELLS.lastOxygen}</dt><dd>{oxygen?.raw ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+          <div><dt>{CELLS.lastRatio}</dt><dd>{ratio?.toFixed(2) ?? <span className="bf-counts__none">{CELLS.none}</span>}</dd></div>
+        </dl>
+      )}
+
+      <LatestCheck cellId={record.id} points={points} runs={runs} />
+
+      <section aria-labelledby="cell-details" className="bf-panel">
+        <h2 className="bf-panel__title" id="cell-details">{CELLS.detailsTitle}</h2>
+        <dl className="bf-facts bf-facts--rows">
+          <Fact label={CELLS.serial} value={record.serial} mono />
+          <Fact label={CELLS.sensorType} value={record.sensorType} />
+          <Fact label={CELLS.manufactureMonth} value={record.manufactureMonth} mono />
+          <Fact label={CELLS.labelDate} value={record.doNotUseAfter} mono />
+          <Fact label={CELLS.unpackagedOn} value={record.unpackagedOn} mono />
+          <Fact label={CELLS.notes} value={record.notes} />
+        </dl>
+        <div className="bf-cell-page__actions">
+          <Button onClick={onEdit} variant="secondary">{CELLS.edit}</Button>
+        </div>
+      </section>
 
       <section aria-labelledby="cell-actions" className="bf-panel">
         <h2 className="bf-panel__title" id="cell-actions">{CELLS.actionsTitle}</h2>
@@ -225,7 +180,6 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         )}
       </section>
 
-      <LatestCheck cellId={record.id} points={points} runs={runs} />
       <section aria-labelledby="cell-charts" className="bf-panel">
         <h2 className="bf-panel__title" id="cell-charts">{CELLS.chartsTitle}</h2>
         <CellCharts current={thresholds(settings)} emptyText={CELLS.noReadings} lines={[{ id: record.id, label: record.serial, slot: 0, points, byPosition: false }]} runs={statsRuns(runs)} />
@@ -311,7 +265,8 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         open={dialog?.kind === "delete"}
         title={CELLS.deleteTitle}
       />
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -345,7 +300,7 @@ function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readon
       {latest === undefined || report === undefined ? (
         <>
           <p className="bf-panel__empty">{CELLS.noCheck}</p>
-          <Callout title={SURFACE_CHECK_NOTE.text} tone={severityTone(SURFACE_CHECK_NOTE.severity)} />
+          <NoticeLines notices={[SURFACE_CHECK_NOTE]} />
         </>
       ) : (
         <>
@@ -452,7 +407,7 @@ function Readings({ points, runs }: { readonly points: readonly CellPoint[]; rea
             </div>
           </div>
           {/* Every reading here is a surface reading, checked or not, so the standing note always shows. */}
-          <Callout title={SURFACE_CHECK_NOTE.text} tone={severityTone(SURFACE_CHECK_NOTE.severity)} />
+          <NoticeLines notices={[SURFACE_CHECK_NOTE]} />
         </>
       )}
     </section>

@@ -233,6 +233,9 @@
   .bf-stage__figure[data-part]:not([data-grounded]) .bf-stage__picture { right: 15%; left: 15%; width: 70%; }
   .bf-stage[data-lead] .bf-stage__picture { right: var(--bf-space-3); bottom: 2rem; left: 26%; width: calc(74% - var(--bf-space-3)); height: calc(100% - 9rem); }
   .bf-stage__figure[data-grounded] .bf-stage__picture { bottom: 0; height: calc(100% - 9rem); }
+  /* In a narrow column the picture stands under the figures. */
+  .bf-shell[data-stage="narrow"] .bf-stage__lead { width: 100%; flex: none; }
+  .bf-shell[data-stage="narrow"] .bf-stage[data-lead] .bf-stage__picture { top: 20rem; right: var(--bf-space-8); left: var(--bf-space-8); width: calc(100% - 2 * var(--bf-space-8)); height: calc(100% - 24rem); object-position: center top; }
   .bf-stage__lead { width: 11rem; align-content: space-evenly; font-size: var(--bf-text-md); }
   .bf-stage__number { font-size: 4.5rem; }
   .bf-stage__figureline { font-size: var(--bf-text-md); }

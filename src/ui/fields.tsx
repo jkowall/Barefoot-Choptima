@@ -203,7 +203,7 @@ export interface ChoiceOption<T extends string> {
  * `message` is a flag under the options (for example an InlineFlag saying a choice is needed),
  * tied to the group for a screen reader along with the hint.
  */
-export function SegmentedChoice<T extends string>({ label, value, options, onChange, hint, name, message, mark }: {
+export function SegmentedChoice<T extends string>({ label, value, options, onChange, hint, name, message, mark, joined = false }: {
   readonly label: string;
   readonly value: T | undefined;
   readonly options: readonly ChoiceOption<T>[];
@@ -213,6 +213,8 @@ export function SegmentedChoice<T extends string>({ label, value, options, onCha
   readonly message?: ReactNode;
   /** Marks a field this app added. */
   readonly mark?: FieldMarkView;
+  /** One row of joined segments, for a control over what a screen shows. The label and the hint are for a screen reader alone. */
+  readonly joined?: boolean;
 }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
@@ -220,8 +222,8 @@ export function SegmentedChoice<T extends string>({ label, value, options, onCha
   const markId = mark ? `${id}-mark` : undefined;
   const describedBy = [markId, messageId, hintId].filter(Boolean).join(" ") || undefined;
   return (
-    <fieldset aria-describedby={describedBy} className="bf-choice">
-      <legend className="bf-field__label">{label}</legend>
+    <fieldset aria-describedby={describedBy} className={joined ? "bf-choice bf-choice--joined" : "bf-choice"}>
+      <legend className={joined ? "bf-sr-only" : "bf-field__label"}>{label}</legend>
       {mark && <AddedFieldMark id={markId} mark={mark} />}
       <div className="bf-choice__options" data-count={options.length}>
         {options.map((option) => {
@@ -237,14 +239,14 @@ export function SegmentedChoice<T extends string>({ label, value, options, onCha
                 type="radio"
                 value={option.value}
               />
-              <span aria-hidden="true" className="bf-choice__mark">{selected && <CheckIcon />}</span>
+              {!joined && <span aria-hidden="true" className="bf-choice__mark">{selected && <CheckIcon />}</span>}
               <span className="bf-choice__label">{option.label}</span>
             </label>
           );
         })}
       </div>
       {message && <div className="bf-choice__message" id={messageId}>{message}</div>}
-      {hint && <p className="bf-field__hint" id={hintId}>{hint}</p>}
+      {hint && <p className={joined ? "bf-sr-only" : "bf-field__hint"} id={hintId}>{hint}</p>}
     </fieldset>
   );
 }

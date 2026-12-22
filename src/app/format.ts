@@ -44,6 +44,22 @@ export function formatTimeOrDay(instant: string, nowMs: number): string {
   return localCalendarDate(ms) === localCalendarDate(nowMs) ? shortTimeFormat.format(ms) : dayFormat.format(ms);
 }
 
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
+const weekdayYearFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+
+/** "Sat, Dec 19" in local time, with the year for a day in another year than `nowMs`. */
+export function formatDay(instant: string, nowMs: number): string {
+  const ms = Date.parse(instant);
+  if (Number.isNaN(ms)) return instant;
+  return (new Date(ms).getFullYear() === new Date(nowMs).getFullYear() ? weekdayFormat : weekdayYearFormat).format(ms);
+}
+
+/** "9:14 AM" in local time, without the leading zero, for a list of times. */
+export function formatClock(instant: string): string {
+  const ms = Date.parse(instant);
+  return Number.isNaN(ms) ? instant : shortTimeFormat.format(ms);
+}
+
 /** A span split at its largest unit, for a figure set large: "2 h 41 min" as "2 h" and "41 min". */
 export function splitSpan(totalSeconds: number): readonly [string, string] {
   const [value, unit, ...rest] = formatSpan(totalSeconds).split(" ");

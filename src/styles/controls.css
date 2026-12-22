@@ -203,6 +203,17 @@ textarea.bf-text-input { min-height: 7rem; resize: vertical; }
   .bf-choice__option:not([data-selected]):not([data-disabled]):hover { background: var(--bf-surface-2); }
 }
 
+/* Joined: one row of segments, for what a screen shows. The chosen one is filled and heavier. */
+.bf-choice--joined .bf-choice__options { display: flex; gap: 0; }
+.bf-choice--joined .bf-choice__option { min-height: var(--bf-target-min); flex: 1 1 0; justify-content: center; padding: var(--bf-space-1); border-radius: 0; font-size: 15px; font-weight: 600; text-align: center; }
+.bf-choice--joined .bf-choice__option + .bf-choice__option { border-left-width: 0; }
+.bf-choice--joined .bf-choice__option:first-child { border-radius: var(--bf-radius-lg) 0 0 var(--bf-radius-lg); }
+.bf-choice--joined .bf-choice__option:last-child { border-radius: 0 var(--bf-radius-lg) var(--bf-radius-lg) 0; }
+.bf-choice--joined .bf-choice__option:focus-within { z-index: 1; }
+@media (min-width: 720px) {
+  .bf-choice--joined { max-width: 28rem; }
+}
+
 /* Toggle: a switch that also writes its state out. On is cream with a check. */
 .bf-toggle {
   display: flex;

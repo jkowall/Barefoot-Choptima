@@ -38,6 +38,11 @@ export function partStill(generation: UnitGeneration, part: PicturedPart): Stage
   return { src: file(generation, part), label: parts[part], ...(GROUNDED.has(part) ? { grounded: true } : {}) };
 }
 
+/** One oxygen cell. */
+export function cellStill(generation: UnitGeneration): StagePicture {
+  return { src: file(generation, "cell"), label: STAGE.oneCell };
+}
+
 /** Whether the diver's equipment setup replaces the part these stills show. */
 function replaced(part: PartId, unit: UnitOptions): boolean {
   switch (part) {

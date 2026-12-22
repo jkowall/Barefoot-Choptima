@@ -70,6 +70,8 @@ interface AppState {
   readonly currentCellId?: string;
   /** The run History shows as a build sheet. Never in the address bar. */
   readonly currentSheetRunId?: string;
+  /** True while Status shows the 3D explorer, opened there or from Today. */
+  readonly exploring?: boolean;
   /** A Settings group to bring into view when Settings opens, for example from Today's storage line. */
   readonly settingsSection?: "storage";
   /** True after the app was opened from a Preflight tag, until the diver acts on Today's prompt or closes it. */
@@ -427,6 +429,11 @@ export async function deleteRun(runId: string): Promise<StorageError | undefined
 
 export function selectCell(cellId: string | undefined): void {
   useApp.setState(cellId === undefined ? { currentCellId: undefined } : { currentCellId: cellId });
+}
+
+/** Opens or closes the 3D explorer on Status. The model loads only once it is asked for. */
+export function showExplorer(open: boolean): void {
+  useApp.setState({ exploring: open });
 }
 
 /** Asks Settings to bring a group into view when it opens. Cleared once Settings has done so. */

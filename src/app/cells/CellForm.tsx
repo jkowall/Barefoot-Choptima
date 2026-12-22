@@ -3,13 +3,14 @@ import { suggestManufactureMonth } from "../../engine";
 import type { CellRecord } from "../../engine";
 import { parseCalendarDate, parseYearMonth } from "../../engine/cells/dates";
 import { describeDateCodeSuggestion } from "../../engine/cells/messages";
-import { Button, Callout, InlineFlag, severityTone, TextField } from "../../ui";
+import { Button, Callout, InlineFlag, severityTone, Stage, TextField } from "../../ui";
 import { localCalendarDate } from "../format";
 import { useNow } from "../hooks";
 import { CELL_SERIAL_MAX_LENGTH, CELL_TYPE_MAX_LENGTH, NOTE_MAX_LENGTH } from "../limits";
-import { saveCellRecord } from "../store";
+import { cellStill } from "../stills";
+import { saveCellRecord, useApp } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
-import { CELL_FORM } from "../words";
+import { CELL_FORM, STAGE } from "../words";
 
 type Fields = Omit<CellRecord, "id" | "updated" | "deleted">;
 
@@ -57,6 +58,8 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
   const [tried, setTried] = useState(false);
   const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  const generation = useApp((state) => state.settings?.generation);
+  const title = record === undefined ? CELL_FORM.addTitle : CELL_FORM.editTitle;
 
   const now = useNow(60_000);
   const problems = cellFormProblems({ serial, month, label, unpackaged });
@@ -74,10 +77,11 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
   };
 
   return (
-    <section aria-labelledby="cell-form-title" className="bf-panel bf-cell-form">
-      <h2 className="bf-panel__title" id="cell-form-title">{record === undefined ? CELL_FORM.addTitle : CELL_FORM.editTitle}</h2>
-      <p className="bf-panel__note">{CELL_FORM.intro}</p>
+    <>
+      <Stage note={CELL_FORM.intro} picture={generation === undefined ? undefined : cellStill(generation)} illustration={STAGE.illustration} size="band" title={title} />
+      <div className="bf-screen">
       <form
+        aria-label={title}
         className="bf-cell-form__fields"
         noValidate
         onSubmit={(event) => {
@@ -106,6 +110,7 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
           <Button disabled={saving} type="submit" variant="primary">{CELL_FORM.save}</Button>
         </div>
       </form>
-    </section>
+      </div>
+    </>
   );
 }

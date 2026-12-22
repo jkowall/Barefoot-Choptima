@@ -68,7 +68,7 @@
  * Version 13 follows review of version 12: a flag whose largest percentage and largest bar fell at
  * different times states each on its own, and a middle reading of 0 is said to be 0 at least once.
  * Version 14 says "in another sample" there, since two samples can share a time. The approved flag
- * is unchanged; the sentences new in versions 13 and 14 are not yet proofread.
+ * is unchanged; the owner approved the sentences new in versions 13 and 14 on 21 December 2026.
  */
 
 export interface AlertWordingEntry {

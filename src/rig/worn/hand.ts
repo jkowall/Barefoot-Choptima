@@ -38,7 +38,7 @@ function subdivide(points: Vector3[], faces: Quad[]) {
 
 // Local axes run out through the back of the hand, along the forearm and
 // across the palm from index to little finger. The origin is inside the seal.
-function palm() {
+function palm(pointing: boolean) {
   const points: Vector3[] = [], faces: Quad[] = [];
   const point = (x: number, y: number, z: number) => points.push(new Vector3(x, y, z)) - 1;
   function join(a: number[], b: number[], skipThumb = false, nailAt = -1) {
@@ -112,8 +112,9 @@ function palm() {
   const { back, pad, thumb, outer } = rows.at(-1)!;
   const webs = [thumb, point(-1, 98, -21), point(1, 97, 0), point(-1, 93, 21), outer];
   // Root height, length beyond the web, radius and resting curl (radians).
-  const fingers = [[95, 75, 10.6, .49], [97, 82, 10.9, .66], [94, 76, 10.2, .8], [87, 61, 8.9, .98]];
-  fingers.forEach(([y, length, radius, curl], i) => {
+  const curl = pointing ? [.18, 1.94, 2.16, 2.32] : [.49, .66, .8, .98];
+  const fingers = [[95, 75, 10.6], [97, 82, 10.9], [94, 76, 10.2], [87, 61, 8.9]];
+  fingers.forEach(([y, length, radius], i) => {
     const k = 2 * i;
     const base = [back[k + 1], back[k], webs[i], pad[k], pad[k + 1], pad[k + 2], webs[i + 1], back[k + 2]];
     const center = points[back[k + 1]].clone().lerp(points[pad[k + 1]], .5);
@@ -123,8 +124,8 @@ function palm() {
     for (const [at, bend, scale] of [[.13, .18, 1.05], [.35, .22, .98], [.43, .32, 1.06],
       [.51, .62, .96], [.67, .71, .86], [.74, .83, .91], [.8, .98, .86], [.95, 1, .83], [1, 1, .49]]) {
       const distance = length * (at - previous);
-      center.x -= distance * Math.sin(curl * bend);
-      center.y += distance * Math.cos(curl * bend);
+      center.x -= distance * Math.sin(curl[i] * bend);
+      center.y += distance * Math.cos(curl[i] * bend);
       center.z += distance * (i - 1.5) * .009;
       path.push([center.x, center.y, center.z, radius * scale]);
       previous = at;
@@ -154,8 +155,8 @@ function palm() {
   return subdivide(first.points, first.faces);
 }
 
-export function hand(layer: Layer, sign: number) {
-  const { points, faces } = palm();
+export function hand(layer: Layer, sign: number, pose: "rest" | "point" = "rest") {
+  const { points, faces } = palm(pose === "point");
   const skin: number[] = [], nails: number[] = [];
   for (const { corners: [a, b, c, d], nail } of faces) {
     const indices = nail ? nails : skin;

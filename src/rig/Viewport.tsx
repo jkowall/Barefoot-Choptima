@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { UnitGeneration } from "../checklists/types";
 import { defaultUnit } from "./config";
-import { cueLabel } from "./guide";
+import { cueLabel, sealLubricant, sealTiming } from "./guide";
 import type { Selection } from "./parts";
 import type { Playback } from "./playback";
 import type { CameraCommand, Details, Face, View, createScene } from "./scene";
@@ -121,6 +121,7 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
   });
   useEffect(() => { setAspect(); }, [rear]);
   const guide = phase === "visible" && view.cue && playback;
+  const bottle = guide && view.cue?.seal && guide.percent / 100 < sealTiming.clear;
   const label = guide && (guide.playing ? "Pause" : guide.percent === 100 ? "Replay" : "Play");
   return (
     <div className={view.cue ? "rig-preview rig-preview--guide" : "rig-preview"}>
@@ -154,7 +155,8 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
         </div>
       )}
       {guide && (
-        <div className="rig-playback" data-reduced={guide.reduced ? "" : undefined} role="group" aria-label="Step motion">
+        <div className="rig-playback" data-reduced={guide.reduced ? "" : undefined} role="group" aria-label="Step motion"
+          aria-description={bottle ? `${sealLubricant}, ${cueLabel(view.cue!, guide.percent)}` : undefined}>
           {guide.reduced ? <span>Position</span> : (
             <button type="button" className="rig-action" aria-label={label + " step motion"} onClick={() => scene.current?.play("toggle")}>
               <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -166,7 +168,8 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
           )}
           <input type="range" min="0" max="100" step="1" aria-label="Step motion position" value={guide.percent}
             onChange={event => scene.current?.play(Number(event.target.value))} />
-          <span className="rig-playback__label" data-pressure={view.cue!.breath ? "" : undefined}>{cueLabel(view.cue!, guide.percent)}</span>
+          <span className="rig-playback__label" data-pressure={view.cue!.breath ? "" : undefined}
+            data-seal={view.cue!.seal?.end}>{cueLabel(view.cue!, guide.percent)}</span>
         </div>
       )}
     </div>

@@ -289,6 +289,59 @@ test("assembly playback follows the focused step without advancing it or writing
   expect(errors).toEqual([]);
 });
 
+test("Build replays each seal separately and keeps the bottle name accessible on a phone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await acceptAndSetUp(page, "First generation");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Build");
+  await runUntil(page, "11");
+  const preview = stage(page);
+  const motion = preview.getByRole("group", { name: "Step motion" });
+  const label = preview.locator(".rig-playback__label");
+  const slider = preview.getByRole("slider", { name: "Step motion position" });
+  for (const [step, name, detail] of [[11, "Head", "Premix tube O-ring"], [12, "Lid", "Water trap"]] as const) {
+    await expect(shown(page)).toHaveText(name);
+    await expect(slider).toHaveValue("100");
+    await expect(label).toHaveText(name);
+    await slider.press("Home");
+    await expect(label).toHaveText("as needed");
+    await expect(motion).toHaveAccessibleDescription("Tribolube 71, as needed");
+    const start = await preview.locator("canvas").screenshot();
+    await slider.press("End");
+    await expect.poll(async () => (await preview.locator("canvas").screenshot()).equals(start)).toBe(false);
+    const seated = await preview.locator("canvas").screenshot();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await preview.getByRole("button", { name: "Zoom in" }).click();
+    await preview.getByRole("button", { name: "Replay step motion" }).click();
+    await expect(label).toHaveText("as needed");
+    await preview.getByRole("button", { name: "Rotate left" }).click();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(slider).toHaveValue("100");
+    await expect.poll(async () => (await preview.locator("canvas").screenshot()).equals(seated)).toBe(true);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await preview.getByRole("button", { name: "Replay step motion" }).click();
+    await preview.getByRole("button", { name: "Pause step motion" }).click();
+    await expect(label).toHaveText("as needed");
+    await expect(motion).toHaveAccessibleDescription("Tribolube 71, as needed");
+    await expect(label).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Enlarge 3D" }).click();
+    await slider.press("Home");
+    for (let i = 0; i < 5; i++) await slider.press("PageUp");
+    await expect(label).toHaveText(detail);
+    await expect(motion).toHaveAccessibleDescription("");
+    expect(await activeStepNumber(page)).toBe(step);
+    await page.getByRole("button", { name: "Shrink 3D" }).click();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 1024 });
+    await completeActive(page);
+  }
+  await page.getByRole("button", { name: "Continue to Oxygen calibration" }).click();
+  await expect(preview.getByRole("group", { name: "Step motion" })).toHaveCount(0);
+  expect(await activeStepNumber(page)).toBe(13);
+});
+
 test("a run shows the live model on a phone, which can enlarge it and keeps it from step to step", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));

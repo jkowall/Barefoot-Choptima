@@ -7,6 +7,7 @@ import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Sel
 import { controlsFor } from "./controls";
 import { coverAngle, diverAngle, fit, focusAngle, gearAngle, projectedBounds, rigRotation, shadowFrame, transition, wearerAngle, type DiverPose, type Pose } from "./framing";
 import { markingFor } from "./marking";
+import { sealReplay } from "./lubrication";
 import { benchFor, canisterStep, hiddenForLoading, type Cue } from "./guide";
 import { bindClip, playback, type Playback } from "./playback";
 import { inTurns, turn } from "./turns";
@@ -285,6 +286,9 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
   let animation: ((time: number) => boolean) | undefined;
   let flight: ((time: number) => boolean) | undefined;
   let mark: ReturnType<typeof markingFor> | undefined;
+  let seal: ReturnType<typeof sealReplay> | undefined;
+  let sealFrame: (() => Pose) | undefined;
+  let manualFrom: Pose | undefined;
   let breath: ReturnType<typeof breathe> | undefined;
   let clip: ReturnType<typeof playback> | undefined;
   let inView = false;
@@ -349,8 +353,25 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     camera.updateProjectionMatrix();
     controls.update();
   }
-  const stopFlight = () => { flight = undefined; };
+  const stopFlight = () => {
+    flight = undefined;
+    manualFrom = sealFrame?.();
+  };
   controls.addEventListener("start", stopFlight);
+
+  // Keep the user's adjustments relative to the moving seal. A new replay
+  // starts with the same close-up even after inspecting the seated end.
+  function followSeal(pose: Pose) {
+    if (!manualFrom) return applyPose(pose);
+    const previous = manualFrom;
+    manualFrom = pose;
+    if (pose === previous) return;
+    applyPose({
+      direction: direction().applyQuaternion(new T.Quaternion().setFromUnitVectors(previous.direction, pose.direction)),
+      target: controls.target.clone().sub(previous.target).add(pose.target),
+      zoom: T.MathUtils.clamp(camera.zoom * pose.zoom / previous.zoom, controls.minZoom, controls.maxZoom),
+    });
+  }
 
   function subject(mesh: T.Mesh) {
     if (mark?.meshes.has(mesh)) return true;
@@ -403,26 +424,34 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       return !!item && (item.motions.includes("cover") || item.selection.part === "scrubber" || item.selection.part === "electronics");
     };
     const include = inspectCover ? cover : selection ? subject : undefined;
-    const measure = () => bounds.union(projectedBounds(world, angle, include, worn.diver));
+    let seated: T.Box3 | undefined;
+    const measure = (progress?: number) => {
+      const box = projectedBounds(world, angle, include, worn.diver);
+      if (seal && mode === "focus" && progress === 1) seated = box;
+      bounds.union(box);
+    };
     if (clip) clip.measure(measure);
     else measure();
     if (bounds.isEmpty()) bounds.copy(projectedBounds(world, angle, undefined, worn.diver));
     if (bounds.isEmpty()) return;
     const display = selection && !selection.detail && (selection.part === "controller" || selection.part === "hud");
     const coverage = canisterStep(last.step) || last.cue?.apart ? .93 : last.cue?.breath ? .8 : inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
-    const end = fit(bounds, angle, ratio, coverage);
+    const overview = fit(bounds, angle, ratio, coverage);
     if (selection && !last.isolated) {
       const minSpan = display ? .155 : selection.part === "dsv" ? .205 : .115;
-      end.zoom = Math.min(end.zoom, 2 * Math.min(1, ratio) / minSpan);
+      overview.zoom = Math.min(overview.zoom, 2 * Math.min(1, ratio) / minSpan);
     }
-    stopFlight();
+    flight = undefined;
+    manualFrom = undefined;
+    sealFrame = seal && seated ? seal.frame(overview, fit(seated, angle, ratio, coverage), ratio) : undefined;
+    const end = sealFrame?.() ?? overview;
     if (smooth && !motion.matches) {
       const start = { direction: direction(), target: controls.target.clone(), zoom: camera.zoom };
       let begin: number | undefined;
       flight = time => {
         begin ??= time;
         const t = Math.min(1, (time - begin) / 540);
-        applyPose(transition(start, end, t));
+        applyPose(transition(start, sealFrame?.() ?? end, t));
         return t < 1;
       };
     } else applyPose(end);
@@ -432,7 +461,7 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
   function lightSubject() {
     const bounds = new T.Box3();
     const measure = () => bounds.union(projectedBounds(world, keyOffset,
-      obj => obj.castShadow && (!focused || surfaces.has(obj) || !!mark?.meshes.has(obj))));
+      obj => obj.castShadow && (!focused || surfaces.has(obj) || !!mark?.meshes.has(obj) || !!seal?.meshes.has(obj))));
     if (clip) clip.measure(measure);
     else measure();
     if (bounds.isEmpty()) return;
@@ -557,11 +586,15 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     showSurfaces(view);
     if (clip && newSubject) {
       clip.restore();
-      if (mark) {
-        mark.props.removeFromParent();
-        release(mark.props);
-        mark = undefined;
+      for (const overlay of [mark, seal]) {
+        if (!overlay) continue;
+        overlay.props.removeFromParent();
+        release(overlay.props);
       }
+      mark = undefined;
+      seal = undefined;
+      sealFrame = undefined;
+      manualFrom = undefined;
       breath?.remove();
       breath = undefined;
       clip = undefined;
@@ -598,13 +631,16 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     if (view.cue && !clip) {
       mark = markingFor(view.step, unit.scrubber);
       const cue = view.cue;
+      if (cue.seal) seal = sealReplay(cue.seal, unit[cue.seal.end], accent);
       const sample = bindClip(cue, tagged, actuators.keys());
       breath = cue.breath && breathe(generation, world, partIds.map(id => unit[id]));
       clip = playback(t => {
         sample(t);
         mark?.sample(t);
+        seal?.sample(t);
         if (cue.breath) breath?.sample(cue.breath(t));
       }, state => {
+        if (sealFrame && !flight) followSeal(sealFrame());
         renderer.shadowMap.needsUpdate = true;
         onPlayback?.(state);
       }, motion.matches, performance.now(), was ? 600 : 350, view.cue);
@@ -615,7 +651,7 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       frame(cover ? "cover" : changed("rearZipper") ? "rear" : "home", animate && !layerChange);
     } else if (refit || fitMotion) {
       const home = subjectChange || layerChange || poseChange;
-      const mode = focused ? resize && !flight ? "current" : "focus" : home ? "home" : "current";
+      const mode = focused ? resize && !flight && !sealFrame ? "current" : "focus" : home ? "home" : "current";
       frame(mode, !!was && (!resize || !!flight) && !layerChange && !poseChange);
     }
     lightSubject();
@@ -665,7 +701,7 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     const uv = new T.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
     ray.setFromCamera(uv, camera);
     const visible: T.Object3D[] = [];
-    world.traverseVisible(obj => { if (obj instanceof T.Mesh && !mark?.meshes.has(obj) && obj.material !== ghost && obj.material !== shell) visible.push(obj); });
+    world.traverseVisible(obj => { if (obj instanceof T.Mesh && !mark?.meshes.has(obj) && !seal?.meshes.has(obj) && obj.material !== ghost && obj.material !== shell) visible.push(obj); });
     const first = ray.intersectObjects(visible, false)[0]?.object;
     return first instanceof T.Mesh ? surfaces.get(first)?.selection : undefined;
   };
@@ -703,7 +739,8 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       animation?.(Infinity);
       animation = undefined;
       flight?.(Infinity);
-      stopFlight();
+      flight = undefined;
+      manualFrom = undefined;
     }
     clip?.preference(motion.matches);
     schedule();
@@ -734,6 +771,10 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
   onResize();
   await turn();
   return { update, command, play(action: number | "toggle") {
+    if (seal && (action === 0 || (action === "toggle" && seal.atEnd))) {
+      manualFrom = undefined;
+      if (!sealFrame) command("focus");
+    }
     clip?.control(action, performance.now());
     schedule();
   }, dispose() {

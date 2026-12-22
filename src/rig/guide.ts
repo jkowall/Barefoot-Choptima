@@ -15,6 +15,8 @@ type Track = {
 
 export interface Cue {
   tracks: readonly Track[];
+  /** One end of the canister, with the seal in close-up before it moves. */
+  seal?: { end: "head" | "lid"; travel: number };
   /** What the clip shows, beside its position. "Assembly" unless it says otherwise. */
   label?: string | ((progress: number) => string);
   /** The clip takes the parts away from their seats, and ends with them apart. */
@@ -57,15 +59,29 @@ const granularPlug = plug(-.62);
 
 // Start with the long premix tube just clear of the canister rim.
 const headTravel = .251;
-const closeCanister: Cue = {
-  bench: ["scrubber", "head", "cells", "solenoid", "lid"],
-  tracks: [
-    { targets: head, offset: [headTravel, 0, 0], during: [0, .72] },
-    { targets: [{ part: "lid" }], offset: [-headTravel, 0, 0], during: [0, .72] },
-    seat(["headLock", "lidLock"], [.72, 1]),
-  ],
-  extremes: [.86],
-};
+export const sealLubricant = "Tribolube 71";
+export const sealTiming = { contact: .12, lift: .38, clear: .46, pullBack: .60, travel: .73, lock: .91 };
+
+function installEnd(end: "head" | "lid"): Cue {
+  const isHead = end === "head";
+  // Keep the canister clear of the seal and the bottle in the initial close-up.
+  const travel = isHead ? .4 : -.4;
+  return {
+    seal: { end, travel },
+    bench: isHead ? ["scrubber", "head", "cells", "solenoid"] : ["scrubber", "head", "cells", "solenoid", "lid"],
+    label: t => {
+      if (t < sealTiming.clear) return "as needed";
+      if (t < sealTiming.pullBack) return isHead ? "Premix tube O-ring" : "Water trap";
+      return isHead ? "Head" : "Lid";
+    },
+    duration: 7200,
+    extremes: [sealTiming.contact, .25, sealTiming.lift, .5, .95],
+    tracks: [
+      { targets: isHead ? head : [{ part: "lid" }], offset: [travel, 0, 0], during: [sealTiming.travel, sealTiming.lock] },
+      seat([isHead ? "headLock" : "lidLock"], [sealTiming.lock, 1]),
+    ],
+  };
+}
 
 // The canister taken apart in two rows: the canister and the head above, what goes in or on them
 // below. Each part clears the canister along its axis before it moves down to its place.
@@ -118,8 +134,8 @@ export const cues: Readonly<Record<string, Cue>> = {
     tracks: [{ targets: [{ part: "scrubber", detail: "Absorbent cartridge" }], offset: [-.348, 0, 0], during: [.54, 1] }],
   },
   "bore-plug": plug(-1.95),
-  "install-head": closeCanister,
-  "install-lid": closeCanister,
+  "install-head": installEnd("head"),
+  "install-lid": installEnd("lid"),
   "water-trap-tubes": tubes(false),
   "mount-canister": {
     bench: ["bag", "counterlungs", "scrubber", "lid", "head", "cells", "solenoid"],

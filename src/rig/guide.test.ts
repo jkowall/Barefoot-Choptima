@@ -1,9 +1,11 @@
-import { Box3, Mesh, Vector3, type Object3D } from "three";
-import { describe, expect, it } from "vitest";
+import { Box3, Color, Mesh, Vector3, type Object3D } from "three";
+import { describe, expect, it, vi } from "vitest";
 import { CHECKLISTS, UNIT_GENERATIONS } from "../checklists";
 import { defaultUnit, type Media } from "./config";
 import { focusAngle, projectedBounds } from "./framing";
-import { benchFor, cueFor, cueLabel, cues, hiddenForLoading, inTray, seatedAt } from "./guide";
+import { benchFor, cueFor, cueLabel, cues, hiddenForLoading, inTray, seatedAt, sealTiming } from "./guide";
+import { sealReplay } from "./lubrication";
+import { flatSeal } from "./unit/canister";
 import { canDetach, keyOf, partIds, stepPart, type Selection } from "./parts";
 import { bindClip, playback, type Playback } from "./playback";
 import { markingFor } from "./marking";
@@ -94,21 +96,27 @@ describe("read-only assembly illustrations", () => {
         }
       }
       if (id === "install-head" || id === "install-lid") {
-        expect(cue.bench).toEqual(["scrubber", "head", "cells", "solenoid", "lid"]);
-        expect(inTray(cue, [{ part: id === "install-head" ? "lid" : "head" }])).toBe(true);
-        unit.head.updateMatrixWorld(true);
-        const tube = unit.head.getObjectByName("Premix tube")!;
-        expect(new Box3().setFromObject(tube).min.x).toBeGreaterThan(new Box3().setFromObject(unit.scrubber).max.x);
-        for (const t of [0, .25, .5, .72, .86, 1]) {
+        const head = id === "install-head";
+        const fixed = head ? unit.lid : unit.head, moving = head ? unit.head : unit.lid;
+        expect(cue.bench).toEqual(["scrubber", "head", "cells", "solenoid", ...(head ? [] : ["lid"])]);
+        expect(inTray(cue, [{ part: "lid" }])).toBe(!head);
+        expect(inTray(cue, [{ part: "head" }])).toBe(true);
+        if (head) {
+          unit.head.updateMatrixWorld(true);
+          const tube = unit.head.getObjectByName("Premix tube")!;
+          expect(new Box3().setFromObject(tube).min.x).toBeGreaterThan(new Box3().setFromObject(unit.scrubber).max.x);
+        }
+        const initial = moving.position.x;
+        expect(head ? initial : -initial).toBeGreaterThan(0);
+        for (const t of [0, .25, .5, .73, .82, .91, .955, 1]) {
           sample(t);
-          const x = unit.head.position.x;
-          expect(x).toBeCloseTo(-unit.lid.position.x, 10);
-          expect(x > 0).toBe(t < .72);
+          expect(fixed.position.length()).toBe(0);
+          expect(fixed.children[0].rotation.x).toBe(0);
+          expect(moving.position.x).toBeCloseTo(t <= .73 ? initial : t === .82 ? initial / 2 : 0);
           expect(unit.head.position).toEqual(unit.cells.position);
           expect(unit.head.position).toEqual(unit.solenoid.position);
-          const angle = unit.head.children[0].rotation.x;
-          expect(angle).toBeCloseTo(-unit.lid.children[0].rotation.x, 10);
-          expect(angle).toBeCloseTo(t <= .72 ? .58 : t === 1 ? 0 : .29, 8);
+          const angle = moving.children[0].rotation.x * (head ? 1 : -1);
+          expect(angle).toBeCloseTo(t <= .91 ? .58 : t === 1 ? 0 : .29, 8);
         }
       }
       sample(.52);
@@ -119,6 +127,70 @@ describe("read-only assembly illustrations", () => {
       sample(seated);
       const final = state();
       expect(final.every((value, i) => Math.abs(value - resting[i]) < 1e-9), id).toBe(true);
+    }
+  });
+
+  it("prints the name and grade on the bottle mesh for both ends", ({ onTestFinished }) => {
+    const { unit } = rigged("gen2", "cartridge");
+    const ink = { fillRect: vi.fn(), strokeText: vi.fn(), fillText: vi.fn() };
+    const canvas = { getContext: () => ink };
+    vi.stubGlobal("document", { createElement: () => canvas });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    for (const end of ["head", "lid"] as const) {
+      ink.fillText.mockClear();
+      const replay = sealReplay(cues["install-" + end].seal!, unit[end], new Color());
+      expect(ink.fillText.mock.calls.map(([text]) => text)).toEqual(["Tribolube", "71"]);
+      const bottle = replay.application.container;
+      expect(bottle.children.some(o => o instanceof Mesh && o.material.map?.image === canvas)).toBe(true);
+      replay.props.removeFromParent();
+    }
+  });
+
+  it.each(UNIT_GENERATIONS)("keeps the %s fingertip on the active seal and the props out of the other cues", generation => {
+    const { unit, tagged, joints } = rigged(generation, "granular");
+    const y = generation === "gen1" ? -.218 : -.065;
+    expect(Object.keys(cues).filter(id => cues[id].seal)).toEqual(["install-head", "install-lid"]);
+    for (const end of ["head", "lid"] as const) {
+      const cue = cues["install-" + end];
+      const sample = bindClip(cue, tagged, joints);
+      const cap = unit[end];
+      const replay = sealReplay(cue.seal!, cap, new Color());
+      const { tools, finger, container, film } = replay.application;
+      const seek = (t: number) => { sample(t); replay.sample(t); cap.updateMatrixWorld(true); };
+      const side = end === "head" ? 1 : -1;
+      const point = new Vector3();
+      const skin = (finger.getObjectByName("Hand · skin") as Mesh).geometry.attributes.position;
+      for (const t of [sealTiming.contact, .25, sealTiming.lift, .25]) {
+        seek(t);
+        expect(cueLabel(cue, t * 100)).toBe("as needed");
+        // Mirroring the hand for the lid must leave the lettering facing forward and readable.
+        expect(container.matrixWorld.determinant()).toBeGreaterThan(0);
+        expect(container.getWorldDirection(new Vector3()).dot(new Vector3(-side, 0, .66).normalize())).toBeCloseTo(1);
+        expect(tools.visible && container.visible && !replay.detail.visible).toBe(true);
+        const tip = finger.getWorldPosition(new Vector3());
+        expect((tip.x - cap.position.x) * side * 1000).toBeCloseTo(flatSeal.face);
+        const radius = Math.hypot(tip.y - y, tip.z) * 1000;
+        expect(radius).toBeGreaterThan(flatSeal.inner);
+        expect(radius).toBeLessThan(flatSeal.outer);
+        const mesh = finger.getObjectByName("Hand · skin")!;
+        let gap = Infinity;
+        for (let i = 0; i < skin.count; i++) {
+          gap = Math.min(gap, point.fromBufferAttribute(skin, i).applyMatrix4(mesh.matrixWorld).distanceTo(tip));
+        }
+        expect(gap).toBeLessThan(.0001);
+        if (t === .25) expect(film.geometry.drawRange.count).toBe(film.geometry.index!.count / 2);
+      }
+      seek(.52);
+      expect([tools.visible, replay.detail.visible]).toEqual([false, true]);
+      expect(cueLabel(cue, 52)).toBe(end === "head" ? "Premix tube O-ring" : "Water trap");
+      seek(1);
+      expect([tools.visible, replay.detail.visible]).toEqual([false, false]);
+      seek(0);
+      expect(film.geometry.drawRange.count).toBe(0);
+      expect(tools.visible).toBe(true);
+      expect([...replay.meshes].every(mesh => !tagged.has(mesh))).toBe(true);
+      seek(1);
+      replay.props.removeFromParent();
     }
   });
 

@@ -342,6 +342,48 @@ test("Build replays each seal separately and keeps the bottle name accessible on
   expect(await activeStepNumber(page)).toBe(13);
 });
 
+test("Build 17 and 20 replay both bag seals before the canister or hoses move", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await acceptAndSetUp(page, "Second generation");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await startList(page, "Build");
+  const preview = stage(page);
+  const motion = preview.getByRole("group", { name: "Step motion" });
+  const slider = motion.getByRole("slider");
+  const label = motion.locator(".rig-playback__label");
+  for (const [step, part] of [[17, "Canister"], [20, "Loop hoses"]] as const) {
+    await runUntil(page, String(step));
+    await expect(slider).toHaveValue("100");
+    await expect(label).toHaveText(part);
+    await expect(motion).toHaveAccessibleDescription("");
+    await slider.press("Home");
+    await slider.press("PageUp");
+    await expect(label).toHaveText("Exhale seal");
+    await expect(motion).toHaveAccessibleDescription("Exhale seal on the bag, Tribolube 71");
+    const exhale = await preview.locator("canvas").screenshot();
+    for (let i = 0; i < 4; i++) await slider.press("PageUp");
+    await expect(label).toHaveText("Inhale seal");
+    await expect(motion).toHaveAccessibleDescription("Inhale seal on the bag, Tribolube 71");
+    await expect.poll(async () => (await preview.locator("canvas").screenshot()).equals(exhale)).toBe(false);
+    await slider.press("End");
+    await expect(label).toHaveText(part);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await motion.getByRole("button", { name: "Replay step motion" }).click();
+    await motion.getByRole("button", { name: "Pause step motion" }).click();
+    await expect(label).toHaveText("Exhale seal");
+    await expect(label).toBeInViewport({ ratio: 1 });
+    expect(await activeStepNumber(page)).toBe(step);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 1024 });
+    await expect(slider).toHaveValue("100");
+    await completeActive(page);
+    if (step === 17) await expect(motion).toHaveCount(0);
+    else await expect(motion).toHaveAccessibleDescription("");
+  }
+});
+
 test("a run shows the live model on a phone, which can enlarge it and keeps it from step to step", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));

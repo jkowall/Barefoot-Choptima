@@ -7,12 +7,13 @@ import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Sel
 import { controlsFor } from "./controls";
 import { coverAngle, diverAngle, fit, focusAngle, gearAngle, projectedBounds, rigRotation, shadowFrame, transition, wearerAngle, type DiverPose, type Pose } from "./framing";
 import { markingFor } from "./marking";
-import { sealReplay } from "./lubrication";
-import { benchFor, canisterStep, hiddenForLoading, type Cue } from "./guide";
+import { bagSealReplay, sealReplay } from "./lubrication";
+import { bagTiming, benchFor, canisterStep, hiddenForLoading, type Cue } from "./guide";
 import { bindClip, playback, type Playback } from "./playback";
 import { inTurns, turn } from "./turns";
 import { unitInPieces } from "./unit";
 import { breathe } from "./unit/breath";
+import { lowerSocket } from "./unit/counterlungPorts";
 import { poseMotion, tiltLoop } from "./unit/geometry";
 import { webgl } from "./webgl";
 import { bcd, diver, tanks } from "./worn";
@@ -286,7 +287,7 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
   let animation: ((time: number) => boolean) | undefined;
   let flight: ((time: number) => boolean) | undefined;
   let mark: ReturnType<typeof markingFor> | undefined;
-  let seal: ReturnType<typeof sealReplay> | undefined;
+  let seal: ReturnType<typeof sealReplay | typeof bagSealReplay> | undefined;
   let sealFrame: (() => Pose) | undefined;
   let manualFrom: Pose | undefined;
   let breath: ReturnType<typeof breathe> | undefined;
@@ -475,6 +476,14 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     renderer.shadowMap.needsUpdate = true;
   }
 
+  // Only the bag and its tubes are on the bench during the two close-ups.
+  // Bring the mating parts into view as the camera pulls back.
+  function showParts(view: View, close: boolean) {
+    const bench = benchFor(view.step, view.cue);
+    for (const id of partIds) unit[id].visible = (view.isolated || view.layers.unit)
+      && (close ? id === "bag" || id === "counterlungs" : !bench || bench.includes(id));
+  }
+
   function showSurfaces(view: View) {
     const { layers, isolated, selected, rig, spread, tray, cue, alsoParts } = view;
     const fittings = new Set(isolated && selected ? controlsFor(selected, rig, generation)
@@ -483,8 +492,7 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       ? [selected.part, ...alsoParts ?? []].flatMap(part => behindCover[part] ?? []) : undefined;
     const lungsShown = selected?.part === "counterlungs" || !!alsoParts?.includes("counterlungs");
     const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
-    const bench = benchFor(view.step, cue);
-    for (const id of partIds) unit[id].visible = (isolated || layers.unit) && (!bench || bench.includes(id));
+    showParts(view, false);
     for (const [obj, { selection, normal, motions }] of surfaces) {
       const covered = !isolated && !!alsoParts?.includes(selection.part);
       const active = covered || (selection.part === selected?.part && (!selected.detail || selection.detail === selected.detail));
@@ -500,7 +508,8 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
         || (selected?.part === "head" && selection.part === "solenoid")
         || (selected?.part === "electronics" && selection.part === "power" && !selection.detail?.startsWith("Controller"))
         || motions.some(id => fittings.has(id));
-      const cutaway = context || (reveal?.includes(selection.part) && !covered && !(view.actions?.includes("cover") && motions.includes("cover")))
+      const cutaway = context || (reveal?.includes(selection.part) && !covered && !(view.actions?.includes("cover") && motions.includes("cover"))
+        && !(cue?.bagSeal === "canister" && obj.name === lowerSocket))
         || (isolated && selected?.detail === "Granular absorbent" && !active);
       obj.visible = within && !empty && (!detached || active) && !hiddenForLoading(view.step, selection.detail, cue);
       obj.receiveShadow = !detached && !cutaway;
@@ -584,7 +593,6 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     if (operate || poseChange || newSubject || layerChange || was?.spread !== spread) {
       uncovered = focused || (!operate && !poseChange && newSubject && !!selected && layers.unit);
     }
-    showSurfaces(view);
     if (clip && newSubject) {
       clip.restore();
       for (const overlay of [mark, seal]) {
@@ -600,6 +608,7 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       breath = undefined;
       clip = undefined;
     }
+    showSurfaces(view);
     const moves: ((progress: number) => void)[] = [];
     let fitMotion = was?.spread !== spread;
     for (const [node, from] of actuators) {
@@ -633,12 +642,14 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
       mark = markingFor(view.step, unit.scrubber);
       const cue = view.cue;
       if (cue.seal) seal = sealReplay(cue.seal, unit[cue.seal.end], accent);
+      if (cue.bagSeal) seal = bagSealReplay(cue.bagSeal, generation === "gen1", unit.bag);
       const sample = bindClip(cue, tagged, actuators.keys());
       breath = cue.breath && breathe(generation, world, partIds.map(id => unit[id]));
       clip = playback(t => {
         sample(t);
         mark?.sample(t);
         seal?.sample(t);
+        if (cue.bagSeal) showParts(view, t < (bagTiming.pullBack + bagTiming.travel) / 2);
         if (cue.breath) breath?.sample(cue.breath(t));
       }, state => {
         if (sealFrame && !flight) followSeal(sealFrame());

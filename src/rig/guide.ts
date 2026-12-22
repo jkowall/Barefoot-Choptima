@@ -1,6 +1,7 @@
 import type { Media } from "./config";
 import type { UnitGeneration } from "../checklists/types";
 import type { PartId, Selection } from "./parts";
+import type { Connection } from "./unit/counterlungPorts";
 import { waterTrapLength } from "./unit/waterTraps";
 
 type Window = readonly [start: number, end: number];
@@ -17,6 +18,8 @@ export interface Cue {
   tracks: readonly Track[];
   /** One end of the canister, with the seal in close-up before it moves. */
   seal?: { end: "head" | "lid"; travel: number };
+  /** Two stationary sealing faces on the bag, before either connection moves. */
+  bagSeal?: Connection;
   /** What the clip shows, beside its position. "Assembly" unless it says otherwise. */
   label?: string | ((progress: number) => string);
   /** The clip takes the parts away from their seats, and ends with them apart. */
@@ -61,6 +64,32 @@ const granularPlug = plug(-.62);
 const headTravel = .251;
 export const sealLubricant = "Tribolube 71";
 export const sealTiming = { contact: .12, lift: .38, clear: .46, pullBack: .60, travel: .73, lock: .91 };
+export const bagTiming = { wipe: .25, second: .37, pullBack: .62, travel: .76 };
+
+// Sample the same hand motion at each port, with time to move between the two.
+export function bagStroke(t: number) {
+  const second = t >= bagTiming.second;
+  const local = t - (second ? bagTiming.second : 0);
+  return { side: second ? 1 : -1, progress: Math.min(1, local / bagTiming.wipe) * sealTiming.clear };
+}
+
+export function lubricantLabel(cue: Cue, percent: number) {
+  const t = percent / 100;
+  if (cue.bagSeal && bagStroke(t).progress < sealTiming.clear) return `${cueLabel(cue, percent)} on the bag, ${sealLubricant}`;
+  if (cue.seal && t < sealTiming.clear) return `${sealLubricant}, ${cueLabel(cue, percent)}`;
+}
+
+function bagCloseUps(bagSeal: Connection) {
+  return {
+    bagSeal, duration: 9400,
+    extremes: [.14, bagTiming.wipe, bagTiming.second, .51, bagTiming.pullBack, bagTiming.travel],
+    label: (t: number) => {
+      if (t >= bagTiming.pullBack) return bagSeal === "canister" ? "Canister" : "Loop hoses";
+      if (t >= bagTiming.wipe && t < bagTiming.second) return "Bag seals";
+      return bagStroke(t).side < 0 ? "Exhale seal" : "Inhale seal";
+    },
+  };
+}
 
 function installEnd(end: "head" | "lid"): Cue {
   const isHead = end === "head";
@@ -138,11 +167,15 @@ export const cues: Readonly<Record<string, Cue>> = {
   "install-lid": installEnd("lid"),
   "water-trap-tubes": tubes(false),
   "mount-canister": {
+    ...bagCloseUps("canister"),
     bench: ["bag", "counterlungs", "scrubber", "lid", "head", "cells", "solenoid"],
-    tracks: [{ targets: [{ part: "scrubber" }, { part: "lid" }, ...head], offset: [0, -.104, .035], during: [0, 1] }],
+    tracks: [{ targets: [{ part: "scrubber" }, { part: "lid" }, ...head], offset: [0, -.104, .035], during: [bagTiming.travel, 1] }],
   },
   "dsv-stereo-check": { uses: ["dsv", "loopHoses"], tracks: [seat(["inhaleDsv", "exhaleDsv"])] },
-  "connect-loop-hoses": { uses: ["dsv", "loopHoses"], tracks: [seat(["inhaleLung", "exhaleLung"])] },
+  "connect-loop-hoses": {
+    ...bagCloseUps("hoses"),
+    uses: ["bag", "dsv", "loopHoses"], tracks: [seat(["inhaleLung", "exhaleLung"], [bagTiming.travel, 1])],
+  },
   "route-cables": {
     uses: ["controller", "hud", "head", "power"],
     tracks: [seat(["controllerPlug", "hudPlug"], [0, .42]), seat(["soloSlide", "oboeSlide"], [.33, 1])],

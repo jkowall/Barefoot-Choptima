@@ -1,7 +1,8 @@
 import * as T from "three";
 import { transition, type Pose } from "./framing";
-import { remaining, sealLubricant, sealTiming, type Cue } from "./guide";
+import { bagStroke, bagTiming, remaining, sealLubricant, sealTiming, type Cue } from "./guide";
 import { flatSeal } from "./unit/canister";
+import { bagPort, type Connection } from "./unit/counterlungPorts";
 import { Layer } from "./worn/geometry";
 import { hand } from "./worn/hand";
 
@@ -85,24 +86,23 @@ function applicator() {
 
 // Local +X goes into the seal face. A short arc illustrates contact without
 // specifying an amount, a number of passes or a result. All poses are seekable.
-function wipe(radius: number, sign: number) {
+function wipe(radius: number, surface: "bag" | "head" | "lid") {
   const finger = applicator(), container = bottle();
-  // The lid mirrors the hand. Undo that reflection for the bottle so the
-  // lettering stays readable from the close-up camera on either side.
-  container.scale.set(1.32 * sign, 1, 1.32);
-  container.rotation.y = Math.atan2(closeUp.x, closeUp.z);
-  const start = -.39, arc = 1.34, segments = 80;
+  const bag = surface === "bag";
+  const start = bag ? -1.08 : -.39, arc = bag ? 1.98 : 1.34, segments = 80;
+  const width = bag ? .0015 : .002;
   const film = new T.Mesh(
-    new T.RingGeometry(radius - .002, radius + .002, segments, 1, start, arc).rotateY(-Math.PI / 2),
+    new T.RingGeometry(radius - width, radius + width, segments, 1, start, arc).rotateY(-Math.PI / 2),
     new T.MeshStandardMaterial({ color: 0xe9e2d2, roughness: .16, transparent: true,
       side: T.DoubleSide, depthWrite: false }),
   );
   film.position.x = -.00025;
-  const tools = new T.Group();
-  tools.add(container, finger, film);
+  const tools = new T.Group(), pad = new T.Group();
+  pad.add(finger, film);
+  tools.add(container, pad);
   const { contact, lift, clear } = sealTiming;
   return {
-    tools, finger, film, container,
+    tools, pad, finger, film, container,
     sample(t: number) {
       tools.visible = t < clear;
       const stroke = 1 - remaining(t, [contact, lift]);
@@ -110,9 +110,77 @@ function wipe(radius: number, sign: number) {
       const gap = remaining(t, [0, contact]) + away;
       const angle = start + arc * stroke;
       finger.position.set(-.028 * gap, radius * Math.sin(angle) + .026 * gap, radius * Math.cos(angle) + .034 * gap);
-      container.position.set(-.25, .078 + .16 * away, .032);
       film.geometry.setDrawRange(0, Math.round(segments * stroke) * 6);
-      film.material.opacity = .48 * (1 - away);
+      film.material.opacity = (bag ? .72 : .48) * (1 - away);
+      return away;
+    },
+  };
+}
+
+// Keep the pad on the face of the bag fitting. Local +Z points across the
+// screen so the hand approaches from the right even on opposite elbows.
+function portView(connection: Connection, first: boolean, side: number) {
+  const { center, normal, radius } = bagPort(connection, first, side);
+  const direction = normal.clone().add(new T.Vector3(0, 0, .66)).normalize();
+  const right = new T.Vector3(0, 1, 0).cross(direction).normalize();
+  const up = direction.clone().cross(right);
+  const inward = normal.negate();
+  const across = right.clone().projectOnPlane(inward).normalize();
+  const basis = new T.Matrix4().makeBasis(inward, across.clone().cross(inward), across);
+  return {
+    center: center.multiplyScalar(.001), direction, right, up, radius: radius / 1000,
+    rotation: new T.Quaternion().setFromRotationMatrix(basis),
+    facing: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(right, up, direction)),
+  };
+}
+
+export function bagSealReplay(connection: Connection, first: boolean, bag: T.Group) {
+  const exhale = portView(connection, first, -1), inhale = portView(connection, first, 1);
+  const props = new T.Group();
+  bag.add(props);
+  const application = wipe(exhale.radius, "bag");
+  const { tools, pad, container } = application;
+  // The bottle faces the viewer independently of the sloping or side-facing socket.
+  container.scale.setScalar(.86);
+  props.add(tools);
+  const meshes = new Set<T.Mesh>();
+  props.traverse(o => { if (o instanceof T.Mesh) meshes.add(o); });
+  let progress = 0;
+  return {
+    props, meshes, application,
+    get atEnd() { return progress === 1; },
+    sample(t: number) {
+      progress = t;
+      const stroke = bagStroke(t);
+      const port = stroke.side < 0 ? exhale : inhale;
+      const lift = application.sample(stroke.progress);
+      tools.position.copy(port.center);
+      pad.quaternion.copy(port.rotation);
+      container.quaternion.copy(port.facing);
+      container.position.copy(port.right).multiplyScalar(-.069)
+        .addScaledVector(port.up, .008 + .12 * lift).addScaledVector(port.direction, .09);
+    },
+    frame(wide: Pose, seated: Pose, aspect: number) {
+      const close = (port: typeof exhale): Pose => ({
+        target: port.center.clone().addScaledVector(port.right, -.012),
+        direction: port.direction, zoom: Math.min(2 / .141, 2 * aspect / .19),
+      });
+      const left = close(exhale), right = close(inhale);
+      const { wipe, second, pullBack, travel } = bagTiming;
+      return () => {
+        if (progress <= wipe) return left;
+        if (progress < second) {
+          // Pull back across the bag so both sockets stay in context as the view turns.
+          const t = (progress - wipe) / (second - wipe);
+          const between = transition(left, right, t);
+          const span = exhale.center.distanceTo(inhale.center) + .12;
+          between.zoom = T.MathUtils.lerp(left.zoom, Math.min(left.zoom, 2 * aspect / span), Math.sin(t * Math.PI) ** 2);
+          return between;
+        }
+        if (progress <= pullBack) return right;
+        if (progress < travel) return transition(right, wide, (progress - pullBack) / (travel - pullBack));
+        return transition(wide, seated, (progress - travel) / (1 - travel));
+      };
     },
   };
 }
@@ -125,7 +193,10 @@ export function sealReplay(seal: NonNullable<Cue["seal"]>, end: T.Group, accent:
   props.position.set(sign * flatSeal.face / 1000, y, 0);
   props.scale.x = sign;
   end.add(props);
-  const application = wipe((flatSeal.outer - 3) / 1000, sign);
+  const application = wipe((flatSeal.outer - 3) / 1000, seal.end);
+  // Undo the lid's reflection for the bottle so the lettering stays readable.
+  application.container.scale.set(1.32 * sign, 1, 1.32);
+  application.container.rotation.y = Math.atan2(closeUp.x, closeUp.z);
   // Call out the tube ring or the water trap separately, after the hand leaves.
   const detail = new T.Mesh(new T.TorusGeometry(head ? .006 : .021, head ? .0016 : .002, 12, 48)
     .rotateY(Math.PI / 2), new T.MeshBasicMaterial());
@@ -142,7 +213,8 @@ export function sealReplay(seal: NonNullable<Cue["seal"]>, end: T.Group, accent:
     get atEnd() { return progress === 1; },
     sample(t: number) {
       progress = t;
-      application.sample(t);
+      const lift = application.sample(t);
+      application.container.position.set(-.25, .078 + .16 * lift, .032);
       detail.visible = t >= sealTiming.clear && t < sealTiming.pullBack;
     },
     frame(wide: Pose, seated: Pose, aspect: number) {

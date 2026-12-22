@@ -274,13 +274,16 @@ function buildCorpus() {
 
   // The in-water comparison: both stretch kinds at two thresholds, and every comparison branch
   // (millivolts, nothing compared, two cells, unchecked samples, no flag, one flag, two flags).
-  const DIVE_THRESHOLDS = [{ bar: 0.2, seconds: 30 }, { bar: 0.15, seconds: 60 }];
+  const DIVE_THRESHOLDS = [{ percent: 20, seconds: 30 }, { percent: 15, seconds: 60 }];
   // The wording never reads a stretch's sample indexes, so the pinned inputs leave them out.
-  const apart = { kind: "apart", cells: [2], fromSeconds: 605, toSeconds: 671, largestBar: 0.284 } as Omit<DivergenceStretch, "fromSample" | "toSample"> as DivergenceStretch;
-  const disagree = { kind: "disagree", cells: [0, 1], fromSeconds: 59, toSeconds: 3725, largestBar: 0.5 } as Omit<DivergenceStretch, "fromSample" | "toSample"> as DivergenceStretch;
+  const apart = { kind: "apart", cells: [2], fromSeconds: 605, toSeconds: 671, largestPercent: 23.67, largestBar: 0.284, largestTogether: true } as Omit<DivergenceStretch, "fromSample" | "toSample"> as DivergenceStretch;
+  const disagree = { kind: "disagree", cells: [0, 1], fromSeconds: 59, toSeconds: 3725, largestPercent: 40, largestBar: 0.5, largestTogether: true } as Omit<DivergenceStretch, "fromSample" | "toSample"> as DivergenceStretch;
+  // A middle reading of 0 has no percentage. JSON has no Infinity, so its input is pinned as text.
+  const middleZero = { ...apart, largestPercent: Infinity, largestBar: 1.2 };
+  const separate = { ...apart, largestPercent: 40, largestBar: 0.3, largestTogether: false };
   const full = (total: number) => [0, 1, 2].map((cell) => ({ cell, readings: total }));
   const comparison = (stretches: readonly DivergenceStretch[], compared: number, total: number, coverage = full(total)): DivergenceResult =>
-    ({ thresholds: { bar: 0.2, seconds: 30 }, stretches, comparedSamples: compared, totalSamples: total, gaps: 0, longestSpanSeconds: total * 10, coverage });
+    ({ thresholds: { percent: 20, seconds: 30 }, stretches, comparedSamples: compared, totalSamples: total, gaps: 0, longestSpanSeconds: total * 10, coverage });
   const comparisonInputs: { result: DivergenceResult | undefined; unit: "mv" | "ppo2"; cells: number; skipped?: number }[] = [
     { result: undefined, unit: "mv", cells: 3 },
     { result: comparison([], 0, 0), unit: "ppo2", cells: 3 },
@@ -301,11 +304,11 @@ function buildCorpus() {
     MILLIVOLT_NOTE: divergenceMessages.MILLIVOLT_NOTE,
     NOT_SAVED_NOTE: divergenceMessages.NOT_SAVED_NOTE,
     cellInLog: [0, 1, 2].map((input) => ({ input, output: divergenceMessages.cellInLog(input) })),
-    formatBar: [0, 0.2, 0.284, 1].map((input) => ({ input, output: divergenceMessages.formatBar(input) })),
+    formatGapPercent: [20, 20.01, 23.67, 40.00000000000001, 100].map((input) => ({ input, output: divergenceMessages.formatGapPercent(input) })),
     formatGap: [0.2, 0.201, 0.284, 0.3000000000000001, 1].map((input) => ({ input, output: divergenceMessages.formatGap(input) })),
     formatDiveTime: [0, 59.6, 605, 3725].map((input) => ({ input, output: divergenceMessages.formatDiveTime(input) })),
     thresholdLine: DIVE_THRESHOLDS.map((input) => ({ input, output: divergenceMessages.thresholdLine(input) })),
-    describeStretch: [apart, disagree].flatMap((stretch) => DIVE_THRESHOLDS.map((thresholds) => ({ input: { stretch, thresholds }, output: divergenceMessages.describeStretch(stretch, thresholds) }))),
+    describeStretch: [apart, disagree, middleZero, separate, { ...disagree, largestTogether: false }].flatMap((stretch) => DIVE_THRESHOLDS.map((thresholds) => ({ input: { stretch: Number.isFinite(stretch.largestPercent) ? stretch : { ...stretch, largestPercent: "Infinity" }, thresholds }, output: divergenceMessages.describeStretch(stretch, thresholds) }))),
     describeComparison: comparisonInputs.map((input) => ({ input, output: divergenceMessages.describeComparison(input.result, input.unit, input.cells, input.skipped ?? 0) })),
   };
 

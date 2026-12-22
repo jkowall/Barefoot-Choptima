@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
-  cellUnitConflicts, cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_CELL_SLOTS, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN,
+  cellUnitConflicts, cellUnitStated, compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, detectColumns, DIVE_LOG_CELL_SLOTS, DIVE_LOG_MAX_CHARACTERS, DIVERGENCE_PERCENT_MAX, DIVERGENCE_PERCENT_MIN,
   DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN, gapBefore, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, namedCells, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated,
 } from "../../engine";
 import type { DiveLog, DiveLogMapping, DivergenceStretch, DivergenceThresholds } from "../../engine";
@@ -44,7 +44,7 @@ export function DiveLogPanel() {
   const inputId = useId();
   const [loaded, setLoaded] = useState<Loaded | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
-  const [barText, setBarText] = useState(String(DEFAULT_DIVERGENCE_THRESHOLDS.bar));
+  const [percentText, setPercentText] = useState(String(DEFAULT_DIVERGENCE_THRESHOLDS.percent));
   const [secondsText, setSecondsText] = useState(String(DEFAULT_DIVERGENCE_THRESHOLDS.seconds));
   // Each file read gets a number; only the latest one may show what it read, so a slow read that
   // finishes after Close or after a newer file is opened is dropped.
@@ -68,7 +68,7 @@ export function DiveLogPanel() {
     }
     if (mine !== request.current) return;
     // The thresholds are for one comparison: a new file starts from the defaults again.
-    setBarText(String(DEFAULT_DIVERGENCE_THRESHOLDS.bar));
+    setPercentText(String(DEFAULT_DIVERGENCE_THRESHOLDS.percent));
     setSecondsText(String(DEFAULT_DIVERGENCE_THRESHOLDS.seconds));
     let rows: string[][];
     try {
@@ -83,16 +83,14 @@ export function DiveLogPanel() {
     setLoaded({ name: file.name, rows, recognized: mapping !== undefined, unitKnown: mapping !== undefined && cellUnitStated(rows, mapping), timeKnown: mapping !== undefined && timeUnitStated(rows, mapping), ...(mapping === undefined ? {} : { mapping }) });
   };
 
-  const bar = logNumber(barText);
+  const percent = logNumber(percentText);
   const seconds = logNumber(secondsText);
-  // At most two decimals, so the threshold the report states is exactly the one compared.
-  const barDecimals = /[.,](\d+)$/.exec(barText.trim())?.[1]?.length ?? 0;
-  const barOk = bar !== undefined && barDecimals <= DIVERGENCE_BAR_DECIMALS && bar >= DIVERGENCE_BAR_MIN && bar <= DIVERGENCE_BAR_MAX;
+  const percentOk = percent !== undefined && Number.isInteger(percent) && percent >= DIVERGENCE_PERCENT_MIN && percent <= DIVERGENCE_PERCENT_MAX;
   const secondsOk = seconds !== undefined && Number.isInteger(seconds) && seconds >= DIVERGENCE_SECONDS_MIN && seconds <= DIVERGENCE_SECONDS_MAX;
   // Nothing is compared with a threshold the diver did not type: an invalid one stops the comparison.
   // Kept by value, and the log by its rows and columns, so Status's minute tick or a range change
   // neither reads the file again nor repeats the comparison.
-  const thresholds = useMemo<DivergenceThresholds | undefined>(() => (barOk && secondsOk ? { bar, seconds } : undefined), [barOk, secondsOk, bar, seconds]);
+  const thresholds = useMemo<DivergenceThresholds | undefined>(() => (percentOk && secondsOk ? { percent, seconds } : undefined), [percentOk, secondsOk, percent, seconds]);
   const rows = loaded?.rows;
   const mapping = loaded?.mapping;
   const log = useMemo(() => (rows === undefined || mapping === undefined ? undefined : readDiveLog(rows, mapping)), [rows, mapping]);
@@ -117,7 +115,7 @@ export function DiveLogPanel() {
           <ColumnPicker loaded={loaded} onChange={(mapping, change) => setLoaded({ ...loaded, mapping, ...known(loaded, mapping, change) })} />
           <div className="bf-dive__thresholds" role="group" aria-label={DIVE_LOG.thresholdsTitle}>
             <p className="bf-panel__note">{DIVE_LOG.thresholdsNote}</p>
-            <NumberField flag={barOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.barHint(String(DIVERGENCE_BAR_MIN), String(DIVERGENCE_BAR_MAX))} label={DIVE_LOG.barLabel} onChange={setBarText} unit="bar" value={barText} />
+            <NumberField flag={percentOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.percentHint(String(DIVERGENCE_PERCENT_MIN), String(DIVERGENCE_PERCENT_MAX))} label={DIVE_LOG.percentLabel} onChange={setPercentText} unit="%" unitName="percent" value={percentText} />
             <NumberField flag={secondsOk ? undefined : DIVE_LOG.refused} flagTone="caution" hint={DIVE_LOG.secondsHint(String(DIVERGENCE_SECONDS_MIN), String(DIVERGENCE_SECONDS_MAX))} label={DIVE_LOG.secondsLabel} onChange={setSecondsText} unit="s" unitName="seconds" value={secondsText} />
           </div>
           {conflicts.length > 0 && <Callout title={DIVE_LOG.unitConflict(conflicts.map((cell) => `cell ${String(cell + 1)}`).join(" and "))} tone="caution" />}

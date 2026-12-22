@@ -189,6 +189,8 @@ export const TODAY = {
   prebreathe: "Prebreathe step",
   ago: (text: string) => `${text} ago`,
   buildOrder: "The clocks of two devices do not agree on which build came last. The app goes by the older one.",
+  /** The same, when the one it goes by is dated later than now: the lines beside it say what to do. */
+  buildOrderAhead: "The clocks of two devices do not agree on which build came last. The app goes by the one dated later than now.",
   staleTitle: "The last build is older than your stale-build setting",
   staleBody: (age: string, limit: string) => `It was completed ${age} ago. Your setting is ${limit}. This limit is an app setting you choose: the manufacturer's manuals and checklists state no validity window.`,
   aheadAge: "Later than now",
@@ -421,6 +423,9 @@ export const SUMMARY = {
   ackNoBuild: (setting: string) => `No build was recorded on this device. The stale-build setting was ${setting}.`,
   ackOldBuild: (age: string, setting: string) => `The last build had been completed ${age} before. The stale-build setting was ${setting}.`,
   ackBuildAhead: (setting: string) => `The last build was dated later than this device's clock, so its age was not known. The stale-build setting was ${setting}.`,
+  /** The same two, when another build may have been the last one. */
+  ackOlderBuild: (age: string, setting: string) => `The clocks of two devices did not agree on which build came last. The older one had been completed ${age} before. The stale-build setting was ${setting}.`,
+  ackOneAhead: (setting: string) => `The clocks of two devices did not agree on which build came last. One was dated later than this device's clock, so its age was not known. The stale-build setting was ${setting}.`,
   ackUnreadable: "The details of this acknowledgement could not be read.",
   ranOf: (ran: string, minimum: string) => `Ran ${ran} of the ${minimum} minimum`,
   ranUnmeasured: unmeasuredTimer,
@@ -1037,6 +1042,8 @@ export const SETTINGS = {
   unitTitle: "Your unit",
   generationHint: "The lists differ between generations. A change applies to runs you start from now on; runs already started keep theirs.",
   serialOfOther: (serial: string, of: string, here: string) => `Serial ${serial} was entered on another device for a ${of} unit. This device is set to ${here}, so it is not used here. Type the serial of the unit you dive now.`,
+  /** The unit was changed elsewhere between typing a serial and saving it. A name typed beside it is saved. */
+  serialUnitChanged: "The unit was changed in another tab or on another device, so the serial was not saved. Type the serial of the unit shown under Your unit.",
   pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   /** A change of generation asks first. `which` is "first" or "second". */
   generationTitle: (which: string) => `Use the ${which} generation lists?`,

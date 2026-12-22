@@ -650,3 +650,30 @@ test("a serial typed for one unit is not saved for another that was chosen in an
   await people.getByRole("button", { name: "Save" }).click();
   expect((await settingsRecord(first)).unitSerial).toBeUndefined();
 });
+
+test("a serial saved before the tab hears of another unit is refused, and the name beside it is saved", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const people = await openSetting(first, "Diver and unit");
+  await people.getByLabel("Unit serial").fill("CM-0001");
+  await people.getByLabel("Diver name").fill("Ana");
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  await expect(second.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await openSetting(second, "Your unit");
+  const unit = second.getByRole("region", { name: "Your unit" });
+  await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await holdChanges(first);
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  await second.getByRole("dialog").getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
+  // The first tab still shows what was typed for the first generation.
+  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("The unit was changed in another tab or on another device, so the serial was not saved.")).toBeVisible();
+  await expect(people.getByLabel("Unit serial")).toHaveValue("");
+  expect(await settingsRecord(first)).toMatchObject({ generation: "gen2", diverName: "Ana" });
+  expect((await settingsRecord(first)).unitSerial).toBeUndefined();
+});

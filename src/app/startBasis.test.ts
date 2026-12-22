@@ -80,6 +80,18 @@ for (const generation of ["gen1", "gen2"] as const) {
       expect(started()[0]?.state.acknowledgements).toMatchObject([{ kind: "stale-build", detail: { lastBuild: "ahead" } }]);
     });
 
+    it("records with the acknowledgement that another build may have been the last one", () => {
+      const state = useApp.getState();
+      const [run] = state.runs;
+      if (run === undefined) throw new Error("no build");
+      const end = endOf(assembly);
+      // The same build, as if another device had finished it: its stamp says one order and its date the other.
+      const as = (runId: string, at: number, stamp: number, device: string): LoadedRun => ({ ...run, runId, state: { ...run.state, runId, endedAt: new Date(at).toISOString(), lastWorkAt: new Date(at).toISOString(), lastWorkHlc: `${String(stamp)}-0000-${device}` } });
+      const runs = [as("older", end, end + 9 * HOUR, "device1"), as("newer", end + 2 * HOUR, end + 2 * HOUR, "device2")];
+      const asked = startBasis(PREFLIGHT, { ...state, runs }, end + 25 * HOUR);
+      expect(asked.acknowledgements).toMatchObject([{ kind: "stale-build", detail: { lastBuildRunId: "older", ageSeconds: 90_000, otherBuilds: 1 } }]);
+    });
+
     it("does not record the build's age as known when the clock was set back while the confirmation was open", async () => {
       setNow(endOf(assembly) + 25 * HOUR);
       const asked = shown();

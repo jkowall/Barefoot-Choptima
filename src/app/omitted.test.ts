@@ -148,6 +148,18 @@ describe("whether the latest run or value may not be the latest", () => {
     expect(latestUnknown([...pairs, zeroed])).toBe(true);
   });
 
+  it("puts the readings of a deleted cell with those of no cell, as the position's chart does", () => {
+    const of = (run: LoadedRun, cellId: string | undefined): LoadedRun => ({ ...run, state: { ...run.state, steps: Object.fromEntries(Object.entries(run.state.steps).map(([id, step]) => [id, { ...step, values: Object.fromEntries(Object.entries(step.values).flatMap(([field, value]) => (value.kind !== "number" ? [] : [[field, { kind: value.kind, raw: value.raw, unit: value.unit, ...(cellId === undefined ? {} : { cellId }) }]]))) }])) } });
+    const both = (runId: string, time: ReturnType<typeof moment>) => read(runId, { air: time, oxygen: time }, time);
+    const runs = [
+      of(both("a", moment("09:00", "14:00", "device1")), undefined),
+      of(both("b", moment("10:00", "10:00", "device2")), "deleted"),
+      of(both("c", moment("11:00", "14:05", "device1")), "kept"),
+    ];
+    expect(latestUnknown(runs, undefined, new Set(["kept"]))).toBe(true);
+    expect(latestUnknown(runs, undefined, new Set(["kept", "deleted"]))).toBe(false);
+  });
+
   it("is so on Status when the charts' own readings are in doubt, whatever a run outside the range says", () => {
     const now = Date.parse("2027-01-18T08:50:00.000Z");
     const start = (run: LoadedRun, at: string): LoadedRun => ({ ...run, state: { ...run.state, startedAt: `2026-12-19T${at}:00.000Z` } });

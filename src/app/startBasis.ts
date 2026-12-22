@@ -68,8 +68,10 @@ export function startBasis(choice: ListChoice, records: StartRecords, nowMs: num
   const age = build.latest === undefined ? "none" : build.latest.ageSeconds === undefined ? "ahead" : build.stale ? "old" : "recent";
   const key = JSON.stringify([...unit, staleBuildSeconds, age, read]);
   if (!build.stale) return { key, acknowledgements: [], build };
+  // As the confirmation says it: that another build may be the last one is recorded too.
+  const others: PendingAcknowledgement["detail"] = build.others === undefined ? {} : { otherBuilds: build.others.length };
   const detail: PendingAcknowledgement["detail"] = build.latest === undefined
     ? { lastBuild: "none", staleBuildSeconds }
-    : { lastBuildRunId: build.latest.runId, lastBuildEndedAt: build.latest.endedAt, ...(build.latest.ageSeconds === undefined ? { lastBuild: "ahead" } : { ageSeconds: build.latest.ageSeconds }), staleBuildSeconds };
+    : { lastBuildRunId: build.latest.runId, lastBuildEndedAt: build.latest.endedAt, ...(build.latest.ageSeconds === undefined ? { lastBuild: "ahead" } : { ageSeconds: build.latest.ageSeconds }), ...others, staleBuildSeconds };
   return { key, acknowledgements: [{ kind: "stale-build", detail }], build };
 }

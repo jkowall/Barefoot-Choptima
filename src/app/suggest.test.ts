@@ -345,6 +345,27 @@ describe("build facts", () => {
     expect(suggestNext([build, preflight, day], NOW, DAY, [dive], seenIn(build, preflight, dive, day)).primary.kind).toBe("assembly");
   });
 
+  it("asks the end-of-day items that may have followed a dive in doubt, and not only a run that may be the last", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("08:00"), { stamp: stamp("08:00", 0, "device4") });
+    const preflight = run("preflight", at("10:00"), { stamp: stamp("14:00", 9, "device1") });
+    // The second device's later run hides the earlier one, which does not count.
+    const earlier = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2") });
+    const later = run("postDive", at("11:30"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("14:00", 6, "device2") });
+    const day = run("postDive", at("09:00"), { sectionIds: [END_OF_DAY_SECTION], stamp: stamp("14:00", 4, "device3") });
+    expect(suggestNext([build, preflight, later, day], NOW, DAY, [earlier], seenIn(build, preflight, earlier, later, day)).primary.kind).toBe("assembly");
+  });
+
+  it("does not speak of a dive after the last build when there is no build", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const preflight = run("preflight", at("14:00"), { stamp: stamp("14:00", 0, "device1") });
+    const right = run("preflight", at("09:15"), { status: "abandoned", stamp: stamp("14:00", 1, "device1") });
+    const dive = run("postDive", at("11:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("11:00", 0, "device2") });
+    expect(suggestNext([preflight], NOW, DAY, [dive], seenIn(preflight, right, dive))).toMatchObject({ reason: "after-dive-no-build", primary: { kind: "assembly" } });
+  });
+
   it("does not say that a run which does not count was finished when it may not be the last", () => {
     const at = (time: string) => `2026-12-19T${time}:00.000Z`;
     const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;

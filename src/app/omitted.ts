@@ -98,9 +98,11 @@ function recorded(run: LoadedRun): readonly (Moment & Pick<Completion, "stepId" 
  * True when the last run of one of the lists, or the last value recorded for one of its number
  * fields, may not be the last: the clocks of two devices do not agree on whether another came after
  * it. What the screens show as the latest is one of these. A run can have been finished last and hold
- * the older reading, so the values are looked at apart from the runs.
+ * the older reading, so the values are looked at apart from the runs. `existing` holds the cells that
+ * exist: the readings of any other are of the position's own line, as `positionSeries` puts them.
  */
-export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = BY_THEMSELVES): boolean {
+export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = BY_THEMSELVES, existing?: ReadonlySet<string>): boolean {
+  const lineOf = (position: CellPosition, cellId: string | undefined) => (cellId === undefined || existing?.has(cellId) === false ? `no-cell/${position}` : cellId);
   const moments = new Map<string, Moment[]>();
   const add = (key: string, moment: Moment) => {
     const known = moments.get(key);
@@ -127,8 +129,7 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
         // A check is of a run's readings together, and a chart of each cell's or position's in one gas.
         const { gas, position } = field.cell;
         pairs.set(position, [...(pairs.get(position) ?? []), { at, hlc }]);
-        // The readings of a position with no registered cell are a line of their own.
-        return ["cell-mv", `${gas}/${position}`, `${gas}/${value.cellId ?? `no-cell/${position}`}`];
+        return ["cell-mv", `${gas}/${position}`, `${gas}/${lineOf(position, value.cellId)}`];
       });
       for (const name of new Set(names)) add(name, { at, hlc });
     }
@@ -136,7 +137,7 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
     const ratios = run.content === undefined || pairs.size === 0 ? [] : runLinearity(run.content.definition, run.state, DEFAULT_LINEARITY_THRESHOLDS).ratios;
     for (const { position, cellId } of ratios) {
       const last = lastOf(pairs.get(position) ?? []);
-      if (last !== undefined) for (const line of [position, cellId ?? `no-cell/${position}`]) add(`ratio/${line}`, last);
+      if (last !== undefined) for (const line of [position, lineOf(position, cellId)]) add(`ratio/${line}`, last);
     }
   }
   return [...moments.values()].some((of) => {
@@ -150,6 +151,6 @@ export function latestUnknown(runs: readonly LoadedRun[], clocks: ClockOrder = B
  * chart holds, of a run before the range or one left out, can be the last of all and in no doubt,
  * and must not hide that two that a chart does hold are in doubt.
  */
-export function latestShownUnknown(runs: readonly LoadedRun[], range: StatusRange, nowMs: number, clocks: ClockOrder = BY_THEMSELVES): boolean {
-  return latestUnknown(runs, clocks) || latestUnknown(runsInRange(runs.filter((run) => !isLeftOut(run)), range, nowMs), clocks);
+export function latestShownUnknown(runs: readonly LoadedRun[], range: StatusRange, nowMs: number, clocks: ClockOrder = BY_THEMSELVES, existing?: ReadonlySet<string>): boolean {
+  return latestUnknown(runs, clocks, existing) || latestUnknown(runsInRange(runs.filter((run) => !isLeftOut(run)), range, nowMs), clocks, existing);
 }

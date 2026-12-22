@@ -19,6 +19,14 @@ describe("an acknowledgement in words", () => {
     expect(line).not.toMatch(/86400|93840|seconds/);
   });
 
+  it("says when another build may have been the last one", () => {
+    const detail = { lastBuildRunId: "run-1", lastBuildEndedAt: "2026-12-18T08:00:00Z", otherBuilds: 1, staleBuildSeconds: 86_400 };
+    expect(acknowledgementText({ kind: "stale-build", detail: { ...detail, ageSeconds: 93_840 } }))
+      .toBe("The clocks of two devices did not agree on which build came last. The older one had been completed 26 h 4 min before. The stale-build setting was 24 h.");
+    expect(acknowledgementText({ kind: "stale-build", detail: { ...detail, lastBuild: "ahead" } }))
+      .toBe("The clocks of two devices did not agree on which build came last. One was dated later than this device's clock, so its age was not known. The stale-build setting was 24 h.");
+  });
+
   it("says when no build was recorded", () => {
     expect(acknowledgementText({ kind: "stale-build", detail: { lastBuild: "none", staleBuildSeconds: 86_400 } })).toBe("No build was recorded on this device. The stale-build setting was 24 h.");
   });

@@ -431,14 +431,20 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
   const setUnitSerial = (serial: string) => setDraft({ name: diverName, serial, base });
   const [outcome, setOutcome] = useState<Outcome>(undefined);
   const submit = async () => {
+    let otherUnit = false;
     // Only what was typed over: the other field can have changed in another tab, or on another device,
     // and a serial that is put back makes the builds of another unit count. Storage refuses text with
     // surrounding space: trim, and remove the field when nothing is left.
-    const error = await updateSettings({
-      ...(diverName.trim() === storedName ? {} : { diverName: trimmedOrAbsent(diverName) }),
-      ...(unitSerial.trim() === storedSerial ? {} : { unitSerial: trimmedOrAbsent(unitSerial) }),
+    const error = await updateSettings((stored) => {
+      const serialTyped = unitSerial.trim() !== storedSerial;
+      // Another generation can have been stored that this screen has not heard of yet: the serial is not that unit's.
+      otherUnit = serialTyped && stored?.generation !== settings.generation;
+      return {
+        ...(diverName.trim() === storedName ? {} : { diverName: trimmedOrAbsent(diverName) }),
+        ...(serialTyped && !otherUnit ? { unitSerial: trimmedOrAbsent(unitSerial) } : {}),
+      };
     });
-    setOutcome(error === undefined ? "saved" : "not-saved");
+    setOutcome(error !== undefined ? "not-saved" : otherUnit ? "refused" : "saved");
     if (error === undefined) setDraft(undefined);
   };
   return (
@@ -450,7 +456,7 @@ function PeoplePanel({ settings }: { readonly settings: Settings }) {
       )}
       <div className="bf-setting__actions">
         <Button onClick={() => void submit()} variant="secondary">{SETTINGS.save}</Button>
-        <OutcomeLine outcome={outcome} refused="" />
+        <OutcomeLine outcome={outcome} refused={SETTINGS.serialUnitChanged} />
       </div>
     </Panel>
   );

@@ -34,7 +34,9 @@ export function acknowledgementText(item: Pick<RunAcknowledgement, "kind" | "det
   const setting = seconds(detail.staleBuildSeconds);
   if (setting === undefined) return SUMMARY.ackUnreadable;
   if (detail.lastBuild === "none") return SUMMARY.ackNoBuild(formatSpan(setting));
-  if (detail.lastBuild === "ahead") return SUMMARY.ackBuildAhead(formatSpan(setting));
+  // Another build may have been the last one, since the clocks of two devices did not agree.
+  const unsure = detail.otherBuilds !== undefined;
+  if (detail.lastBuild === "ahead") return (unsure ? SUMMARY.ackOneAhead : SUMMARY.ackBuildAhead)(formatSpan(setting));
   const age = seconds(detail.ageSeconds);
-  return age === undefined ? SUMMARY.ackUnreadable : SUMMARY.ackOldBuild(formatSpan(age), formatSpan(setting));
+  return age === undefined ? SUMMARY.ackUnreadable : (unsure ? SUMMARY.ackOlderBuild : SUMMARY.ackOldBuild)(formatSpan(age), formatSpan(setting));
 }

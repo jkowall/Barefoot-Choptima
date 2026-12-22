@@ -120,7 +120,7 @@ export function Status() {
             </div>
           )}
           {leftOut.length > 0 && <LeftOut runs={leftOut} />}
-          {latestShownUnknown(runs, range, now, clocksOf(runs, now)) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
+          {latestShownUnknown(runs, range, now, clocksOf(runs, now), existingCells(cells, cellEvents)) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {(view === "oxygen" || view === "air" || view === "ratio") && (
             <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
               {cells.length === 0 && !uncertain && <p className="bf-panel__note">{STATUS.noCells}</p>}

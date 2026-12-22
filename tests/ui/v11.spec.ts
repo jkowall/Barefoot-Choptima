@@ -66,13 +66,14 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   await expect(panel).toContainText("dive-7.csv");
   await expect(panel.getByRole("img", { name: /Line chart of 3 cells/ })).toBeVisible();
   // At the default of ten minutes, the 90-second stretch is not flagged.
+  await expect(panel.getByLabel(/PPO2 apart by more than/)).toHaveValue("20");
   await expect(panel.getByLabel(/For at least/)).toHaveValue("600");
-  await expect(panel).toContainText("No cell apart by more than 0.20 bar for 600 seconds or longer");
+  await expect(panel).toContainText("No cell apart by more than 20% of the middle reading for 600 seconds or longer");
   await panel.getByLabel(/For at least/).fill("30");
   await expect(panel).toContainText("1 possible divergence flagged");
   await expect(panel).toContainText("Possible divergence: cell 3 in the log");
   await expect(panel).toContainText("From 4:00 to 5:30 into the dive");
-  await expect(panel).toContainText("Threshold: more than 0.20 bar from the others for 30 seconds or longer.");
+  await expect(panel).toContainText("Threshold: a difference of more than 20% of the middle reading for 30 seconds or longer.");
   await expect(panel).toContainText("Replace a suspect cell before diving.");
   await expect(panel).toContainText("nothing from it was saved");
   // The chart's readings are also a table, with each reading inside the flagged stretch marked.
@@ -83,11 +84,21 @@ test("a dive log is compared on the device, a stretch apart is flagged as possib
   await expect(table.getByRole("row", { name: /^2:00/ })).not.toContainText("Possible divergence");
   // A longer minimum time drops the 90-second stretch.
   await panel.getByLabel(/For at least/).fill("120");
-  await expect(panel).toContainText("No cell apart by more than 0.20 bar for 120 seconds or longer");
+  await expect(panel).toContainText("No cell apart by more than 20% of the middle reading for 120 seconds or longer");
   // A threshold out of bounds stops the comparison; it never falls back to a default.
   await panel.getByLabel(/For at least/).fill("3601");
   await expect(panel).toContainText("Nothing is compared until both thresholds are inside their bounds");
   await expect(panel).not.toContainText("possible divergence");
+  // So does a percentage that is not a whole number.
+  await panel.getByLabel(/For at least/).fill("30");
+  await panel.getByLabel(/PPO2 apart by more than/).fill("20.5");
+  await expect(panel).toContainText("Nothing is compared until both thresholds are inside their bounds");
+  // The 90-second stretch is 0.35 bar from a middle reading of 1.20, or 29.2%: flagged at 29%, not at 30%.
+  await panel.getByLabel(/PPO2 apart by more than/).fill("29");
+  await expect(panel).toContainText("from the middle reading by up to 29.2% (0.35 bar)");
+  await panel.getByLabel(/PPO2 apart by more than/).fill("30");
+  await expect(panel).toContainText("No cell apart by more than 30% of the middle reading for 30 seconds or longer");
+  await panel.getByLabel(/PPO2 apart by more than/).fill("20");
   await panel.getByLabel(/For at least/).fill("120");
   // Changing a cell column asks for the unit again: the new column may hold something else.
   await panel.getByText("Columns", { exact: true }).click();
@@ -167,7 +178,7 @@ test("a cell the header names but no column is picked for keeps a result with no
   await page.goto("/#/status");
   const panel = page.getByRole("region", { name: "Compare cells from a dive log" });
   await panel.locator('input[type="file"]').setInputFiles({ name: "dive-9.csv", mimeType: "text/csv", buffer: Buffer.from(diveCsv(() => "1.19")) });
-  await expect(panel).toContainText("No cell apart by more than 0.20 bar for 600 seconds or longer");
+  await expect(panel).toContainText("No cell apart by more than 20% of the middle reading for 600 seconds or longer");
   await panel.getByText("Columns", { exact: true }).click();
   await panel.getByLabel("Cell 3 column").selectOption({ index: 0 });
   await panel.getByLabel("Cell readings are").selectOption("ppo2");

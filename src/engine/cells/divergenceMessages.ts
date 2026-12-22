@@ -18,15 +18,15 @@ export function formatDiveTime(seconds: number): string {
   return `${String(minutes)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-/** A threshold in bar. Thresholds take at most two decimals, so this is exact. */
-export function formatBar(value: number): string {
-  return value.toFixed(2);
+/**
+ * A measured difference in percent of the middle reading, rounded up to one decimal, so a
+ * difference that is more than the threshold never reads as equal to it (20.01 reads 20.1%, not 20%).
+ */
+export function formatGapPercent(value: number): string {
+  return `${String(Math.ceil(value * 10 - 1e-9) / 10)}%`;
 }
 
-/**
- * A measured difference in bar, rounded up to two decimals, so a difference that is more than the
- * threshold never reads as equal to it (0.201 reads 0.21, not 0.20).
- */
+/** A measured difference in bar, rounded up to two decimals as the percentage is. */
 export function formatGap(value: number): string {
   return (Math.ceil(value * 100 - 1e-9) / 100).toFixed(2);
 }
@@ -40,7 +40,7 @@ function capital(text: string): string {
 }
 
 export function thresholdLine(thresholds: DivergenceThresholds): string {
-  return `Threshold: more than ${formatBar(thresholds.bar)} bar from the others for ${String(thresholds.seconds)} seconds or longer.`;
+  return `Threshold: a difference of more than ${String(thresholds.percent)}% of the middle reading for ${String(thresholds.seconds)} seconds or longer.`;
 }
 
 /** Always shown: what the comparison cannot show. */
@@ -75,6 +75,12 @@ const DISAGREE_CAUSES = [
   "The calibration of one cell in the controller",
 ];
 
+/** "25% (0.30 bar)", with `of` after the percentage, or the bar alone when the middle reading was 0. */
+function largestDifference(stretch: DivergenceStretch, of = ""): string {
+  const bar = `${formatGap(stretch.largestBar)} bar`;
+  return Number.isFinite(stretch.largestPercent) ? `${formatGapPercent(stretch.largestPercent)}${of} (${bar})` : `${bar}, with a middle reading of 0`;
+}
+
 export function describeStretch(stretch: DivergenceStretch, thresholds: DivergenceThresholds): CellMessage {
   const span = `From ${formatDiveTime(stretch.fromSeconds)} to ${formatDiveTime(stretch.toSeconds)} into the dive`;
   if (stretch.kind === "apart") {
@@ -82,7 +88,7 @@ export function describeStretch(stretch: DivergenceStretch, thresholds: Divergen
     return {
       severity: "alert",
       headline: `Possible divergence: ${cell}`,
-      detail: `${span}, ${cell} read up to ${formatGap(stretch.largestBar)} bar away from the median of the cells. ${thresholdLine(thresholds)}`,
+      detail: `${span}, ${cell} differed from the middle reading by up to ${largestDifference(stretch)}. ${thresholdLine(thresholds)}`,
       causesTitle: CAUSES_TITLE,
       causes: APART_CAUSES,
       action: `Check ${cell} on the surface before the next dive. ${REPLACEMENT_RULE_NOTE.text}`,
@@ -92,7 +98,7 @@ export function describeStretch(stretch: DivergenceStretch, thresholds: Divergen
   return {
     severity: "alert",
     headline: `Possible divergence: ${cellInLog(a)} and ${cellInLog(b)} disagree`,
-    detail: `${span}, ${cellInLog(a)} and ${cellInLog(b)} differed from each other by up to ${formatGap(stretch.largestBar)} bar. No third reading showed which one is off for the whole time. ${thresholdLine(thresholds)}`,
+    detail: `${span}, ${cellInLog(a)} and ${cellInLog(b)} differed from each other by up to ${largestDifference(stretch, " of the middle reading")}. No third reading showed which one is off for the whole time. ${thresholdLine(thresholds)}`,
     causesTitle: CAUSES_TITLE,
     causes: DISAGREE_CAUSES,
     action: `Check both cells on the surface before the next dive. ${REPLACEMENT_RULE_NOTE.text}`,
@@ -136,7 +142,7 @@ export function describeComparison(result: DivergenceResult | undefined, unit: D
     ? `${String(flags.length)} possible ${flags.length === 1 ? "divergence" : "divergences"} flagged`
     : tooShort
       ? `Nothing could be flagged: no part of the log without a gap lasts ${String(result.thresholds.seconds)} seconds`
-      : `No cell apart by more than ${formatBar(result.thresholds.bar)} bar for ${String(result.thresholds.seconds)} seconds or longer${incomplete ? " in the parts of the log that could be compared" : ""}`;
+      : `No cell apart by more than ${String(result.thresholds.percent)}% of the middle reading for ${String(result.thresholds.seconds)} seconds or longer${incomplete ? " in the parts of the log that could be compared" : ""}`;
   return {
     severity: flags.length > 0 ? "alert" : incomplete || tooShort ? "caution" : "note",
     headline,

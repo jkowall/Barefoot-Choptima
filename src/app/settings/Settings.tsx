@@ -360,8 +360,10 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
   const serial = unitSerialOf(settings) ?? "";
   // The generation selects the list content, so a change asks first; the control shows the stored
   // generation until the diver confirms. The question is about the unit as it was then: a serial goes
-  // along to another generation, and one that came in meanwhile was never seen with it.
-  const unit = JSON.stringify([settings.generation, serial]);
+  // along to another generation, or is of that one and comes into use with it, and one that came in
+  // meanwhile was never seen with it.
+  const unitOf = (of: Settings | undefined) => JSON.stringify([of?.generation, of?.unitSerial, of?.unitSerialGeneration]);
+  const unit = unitOf(settings);
   const [asked, setAsked] = useState<{ readonly generation: UnitGeneration; readonly unit: string } | undefined>(undefined);
   const pending = asked?.generation;
   const [changed, setChanged] = useState(false);
@@ -404,7 +406,7 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
           if (asked === undefined) return;
           let other = false;
           void save((stored) => {
-            other = JSON.stringify([stored?.generation, unitSerialOf(stored) ?? ""]) !== asked.unit;
+            other = unitOf(stored) !== asked.unit;
             return other ? {} : { generation: asked.generation };
           }).then((error) => setChanged(error === undefined && other));
         }}

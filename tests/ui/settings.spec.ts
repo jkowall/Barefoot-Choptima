@@ -704,3 +704,32 @@ test("a change of generation is refused when a serial came in while its question
   await expect(unit.getByRole("radio", { name: "Second generation" })).toBeChecked();
   expect(await settingsRecord(first)).toMatchObject({ generation: "gen2", unitSerial: "CM-0001", unitSerialGeneration: "gen2" });
 });
+
+test("a change of generation is refused when a serial of that generation came in while its question was open", async ({ context }) => {
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "First generation");
+  const unit = await openSetting(first, "Unit and rig");
+  await unit.getByRole("radio", { name: "Second generation" }).click({ force: true });
+  const question = first.getByRole("dialog");
+  await expect(question).toBeVisible();
+  // As a merge leaves it: this device's generation, and the serial another entered for its own.
+  await first.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("settings", "readwrite");
+      const store = tx.objectStore("settings");
+      const request = store.get("settings");
+      request.onsuccess = () => {
+        const wrapped = request.result as { value: Record<string, unknown> };
+        store.put({ ...wrapped, value: { ...wrapped.value, unitSerial: "CM-0001", unitSerialGeneration: "gen2" } }, "settings");
+      };
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+    };
+  }));
+  await question.getByRole("button", { name: "Use the second generation lists" }).click();
+  await expect(unit.getByText("The unit was changed in another tab or on another device, so the generation was not changed.")).toBeVisible();
+  await expect(unit.getByText("Serial CM-0001 was entered on another device")).toBeVisible();
+  expect(await settingsRecord(first)).toMatchObject({ generation: "gen1" });
+});

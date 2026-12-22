@@ -376,6 +376,18 @@ describe("build facts", () => {
     expect(suggestNext([first, ahead, again, closing], NOW, DAY, [misdated], seenIn(first, ahead, misdated, again, closing)).primary.kind).toBe("assembly");
   });
 
+  it("does not close a day that went on with a Preflight on the same device", () => {
+    const at = (time: string) => `2026-12-19T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;
+    const dive = run("postDive", at("09:00"), { sectionIds: [AFTER_DIVE_SECTION], stamp: stamp("09:00", 0, "device2") });
+    const closing = run("postDive", at("11:00"), { sectionIds: [END_OF_DAY_SECTION], stamp: stamp("11:00", 0, "device1") });
+    const build = run("survival", at("10:00"), { stamp: stamp("10:00", 0, "device2") });
+    const there = run("preflight", at("12:00"), { stamp: stamp("12:00", 0, "device2") });
+    const here = run("preflight", at("08:00"), { stamp: stamp("14:00", 1, "device1") });
+    const all = [dive, closing, build, there, here];
+    expect(suggestNext(all, NOW, DAY, [], seenIn(...all))).toMatchObject({ reason: "after-preflight", primary: { kind: "postDive" } });
+  });
+
   it("speaks of the clocks only when they leave open whether the dive followed a build", () => {
     const at = (time: string) => `2026-12-19T${time}:00.000Z`;
     const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;

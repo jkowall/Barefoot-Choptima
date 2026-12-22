@@ -6,7 +6,8 @@ import { Button, ConfirmDialog, DeleteIcon, InlineFlag } from "../ui";
 import { initialRig, MAX_SETUPS, SETUP_NAME_MAX, type Rig } from "./config";
 import { addSetup, checkName, deleteSetup, renameSetup, setupName, setupNames, switchSetup } from "./setups";
 
-type Naming = { readonly kind: "new" | "rename"; readonly raw: string; readonly refused?: "empty" | "taken" };
+/** `from`: the setup whose name is changed. Another one can be in use by the time the name is stored. */
+type Naming = { readonly kind: "new" | "rename"; readonly from?: string; readonly raw: string; readonly refused?: "empty" | "taken" | "gone" };
 
 /** Which saved setup is in use, and adding, renaming, and deleting one. It touches the rig alone. */
 export function SetupPicker({ rig }: { rig: Rig }) {
@@ -32,12 +33,13 @@ export function SetupPicker({ rig }: { rig: Rig }) {
     event.preventDefault();
     if (naming === undefined) return;
     // Against the setups as stored too: another tab or device can have taken the name meanwhile.
-    const check = (among: Rig) => checkName(among, naming.raw, naming.kind === "rename" ? name : undefined);
+    const { from } = naming;
+    const check = (among: Rig) => (from !== undefined && !setupNames(among).includes(from) ? { refused: "gone" } as const : checkName(among, naming.raw, from));
     let checked = check(rig);
     if ("name" in checked) {
       const written = await change(stored => {
         checked = check(stored);
-        return "refused" in checked ? stored : naming.kind === "new" ? addSetup(stored, checked.name) : renameSetup(stored, checked.name, name);
+        return "refused" in checked ? stored : from === undefined ? addSetup(stored, checked.name) : renameSetup(stored, checked.name, from);
       });
       if (!written) return;
     }
@@ -54,14 +56,14 @@ export function SetupPicker({ rig }: { rig: Rig }) {
       {naming === undefined ? (
         <div className="rig-buttons">
           {names.length < MAX_SETUPS && <button type="button" className="rig-action" onClick={() => setNaming({ kind: "new", raw: "" })}>{WORDS.add}</button>}
-          <button type="button" className="rig-action" onClick={() => setNaming({ kind: "rename", raw: name })}>{WORDS.rename}</button>
+          <button type="button" className="rig-action" onClick={() => setNaming({ kind: "rename", from: name, raw: name })}>{WORDS.rename}</button>
           {names.length > 1 && <button type="button" className="rig-action" onClick={() => setDeleting(name)}>{WORDS.delete}</button>}
         </div>
       ) : (
         <form className="rig-stack" onSubmit={event => void submit(event)}>
           <label className="rig-field">{naming.kind === "new" ? WORDS.newName : WORDS.changedName}
             <input ref={field} type="text" value={naming.raw} maxLength={SETUP_NAME_MAX} placeholder={WORDS.example} aria-invalid={naming.refused !== undefined}
-              onChange={event => setNaming({ kind: naming.kind, raw: event.target.value })} />
+              onChange={event => setNaming({ kind: naming.kind, ...(naming.from === undefined ? {} : { from: naming.from }), raw: event.target.value })} />
           </label>
           {naming.kind === "new" && <p className="rig-note">{WORDS.copies(name)}</p>}
           {naming.refused !== undefined && <div role="alert"><InlineFlag tone="caution">{WORDS.refused[naming.refused]}</InlineFlag></div>}

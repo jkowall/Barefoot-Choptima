@@ -1119,7 +1119,7 @@ export const RIG_SETUPS = {
   create: "Create",
   save: "Save",
   cancel: "Cancel",
-  refused: { empty: "Type a name first.", taken: "Another setup has that name. Type a different one." },
+  refused: { empty: "Type a name first.", taken: "Another setup has that name. Type a different one.", gone: "This setup was renamed or deleted in another tab or on another device. Press Cancel, then choose a setup." },
   full: (max: number) => `You have ${max.toString()} setups, the most the app keeps. Delete one to add another.`,
   deleteTitle: (name: string) => `Delete ${name}?`,
   deleteBody: "This cannot be undone. Your other setups and all your lists stay as they are.",

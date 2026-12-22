@@ -714,4 +714,9 @@ test("a setup is not given a name that another tab has used meanwhile", async ({
   await name.press("Enter");
   await expect(setup(first).getByRole("alert")).toContainText("Another setup has that name.");
   await expect(setup(first).getByRole("combobox", { name: "Setup in use" }).getByRole("option")).toHaveText(["My rig", "Travel"]);
+  // Another name is given to the setup it was meant for, not to the one in use by now.
+  await name.fill("Local");
+  await name.press("Enter");
+  await expect(setup(first).getByRole("combobox", { name: "Setup in use" }).getByRole("option")).toHaveText(["Local", "Travel"]);
+  await expect(setup(first).getByRole("combobox", { name: "Setup in use" })).toHaveValue("Travel");
 });

@@ -3,7 +3,7 @@ import type { UnitGeneration } from "../checklists/types";
 import type { PressureUnit } from "../engine";
 import { DIVER_NAME_MAX_LENGTH, UNIT_SERIAL_MAX_LENGTH } from "../storage";
 import type { Settings } from "../storage";
-import { Button, Callout, CheckIcon, ChevronRightIcon, InlineFlag, SegmentedChoice, Stage, TextField, UnofficialNotice } from "../ui";
+import { Button, Callout, CheckIcon, ChevronLeftIcon, ChevronRightIcon, InlineFlag, SegmentedChoice, Stage, TextField, UnofficialNotice } from "../ui";
 import { navigate } from "./hooks";
 import { ImportPanel } from "./settings/ImportPanel";
 import { unitStill } from "./stills";
@@ -11,6 +11,14 @@ import { trimmedOrAbsent, updateSettings, useApp } from "./store";
 import { ERRORS, FIRST_RUN, NOTICE_VERSION, STAGE } from "./words";
 
 type Acknowledgement = NonNullable<Settings["acknowledgement"]>;
+
+/** What setup asks for, as chosen and typed so far. */
+interface Choices {
+  readonly generation: UnitGeneration | undefined;
+  readonly pressureUnit: PressureUnit | undefined;
+  readonly diverName: string;
+  readonly unitSerial: string;
+}
 
 /**
  * First run: the safety acknowledgement, then setup. Nothing else in the app is reachable until
@@ -25,6 +33,9 @@ export function FirstRun() {
   const [step, setStep] = useState<"acknowledge" | "setup">(acknowledged ? "setup" : "acknowledge");
   const [accepted, setAccepted] = useState<Acknowledgement | undefined>(acknowledged ? settings?.acknowledgement : undefined);
   const [failed, setFailed] = useState(false);
+  // What setup held when the diver went back to the notice, with the record it was filled in over: a
+  // record that arrives since then (an import) replaces it.
+  const [kept, setKept] = useState<{ readonly over: string | undefined; readonly choices: Choices } | undefined>(undefined);
 
   const accept = async () => {
     const acknowledgement: Acknowledgement = { at: new Date(Date.now()).toISOString(), noticeVersion: NOTICE_VERSION };
@@ -42,7 +53,15 @@ export function FirstRun() {
   return step === "acknowledge"
     ? <Acknowledge again={settings !== undefined} failed={failed} onAccept={() => void accept()} />
     // Keyed by the stored record, so a record that arrives while setup is open (an import) shows its choices.
-    : <Setup accepted={accepted} key={settings?.updated ?? "none"} onBack={() => setStep("acknowledge")} settings={settings} />;
+    : (
+        <Setup
+          accepted={accepted}
+          key={settings?.updated ?? "none"}
+          kept={kept?.over === settings?.updated ? kept?.choices : undefined}
+          onBack={(choices) => { setKept({ over: settings?.updated, choices }); setStep("acknowledge"); }}
+          settings={settings}
+        />
+      );
 }
 
 function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => void; readonly again: boolean; readonly failed: boolean }) {
@@ -64,7 +83,7 @@ function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => voi
         </ol>
         <UnofficialNotice />
         {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
-        <div className="bf-first-run__actions">
+        <div className="bf-action-row">
           <Button icon={<CheckIcon />} onClick={onAccept} size="large" variant="primary">{FIRST_RUN.accept}</Button>
         </div>
       </section>
@@ -72,11 +91,20 @@ function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => voi
   );
 }
 
-function Setup({ onBack, settings, accepted }: { readonly onBack: () => void; readonly settings: Settings | undefined; readonly accepted: Acknowledgement | undefined }) {
-  const [generation, setGeneration] = useState<UnitGeneration | undefined>(settings?.generation);
-  const [pressureUnit, setPressureUnit] = useState<PressureUnit | undefined>(settings?.pressureUnit);
-  const [diverName, setDiverName] = useState(settings?.diverName ?? "");
-  const [unitSerial, setUnitSerial] = useState(settings?.unitSerial ?? "");
+interface SetupProps {
+  /** Back to the notice, with what was chosen and typed so far. */
+  readonly onBack: (choices: Choices) => void;
+  readonly kept: Choices | undefined;
+  readonly settings: Settings | undefined;
+  readonly accepted: Acknowledgement | undefined;
+}
+
+function Setup({ onBack, kept, settings, accepted }: SetupProps) {
+  const first = kept ?? settings;
+  const [generation, setGeneration] = useState<UnitGeneration | undefined>(first?.generation);
+  const [pressureUnit, setPressureUnit] = useState<PressureUnit | undefined>(first?.pressureUnit);
+  const [diverName, setDiverName] = useState(first?.diverName ?? "");
+  const [unitSerial, setUnitSerial] = useState(first?.unitSerial ?? "");
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -149,8 +177,8 @@ function Setup({ onBack, settings, accepted }: { readonly onBack: () => void; re
         </div>
         {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
         <p className="bf-first-run__storage">{FIRST_RUN.storageNote}</p>
-        <div className="bf-first-run__actions">
-          <Button onClick={onBack} variant="secondary">{FIRST_RUN.back}</Button>
+        <div className="bf-action-row">
+          <Button className="bf-back" icon={<ChevronLeftIcon />} onClick={() => onBack({ generation, pressureUnit, diverName, unitSerial })} size="large" variant="secondary">{FIRST_RUN.back}</Button>
           <Button disabled={saving} onClick={() => void save()} size="large" variant="primary">{FIRST_RUN.finish}</Button>
         </div>
         <details className="bf-disclosure">

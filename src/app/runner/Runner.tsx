@@ -391,6 +391,18 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   }
 
+  // The way back, as in any set of steps: to the step before the one on screen, whatever its state.
+  // It only looks. A completed step shows what was recorded, and changes only once it is reopened.
+  const backTo = (stepId: string | undefined) => {
+    const view = stepId === undefined ? undefined : views.find((candidate) => candidate.stepId === stepId);
+    if (view === undefined) return undefined;
+    return (
+      <Button className="bf-back" disabled={busy} icon={<ChevronLeftIcon />} onClick={() => { setPause(undefined); setFocus(view.stepId); }} size="large" variant="secondary">
+        {RUNNER.back}<span className="bf-sr-only"> {RUNNER.backTo(RUNNER.stepLabel(view.officialNumber, views.indexOf(view) + 1))}</span>
+      </Button>
+    );
+  };
+
   const atStep = pause === undefined && !(focus === undefined && next === undefined && stale.length === 0);
   // Between sections the stage shows what comes next; at a step, the part the step is about.
   const picturedId = pause === undefined ? focusedId : next?.stepId;
@@ -415,7 +427,10 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
           {nextAdded?.note && <OriginNote note={nextAdded.note} />}
         </p>
         <div className="bf-pause__actions">
-          <Button onClick={() => setPause(undefined)} size="large" variant="primary">{RUNNER.pauseContinue(nextSection)}</Button>
+          <div className="bf-action-row">
+            {backTo(done.at(-1)?.stepId)}
+            <Button onClick={() => setPause(undefined)} size="large" variant="primary">{RUNNER.pauseContinue(nextSection)}</Button>
+          </div>
         </div>
       </section>
     );
@@ -426,8 +441,11 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         <h2 id="finish-title">{RUNNER.finishTitle}</h2>
         <p>{RUNNER.finishBody}</p>
         <div className="bf-pause__actions">
+          <div className="bf-action-row">
+            {backTo(views.at(-1)?.stepId)}
+            <Button disabled={busy} onClick={() => void finish()} size="large" variant="primary">{RUNNER.finish(title)}</Button>
+          </div>
           <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
-          <Button disabled={busy} onClick={() => void finish()} size="large" variant="primary">{RUNNER.finish(title)}</Button>
         </div>
       </section>
     );
@@ -437,12 +455,18 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       <>
         {!anyCompleted && duePanel}
         <StepFocus
+          back={backTo(views[index - 1]?.stepId)}
           content={content}
           inputs={drafts[focusedId] ?? {}}
           key={focusedId}
           now={now}
           onCompleted={onCompleted}
           onInput={onInput}
+          onNext={() => {
+            // Past the last step, the run goes to whatever is left: a pending step, one to redo, or the finish.
+            const after = views[index + 1]?.stepId;
+            setFocus(after === next?.stepId ? undefined : after);
+          }}
           onReopenedWith={onReopenedWith}
           onRunChanged={setError}
           position={{ index: index + 1, total: views.length }}

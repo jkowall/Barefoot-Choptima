@@ -24,6 +24,10 @@ export interface StepFocusProps {
   readonly onInput: (stepId: string, fieldId: string, value: FieldInput) => void;
   readonly stale: boolean;
   readonly position: { readonly index: number; readonly total: number };
+  /** The way to the step before this one. Going there records nothing. */
+  readonly back?: ReactNode;
+  /** To the step after this one, offered once this one is completed or skipped. */
+  readonly onNext: () => void;
   /** The list's progress, shown at the top of the card. */
   readonly progress?: ReactNode;
   /** After a completion or a skip. A completion has recorded what was typed, so its draft is gone. */
@@ -66,7 +70,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
   return values;
 }
 
-export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, progress, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
+export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, back, onNext, progress, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
   const { definition, text } = content;
   const { settings, busy, deviceId } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
@@ -216,13 +220,15 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     );
   }
 
-  let primary = null;
+  let primary: ReactNode;
   if (status === "pending") {
     primary = step.timer !== undefined && timer.kind === "not-started"
       ? <Button disabled={busy || held !== undefined} icon={<TimerIcon />} onClick={() => { primeSignal(); void run1((context, current) => startTimer(definition, current, { stepId }, context)); }} size="large" variant="primary">{RUNNER.startTimer}</Button>
       : <Button disabled={busy || blocked !== undefined} onClick={() => void complete()} size="large" variant="primary">{(stepState?.completions ?? 0) > 0 ? RUNNER.completeAgain(step.officialNumber) : RUNNER.complete(step.officialNumber)}</Button>;
   } else if (status === "completed" && stale) {
     primary = <Button disabled={busy} icon={<RedoIcon />} onClick={() => setDialog("reopen")} size="large" variant="primary">{RUNNER.redo}</Button>;
+  } else {
+    primary = <Button onClick={onNext} size="large" variant="secondary">{RUNNER.nextStep}</Button>;
   }
 
   const secondary = (
@@ -230,6 +236,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       {status === "pending" && <Button disabled={busy} icon={<SkipIcon />} onClick={() => setDialog("skip")} variant="quiet">{RUNNER.skip}</Button>}
       {status !== "pending" && !(status === "completed" && stale) && <Button disabled={busy} icon={<RedoIcon />} onClick={() => setDialog("reopen")} variant="quiet">{RUNNER.reopen}</Button>}
       <Button disabled={busy} icon={<NoteIcon />} onClick={() => setDialog("note")} variant="quiet">{RUNNER.addNote}</Button>
+      {status === "completed" && stale && <Button onClick={onNext} variant="quiet">{RUNNER.nextStep}</Button>}
     </>
   );
 
@@ -244,6 +251,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
       <OutcomeCallout message={error} />
       <StepCard
         action={wording.action}
+        backAction={back}
         {...(added ? { added } : {})}
         {...(stepState?.completedAt ? { completedAt: formatTime(stepState.completedAt) } : {})}
         detail={wording.detail ? <p>{wording.detail}</p> : undefined}

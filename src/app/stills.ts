@@ -18,6 +18,9 @@ type PicturedPart = (typeof PICTURED)[number];
 /** Cropped below the instrument, where its cable runs on. */
 const GROUNDED: ReadonlySet<string> = new Set(["hud", "controller"]);
 
+/** Drawn once for each theme: these parts sit in a see-through outline of the unit. */
+const SEE_THROUGH: ReadonlySet<string> = new Set(["counterlungs", "electronics"]);
+
 function file(generation: UnitGeneration, name: string): string {
   const src = FILES[`../rig/stills/${generation}-${name}.webp`];
   if (src === undefined) throw new Error(`No still for ${generation}-${name}`);
@@ -35,7 +38,12 @@ export function partsStill(generation: UnitGeneration): StagePicture {
 }
 
 export function partStill(generation: UnitGeneration, part: PicturedPart): StagePicture {
-  return { src: file(generation, part), label: parts[part], ...(GROUNDED.has(part) ? { grounded: true } : {}) };
+  return {
+    src: file(generation, part),
+    label: parts[part],
+    ...(SEE_THROUGH.has(part) ? { sunlight: file(generation, `${part}-sunlight`) } : {}),
+    ...(GROUNDED.has(part) ? { grounded: true } : {}),
+  };
 }
 
 /** One oxygen cell. */

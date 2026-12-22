@@ -211,13 +211,15 @@ export interface StepCardProps {
   readonly progress?: ReactNode;
   /** A Callout or flags shown above the actions. */
   readonly notices?: ReactNode;
+  /** The way to the step before this one, at the start of the primary action's row. */
+  readonly backAction?: ReactNode;
   readonly primaryAction?: ReactNode;
   readonly secondaryActions?: ReactNode;
 }
 
 /** The one step in focus: its place in the list, the action in large type, detail, fields, timer, actions. */
 export function StepCard(props: StepCardProps) {
-  const { state, officialNumber, listTitle, sectionTitle, position, action, detail, children, timer, recorded, recordedNote, completedAt, skippedReason, staleNote, reverifyText, reverifyLabel, note, noteOpen, added, progress, notices, primaryAction, secondaryActions } = props;
+  const { state, officialNumber, listTitle, sectionTitle, position, action, detail, children, timer, recorded, recordedNote, completedAt, skippedReason, staleNote, reverifyText, reverifyLabel, note, noteOpen, added, progress, notices, backAction, primaryAction, secondaryActions } = props;
   const style = STATES[state];
   const showEntry = state === "pending" || state === "active";
   const showRecorded = state === "completed" || state === "stale" || state === "reverify";
@@ -267,9 +269,9 @@ export function StepCard(props: StepCardProps) {
         <p className="bf-step-card__reason"><span>Reason</span>{skippedReason}</p>
       )}
       {notices && <div className="bf-step-card__notices">{notices}</div>}
-      {(primaryAction || secondaryActions || note) && (
+      {(backAction || primaryAction || secondaryActions || note) && (
         <footer className="bf-step-card__actions">
-          {primaryAction && <div className="bf-step-card__primary">{primaryAction}</div>}
+          {(backAction || primaryAction) && <div className="bf-action-row">{backAction}{primaryAction}</div>}
           {(secondaryActions || note) && (
             <div className="bf-step-card__secondary">
               {secondaryActions}

@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 const tokens = readFileSync(new URL("../styles/tokens.css", import.meta.url), "utf8");
 
 /**
- * The contrast floors in design.md, enforced against the token file for both themes and the stage:
- * text 4.5:1 on every surface it sits on, interface boundaries and chart marks 3:1.
+ * The contrast floors in design.md, enforced against the token file for both themes and
+ * their stages: text 4.5:1 on every surface it sits on, interface boundaries and chart marks 3:1.
  */
 
 type Theme = Record<string, string>;
@@ -37,22 +37,50 @@ const SURFACES = ["bg", "surface-1", "surface-2", "surface-3"];
 const TEXT = ["text", "text-muted", "text-faint", "accent-text", "safe", "caution", "danger"];
 const BOUNDARIES = ["line-strong", "accent-edge", "series-1", "series-2", "series-3", "series-4"];
 
-/** The stage's own values, over whichever theme is on. Its ground is --bf-stage; its controls sit on the surfaces. */
-const stage = {
-  ...readTheme(/:root\s*\{([^}]*--bf-stage:[^}]*)\}/),
-  ...readTheme(/\.bf-stage,[^{]*\{([^}]*)\}/),
+/** Each theme's values inside the stage. */
+const stages = {
+  dark: {
+    ...dark,
+    ...readTheme(/:root\[data-theme="dark"\]\s*\{([^}]*--bf-stage:[^}]*)\}/),
+    ...readTheme(/\n\.bf-stage,[^{]*\{([^}]*)\}/),
+  },
+  light: {
+    ...light,
+    ...readTheme(/:root\[data-theme="light-hc"\]\s*\{([^}]*--bf-stage:[^}]*)\}/),
+    ...readTheme(/:root\[data-theme="light-hc"\] \.bf-stage,[^{]*\{([^}]*)\}/),
+  },
 };
 
-describe("the stage's tokens", () => {
-  const ground = ["stage", ...SURFACES];
+// The ground runs from --bf-stage at its edge to --bf-stage-light behind the picture; controls sit on the surfaces.
+describe.each([
+  ["dark", stages.dark],
+  ["light-hc", stages.light],
+])("the %s theme's stage", (_name, stage) => {
+  const NEUTRAL = ["text", "text-muted", "text-faint"];
 
-  it.each(TEXT)("keeps %s at 4.5:1 or more on the stage and on what sits on it", (token) => {
-    for (const surface of ground) expect(contrastRatio(stage[token], stage[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+  it("defines both ends of its ground", () => {
+    for (const token of ["stage", "stage-light"]) expect(stage[token], token).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it.each(NEUTRAL)("keeps %s at 4.5:1 or more wherever it falls on the ground and on what sits on it", (token) => {
+    for (const surface of ["stage", "stage-light", ...SURFACES]) expect(contrastRatio(stage[token], stage[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Words in a state's color sit on a surface or at the ground's edge. Its marks can stand in the light.
+  it.each(TEXT.filter((token) => !NEUTRAL.includes(token)))("keeps %s at 4.5:1 or more as text and 3:1 as a mark", (token) => {
+    for (const surface of ["stage", ...SURFACES]) expect(contrastRatio(stage[token], stage[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(stage[token], stage["stage-light"]), `${token} on stage-light`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps state text and plain text readable on a state's tint", () => {
+    for (const state of ["caution", "danger"]) {
+      for (const token of [state, "text"]) expect(contrastRatio(stage[token], stage[`${state}-bg`]), `${token} on ${state}-bg`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("keeps control boundaries at 3:1 or more, and ink readable on state fills", () => {
     for (const token of ["line-strong", "accent-edge"]) {
-      for (const surface of ground) expect(contrastRatio(stage[token], stage[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(3);
+      for (const surface of ["stage", "stage-light", ...SURFACES]) expect(contrastRatio(stage[token], stage[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(3);
     }
     for (const state of ["safe", "caution", "danger"]) expect(contrastRatio(stage[`${state}-ink`], stage[state]), state).toBeGreaterThanOrEqual(4.5);
   });
@@ -78,6 +106,11 @@ describe.each([
     for (const surface of SURFACES) {
       expect(contrastRatio(theme[token], theme[surface]), `${token} on ${surface}`).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("keeps the chosen one of several readable, with an edge that stands out", () => {
+    expect(contrastRatio(theme["chosen-ink"], theme.chosen)).toBeGreaterThanOrEqual(4.5);
+    for (const surface of SURFACES) expect(contrastRatio(theme["chosen-edge"], theme[surface]), surface).toBeGreaterThanOrEqual(3);
   });
 
   it("keeps state text readable on its own tint", () => {

@@ -4,8 +4,8 @@
    theme; data-theme="light-hc" is the high-contrast light theme reserved for direct sunlight.
    Component styles read only the role tokens below, never a raw color, so a theme swaps by value.
 
-   A screen has two parts: the stage, a pale bench that carries the picture of the unit and the
-   screen's title in both themes, and the panel, where the diver reads and types.
+   A screen has two parts: the stage, which carries the picture of the unit and the screen's title,
+   and the panel, where the diver reads and types.
 
    Color meaning is a safety rule (AGENTS.md, design.md):
    red     brand chrome, and failed or out-of-range states only: a value outside its range, an
@@ -47,6 +47,11 @@
   --bf-line: #383d3b;
   /* Boundaries of interactive controls: at least 3:1 on every surface. */
   --bf-line-strong: #8a8f8b;
+
+  /* The chosen one of several: a raised fill inside a bright edge, so it needs no block of white. */
+  --bf-chosen: #39423f;
+  --bf-chosen-ink: #f5f2ea;
+  --bf-chosen-edge: #f5f2ea;
 
   /* Text, in the cream of the logo's lettering. */
   --bf-text: #f5f2ea;
@@ -115,6 +120,11 @@
   --bf-line: #b4bcb8;
   --bf-line-strong: #5f6661;
 
+  /* In sunlight a tint washes out, so the chosen one is a solid dark fill. */
+  --bf-chosen: #12100b;
+  --bf-chosen-ink: #ffffff;
+  --bf-chosen-edge: #12100b;
+
   --bf-text: #12100b;
   --bf-text-muted: #46453d;
   --bf-text-faint: #535249;
@@ -166,6 +176,10 @@
     --bf-line: #b4bcb8;
     --bf-line-strong: #5f6661;
 
+    --bf-chosen: #12100b;
+    --bf-chosen-ink: #ffffff;
+    --bf-chosen-edge: #12100b;
+
     --bf-text: #12100b;
     --bf-text-muted: #46453d;
     --bf-text-faint: #535249;
@@ -202,35 +216,54 @@
   }
 }
 
-/* The stage: the pale bench behind the pictures of the unit and behind the interactive model, the
-   same in both themes. Inside it the role tokens take these values, so a button, a badge or a focus
-   ring reads on the pale ground. */
-:root {
+/* The stage: the ground behind the pictures of the unit and behind the interactive model. In the dark
+   theme it is a dark bench with a soft light behind the equipment, which is mostly black and would
+   disappear without it. In Sunlight it is one pale, flat ground. Inside it the role tokens take these
+   values, so a button, a badge or a focus ring reads on the ground at its brightest. */
+:root,
+:root[data-theme="dark"] {
+  --bf-stage: #1b2221;
+  --bf-stage-light: #4a5a57;
+}
+:root[data-theme="light-hc"] {
   --bf-stage: #cfd8d7;
+  --bf-stage-light: #cfd8d7;
 }
 .bf-stage,
 .rig-studio,
 .rig-preview {
+  --bf-surface-1: #232b2a;
+  --bf-surface-2: #2d3735;
+  --bf-surface-3: #384341;
+  --bf-line: #5a6764;
+  --bf-line-strong: #a9b1ad;
+  --bf-text-muted: #d2d3cb;
+  --bf-text-faint: #d2d3cb;
+  --bf-safe: #5fd0a6;
+  --bf-caution: #c4acff;
+  --bf-danger: #ff978b;
+}
+:root[data-theme="light-hc"] .bf-stage,
+:root[data-theme="light-hc"] .rig-studio,
+:root[data-theme="light-hc"] .rig-preview {
   --bf-bg: #f7f9f8;
   --bf-surface-1: #f7f9f8;
   --bf-surface-2: #e6ecea;
   --bf-surface-3: #dbe3e1;
   --bf-line: #a9b4b2;
   --bf-line-strong: #5d6765;
+  --bf-chosen: #131615;
+  --bf-chosen-ink: #f7f9f8;
+  --bf-chosen-edge: #131615;
   --bf-text: #131615;
   --bf-text-muted: #3b4341;
   --bf-text-faint: #4b5452;
   --bf-accent-text: #5e4100;
   --bf-accent-edge: #5e4100;
-  --bf-accent-bg: #f8ecd0;
   --bf-safe: #0a5a3f;
-  --bf-safe-ink: #ffffff;
-  --bf-safe-bg: #dcf0e6;
   --bf-caution: #5227b0;
-  --bf-caution-ink: #ffffff;
   --bf-caution-bg: #ffffff;
   --bf-danger: #a01d14;
-  --bf-danger-ink: #ffffff;
   --bf-danger-bg: #ffffff;
 }
 

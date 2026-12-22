@@ -218,6 +218,10 @@ export const ACKNOWLEDGE = {
 export const RUNNER = {
   allSteps: "All steps",
   backToStep: "Back to the step",
+  /** To the step before the one on screen. `backTo` finishes the button's name for a screen reader. */
+  back: "Back",
+  backTo: (label: string) => `to ${label}`,
+  nextStep: "Next step",
   progress: (done: number, total: number) => `${done} of ${total} done or skipped`,
   /** Beside a section's name in the list of steps. */
   sectionCount: (done: number, total: number) => `${done} of ${total}`,

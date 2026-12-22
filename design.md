@@ -8,12 +8,12 @@ The design system lives in `src/styles/` (tokens and component styles) and `src/
 
 Every screen has two parts.
 
-- **The stage** is a pale bench, the same in both themes, that carries the screen's title and a still picture of the unit. On Today it is the whole unit in the diver's own bag color. In a run it is the part the step concerns, or the whole unit when the step concerns no single part. On Cells it is the cell at each position.
+- **The stage** carries the screen's title and a still picture of the unit. In the dark theme it is a dark bench with one soft light behind the equipment; in Sunlight it is a pale, flat ground. On Today it is the whole unit in the diver's own bag color. In a run it is the part the step concerns, or the whole unit when the step concerns no single part. On Cells it is the cell at each position.
 - **The panel** under it, or beside it from 900 px, is where the diver reads, types, and confirms. It is near-black in the dark theme and white in Sunlight.
 
-The pictures are rendered from the 3D explorer's own model by `node scripts/render-rig-stills.mjs` into `src/rig/stills/`, and `src/app/stills.ts` chooses one through the explorer's step-to-part map, so a still and the 3D view never point at different parts. Every stage with a picture says "Illustration only". A still shows equipment and never a state: no glow, color, or mark on it says anything about the diver's unit. The interactive model still opens only on request.
+The pictures are rendered from the 3D explorer's own model by `node scripts/render-rig-stills.mjs` into `src/rig/stills/`, and `src/app/stills.ts` chooses one through the explorer's step-to-part map, so a still and the 3D view never point at different parts. The two parts drawn inside a see-through outline of the unit (the counterlungs and the electronics) have a second picture for Sunlight, because the outline takes the theme's neutral. Every stage with a picture says "Illustration only". A still shows equipment and never a state: no color, light, or mark on it says anything about the diver's unit. The interactive model still opens only on request.
 
-A screen shows one thing at a time. A run hides the navigation and offers Today and All steps instead. Status shows one chart, with the others listed beneath it by their latest values. Settings is a list of rows, each opening its own screen.
+A screen shows one thing at a time. A run hides the navigation and offers Today and All steps instead, with Back beside each step's main action. Status shows one chart, with the others listed beneath it by their latest values. Settings is a list of rows, each opening its own screen.
 
 ## Brand identity
 
@@ -24,11 +24,12 @@ A screen shows one thing at a time. A run hides the navigation and offers Today 
 - Derived native files: the iOS app icon (1024 px, no alpha channel) and launch images in `ios/App/App/Assets.xcassets/`, and the Android adaptive icon foreground with legacy square and round icons in `android/app/src/main/res/mipmap-*/`.
 - Derived files in `documentation/public/`: `logo.png` (a 384 px cutout) for the documentation site's header and home page, and `favicon.png` (a 64 px cutout) for its favicon.
 - The app background is `#131615`. It appears in these places, which must match: `--bf-bg` in `src/styles/tokens.css`, `APP_BACKGROUND` in `scripts/derive-icons.mjs`, the manifest's `background_color` in `vite.config.ts`, `backgroundColor` in `capacitor.config.ts`, `ic_launcher_background` in `android/app/src/main/res/values/ic_launcher_background.xml`, and the launch screen background in `ios/App/App/Base.lproj/LaunchScreen.storyboard`.
-- The stage tops every screen in both themes, so the browser bar takes its color, `#cfd8d7`: `--bf-stage` in `src/styles/tokens.css`, the `theme-color` meta tag in `index.html`, and the manifest's `theme_color` in `vite.config.ts`.
+- The stage tops every screen, so the browser bar takes its color, `#1b2221` in the dark theme and `#cfd8d7` in Sunlight: `--bf-stage` in `src/styles/tokens.css`, `BAR_COLORS` in `src/platform/theme.ts`, and `public/theme-boot.js`. The `theme-color` meta tag in `index.html` and the manifest's `theme_color` in `vite.config.ts` hold the dark one.
 
 ## Palette principles
 
-- A pale gray-green stage that lets a black unit show, over a near-black panel with a little of the same green. Cream type comes from the logo's lettering, gold from its engraving. Hairline rules, few boxes. No gradients, glows, or shadows.
+- Dark throughout by default (owner's decision, 21 December 2026). The unit is mostly black, so the stage is a dark gray-green with a soft light behind the equipment, over a near-black panel with a little of the same green. Cream type comes from the logo's lettering, gold from its engraving. Hairline rules, few boxes. That light is the only gradient, and it stands only behind a picture or the model: there are no other glows and no shadows.
+- No large area of cream or white in the dark theme. The chosen one of several (a segment, a view switch, a part's name on the stage) is a raised dark fill with a cream edge and heavier type, `--bf-chosen`. In Sunlight it is a solid dark fill.
 - The ribbon red (`--bf-brand-red`, `#9e2a1f`) belongs to the logo and to brand chrome, such as the rule across the top of the documentation site. The app's screens do not use it, and it never marks a state.
 - No button is red. Deleting or removing uses a neutral outlined button with the delete icon, and the confirmation dialog that follows carries the weight.
 - Status colors carry meaning only. They are never decoration.
@@ -110,7 +111,21 @@ The gold fill is the same in both themes. On white it is too light to be a bound
 
 ### The stage
 
-Inside `.bf-stage`, and around the interactive model, the role tokens take values made for the pale ground, whichever theme is on.
+Inside `.bf-stage`, and around the interactive model, some role tokens take values made for the stage's ground.
+
+In the dark theme the ground runs from `--bf-stage` at its edge to `--bf-stage-light` behind the picture. Plain text keeps 4.5:1 even at the brightest point. Words in a state's color sit on a surface or at the edge, and in the light only a state's mark (3:1) may stand.
+
+| Token | Value | At the edge (`#1b2221`) | In the light (`#4a5a57`) | On its controls (`#232b2a`) |
+| --- | --- | --- | --- | --- |
+| text | `#f5f2ea` | 14.47 | 6.49 | 12.94 |
+| text-muted | `#d2d3cb` | 10.73 | 4.81 | 9.60 |
+| accent-text | `#e9b949` | 8.86 | 3.98 | 7.93 |
+| safe | `#5fd0a6` | 8.52 | 3.83 | 7.62 |
+| caution | `#c4acff` | 8.24 | 3.70 | 7.37 |
+| danger | `#ff978b` | 7.75 | 3.48 | 6.93 |
+| line-strong | `#a9b1ad` | 7.38 | 3.31 | 6.60 |
+
+In Sunlight the ground is one flat color.
 
 | Token | Value | On the stage (`#cfd8d7`) | On its controls (`#f7f9f8`) |
 | --- | --- | --- | --- |
@@ -124,7 +139,7 @@ Inside `.bf-stage`, and around the interactive model, the role tokens take value
 
 ## Themes
 
-A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) is the stage's in both themes. In the native apps the status bar keeps dark text over the stage, and Android's navigation bar follows the theme (`src/platform/systemBars.ts`). Every screen, each of the Settings screens included, is checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. When the palette changes, `applyTheme` finishes color transitions before the next paint so labels stay readable against the new background. Timer progress and ordinary interactions keep their usual timing. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
+A theme is one attribute on the root element: no attribute or `data-theme="dark"` for dark, `data-theme="light-hc"` for Sunlight. The diver picks Dark (the default), Sunlight, or Match device in Settings, Appearance; Match device follows `prefers-color-scheme` and uses Sunlight for light (`src/platform/theme.ts`). The browser bar color (`theme-color`) is the stage's in each theme. In the native apps the system bars follow the theme too (`src/platform/systemBars.ts`). Every screen, each of the Settings screens included, is checked in both themes with axe (WCAG 2.2 AA) in `tests/ui/accessibility.spec.ts`. When the palette changes, `applyTheme` finishes color transitions before the next paint so labels stay readable against the new background. Timer progress and ordinary interactions keep their usual timing. The dialog backdrop is set by value per theme in `tokens.css`, because WebKit before 17.4 does not pass custom properties into `::backdrop`.
 
 ## Type
 
@@ -142,7 +157,7 @@ A theme is one attribute on the root element: no attribute or `data-theme="dark"
 - Under 900 px the stage tops the screen and a five-item navigation bar sits at the bottom, both clear of the safe areas. Settings opens from the stage on Today. The stage is tall on Today and shorter in a run, so the step and its fields stay in reach.
 - From 900 px the stage is a fixed column on the left (44% of the width on Today and in a run, 28% elsewhere), and the navigation is a row of words over the panel. A run also lists the next two steps when the window is tall enough.
 - The active navigation item has a bar and heavier type, not only a color. A run shows no navigation.
-- The step's primary action is full width on phones, within thumb reach, and shares its row with Skip, Add a note, and Why from 900 px.
+- The step's primary action spans the panel, within thumb reach on a phone, with Back at the start of its row. From 1400 px Skip, Add a note, and Why share the row. A pause point, the finish panel, and setup have Back in the same place.
 - Keyboard scrolling stops clear of the navigation (`scroll-padding` in `src/styles/base.css`).
 
 ## Charts and stat tiles

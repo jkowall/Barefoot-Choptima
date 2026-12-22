@@ -35,13 +35,22 @@ const VIEWS = {
   ...Object.fromEntries(["black", "red", "blue", "olive", "pink", "white"].map((bag) => [`unit-${bag}`, { bag }])),
   exploded: { spread: 1 },
   cells: part("cells"), power: part("power", { spread: 1 }), hud: part("hud", { crop: INSTRUMENT_CROP }), scrubber: part("scrubber"), head: part("head"),
-  lid: part("lid"), counterlungs: part("counterlungs"), loopHoses: part("loopHoses"), dsv: part("dsv"),
-  electronics: part("electronics"), gasLines: part("gasLines"), oxygen: part("oxygen"), regulator: part("regulator"),
+  lid: part("lid"), counterlungs: part("counterlungs", { seeThrough: true }), loopHoses: part("loopHoses"), dsv: part("dsv"),
+  electronics: part("electronics", { seeThrough: true }), gasLines: part("gasLines"), oxygen: part("oxygen"), regulator: part("regulator"),
   controller: part("controller", { crop: { gen1: 0.29, gen2: 0.42 } }),
   // One of the four cells: the first in the picture of them all.
   cell: part("cells", { firstQuarter: true }),
   valves: { selected: { part: "diluent" }, alsoParts: ["oxygenMav"], step: "adv-and-mavs", home: true },
 };
+/**
+ * Every picture to draw. See-through parts take the theme's own neutral, light on the dark stage and
+ * dark on the pale one, so a picture with them comes in two. Every other picture is the same in both.
+ */
+const PICTURES = ["gen1", "gen2"].flatMap((generation) => Object.entries(VIEWS).flatMap(([view, options]) => {
+  const name = `${generation}-${view}`;
+  const one = { generation, name, view: options, theme: "light-hc", file: name };
+  return options.seeThrough ? [{ ...one, theme: "dark" }, { ...one, file: `${name}-sunlight` }] : [one];
+}));
 
 const macChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const executablePath = process.env.PLAYWRIGHT_CHROME_EXECUTABLE ?? (existsSync(macChrome) ? macChrome : undefined);
@@ -57,57 +66,53 @@ try {
   page.on("pageerror", (error) => { console.error(error); });
   await page.route(`${origin}/__stills`, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" }));
   await page.goto(`${origin}/__stills`);
-  for (const generation of ["gen1", "gen2"]) {
-    for (const [name, view] of Object.entries(VIEWS)) {
-      const file = `${generation}-${name}`;
-      if (only.size > 0 && !only.has(file) && !only.has(generation)) continue;
-      const data = await page.evaluate(async ({ generation, view, layers, canvasSize, longest, quality }) => {
-        await import("/src/styles/tokens.css");
-        // The Sunlight tokens draw see-through parts in a dark neutral, which shows on the pale stage.
-        document.documentElement.dataset.theme = "light-hc";
-        const [{ createScene }, { defaultUnit, initialRig }] = await Promise.all([import("/src/rig/scene.ts"), import("/src/rig/config.ts")]);
-        const canvas = document.createElement("canvas");
-        canvas.style.cssText = `display:block;width:${canvasSize}px;height:${canvasSize}px`;
-        document.body.replaceChildren(canvas);
-        // The scene asks for the same context and gets this one, which keeps its pixels to read back.
-        canvas.getContext("webgl2", { alpha: true, antialias: true, preserveDrawingBuffer: true });
-        const unit = { ...defaultUnit, bagColor: view.bag ?? defaultUnit.bagColor };
-        const scene = createScene(canvas, generation, "cartridge", unit, initialRig.mount, () => {}, () => {}, () => {});
-        scene.update({ rig: initialRig, layers, isolated: false, spread: 0, tray: [], ...view });
-        if (view.home) scene.command("home");
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        const copy = new OffscreenCanvas(canvas.width, canvas.height);
-        const pen = copy.getContext("2d");
-        pen.drawImage(canvas, 0, 0);
-        const { data: pixels } = pen.getImageData(0, 0, copy.width, copy.height);
-        // The bounds of the artwork above row `limit` and left of column `edge`.
-        const boundsAbove = (limit, edge = copy.width) => {
-          let [left, top, right, bottom] = [edge, limit, 0, 0];
-          for (let y = 0; y < limit; y += 1) {
-            for (let x = 0; x < edge; x += 1) {
-              if (pixels[(y * copy.width + x) * 4 + 3] < 8) continue;
-              left = Math.min(left, x); right = Math.max(right, x);
-              top = Math.min(top, y); bottom = Math.max(bottom, y);
-            }
+  for (const { generation, name, view, theme, file } of PICTURES) {
+    if (only.size > 0 && !only.has(name) && !only.has(generation)) continue;
+    const data = await page.evaluate(async ({ generation, view, theme, layers, canvasSize, longest, quality }) => {
+      await import("/src/styles/tokens.css");
+      document.documentElement.dataset.theme = theme;
+      const [{ createScene }, { defaultUnit, initialRig }] = await Promise.all([import("/src/rig/scene.ts"), import("/src/rig/config.ts")]);
+      const canvas = document.createElement("canvas");
+      canvas.style.cssText = `display:block;width:${canvasSize}px;height:${canvasSize}px`;
+      document.body.replaceChildren(canvas);
+      // The scene asks for the same context and gets this one, which keeps its pixels to read back.
+      canvas.getContext("webgl2", { alpha: true, antialias: true, preserveDrawingBuffer: true });
+      const unit = { ...defaultUnit, bagColor: view.bag ?? defaultUnit.bagColor };
+      const scene = createScene(canvas, generation, "cartridge", unit, initialRig.mount, () => {}, () => {}, () => {});
+      scene.update({ rig: initialRig, layers, isolated: false, spread: 0, tray: [], ...view });
+      if (view.home) scene.command("home");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const copy = new OffscreenCanvas(canvas.width, canvas.height);
+      const pen = copy.getContext("2d");
+      pen.drawImage(canvas, 0, 0);
+      const { data: pixels } = pen.getImageData(0, 0, copy.width, copy.height);
+      // The bounds of the artwork above row `limit` and left of column `edge`.
+      const boundsAbove = (limit, edge = copy.width) => {
+        let [left, top, right, bottom] = [edge, limit, 0, 0];
+        for (let y = 0; y < limit; y += 1) {
+          for (let x = 0; x < edge; x += 1) {
+            if (pixels[(y * copy.width + x) * 4 + 3] < 8) continue;
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
           }
-          return [left, top, right, bottom];
-        };
-        let [left, top, right, bottom] = boundsAbove(copy.height);
-        if (view.crop) [left, top, right, bottom] = boundsAbove(top + Math.round((bottom - top) * view.crop[generation]));
-        if (view.firstQuarter) [left, top, right, bottom] = boundsAbove(Math.round((top + bottom) / 2), Math.round((left + right) / 2));
-        scene.dispose();
-        const [width, height] = [right - left + 1, bottom - top + 1];
-        const scale = Math.min(1, longest / Math.max(width, height));
-        const crop = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale));
-        const cropPen = crop.getContext("2d");
-        cropPen.imageSmoothingQuality = "high";
-        cropPen.drawImage(copy, left, top, width, height, 0, 0, crop.width, crop.height);
-        const bytes = new Uint8Array(await (await crop.convertToBlob({ type: "image/webp", quality })).arrayBuffer());
-        return { width: crop.width, height: crop.height, bytes: Array.from(bytes) };
-      }, { generation, view, layers, canvasSize: CANVAS, longest: view.firstQuarter ? SIZE.piece : view.selected ? SIZE.part : SIZE.unit, quality: QUALITY });
-      await writeFile(path.join(output, `${file}.webp`), Uint8Array.from(data.bytes));
-      console.log(`${file}.webp ${String(data.width)}x${String(data.height)} ${String(Math.round(data.bytes.length / 1024))} KB`);
-    }
+        }
+        return [left, top, right, bottom];
+      };
+      let [left, top, right, bottom] = boundsAbove(copy.height);
+      if (view.crop) [left, top, right, bottom] = boundsAbove(top + Math.round((bottom - top) * view.crop[generation]));
+      if (view.firstQuarter) [left, top, right, bottom] = boundsAbove(Math.round((top + bottom) / 2), Math.round((left + right) / 2));
+      scene.dispose();
+      const [width, height] = [right - left + 1, bottom - top + 1];
+      const scale = Math.min(1, longest / Math.max(width, height));
+      const crop = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale));
+      const cropPen = crop.getContext("2d");
+      cropPen.imageSmoothingQuality = "high";
+      cropPen.drawImage(copy, left, top, width, height, 0, 0, crop.width, crop.height);
+      const bytes = new Uint8Array(await (await crop.convertToBlob({ type: "image/webp", quality })).arrayBuffer());
+      return { width: crop.width, height: crop.height, bytes: Array.from(bytes) };
+    }, { generation, view, theme, layers, canvasSize: CANVAS, longest: view.firstQuarter ? SIZE.piece : view.selected ? SIZE.part : SIZE.unit, quality: QUALITY });
+    await writeFile(path.join(output, `${file}.webp`), Uint8Array.from(data.bytes));
+    console.log(`${file}.webp ${String(data.width)}x${String(data.height)} ${String(Math.round(data.bytes.length / 1024))} KB`);
   }
 } finally {
   await browser.close();

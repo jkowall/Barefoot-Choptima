@@ -21,7 +21,7 @@ A picture at the top shows the part the step is about, or the whole unit when th
 
 The step shows the list and section, the place in the list, the official step number where there is one, the action in large type, its detail, its fields, and its timer. In a wide window the next two steps are named under it.
 
-Each step is completed on its own. There is no way to complete several steps at once, and no "complete all". Buttons read "Complete step 12", "Skip", and "Add a note". "All steps" opens a list of every step with its state, and "Back to the step" returns. "Today" leaves the run open and goes back to Today. A timer that is running keeps running.
+Each step is completed on its own. There is no way to complete several steps at once, and no "complete all". Buttons read "Complete step 12", "Skip", and "Add a note". "Back", beside the main button, opens the step before the one on screen, also from the page between two sections and from the last one. Going back only looks: a completed step shows what you recorded, "Next step" brings you forward again, and nothing is recorded or lost, what you typed so far included. To change a completed step, use "Reopen to correct" there. "All steps" opens a list of every step with its state, and "Back to the step" returns. "Today" leaves the run open and goes back to Today. A timer that is running keeps running.
 
 Completing or skipping moves you to the next step that applies and is still pending. A step can depend on an earlier answer. If an answer changes after a later step was completed, that step is marked stale: "An earlier answer changed after this step was completed". Reopen it and complete it again so its record matches.
 

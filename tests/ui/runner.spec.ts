@@ -57,6 +57,87 @@ test("first run cannot be bypassed", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 });
 
+test("Back in setup returns to the notice and keeps what was chosen and typed", async ({ page }) => {
+  await openFresh(page);
+  const accept = page.getByRole("button", { name: "I have read this and accept it" });
+  await accept.click();
+  await page.getByRole("radio", { name: "First generation" }).check({ force: true });
+  await page.getByRole("radio", { name: "psi", exact: true }).check({ force: true });
+  await page.getByRole("textbox", { name: /Diver name/ }).fill("Sam");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
+  await accept.click();
+  await expect(page.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: /Diver name/ })).toHaveValue("Sam");
+});
+
+test("Back looks at the steps before, records nothing, and keeps what was typed", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  const card = page.locator(".bf-step-card");
+  const place = card.locator(".bf-step-card__position");
+  const back = page.getByRole("button", { name: /^Back to step \d+$/ });
+  const next = card.getByRole("button", { name: "Next step" });
+  // The first step has nothing before it, and a step still to do offers no way past it but its own actions.
+  await expect(place).toHaveText("Step 1 of 30");
+  await expect(back).toHaveCount(0);
+  await expect(next).toHaveCount(0);
+  await runUntil(page, "4");
+  await fillValues(page, { "cell-1-mv": "12.1" });
+
+  await page.getByRole("button", { name: "Back to step 3" }).click();
+  await expect(place).toHaveText("Step 3 of 30");
+  await expect(card).toHaveAttribute("data-state", "completed");
+  await expect(card.locator(".bf-recorded")).toBeVisible();
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator(".bf-runner__count").first()).toHaveText("3 of 30 done or skipped");
+  await back.click();
+  await back.click();
+  await expect(place).toHaveText("Step 1 of 30");
+  await expect(back).toHaveCount(0);
+
+  for (const step of [2, 3, 4]) {
+    await next.click();
+    await expect(place).toHaveText(`Step ${String(step)} of 30`);
+  }
+  await expect(card).toHaveAttribute("data-state", "active");
+  await expect(card.locator('input[name="cell-1-mv"]')).toHaveValue("12.1");
+  await expect(page.locator(".bf-runner__count").first()).toHaveText("3 of 30 done or skipped");
+
+  // A mistake found by going back is corrected there, by reopening the step.
+  await page.getByRole("button", { name: "Back to step 3" }).click();
+  await card.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("button", { name: "Reopen the step" }).click();
+  await expect(card).toHaveAttribute("data-state", "active");
+  await expect(place).toHaveText("Step 3 of 30");
+});
+
+test("Back works at a pause point and at the finish panel", async ({ page }) => {
+  test.slow();
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  const card = page.locator(".bf-step-card");
+  const back = page.getByRole("button", { name: /^Back to step \d+$/ });
+  const next = card.getByRole("button", { name: "Next step" });
+  const onward = page.getByRole("button", { name: /^Continue to / });
+  const finish = page.getByRole("heading", { name: "Every step is done or skipped" });
+  for (let guard = 0; guard < 30 && !(await onward.isVisible()); guard += 1) await completeActive(page);
+  await expect(onward).toBeVisible();
+  await back.click();
+  await expect(card).toHaveAttribute("data-state", "completed");
+  await expect(onward).toHaveCount(0);
+  await next.click();
+  await expect(card).toHaveAttribute("data-state", "active");
+  await runToFinish(page);
+  await back.click();
+  await expect(card).toHaveAttribute("data-state", "completed");
+  await next.click();
+  await expect(finish).toBeVisible();
+});
+
 for (const generation of ["First generation", "Second generation"] as const) {
   test(`runs a full Assembly, ${generation.toLowerCase()}, with each timer run to its minimum`, async ({ page }) => {
     const problems = collectProblems(page);

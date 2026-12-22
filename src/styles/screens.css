@@ -33,11 +33,8 @@
 .bf-first-run__points li { padding: var(--bf-space-3) 0; border-top: 1px solid var(--bf-line); font-size: 1.0625rem; line-height: 1.45; }
 .bf-first-run__fields { display: grid; gap: var(--bf-space-6); }
 .bf-first-run__storage { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
-.bf-first-run__actions { display: flex; flex-direction: column-reverse; gap: var(--bf-space-3); }
-.bf-first-run__actions .bf-button { width: 100%; }
 @media (min-width: 600px) {
-  .bf-first-run__actions { flex-direction: row; justify-content: flex-end; }
-  .bf-first-run__actions .bf-button { width: auto; }
+  .bf-first-run .bf-action-row { max-width: 36rem; }
 }
 
 /* Today: the lists of the day in order, and where each stands. */
@@ -143,7 +140,7 @@
 .bf-pause__next { display: grid; gap: var(--bf-space-1); padding-top: var(--bf-space-3); border-top: 1px solid var(--bf-line); }
 .bf-pause__next > span:first-child { color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 600; }
 .bf-pause__step { display: flex; flex-wrap: wrap; gap: var(--bf-space-1) var(--bf-space-2); color: var(--bf-text-muted); }
-.bf-pause__actions { display: flex; flex-direction: column-reverse; gap: var(--bf-space-2); }
+.bf-pause__actions { display: grid; gap: var(--bf-space-2); }
 /* What comes after the step in focus. Only where the panel has room under it. */
 .bf-next-steps { display: none; }
 @media (min-width: 900px) and (min-height: 640px) {
@@ -154,7 +151,6 @@
   .bf-next-steps li > :nth-child(3) { grid-column: 2; }
   .bf-next-steps__number { font-variant-numeric: tabular-nums; }
 }
-.bf-pause__actions .bf-button { width: 100%; }
 @media (min-width: 900px) {
   .bf-pause { gap: var(--bf-space-6); }
   .bf-pause h2 { font-size: var(--bf-text-step); }

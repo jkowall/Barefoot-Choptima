@@ -21,6 +21,15 @@ describe.each(GENERATIONS)("the %s stills", (generation) => {
     }
   });
 
+  it("has a second picture for Sunlight of the parts drawn inside a see-through unit, and of no other", () => {
+    for (const part of ["counterlungs", "electronics"] as const) {
+      const picture = partStill(generation, part);
+      expect(picture.sunlight, part).toBeTruthy();
+      expect(picture.sunlight, part).not.toBe(picture.src);
+    }
+    expect(partStill(generation, "cells").sunlight).toBeUndefined();
+  });
+
   it("shows the whole unit for a step with no part", () => {
     expect(stepStill(generation, "prebreathe")).toEqual(unitStill(generation));
     expect(stepStill(generation, undefined)).toEqual(unitStill(generation));

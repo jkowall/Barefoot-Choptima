@@ -54,9 +54,9 @@
 .rig button:not(:disabled):hover, .rig-camera button:hover { background: var(--bf-surface-3); color: var(--bf-text); }
 .rig .rig-pills button[aria-pressed="true"] {
   font-weight: 600;
-  background: var(--bf-text);
-  color: var(--bf-bg);
-  border-color: var(--bf-text);
+  background: var(--bf-chosen);
+  color: var(--bf-chosen-ink);
+  border-color: var(--bf-chosen-edge);
 }
 .rig-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(19rem, 32%); align-items: stretch; }
 .rig-visual { display: grid; grid-template-rows: 1fr auto; min-width: 0; }
@@ -64,9 +64,10 @@
 .rig-preview {
   height: 100%;
   min-height: clamp(390px, 53vh, 600px);
-  color: var(--bf-text);
-  background: var(--bf-stage);
+  background-image: radial-gradient(ellipse 62% 62% at 50% 48%, var(--bf-stage-light), var(--bf-stage));
 }
+/* On a screen's stage the model stands in the stage's own light. */
+.bf-stage .rig-studio, .bf-stage .rig-preview { background: none; }
 .rig-preview canvas {
   display: block;
   position: absolute;

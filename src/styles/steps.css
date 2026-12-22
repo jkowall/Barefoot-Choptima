@@ -85,7 +85,11 @@
 .bf-step-card__reverify { border-left-style: dotted; border-left-width: 4px; font-size: var(--bf-text-md); }
 
 .bf-step-card__actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-2); }
-.bf-step-card__primary .bf-button { width: 100%; }
+/* The way back and the main action share a row, here, at a pause point, and in setup: Back keeps its
+   width and the main action takes the rest. */
+.bf-action-row { display: flex; gap: var(--bf-space-2); }
+.bf-action-row > .bf-button { flex: 1 1 auto; padding-inline: var(--bf-space-3); }
+.bf-action-row > .bf-back { flex: none; padding: 0 var(--bf-space-4) 0 var(--bf-space-3); }
 .bf-step-card__secondary { display: flex; flex-wrap: wrap; gap: 0 var(--bf-space-2); }
 .bf-step-card__secondary > * { flex: 1 1 auto; justify-content: center; padding-inline: var(--bf-space-2); text-decoration: none; }
 
@@ -94,10 +98,10 @@
   .bf-step-card__detail { font-size: var(--bf-text-md); }
   .bf-step-card__fields { gap: var(--bf-space-5); }
   .bf-step-card__fields > .bf-field, .bf-step-card__fields > .bf-choice { max-width: 36rem; }
-  .bf-step-card__actions { grid-template-columns: minmax(16rem, 1fr) auto; align-items: center; gap: var(--bf-space-3) var(--bf-space-4); }
+  .bf-step-card__actions { grid-template-columns: minmax(17.5rem, 1fr) auto; align-items: center; gap: var(--bf-space-3) var(--bf-space-4); }
   .bf-step-card__actions > .bf-note, .bf-step-card__actions > .bf-step-card__secondary:only-child { grid-column: 1 / -1; }
 }
-@media (min-width: 900px) and (max-width: 1239px) {
+@media (min-width: 900px) and (max-width: 1399px) {
   .bf-step-card__actions { grid-template-columns: minmax(0, 1fr); }
 }
 

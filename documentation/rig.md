@@ -57,7 +57,7 @@ The optional [settings](storage.md) field `rig` holds one mount, manifold and ma
 
 ## Still pictures
 
-The pictures at the top of the app's screens are stills of this model. `node scripts/render-rig-stills.mjs` draws them with the explorer's own scene into `src/rig/stills/`, as WebP files that are part of the offline copy. `src/app/stills.ts` picks the one for a step from the same step-to-part map the explorer uses, and shows the whole unit for a step with no part of its own. Run the script again after any change to the model, and look at every picture before committing it. Each picture is labeled as an illustration and never shows a state.
+The pictures at the top of the app's screens are stills of this model. `node scripts/render-rig-stills.mjs` draws them with the explorer's own scene into `src/rig/stills/`, as WebP files that are part of the offline copy. A part drawn inside a see-through outline of the unit has a second file for Sunlight (`-sunlight`). `src/app/stills.ts` picks the one for a step from the same step-to-part map the explorer uses, and shows the whole unit for a step with no part of its own. Run the script again after any change to the model, and look at every picture before committing it. Each picture is labeled as an illustration and never shows a state.
 
 ## Checklist previews
 

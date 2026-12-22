@@ -49,6 +49,8 @@ Applied to events in canonical order:
 
     **Events of version 0.1.0.** The released version 0.1.0 writes no `after`, so its events say nothing of what their device held, except by the device id in their stamps: a device holds every event it made, and its stamps only rise (rules 2.4 and 5.13). Each is a head until an event of a later build names it, so the first such event on a run of 0.1.0 names every event of it. The fold treats events of both versions alike, so a run that 0.1.0 recorded folds as 0.1.0 folded it.
 
+14. **Linking entries.** `run.linked` changes nothing in the run. Its `after` names entries of version 0.1.0 that the device which made it held whole, at most 500 ids, so that a device which receives the run in part can tell ([Sync](sync.md), section 8.4). More of them form a chain: each names the link before it, and the last carries `last: true`. No command issues one. Storage adds them (`src/engine/links.ts`). Like a note, one applies after the run's end, moves neither `lastWorkAt` nor `lastEventAt`, and is one that no other entry needs to have seen. A run whose chain lacks its last link is incomplete (rule 5.17).
+
 ## 5. Commands
 
 A command is a pure function: `(definition, state, input, context) => Result`. `context` carries `now` (an `Instant`), `hlc`, `newId`, the diver's `idleGapThresholdSeconds`, and optionally `returnDueHlc` (section 8). A command returns the event to append, or a typed error. It never mutates anything and never appends more than one event.

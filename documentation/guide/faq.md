@@ -34,7 +34,7 @@ Whether and when a browser removes what a site saves depends on the browser and 
 
 ### How do I move records to another device or browser?
 
-Export everything (JSON) on one, import the file on the other. Records are not shared between browsers or profiles on the same device either. An import keeps every event from both sides and, where both hold a copy of the same record, keeps the one with the later clock stamp. It applies a deletion record from either side, so a deleted run or cell stays deleted. An export creates a file, which is a copy only once you save it somewhere other than the browser.
+Export everything (JSON) on one, import the file on the other. Records are not shared between browsers or profiles on the same device either. An import keeps every event from both sides and, where both hold a copy of the same record, keeps each field's later change. It applies a deletion record from either side, so a deleted run or cell stays deleted. An export creates a file, which is a copy only once you save it somewhere other than the browser.
 
 ### Why does Today say my records are kept only in this browser?
 

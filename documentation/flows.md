@@ -2,7 +2,7 @@
 
 What each screen of the app shows, what it reads and writes, and how a diving day moves through them. This page covers first run, Today, the runner, Cells, Status, History, Settings with its Account group, and export and import.
 
-Everything here runs on the device. The app makes no network request beyond loading itself, except the Account group in Settings, which asks the app's own server whether accounts are available and, once they are on and the diver uses them, sends the account requests (see [Account](#account)). No record is sent. Local storage is not a backup.
+Everything here runs on the device. The app makes no network request beyond loading itself, except that first run and the Account group in Settings ask the app's own server whether accounts are available, and, once they are on and the diver uses them, the account requests and sync (see [Account](#account) and [Sync](#sync)). No record is sent until the diver starts syncing the device, and accounts and sync are switched off today. Local storage is not a backup.
 
 ## Structure
 
@@ -29,7 +29,7 @@ The address bar holds a fixed route name only: `#/today`, `#/run`, `#/cells`, `#
 Shown until the settings record holds a unit generation and an acknowledgement of the current notice version (`NOTICE_VERSION`, beside the notice words in `src/app/words.ts`), whatever the address. Nothing else is reachable. No screen assumes a generation.
 
 1. **Acknowledgement.** Four points: the app is unofficial; it does not replace training or the manufacturer's documentation; the manufacturer's current checklist and manual are authoritative; the app records what was done and never says a unit is safe to dive. The unofficial notice follows. The diver accepts to continue; the time of the acceptance is taken then.
-2. **Setup.** Unit generation (first or second, required, no default), pressure unit (bar or psi, required, no default), and the optional diver name and unit serial. Saving writes the settings record with the acknowledgement and opens Today. A disclosure, "Restoring records?", offers the import panel instead (see Export and import); an imported record that completes first run opens Today.
+2. **Setup.** Unit generation (first or second, required, no default), pressure unit (bar or psi, required, no default), and the optional diver name and unit serial. Saving writes the settings record with the acknowledgement and opens Today. When the server says that accounts and sync are on, a panel above the form, "Already use this app on another device?", offers sign-in and then "Bring my records here", which starts syncing; the settings that arrive complete the form or the setup. While they are off, as today, the panel does not show. A disclosure, "Restoring records?", offers the import panel instead (see Export and import); an imported record that completes first run opens Today.
 
 - A stored record without an acknowledgement of the current version (from an older build or an import) shows the acknowledgement again, with a line saying the unit settings are kept. Accepting writes the acknowledgement into the stored record and opens Today. A stored record without a generation opens setup, with the stored choices filled in.
 - Reads: the settings record.
@@ -211,11 +211,11 @@ A number outside its bounds is refused at its field, with the bounds in the mess
 
 ### Account
 
-The Account group (`src/app/settings/Account.tsx`, its client, words, and the return reader in `src/auth/`) talks only to the Worker's account endpoints on the app's own origin ([Backend](backend.md)). Every request is same-origin, carries the browser's own cookies, is never cached, and has a 10 second limit; the browser adds the `Origin` header the Worker checks on writes. No provider SDK or third-party script loads, and the CSP is unchanged. Nothing in the group writes to this device's records, and nothing syncs: the group says that signing in does not copy, back up, or sync a record.
+The Account group (`src/app/settings/Account.tsx`, its client, words, and the return reader in `src/auth/`) talks only to the Worker's account endpoints on the app's own origin ([Backend](backend.md)). Every request is same-origin, carries the browser's own cookies, is never cached, and has a 10 second limit; the browser adds the `Origin` header the Worker checks on writes. No provider SDK or third-party script loads, and the CSP is unchanged. Signing in, linking, and signing out write nothing to this device's records. Only starting to sync does ([Sync](#sync)).
 
 1. **Checking.** On opening Settings the group asks `GET /api/health` and says it is checking. It shows "Accounts are not available yet" and offers nothing to press when the answer is not the Worker's (the preview server, a static host), says `accounts: false` (every build today), or never came on this page (offline, a failure, or too long). In the native apps it asks nothing and shows the same line; native sign-in is phase 4.
 2. **No answer.** Once this page has heard that accounts are on, a server that then does not answer, for the health check or the session, shows a caution, "No answer from the account server", saying the account could not be read just now and that the app works fully without one, with **Try again**. Trying again moves the focus to the group's heading and reads the account again.
-3. **Signed out.** What an account holds (a random identifier, each linked provider's ID, sessions; no name or email address), the line that signing in copies, backs up, and syncs nothing, and **Sign in with Google** and **Sign in with Apple**, each a neutral button. A button is a full-page navigation to `/api/auth/<provider>/start`, and both hold while it leaves. Coming back to the page from the browser's cache frees them and reads the account again.
+3. **Signed out.** What an account holds (a random identifier, each linked provider's ID, sessions; no name or email address), the line that signing in by itself copies nothing, and **Sign in with Google** and **Sign in with Apple**, each a neutral button. A button is a full-page navigation to `/api/auth/<provider>/start`, and both hold while it leaves. Coming back to the page from the browser's cache frees them and reads the account again.
 4. **Signed in.** "Signed in on this browser", the same records line, then:
    - **Sign-in methods.** Google and Apple, each "Linked" or "Not linked". A method not linked offers **Link** (the same navigation with `?link=1` and the session the group showed, so the Worker links nothing if the browser has since signed in to another account). A linked one offers **Unlink** only while another stays linked; otherwise a line says the last one cannot be unlinked and deleting the account is the way to remove it.
    - **Sessions.** Each session from `GET /api/account/sessions`: the client, when it signed in, when it was last used, and when it ends (90 days from sign-in), with "This browser" on the current one. Every other session offers **End this session**. A list that could not be read says so. A session that ended between the two reads shows the signed-out view. If the two reads answer for different sessions, because another tab changed the sign-in between them, the group shows neither account, only a caution and **Try again**.
@@ -226,7 +226,23 @@ The Account group (`src/app/settings/Account.tsx`, its client, words, and the re
 7. **Coming back from a provider.** The Worker sends the browser to `/?account=<outcome>`. As the app loads, before its first render, `captureAccountReturn` reads the outcome, replaces the address without a history entry (the query removed, and `#/settings` when there was no route), and holds the outcome. The Account group shows its one message, brings its heading into view with the focus on it, and forgets the outcome, so neither a reload nor opening Settings again shows it twice. `signed-in`, `linked`, and `cancelled` are information; `expired`, `failed`, `identity-in-use`, `provider-already-linked`, `signed-out`, `session-changed` (another tab changed the sign-in before a link started), `rate-limited` (too many sign-in attempts from this connection), and `unavailable` (sign-in with that provider is not available right now) are a caution, each saying that nothing changed. `uncertain` (the server failed while it was storing the sign-in or link) is a caution that says the result is not known and to check the account shown below it. An outcome the build does not know is taken out of the address and shows nothing. No account message is green, gold, or red.
 
 - Reads: `GET /api/health`, `GET /api/auth/session`, `GET /api/account/sessions`.
-- Writes: on the server only, through `POST /api/auth/signout`, `DELETE /api/account/sessions/:id`, `DELETE /api/account/identities/:provider`, and `DELETE /api/account`. Nothing on this device.
+- Writes: on the server only, through `POST /api/auth/signout`, `DELETE /api/account/sessions/:id`, `DELETE /api/account/identities/:provider`, and `DELETE /api/account`. Nothing on this device, except through sync.
+
+### Sync
+
+Built and switched off with the server's `SYNC_ENABLED`. The rules are in [Sync](sync.md); this is what the diver sees (`src/app/settings/SyncPanel.tsx`, `src/app/SyncNotices.tsx`, and the `SYNC` words).
+
+1. **Starting.** Signed in, and with sync on at the server, the Account group shows what syncing copies, which fields stay on the device, and that a deletion on one device deletes everywhere, with **Start syncing this device**. Nothing is copied before that. When this device last synced with another account, it says so and offers **Add this device's records to this account**, which asks for a confirmation.
+2. **Syncing.** The group shows whether a sync runs, when the last one finished, how many records wait, how the last one ended when it did not finish, and **Sync now**. It lists changes from other devices that are not applied here, by reason, and records that were not sent, each with a link to its run or cell.
+3. **Today** carries at most one line about sync, which leads to the group: syncing is paused, has stopped, or some records are not synced.
+4. **A run that this device may hold only part of** (its records are still arriving, or some are not applied here) says so in the runner, its summary, and Today. It counts as no finished list, and only a note or an abandonment can be recorded in it.
+5. **Steps reopened on another device** while the run is open are named in the runner before anything more is recorded.
+6. **A cell deleted on another device** is named on Today and Cells, with each cell the deletion put back in service, until the diver closes the notice.
+7. **Deleting** a run, a cell, or a reminder on a device that syncs says that it is deleted on the other devices and the server too.
+8. **Signing out** pauses sync. What is recorded meanwhile waits on the device.
+
+- Reads: sync's state and the lists in storage ([Storage](storage.md), What sync keeps); `POST /api/sync`.
+- Writes: the diver's records, as a pull brings them, and sync's own stores.
 
 ## Export and import
 

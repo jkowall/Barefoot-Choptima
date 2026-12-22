@@ -2,11 +2,11 @@
 
 Runs, cells, drafts, and settings are kept on the device in IndexedDB, through the repository in `src/storage/`. The engine stays pure: storage injects the wall clock and random bytes, and the engine's rules decide how data merges.
 
-**Local storage is not a backup.** Clearing site data, uninstalling the app, a browser's storage eviction, or losing the device removes everything stored here. The JSON export is the only copy the diver can keep elsewhere until sync arrives in phase 3.
+**Local storage is not a backup.** Clearing site data, uninstalling the app, a browser's storage eviction, or losing the device removes everything stored here. The JSON export is the only copy the diver can keep elsewhere. Sync ([Sync](sync.md)) is built and switched off, and it is no backup either: a deletion reaches every synced copy.
 
 ## Database
 
-- Name `barefoot-choptima`, schema version 3. Version 2 adds the `reminders` store. Version 3 changes no store: it closes the database for a build that does not know what a run's entries say of what their device held (engine.md 4.13), one still open in another tab after an update for example, since an entry added by it would leave a whole run reading as incomplete. Such a build's writes then fail and say so, and it cannot open the database again; nothing stored is lost, and the current build reads all of it. So a release cannot be rolled back to one that uses version 2. An older database is upgraded in place and keeps every record. `src/storage/schema.ts` holds the stores and the migration list: entry `n` upgrades version `n` to `n + 1` inside the version-change transaction, and existing entries never change.
+- Name `barefoot-choptima`, schema version 4. Version 2 adds the `reminders` store. Version 4 adds the stores of What sync keeps, below; a build before it would write records without queueing them for sync, so the raised version closes the database for it as version 3 did. Version 3 changes no store: it closes the database for a build that does not know what a run's entries say of what their device held (engine.md 4.13), one still open in another tab after an update for example, since an entry added by it would leave a whole run reading as incomplete. Such a build's writes then fail and say so, and it cannot open the database again; nothing stored is lost, and the current build reads all of it. So a release cannot be rolled back to one that uses an earlier version. An older database is upgraded in place and keeps every record. `src/storage/schema.ts` holds the stores and the migration list: entry `n` upgrades version `n` to `n + 1` inside the version-change transaction, and existing entries never change.
 - A database created by a newer app version opens with the typed error `newer-database`; nothing is read or changed.
 - Another tab that upgrades the schema makes this connection close, so the upgrade is never blocked by a stale tab.
 
@@ -50,14 +50,14 @@ Every value is stored in an envelope `{ v, value }`. `v` is the record format ve
 - **Local writes.** Every write of such a record reads and changes the stored one in one transaction, and stamps only the fields whose value it changes (sync.md 4.3). The cell form and the reminder form pass the version they opened with: when the stored one holds another value or stamp by then, nothing is written and the form says so.
 - **Rule 8.7 across devices.** A merge keeps every event, and the fold applies them in stamp order, whichever device made them. Readings typed but not recorded are spent by a reopening that names their step (Records and versioning, above).
 - **Clashes.** A merge can bring together entries of two devices that each went on with a run without the other's. The merge stores them all; engine.md rule 5.17 lists them, and the app shows such a run as unresolved and never counts it as a finished list. A file that holds part of a run is stored too, and the run reads as incomplete until the rest arrives, when an entry it holds names one it lacks. A part that ends before the missing entries, or a part of a run that version 0.1.0 recorded, can go unnoticed (engine.md 5.17, "What it does not cover"). Storage decides nothing here.
-- **Sync** merges by these rules too, with one difference: a pulled version this device cannot apply is held and shown instead of failing the merge ([Sync](sync.md)). There is no sync client yet.
+- **Sync** merges by these rules too, with one difference: a pulled version this device cannot apply is held and shown instead of failing the merge ([Sync](sync.md)). It is built and switched off.
 
 ## Deleting
 
 Deleting a run is the diver removing their own data, and it is the one case where events leave the device (engine.md 1.3).
 
 - `deleteRun(runId)` writes the run's tombstone and removes the run's events and drafts in one transaction. The tombstone keeps the run id, a new stamp, and `deleted: true`; its header is emptied. Deleting a deleted run changes nothing.
-- `deleteCell(cellId)` does the same for a cell: its tombstone, with serial, sensor type, notes, and dates emptied, and the removal of its cell events. Its installs go with them, so a cell that one of them took out of service is in service again; the delete confirmation names that cell (flows.md, Cells). Importing a cell's tombstone does the same with no confirmation. Sync will apply a pulled cell tombstone the same way, and will name each cell that went back in service ([Sync](sync.md), section 5). The readings the cell took stay in their runs with its id, because a run's events never change; the statistics show them in their position's series (`positionSeries` takes the set of cell ids that exist).
+- `deleteCell(cellId)` does the same for a cell: its tombstone, with serial, sensor type, notes, and dates emptied, and the removal of its cell events. Its installs go with them, so a cell that one of them took out of service is in service again; the delete confirmation names that cell (flows.md, Cells). Importing a cell's tombstone does the same with no confirmation. A pulled cell tombstone is applied the same way, and the app names each cell that went back in service ([Sync](sync.md), section 5). The readings the cell took stay in their runs with its id, because a run's events never change; the statistics show them in their position's series (`positionSeries` takes the set of cell ids that exist).
 - A tombstone is final. A stored tombstone is never replaced by a record that is not deleted, whatever the stamps, and a tombstone replaces a record that is not deleted whatever the stamps, so every device that learns of it ends with the same record. Between two tombstones the later stamp wins.
 - Writing or importing a tombstone for a run or cell this device holds removes its events (and a run's drafts) in the same transaction.
 - An event of a deleted run or cell is not stored: `appendEvent` and `appendCellEvent` report `skipped-deleted`, and an import counts it. The app treats `skipped-deleted` as nothing recorded, never as a success; so is an edit of a cell whose stored record is a tombstone. A draft of a deleted run is not stored either.
@@ -96,7 +96,7 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 ```
 
 - **Version 2** holds the same lists as version 1. Its events may carry `after`, which says what their device held. Version 0.1.0 does not read it, so it could take a build whose calibration was done again on another device for a finished one. It refuses a version 2 file as one from a newer version instead, and imports nothing from it. 
-- **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole.
+- **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole. It also carries `partialRuns` when it holds a run that its own device did not show as whole: for each, why (sync.md 8.6). An import takes the list over, so the run does not read as whole there either. A run's log may hold `run.linked` entries (engine.md 4.14).
 - Records appear without their storage envelopes. `settings` is absent when none were saved.
 - The JSON export is the exact record: every value as stored, nothing escaped or reformatted.
 - A deleted run or cell appears only as its tombstone. None of its events, drafts, or values are exported.
@@ -114,6 +114,26 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 
 - `reminders` (added in phase 2) holds every reminder, tombstones included. A document without the key imports as having none, and an older build ignores the key. On import, reminders merge like cell records.
 - A run record's header may hold `surfacePressure`, the surface pressure in millibar exactly as typed (at most 12 characters), added in phase 2 and optional, so an older record still reads.
+
+## What sync keeps
+
+Seven stores, added in version 4, hold what a syncing device needs beside the records. None of them is synced. `src/storage/syncTypes.ts` has their shapes and `src/storage/sync.ts` the operations, each one transaction.
+
+| Store | Key | Holds |
+| --- | --- | --- |
+| `sync` | `"state"`, and one entry for each notice | The account this device last synced with (a random id), the cursor, the first sync's step, when a sync last finished, and the notices of cells deleted on another device |
+| `outbox` | kind, id, stamp | Versions waiting to be sent, each as the exact text that will be sent |
+| `unsent` | kind, id, stamp | Versions that are not sent, with their size and why: too large, refused, or conflicting |
+| `held` | kind, id, stamp, pushing device | Pulled changes this device cannot apply, as pulled, with why |
+| `secondVersions` | kind, id, stamp, pushing device | A second version of an event held here. The folds read both |
+| `exchanged` | account, kind, id | Which events and tombstones the server of an account has, and whether they were pulled or sent |
+| `runMarks` | run id | Why a run can read as whole here and not be: a pull under way, or what a file said (sync.md 8.6) |
+
+- A device that never started syncing keeps nothing in `sync`, `outbox`, `unsent`, `held`, or `exchanged`. An import can still leave `runMarks`, taken from the file.
+- From the first sync on, a write adds its outbox entry in the transaction that stores the record (sync.md 9.1). So does an import, for the events and deletions it added and for one new version of each record it changed.
+- Before the first event of 0.1.0 that it may vouch for goes out, a device adds the linking entries (sync.md 8.4), in the same transaction as their outbox entries.
+- `listRunHolds` gives, for each run, what keeps it from counting that its entries do not show: entries held, a pull under way, entries of 0.1.0 that nothing covers, or an entry with two versions.
+- Deleting a run, a cell, or a reminder removes its entries from `outbox`, `unsent`, `held`, `secondVersions`, and `runMarks`, in the same transaction.
 
 ## Import
 
@@ -147,11 +167,11 @@ One record, keyed `"settings"`, merged field by field (Merging, above). Each thr
 | `cellOrderLeadDays` | optional whole number from 1 to 365 (`CELL_ORDER_LEAD_MIN_DAYS`, `CELL_ORDER_LEAD_MAX_DAYS`) | none: no cell order reminder |
 
 - The codec checks every field when the record is written, read, and imported, and names the field in the problem. A record with a field out of bounds is refused like any other invalid record. Text that is not trimmed is refused, not trimmed: the writer trims it.
-- `diverName` and `unitSerial` go on the printed build sheet. They are personal data: they stay on this device and in the diver's own exports, and are sent nowhere.
+- `diverName` and `unitSerial` go on the printed build sheet. They are personal data: they stay on this device and in the diver's own exports, and are sent nowhere, by sync neither (sync.md 2.5).
 - Both exports carry the settings in the JSON document. The CSV of runs does not include settings.
 
 ## What local storage is not
 
 - It is not a backup. See the top of this page.
-- It is not synced. Each device holds its own data until phase 3.
+- It is not synced while sync is switched off. Once it is on, a device syncs only after the diver starts it there.
 - It is not shared between browsers or profiles on the same device.

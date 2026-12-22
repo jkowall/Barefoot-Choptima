@@ -32,7 +32,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 - The content version registry and visual regression baselines (phase 2).
 - Optional accounts with sync across devices (phase 3).
 - iOS and Android apps with native notifications and subscription (phases 4 and 5).
-- No notifications, accounts, or sync exists yet. The backend groundwork for sign-in and sync (`worker/`) is switched off, and nothing in the app calls it. The iOS and Android shells build from the repository but are not released.
+- There are no notifications. Accounts and sync are built (`worker/`, `src/auth/`, `src/sync/`) and switched off, so neither is available yet. The iOS and Android shells build from the repository but are not released.
 
 **Privacy stance**
 

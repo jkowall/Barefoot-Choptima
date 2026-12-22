@@ -60,6 +60,16 @@ export function SettingsIcon(props: IconProps) {
   return <Icon {...props}><path d="M4 6h3M11 6h9M4 12h9M17 12h3M4 18h2M10 18h10" /><circle cx="9" cy="6" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="8" cy="18" r="2" /></Icon>;
 }
 
+/** Every step of a list: rows with their marks. */
+export function ListIcon(props: IconProps) {
+  return <Icon {...props}><path d="M10 6h10M10 12h10M10 18h10" /><path d="M4 6h1.5M4 12h1.5M4 18h1.5" strokeWidth="2.5" /></Icon>;
+}
+
+/** The interactive 3D model: a cube. */
+export function ModelIcon(props: IconProps) {
+  return <Icon {...props}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" /><path d="m4 7.5 8 4.5 8-4.5M12 12v9" /></Icon>;
+}
+
 /* States. Each state has its own shape so it reads without color. */
 
 /** Pending: an open circle. */

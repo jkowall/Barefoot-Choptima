@@ -7,9 +7,8 @@
 import type { CellPosition, ChecklistKind, UnitGeneration } from "../../checklists/types";
 import { runCellReadings, runLinearity } from "../cells/readings";
 import type { CellReading, LinearityFlagKind, LinearityResult, LinearityThresholds } from "../cells/types";
-import { compareInstants } from "../instant";
-import type { Instant, RunStatus } from "../types";
-import { byInstant, liveRuns } from "./types";
+import type { Hlc, Instant, RunStatus } from "../types";
+import { byStamp, liveRuns } from "./types";
 import type { StatsRun } from "./types";
 
 export interface ReadingPoint {
@@ -17,6 +16,7 @@ export interface ReadingPoint {
   readonly raw: string;
   readonly millivolts: number;
   readonly at: Instant;
+  readonly hlc: Hlc;
 }
 
 export interface CellPoint {
@@ -24,8 +24,10 @@ export interface CellPoint {
   readonly runStatus: RunStatus;
   readonly kind: ChecklistKind;
   readonly generation: UnitGeneration;
-  /** The later of the point's two reading instants: where the point sits in time. */
+  /** When the later of the point's two readings was recorded: where the point sits in time. */
   readonly at: Instant;
+  /** Its stamp. The points stand in the order of these, so a clock set right changes nothing. */
+  readonly hlc: Hlc;
   /** The position the cell sat in for these readings. */
   readonly position: CellPosition;
   /** Absent for a per-position series point. */
@@ -43,7 +45,7 @@ export interface CellPoint {
 }
 
 function reading(value: CellReading | undefined): ReadingPoint | undefined {
-  return value === undefined ? undefined : { raw: value.raw, millivolts: value.millivolts, at: value.at };
+  return value === undefined ? undefined : { raw: value.raw, millivolts: value.millivolts, at: value.at, hlc: value.hlc };
 }
 
 /** The flag kinds that concern a measured position: its own flags and any whole-set flag. */
@@ -75,13 +77,14 @@ function points(
       const cellId = here[0]?.cellId;
       const paired = check.ratios.find((ratio) => ratio.position === position && ratio.cellId === cellId);
       const shownId = byPosition ? undefined : cellId;
-      const instants = here.map((r) => r.at).sort(compareInstants);
+      const last = here.reduce((later, r) => (r.hlc > later.hlc ? r : later));
       result.push({
         runId: state.runId,
         runStatus: state.status,
         kind: state.kind,
         generation: state.generation,
-        at: instants[instants.length - 1] ?? state.startedAt,
+        at: last.at,
+        hlc: last.hlc,
         position,
         ...(shownId === undefined ? {} : { cellId: shownId }),
         ...(air === undefined ? {} : { air: reading(air) }),
@@ -93,7 +96,7 @@ function points(
       });
     }
   }
-  return result.sort((a, b) => byInstant([a.at, a.runId, a.position], [b.at, b.runId, b.position]));
+  return result.sort((a, b) => byStamp([a.hlc, a.runId, a.position], [b.hlc, b.runId, b.position]));
 }
 
 /** One cell's readings across runs, oldest first, wherever it sat. `currentThresholds` is the diver's setting. */

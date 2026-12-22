@@ -82,7 +82,8 @@ export function Timer({ label, minimumSeconds, startedAt, endedAt, now, override
         {startedAt !== undefined && <span>Started {clock.format(startedAt)}</span>}
         {startedAt !== undefined && view.phase !== "idle" && <span>Elapsed {formatDuration(view.elapsedSeconds)}</span>}
       </p>
-      {overrideReason && view.phase === "finished-early" && (
+      {/* Always shown when one was recorded: a clock set back can make an early finish read as done. */}
+      {overrideReason && (
         <p className="bf-timer__override"><span>Override reason</span>{overrideReason}</p>
       )}
       {actions && <div className="bf-timer__actions">{actions}</div>}

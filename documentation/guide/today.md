@@ -6,13 +6,16 @@ Today is the home screen. It shows where your diving day stands and what the app
 
 From top to bottom:
 
-1. **In progress.** Each run that is still open: its list, the next step that applies and is pending ("Next"), how long it has been idle, and when it started. The button "Continue" opens it in the runner. A run left open always comes first.
-2. **Suggested next.** A list the app suggests from the runs this device has recorded, with a one-line reason. Starting it is a gold button only when no run is in progress. Other lists the same records point to appear beside it under "Or".
-3. **Explore in 3D.** A small preview of your unit with your saved equipment. It opens the [3D rig explorer](../rig.md) on Status. It is an illustration and records nothing.
-4. **Last build.** The latest completed Assembly or Survival, how long ago and when. For an Assembly it also shows the time since its "Prebreathe step". With no build recorded it reads "No build is recorded on this device."
-5. **Cells due.** Registered cells that need attention. See below.
-6. **All lists.** Every list for your unit generation, each with its purpose, a link to the official document that opens in a new tab, and its start button.
-7. **The storage line.** See [Getting started](getting-started.md#keeping-your-records).
+1. **Your unit.** A picture of the unit, in the bag color you chose, with the time since your last build, or how far along your open run is, and the first cell that needs attention. The picture is an illustration and says nothing about the state of your unit.
+2. **Your diving day.** The day's lists in order, with where each stands: the time it was finished, "In progress", "Next", or "Not yet".
+3. **In progress.** Each run that is still open: its list, the next step that applies and is pending ("Next"), how long it has been idle, and when it started. The button "Continue" opens it. A run left open always comes first.
+4. **Suggested next.** A list the app suggests from the runs this device has recorded, with a one-line reason. Starting it is a gold button only when no run is in progress. Other lists the same records point to appear beside it. "Choose another list" moves to the list of every list.
+5. **Last build.** The latest completed Assembly or Survival of the unit in [Settings](settings.md), how long ago and when. A build of the other generation, or one recorded with another unit serial, does not count. For an Assembly it also shows the time since its "Prebreathe step". With no build recorded it reads "No build is recorded on this device."
+6. **Cells due.** Registered cells that need attention. See below.
+7. **Maintenance due.** Your own reminders. See below.
+8. **Explore in 3D.** Opens the [3D rig explorer](../rig.md). It is an illustration and records nothing.
+9. **All lists.** Every list for your unit generation, each with its purpose, a link to the official document that opens in a new tab, and its start button.
+10. **The storage line.** See [Getting started](getting-started.md#keeping-your-records).
 
 ## How the suggestion works
 
@@ -65,6 +68,6 @@ When you scan the [Preflight tag](settings.md#preflight-tag), Today opens with a
 
 ## Today and the other screens
 
-The navigation reads Today, Run, Cells, Status, History, and Settings. "Run" opens the run in focus: the one you chose on Today, otherwise the most recently active run. With no run open it says "No run is open" and offers "Go to Today".
+The navigation reads Today, Run, Cells, Status, and History, at the bottom of a phone and across the top of a wide window. Settings is beside it in a wide window, and a button at the top of Today on a phone. "Run" opens the run in focus: the one you chose on Today, otherwise the most recently active run. With no run open it says "No run is open" and offers "Go to Today". While you run a list the navigation is hidden: "Today" at the top leaves the run open and goes back to Today.
 
 For the full detail, see [Screens and flows](../flows.md).

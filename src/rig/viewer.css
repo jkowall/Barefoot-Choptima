@@ -8,9 +8,11 @@
   overflow: hidden;
   container-type: inline-size;
 }
-.rig, .rig-step { font-size: var(--bf-text-sm); }
-.rig { overflow: clip; }
-.rig .bf-eyebrow { letter-spacing: .075em; }
+.rig, .rig-step, .rig-setup { font-size: var(--bf-text-sm); }
+/* The explorer is a screen of its own, edge to edge. */
+.rig { overflow: clip; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); background: var(--bf-bg); }
+/* The rig setup in Settings: the explorer's controls in one column of the screen. */
+.rig-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-4); max-width: 36rem; }
 .rig-top, .rig-row, .rig-bottom, .rig-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -19,7 +21,24 @@
   gap: var(--bf-space-2);
 }
 .rig-top { padding: var(--bf-space-4) var(--bf-space-5); border-bottom: 1px solid var(--bf-line); }
-.rig-top h2 { margin-top: var(--bf-space-1); font-size: var(--bf-text-xl); }
+.rig-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bf-space-1) var(--bf-space-4); }
+.rig-title h1 { font-size: var(--bf-text-xl); font-weight: 600; }
+.rig-title .bf-stage__link {
+  display: inline-flex;
+  min-height: var(--bf-target-min);
+  align-items: center;
+  gap: var(--bf-space-2);
+  padding: 0 14px 0 var(--bf-space-2);
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  background: var(--bf-surface-1);
+  color: var(--bf-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rig-title .bf-stage__link:hover { background: var(--bf-surface-2); }
+.rig-title .bf-stage__link .bf-icon { width: 20px; height: 20px; }
 .rig-pills {
   display: flex;
   gap: 3px;
@@ -47,25 +66,28 @@
 }
 .rig-pills button { flex: 1 1 auto; }
 .rig-top .rig-pills button { padding-inline: var(--bf-space-5); }
+.rig-pose { display: flex; align-items: center; gap: var(--bf-space-2); }
+.rig-pose .rig-pills button { padding-inline: var(--bf-space-3); }
 .rig-action { border-color: var(--bf-line-strong); color: var(--bf-text); background: var(--bf-surface-2); }
 .rig button:disabled { cursor: default; }
 .rig-action:disabled { opacity: .68; }
-.rig button:not(:disabled):hover, .rig-camera button:hover { background: var(--bf-surface-3); color: var(--bf-text); }
-.rig .rig-pills button[aria-pressed="true"] {
+.rig button:not(:disabled):hover, .rig-setup .rig-pills button:hover, .rig-setup .rig-action:hover, .rig-camera button:hover { background: var(--bf-surface-3); color: var(--bf-text); }
+.rig .rig-pills button[aria-pressed="true"], .rig-setup .rig-pills button[aria-pressed="true"] {
   font-weight: 600;
-  background: var(--bf-accent-bg);
-  color: var(--bf-accent-text);
-  border-color: var(--bf-accent-edge);
-  box-shadow: inset 0 -2px var(--bf-accent-edge);
+  background: var(--bf-chosen);
+  color: var(--bf-chosen-ink);
+  border-color: var(--bf-chosen-edge);
 }
 .rig-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(19rem, 32%); align-items: stretch; }
 .rig-visual { display: grid; grid-template-rows: 1fr auto; min-width: 0; }
-.rig-studio, .rig-preview { position: relative; min-width: 0; background: var(--bf-bg); }
+.rig-studio, .rig-preview { position: relative; min-width: 0; color: var(--bf-text); background: var(--bf-stage); }
 .rig-preview {
   height: 100%;
   min-height: clamp(390px, 53vh, 600px);
-  background: radial-gradient(ellipse at 50% 44%, var(--bf-line), var(--bf-surface-2) 49%, var(--bf-bg) 90%);
+  background-image: radial-gradient(ellipse 62% 62% at 50% 48%, var(--bf-stage-light), var(--bf-stage));
 }
+/* On a screen's stage the model stands in the stage's own light. */
+.bf-stage .rig-studio, .bf-stage .rig-preview { background: none; }
 .rig-preview canvas {
   display: block;
   position: absolute;
@@ -85,12 +107,11 @@
   justify-content: space-between;
   gap: var(--bf-space-3);
   inset: var(--bf-space-3) var(--bf-space-4) auto;
-  font-family: var(--bf-font-mono);
   font-size: var(--bf-text-xs);
   color: var(--bf-text-muted);
   pointer-events: none;
 }
-.rig-caption span:first-child { text-transform: uppercase; letter-spacing: .075em; white-space: nowrap; }
+.rig-caption span:first-child { white-space: nowrap; }
 .rig-caption span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rig-hover {
   position: absolute;
@@ -156,25 +177,31 @@
 .rig-bottom, .rig-tray { padding: var(--bf-space-3) var(--bf-space-4); border-top: 1px solid var(--bf-line); }
 .rig-note, .rig-bottom, .rig-count { color: var(--bf-text-muted); }
 .rig-bottom { font-size: var(--bf-text-xs); }
-.rig-count { font: var(--bf-text-sm) / 1.5 var(--bf-font-mono); }
+.rig-count { font: var(--bf-text-sm) / 1.5 var(--bf-font-sans); }
 .rig-warning { color: var(--bf-caution); }
 .rig-shortcut {
   display: grid;
-  text-align: left;
+  width: 100%;
+  min-height: var(--bf-control-h-primary);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  grid-template-columns: minmax(90px, 22%) 1fr auto;
-  padding: 0 var(--bf-space-4) 0 0;
-  gap: var(--bf-space-4);
+  gap: var(--bf-space-3);
+  padding: var(--bf-space-3) var(--bf-space-4);
+  border-radius: var(--bf-radius-lg);
+  text-align: left;
 }
 .rig-shortcut:hover { border-color: var(--bf-line-strong); }
-.rig-shortcut-copy { padding-block: var(--bf-space-3); display: grid; gap: var(--bf-space-1); }
-.rig-shortcut-copy strong { font: 500 var(--bf-text-lg) / 1.1 var(--bf-font-display); }
+.rig-shortcut-copy { display: grid; gap: 2px; }
+.rig-shortcut-copy strong { font-size: var(--bf-text-md); font-weight: 600; line-height: 1.3; }
 .rig-shortcut-copy .rig-note { font-size: var(--bf-text-sm); }
-.rig-preview--small { min-height: 120px; font-size: var(--bf-text-xs); pointer-events: none; }
-.rig-preview--small canvas { inset: 0; height: 100%; }
 .rig-step .rig-preview { min-height: 290px; height: 34vh; }
 .rig-step .rig-preview canvas { top: 8px; height: calc(100% - 74px); }
 .rig-step .rig-row, .rig-step .rig-note { padding: var(--bf-space-3); }
+/* On the runner's stage the model takes the still picture's place: no box of its own. */
+.bf-stage .rig-step { display: flex; flex: 1; flex-direction: column; border: 0; border-radius: 0; background: none; overflow: visible; }
+.bf-stage .rig-step .rig-preview { flex: 1; margin-inline: calc(-1 * var(--bf-space-4)); }
+.bf-stage .rig-step .rig-row, .bf-stage .rig-step .rig-note { padding: var(--bf-space-1) 0; }
+.bf-stage .rig-step .bf-eyebrow { font-weight: 600; }
 .rig-playback {
   position: absolute;
   inset: auto 0 0;
@@ -187,7 +214,7 @@
   border-top: 1px solid var(--bf-line);
 }
 .rig-playback .rig-action { min-width: 6rem; }
-.rig-playback span { font: var(--bf-text-xs) var(--bf-font-mono); color: var(--bf-text-muted); }
+.rig-playback span { font: var(--bf-text-xs) var(--bf-font-sans); color: var(--bf-text-muted); }
 .rig-playback input[type="range"] { flex: 1; min-width: 0; height: 40px; margin: 0; accent-color: var(--bf-accent); cursor: pointer; }
 .rig-step .rig-preview--guide { height: max(350px, 40vh); }
 .rig-preview--guide .rig-camera { bottom: calc(56px + var(--bf-space-3)); }
@@ -204,12 +231,12 @@
     .rig-studio {
       position: sticky;
       align-self: start;
-      top: calc(var(--bf-topbar-h) + env(safe-area-inset-top) + 3px);
+      top: calc(var(--bf-topnav-h) + env(safe-area-inset-top));
       z-index: 2;
       border-bottom: 1px solid var(--bf-line);
     }
     .rig-panel :is(button, input, select), .rig-layers button {
-      scroll-margin-top: calc(var(--bf-topbar-h) + min(42svh, 440px) + 10px + env(safe-area-inset-top));
+      scroll-margin-top: calc(var(--bf-topnav-h) + min(42svh, 440px) + 10px + env(safe-area-inset-top));
       scroll-margin-bottom: calc(var(--bf-nav-h) + env(safe-area-inset-bottom) + 10px);
     }
   }
@@ -219,7 +246,7 @@
   .rig-camera button { width: clamp(34px, calc((100cqw - 24px) / 7), 44px); }
   .rig-playback { gap: var(--bf-space-2); padding-inline: var(--bf-space-2); }
   .rig-top, .rig-panel { padding: var(--bf-space-3); }
-  .rig-top .rig-pills { width: 100%; }
+  .rig-top .rig-pills, .rig-pose { width: 100%; }
   .rig-top .rig-pills button { padding-inline: 8px; }
   .rig-layers button { flex-direction: column; gap: 3px; font-size: var(--bf-text-xs); padding-inline: 3px; }
   .rig-panel .rig-pills button { font-size: var(--bf-text-xs); padding-inline: 4px; }
@@ -259,3 +286,15 @@
 .rig-stages { display: grid; gap: var(--bf-space-2); }
 .rig-stage-list { display: grid; gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
 .rig-stage { display: grid; gap: var(--bf-space-2); padding-bottom: var(--bf-space-3); border-bottom: 1px solid var(--bf-line); }
+
+/* From 900 px the explorer fills the window: the model takes what its controls leave, and a long
+   panel scrolls beside it. */
+@media (min-width: 900px) {
+  .rig { display: flex; height: 100%; flex-direction: column; }
+  .rig-top { padding: var(--bf-space-2) max(var(--bf-content-pad), env(safe-area-inset-right)) var(--bf-space-2) max(var(--bf-content-pad), env(safe-area-inset-left)); }
+  .rig-main { min-height: 0; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) clamp(20rem, 27vw, 26rem); grid-template-rows: minmax(0, 1fr); }
+  .rig-studio .rig-preview { min-height: 0; }
+  .rig-panel { overflow-y: auto; padding: var(--bf-space-5) max(var(--bf-space-5), env(safe-area-inset-right)) var(--bf-space-5) var(--bf-space-5); }
+  .rig-tray { flex: none; max-height: 9rem; overflow-y: auto; }
+  .rig-bottom { flex: none; padding-inline: var(--bf-content-pad); }
+}

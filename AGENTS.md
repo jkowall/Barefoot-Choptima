@@ -1,6 +1,6 @@
 # AGENTS.md: Barefoot Choptima development guide
 
-This document defines the repository-specific rules for AI/LLM assistants working on Barefoot Choptima. Barefoot Choptima shares application-shell patterns with its sibling apps, Barefoot Dive and Barefoot Blender, but its checklist content, engine, cell math, and data contracts are independent.
+This document defines the repository-specific rules for AI/LLM assistants working on Barefoot Choptima. Barefoot Choptima shares application-shell patterns with its sibling apps, Barefoot Planner and Barefoot Blender, but its checklist content, engine, cell math, and data contracts are independent.
 
 ## Mandatory first step
 
@@ -25,17 +25,17 @@ Barefoot Choptima is unofficial. It is not affiliated with or endorsed by Dive R
 
 Phase 0 laid the repository scaffolding: lint, unit tests, a Playwright smoke test, CI, CodeQL, Dependabot, a Cloudflare Workers Static Assets configuration, a Capacitor configuration, and the public privacy, terms, and support pages.
 
-Phase 1 is on `main` and unreleased: no version is tagged, and the app is not deployed. Landed so far: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
+Phase 1 was released as 0.1.0 on 21 December 2026, and the web app is live. It holds: the checklist content for both generations (`src/checklists/`), the run engine with cell math, cell wording, and statistics (`src/engine/`), local storage with export and import (`src/storage/`), the design system with its component gallery (`src/styles/`, `src/ui/`, `src/gallery/`), the step notes with their sources (`src/checklists/notes/`), and the screens: first run, Today, the runner, Cells, Status, History with a printable build sheet, and Settings with export and import (`src/app/`). Also landed: the illustrative 3D rig explorer (`src/rig/`), the documentation site (`documentation/`, built with VitePress; the Docs workflow publishes it to GitHub Pages from `main`), and releases tagged from the changelog (`.github/workflows/release.yml`). The briefs in `documentation/briefs/` say what each piece of work may rely on.
 
-Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Dive apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
+Web v1.1 adds a printable Preflight QR tag (`src/app/tag/`), links to the Barefoot Blender and Planner apps, a printable unit report (`src/app/report/`), regulators and stage cylinders in the rig explorer, and a dive log comparison that charts a controller CSV and flags cells apart in the water (`src/engine/cells/diveLog.ts`, `src/engine/cells/divergence.ts`, `src/app/status/DiveLogPanel.tsx`). Nothing from a dive log is stored.
 
 Phase 2 adds maintenance reminders and the cell order lead time with their due logic (`src/engine/reminders/`), the Maintenance screen and calendar file (`src/app/maintenance/`), cell trends with optional surface pressure normalizing (`src/engine/cells/drift.ts`), the theme setting (`src/platform/theme.ts`), and the axe checks (`tests/ui/accessibility.spec.ts`). Reminders show on Today and in a calendar file; nothing notifies.
 
-Phase 3 groundwork is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503. See `documentation/backend.md`.
+Phase 3 is also in the repository, switched off: the Worker in `worker/` with Google and Apple sign-in, sessions, account linking and deletion, and a sync transport on D1 (`migrations/`). `AUTH_ENABLED` and `SYNC_ENABLED` are `"false"` in `wrangler.jsonc`, so every account and sync endpoint answers 503, except that sign-in starts and callbacks send the browser back to the app (303). See `documentation/backend.md`. The sync client (`src/sync/`, `src/storage/sync.ts`) and its screens are built to the merge rules in `documentation/sync.md`; a device makes no sync request until the diver starts syncing there, which needs both switches on. Settings has an Account group (`src/auth/`, `src/app/settings/Account.tsx`) for sign-in, linking, sessions, sign-out, and account deletion; it asks `GET /api/health` and, while accounts are off, says they are not available yet and offers nothing to press.
 
 Phase 4 has begun too: the iOS and Android Capacitor shells (`ios/`, `android/`) wrap the web build with the app's icons and launch screens. Their native plugins are Filesystem and Share, which save exports, and RevenueCat Purchases for the native subscription (`src/platform/subscription.ts`, `src/app/subscription/`), which gates only starting a new Assembly or Survival build in the apps; the website never gates. The Xcode project names the signing team, and Android release signing reads a git-ignored `android/keystore.properties`. Nothing native has been signed, uploaded, or submitted. See `documentation/native.md`.
 
-There are no notifications, no sign-in screen, no sync client, no sync merge rules, and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation.
+There are no notifications and no other native feature (native sign-in, Bluetooth) yet. Never describe a planned item as existing in code, comments, tests, or documentation. Accounts and sync are built and not available to anyone: say "switched off", never "available".
 
 ### What is planned
 
@@ -57,9 +57,9 @@ Today:
 - VitePress for the documentation site, a dev dependency outside the app bundle
 - Node 24 (`.node-version`) and npm
 
-Planned, by phase: sign-in screens, the sync client and merge rules, and local notifications.
+Planned, by phase: local notifications.
 
-There are currently no accounts or analytics SDKs in the app, and the website makes no network requests of its own. The native apps' only network dependency is RevenueCat, for the subscription. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
+Accounts are switched off and there is no analytics SDK in the app, and the website's only request of its own is the same-origin `GET /api/health` that Settings makes, which carries no record. The native apps' only network dependency is RevenueCat, for the subscription. The switched-off Worker reads one provider secret (`GOOGLE_CLIENT_SECRET`), set by the owner. The hosted web domain may use Cloudflare Web Analytics injected at the edge; the CSP allowance is limited to the two `cloudflareinsights.com` hosts in `public/_headers`.
 
 ## Repository structure
 
@@ -69,6 +69,7 @@ src/
 ├── checklists/     # Content for both generations, notes/, the content manifest
 ├── engine/         # Pure run engine, cells/, stats/, alert wording pin
 ├── storage/        # IndexedDB repository, codec, export and import
+├── auth/           # Account client for the Worker's sign-in endpoints, and its words
 ├── platform/       # PWA boundary, wake lock, signals, storage facts, tab messages
 ├── rig/            # 3D rig explorer (Three.js, loaded on demand)
 ├── ui/             # Design system components
@@ -91,7 +92,7 @@ documentation/      # The documentation site (.vitepress/), user guide (guide/),
 private/            # Git-ignored: build plan, handoff notes, drafts (never commit, never quote publicly)
 ```
 
-Planned directories, created in later phases: `src/sync/`, `src/auth/`, `shared/`.
+Planned directory, created in a later phase: `shared/`.
 
 ## Development commands
 
@@ -136,7 +137,7 @@ This is a safety checklist for life-support equipment. These rules bind every ch
 - The manufacturer's current checklist and manual are authoritative. Every list links to the official document.
 - Dive Rite's checklist text is never reproduced verbatim. Step text is original wording keyed to the official step numbers, with identical values (voltages, pressures, times, ranges). A data-file swap to official text happens only after the owner says it is authorized.
 - Any change to step wording, values, or alert wording requires a content version bump in the same change and the owner's proofread before release.
-- A released content version is never edited or removed. The new version is added beside it, so a run made with the old one can still be shown as it was run.
+- A released content version is never edited or removed. The new version is added beside it, so a run made with the old one can still be shown as it was run (`src/checklists/released.ts`, enforced by `released.test.ts`).
 - Use no Dive Rite logo, wordmark, or product photos. Never claim affiliation.
 
 ### Step notes and added steps
@@ -180,6 +181,7 @@ Color is a safety signal on this checklist. Take every color from `src/styles/to
 ### The 3D rig explorer
 
 - The explorer is an illustration of the unit. It never verifies fit, installation, or a step, and it records and completes nothing. Wherever it is shown, it says it is an illustration. In the runner it opens on request and is never needed to complete a step.
+- Still pictures of the model lead the app's screens (`src/rig/stills/`, drawn by `scripts/render-rig-stills.mjs`, chosen in `src/app/stills.ts`). The same rule covers them: each says it is an illustration, and none shows a state. A step's picture comes from the step-to-part map below.
 - Its motion illustrations for Assembly steps are the owner's decision (20 December 2026) and the only place the app shows parts going together. Each one is approximate and states no value, limit, or interval. The step-note rule is unchanged: a note never says how to perform a step.
 - Adding, changing, or removing a motion illustration, or changing which part a step points to (`src/rig/parts.ts`, `src/rig/guide.ts`), needs the owner's review before release.
 - Highlights in the model follow the color rules above and take their colors from `src/styles/tokens.css`. The model's physical finishes (fabric, metal, rubber, lighting) depict equipment and carry no state meaning; the bag colors a diver can choose are the `--bf-rig-*` tokens.
@@ -291,6 +293,7 @@ Use delegation only for concrete, independent, bounded work. Defaults per role, 
 
 Rules:
 
+- **When Fable is out of credits:** a Fable row runs on Opus 5.5 at the same effort, and Astra (the newest version, currently 6.3), run through the `codex-personal` CLI on the owner's Mac, reviews that work read-only before it lands, in addition to any review the table already requires. Its findings go to the lead, who fixes them; the reviewer does not implement.
 - **Escalation:** one level up after two failed reviews of the same task. `max` only when the owner asks for it. Auth, sync, and safety wording never run below their listed level.
 - **Enforced, not remembered:** the table is mirrored as agent definitions in `.claude/agents/` (model and effort per role), so each subagent starts at the right setting. The lead row is the main session, where the owner chooses model and effort.
 - **Visual sign-off belongs to the owner,** from screenshots at phone, tablet, and desktop sizes.
@@ -304,8 +307,8 @@ Rules:
 
 ## Deployment and release rules
 
-- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is not connected yet. Phase 1 is on `main`, so connecting it deploys phase 1 at once: connect it only when the owner authorizes the first release. See `documentation/deployment.md`.
-- Once connected, a push to `main` deploys to production. Work happens on branches. Other branches create preview versions only.
+- Deployment target: Cloudflare Workers Static Assets through Workers Builds, from `main`, at https://choptima.barefootdive.app. Workers Builds is connected. See `documentation/deployment.md`.
+- A push to `main` deploys to production at once. Work happens on branches. Other branches create preview versions only.
 - A local build, a green CI check, a dry run, or a model completion message is not a deployment or a release.
 - Native release and test artifacts are built locally by default, not by GitHub Actions, once native shells exist. Signing identities, provisioning profiles, keystores, and store consoles stay with the owner.
 - The documentation site deploys to GitHub Pages from `main` through the Docs workflow. Pull requests build it without deploying, and the `github-pages` environment accepts only `main`.

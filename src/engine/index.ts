@@ -6,7 +6,7 @@
 export type * from "./types";
 export type { Result } from "./result";
 
-export { formatHlc, nextHlc, observeHlc, parseHlc } from "./hlc";
+export { deviceOf, formatHlc, nextHlc, observeHlc, parseHlc } from "./hlc";
 export type { HlcError, HlcParts } from "./hlc";
 
 export { DEVICE_ID_RANDOM_BYTES, UUID_RANDOM_BYTES, isDeviceId, isUuidV7, newDeviceId, systemIdSource, uuidv7 } from "./ids";
@@ -19,6 +19,9 @@ export { conditionHolds, fieldVisible, parseDecimal, sectionInScope, stepApplies
 export type { CurrentInput, FieldInput } from "./values";
 
 export { canonicalJson, foldRun } from "./fold";
+export { runConflicts, runStanding } from "./conflicts";
+export type { ConflictContent, RunConflict, RunStanding } from "./conflicts";
+export { LINK_MAX_IDS, linkCount, linkEntries, uncoveredEntries } from "./links";
 export { compareInstants, isInstant } from "./instant";
 
 export {
@@ -40,6 +43,8 @@ export {
 export type { CommandContext, CommandError, CommandResult, CompleteStepInput, StartRunInput } from "./commands";
 
 export {
+  CLOCK_SLACK_SECONDS,
+  returnGap,
   idleGapSeconds,
   nextStep,
   noLongerApplying,
@@ -52,10 +57,11 @@ export {
   staleSteps,
   stepWording,
   stepsToReverify,
+  timerRanSeconds,
   timerStatus,
   valuesForCompletion,
 } from "./views";
-export type { CompletionValuesInput, Progress, RangeFlag, RunOutcome, StepView, TimerStatus, ValueError } from "./views";
+export type { CompletionValuesInput, Progress, RangeFlag, ReturnGap, RunOutcome, StepView, TimerStatus, ValueError } from "./views";
 
 // Cells. The linearity check of a run is reached only through `runLinearity`, so the thresholds
 // always follow rule 6.8.
@@ -68,7 +74,7 @@ export { runCellReadings, runLinearity, runThresholds, valueByRole } from "./cel
 export type * from "./cells/types";
 export { cellUnitConflicts, cellUnitStated, detectColumns, detectSeparator, DIVE_LOG_CELL_SLOTS, DIVE_LOG_MAX_CELLS, DIVE_LOG_MAX_CHARACTERS, logNumber, MalformedCsvError, mappedCellCount, mappingProblem, namedCells, parseCsv, readDiveLog, statedTimeUnit, timeUnitStated } from "./cells/diveLog";
 export type { CsvSeparator, DiveLog, DiveLogMapping, DiveLogSample, DiveLogUnit } from "./cells/diveLog";
-export { compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, gapBefore, DIVERGENCE_BAR_DECIMALS, DIVERGENCE_BAR_MAX, DIVERGENCE_BAR_MIN, DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN } from "./cells/divergence";
+export { compareCells, DEFAULT_DIVERGENCE_THRESHOLDS, gapBefore, DIVERGENCE_PERCENT_MAX, DIVERGENCE_PERCENT_MIN, DIVERGENCE_SECONDS_MAX, DIVERGENCE_SECONDS_MIN } from "./cells/divergence";
 export type { DivergenceResult, DivergenceStretch, DivergenceThresholds } from "./cells/divergence";
 
 // Statistics for the Status dashboard.
@@ -80,8 +86,8 @@ export { activity } from "./stats/activity";
 export type { Activity, LatestRun, RunCounts } from "./stats/activity";
 export { scrubberFacts } from "./stats/scrubber";
 export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
-export { liveRuns } from "./stats/types";
-export type { StatsRun } from "./stats/types";
+export { lastWork, laterFirst, liveRuns, mayFollow, orderUnknown } from "./stats/types";
+export type { Moment, StatsRun } from "./stats/types";
 
 // Cell trends.
 export { cellDrift, DRIFT_MIN_READINGS, DRIFT_MIN_SPAN_DAYS, DRIFT_PER_DAYS, STANDARD_PRESSURE_MBAR, SURFACE_PRESSURE_MAX_MBAR, SURFACE_PRESSURE_MIN_MBAR, usableSurfacePressure } from "./cells/drift";

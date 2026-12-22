@@ -18,6 +18,7 @@ import type {
 import type { Instant, NumberUnit, RecordedValue, RunState, StepState, StepStatus, TimerRecord } from "./types";
 import type { Result } from "./result";
 import { allSteps, findStep, stepDependencies } from "./content";
+import { deviceOf } from "./hlc";
 import { instantMs } from "./instant";
 import { conditionHolds, fieldVisible, parseDecimal, stepApplies } from "./values";
 import type { CurrentInput, FieldInput } from "./values";
@@ -337,20 +338,42 @@ export type TimerStatus =
       readonly kind: "running";
       readonly startedAt: Instant;
       readonly minimumSeconds: number;
+      /** From the start to `now`. Across two devices' clocks (`startedElsewhere`) it is not a measurement. */
       readonly elapsedMs: number;
-      /** Whole seconds until the minimum, rounded up; 0 once it has elapsed. */
+      /** Whole seconds until the minimum, rounded up; 0 once it has elapsed. The whole minimum when started elsewhere. */
       readonly remainingSeconds: number;
+      /** Never true for a timer started elsewhere: two clocks cannot show that the minimum passed. */
       readonly minimumMet: boolean;
+      /**
+       * Rule 7.5: the start was read from another device's clock than the one asking. Present only
+       * when true, and only when the caller names its device or says it does not know it.
+       */
+      readonly startedElsewhere?: true;
+      /** Rule 7.5: the device asking does not know its own id, so it cannot tell whose clock gave the start. */
+      readonly deviceUnknown?: true;
     }
   /** The start or `now` is not a valid instant, so elapsed time is unknown. */
   | { readonly kind: "unreadable"; readonly startedAt: Instant; readonly minimumSeconds: number }
-  | { readonly kind: "recorded"; readonly record: TimerRecord };
+  | {
+      readonly kind: "recorded";
+      readonly record: TimerRecord;
+      /** Rule 7.6: this log does not show that one clock gave the start and the end. Present only when true. */
+      readonly unmeasured?: true;
+    };
 
-/** Rules 7.1 to 7.4: a timer's status at `now`, computed from its start; nothing ticks. */
-export function timerStatus(step: StepDefinition, stepState: StepState | undefined, now: Instant): TimerStatus {
+/**
+ * Rules 7.1 to 7.6: a timer's status at `now`, computed from its start; nothing ticks. With
+ * `deviceId`, the device asking, a timer whose start was recorded on another device is reported
+ * as `startedElsewhere`, and its minimum is never met: `now` and the start come from two clocks.
+ * With `deviceId` null, a device that could not read its own id, no timer can be shown to be its
+ * own, so every running one is reported that way (`deviceUnknown`).
+ */
+export function timerStatus(step: StepDefinition, stepState: StepState | undefined, now: Instant, deviceId?: string | null): TimerStatus {
   if (step.timer === undefined) return { kind: "none" };
   const minimumSeconds = step.timer.minimumSeconds;
-  if (stepState?.status === "completed" && stepState.timer !== undefined) return { kind: "recorded", record: stepState.timer };
+  if (stepState?.status === "completed" && stepState.timer !== undefined) {
+    return { kind: "recorded", record: stepState.timer, ...(stepState.timerUnmeasured === true ? { unmeasured: true } : {}) };
+  }
   const startedAt = stepState?.timerStartedAt;
   if (startedAt === undefined) return { kind: "not-started", minimumSeconds };
   const start = instantMs(startedAt);
@@ -358,6 +381,14 @@ export function timerStatus(step: StepDefinition, stepState: StepState | undefin
   if (start === undefined || end === undefined) return { kind: "unreadable", startedAt, minimumSeconds };
   // Rule 7.4: an elapsed time below zero counts as zero.
   const elapsedMs = Math.max(0, end - start);
+  // Rule 7.5: the device whose clock the start was read from, when the state says.
+  const startedOn = deviceOf(stepState?.timerStartedHlc);
+  if (deviceId === null) {
+    return { kind: "running", startedAt, minimumSeconds, elapsedMs, remainingSeconds: minimumSeconds, minimumMet: false, startedElsewhere: true, deviceUnknown: true };
+  }
+  if (deviceId !== undefined && startedOn !== undefined && startedOn !== deviceId) {
+    return { kind: "running", startedAt, minimumSeconds, elapsedMs, remainingSeconds: minimumSeconds, minimumMet: false, startedElsewhere: true };
+  }
   const remainingMs = minimumSeconds * 1000 - elapsedMs;
   return {
     kind: "running",
@@ -370,13 +401,66 @@ export function timerStatus(step: StepDefinition, stepState: StepState | undefin
 }
 
 /**
- * Rule 8.1: whole seconds from the last applied event to `now`, for an active run, never negative.
- * Undefined for an ended run or an unreadable instant.
+ * Rule 7.6: whole seconds the recorded timer ran, from its start to its end. Undefined when the
+ * step holds no timer record, when this log does not show that one clock gave both ends
+ * (`timerUnmeasured`), and when either end cannot be read. Every screen that shows how long a
+ * recorded timer ran asks here, so none subtracts two devices' clocks.
+ */
+export function timerRanSeconds(stepState: StepState | undefined): number | undefined {
+  if (stepState?.timer === undefined || stepState.timerUnmeasured === true) return undefined;
+  const start = instantMs(stepState.timer.startedAt);
+  const end = instantMs(stepState.timer.endedAt);
+  if (start === undefined || end === undefined) return undefined;
+  return Math.max(0, Math.floor((end - start) / 1000));
+}
+
+/**
+ * Rule 8.1: whole seconds from the last work on the run to `now`, for an active run, never negative.
+ * Undefined for an ended run or an unreadable instant. A measure only while `gapUnknown` is false.
  */
 export function idleGapSeconds(state: RunState, now: Instant): number | undefined {
   if (state.status !== "active") return undefined;
-  const last = instantMs(state.lastEventAt);
+  const last = instantMs(state.lastWorkAt);
   const end = instantMs(now);
   if (last === undefined || end === undefined) return undefined;
   return Math.max(0, Math.floor((end - last) / 1000));
+}
+
+/** Rule 8.1: how far a device's clock may step back, as when it is set by the network, before the gap counts as unknown. */
+export const CLOCK_SLACK_SECONDS = 60;
+
+/**
+ * Rule 8.1: true for an active run when no clock can tell how long it sat: the last work on it was
+ * done on another device, whose clock may differ from this one by any amount, or this device's clock
+ * now reads earlier than it did then. Such a gap is taken as one past any threshold (rule 8.2).
+ */
+export function gapUnknown(state: RunState, now: Instant, deviceId: string): boolean {
+  if (state.status !== "active") return false;
+  if (deviceOf(state.lastWorkHlc) !== deviceId) return true;
+  const last = instantMs(state.lastWorkAt);
+  const end = instantMs(now);
+  return last !== undefined && end !== undefined && end < last - CLOCK_SLACK_SECONDS * 1000;
+}
+
+/** What rules 8.1 and 8.2 say of the time since the last work on a run. */
+export interface ReturnGap {
+  /** True when the return must be recorded before the run goes on. */
+  readonly due: boolean;
+  /** The time the run sat, in seconds. Absent when no clock can tell it, and for an ended run. */
+  readonly gapSeconds?: number;
+}
+
+/**
+ * Rule 8.2: whether a return is due. It is after a gap past the threshold or of unknown length, and
+ * it stays due once it was seen to be: `returnDueHlc` is the stamp of the last work a return was
+ * already found due after, so a clock that is corrected or set back cannot take the return away
+ * again. The time is then not known either, unless the clock still shows a gap past the threshold.
+ */
+export function returnGap(state: RunState, now: Instant, deviceId: string, thresholdSeconds: number, returnDueHlc?: string): ReturnGap {
+  if (state.status !== "active") return { due: false };
+  if (gapUnknown(state, now, deviceId)) return { due: true };
+  // An unreadable `lastWorkAt` gives no gap; storage validates instants when events are read.
+  const gapSeconds = idleGapSeconds(state, now) ?? 0;
+  if (gapSeconds > thresholdSeconds) return { due: true, gapSeconds };
+  return returnDueHlc !== undefined && returnDueHlc === state.lastWorkHlc ? { due: true } : { due: false, gapSeconds };
 }

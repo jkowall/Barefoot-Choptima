@@ -33,6 +33,7 @@ export function runCellReadings(definition: ChecklistDefinition, state: RunState
         raw: value.raw,
         millivolts: parsed.ok && value.unit === "mV" ? parsed.value : Number.NaN,
         at: stepState.completedAt,
+        hlc: stepState.completedHlc ?? "",
         runId: state.runId,
       });
     }

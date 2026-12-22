@@ -3,27 +3,21 @@
    slot 1 circle solid, slot 2 square long dash, slot 3 triangle dotted, slot 4 diamond dash-dot.
    A point outside its expected range adds the alert ring; text never wears a series color. */
 .bf-chart { display: grid; min-width: 0; gap: var(--bf-space-3); }
-.bf-chart__header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--bf-space-3) var(--bf-space-4); }
-.bf-chart__heading { display: grid; min-width: 0; flex: 1 1 16rem; gap: var(--bf-space-1); }
-.bf-chart__title { font-size: var(--bf-text-md); line-height: 1.3; }
+.bf-chart__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bf-space-3) var(--bf-space-4); }
+.bf-chart__heading { display: grid; min-width: 0; flex: 1 1 8rem; gap: var(--bf-space-1); }
+.bf-chart__title { font-size: var(--bf-text-md); line-height: 1.25; }
+h2.bf-chart__title { font-size: var(--bf-text-lg); font-weight: 600; }
 .bf-chart__description { max-width: var(--bf-measure); color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.45; }
 .bf-chart__empty { padding: var(--bf-space-6) var(--bf-space-4); border: 1px dashed var(--bf-line-strong); border-radius: var(--bf-radius-lg); color: var(--bf-text-muted); text-align: center; }
 /* One frame only: an EmptyState inside the chart's empty frame drops its own. */
 .bf-chart__empty > .bf-empty { padding: 0; border: 0; background: transparent; }
 
 /* The readout for the selected time: values lead, series names follow. */
-.bf-chart__readout {
-  display: grid;
-  gap: var(--bf-space-2);
-  padding: var(--bf-space-3) var(--bf-space-4);
-  border: 1px solid var(--bf-line);
-  border-radius: var(--bf-radius-lg);
-  background: var(--bf-surface-2);
-}
-.bf-chart__readout-time { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-sm); font-weight: 500; }
-.bf-chart__readout-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); gap: var(--bf-space-3) var(--bf-space-4); margin: 0; padding: 0; list-style: none; }
+.bf-chart__readout { display: grid; gap: var(--bf-space-2); }
+.bf-chart__readout-time { color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 500; }
+.bf-chart__readout-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr)); gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
 .bf-chart__readout-item { display: grid; align-content: start; gap: 2px; }
-.bf-chart__readout-value { font-family: var(--bf-font-mono); font-size: var(--bf-text-lg); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.2; }
+.bf-chart__readout-value { font-size: var(--bf-text-lg); font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.2; }
 .bf-chart__readout-item[data-missing] .bf-chart__readout-value { color: var(--bf-text-muted); font-size: var(--bf-text-base); font-weight: 500; }
 .bf-chart__readout-series { display: inline-flex; align-items: center; gap: var(--bf-space-2); color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
 .bf-chart__readout-flag {
@@ -31,11 +25,8 @@
   align-items: center;
   gap: var(--bf-space-1);
   color: var(--bf-danger);
-  font-family: var(--bf-font-mono);
-  font-size: var(--bf-text-xs);
+  font-size: var(--bf-text-sm);
   font-weight: 600;
-  letter-spacing: .05em;
-  text-transform: uppercase;
 }
 .bf-chart__readout-flag { white-space: nowrap; }
 .bf-chart__readout-flag .bf-icon { width: 16px; height: 16px; stroke-width: 2.25; }
@@ -54,10 +45,10 @@
   user-select: none;
 }
 .bf-chart__svg:focus-visible { outline: 3px solid var(--bf-text); outline-offset: 4px; }
-.bf-chart__axis-title { fill: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: 12px; font-weight: 500; letter-spacing: .03em; }
+.bf-chart__axis-title { fill: var(--bf-text-muted); font-size: 12px; font-weight: 500; letter-spacing: .03em; }
 .bf-chart__grid line { stroke: var(--bf-chart-grid); stroke-width: 1; shape-rendering: crispEdges; }
 .bf-chart__grid text,
-.bf-chart__xtick text { fill: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: 12px; font-weight: 500; }
+.bf-chart__xtick text { fill: var(--bf-text-muted); font-size: 12px; font-weight: 500; }
 .bf-chart__baseline,
 .bf-chart__xtick line { stroke: var(--bf-chart-axis); stroke-width: 1; shape-rendering: crispEdges; }
 .bf-chart__band rect { fill: var(--bf-chart-band); }
@@ -73,7 +64,7 @@
   font-size: 12px;
   font-weight: 500;
 }
-.bf-chart__reference text { fill: var(--bf-text-muted); font-family: var(--bf-font-mono); }
+.bf-chart__reference text { fill: var(--bf-text-muted); }
 .bf-chart__end-label { fill: var(--bf-text); font-family: var(--bf-font-sans); }
 .bf-chart__crosshair { stroke: var(--bf-text); stroke-width: 1; stroke-opacity: .65; shape-rendering: crispEdges; pointer-events: none; }
 
@@ -108,20 +99,20 @@
 /* The time column stays in place while the values scroll sideways. */
 .bf-table th:first-child { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--bf-line-strong); background: var(--bf-bg); }
 .bf-table thead th:first-child { z-index: 2; background: var(--bf-surface-2); }
-.bf-table__more { display: flex; align-items: center; justify-content: flex-end; gap: var(--bf-space-1); padding: var(--bf-space-2) var(--bf-space-3); border-top: 1px solid var(--bf-line); color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.bf-table__more { display: flex; align-items: center; justify-content: flex-end; gap: var(--bf-space-1); padding: var(--bf-space-2) var(--bf-space-3); border-top: 1px solid var(--bf-line); color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 600; }
 .bf-table__more .bf-icon { width: 16px; height: 16px; }
 .bf-table { width: 100%; border-collapse: collapse; font-size: var(--bf-text-sm); font-variant-numeric: tabular-nums; }
 .bf-table th, .bf-table td { padding: var(--bf-space-3); border-bottom: 1px solid var(--bf-line); text-align: left; vertical-align: top; white-space: nowrap; }
-.bf-table thead th { color: var(--bf-text-muted); background: var(--bf-surface-2); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-.bf-table tbody th { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-weight: 500; }
+.bf-table thead th { color: var(--bf-text-muted); background: var(--bf-surface-2); font-size: var(--bf-text-sm); font-weight: 600; }
+.bf-table tbody th { color: var(--bf-text-muted); font-weight: 500; }
 .bf-table tbody tr:last-child th, .bf-table tbody tr:last-child td { border-bottom: 0; }
 .bf-table__series { display: inline-flex; align-items: center; gap: var(--bf-space-2); }
-.bf-table__value { font-family: var(--bf-font-mono); font-weight: 600; }
+.bf-table__value { font-weight: 600; }
 .bf-table td[data-missing] .bf-table__value { color: var(--bf-text-muted); font-weight: 400; }
 .bf-table__reading { display: block; }
 .bf-table__reading + .bf-table__reading { margin-top: var(--bf-space-2); }
 .bf-table__reading[data-missing] .bf-table__value { color: var(--bf-text-muted); font-weight: 400; }
-.bf-table__flag { display: inline-flex; align-items: center; gap: var(--bf-space-1); margin-left: var(--bf-space-2); color: var(--bf-danger); font-family: var(--bf-font-mono); font-size: var(--bf-text-xs); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; vertical-align: middle; }
+.bf-table__flag { display: inline-flex; align-items: center; gap: var(--bf-space-1); margin-left: var(--bf-space-2); color: var(--bf-danger); font-size: var(--bf-text-sm); font-weight: 600; vertical-align: middle; }
 .bf-table__flag .bf-icon { width: 16px; height: 16px; }
 .bf-table__note { display: block; margin-top: 2px; color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
 .bf-table__footnote { padding: var(--bf-space-3); border-top: 1px solid var(--bf-line); color: var(--bf-text-muted); font-size: var(--bf-text-xs); }
@@ -149,8 +140,8 @@
 .bf-stat__label { display: flex; align-items: center; gap: var(--bf-space-2); color: var(--bf-text-muted); font-family: var(--bf-font-sans); font-size: var(--bf-text-sm); font-weight: 500; letter-spacing: 0; line-height: 1.3; }
 .bf-stat__label .bf-icon { width: 20px; height: 20px; }
 .bf-stat__value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--bf-space-2); margin-top: var(--bf-space-2); }
-.bf-stat__number { font-family: var(--bf-font-mono); font-size: var(--bf-text-2xl); font-weight: 600; letter-spacing: -.03em; line-height: 1.05; overflow-wrap: anywhere; }
-.bf-stat__unit { color: var(--bf-text-muted); font-family: var(--bf-font-mono); font-size: var(--bf-text-base); font-weight: 500; }
+.bf-stat__number { font-size: var(--bf-text-2xl); font-weight: 600; letter-spacing: -.03em; line-height: 1.05; overflow-wrap: anywhere; }
+.bf-stat__unit { color: var(--bf-text-muted); font-size: var(--bf-text-base); font-weight: 500; }
 .bf-stat__context { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.4; }
 .bf-stat__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bf-space-3); margin-top: var(--bf-space-3); padding-top: var(--bf-space-3); border-top: 1px solid var(--bf-line); }
 .bf-stat__foot .bf-sparkline { margin-left: auto; }

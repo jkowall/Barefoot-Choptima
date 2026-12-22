@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headerFromSettings, settingsWith } from "../app/store";
+import { headerFromSettings } from "../app/store";
 import { settingsProblems, type Settings } from "../storage";
 import { testEnvironment } from "../storage/testing";
 import {
@@ -149,17 +149,15 @@ describe("offline rig preference", () => {
   it("round-trips only the latest rig across reload and JSON import, keeping it out of run headers", async () => {
     const env = testEnvironment("source");
     const repo = await env.open();
-    const first = settingsWith(legacy, { rig: initialRig }, value(await repo.nextStamp()));
-    value(await repo.writeSettings(first));
+    value(await repo.writeSettings(legacy));
+    value(await repo.changeSettings(() => ({ rig: initialRig })));
     const unit = { ...defaultUnit, bagColor: "olive", controller: "nerd2", fitting: "qc6", oxygen: "LP27", skidPlate: true } as const;
     const rig: Rig = { ...mixed, unit, bcd: "halcyon" };
-    const latest = settingsWith(first, { rig }, value(await repo.nextStamp()));
-    value(await repo.writeSettings(latest));
-    const changed = settingsWith(latest, { pressureUnit: "psi", generation: "gen2" }, value(await repo.nextStamp()));
-    value(await repo.writeSettings(changed));
+    value(await repo.changeSettings(() => ({ rig })));
+    const changed = value(await repo.changeSettings(() => ({ pressureUnit: "psi", generation: "gen2" })));
     repo.close();
     const reopened = await env.open();
-    const expected = { ...legacy, generation: "gen2", pressureUnit: "psi", rig, updated: changed.updated };
+    const expected = { ...legacy, generation: "gen2", unitSerialGeneration: "gen2", pressureUnit: "psi", rig, updated: changed.updated, fieldStamps: changed.fieldStamps };
     expect(value(await reopened.readSettings())).toStrictEqual(expected);
     const doc = value(await reopened.exportAll());
     expect(doc.settings).toStrictEqual(expected);

@@ -2,7 +2,7 @@
  * The export document and the runs CSV. Pure: no IndexedDB here, so both are tested directly.
  */
 import type { RunEvent, RecordedValue } from "../engine";
-import { canonicalJson, foldRun, parseDecimal, parseHlc } from "../engine";
+import { canonicalJson, foldRun, isUuidV7, parseDecimal, parseHlc, runStanding } from "../engine";
 import type { Result } from "../engine";
 import { cellEventProblems, cellRecordProblems, draftProblems, isObject, reminderProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
 import type { ContentLookup, ExportDocument, StorageError } from "./types";
@@ -12,6 +12,50 @@ function listProblems(doc: Record<string, unknown>, key: string, check: (value: 
   const list = doc[key];
   if (!Array.isArray(list)) return [`${key} is not a list`];
   return list.flatMap((item, index) => check(item, `${key}[${index}]`));
+}
+
+const isText = (value: unknown) => typeof value === "string" && value !== "";
+const isAccounts = (value: unknown) => Array.isArray(value) && value.every(isText);
+
+/** A change the file's device could not apply. Its id, stamp, and body can be anything: that can be why. */
+function heldProblems(change: unknown, path: string): string[] {
+  if (!isObject(change)) return [`${path} is not an object`];
+  const problems = ["kind", "id", "hlc", "deviceId", "heldAt"].filter((key) => !isText(change[key])).map((key) => `${path}.${key} is not a text`);
+  if (typeof change.deleted !== "boolean") problems.push(`${path}.deleted is not true or false`);
+  if (change.body !== null && typeof change.body !== "string") problems.push(`${path}.body is not a text`);
+  if (!isAccounts(change.accounts)) problems.push(`${path}.accounts is not a list of ids`);
+  if (change.parent !== undefined && !(typeof change.parent === "string" && /^(runRecord|cellRecord|reminder):./.test(change.parent))) problems.push(`${path}.parent is not a record`);
+  return problems;
+}
+
+/** Another version of an event the file holds. */
+function secondProblems(second: unknown, path: string): readonly string[] {
+  if (!isObject(second)) return [`${path} is not an object`];
+  if (second.kind !== "runEvent" && second.kind !== "cellEvent") return [`${path}.kind is not a kind of event`];
+  if (!isText(second.deviceId) || !isAccounts(second.accounts)) return [`${path} does not say where it came from`];
+  return second.kind === "runEvent" ? runEventProblems(second.event, `${path}.event`) : cellEventProblems(second.event, `${path}.event`);
+}
+
+/** What a file says of runs in part (documentation/sync.md section 8.6): lists of ids, one entry for each run. */
+function partialRunProblems(doc: Record<string, unknown>): string[] {
+  const isIds = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string" && isUuidV7(id)));
+  const isPulls = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((pull) => isObject(pull) && isIds([pull.id]) && isText(pull.accountId)));
+  const isAwaited = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((entries) => isObject(entries) && entries.ids !== undefined && isIds(entries.ids) && isText(entries.accountId)));
+  const known = new Set(["runId", "arriving", "awaited", "arrived", "uncovered", "headerless"]);
+  const runs = new Set<unknown>();
+  return listProblems(doc, "partialRuns", (run, path) => {
+    if (!isObject(run)) return [`${path} is not an object`];
+    const problems = ["arrived", "uncovered"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
+    // Each says why the run is not whole. One this build does not know must not be passed over.
+    problems.push(...Object.keys(run).filter((key) => !known.has(key)).map((key) => `${path}.${key} is not known`));
+    if (run.headerless !== undefined && run.headerless !== true) problems.push(`${path}.headerless is not true`);
+    if (!isPulls(run.arriving)) problems.push(`${path}.arriving is not a list of pulls`);
+    if (!isAwaited(run.awaited)) problems.push(`${path}.awaited is not a list of entries`);
+    if (typeof run.runId !== "string" || !isUuidV7(run.runId)) problems.push(`${path}.runId is not an id`);
+    if (runs.has(run.runId)) problems.push(`${path}.runId is listed twice`);
+    runs.add(run.runId);
+    return problems;
+  });
 }
 
 /**
@@ -39,6 +83,9 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
     ...(value.settings === undefined ? [] : settingsProblems(value.settings, "settings")),
     // Added after the first release: a document without the key has no reminders.
     ...(value.reminders === undefined ? [] : listProblems(value, "reminders", reminderProblems)),
+    ...(value.partialRuns === undefined ? [] : partialRunProblems(value)),
+    ...(value.held === undefined ? [] : listProblems(value, "held", heldProblems)),
+    ...(value.secondVersions === undefined ? [] : listProblems(value, "secondVersions", secondProblems)),
   ];
   if (problems.length > 0) return { ok: false, error: { code: "invalid-import", problems } };
   const doc = value as unknown as ExportDocument;
@@ -56,6 +103,16 @@ export function parseExport(value: unknown): Result<ExportDocument, StorageError
     }
     if (conflicts.size > 0) return { ok: false, error: { code: "conflicting-event", store: key, ids: [...conflicts].sort() } };
   }
+  // A second version is of an entry that the file holds too. Alone, it would be taken for the only one.
+  const entries = new Map<string, { readonly record: string; readonly json: string }>([
+    ...doc.runEvents.map((event) => [`runEvent:${event.id}`, { record: event.runId, json: canonicalJson(event) }] as const),
+    ...doc.cellEvents.map((event) => [`cellEvent:${event.id}`, { record: event.cellId, json: canonicalJson(event) }] as const),
+  ]);
+  const alone = (doc.secondVersions ?? []).flatMap(({ kind, event }, index) => {
+    const first = entries.get(`${kind}:${event.id}`);
+    return first?.record === ("runId" in event ? event.runId : event.cellId) && first.json !== canonicalJson(event) ? [] : [`secondVersions[${index}] is not another version of an entry in the file`];
+  });
+  if (alone.length > 0) return { ok: false, error: { code: "invalid-import", problems: alone } };
   return { ok: true, value: doc };
 }
 
@@ -82,6 +139,7 @@ function documentStamps(doc: ExportDocument): readonly string[] {
   return [
     ...doc.runEvents.map((event) => event.hlc),
     ...doc.cellEvents.map((event) => event.hlc),
+    ...(doc.secondVersions ?? []).map(({ event }) => event.hlc),
     ...doc.runRecords.map((record) => record.updated),
     ...doc.cellRecords.map((record) => record.updated),
     ...doc.drafts.map((draft) => draft.updated),
@@ -131,6 +189,7 @@ const CSV_COLUMNS = [
   "value",
   "unit",
   "cell_id",
+  "run_records",
 ] as const;
 
 /**
@@ -164,10 +223,12 @@ function valueColumns(value: RecordedValue): readonly [string, string, string, s
 /**
  * One row per recorded value, values exactly as typed. Every completion in the log is exported:
  * `completion` says whether it is the standing one, was superseded by a reopen or a later
- * completion, or was not applied by the fold (an anomaly). Roles and official step numbers come
+ * completion, or was not applied by the fold (an anomaly). `run_records` says whether the run's
+ * records count, by the rule the app uses (engine.md 5.17): `clear`, `conflict`, `unchecked`, or
+ * `incomplete`, which a run in `onHold` is whatever its entries show (sync.md 7.6). The status and the completion stay what the events say. Roles and official step numbers come
  * from the content when this app holds the version the run started with.
  */
-export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): string {
+export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup, onHold: ReadonlySet<string> = new Set()): string {
   const byRun = new Map<string, RunEvent[]>();
   for (const event of events) byRun.set(event.runId, [...(byRun.get(event.runId) ?? []), event]);
   const rows: string[] = [CSV_COLUMNS.join(",")];
@@ -176,6 +237,8 @@ export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): s
     const state = foldRun(runEvents);
     const content = state === null ? undefined : lookup(state.content);
     const steps = content?.definition.sections.flatMap((section) => section.steps) ?? [];
+    const shown = state === null ? "" : runStanding(runEvents, content).kind;
+    const standing = shown === "clear" && onHold.has(runId) ? "incomplete" : shown;
     const notApplied = new Set(state?.anomalies.map((anomaly) => anomaly.eventId) ?? []);
     const completions = runEvents
       .filter((event): event is Extract<RunEvent, { type: "step.completed" }> => event.type === "step.completed")
@@ -208,6 +271,7 @@ export function runsToCsv(events: readonly RunEvent[], lookup: ContentLookup): s
           text,
           unit,
           cellId,
+          standing,
         ];
         rows.push(row.map(csvCell).join(","));
       }

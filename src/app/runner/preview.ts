@@ -4,7 +4,7 @@
  * the answer depends on the run's events alone, with no clock and no random draw. Nothing is
  * written until the diver confirms. Also the step labels a screen uses to name a step.
  */
-import { nextHlc, orderedSteps, reopenStep, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
+import { deviceOf, nextHlc, orderedSteps, reopenStep, UUID_RANDOM_BYTES, uuidv7 } from "../../engine";
 import type { CommandContext, RunState } from "../../engine";
 import type { ChecklistDefinition } from "../../checklists/types";
 import { findStep } from "../content";
@@ -12,8 +12,9 @@ import { RUNNER } from "../words";
 
 /** A context for a command that is worked out and never stored; undefined when the run's stamps cannot be followed. */
 export function previewContext(state: RunState): CommandContext | undefined {
-  const atMs = Date.parse(state.lastEventAt) + 1000;
-  const hlc = nextHlc(state.lastHlc, atMs, "preview");
+  // On the clock of the run's last work, so nothing here reads as a gap (rule 8.1).
+  const atMs = Date.parse(state.lastWorkAt) + 1000;
+  const hlc = nextHlc(state.lastHlc, atMs, deviceOf(state.lastWorkHlc) ?? "preview");
   const id = uuidv7(atMs, new Uint8Array(UUID_RANDOM_BYTES));
   if (!hlc.ok || !id.ok) return undefined;
   return { now: new Date(atMs).toISOString(), hlc: hlc.value, newId: id.value, idleGapThresholdSeconds: Number.MAX_SAFE_INTEGER };

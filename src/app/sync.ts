@@ -1,0 +1,87 @@
+/**
+ * Connects sync (src/sync) to app state: which tab syncs and when, and what a screen shows of it.
+ * On a device that never started syncing nothing here makes a request. The native apps have no
+ * sign-in yet, so they never sync.
+ */
+import { Capacitor } from "@capacitor/core";
+import { create } from "zustand";
+import { createAccountClient } from "../auth";
+import { listenForOwnWrites, tellOtherTabs } from "../platform/changes";
+import type { Repository } from "../storage";
+import { createSyncCall } from "../sync/call";
+import { browserLock, createSyncService, type SyncService, type SyncStatus } from "../sync/service";
+import { reload, reloadSync, useApp } from "./store";
+
+/** This tab's own view of the sync: whether one runs, and how the last one ended. What is stored is in `useApp`'s `sync`. */
+export const useSyncStatus = create<SyncStatus>(() => ({ running: false }));
+
+let service: SyncService | undefined;
+
+/**
+ * One full read at a time, and one more when records changed during it: a first sync brings many
+ * pages, and reading everything after each would take longer than the sync.
+ */
+function createReader(): () => void {
+  let reading = false;
+  let again = false;
+  const read = async () => {
+    reading = true;
+    do {
+      again = false;
+      tellOtherTabs();
+      await reload();
+    } while (again);
+    reading = false;
+  };
+  return () => {
+    if (reading) again = true;
+    else void read();
+  };
+}
+
+/** Starts watching for reasons to sync, once the repository is open. Returns how to stop. */
+export function startSync(store: Repository["sync"]): () => void {
+  if (Capacitor.isNativePlatform()) return () => undefined;
+  const current = createSyncService({
+    store,
+    call: createSyncCall(),
+    session: createAccountClient().session,
+    exclusive: browserLock,
+    changed: createReader(),
+    progress: () => { void reloadSync(); },
+    onStatus: (status) => useSyncStatus.setState(status, true),
+    visible: () => document.visibilityState === "visible",
+  });
+  service = current;
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") current.returned();
+    else current.leaving();
+  };
+  const onOnline = () => current.returned();
+  const stopListening = listenForOwnWrites(() => current.written());
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("online", onOnline);
+  void current.now();
+  return () => {
+    stopListening();
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("online", onOnline);
+    current.close();
+    if (service === current) service = undefined;
+  };
+}
+
+/** The diver chose to sync this device with the account shown. `replace`: though it last synced with another. */
+export async function beginSync(accountId: string, replace: boolean): Promise<void> {
+  await service?.begin(accountId, replace);
+}
+
+/** Syncs now. Does nothing on a device that never started. */
+export async function syncNow(): Promise<void> {
+  await service?.now();
+}
+
+/** Whether this device syncs, so that a deletion here reaches the diver's other devices too. */
+export function useSyncs(): boolean {
+  return useApp((state) => state.sync?.state !== undefined);
+}

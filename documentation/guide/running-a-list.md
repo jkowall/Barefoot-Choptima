@@ -1,6 +1,6 @@
 # Running a list
 
-The runner is where you work through a list. It shows one step at a time, records what you type, and keeps a log of everything you do. How a step is done is for the manufacturer's manual and your training, which are the authority. Every list links to the official document. The optional **Show 3D** button shows the step in focus on the [3D model](../rig.md), with a short motion illustration for ten Assembly steps. The model is approximate, cannot verify assembly, and completes nothing.
+The runner is where you work through a list. It shows one step at a time, records what you type, and keeps a log of everything you do. How a step is done is for the manufacturer's manual and your training, which are the authority. Every list links to the official document. The optional **Show 3D** button shows the step in focus on the [3D model](../rig.md), with a short motion illustration for eleven Assembly steps. The model is approximate, cannot verify assembly, and completes nothing.
 
 ## The four lists
 
@@ -17,9 +17,11 @@ The full wording, values, and fields of every step are in the proofread sheet, [
 
 ## One step in focus
 
-The step card shows the list and section, the place in the list, the official step number where there is one, the action in large type, its detail, its fields, and its timer. The header shows progress as "n of m done or skipped".
+A picture at the top shows the part the step is about, or the whole unit when the step is about no single part. It is an illustration only: it shows equipment, never the state of your own. **Show 3D** puts the model you can turn in its place. Under the picture, a strip has one mark for each step of the list, by section: a tall mark for the step in focus, a broken one for a step that was skipped or needs a redo or a recheck, and a thin one for a step still to come.
 
-Each step is completed on its own. There is no way to complete several steps at once, and no "complete all". Buttons read "Complete step 12", "Skip", and "Add a note". "All steps" opens an overview of every step with its state, and "Back to the step" returns.
+The step shows the list and section, the place in the list, the official step number where there is one, the action in large type, its detail, its fields, and its timer. In a wide window the next two steps are named under it.
+
+Each step is completed on its own. There is no way to complete several steps at once, and no "complete all". Buttons read "Complete step 12", "Skip", and "Add a note". "Back", beside the main button, opens the step before the one on screen, also from the page between two sections and from the last one. Going back only looks: a completed step shows what you recorded, "Next step" brings you forward again, and nothing is recorded or lost, what you typed so far included. To change a completed step, use "Reopen to correct" there. "All steps" opens a list of every step with its state, and "Back to the step" returns. "Today" leaves the run open and goes back to Today. A timer that is running keeps running.
 
 Completing or skipping moves you to the next step that applies and is still pending. A step can depend on an earlier answer. If an answer changes after a later step was completed, that step is marked stale: "An earlier answer changed after this step was completed". Reopen it and complete it again so its record matches.
 
@@ -67,11 +69,13 @@ When a section has no pending step left and the next step is in another section,
 
 If a run sits idle longer than your idle-gap setting, the runner holds it. The default is 30 minutes. You can change it in [Settings](settings.md) from 10 minutes to 24 hours.
 
+A run whose last entry was made on another device is held the same way, however quickly you took it over: two devices' clocks can differ, so the app cannot tell how long the run sat, and says "Not known". The same holds when this device's clock was set back. Once the app has seen that a return is due, it keeps asking for it, even if the clock is corrected afterwards. Adding a note does not end a gap.
+
 The screen "This run sat idle" shows how long it sat and how many steps need a recheck. Nothing can be recorded until you press "Record the return", but the run can still be abandoned during the hold. A timer that has reached its minimum does not by itself let a step through the hold, and a timer that is still running is left as it is. After you record the return, the steps listed under "Recheck before you continue" are handled one at a time:
 
 - A step without a timer is either confirmed again (for example "Confirm step 22 again" in Assembly) or reopened to redo it. Confirming records a confirmation only, with the time. It never replaces a recorded value. It cannot show whether you actually did the check again, and the step text asks you to look or check again now before you confirm.
-- A step with a timer is never confirmed. Its only action is "Reopen step 24 to run it again". You run the timed test again from the start. No text in the app states a condition under which an earlier timed test still counts.
-- Survival's oxygen flush and calibration step has no timer and is never confirmed either. It is reopened and done again: the flush, the cell readings, and the calibration check on the HUD and the controller, so the readings and the calibration check come from after the gap. That means checking the calibration again, and recalibrating if the check calls for it, not necessarily a new calibration.
+- A step with a timer is never confirmed. Its only action is "Reopen step 24 to run it again". You run the timed test again from the start. Like any step that is not done, it can also be skipped with a reason, and the reason stays on the run's record. No text in the app states a condition under which an earlier timed test still counts.
+- Survival's oxygen flush and calibration step has no timer and is never confirmed either. It is reopened and done again, unless you skip it with a reason: the flush, the cell readings, and the calibration check on the HUD and the controller, so the readings and the calibration check come from after the gap. That means checking the calibration again, and recalibrating if the check calls for it, not necessarily a new calibration.
 - In Assembly, the two pressure tests (steps 24 and 25) are marked for a recheck only while step 26 is not yet completed or skipped. The prebreathe (step 28) is not marked. After a gap the runner takes pending steps in list order, as on a first pass. It does not check where the oxygen stands, and it enforces no order of the tests beyond that. Reopening the flush (step 13) or the calibration (step 14) returns steps 13 to 15 and every completed or skipped step after step 15 that applies to pending, as it does at any other time. Confirming step 14 reopens nothing.
 
 A refused confirmation reads "Not recorded". It means only that nothing was recorded, not that the step or the unit changed.

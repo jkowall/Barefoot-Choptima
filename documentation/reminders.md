@@ -2,7 +2,7 @@
 
 Phase 2. The diver's own maintenance reminders, cell order reminders, Today's Maintenance due panel, and the calendar file. The logic is pure (`src/engine/reminders/`), shared by every place that shows a date, so Today, the Maintenance screen, and the calendar file cannot disagree. Reminders are computed on the device; there is no server component (AGENTS.md, architecture rules).
 
-**Status:** the owner proofread and approved alert wording version 9 on 21 December 2026. Version 10, after code review, rewrites the calendar's cell expiry description to name the clocks that set the date, and is not yet proofread. The wording is pinned as alert wording version 11 (`src/engine/alertWording.ts`).
+**Status:** the owner proofread and approved alert wording version 9 on 21 December 2026. Version 10, after code review, rewrites the calendar's cell expiry description to name the clocks that set the date, and is not yet proofread. The wording is pinned as alert wording version 14 (`src/engine/alertWording.ts`).
 
 ## Whose schedule it is
 
@@ -20,7 +20,7 @@ The app supplies no maintenance interval. The diver names each job, sets its int
 | `lastDoneOn` | Optional real calendar date, `YYYY-MM-DD`. The form refuses a date after today. |
 | `noticeDays` | Days before the due date that the reminder shows on Today, 0 to 365. The form starts at 14, an app default for when to show it, not a maintenance interval. |
 | `notes` | Up to 2,000 characters |
-| `updated`, `deleted` | Last write wins by stamp; a tombstone is final, with title and notes emptied and no last-done date; an import refuses a tombstone that still holds any of them |
+| `updated`, `deleted` | Merges field by field, last write wins ([Sync](sync.md), section 4); a tombstone is final, with title and notes emptied and no last-done date; an import refuses a tombstone that still holds any of them |
 
 "Done today" writes the record with `lastDoneOn` set to the diver's local date, read from the clock at the click, not from the screen's once-a-minute clock. It is unavailable for the reminder whose edit form is open, since that form's Save would write its older date back. The form saves once at a time. Each save, Done today included, names the version it was made from (`writeReminder(record, basedOn)`); when the stored version is a different one, because another tab wrote in between, storage refuses the write in the same transaction, the list shows the stored version, and the form says so and stays open. Opening Edit again loads the stored version, its fields and its stamp together. The record keeps only the latest date; earlier dates are not kept.
 

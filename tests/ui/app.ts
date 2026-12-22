@@ -22,6 +22,47 @@ export async function acceptAndSetUp(page: Page, generation: "First generation" 
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 }
 
+/** Opens a row of Settings as its own screen, from the list or from another row's screen. */
+export async function openSetting(page: Page, row: string): Promise<Locator> {
+  await page.goto("/#/settings");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+  const back = main.getByRole("link", { name: "Settings", exact: true });
+  if (await back.isVisible()) await back.click();
+  await main.getByRole("button", { name: new RegExp(`^${row}( |$)`) }).click();
+  await expect(main.getByRole("heading", { level: 1, name: row, exact: true })).toBeFocused();
+  return main;
+}
+
+/** Opens one of Status's charts from the list under the one that shows. */
+export async function openStatusView(page: Page, title: string): Promise<void> {
+  await page.goto("/#/status");
+  await page.locator(".bf-status__views").getByRole("button", { name: new RegExp(`^${title}( |$)`) }).click();
+}
+
+/** The list of cells, from it or from a cell's page. */
+export async function openCells(page: Page): Promise<void> {
+  await page.goto("/#/cells");
+  if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
+  await expect(page.getByRole("button", { name: "Add a cell" })).toBeVisible();
+}
+
+/** The way into a cell's page: its row among the spares and the retired, or, once its position is chosen, the button there. */
+export async function findCell(page: Page, serial: string): Promise<Locator> {
+  const open = page.getByRole("button", { name: new RegExp(`^Serial ${serial} `) });
+  for (const position of await page.locator(".bf-positions__item").all()) {
+    if (await open.count() > 0) break;
+    await position.click();
+  }
+  return open;
+}
+
+export async function openCell(page: Page, serial: string): Promise<void> {
+  await openCells(page);
+  await (await findCell(page, serial)).click();
+  await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
+}
+
 /** The step card in focus while it is pending. */
 export function activeCard(page: Page): Locator {
   return page.locator('article.bf-step-card[data-state="active"]');
@@ -185,7 +226,7 @@ export async function runUntil(page: Page, key: string, values?: StepValues): Pr
 
 /** The address bar holds a fixed route name only: never an id, a name, or an entered value. */
 export function expectFixedRoute(page: Page): void {
-  expect(new URL(page.url()).hash).toMatch(/^(#\/(today|run|cells|status|history|settings))?$/);
+  expect(new URL(page.url()).hash).toMatch(/^(#\/(today|run|cells|status|history|settings|explorer))?$/);
 }
 
 /** A row of the overview, by its official number. */

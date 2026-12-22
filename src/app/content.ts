@@ -13,7 +13,7 @@ import {
   getChecklist,
   getChecklistById,
   getChecklistNotes,
-  getChecklistText,
+  getContentVersion,
   getTextPack,
   USED_SORB_ALERT,
 } from "../checklists";
@@ -29,7 +29,7 @@ import type {
   TextPack,
   UnitGeneration,
 } from "../checklists/types";
-import type { FieldInput, NumberUnit, PressureUnit, RecordedValue } from "../engine";
+import type { FieldInput, NumberUnit, PressureUnit, RecordedValue, RunState } from "../engine";
 import type { ContentLookup } from "../storage";
 import type { AddedStepView, FieldMarkView, StepNoteView } from "../ui";
 import type { MessageSeverity } from "../engine/cells/messages";
@@ -49,13 +49,14 @@ export interface RunContent {
 }
 
 /** The content a run started with, or undefined when this app does not hold that version. */
-export const contentFor: ContentLookup = (ref: ContentRef) => {
-  const definition = getChecklistById(ref.checklistId);
-  const text = getChecklistText(ref.checklistId, ref.textPackId);
-  if (definition === undefined || text === undefined) return undefined;
-  if (definition.structureVersion !== ref.structureVersion || text.textVersion !== ref.textVersion) return undefined;
-  return { definition, text };
-};
+export const contentFor: ContentLookup = (ref: ContentRef) => getContentVersion(ref);
+
+/** True when a list this app does not hold is newer than its own: the app is behind, not the run. */
+export function isNewerContent(ref: ContentRef): boolean {
+  const current = getChecklistById(ref.checklistId);
+  const text = getTextPack(ref.textPackId)?.checklists[ref.checklistId];
+  return current === undefined || text === undefined || ref.structureVersion > current.structureVersion || ref.textVersion > text.textVersion;
+}
 
 /** The checklist and its text for a list the diver may start now. */
 export function currentContent(kind: ChecklistKind, generation: UnitGeneration): RunContent {
@@ -152,6 +153,11 @@ export function runTitle(text: ChecklistText, sectionIds: readonly string[] | un
   if (sectionIds === undefined || sectionIds.length !== 1) return text.title;
   const section = text.sections[sectionIds[0] ?? ""];
   return section === undefined ? text.title : `${text.title}: ${section.title}`;
+}
+
+/** A run's title in its own list's words, or in today's when this app does not hold that list. */
+export function titleOfRun(run: { readonly content?: RunContent; readonly state: Pick<RunState, "kind" | "generation" | "sectionIds"> }): string {
+  return runTitle((run.content ?? currentContent(run.state.kind, run.state.generation)).text, run.state.sectionIds);
 }
 
 /** The option chosen in the step's field with this role, typed or recorded; undefined for none. */

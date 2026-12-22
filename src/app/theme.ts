@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { applySystemBars } from "../platform/systemBars";
 import { applyTheme, cacheThemeChoice, prefersLight, resolveTheme, watchPreference, type ThemeChoice } from "../platform/theme";
 
 /**
@@ -10,7 +11,11 @@ export function useTheme(choice: ThemeChoice | undefined, loaded: boolean): void
   useEffect(() => {
     // Until the settings are read, the theme the first paint took from the cached copy stays.
     if (!loaded) return undefined;
-    const apply = () => applyTheme(resolveTheme(choice, prefersLight()));
+    const apply = () => {
+      const theme = resolveTheme(choice, prefersLight());
+      applyTheme(theme);
+      applySystemBars(theme);
+    };
     apply();
     cacheThemeChoice(choice);
     return choice === "system" ? watchPreference(apply) : undefined;

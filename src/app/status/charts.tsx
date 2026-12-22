@@ -1,34 +1,19 @@
 /**
- * Chart pieces Status and a cell's page share: the standing notes in the treatment their severity
- * names, and the three cell charts (air, oxygen, ratio). Every caption comes from
+ * The three cell charts (oxygen, air, ratio) Status and a cell's page share. Every caption comes from
  * src/engine/stats/messages.ts or src/engine/cells/messages.ts; nothing here interprets a reading.
  */
-import type { ReactNode } from "react";
-import { AIR_OXYGEN_FRACTION, compareInstants, ratioBand, runLinearity } from "../../engine";
+import { useState, type ReactNode } from "react";
+import { AIR_OXYGEN_FRACTION, ratioBand, runLinearity } from "../../engine";
 import type { CellPoint, LinearityResult, LinearityThresholds, StatsRun } from "../../engine";
 import { describeLinearityResult, formatPercent, type LinearityReport } from "../../engine/cells/messages";
-import { ABANDONED_RUN_POINT_NOTE, airChartNotes, describeLowerOxygenPoint, oxygenChartNotes, POSITION_SERIES_NOTE, ratioChartNotes, type Notice } from "../../engine/stats/messages";
-import { Callout, InfoIcon, LineChart, severityTone, type ChartSeriesInput, type SeriesSlot } from "../../ui";
+import { ABANDONED_RUN_POINT_NOTE, airChartNotes, describeLowerOxygenPoint, oxygenChartNotes, POSITION_SERIES_NOTE, ratioChartNotes } from "../../engine/stats/messages";
+import { LineChart, SegmentedChoice, type ChartSeriesInput, type SeriesSlot } from "../../ui";
+import { NoticeLines } from "../NoticeLines";
 import { cellReadingRangeWords, ratioPoints, readingPoints } from "../stats";
 import { STATUS } from "../words";
 
 /** The oxygen fraction a chart over many runs draws its ratio band for. */
 const PURE_OXYGEN = 1;
-
-/** Standing notes: a note reads as information; a caution or an alert takes its callout. */
-export function NoticeLines({ notices }: { readonly notices: readonly Notice[] }) {
-  return (
-    <div className="bf-chart-notes">
-      {notices.map((notice) =>
-        notice.severity === "note" ? (
-          <p className="bf-notice bf-notice--compact" key={notice.text}><InfoIcon />{notice.text}</p>
-        ) : (
-          <Callout key={notice.text} title={notice.text} tone={severityTone(notice.severity)} />
-        ),
-      )}
-    </div>
-  );
-}
 
 export interface CellLine {
   /** A cell id, or "position-1" for a position series. */
@@ -72,54 +57,74 @@ function cellFlagWords(runs: readonly StatsRun[], current: LinearityThresholds):
   };
 }
 
-/** The air, oxygen, and ratio charts for up to four lines. Each line follows its cell, or its position when no cell was registered. */
-export function CellCharts({ lines, runs, current, emptyText, initialView }: {
+export type CellMeasure = "oxygen" | "air" | "ratio";
+
+/** The measures, in the order the screens offer them. */
+export const CELL_MEASURES: readonly CellMeasure[] = ["oxygen", "air", "ratio"];
+
+export const MEASURE_TITLES: Readonly<Record<CellMeasure, string>> = { oxygen: STATUS.oxygenChart, air: STATUS.airChart, ratio: STATUS.ratioChart };
+
+export interface CellChartProps {
+  readonly measure: CellMeasure;
   readonly lines: readonly CellLine[];
   readonly runs: readonly StatsRun[];
   readonly current: LinearityThresholds;
   readonly emptyText: ReactNode;
-  readonly initialView?: "chart" | "table";
-}) {
-  const ratioFlag = cellFlagWords(runs, current);
-  const airFlag = cellReadingRangeWords(runs, "air");
-  const oxygenFlag = cellReadingRangeWords(runs, "oxygen");
-  const series = (make: (line: CellLine) => ChartSeriesInput["points"]): readonly ChartSeriesInput[] =>
-    lines.map((line) => ({ id: line.id, label: line.label, slot: line.slot, points: make(line) }));
-  const all = lines.flatMap((line) => line.points);
-  const latest = [...all].sort((a, b) => compareInstants(a.at, b.at)).at(-1);
+  readonly level?: 2 | 3;
+}
+
+/** One measure's points for up to four lines, each flagged point carrying its own run's words. */
+export function cellSeriesFor(measure: CellMeasure, lines: readonly CellLine[], runs: readonly StatsRun[], current: LinearityThresholds): readonly ChartSeriesInput[] {
+  const make = (points: (line: CellLine) => ChartSeriesInput["points"]) => lines.map((line) => ({ id: line.id, label: line.label, slot: line.slot, points: points(line) }));
+  if (measure === "ratio") {
+    const flag = cellFlagWords(runs, current);
+    return make((line) => ratioPoints(line.points, flag, (point) => pointNote(point, true)));
+  }
+  const flag = cellReadingRangeWords(runs, measure);
+  return make((line) => readingPoints(line.points, measure, (point) => pointNote(point, measure === "oxygen"), flag));
+}
+
+/** The air, oxygen, or ratio chart for up to four lines, with its standing notes. Each line follows its cell, or its position when no cell was registered. */
+export function CellChart({ measure, lines, runs, current, emptyText, level }: CellChartProps) {
+  const series = cellSeriesFor(measure, lines, runs, current);
+  const shared = { emptyText, flagLegend: STATUS.flagLegend, series, title: MEASURE_TITLES[measure], ...(level === undefined ? {} : { level }) };
+  const positionNote = lines.some((line) => line.byPosition) ? [POSITION_SERIES_NOTE] : [];
+  if (measure !== "ratio") {
+    return (
+      <div className="bf-cell-charts__chart">
+        <LineChart axisLabel={STATUS.millivolts} {...shared} />
+        <NoticeLines notices={[...(measure === "air" ? airChartNotes() : oxygenChartNotes()), ...positionNote]} quiet />
+      </div>
+    );
+  }
+  const latest = lines.flatMap((line) => line.points).filter((point) => point.ratio !== undefined).reduce<CellPoint | undefined>((last, point) => (last === undefined || point.hlc >= last.hlc ? point : last), undefined);
   // The band and the expected ratio are drawn for 100% oxygen (documentation/cells.md, section 3.8),
-  // with the thresholds the latest point's check used. A point from a run on weaker oxygen sits
+  // with the thresholds that the check of the latest ratio used, by its stamp. A point from a run on weaker oxygen sits
   // below the band by design; it carries the stats module's caption, and the band caption says so.
   const fraction = PURE_OXYGEN;
   const bandThresholds = latest?.thresholds ?? current;
   const band = ratioBand(fraction, bandThresholds);
   const expected = fraction / AIR_OXYGEN_FRACTION;
-  const positionNote = lines.some((line) => line.byPosition) ? [POSITION_SERIES_NOTE] : [];
-  const view = initialView === undefined ? {} : { initialView };
+  return (
+    <div className="bf-cell-charts__chart">
+      <LineChart
+        axisLabel={STATUS.ratioAxis}
+        band={{ from: band.low, to: band.high, label: STATUS.band(formatPercent(bandThresholds.absolute)) }}
+        reference={{ value: expected, label: STATUS.expectedRatio(expected.toFixed(2), formatPercent(fraction)) }}
+        {...shared}
+      />
+      <NoticeLines notices={[...ratioChartNotes(fraction, bandThresholds), ...positionNote]} quiet />
+    </div>
+  );
+}
+
+/** A cell's three charts, one at a time. */
+export function CellCharts(props: Omit<CellChartProps, "measure" | "level">) {
+  const [measure, setMeasure] = useState<CellMeasure>("oxygen");
   return (
     <div className="bf-cell-charts">
-      <div className="bf-cell-charts__pair">
-        <div className="bf-cell-charts__chart">
-          <LineChart flagLegend={STATUS.flagLegend} axisLabel={STATUS.millivolts} emptyText={emptyText} series={series((line) => readingPoints(line.points, "air", (point) => pointNote(point, false), airFlag))} title={STATUS.airChart} {...view} />
-          <NoticeLines notices={[...airChartNotes(), ...positionNote]} />
-        </div>
-        <div className="bf-cell-charts__chart">
-          <LineChart flagLegend={STATUS.flagLegend} axisLabel={STATUS.millivolts} emptyText={emptyText} series={series((line) => readingPoints(line.points, "oxygen", (point) => pointNote(point, true), oxygenFlag))} title={STATUS.oxygenChart} {...view} />
-          <NoticeLines notices={oxygenChartNotes()} />
-        </div>
-      </div>
-      <div className="bf-cell-charts__chart">
-        <LineChart flagLegend={STATUS.flagLegend}
-          axisLabel={STATUS.ratioAxis}
-          band={{ from: band.low, to: band.high, label: STATUS.band(formatPercent(bandThresholds.absolute)) }}
-          emptyText={emptyText}
-          reference={{ value: expected, label: STATUS.expectedRatio(expected.toFixed(2), formatPercent(fraction)) }}
-          series={series((line) => ratioPoints(line.points, ratioFlag, (point) => pointNote(point, true)))}
-          title={STATUS.ratioChart}
-          {...view}
-        />
-        <NoticeLines notices={ratioChartNotes(fraction, bandThresholds)} />
-      </div>
+      <SegmentedChoice joined label={STATUS.measureLabel} onChange={setMeasure} options={CELL_MEASURES.map((value) => ({ value, label: STATUS.measures[value] }))} value={measure} />
+      <CellChart measure={measure} {...props} />
     </div>
   );
 }

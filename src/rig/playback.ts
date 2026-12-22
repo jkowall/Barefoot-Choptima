@@ -1,4 +1,4 @@
-import { Vector3, type Object3D } from "three";
+import { Box3, Vector3, type Object3D } from "three";
 import { remaining, type Cue } from "./guide";
 import { keyOf, type Selection } from "./parts";
 import { poseMotion } from "./unit/geometry";
@@ -15,7 +15,7 @@ export function bindClip(cue: Cue, tagged: ReadonlyMap<Object3D, Selection>, joi
   const objects = new Map(Array.from(tagged, ([node, selection]) => [keyOf(selection), node]));
   const controls = Array.from(joints);
   const tracks = cue.tracks.map(track => {
-    const moves: ((fraction: number) => void)[] = [];
+    const moves: ((fraction: number, progress: number) => void)[] = [];
     if ("joints" in track) {
       for (const node of controls) {
         if (track.joints.includes(node.userData.motion.id)) moves.push(value => poseMotion(node, value));
@@ -26,12 +26,34 @@ export function bindClip(cue: Cue, tagged: ReadonlyMap<Object3D, Selection>, joi
         const node = objects.get(keyOf(target));
         if (!node) continue;
         const rest = node.position.clone();
-        moves.push(value => { node.position.copy(rest).addScaledVector(delta, value); });
+        const tilt = track.threadTilt;
+        if (tilt === undefined) {
+          moves.push(value => { node.position.copy(rest).addScaledVector(delta, value); });
+          continue;
+        }
+        // Vertices share the unit frame. Pivot around the fitting itself,
+        // squaring it to the shaft before the first thread engages.
+        node.updateWorldMatrix(true, false);
+        const pivot = node.worldToLocal(new Box3().setFromObject(node).getCenter(new Vector3()));
+        const orientation = node.quaternion.clone();
+        // Take up the lateral offset while the nut is clear of the tube.
+        // Only the final axial travel accompanies the threading rotation.
+        const axial = new Vector3(delta.x * .3, 0, 0);
+        const approachDelta = delta.clone().sub(axial);
+        moves.push((_, progress) => {
+          const approach = remaining(progress, [0, .55]);
+          const spin = remaining(progress, [.55, 1]);
+          node.quaternion.copy(orientation);
+          node.rotateY(tilt * remaining(progress, [.08, .44]));
+          node.rotateX(-Math.PI * 3 * spin);
+          node.position.copy(rest).add(pivot).sub(pivot.clone().applyQuaternion(node.quaternion))
+            .addScaledVector(approachDelta, approach).addScaledVector(axial, spin);
+        });
       }
     }
     return (progress: number) => {
       const value = remaining(progress, track.during);
-      for (const move of moves) move(value);
+      for (const move of moves) move(value, progress);
     };
   });
   return (progress: number) => {
@@ -40,8 +62,7 @@ export function bindClip(cue: Cue, tagged: ReadonlyMap<Object3D, Selection>, joi
 }
 
 export function playback(sample: (progress: number) => void, report: (state: Playback) => void,
-  reduced: boolean, now: number, delay: number) {
-  const duration = 2250;
+  reduced: boolean, now: number, delay: number, { duration = 2250, extremes = [] }: Pick<Cue, "duration" | "extremes"> = {}) {
   let playing = !reduced;
   let progress = reduced ? 1 : 0;
   let start = now + delay;
@@ -52,12 +73,12 @@ export function playback(sample: (progress: number) => void, report: (state: Pla
   };
   publish();
   return {
-    // Temporarily sample an endpoint for camera and shadow bounds.
+    // Temporarily sample endpoints and any intermediate extremes for camera and shadow bounds.
     measure(bounds: () => void) {
-      sample(0);
-      bounds();
-      sample(1);
-      bounds();
+      for (const t of [0, ...extremes, 1]) {
+        sample(t);
+        bounds();
+      }
       sample(progress);
     },
     visible(inView: boolean, time: number) {

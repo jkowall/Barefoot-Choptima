@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, completeActive, deliverChanges, expectDraftsSaved, fillValues, holdableChanges, holdChanges, openFresh, overviewRow, runToFinish, runUntil, START, SURVIVAL_VALUES } from "./app";
+import { acceptAndSetUp, activeCard, completeActive, deliverChanges, expectDraftsSaved, fillValues, holdableChanges, holdChanges, openFresh, openSetting, overviewRow, runToFinish, runUntil, START, SURVIVAL_VALUES } from "./app";
 
 async function openSettings(page: Page): Promise<void> {
   await page.goto("/#/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 }
 
-/** Saves one number setting from its own group. */
+/** Saves one number setting on its own screen. */
 async function saveNumber(page: Page, group: string, label: string, value: string): Promise<void> {
+  await openSetting(page, group);
   const region = page.getByRole("region", { name: group });
   await region.getByLabel(label).fill(value);
   await region.getByLabel(label).locator("xpath=ancestor::div[contains(@class,'bf-setting')][1]").getByRole("button", { name: "Save" }).click();
@@ -38,7 +39,7 @@ async function settingsRecord(page: Page): Promise<Record<string, unknown>> {
 test("keeps every setting across a reload, stores a name trimmed, and refuses a threshold out of bounds at its field", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await openSettings(page);
+  await openSetting(page, "Your unit");
   const unit = page.getByRole("region", { name: "Your unit" });
   // A change of generation asks first; the stored generation stays until the diver confirms.
   await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
@@ -55,6 +56,7 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   // The pressure unit writes on one tap.
   await unit.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
   await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await openSetting(page, "Diver and unit");
   const people = page.getByRole("region", { name: "Diver and unit" });
   await people.getByLabel("Diver name").fill("  Ana Diver  ");
   await people.getByLabel("Unit serial").fill(" CM-0042 ");
@@ -64,6 +66,7 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await saveNumber(page, "Time limits", "A build counts as stale after", "12");
   await saveNumber(page, "Cell check thresholds", "Between cells", "4");
   await saveNumber(page, "Cell check thresholds", "Against the expected ratio", "6.5");
+  await openSetting(page, "Timer signals");
   const signals = page.getByRole("region", { name: "Timer signals" });
   await signals.getByRole("switch", { name: "Sound" }).click();
   await expect(signals.getByRole("switch", { name: "Sound" })).not.toBeChecked();
@@ -79,20 +82,45 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
 
   await page.reload();
   await openSettings(page);
+  // The list says what each row is set to.
+  for (const row of ["Your unit First generation, psi", "Diver and unit Ana Diver, CM-0042", "Time limits 45 min, 12 h", "Cell check thresholds 4%, 6.5%", "Timer signals Off"]) {
+    await expect(page.getByRole("button", { name: row, exact: true })).toBeVisible();
+  }
+  await openSetting(page, "Your unit");
   await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
   await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await openSetting(page, "Diver and unit");
   await expect(people.getByLabel("Diver name")).toHaveValue("Ana Diver");
   await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0042");
+  await openSetting(page, "Time limits");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Idle gap before a recheck")).toHaveValue("45");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("A build counts as stale after")).toHaveValue("12");
+  await openSetting(page, "Cell check thresholds");
   await expect(thresholds.getByLabel("Between cells")).toHaveValue("4");
   await expect(thresholds.getByLabel("Against the expected ratio")).toHaveValue("6.5");
+  await openSetting(page, "Timer signals");
   await expect(signals.getByRole("switch", { name: "Sound" })).not.toBeChecked();
   await expect(signals.getByRole("switch", { name: "Vibration" })).not.toBeChecked();
   const stored = await settingsRecord(page);
   expect(stored.diverName).toBe("Ana Diver");
   expect(stored.linearityThresholds).toEqual({ betweenCells: 0.04, absolute: 0.065 });
   expect(stored.staleBuildThresholdSeconds).toBe(43_200);
+});
+
+test("a row of Settings opens as its own screen, and going back returns to the list at that row", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await openSettings(page);
+  await page.getByRole("button", { name: /^Time limits / }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Time limits" })).toBeFocused();
+  // The row is never in the address, and leaving Settings closes it.
+  await expect(page).toHaveURL(/#\/settings$/);
+  await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Time limits / })).toBeFocused();
+  await page.getByRole("button", { name: /^Appearance / }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeFocused();
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 });
 
 test("goes straight to Today once the notice is accepted, and shows it again for a record without an acceptance", async ({ page }) => {
@@ -120,7 +148,7 @@ test("goes straight to Today once the notice is accepted, and shows it again for
   await expect(page.getByText("Your unit settings on this device are kept.")).toBeVisible();
   await page.getByRole("button", { name: "I have read this and accept it" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-  await openSettings(page);
+  await openSetting(page, "Your unit");
   await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "First generation" })).toBeChecked();
   await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "psi", exact: true })).toBeChecked();
 });
@@ -135,7 +163,7 @@ test("exports everything, and an import on a cleared device restores the same ru
   await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
   await completeActive(page, SURVIVAL_VALUES);
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   const exportRegion = page.getByRole("region", { name: "Export" });
   await expect(exportRegion).toContainText("None yet on this device.");
   const downloading = page.waitForEvent("download");
@@ -162,7 +190,7 @@ test("exports everything, and an import on a cleared device restores the same ru
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await expect(page.getByRole("region", { name: "In progress" })).toContainText("Survival");
 
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   const again = page.waitForEvent("download");
   await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Export everything (JSON)" }).click();
   const after = JSON.parse(readFileSync(await (await again).path(), "utf8")) as Record<string, unknown>;
@@ -179,7 +207,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   await maker.getByRole("button", { name: "Add a cell" }).click();
   await maker.getByRole("textbox", { name: /^Serial/ }).fill("F-2");
   await maker.getByRole("button", { name: "Save the cell" }).click();
-  await maker.goto("/#/settings");
+  await openSetting(maker, "Export and import");
   const downloading = maker.waitForEvent("download");
   await maker.getByRole("button", { name: "Export everything (JSON)" }).click();
   const file = await (await downloading).path();
@@ -188,7 +216,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   const page = await here.newPage();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   const importRegion = page.getByRole("region", { name: "Import" });
   await importRegion.locator('input[type="file"]').setInputFiles(file);
   await expect(importRegion).toContainText("Times ahead of this device's clock");
@@ -197,7 +225,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   await page.goto("/#/cells");
   await expect(page.getByRole("button", { name: /^Serial F-2 / })).toHaveCount(0);
 
-  await openSettings(page);
+  await openSetting(page, "Export and import");
   await importRegion.locator('input[type="file"]').setInputFiles(file);
   await importRegion.getByRole("button", { name: "Import anyway" }).click();
   const confirm = page.getByRole("dialog", { name: "Import with times ahead of this device?" });
@@ -227,7 +255,7 @@ test("shows the storage line on Today while not installed and not persistent, an
   const storage = page.getByRole("region", { name: "Storage" });
   await expect(storage).toContainText("A browser tab");
   await expect(storage).toContainText("Not granted");
-  await expect(page.getByRole("heading", { level: 2, name: "Storage" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Storage" })).toBeFocused();
   await storage.getByRole("button", { name: "Ask the browser to keep this data" }).click();
   await expect(storage).toContainText("The browser did not grant persistent storage.");
 });
@@ -241,7 +269,7 @@ test("shows no storage line when storage is persistent", async ({ page }) => {
   await page.goto("/#/today");
   await expect(page.getByRole("region", { name: "Suggested next" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Keeping your records" })).toHaveCount(0);
-  await openSettings(page);
+  await openSetting(page, "Storage");
   await expect(page.getByRole("region", { name: "Storage" })).toContainText("Granted by the browser");
 });
 
@@ -359,6 +387,48 @@ test("run details show a field changed in another tab, and an edit here keeps it
   await expect(second.getByRole("textbox", { name: "Location" })).toHaveValue("Ginnie Springs");
 });
 
+test("run details typed for a run that another tab ended are not added, and the screen says so", async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, "BroadcastChannel"); });
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+
+  const other = await page.context().newPage();
+  await other.goto("/#/run");
+  await other.getByRole("button", { name: "All steps" }).click();
+  await other.getByRole("button", { name: "Abandon the run" }).click();
+  await other.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  // The summary shows only once the end is stored.
+  await expect(other.getByRole("heading", { level: 2, name: /abandoned/ })).toBeVisible();
+  await other.close();
+
+  // This tab has not heard of it, and still takes typing.
+  await page.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  await page.getByRole("textbox", { name: "Location" }).blur();
+  await expect(page.getByText("before the details you typed were saved")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /abandoned/ })).toBeVisible();
+  await expect(page.getByText("Ginnie Springs")).toHaveCount(0);
+});
+
+test("run details still waiting to be written when the run is abandoned are written with it", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Survival", exact: true }).click();
+  await expect(activeCard(page)).toBeVisible();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await page.locator("summary", { hasText: "Run details" }).click();
+  await page.getByRole("textbox", { name: "Location" }).fill("Ginnie Springs");
+  // At once, without waiting for the pause that writes it.
+  await page.getByRole("button", { name: "Abandon the run" }).click();
+  await page.getByRole("dialog", { name: "Abandon this run?" }).getByRole("button", { name: "Abandon the run" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: /abandoned/ })).toBeVisible();
+  await expect(page.getByText("Ginnie Springs")).toBeVisible();
+  await expect(page.getByText("before the details you typed were saved")).toHaveCount(0);
+});
+
 test("run details keep a field whose save failed, and save it with the next change", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -383,8 +453,15 @@ test("run details keep a field whose save failed, and save it with the next chan
   await page.evaluate(() => { (window as unknown as { refuseRunRecords: boolean }).refuseRunRecords = false; });
   await page.getByRole("textbox", { name: "Buddy" }).fill("Sam");
   await page.clock.runFor(1_000);
-  // The warning goes only once the next write saved both fields.
+  // Leaving Location saves it, and the warning goes; Buddy is saved by a write of its own after it.
   await expect(alert).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onsuccess = () => {
+      const all = open.result.transaction("runRecords").objectStore("runRecords").getAll();
+      all.onsuccess = () => { open.result.close(); resolve(all.result.map((record: { value: { header: { buddy: string } } }) => record.value.header.buddy)); };
+    };
+  }))).toEqual(["Sam"]);
   await page.reload();
   await page.getByRole("button", { name: "All steps" }).click();
   await page.locator("summary", { hasText: "Run details" }).click();
@@ -459,7 +536,7 @@ test("a tab that has not yet heard of a recalibration in another tab cannot comp
   await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
   // The first tab still shows step 15 with its readings. Completing it is refused, and nothing is stored.
   await activeCard(first).getByRole("button", { name: "Complete step 15" }).click();
-  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(first.getByText("This run changed in another tab or on another device, so nothing was recorded.")).toBeVisible();
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
   await deliverChanges(first);
   await second.reload();
@@ -484,8 +561,9 @@ test("readings a tab types for step 15 before it hears of a recalibration in ano
   await second.getByRole("dialog", { name: "Reopen step 14" }).getByRole("button", { name: "Reopen the step" }).click();
   await expect(activeCard(second)).toHaveAttribute("aria-label", /^Step 13:/);
   // The first tab still shows step 15. What it types now was typed before it heard of the reset.
-  await fillValues(first, { "cell-1-mv": "56.4" });
-  await expect(first.getByText("This step changed in another tab or window of the app, so what you typed was not saved.")).toBeVisible();
+  // Not by fillValues, which checks that the field keeps the value: here the app is meant to clear it, at once.
+  await activeCard(first).locator('input[name="cell-1-mv"]').fill("56.4");
+  await expect(first.getByText("This step changed in another tab or on another device, so what you typed was not saved.")).toBeVisible();
   await expect(activeCard(first)).toHaveAttribute("aria-label", /^Step 13:/);
   await deliverChanges(first);
   await second.reload();
@@ -517,7 +595,37 @@ test("an action refused because another tab abandoned the run still says so on t
   // The first tab still shows step 1. Its completion is refused, and the summary that replaces the
   // active run says that nothing was recorded.
   await activeCard(first).getByRole("button", { name: "Complete step 1" }).click();
-  await expect(first.getByText("This run changed in another tab or window of the app, so nothing was recorded.")).toBeVisible();
+  await expect(first.getByText("This run changed in another tab or on another device, so nothing was recorded.")).toBeVisible();
   await expect(activeCard(first)).toHaveCount(0);
   await deliverChanges(first);
+});
+
+test("a name saved in a tab that has not heard of a new unit serial leaves the serial as it is", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  const people = await openSetting(first, "Diver and unit");
+  await people.getByLabel("Unit serial").fill("CM-0001");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByText("Saved")).toBeVisible();
+  const second = await context.newPage();
+  await second.goto("/#/settings");
+  const there = await openSetting(second, "Diver and unit");
+  await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  await holdChanges(first);
+  await there.getByLabel("Unit serial").fill("CM-0002");
+  await there.getByRole("button", { name: "Save" }).click();
+  await expect(there.getByText("Saved")).toBeVisible();
+  // This tab still shows the first serial. It saves the name alone, and then shows what is stored.
+  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0001");
+  // A space after the serial is no change to it.
+  await people.getByLabel("Diver name").fill("Ana");
+  await people.getByLabel("Unit serial").fill("CM-0001 ");
+  await people.getByRole("button", { name: "Save" }).click();
+  await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0002");
+  await second.reload();
+  await openSetting(second, "Diver and unit");
+  await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0002");
+  await expect(there.getByLabel("Diver name")).toHaveValue("Ana");
 });

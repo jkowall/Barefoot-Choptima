@@ -8,11 +8,13 @@ type Track = {
   during: Window;
 } & (
   | { joints: readonly string[] }
-  | { targets: readonly Selection[]; offset: readonly [number, number, number] }
+  | { targets: readonly Selection[]; offset: readonly [number, number, number]; threadTilt?: number }
 );
 
 export interface Cue {
   tracks: readonly Track[];
+  duration?: number;
+  extremes?: readonly number[];
   // Only show the relevant subassembly for a bench view.
   bench?: readonly PartId[];
   // Other views keep the surrounding unit intact.
@@ -33,27 +35,35 @@ function tubes(first: boolean): Cue {
 }
 const firstTubes = tubes(true);
 
+function plug(threadTilt: number): Cue {
+  return {
+    bench: ["scrubber"], duration: 3200, extremes: [.12, .25, .4, .55, .75],
+    tracks: [{ targets: [{ part: "scrubber", detail: "Bore plug nut" }], offset: [-.086, 0, -.008], during: [0, 1], threadTilt }],
+  };
+}
+const granularPlug = plug(-.62);
+
+const closeCanister: Cue = {
+  bench: ["scrubber", "head", "cells", "solenoid", "lid"],
+  tracks: [
+    { targets: head, offset: [.092, 0, 0], during: [0, .72] },
+    { targets: [{ part: "lid" }], offset: [-.092, 0, 0], during: [0, .72] },
+    seat(["headLock", "lidLock"], [.72, 1]),
+  ],
+  extremes: [.86],
+};
+
 // Illustrative offsets in meters, relative to each object's seated position.
 // Every clip is independent. There is no inference from earlier checklist steps.
 export const cues: Readonly<Record<string, Cue>> = {
   "load-scrubber": {
-    bench: ["scrubber"],
-    tracks: [{ targets: [{ part: "scrubber", detail: "Absorbent cartridge" }], offset: [-.185, 0, 0], during: [0, 1] }],
+    bench: ["scrubber"], duration: 4600,
+    extremes: [.16, .18, .22, .24, .4, .5],
+    tracks: [{ targets: [{ part: "scrubber", detail: "Absorbent cartridge" }], offset: [-.348, 0, 0], during: [.54, 1] }],
   },
-  "install-head": {
-    bench: ["scrubber", "head", "cells", "solenoid"],
-    tracks: [
-      { targets: head, offset: [.092, 0, 0], during: [0, .72] },
-      seat(["headLock"], [.7, 1]),
-    ],
-  },
-  "install-lid": {
-    bench: ["scrubber", "head", "cells", "solenoid", "lid"],
-    tracks: [
-      { targets: [{ part: "lid" }], offset: [-.092, 0, 0], during: [0, .72] },
-      seat(["lidLock"], [.7, 1]),
-    ],
-  },
+  "bore-plug": plug(-1.95),
+  "install-head": closeCanister,
+  "install-lid": closeCanister,
   "water-trap-tubes": tubes(false),
   "mount-canister": {
     bench: ["bag", "counterlungs", "scrubber", "lid", "head", "cells", "solenoid"],
@@ -82,6 +92,7 @@ export function inTray(cue: Cue, tray: readonly Selection[]) {
 
 export function cueFor(step: string, media: Media, onboard: boolean, generation: UnitGeneration): Cue | undefined {
   if ((step === "load-scrubber" && media === "granular") || (step === "cover-and-cylinder" && !onboard)) return;
+  if (step === "bore-plug" && media === "granular") return granularPlug;
   if (step === "water-trap-tubes" && generation === "gen1") return firstTubes;
   return Object.hasOwn(cues, step) ? cues[step] : undefined;
 }
@@ -90,4 +101,17 @@ export function cueFor(step: string, media: Media, onboard: boolean, generation:
 export function remaining(progress: number, [start, end]: Window) {
   const x = Math.min(1, Math.max(0, (progress - start) / (end - start)));
   return 1 - x * x * (3 - 2 * x);
+}
+
+// Loose media has a bench view without a playback timeline.
+export function canisterStep(step?: string) {
+  return step === "load-scrubber" || step === "bore-plug" || step === "install-head" || step === "install-lid";
+}
+
+export function benchFor(step?: string, cue?: Cue) {
+  return canisterStep(step) ? cues[step].bench : cue?.bench;
+}
+
+export function hiddenForLoading(step?: string, detail?: string) {
+  return step === "load-scrubber" && (detail === "Bore plug nut" || detail === "Top plate" || detail === "Wave spring");
 }

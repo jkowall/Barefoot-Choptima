@@ -23,6 +23,7 @@ describe("record validation", () => {
       { ...base, type: "timer.cancelled", stepId: "s" },
       { ...base, type: "acknowledgement.recorded", kind: "expired-cell", detail: { cellId: ID, days: 3 } },
       { ...base, type: "run.resumed", gapSeconds: 900 },
+      { ...base, type: "run.resumed" },
       { ...base, type: "note.added", text: "n" },
       { ...base, type: "run.completed" },
       { ...base, type: "run.completed", linearityThresholds: { betweenCells: 0.03, absolute: 0.05 } },
@@ -67,6 +68,25 @@ describe("record validation", () => {
     expect(runEventProblems({ ...base, type: "step.skipped", stepId: "s", reason: "why", alsoReopened: [] })).toEqual([]);
   });
 
+  it("4.13 and 5.16 any event may name the entries its device held; without the field it is checked as before", () => {
+    const a = "01890a5d-ac96-7a3b-8f5c-123456789abc";
+    const b = "01890a5d-ac97-7a3b-8f5c-123456789abc";
+    for (const event of [
+      { ...base, type: "step.completed", stepId: "s", values: {} },
+      { ...base, type: "note.added", text: "n" },
+      { ...base, type: "run.completed" },
+    ]) {
+      expect(runEventProblems(event)).toEqual([]);
+      expect(runEventProblems({ ...event, after: [] })).toEqual([]);
+      expect(runEventProblems({ ...event, after: [b, a] })).toEqual([]);
+      for (const bad of [0, "x", null, [1], ["not-a-uuid"], [a, 2], {}]) expect(runEventProblems({ ...event, after: bad })).toEqual(["event.after is not a list of event ids"]);
+      expect(runEventProblems({ ...event, after: [a, a] })).toEqual(["event.after names an event twice"]);
+      expect(runEventProblems({ ...event, after: [base.id] })).toEqual(["event.after names the event itself"]);
+      // Fields unreleased builds wrote before it are unknown keys, kept as they are.
+      expect(runEventProblems({ ...event, knownResets: "x", closedSteps: 1 })).toEqual([]);
+    }
+  });
+
   it("5.15 a stored ending event with malformed thresholds is a problem like any other", () => {
     expect(runEventProblems({ ...base, type: "run.completed", linearityThresholds: { betweenCells: 0, absolute: 1.5 } })).toEqual([
       "event.linearityThresholds.betweenCells is not a number above 0 and at most 1",
@@ -96,6 +116,8 @@ describe("record validation", () => {
     expect(settingsProblems({ pressureUnit: "bar", idleGapThresholdSeconds: 600, linearityThresholds: { betweenCells: 0.05, absolute: 0.1 }, updated: HLC })).toEqual([]);
     expect(settingsProblems({ pressureUnit: "kPa", idleGapThresholdSeconds: 600, updated: HLC })).toHaveLength(1);
     expect(draftProblems({ runId: RUN, stepId: "s", values: { a: { kind: "text", text: "x" } }, updated: HLC })).toEqual([]);
+    expect(draftProblems({ runId: RUN, stepId: "s", values: {}, cells: { a: "", b: "c-1" }, updated: HLC })).toEqual([]);
+    expect(draftProblems({ runId: RUN, stepId: "s", values: {}, cells: { a: 1 }, updated: HLC })).toHaveLength(1);
     expect(deviceProblems({ deviceId: "abc123", lastHlc: HLC })).toEqual([]);
     expect(deviceProblems({ deviceId: "ABC-1" })).toEqual(["device.deviceId is not a device id"]);
   });
@@ -115,8 +137,8 @@ describe("runs CSV", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,a,,text,"He said ""ok"",\nthen left ",,,unchecked`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},s,,${AT},standing,b,,number,"-0,50",bar,,unchecked`);
   });
 });
 
@@ -153,8 +175,8 @@ describe("runs CSV formula guard", () => {
       },
     ];
     const lines = runsToCsv(events, contentFor).split("\r\n");
-    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,`);
-    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,`);
+    expect(lines[1]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,'@field,,text,'+danger,,,unchecked`);
+    expect(lines[2]).toBe(`${RUN},unknown,gen1,active,${AT},'=cmd|' /C calc'!A0,,${AT},standing,n,,number,-3,bar,,unchecked`);
   });
 });
 

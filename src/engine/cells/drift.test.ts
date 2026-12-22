@@ -14,9 +14,10 @@ function point(day: number, raw: string, runId = `run-${day.toString()}`, fracti
     kind: "assembly",
     generation: "gen2",
     at,
+    hlc: at,
     position: "1",
     cellId: "A",
-    oxygen: { raw, millivolts: Number(raw), at },
+    oxygen: { raw, millivolts: Number(raw), at, hlc: at },
     oxygenFraction: { value: fraction, origin: fraction === 1 ? "default" : "analyzed" },
     thresholds: { betweenCells: 0.05, absolute: 0.05 },
     flags: [],
@@ -74,7 +75,7 @@ describe("cellDrift", () => {
   });
 
   it("leaves out readings with no millivolt value, so they neither count nor reach the fit", () => {
-    const unreadable: CellPoint = { ...point(7, "55"), oxygen: { raw: "5x", millivolts: Number.NaN, at: point(7, "55").at } };
+    const unreadable: CellPoint = { ...point(7, "55"), oxygen: { raw: "5x", millivolts: Number.NaN, at: point(7, "55").at, hlc: "" } };
     const estimate = cellDrift([point(0, "55"), unreadable, point(14, "54")], new Map());
     expect(estimate.kind).toBe("not-enough");
     expect(estimate.points).toHaveLength(2);

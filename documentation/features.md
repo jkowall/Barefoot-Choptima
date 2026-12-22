@@ -46,16 +46,16 @@ See [Cells](guide/cells.md) and [Cell specification](cells.md).
 - Charts and tables of what you recorded on this device: each cell's millivolt readings and oxygen-to-air ratio, battery voltages, oxygen cylinder pressure, leak-down, analyzed mixes and bailout, scrubber facts, and activity counts. 30 days, 90 days, 1 year, or all.
 - Every chart has a table, and every value is shown as typed. A chart converts only to plot values of mixed units on one axis. The short range line on a chart does not say where its range comes from; the full flag on the step and the build sheet does.
 - Compare cells from a dive log: open a CSV file your controller's software exported, see each cell charted against the others through the dive, and see a stretch where one cell sat apart from the others flagged as possible, with its threshold. The file is read on the device and nothing is saved. Millivolt logs are charted but not compared.
-- Links to Barefoot Blender and Barefoot Dive beside the analyzed mixes. No record goes from one app to another.
+- Links to Barefoot Blender and Barefoot Planner beside the analyzed mixes. No record goes from one app to another.
 
 See [Status](guide/status.md).
 
 ### 3D rig explorer
 
-- An illustrative 3D model of both generations on Status, with a shortcut on Today and an optional **Show 3D** view of the step in focus in the runner.
+- An illustrative 3D model of both generations on a screen of its own, opened from Today or Status, and an optional **Show 3D** view of the step in focus in the runner.
 - 20 component groups to inspect, space out, and set aside, a diver, and a choice of tanks, BCD, bag color, oxygen source, and instruments. Only the latest setup is saved.
 - Regulators on the back-gas or sidemount cylinders, which you can hide, and up to three slung AL40 or AL80 bailout or stage cylinders on the diver's left, each with its own regulator and a label band showing your own text.
-- Short motion illustrations for ten Assembly steps, with play, pause, and a position slider. They are approximate, and the model cannot verify fit or installation.
+- Short motion illustrations for eleven Assembly steps, with play, pause, and a position slider. They are approximate, and the model cannot verify fit or installation.
 
 See [3D rig explorer](rig.md).
 

@@ -10,14 +10,19 @@ export function useNow(intervalMs = 1000): number {
   return now;
 }
 
+/** The clock as it reads now, for a judgement that must not go by the last tick of `useNow`. */
+export function clockNow(): number {
+  return Date.now();
+}
+
 /** The fixed routes. The address bar never holds an id, a name, or an entered value. */
-export type Route = "today" | "run" | "cells" | "status" | "history" | "settings" | "maintenance" | "gallery" | "preflight";
+export type Route = "today" | "run" | "cells" | "status" | "history" | "settings" | "maintenance" | "explorer" | "gallery" | "preflight";
 
 /**
  * `preflight` is the route a printed Preflight tag opens. It is an intent, not a screen: the app
  * notes it, shows Today with a prompt, and puts `#/today` in its place. It starts nothing.
  */
-const ROUTES: ReadonlySet<string> = new Set(["today", "run", "cells", "status", "history", "settings", "maintenance", "gallery", "preflight"]);
+const ROUTES: ReadonlySet<string> = new Set(["today", "run", "cells", "status", "history", "settings", "maintenance", "explorer", "gallery", "preflight"]);
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener("hashchange", onChange);

@@ -1,7 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { armorMaps, grain, hoseGrain } from "../finishes";
+import { armorMaps, grain, hoseGrain, turnedUV, winding, wrapper } from "../finishes";
 
 export type Point = [number, number, number];
 export const X: Point = [1, 0, 0];
@@ -42,6 +42,7 @@ const finishes = {
   jacket: ["hose", 0x36322b], thread: ["matte", 0x7d7566],
   steel: ["metal", 0xc2b8a6], alloy: ["metal", 0xa39985],
   gasket: ["matte", 0x0c0b09], ceramic: ["matte", 0xf4eee2], trim: ["matte", 0xa39985],
+  winding: ["winding", 0xf4eee2], wrap: ["wrap", 0xf4eee2], core: ["core", 0xf4eee2],
   glass: ["glass", 0x0c0b09],
 } as const;
 
@@ -49,8 +50,19 @@ export function surfaces(gen2 = false, fabric?: string) {
   const finish = (roughness: number, metalness = 0) =>
     new T.MeshStandardMaterial({ vertexColors: true, roughness, metalness });
   const materials = {
+    // Only the cartridge requests these batches. Scene teardown owns the maps.
+    get winding() {
+      const map = winding();
+      return Object.assign(finish(.84), { map, bumpMap: map, bumpScale: .18 });
+    },
+    get wrap() {
+      const map = wrapper();
+      map.repeat.set(42, 1);
+      return Object.assign(finish(.56), { map, bumpMap: map, bumpScale: .09 });
+    },
+    get core() { return Object.assign(finish(.34), { transparent: true, opacity: .88, color: new T.Color(.70, .76, .8) }); },
     armor: finish(.63, .05), brushed: finish(.53, .82), hose: finish(.55), cloth: finish(.84),
-    resin: finish(.41, .05), metal: finish(.38, .73), matte: finish(.66), glass: finish(.11, .35),
+    resin: finish(.58, .05), metal: finish(.38, .73), matte: finish(.66), glass: finish(.11, .35),
   };
   const { armor, brushed, resin, metal, glass, hose, cloth } = materials;
   cloth.normalMap = weave(1, 1);
@@ -62,6 +74,8 @@ export function surfaces(gen2 = false, fabric?: string) {
   metal.roughnessMap = grain(false);
   hose.roughnessMap = hose.bumpMap = hoseGrain();
   hose.bumpScale = .09;
+  resin.roughnessMap = resin.bumpMap = hose.bumpMap;
+  resin.bumpScale = .045;
   if (gen2) {
     armor.color.setRGB(1.35, 1.62, 2.36);
     cloth.color.setRGB(.82, .94, 1.25);
@@ -271,7 +285,13 @@ export class Piece {
       if (geometry instanceof T.TubeGeometry) tubeUV(geometry, 5);
       if (geometry instanceof T.BoxGeometry) scaleUV(geometry, geometry.parameters.width / 5, geometry.parameters.height / 5);
     }
-    if (key === "resin" || key === "matte" || key === "glass") geometry.deleteAttribute("uv");
+    if (key === "resin") {
+      if (geometry instanceof T.TubeGeometry) tubeUV(geometry, 24);
+      else if (geometry instanceof T.LatheGeometry) turnedUV(geometry, 24);
+      else if (geometry instanceof T.BoxGeometry) scaleUV(geometry, geometry.parameters.width / 24, geometry.parameters.height / 24);
+      else if (geometry instanceof T.ExtrudeGeometry) scaleUV(geometry, 1 / 24, 1 / 24);
+    }
+    if (key === "matte" || key === "glass") geometry.deleteAttribute("uv");
     const batch = this.batches.get(key) ?? [];
     batch.push(geometry);
     this.batches.set(key, batch);
@@ -344,14 +364,7 @@ export class Piece {
   turn(surface: Finish, p: Point, axis: Point, profile: [number, number][], n = 40) {
     const stations = profile.map(([s, r]) => new T.Vector2(r, s));
     const g = new T.LatheGeometry(stations, n);
-    if (surface === "webbing") {
-      // A broad cylinder strap can have more stations on the rolled edges
-      // than across its face. Use distance through the profile for the weave.
-      const around = Math.round(tau * Math.max(...profile.map(([, r]) => r)) / 5);
-      const arc = [0], uv = g.attributes.uv;
-      for (let i = 1; i < stations.length; i++) arc.push(arc[i - 1] + stations[i].distanceTo(stations[i - 1]) / 5);
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * around, arc[i % stations.length]);
-    }
+    if (surface === "webbing") turnedUV(g, 5);
     this.add(surface, g, p, axis);
   }
 

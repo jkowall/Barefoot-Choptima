@@ -41,7 +41,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { chromium } from "@playwright/test";
 
-const APP_BACKGROUND = "#0c0b09";
+const APP_BACKGROUND = "#131615";
 const MASTER_SIZE = 1024;
 // How far a pixel may differ from the background color, per channel, and still count as background.
 const BACKGROUND_TOLERANCE = 14;

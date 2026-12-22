@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent, RunRecord, RunState } from "../engine";
-import { abandonRun, completeStep, foldRun, formatHlc, parseHlc, reopenStep, skipStep, startRun, startTimer, uuidv7 } from "../engine";
+import { abandonRun, acknowledge, addNote, completeStep, foldRun, formatHlc, parseHlc, reopenStep, resumeRun, skipStep, startRun, startTimer, uuidv7 } from "../engine";
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import { checklistText, definition, textPack } from "../engine/testing/fixtures";
 import type { Repository } from "./repository";
@@ -34,6 +34,19 @@ async function state(repo: Repository, runId = RUN_ID): Promise<RunState> {
 
 async function startedRun(repo: Repository, runId = RUN_ID): Promise<void> {
   await issue(repo, (c) => startRun(definition, null, { runId, textPack }, c));
+}
+
+/** The id of the run's latest event, as a tab that had read it would name it in a draft. */
+async function lastEventId(repo: Repository): Promise<string> {
+  return value(await repo.listEvents(RUN_ID)).reduce((last, event) => (event.hlc > last.hlc ? event : last)).id;
+}
+
+/** Reopens the cells step to type it again, and returns the id of the completion that had stood. */
+async function reopenCells(repo: Repository): Promise<string> {
+  const completion = await lastEventId(repo);
+  const held = await state(repo);
+  await issue(repo, (c) => reopenStep(definition, held, { stepId: "cells" }, c));
+  return completion;
 }
 
 const num = (raw: string, unit: "mV" | "bar" | "psi" | "V" | "min" = "mV") => ({ kind: "number", raw, unit }) as const;
@@ -182,6 +195,55 @@ describe("validation on read", () => {
     expect(value(await repo.readSettings())).toEqual(settings);
     expect(value(await repo.listReminders())).toEqual([]);
   });
+
+  it("a build for version 2 still open in another tab loses the database once this one opens it, and its records stay", async () => {
+    const env = testEnvironment("older-tab");
+    const openOlder = () => new Promise<IDBDatabase>((resolve, reject) => {
+      const req = env.factory.open(env.name, 2);
+      req.onupgradeneeded = () => { const tx = req.transaction; if (tx !== null) for (const step of MIGRATIONS.slice(0, 2)) step(req.result, tx); };
+      req.onsuccess = () => { const db = req.result; db.onversionchange = () => db.close(); resolve(db); };
+      req.onerror = () => reject(req.error ?? new Error("refused"));
+    });
+    const older = await openOlder();
+    const settings: Settings = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: formatStamp(BASE_MS) };
+    await putRaw(env.factory, env.name, "settings", { v: 1, value: settings }, "settings");
+    const repo = await env.open();
+    expect(value(await repo.readSettings())).toEqual(settings);
+    expect(() => older.transaction("runEvents", "readwrite")).toThrow();
+    await expect(openOlder()).rejects.toMatchObject({ name: "VersionError" });
+  });
+});
+
+describe("a database that a preview of version 4 made", () => {
+  it("keeps what it held, and can hold two changes under one id, stamp, and device", async () => {
+    const env = testEnvironment("preview");
+    const key = ["value.kind", "value.id", "value.hlc", "value.deviceId"];
+    await new Promise<void>((resolve, reject) => {
+      const req = env.factory.open(env.name, 4);
+      req.onupgradeneeded = () => {
+        const tx = req.transaction;
+        if (tx === null) throw new Error("no upgrade transaction");
+        for (const step of MIGRATIONS.slice(0, 4)) step(req.result, tx);
+        for (const name of ["held", "secondVersions"]) {
+          req.result.deleteObjectStore(name);
+          const store = req.result.createObjectStore(name, { keyPath: key });
+          store.createIndex("record", ["value.kind", "value.id"]);
+          store.createIndex("parent", "value.parent");
+        }
+      };
+      req.onsuccess = () => { req.result.close(); resolve(); };
+      req.onerror = () => reject(req.error ?? new Error("refused"));
+    });
+    const hlc = formatStamp(BASE_MS + 10 * 86_400_000);
+    const held = { kind: "cellRecord", id: CELL_A, hlc, deviceId: "elsewhere", deleted: false, body: "{}", reason: "clock-far-ahead", heldAt: new Date(BASE_MS).toISOString(), accounts: ["a"] };
+    await putRaw(env.factory, env.name, "held", { v: 1, value: held });
+    await putRaw(env.factory, env.name, "sync", { v: 1, value: { accountId: "a", cursor: 3, step: "push", answers: 2, sentCells: ["e1"] } }, "state");
+    const repo = await env.open();
+    expect(value(await repo.sync.overview())).toMatchObject({ held: [{ ...held, nth: 0 }], state: { accountId: "a", cursor: 3, sentCells: { a: ["e1"] } } });
+    const doc = value(await repo.exportAll());
+    value(await repo.importAll({ ...doc, held: [{ ...held, body: "{\"v\":1}" }] }));
+    expect(value(await repo.sync.overview()).held.map(({ nth, body }) => [nth, body])).toEqual([[0, "{}"], [1, "{\"v\":1}"]]);
+  });
 });
 
 describe("records, drafts, settings, cells", () => {
@@ -202,11 +264,12 @@ describe("records, drafts, settings, cells", () => {
     await startedRun(repo);
     const draft: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("9") }, updated: value(await repo.nextStamp()) };
     value(await repo.writeDraft(draft));
-    // The step is completed and the draft is not yet deleted, as after a crash between the two.
+    // The completion deletes the draft with it.
     await doCells(repo);
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
-    // Typed again after a reopen, the draft is newer than the completion and is listed.
-    const later: StepDraft = { ...draft, values: { c1: num("10") }, updated: value(await repo.nextStamp()) };
+    // Typed again after a reopen, by a tab that had seen the completion, the draft is listed.
+    const completion = await reopenCells(repo);
+    const later: StepDraft = { ...draft, values: { c1: num("10") }, seen: [completion], updated: value(await repo.nextStamp()) };
     value(await repo.writeDraft(later));
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([later]);
   });
@@ -222,9 +285,9 @@ describe("records, drafts, settings, cells", () => {
     // A step with no draft is left alone; a step never completed keeps its draft.
     expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["cells", "pressure", "scrubber"]))).toEqual([untouched]);
     expect(value(await repo.readDraft(RUN_ID, "cells"))).toBeUndefined();
-    // Typed again after a reopen, here or in another tab, the draft is newer than the completion:
-    // a tab that learns of that completion only now still leaves it in place.
-    const fresh: StepDraft = { ...spent, values: { c1: num("10") }, updated: value(await repo.nextStamp()) };
+    // Typed again after a reopen, here or in another tab that had seen the completion: a tab that learns of that completion only now still leaves it in place.
+    const completion = await reopenCells(repo);
+    const fresh: StepDraft = { ...spent, values: { c1: num("10") }, seen: [completion], updated: value(await repo.nextStamp()) };
     value(await repo.writeDraft(fresh));
     expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["cells"]))).toEqual([fresh]);
     expect(value(await repo.readDraft(RUN_ID, "cells"))).toEqual(fresh);
@@ -238,7 +301,7 @@ describe("records, drafts, settings, cells", () => {
     const after = await state(repo);
     const count = value(await repo.listEvents(RUN_ID)).length;
     // A command checked against the run as it was before step "cells" was completed.
-    const context = value(await repo.commandContext(1800));
+    const context = value(await repo.commandContext());
     const stale = reopenStep(definition, after, { stepId: "cells" }, context);
     if (!stale.ok) throw new Error("reopen refused");
     expect(value(await repo.appendEvent(stale.value, { lastHlc: before.lastHlc, eventCount: count - 1 }))).toBe("stale");
@@ -267,7 +330,7 @@ describe("records, drafts, settings, cells", () => {
     const doc = value(await repo.exportAll());
     value(await repo.importAll(JSON.parse(JSON.stringify({ ...doc, runEvents: [...doc.runEvents, note] }))));
     expect((await state(repo)).lastHlc).toBe(held.lastHlc);
-    const context = value(await repo.commandContext(1800));
+    const context = value(await repo.commandContext());
     const command = reopenStep(definition, held, { stepId: "cells" }, context);
     if (!command.ok) throw new Error("reopen refused");
     expect(value(await repo.appendEvent(command.value, { lastHlc: held.lastHlc, eventCount: events.length }))).toBe("stale");
@@ -280,16 +343,16 @@ describe("records, drafts, settings, cells", () => {
     await doCells(repo);
     // Another tab typed for `pressure` while the run ended here; its write is still queued. It had
     // seen no event spending what was typed for `pressure`.
-    const seen = 0;
+    const seen: readonly string[] = [];
     const s = await state(repo);
-    await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
+    const reset = await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
     // The queued write runs now, so its own stamp is later than the reopening.
     const late: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(late, seen))).toEqual({ written: false, record: late });
+    expect(value(await repo.writeDraft({ ...late, seen: seen }))).toMatchObject({ written: false });
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
     // Typed once the tab knew of the reopening, it is stored.
     const fresh: StepDraft = { ...late, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(fresh, 1))).toMatchObject({ written: true });
+    expect(value(await repo.writeDraft({ ...fresh, seen: [reset.id] }))).toMatchObject({ written: true });
   });
 
   it("8.7 an imported reopening stamped before a draft typed here still spends it, and a draft typed before hearing of it is not stored", async () => {
@@ -299,12 +362,12 @@ describe("records, drafts, settings, cells", () => {
     await doCells(repo);
     // Another device reopened `cells`, naming `pressure`, at a stamp earlier than what is typed here.
     const s = await state(repo);
-    const context = value(await repo.commandContext(1800));
+    const context = value(await repo.commandContext());
     const command = reopenStep(sequenced, s, { stepId: "cells" }, context);
     if (!command.ok) throw new Error("reopen refused");
     expect(command.value.type === "step.reopened" && command.value.alsoReopened).toEqual(["pressure"]);
     const typed: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(typed, 0))).toMatchObject({ written: true });
+    expect(value(await repo.writeDraft({ ...typed, seen: [] }))).toMatchObject({ written: true });
     expect(command.value.hlc < typed.updated).toBe(true);
     const doc = value(await repo.exportAll());
     value(await repo.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [], runEvents: [...doc.runEvents, command.value] }))));
@@ -313,12 +376,44 @@ describe("records, drafts, settings, cells", () => {
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
     // A tab that had not heard of it yet writes again: its draft is not stored, whatever the stamps.
     const again: StepDraft = { ...typed, updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeDraft(again, 0))).toEqual({ written: false, record: again });
+    expect(value(await repo.writeDraft({ ...again, seen: [] }))).toMatchObject({ written: false });
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
     // The old export, from before the reopening, brings the draft back in: it was typed before an
     // event the file does not hold, so it is not stored, though its stamp is later.
     value(await repo.importAll(JSON.parse(JSON.stringify(doc))));
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+  });
+
+  it("8.7 a file that holds one spending event twice does not pass for one that also held a reset stored here", async () => {
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const repo = await testEnvironment("spend-ids").open();
+    await startedRun(repo);
+    await doCells(repo);
+    // A reset recorded here, which the file will hold.
+    const before = await state(repo);
+    const held = await issue(repo, (c) => reopenStep(sequenced, before, { stepId: "cells" }, c));
+    // Done again here, with the content that names its resets (rule 5.16).
+    const reset = await state(repo);
+    await issue(repo, (c) => completeStep(sequenced, reset, { stepId: "cells", values: { c1: num("10.50"), c2: num("11") }, cellsByPosition: { "1": CELL_A } }, c));
+    // Another device's reset, stamped before the draft below and not in the file.
+    const context = value(await repo.commandContext());
+    const other = reopenStep(sequenced, await state(repo), { stepId: "cells" }, context);
+    if (!other.ok) throw new Error("reopen refused");
+    const typed: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft({ ...typed, seen: [held.id] }))).toMatchObject({ written: true });
+    expect(other.value.hlc < typed.updated).toBe(true);
+    const doc = value(await repo.exportAll());
+    value(await repo.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [], runEvents: [...doc.runEvents, other.value] }))));
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    // The file holds as many spending events of `pressure` as this device does, by holding its own
+    // one twice. Its draft was typed before the other reset reached anyone, so it is not stored.
+    const doubled = { ...doc, runEvents: [...doc.runEvents, held] };
+    expect(value(await repo.importAll(JSON.parse(JSON.stringify(doubled))))).toMatchObject({ draftsSuperseded: 1 });
+    expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
+    // A tab that saw as many spending events, but not that one, does not store its draft either.
+    const again: StepDraft = { ...typed, updated: value(await repo.nextStamp()) };
+    expect(value(await repo.writeDraft({ ...again, seen: [held.id, held.id] }))).toMatchObject({ written: false });
+    expect(value(await repo.writeDraft({ ...again, seen: [held.id, other.value.id] }))).toMatchObject({ written: true });
   });
 
   it("8.7 a reopening that names a pending step spends the draft typed for it before, and keeps one typed after", async () => {
@@ -333,12 +428,12 @@ describe("records, drafts, settings, cells", () => {
     const s = await state(repo);
     const reopened = await issue(repo, (c) => reopenStep(sequenced, s, { stepId: "cells" }, c));
     expect(reopened).toMatchObject({ alsoReopened: ["pressure"] });
-    // Left in place, as after a crash before the runner deletes it, it is not listed.
+    // Storing the reopening deleted it.
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([]);
     expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["pressure"]))).toEqual([]);
     expect(value(await repo.readDraft(RUN_ID, "pressure"))).toBeUndefined();
     // Typed after the reopening, it is newer and stays.
-    const after: StepDraft = { ...before, values: { o2: num("190", "bar") }, updated: value(await repo.nextStamp()) };
+    const after: StepDraft = { ...before, values: { o2: num("190", "bar") }, seen: [reopened.id], updated: value(await repo.nextStamp()) };
     value(await repo.writeDraft(after));
     expect(value(await repo.listDrafts(RUN_ID))).toEqual([after]);
     expect(value(await repo.deleteSupersededDrafts(RUN_ID, ["pressure"]))).toEqual([after]);
@@ -347,6 +442,237 @@ describe("records, drafts, settings, cells", () => {
     const target = await testEnvironment("reopen-spends-target").open();
     value(await target.importAll(JSON.parse(JSON.stringify({ ...doc, drafts: [before] }))));
     expect(value(await target.listDrafts(RUN_ID))).toEqual([]);
+  });
+
+  it("8.7 storing a reopening deletes a draft another tab wrote after the reopening's stamp was taken", async () => {
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const environment = testEnvironment("reopen-race");
+    const [first, second] = [await environment.open(), await environment.open()];
+    await startedRun(first);
+    await doCells(first);
+    const held = await state(first);
+    const events = value(await first.listEvents(RUN_ID));
+    // This tab takes its stamp for the reopening; before it stores it, the other tab saves readings.
+    const context = value(await first.commandContext());
+    const reset = reopenStep(sequenced, held, { stepId: "cells" }, context);
+    if (!reset.ok) throw new Error("reopen refused");
+    const typed: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await second.nextStamp()) };
+    expect(value(await second.writeDraft({ ...typed, seen: [] }))).toMatchObject({ written: true });
+    const other: StepDraft = { ...typed, stepId: "battery" };
+    expect(value(await second.writeDraft(other))).toMatchObject({ written: true });
+    expect(typed.updated > reset.value.hlc).toBe(true);
+    expect(value(await first.appendEvent(reset.value, { lastHlc: held.lastHlc, eventCount: events.length }))).toBe("added");
+    // Only the readings the reopening names are gone, in both tabs and in an export.
+    for (const repo of [first, second]) expect(value(await repo.listDrafts(RUN_ID))).toEqual([other]);
+    expect(value(await first.exportAll()).drafts).toEqual([other]);
+    // The other tab, not yet told, writes again and is refused; storing the same event twice deletes nothing.
+    expect(value(await second.writeDraft({ ...typed, updated: value(await second.nextStamp()) }))).toMatchObject({ written: false });
+    const fresh: StepDraft = { ...typed, seen: [reset.value.id], updated: value(await second.nextStamp()) };
+    expect(value(await second.writeDraft(fresh))).toMatchObject({ written: true });
+    expect(value(await first.appendEvent(reset.value))).toBe("present");
+    expect(value(await first.readDraft(RUN_ID, "pressure"))).toEqual(fresh);
+  });
+
+  it("8.7 a draft that 0.1.0 left behind a reset never comes back, from the database or an import, and never blocks a new one", async () => {
+    const sequenced = { ...definition, redoSequence: ["cells", "pressure"] };
+    const environment = testEnvironment("raced-draft");
+    const repo = await environment.open();
+    await startedRun(repo);
+    await doCells(repo);
+    const held = await state(repo);
+    const reset = await issue(repo, (c) => reopenStep(sequenced, held, { stepId: "cells" }, c));
+    // As 0.1.0 stored it: typed before the reset, stamped after it, and saying nothing of what it had seen.
+    const raced: StepDraft = { runId: RUN_ID, stepId: "pressure", values: { o2: num("200", "bar") }, updated: value(await repo.nextStamp()) };
+    const other: StepDraft = { ...raced, stepId: "battery" };
+    const put = (draft: StepDraft) => new Promise<void>((resolve, reject) => {
+      const open = environment.factory.open(environment.name);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("drafts", "readwrite");
+        tx.objectStore("drafts").put({ v: 1, value: draft });
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+        tx.onerror = () => { reject(new Error("put failed")); };
+      };
+    });
+    await put(raced);
+    await put(other);
+    // Its step was reset, so it cannot show that it was typed after; a draft of a step nothing spent stays.
+    expect(value(await repo.listDrafts(RUN_ID))).toEqual([other]);
+    const file = value(await repo.exportAll());
+    const target = await testEnvironment("raced-draft-import").open();
+    expect(value(await target.importAll(JSON.parse(JSON.stringify({ ...file, drafts: [raced, other] }))))).toMatchObject({ draftsSuperseded: 1 });
+    expect(value(await target.listDrafts(RUN_ID))).toEqual([other]);
+    // A new draft takes its place, though its stamp is the earlier one.
+    const fresh: StepDraft = { ...raced, values: { o2: num("190", "bar") }, seen: [reset.id], updated: reset.hlc };
+    expect(value(await repo.writeDraft(fresh))).toMatchObject({ written: true });
+    expect(value(await repo.listDrafts(RUN_ID))).toContainEqual(fresh);
+  });
+
+  it("8.2 a return found due by one tab, or by a threshold it changed, holds back work another tab checked before", async () => {
+    const environment = testEnvironment("return-due");
+    const [first, second] = [await environment.open(), await environment.open()];
+    await startedRun(first);
+    await doCells(first);
+    const held = await state(first);
+    const revision = { lastHlc: held.lastHlc, eventCount: value(await first.listEvents(RUN_ID)).length };
+    const command = async (threshold: number, elapsedMs: number) => {
+      environment.setClock(elapsedMs);
+      const made = completeStep(definition, held, { stepId: "pressure", values: { o2: num("200", "bar") }, cellsByPosition: {} }, value(await first.commandContext(RUN_ID)));
+      if (!made.ok) throw new Error(`refused: ${made.error.code}`);
+      return made.value;
+    };
+    // Checked, and then another tab finds a return due after the same work.
+    const checked = await command(1800, 12 * 60_000);
+    expect(value(await second.keepReturnDue(RUN_ID, held.lastWorkHlc))).toBe(true);
+    expect(value(await second.keepReturnDue(RUN_ID, held.lastWorkHlc))).toBe(false);
+    expect(value(await first.appendEvent(checked, revision))).toBe("return-due");
+    expect(value(await first.commandContext(RUN_ID)).returnDueHlc).toBe(held.lastWorkHlc);
+    // Two tabs that find different runs due keep both.
+    await issue(second, (c) => startRun(definition, null, { runId: "0193e1a0-0000-7000-8000-000000000701", textPack }, c));
+    const others = await state(second, "0193e1a0-0000-7000-8000-000000000701");
+    await Promise.all([first.keepReturnDue(others.runId, others.lastWorkHlc), second.keepReturnDue(RUN_ID, held.lastWorkHlc)]);
+    expect(value(await first.listReturnsDue())).toEqual({ [RUN_ID]: held.lastWorkHlc, [others.runId]: others.lastWorkHlc });
+    // Nothing of it is exported: the file holds the same records, only events, records, and drafts.
+    const { sourceDeviceId, exportedAt, format, version, ...records } = value(await first.exportAll());
+    expect([sourceDeviceId, exportedAt, format, version]).not.toContain(undefined);
+    expect(Object.keys(records).sort()).toEqual(["cellEvents", "cellRecords", "drafts", "reminders", "runEvents", "runRecords"]);
+    expect(records.runEvents).toHaveLength(3);
+    // The return settles it, and so does deleting the run.
+    const back = resumeRun(definition, held, {}, value(await first.commandContext(RUN_ID)));
+    if (!back.ok) throw new Error("return refused");
+    expect(value(await first.appendEvent(back.value, revision))).toBe("added");
+    value(await first.deleteRun(others.runId));
+    expect(value(await first.keepReturnDue(others.runId, others.lastWorkHlc))).toBe(false);
+    expect(value(await first.listReturnsDue())).toEqual({});
+  });
+
+  it("8.2 a return that falls due while a command waits for storage holds it back", async () => {
+    const environment = testEnvironment("return-threshold");
+    const [first, second] = [await environment.open(), await environment.open()];
+    await startedRun(first);
+    await doCells(first);
+    const settings = async (idleGapThresholdSeconds: number) => { value(await second.writeSettings({ pressureUnit: "bar", idleGapThresholdSeconds, updated: value(await second.nextStamp()) })); };
+    await settings(1800);
+    environment.setClock(12 * 60_000);
+    const held = await state(first);
+    const checked = skipStep(definition, held, { stepId: "pressure", reason: "because" }, value(await first.commandContext(RUN_ID)));
+    if (!checked.ok) throw new Error("refused");
+    // The threshold passes while the command waits for storage.
+    environment.setClock(31 * 60_000);
+    expect(value(await first.appendEvent(checked.value, { lastHlc: held.lastHlc, eventCount: 2 }))).toBe("return-due");
+    expect(value(await first.listEvents(RUN_ID))).toHaveLength(2);
+  });
+
+  it("8.2 a return that falls due while a command waits is held back by the default threshold too, when none is stored", async () => {
+    const environment = testEnvironment("return-default");
+    const repo = await environment.open();
+    await startedRun(repo);
+    await doCells(repo);
+    expect(value(await repo.readSettings())).toBeUndefined();
+    environment.setClock((30 * 60 - 1) * 1000);
+    const held = await state(repo);
+    const checked = skipStep(definition, held, { stepId: "pressure", reason: "because" }, value(await repo.commandContext(RUN_ID)));
+    if (!checked.ok) throw new Error("refused");
+    environment.setClock((30 * 60 + 2) * 1000);
+    expect(value(await repo.appendEvent(checked.value, { lastHlc: held.lastHlc, eventCount: 2 }))).toBe("return-due");
+    expect(value(await repo.listEvents(RUN_ID))).toHaveLength(2);
+  });
+
+  it("8.2 a threshold another tab lowered after the command was checked holds it back, and what was found due is kept", async () => {
+    const environment = testEnvironment("return-lowered");
+    const [first, second] = [await environment.open(), await environment.open()];
+    await startedRun(first);
+    await doCells(first);
+    const settings = async (idleGapThresholdSeconds: number) => { value(await second.writeSettings({ pressureUnit: "bar", idleGapThresholdSeconds, updated: value(await second.nextStamp()) })); };
+    await settings(1800);
+    environment.setClock(12 * 60_000);
+    const held = await state(first);
+    const checked = skipStep(definition, held, { stepId: "pressure", reason: "because" }, value(await first.commandContext(RUN_ID)));
+    if (!checked.ok) throw new Error("refused");
+    await settings(600);
+    expect(value(await first.commandContext(RUN_ID)).idleGapThresholdSeconds).toBe(600);
+    expect(value(await first.appendEvent(checked.value, { lastHlc: held.lastHlc, eventCount: 2 }))).toBe("return-due");
+    // Kept, so raising the threshold again, or the clock, does not take it away.
+    await settings(1800);
+    environment.setClock(60_000);
+    expect(value(await first.appendEvent(checked.value, { lastHlc: held.lastHlc, eventCount: 2 }))).toBe("return-due");
+    expect(value(await first.listEvents(RUN_ID))).toHaveLength(2);
+  });
+
+  it("8.2 a note taken while a return is due keeps that it is due, whatever the clock says later", async () => {
+    const environment = testEnvironment("return-note");
+    const repo = await environment.open();
+    await startedRun(repo);
+    await doCells(repo);
+    const held = await state(repo);
+    environment.setClock(31 * 60_000);
+    const note = addNote(definition, held, { text: "valve was stiff" }, value(await repo.commandContext(RUN_ID)));
+    if (!note.ok) throw new Error("refused");
+    value(await repo.writeSettings({ pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: value(await repo.nextStamp()) }));
+    expect(value(await repo.appendEvent(note.value, { lastHlc: held.lastHlc, eventCount: 2 }))).toBe("added");
+    environment.setClock(60_000);
+    const noted = await state(repo);
+    const again = value(await repo.commandContext(RUN_ID));
+    expect(again.returnDueHlc).toBe(held.lastWorkHlc);
+    expect(completeStep(definition, noted, { stepId: "pressure", values: { o2: num("200", "bar") }, cellsByPosition: {} }, again)).toMatchObject({ ok: false, error: { code: "idle-gap" } });
+  });
+
+  it("a run is started only while what it was judged by still holds in storage, whole or not at all, and never twice", async () => {
+    const repo = await testEnvironment("start-holds").open();
+    await startedRun(repo);
+    const [first, second] = value(await repo.startContexts(2));
+    if (first === undefined || second === undefined) throw new Error("no contexts");
+    expect(second.hlc > first.hlc && second.now === first.now && second.newId !== first.newId).toBe(true);
+    const start = startRun(definition, null, { runId: "0193e1a0-0000-7000-8000-000000000702", textPack }, first);
+    const started = start.ok ? foldRun([start.value]) : null;
+    if (!start.ok || started === null) throw new Error("start refused");
+    const acknowledged = acknowledge(definition, started, { kind: "stale-build", detail: { lastBuild: "none" } }, second);
+    if (!acknowledged.ok) throw new Error("acknowledgement refused");
+    const events = [start.value, acknowledged.value];
+    const { runId } = start.value;
+    const header = { diver: "", unitSerial: "A", location: "", buddy: "" };
+    const nothing = async () => {
+      expect(value(await repo.listEvents(runId))).toEqual([]);
+      expect(value(await repo.readRunRecord(runId))).toBeUndefined();
+    };
+    const seen: number[] = [];
+    expect(value(await repo.startRun(events, (stored) => { seen.push(stored.runEvents.length); return undefined; }))).toBe("stale");
+    await nothing();
+    // An acknowledgement that cannot be stored, or a header that cannot, takes the start with it.
+    expect(await repo.startRun([start.value, { ...acknowledged.value, id: value(await repo.listEvents(RUN_ID))[0]?.id ?? "" }], () => header)).toMatchObject({ ok: false, error: { code: "conflicting-event" } });
+    await nothing();
+    expect(await repo.startRun(events, () => ({ ...header, unitSerial: 7 as never }))).toMatchObject({ ok: false, error: { code: "invalid-input" } });
+    await nothing();
+    expect(value(await repo.startRun(events, (stored) => stored.runEvents.length === seen[0] ? header : undefined))).toBe("added");
+    expect((await state(repo, runId)).acknowledgements).toHaveLength(1);
+    expect(value(await repo.readRunRecord(runId))?.header).toEqual(header);
+    expect(value(await repo.startRun(events, () => header))).toBe("stale");
+  });
+
+  it("a finished run's header takes no late change, nor one whose records clash, and two tabs' changes to an active one both stay", async () => {
+    const environment = testEnvironment("header-ended");
+    const [repo, other] = [await environment.open(), await environment.open()];
+    await startedRun(repo);
+    expect((await Promise.all([repo.changeRunHeader(RUN_ID, { unitSerial: "A" }), other.changeRunHeader(RUN_ID, { buddy: "Sam" })])).map(value)).toEqual(["written", "written"]);
+    const held = await state(repo);
+    // Another device went on with a copy of the run, and so did this one.
+    const file = value(await repo.exportAll());
+    const away = await testEnvironment("header-away").open();
+    value(await away.importAll(file));
+    const resumed = await state(away);
+    await issue(away, (c) => resumeRun(definition, resumed, {}, c));
+    const clashing = await testEnvironment("header-clash").open();
+    value(await clashing.importAll(file));
+    await issue(clashing, (c) => resumeRun(definition, held, {}, c));
+    expect(value(await clashing.changeRunHeader(RUN_ID, { location: "Ginnie" }))).toBe("written");
+    value(await clashing.importAll(value(await away.exportAll())));
+    expect(value(await clashing.changeRunHeader(RUN_ID, { unitSerial: "B" }))).toBe("unresolved");
+    expect(value(await clashing.readRunRecord(RUN_ID))?.header.unitSerial).toBe("A");
+
+    await issue(repo, (c) => abandonRun(definition, held, { linearityThresholds: { betweenCells: 0.05, absolute: 0.1 } }, c));
+    expect(value(await repo.changeRunHeader(RUN_ID, { unitSerial: "B" }))).toBe("ended");
+    expect(value(await repo.readRunRecord(RUN_ID))?.header).toEqual({ diver: "", unitSerial: "A", location: "", buddy: "Sam" });
+    value(await repo.deleteRun(RUN_ID));
+    expect(value(await repo.changeRunHeader(RUN_ID, { unitSerial: "B" }))).toBe("deleted");
   });
 
   it("drafts are kept per run and step, and deleted on request", async () => {
@@ -378,12 +704,12 @@ describe("records, drafts, settings, cells", () => {
       updated: value(await repo.nextStamp()),
     };
     value(await repo.writeSettings(full));
-    expect(value(await repo.readSettings())).toEqual(full);
+    expect(value(await repo.readSettings())).toMatchObject(full);
     const doc = value(await repo.exportAll());
-    expect(doc.settings).toEqual(full);
+    expect(doc.settings).toMatchObject(full);
     const target = await testEnvironment("settings-target").open();
     value(await target.importAll(JSON.parse(JSON.stringify(doc))));
-    expect(value(await target.readSettings())).toEqual(full);
+    expect(value(await target.readSettings())).toEqual(doc.settings);
     const bad = { ...doc, settings: { ...full, staleBuildThresholdSeconds: 60 } };
     expect(await target.importAll(bad)).toEqual({ ok: false, error: { code: "invalid-import", problems: ["settings.staleBuildThresholdSeconds is not a whole number from 3600 to 604800"] } });
   });
@@ -434,15 +760,17 @@ describe("records, drafts, settings, cells", () => {
     const opened: ReminderRecord = { id, title: "Annual service", interval: { count: 12, unit: "months" }, lastDoneOn: "2026-03-01", noticeDays: 30, notes: "", updated: value(await repo.nextStamp()), deleted: false };
     value(await repo.writeReminder(opened));
     // Tab B records Done today, based on the version it shows.
-    const done = { ...opened, lastDoneOn: "2026-12-21", updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeReminder(done, opened.updated)).written).toBe(true);
-    // Tab A saves a notes change from the form it opened before, with a fresh stamp: refused.
-    const stale = { ...opened, notes: "New O-rings", updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeReminder(stale, opened.updated))).toEqual({ written: false, record: done });
-    expect(value(await repo.listReminders())).toEqual([done]);
-    // Based on the version now stored, the edit is written.
-    const fresh = { ...done, notes: "New O-rings", updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeReminder(fresh, done.updated)).written).toBe(true);
+    const fields = { title: opened.title, interval: opened.interval, noticeDays: 30, notes: "" };
+    const done = value(await repo.saveReminder(id, { ...fields, lastDoneOn: "2026-12-21" }, opened));
+    expect(done).toMatchObject({ written: true, record: { lastDoneOn: "2026-12-21" } });
+    // Tab A saves a notes change from the form it opened before: refused.
+    const stale = { ...fields, lastDoneOn: "2026-03-01", notes: "New O-rings" };
+    expect(value(await repo.saveReminder(id, stale, opened))).toEqual({ written: false, record: done.record });
+    expect(value(await repo.listReminders())).toEqual([done.record]);
+    // Based on the version now stored, the edit is written, and stamps the notes alone.
+    const fresh = value(await repo.saveReminder(id, { ...stale, lastDoneOn: "2026-12-21" }, done.record));
+    expect(fresh.written).toBe(true);
+    expect(fresh.record.fieldStamps?.stamps).toMatchObject({ title: opened.updated, lastDoneOn: done.record.updated, notes: fresh.record.updated });
   });
 
   it("reminders travel in the export, merge on import, and a document without them still imports", async () => {
@@ -463,6 +791,27 @@ describe("records, drafts, settings, cells", () => {
       const tombstone = { ...reminder, title: "", notes: "", deleted: true, ...hidden };
       expect(await target.importAll({ ...doc, reminders: [tombstone] })).toMatchObject({ ok: false, error: { code: "invalid-import" } });
     }
+  });
+
+  it("putting the thresholds back to their defaults outlasts an older one from a file, and keeps what a newer build added", async () => {
+    const [mine, theirs] = [await testEnvironment("defaults-mine").open(), await testEnvironment("defaults-theirs").open()];
+    value(await theirs.changeSettings(() => ({ pressureUnit: "bar", linearityThresholds: { betweenCells: 0.07 } })));
+    const file = value(await theirs.exportAll());
+    value(await mine.changeSettings(() => ({ pressureUnit: "bar", linearityThresholds: { absolute: 0.06, drift: 0.01 } as never })));
+    value(await mine.changeSettings(() => ({ linearityThresholds: { betweenCells: undefined, absolute: undefined } })));
+    expect(value(await mine.readSettings())?.linearityThresholds).toEqual({ drift: 0.01 });
+    value(await mine.importAll(JSON.parse(JSON.stringify(file))));
+    expect(value(await mine.readSettings())?.linearityThresholds).toEqual({ drift: 0.01 });
+  });
+
+  it("settings that hold a key named id are still the settings, in a write and in an import", async () => {
+    const repo = await testEnvironment("settings-id").open();
+    value(await repo.changeSettings(() => ({ pressureUnit: "psi", theme: "system" })));
+    const file = value(await repo.exportAll());
+    value(await repo.changeSettings(() => ({ pressureUnit: "bar" })));
+    const odd = { ...file, settings: { ...file.settings, fieldStamps: undefined, id: "extra" } };
+    value(await repo.importAll(JSON.parse(JSON.stringify(odd))));
+    expect(value(await repo.readSettings())).toMatchObject({ pressureUnit: "bar", theme: "system", id: "extra" });
   });
 
   it("settings are absent until written, then last write wins", async () => {
@@ -530,7 +879,7 @@ describe("run summaries", () => {
 
   it("a run whose content this app does not hold is listed without progress; a header with no log is listed too", async () => {
     const repo = await testEnvironment().open();
-    const ctx = value(await repo.commandContext(3600));
+    const ctx = value(await repo.commandContext());
     const foreign = { ...definition, id: "survival.gen1", kind: "survival" as const };
     const start = startRun(foreign, null, { runId: RUN_ID, textPack: { id: "original", checklists: { "survival.gen1": { ...checklistText, checklistId: "survival.gen1" } } } }, ctx);
     value(await repo.appendEvent(value(start)));
@@ -557,7 +906,7 @@ describe("export and import", () => {
 
   it("exports one versioned document of everything, and it survives JSON", async () => {
     const { doc } = await populated();
-    expect(doc).toMatchObject({ format: "barefoot-choptima-export", version: 1, exportedAt: new Date(BASE_MS).toISOString() });
+    expect(doc).toMatchObject({ format: "barefoot-choptima-export", version: 3, exportedAt: new Date(BASE_MS).toISOString() });
     expect(doc.runEvents).toHaveLength(2);
     expect(doc.runRecords).toHaveLength(1);
     expect(doc.drafts).toHaveLength(1);
@@ -588,7 +937,8 @@ describe("export and import", () => {
     const newer = { ...doc.runRecords[0], header: { diver: "Newer", buddy: "", location: "", unitSerial: "" }, updated: value(await repo.nextStamp()) } as RunRecord;
     value(await target.writeRunRecord(newer));
     expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 1, eventsAlreadyPresent: 1, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 2, recordsKept: 1, futureStampsAccepted: 0 });
-    expect(value(await target.readRunRecord(RUN_ID))).toEqual(newer);
+    // The later version was written whole, so what it does not hold was removed.
+    expect(value(await target.readRunRecord(RUN_ID))).toMatchObject({ header: newer.header, updated: newer.updated });
     expect(await state(target)).toEqual(foldRun(doc.runEvents));
     // Importing again changes nothing.
     expect(value(await target.importAll(doc))).toEqual({ eventsAdded: 0, eventsAlreadyPresent: 2, eventsSkippedDeleted: 0, draftsSkippedDeleted: 0, draftsSuperseded: 0, recordsWritten: 0, recordsKept: 3, futureStampsAccepted: 0 });
@@ -620,7 +970,8 @@ describe("export and import", () => {
     expect(await state(second)).toEqual(await state(source));
 
     // A draft typed after the completion, once the step was reopened, is newer and is imported.
-    const retyped: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("10") }, updated: value(await source.nextStamp()) };
+    const completion = await reopenCells(source);
+    const retyped: StepDraft = { runId: RUN_ID, stepId: "cells", values: { c1: num("10") }, seen: [completion], updated: value(await source.nextStamp()) };
     value(await source.writeDraft(retyped));
     const third = await testEnvironment("spent-retyped").open();
     expect(value(await third.importAll(value(await source.exportAll())))).toMatchObject({ draftsSuperseded: 0 });
@@ -719,10 +1070,17 @@ describe("export and import", () => {
     const { doc } = await populated();
     const target = await testEnvironment("bad-import").open();
     expect(await target.importAll({ format: "something-else" })).toMatchObject({ ok: false, error: { code: "invalid-import" } });
-    expect(await target.importAll({ ...doc, version: 2 })).toEqual({ ok: false, error: { code: "newer-import", version: 2 } });
+    expect(await target.importAll({ ...doc, version: 4 })).toEqual({ ok: false, error: { code: "newer-import", version: 4 } });
     const broken = { ...doc, runEvents: [{ ...doc.runEvents[0], hlc: "nope" }] };
     expect(await target.importAll(broken)).toEqual({ ok: false, error: { code: "invalid-import", problems: ["runEvents[0].hlc is not a clock stamp"] } });
     expect(value(await target.listRuns())).toEqual([]);
+  });
+
+  it("still reads a version 1 file, as release 0.1.0 wrote it, whole", async () => {
+    const { doc } = await populated();
+    const target = await testEnvironment("version-1").open();
+    value(await target.importAll(JSON.parse(JSON.stringify({ ...doc, version: 1 }))));
+    expect(value(await target.listEvents(RUN_ID))).toEqual(doc.runEvents);
   });
 
   it("exports runs as CSV, one row per recorded value, exactly as typed", async () => {
@@ -734,14 +1092,14 @@ describe("export and import", () => {
     await doCells(repo, "10.6", "9");
     const csv = value(await repo.exportRunsCsv());
     const lines = csv.trimEnd().split("\r\n");
-    expect(lines[0]).toBe("run_id,checklist_id,generation,run_status,run_started_at,step_id,official_number,completed_at,completion,field_id,role,value_kind,value,unit,cell_id");
-    // The columns after completed_at: completion, field, role, kind, value as typed, unit, cell.
+    expect(lines[0]).toBe("run_id,checklist_id,generation,run_status,run_started_at,step_id,official_number,completed_at,completion,field_id,role,value_kind,value,unit,cell_id,run_records");
+    // The columns after completed_at: completion, field, role, kind, value as typed, unit, cell, and whether the run counts.
     const tails = lines.slice(1).map((line) => line.slice(line.lastIndexOf("Z,") + 2));
     expect(tails).toEqual([
-      `superseded,c1,cell-mv,number,10.50,mV,${CELL_A}`,
-      'superseded,c2,cell-mv,number,"09,0",mV,',
-      `standing,c1,cell-mv,number,10.6,mV,${CELL_A}`,
-      "standing,c2,cell-mv,number,9,mV,",
+      `superseded,c1,cell-mv,number,10.50,mV,${CELL_A},clear`,
+      'superseded,c2,cell-mv,number,"09,0",mV,,clear',
+      `standing,c1,cell-mv,number,10.6,mV,${CELL_A},clear`,
+      "standing,c2,cell-mv,number,9,mV,,clear",
     ]);
 
   });

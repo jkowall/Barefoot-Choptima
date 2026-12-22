@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env";
 import { clearKeyCache } from "./idToken";
+import { SESSION_HEADER } from "./auth";
 import { handle } from "./index";
 import { APPLE, GOOGLE } from "./providers";
+import { ACCOUNT_HEADER } from "../src/sync/transport";
 import { createTestD1, type TestD1 } from "./testing/d1";
 import { createTestProvider, type TestProvider } from "./testing/tokens";
 
@@ -55,25 +57,51 @@ class Browser {
   }
 
   async request(path: string, init: RequestInit & { origin?: string | null } = {}): Promise<Response> {
+    const response = await this.send(path, init);
+    this.receive(response);
+    return response;
+  }
+
+  /** Sends a request with the cookies held now. Its answer changes none until `receive`, as when it is delayed. */
+  async send(path: string, init: RequestInit & { origin?: string | null } = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
     if (cookie) headers.set("cookie", cookie);
     const method = init.method ?? "GET";
     const origin = init.origin === undefined ? (method === "GET" ? null : ORIGIN) : init.origin;
     if (origin !== null) headers.set("origin", origin);
-    const response = await handle(new Request(`${ORIGIN}${path}`, { ...init, headers }), this.env, { now: () => clock, fetch: fakeFetch });
+    return handle(new Request(`${ORIGIN}${path}`, { ...init, headers }), this.env, { now: () => clock, fetch: fakeFetch });
+  }
+
+  /** The answer arrives: applies the cookies it sets or clears, to whatever the browser holds by now. */
+  receive(response: Response): void {
     for (const setCookie of response.headers.getSetCookie()) {
       const [pair] = setCookie.split(";");
       const [name, value] = pair!.split("=") as [string, string];
       if (/Max-Age=0/.test(setCookie)) this.cookies.delete(name);
       else this.cookies.set(name, value);
     }
-    return response;
+  }
+
+  /** The session this browser's cookie carries now, as `GET /api/auth/session` reports it. */
+  async sessionId(): Promise<string> {
+    const body = (await (await this.request("/api/auth/session")).json()) as { sessionId?: string };
+    return body.sessionId ?? "";
+  }
+
+  /** An account write as the app sends it: naming the session the app showed. */
+  async write(path: string, method: "POST" | "DELETE", sessionId?: string): Promise<Response> {
+    return this.request(path, { method, headers: { [SESSION_HEADER]: sessionId ?? (await this.sessionId()) } });
+  }
+
+  /** The address the app starts a sign-in or a link at: a link names the session the app showed. */
+  async startPath(provider: "google" | "apple", link: boolean): Promise<string> {
+    return `/api/auth/${provider}/start${link ? `?link=1&session=${await this.sessionId()}` : ""}`;
   }
 
   /** Runs a whole Google sign-in, with the provider returning `subject`. */
   async signInWithGoogle(subject: string, link = false): Promise<Response> {
-    const start = await this.request(`/api/auth/google/start${link ? "?link=1" : ""}`);
+    const start = await this.request(await this.startPath("google", link));
     expect(start.status).toBe(302);
     const authorize = new URL(start.headers.get("location")!);
     const nonce = authorize.searchParams.get("nonce")!;
@@ -82,7 +110,7 @@ class Browser {
   }
 
   async signInWithApple(subject: string, link = false): Promise<Response> {
-    const start = await this.request(`/api/auth/apple/start${link ? "?link=1" : ""}`);
+    const start = await this.request(await this.startPath("apple", link));
     const authorize = new URL(start.headers.get("location")!);
     const token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", subject, authorize.searchParams.get("nonce")!));
     const form = new URLSearchParams({ state: authorize.searchParams.get("state")!, code: "c", id_token: token });
@@ -121,12 +149,30 @@ describe("routing and switches", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("answers 503 for every account and sync endpoint while sign-in is off", async () => {
+  it("answers 503 for every account and sync request the app makes while sign-in is off", async () => {
     const browser = new Browser(makeEnv({ AUTH_ENABLED: "false" }));
-    for (const path of ["/api/auth/google/start", "/api/auth/session", "/api/account/sessions"]) {
+    for (const path of ["/api/auth/session", "/api/account/sessions", "/api/auth/google/other"]) {
       expect((await browser.request(path)).status).toBe(503);
     }
     expect((await browser.request("/api/sync", { method: "POST", body: "{}" })).status).toBe(503);
+  });
+
+  it.each([
+    ["with its address", ORIGIN],
+    ["with no address set", undefined],
+  ])("sends a start or a callback back to the app while sign-in is off, %s", async (_name, origin) => {
+    const browser = new Browser(makeEnv({ AUTH_ENABLED: "false", APP_ORIGIN: origin as string }));
+    const form = new URLSearchParams({ state: "s", id_token: "t" });
+    for (const response of [
+      await browser.request("/api/auth/google/start"),
+      await browser.request("/api/auth/apple/start?link=1&session=s"),
+      await browser.request("/api/auth/google/callback?state=s&code=c"),
+      await browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" }),
+    ]) {
+      expect(response.status).toBe(303);
+      expect(response.headers.get("location")).toBe("/?account=unavailable");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
   });
 
   it("keeps sync off while SYNC_ENABLED is not true, even with sign-in on", async () => {
@@ -134,9 +180,30 @@ describe("routing and switches", () => {
     expect((await browser.request("/api/sync", { method: "POST", body: "{}" })).status).toBe(503);
   });
 
-  it("refuses a provider that is not configured", async () => {
-    const response = await new Browser(makeEnv({ GOOGLE_CLIENT_SECRET: undefined })).request("/api/auth/google/start");
-    expect(response.status).toBe(503);
+  it("sends the browser back with an outcome, not JSON, when a provider is not configured", async () => {
+    const browser = new Browser(makeEnv({ GOOGLE_CLIENT_SECRET: undefined }));
+    browser.cookies.set("__Host-choptima_oauth", "a".repeat(43));
+    const response = await browser.request("/api/auth/google/start");
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`${ORIGIN}/?account=unavailable`);
+    // A sign-in another tab has under way keeps its transaction cookie.
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(browser.cookies.has("__Host-choptima_oauth")).toBe(true);
+  });
+
+  it("sends the browser back with an outcome when sign-in starts or callbacks are rate-limited", async () => {
+    const limiter = { limit: async () => ({ success: false }) };
+    const browser = new Browser(makeEnv({ AUTH_LIMITER: limiter }));
+    const start = await browser.request("/api/auth/apple/start");
+    expect(start.status).toBe(303);
+    expect(outcome(start)).toBe("rate-limited");
+    const callback = await browser.request("/api/auth/google/callback?state=s&code=c");
+    expect(callback.status).toBe(303);
+    expect(outcome(callback)).toBe("rate-limited");
+    const form = new URLSearchParams({ state: "s", id_token: "t" });
+    const apple = await browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" });
+    expect(apple.status).toBe(303);
+    expect(outcome(apple)).toBe("rate-limited");
   });
 
   it("returns 404 for unknown API paths and unknown providers", async () => {
@@ -324,9 +391,9 @@ describe("linking", () => {
   it("drops a link whose session ended before the provider answered", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
-    const start = await browser.request("/api/auth/apple/start?link=1");
+    const start = await browser.request(await browser.startPath("apple", true));
     const authorize = new URL(start.headers.get("location")!);
-    await browser.request("/api/auth/signout", { method: "POST" });
+    await browser.write("/api/auth/signout", "POST");
     const token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", "a-sub", authorize.searchParams.get("nonce")!));
     const form = new URLSearchParams({ state: authorize.searchParams.get("state")!, id_token: token });
     const response = await browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" });
@@ -340,16 +407,84 @@ describe("linking", () => {
     expect(outcome(await browser.signInWithGoogle("other-google-sub", true))).toBe("provider-already-linked");
   });
 
-  it("needs a session to start linking", async () => {
-    expect((await new Browser().request("/api/auth/apple/start?link=1")).status).toBe(401);
+  it("needs a session to start linking, and sends the browser back with an outcome without one", async () => {
+    const response = await new Browser().request("/api/auth/apple/start?link=1");
+    expect(response.status).toBe(303);
+    expect(outcome(response)).toBe("signed-out");
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM oauth_transactions").get()).toEqual({ n: 0 });
+  });
+
+  it("starts no link when the browser carries another session than the one the app showed", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const shown = await browser.sessionId();
+    // Another tab signs this browser in to another account, replacing the shared cookie.
+    await browser.signInWithGoogle("account-b");
+    const now = await browser.sessionId();
+    browser.cookies.set("__Host-choptima_oauth", "a".repeat(43));
+
+    for (const provider of ["google", "apple"]) {
+      for (const query of [`?link=1&session=${shown}`, "?link=1&session=", "?link=1", `?link=1&session=${now}x`]) {
+        const response = await browser.request(`/api/auth/${provider}/start${query}`);
+        expect(response.status).toBe(303);
+        expect(response.headers.get("location")).toBe(`${ORIGIN}/?account=session-changed`);
+        // A sign-in another tab has under way keeps its transaction cookie.
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+    }
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM oauth_transactions").get()).toEqual({ n: 0 });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM identities").get()).toEqual({ n: 2 });
+
+    // Chosen again for the account shown now, the link goes to that account.
+    expect(outcome(await browser.signInWithApple("a-sub", true))).toBe("linked");
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ sessionId: now, providers: ["apple", "google"] });
+  });
+
+  it("links to the account it was chosen for when another tab signs in after the start", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const chosen = browser.cookies.get("__Host-choptima_session")!;
+    const authorize = new URL((await browser.request(await browser.startPath("apple", true))).headers.get("location")!);
+    const link = browser.cookies.get("__Host-choptima_oauth")!;
+    await browser.signInWithGoogle("account-b");
+    browser.cookies.set("__Host-choptima_oauth", link);
+    const token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", "a-sub", authorize.searchParams.get("nonce")!));
+    const form = new URLSearchParams({ state: authorize.searchParams.get("state")!, id_token: token });
+    const response = await browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" });
+    expect(outcome(response)).toBe("linked");
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ providers: ["google"] });
+    browser.cookies.set("__Host-choptima_session", chosen);
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ providers: ["apple", "google"] });
+  });
+
+  it("never passes the session ID in the address on to the provider, and the ID opens nothing without the cookie", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const id = await browser.sessionId();
+    for (const provider of ["google", "apple"] as const) {
+      const start = await browser.request(await browser.startPath(provider, true));
+      expect(start.status).toBe(302);
+      expect(start.headers.get("location")).not.toContain(id);
+      expect(start.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(start.headers.get("cache-control")).toBe("no-store");
+    }
+    // Someone who has only the ID: as the header, as the address, and as the cookie itself.
+    const stranger = new Browser();
+    expect((await stranger.write("/api/account", "DELETE", id)).status).toBe(401);
+    expect(outcome(await stranger.request(`/api/auth/apple/start?link=1&session=${id}`))).toBe("signed-out");
+    stranger.cookies.set("__Host-choptima_session", id);
+    expect(await (await stranger.request("/api/auth/session")).json()).toEqual({ signedIn: false });
+    expect((await stranger.write("/api/account", "DELETE", id)).status).toBe(401);
   });
 
   it("unlinks a provider but never the last one", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
     await browser.signInWithApple("a-sub", true);
-    expect((await browser.request("/api/account/identities/apple", { method: "DELETE" })).status).toBe(200);
-    expect((await browser.request("/api/account/identities/google", { method: "DELETE" })).status).toBe(409);
+    expect((await browser.write("/api/account/identities/apple", "DELETE")).status).toBe(200);
+    const last = await browser.write("/api/account/identities/google", "DELETE");
+    expect(last.status).toBe(409);
+    expect(await last.json()).toEqual({ error: "last-identity" });
   });
 });
 
@@ -362,7 +497,7 @@ describe("sessions and account deletion", () => {
     const { sessions } = (await laptop.request("/api/account/sessions").then((r) => r.json())) as { sessions: { id: string; current: boolean }[] };
     expect(sessions).toHaveLength(2);
     const other = sessions.find((s) => !s.current)!;
-    expect((await laptop.request(`/api/account/sessions/${other.id}`, { method: "DELETE" })).status).toBe(200);
+    expect((await laptop.write(`/api/account/sessions/${other.id}`, "DELETE")).status).toBe(200);
     expect(await (await phone.request("/api/auth/session")).json()).toEqual({ signedIn: false });
   });
 
@@ -372,14 +507,16 @@ describe("sessions and account deletion", () => {
     await mine.signInWithGoogle("me");
     await theirs.signInWithGoogle("them");
     const { sessions } = (await theirs.request("/api/account/sessions").then((r) => r.json())) as { sessions: { id: string }[] };
-    expect((await mine.request(`/api/account/sessions/${sessions[0]!.id}`, { method: "DELETE" })).status).toBe(404);
+    expect((await mine.write(`/api/account/sessions/${sessions[0]!.id}`, "DELETE")).status).toBe(404);
   });
 
   it("signs out", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
-    await browser.request("/api/auth/signout", { method: "POST" });
+    await browser.write("/api/auth/signout", "POST");
     expect(await (await browser.request("/api/auth/session")).json()).toEqual({ signedIn: false });
+    // Signed out already: there is no session to name, and signing out again is not refused.
+    expect((await browser.request("/api/auth/signout", { method: "POST" })).status).toBe(200);
   });
 
   it("ends a session after 90 days", async () => {
@@ -403,16 +540,264 @@ describe("sessions and account deletion", () => {
     await browser.signInWithGoogle("g-sub");
     await browser.signInWithApple("a-sub", true);
     await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "r1", "1")] });
-    expect((await browser.request("/api/account", { method: "DELETE" })).status).toBe(200);
+    expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
     for (const table of ["users", "identities", "sessions", "record_versions", "oauth_transactions"]) {
       expect(db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
     }
-    expect(browser.cookies.has("__Host-choptima_session")).toBe(false);
+    // The cookie stays, and names nothing.
+    expect(await (await browser.request("/api/auth/session")).json()).toEqual({ signedIn: false });
+  });
+});
+
+describe("a response that arrives after another tab replaced the cookie", () => {
+  const OAUTH = "__Host-choptima_oauth";
+  const SESSION = "__Host-choptima_session";
+  const LIMITED = { limit: async () => ({ success: false }) };
+
+  /** Starts a sign-in and returns what the provider would send back for it. */
+  async function begin(browser: Browser, provider: "google" | "apple", subject: string) {
+    const start = await browser.request(`/api/auth/${provider}/start`);
+    const params = new URL(start.headers.get("location")!).searchParams;
+    const state = params.get("state")!;
+    const token =
+      provider === "google"
+        ? await google.sign(idClaims("https://accounts.google.com", "google-client", subject, params.get("nonce")!))
+        : await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", subject, params.get("nonce")!));
+    /** Sends the provider's return; the answer is not applied until `receive`. */
+    const send = (): Promise<Response> => {
+      nextGoogleToken = async () => token;
+      if (provider === "google") return browser.send(`/api/auth/google/callback?state=${state}&code=c`);
+      return postApple(browser, new URLSearchParams({ state, id_token: token }));
+    };
+    const finish = async (): Promise<Response> => {
+      const response = await send();
+      browser.receive(response);
+      return response;
+    };
+    return { state, send, finish };
+  }
+
+  function postApple(browser: Browser, body: BodyInit, type?: string): Promise<Response> {
+    return browser.send("/api/auth/apple/callback", {
+      method: "POST",
+      body,
+      origin: "https://appleid.apple.com",
+      ...(type === undefined ? {} : { headers: { "content-type": type } }),
+    });
+  }
+
+  describe.each(["google", "apple"] as const)("a database that fails during a %s sign-in", (provider) => {
+    /** The database, failing on the statements that match. */
+    function failingDb(match: RegExp): Env["DB"] {
+      return {
+        prepare: (sql: string) => {
+          if (match.test(sql)) throw new Error("D1 is not answering");
+          return db.prepare(sql);
+        },
+        batch: (statements: Parameters<Env["DB"]["batch"]>[0]) => db.batch(statements),
+      } as Env["DB"];
+    }
+
+    let logged: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { logged = vi.spyOn(console, "error").mockImplementation(() => undefined); });
+    afterEach(() => { logged.mockRestore(); });
+
+    it("ends as failed when the start cannot be stored", async () => {
+      const response = await new Browser(makeEnv({ DB: failingDb(/INSERT INTO oauth_transactions/) })).request(`/api/auth/${provider}/start`);
+      expect(response.status).toBe(303);
+      expect(outcome(response)).toBe("failed");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    });
+
+    it("ends as failed when the callback fails before the account is touched, and can still complete", async () => {
+      const browser = new Browser();
+      const current = await begin(browser, provider, "sub");
+      browser.setEnv(makeEnv({ DB: failingDb(/SELECT provider, state FROM oauth_transactions/) }));
+      expect(outcome(await current.finish())).toBe("failed");
+      browser.setEnv(makeEnv());
+      expect(outcome(await current.finish())).toBe("signed-in");
+    });
+
+    it("ends as uncertain, not as nothing changed, when it fails once the account is being stored", async () => {
+      const browser = new Browser();
+      const current = await begin(browser, provider, "sub");
+      browser.setEnv(makeEnv({ DB: failingDb(/INSERT INTO sessions/) }));
+      const response = await current.finish();
+      expect(response.status).toBe(303);
+      expect(outcome(response)).toBe("uncertain");
+      // The account was stored, so "nothing changed" would have been wrong; the browser is not signed in.
+      expect(await db.prepare("SELECT COUNT(*) AS n FROM identities").first<{ n: number }>()).toEqual({ n: 1 });
+      expect(response.headers.getSetCookie()).toEqual([]);
+      // Only the error's own message is logged.
+      expect(logged.mock.calls).toEqual([["sign-in error", "D1 is not answering"]]);
+    });
+  });
+
+  describe.each(["google", "apple"] as const)("a refused callback, with a newer %s sign-in under way", (newer) => {
+    it.each<[string, (browser: Browser, older: Record<"google" | "apple", Awaited<ReturnType<typeof begin>>>) => Promise<Response>, string]>([
+      ["an older Google callback past the limit", async (b, older) => { b.setEnv(makeEnv({ AUTH_LIMITER: LIMITED })); return older.google.send(); }, "rate-limited"],
+      ["an older Apple callback past the limit", async (b, older) => { b.setEnv(makeEnv({ AUTH_LIMITER: LIMITED })); return older.apple.send(); }, "rate-limited"],
+      ["an older Google callback", (_b, older) => older.google.send(), "failed"],
+      ["an older Apple callback", (_b, older) => older.apple.send(), "failed"],
+      ["an older Google sign-in cancelled", (b, older) => b.send(`/api/auth/google/callback?state=${older.google.state}&error=access_denied`), "failed"],
+      ["an older Apple sign-in cancelled", (b, older) => postApple(b, new URLSearchParams({ state: older.apple.state, error: "user_cancelled_authorize" })), "failed"],
+      ["a Google callback with no state", (b) => b.send("/api/auth/google/callback?code=c"), "failed"],
+      ["an Apple callback with no state", (b) => postApple(b, new URLSearchParams({ id_token: "t" })), "failed"],
+      ["an Apple callback that is not a form", (b) => postApple(b, "{}", "application/json"), "failed"],
+      ["an Apple callback that is too large", (b) => postApple(b, "a".repeat(20_000), "application/x-www-form-urlencoded"), "failed"],
+    ])("%s leaves it to complete", async (_name, refused, expected) => {
+      const browser = new Browser();
+      const older = { google: await begin(browser, "google", "old-g"), apple: await begin(browser, "apple", "old-a") };
+      const current = await begin(browser, newer, "new-sub");
+      const cookie = browser.cookies.get(OAUTH);
+
+      const response = await refused(browser, older);
+      browser.receive(response);
+      expect(outcome(response)).toBe(expected);
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(browser.cookies.get(OAUTH)).toBe(cookie);
+
+      browser.setEnv(makeEnv());
+      expect(outcome(await current.finish())).toBe("signed-in");
+      expect(db.raw.prepare("SELECT subject FROM identities").all()).toEqual([{ subject: "new-sub" }]);
+    });
+  });
+
+  it.each(["google", "apple"] as const)("refuses a %s callback that carries the other provider's state, and uses nothing up", async (provider) => {
+    const browser = new Browser();
+    const current = await begin(browser, provider, "sub");
+    const wrong =
+      provider === "google"
+        ? await postApple(browser, new URLSearchParams({ state: current.state, id_token: "t" }))
+        : await browser.send(`/api/auth/google/callback?state=${current.state}&code=c`);
+    expect(outcome(wrong)).toBe("failed");
+    expect(outcome(await current.finish())).toBe("signed-in");
+  });
+
+  it("a callback that used up its own sign-in leaves one that started while the provider was asked", async () => {
+    for (const provider of ["google", "apple"] as const) {
+      const browser = new Browser();
+      const first = await begin(browser, provider, "first");
+      const answer = await first.send();
+      expect(outcome(answer)).toBe("signed-in");
+      const second = await begin(browser, provider, "second");
+      browser.receive(answer);
+      expect(outcome(await second.finish())).toBe("signed-in");
+    }
+  });
+
+  it("a used-up sign-in stays used up though its cookie remains", async () => {
+    for (const provider of ["google", "apple"] as const) {
+      const browser = new Browser();
+      const only = await begin(browser, provider, "sub");
+      expect(outcome(await only.finish())).toBe("signed-in");
+      expect(browser.cookies.has(OAUTH)).toBe(true);
+      expect(outcome(await only.finish())).toBe("expired");
+      // Two callbacks at once with one cookie: one gets it.
+      const raced = await begin(browser, provider, "sub");
+      expect((await Promise.all([raced.send(), raced.send()])).map(outcome).sort()).toEqual(["expired", "signed-in"]);
+    }
+  });
+
+  it.each([
+    ["sign-out", () => "/api/auth/signout", "POST"],
+    ["account deletion", () => "/api/account", "DELETE"],
+    ["ending this session", (id: string) => `/api/account/sessions/${id}`, "DELETE"],
+  ] as const)("a delayed answer to %s leaves the session another tab signed in to", async (_name, path, method) => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const a = await browser.sessionId();
+    const answer = await browser.send(path(a), { method, headers: { [SESSION_HEADER]: a } });
+    expect(answer.status).toBe(200);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+
+    await browser.signInWithGoogle("account-b");
+    const b = await browser.sessionId();
+    browser.receive(answer);
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    expect(b).not.toBe("");
+    expect(await browser.sessionId()).toBe(b);
+  });
+
+  it.each([
+    ["signed out", async (browser: Browser) => { await browser.write("/api/auth/signout", "POST"); }],
+    ["revoked", async (browser: Browser) => { const id = await browser.sessionId(); await browser.write(`/api/account/sessions/${id}`, "DELETE", id); }],
+    ["deleted with its account", async (browser: Browser) => { await browser.write("/api/account", "DELETE"); }],
+    ["expired", async () => { clock += 90 * 86_400_000; }],
+  ])("the cookie of a session that was %s is signed out everywhere, is never cleared, and is replaced by a sign-in", async (_name, end) => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const id = await browser.sessionId();
+    const dead = browser.cookies.get(SESSION)!;
+    await end(browser);
+    expect(browser.cookies.get(SESSION)).toBe(dead);
+
+    // Each names the dead session too, as a tab that still shows it would.
+    const headers = { [SESSION_HEADER]: id };
+    const answers: [Response, number][] = [
+      [await browser.request("/api/auth/session"), 200],
+      [await browser.request("/api/auth/signout", { method: "POST", headers }), 200],
+      [await browser.request("/api/account/sessions"), 401],
+      [await browser.request(`/api/account/sessions/${id}`, { method: "DELETE", headers }), 401],
+      [await browser.request("/api/account/identities/google", { method: "DELETE", headers }), 401],
+      [await browser.request("/api/account", { method: "DELETE", headers }), 401],
+      [await browser.request("/api/sync", { method: "POST", body: JSON.stringify({ deviceId: "d", cursor: 0 }) }), 401],
+    ];
+    for (const [response, status] of answers) {
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual(status === 200 ? { signedIn: false } : { error: "signed-out" });
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
+    const link = await browser.request(`/api/auth/apple/start?link=1&session=${id}`);
+    expect(outcome(link)).toBe("signed-out");
+    expect(link.headers.getSetCookie()).toEqual([]);
+
+    expect(outcome(await browser.signInWithGoogle("g-sub"))).toBe("signed-in");
+    expect(browser.cookies.get(SESSION)).not.toBe(dead);
+    expect(await browser.sessionId()).not.toBe(id);
+    expect(await (await browser.request("/api/auth/session")).json()).toMatchObject({ signedIn: true, providers: ["google"] });
+  });
+});
+
+describe("account writes bound to the session the app showed", () => {
+  it("refuses a write that names another session, or none, and changes nothing", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const shown = await browser.sessionId();
+    // Another tab signs this browser in to another account, replacing the shared cookie.
+    await browser.signInWithGoogle("account-b");
+    const now = await browser.sessionId();
+    expect(now).not.toBe(shown);
+
+    for (const [path, method] of [
+      ["/api/account", "DELETE"],
+      ["/api/account/identities/google", "DELETE"],
+      [`/api/account/sessions/${now}`, "DELETE"],
+      ["/api/auth/signout", "POST"],
+    ] as const) {
+      const stale = await browser.write(path, method, shown);
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toEqual({ error: "session-changed" });
+      expect((await browser.request(path, { method })).status).toBe(409);
+    }
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 2 });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM identities").get()).toEqual({ n: 2 });
+    expect(await browser.sessionId()).toBe(now);
+
+    // Named correctly, the same write goes through, and deletes only the account the cookie names.
+    expect((await browser.write("/api/account", "DELETE", now)).status).toBe(200);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 1 });
+  });
+
+  it("checks the session before the header, so a browser with no session hears signed-out", async () => {
+    const response = await new Browser().request("/api/account", { method: "DELETE", headers: { [SESSION_HEADER]: "anything" } });
+    expect(response.status).toBe(401);
   });
 });
 
 function change(kind: string, id: string, hlc: string, body: string | null = `{"v":1,"value":{"id":"${id}"}}`) {
-  return body === null ? { kind, id, hlc, deleted: true } : { kind, id, hlc, deleted: false, body };
+  const parent = kind === "runEvent" || kind === "cellEvent" ? { parent: "p1" } : {};
+  return body === null ? { kind, id, hlc, deleted: true, ...parent } : { kind, id, hlc, deleted: false, body, ...parent };
 }
 
 interface SyncResponse {
@@ -422,8 +807,17 @@ interface SyncResponse {
   changes: { kind: string; id: string; hlc: string; deviceId: string; deleted: boolean; body: string | null }[];
 }
 
+async function accountId(browser: Browser): Promise<string> {
+  return ((await (await browser.request("/api/auth/session")).json()) as { accountId: string }).accountId;
+}
+
+/** A call as the client makes it: for the account it last saw signed in. */
+async function call(browser: Browser, body: unknown, account?: string): Promise<Response> {
+  return browser.request("/api/sync", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json", [ACCOUNT_HEADER]: account ?? (await accountId(browser)) } });
+}
+
 async function sync(browser: Browser, body: unknown): Promise<SyncResponse> {
-  const response = await browser.request("/api/sync", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+  const response = await call(browser, body);
   expect(response.status).toBe(200);
   return (await response.json()) as SyncResponse;
 }
@@ -461,10 +855,7 @@ describe("sync transport", () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
     await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", '"first"')] });
-    const response = await browser.request("/api/sync", {
-      method: "POST",
-      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002"), change("cellRecord", "c1", "0001", null)] }),
-    });
+    const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002"), change("cellRecord", "c1", "0001", null)] });
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "conflicting-version", conflicts: [{ kind: "cellRecord", id: "c1", hlc: "0001" }] });
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 1 });
@@ -473,10 +864,7 @@ describe("sync transport", () => {
   it("refuses a push that carries one key twice with different content, and stores nothing", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
-    const response = await browser.request("/api/sync", {
-      method: "POST",
-      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"a"'), change("cellRecord", "c1", "0001", '"b"')] }),
-    });
+    const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"a"'), change("cellRecord", "c1", "0001", '"b"')] });
     expect(response.status).toBe(409);
     expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 0 });
   });
@@ -493,10 +881,7 @@ describe("sync transport", () => {
       (db as { batch: typeof db.batch }).batch = original;
       return original(statements);
     };
-    const response = await browser.request("/api/sync", {
-      method: "POST",
-      body: JSON.stringify({ deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"mine"')] }),
-    });
+    const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "ok", "0001"), change("cellRecord", "c1", "0001", '"mine"')] });
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "conflicting-version", conflicts: [{ kind: "cellRecord", id: "c1", hlc: "0001" }] });
     expect(db.raw.prepare("SELECT record_id FROM record_versions").all()).toEqual([{ record_id: "c1" }]);
@@ -514,7 +899,7 @@ describe("sync transport", () => {
         else controller.enqueue(chunk);
       },
     });
-    const response = await browser.request("/api/sync", { method: "POST", body, duplex: "half" } as RequestInit);
+    const response = await browser.request("/api/sync", { method: "POST", body, duplex: "half", headers: { [ACCOUNT_HEADER]: await accountId(browser) } } as RequestInit);
     expect(response.status).toBe(400);
     expect(sent).toBeLessThan(40);
   });
@@ -555,16 +940,136 @@ describe("sync transport", () => {
   it.each([
     [{ deviceId: "", cursor: 0 }, "invalid-device"],
     [{ deviceId: "d", cursor: -1 }, "invalid-cursor"],
-    [{ deviceId: "d", cursor: 0, changes: [change("drafts", "x", "1")] }, "invalid-kind"],
-    [{ deviceId: "d", cursor: 0, changes: [{ kind: "runRecord", id: "x", hlc: "1", deleted: false, body: { parsed: 1.0 } }] }, "invalid-body"],
-    [{ deviceId: "d", cursor: 0, changes: [{ kind: "runRecord", id: "x", hlc: "1", deleted: true, body: "{}" }] }, "invalid-body"],
-    [{ deviceId: "d", cursor: 0, changes: [change("runRecord", "x", "1", "x".repeat(70_000))] }, "body-too-large"],
+    [{ deviceId: "d", cursor: 0, changes: [null] }, "invalid-change"],
+    [{ deviceId: "d", cursor: 0, changes: [{ kind: "runRecord", id: "x", deleted: true }] }, "invalid-change"],
     [{ deviceId: "d", cursor: 0, changes: Array.from({ length: 201 }, (_, i) => change("runEvent", `e${i}`, "1")) }, "too-many-changes"],
   ])("refuses a malformed request (%#: %s)", async (body, code) => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
-    const response = await browser.request("/api/sync", { method: "POST", body: JSON.stringify(body) });
+    const response = await call(browser, body);
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: code });
+  });
+
+  it.each([
+    ["an unknown kind", change("drafts", "x", "1"), "invalid"],
+    ["a body that is not text", { kind: "runRecord", id: "x", hlc: "1", deleted: false, body: { parsed: 1.0 } }, "invalid"],
+    ["a deletion with a body", { kind: "runRecord", id: "x", hlc: "1", deleted: true, body: "{}" }, "invalid"],
+    ["a deletion of a kind that has none", change("settings", "settings", "1", null), "invalid"],
+    ["an event that names no run", { kind: "runEvent", id: "x", hlc: "1", deleted: false, body: "{}" }, "invalid"],
+    ["a record that names a parent", { ...change("cellRecord", "x", "1"), parent: "p1" }, "invalid"],
+    ["a record one byte too large", change("runRecord", "x", "1", "x".repeat(65_537)), "too-large"],
+    ["a record too large in bytes though not in characters", change("runRecord", "x", "1", "\u20ac".repeat(21_846)), "too-large"],
+    ["a run event one byte too large", change("runEvent", "x", "1", "x".repeat(262_145)), "too-large"],
+  ])("names the one entry it cannot store and stores nothing of the batch: %s", async (_name, entry, reason) => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const response = await call(browser, { deviceId: "d", cursor: 0, changes: [change("runRecord", "fine", "1"), entry] });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "entry-refused", entry: { kind: entry.kind, id: entry.id, hlc: "1" }, reason });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 0 });
+  });
+
+  it("takes bodies up to the limit of their kind", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const answer = await sync(browser, { deviceId: "d", cursor: 0, changes: [change("runRecord", "r", "1", "x".repeat(65_536)), change("runEvent", "e", "1", "x".repeat(262_144)), change("reminder", "m", "1")] });
+    expect(answer.accepted).toBe(3);
+  });
+
+  it("refuses a call for another account than the one signed in, and one that names none, before it reads or returns anything", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("account-a");
+    const a = await accountId(browser);
+    await sync(browser, { deviceId: "d", cursor: 0, changes: [change("runRecord", "r1", "1")] });
+    await browser.signInWithGoogle("account-b");
+    await sync(browser, { deviceId: "other", cursor: 0, changes: [change("runRecord", "b1", "1")] });
+    for (const body of [{ deviceId: "d", cursor: 0, changes: [change("runRecord", "r2", "1")] }, { deviceId: "d", cursor: 0, changes: [] }, "not json"]) {
+      const response = await call(browser, body, a);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "account-changed" });
+      const unnamed = await browser.request("/api/sync", { method: "POST", body: JSON.stringify(body) });
+      expect(unnamed.status).toBe(409);
+      expect(await unnamed.json()).toEqual({ error: "account-changed" });
+    }
+    expect(db.raw.prepare("SELECT record_id FROM record_versions ORDER BY seq").all()).toEqual([{ record_id: "r1" }, { record_id: "b1" }]);
+  });
+
+  it("leaves out of a page only what the request carries, so two installations with one device id get each other's work", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const first = change("runRecord", "r1", "1");
+    expect((await sync(browser, { deviceId: "same", cursor: 0, changes: [first] })).changes).toEqual([]);
+    const copy = await sync(browser, { deviceId: "same", cursor: 0, changes: [change("runRecord", "r2", "2")] });
+    expect(copy.changes.map(({ id }) => id)).toEqual(["r1"]);
+    // Another device's version under the same key is not this request's.
+    const other = await sync(browser, { deviceId: "other", cursor: 0, changes: [change("runRecord", "r1", "1", '"else"')] });
+    expect(other.changes.map(({ id, body }) => [id, body])).toEqual([["r1", first.body], ["r2", change("runRecord", "r2", "2").body]]);
+  });
+
+  describe("a deletion", () => {
+    const stored = () => db.raw.prepare("SELECT kind, record_id AS id, hlc, deleted FROM record_versions ORDER BY seq").all();
+
+    it.each([
+      ["runRecord", "runEvent"],
+      ["cellRecord", "cellEvent"],
+    ])("of a %s removes its versions and its events, and nothing of another", async (kind, event) => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const of = (id: string, parent: string) => ({ ...change(event, id, "2"), parent });
+      const same = kind === "runRecord" ? change("cellRecord", "gone", "1") : change("runRecord", "gone", "1");
+      await sync(browser, { deviceId: "a", cursor: 0, changes: [change(kind, "gone", "1"), change(kind, "gone", "9"), of("e1", "gone"), of("e2", "stays"), change(kind, "stays", "1"), same] });
+      // The one in the same request goes too, whichever comes first.
+      await sync(browser, { deviceId: "b", cursor: 0, changes: [of("e3", "gone"), change(kind, "gone", "5", null), of("e4", "gone")] });
+      expect(stored()).toEqual([
+        { kind: event, id: "e2", hlc: "2", deleted: 0 },
+        { kind, id: "stays", hlc: "1", deleted: 0 },
+        { kind: same.kind, id: "gone", hlc: "1", deleted: 0 },
+        { kind, id: "gone", hlc: "5", deleted: 1 },
+      ]);
+    });
+
+    it("takes what is sent of the record afterwards, stores nothing of it, and refuses nothing", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      await sync(browser, { deviceId: "a", cursor: 0, changes: [change("runRecord", "r", "5", null), change("reminder", "m", "5", null)] });
+      const late = [change("runRecord", "r", "9"), { ...change("runEvent", "e", "9"), parent: "r" }, change("reminder", "m", "9"), change("runRecord", "r", "8", null), change("reminder", "fine", "9")];
+      const answer = await sync(browser, { deviceId: "b", cursor: 0, changes: late });
+      expect(answer.accepted).toBe(late.length);
+      // The deletion reaches the sender in the same answer.
+      expect(answer.changes).toEqual([expect.objectContaining({ kind: "runRecord", id: "r", deleted: true, body: null }), expect.objectContaining({ kind: "reminder", id: "m", deleted: true })]);
+      expect(stored().map((row) => [row.id, row.hlc, row.deleted])).toEqual([["r", "5", 1], ["m", "5", 1], ["r", "8", 1], ["fine", "9", 0]]);
+      // And again, as a retry.
+      expect((await sync(browser, { deviceId: "b", cursor: answer.cursor, changes: late })).accepted).toBe(late.length);
+      expect(stored()).toHaveLength(4);
+    });
+
+    it("of one account leaves another's records alone", async () => {
+      const [me, them] = [new Browser(), new Browser()];
+      await me.signInWithGoogle("me");
+      await them.signInWithGoogle("them");
+      await sync(them, { deviceId: "t", cursor: 0, changes: [change("runRecord", "r", "1")] });
+      await sync(me, { deviceId: "m", cursor: 0, changes: [change("runRecord", "r", "5", null)] });
+      await sync(them, { deviceId: "t", cursor: 0, changes: [change("runRecord", "r", "6")] });
+      expect(stored().filter((row) => row.deleted === 0)).toHaveLength(2);
+    });
+  });
+
+  it("finds what a push touches by its key, never by reading all the account holds", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const statements = new Set<string>();
+    const { prepare } = db;
+    db.prepare = (sql) => {
+      statements.add(sql);
+      return prepare(sql);
+    };
+    await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "r1", "0001", null), change("cellRecord", "c1", "0002")] });
+    const versions = [...statements].filter((sql) => sql.includes("record_versions") && !sql.startsWith("SELECT MAX(seq)")); // The highest is the index's last entry.
+    expect(versions.length).toBeGreaterThanOrEqual(5);
+    const plan = versions.flatMap((sql) => (db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { readonly detail: string }[]).map((row) => row.detail));
+    const touches = plan.filter((line) => /^(SEARCH|SCAN) (record_versions|stored|gone)\b/.test(line));
+    expect(touches.length).toBeGreaterThanOrEqual(6);
+    expect(touches.filter((line) => line.startsWith("SCAN") || line.endsWith("(user_id=?)"))).toEqual([]);
   });
 });

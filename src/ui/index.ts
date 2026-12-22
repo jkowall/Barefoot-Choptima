@@ -17,15 +17,17 @@ export {
   type MessageTone,
   type StatusTone,
 } from "./feedback";
-export { AddedFieldMark, NumberField, SegmentedChoice, TextField, Toggle, type ChoiceOption, type FieldMarkView, type NumberFieldProps, type TextFieldProps } from "./fields";
+export { AddedFieldMark, NumberField, ReadingGroup, SegmentedChoice, TextField, Toggle, type ChoiceOption, type FieldMarkView, type NumberFieldProps, type TextFieldProps } from "./fields";
 export * from "./icons";
 export { LineChart, type LineChartProps } from "./LineChart";
 export type { ChartBand, ChartPointInput, ChartReference, ChartSeriesInput, SeriesSlot } from "./lineChartModel";
 export { ConfirmDialog, DialogFrame, MINIMUM_REASON_CHARACTERS, ReasonDialog, reasonLength, type ConfirmDialogProps, type ReasonDialogProps } from "./ReasonDialog";
+export { Stage, type StagePicture, type StageProps } from "./Stage";
 export { Sparkline, StatTile, type StatTileProps } from "./StatTile";
 export {
   AddedBadge,
   OriginNote,
+  ProgressStrip,
   ResumePanel,
   StepCard,
   StepGlyph,
@@ -33,6 +35,7 @@ export {
   StepRow,
   stepStateLabel,
   type AddedStepView,
+  type ProgressSection,
   type RecordedValue,
   type ResumePanelProps,
   type StepCardProps,

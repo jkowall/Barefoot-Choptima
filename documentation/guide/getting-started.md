@@ -24,7 +24,7 @@ The first time you open the app on a device, it shows two screens, and nothing e
 2. **Your unit.** You choose:
    - **Unit generation:** First generation or Second generation. There is no default, because the lists differ between generations and new runs use your choice.
    - **Pressure unit:** bar or psi. There is no default. Pressures are recorded in the unit you choose here, exactly as you type them. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A recorded value is never converted.
-   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports, and sent nowhere. They appear on the printed [build sheet](history.md).
+   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. The diver name is sent nowhere, and the serial would be sent only by syncing, which is not switched on yet. They appear on the printed [build sheet](history.md).
 
    "Save and continue" opens [Today](today.md).
 
@@ -38,9 +38,9 @@ You can change the generation, the pressure unit, and the other choices later in
 Your runs, cells, and settings live in one browser on one device. Whether and when a browser removes what a site saves depends on the browser and the platform. The app keeps no copy outside this browser until you export one and save the file somewhere else.
 :::
 
-- Today shows a short line, "Your records are kept only in this browser, and the browser can remove them.", while three things hold: the device holds at least one run or cell, the app is not running as an installed app, and the browser has not granted persistent storage. It links to the storage group in Settings.
+- Today shows a short line, "Your records are kept only in this browser, and the browser can remove them.", while three things hold: the device holds at least one run or cell, the app is not running as an installed app, and the browser has not granted persistent storage. It opens Storage in Settings.
 - **Settings > Storage** shows whether the app is running as an installed app or in a browser tab, and whether the browser granted persistent storage. The button "Ask the browser to keep this data" asks the browser and shows its answer. Browsers decide by their own rules, and some do not say.
-- **Settings > Export** makes everything into a JSON file you can import later. The file is a copy only once you save it somewhere other than this browser, so keep it somewhere you control. The app also shows the time of your last export on this device. That time says when the app made the file. It cannot tell whether you saved the file or whether it is still there.
+- **Settings > Export and import** makes everything into a JSON file you can import later. The file is a copy only once you save it somewhere other than this browser, so keep it somewhere you control. The app also shows the time of your last export on this device. That time says when the app made the file. It cannot tell whether you saved the file or whether it is still there.
 
 The app's [support page](../../public/support/index.html), served with the app once it is deployed, explains browser deletion in more detail, including how Safari treats sites you have not visited.
 
@@ -50,7 +50,7 @@ The app is a progressive web app, so a browser can install it to your Home Scree
 
 ## Working offline
 
-After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, so everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
+After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that first run and Settings on the website ask this site's own server whether accounts are available, which carries none of your records. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
 
 Timers keep time from the clock and survive a reload. In this build, the sound and vibration at a timer's minimum run only while the app is open and active, and the app sends no background or lock-screen notification. A signal can still be missed, so watch the timer. While a run is active the app asks the browser to keep the screen on, where the browser supports it.
 

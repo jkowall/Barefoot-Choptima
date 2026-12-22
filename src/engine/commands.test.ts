@@ -24,6 +24,7 @@ import { parseHlc } from "./hlc";
 import { noLongerApplying, outstandingSteps, rangeFlags, reverificationKind, runOutcome, staleSteps, stepsToReverify, timerStatus } from "./views";
 import type { Driver } from "./testing/fixtures";
 import { SECTION_CHECKS, SECTION_PREP, THRESHOLDS, checklistText, createDriver, definition, instantAt, testHlc, testId, textPack } from "./testing/fixtures";
+import { as010 } from "./testing/release010";
 
 const RUN_ID = testId(9999);
 const CELLS = { "1": "cell-A", "2": "cell-B" } as const;
@@ -32,9 +33,13 @@ const num = (raw: string, unit: "mV" | "V" | "min" | "bar" | "psi" | "%" = "mV")
 const choice = (option: string): FieldInput => ({ kind: "choice", option });
 const text = (value: string): FieldInput => ({ kind: "text", text: value });
 
+/** Only a Post Dive list is done in parts (rule 5.3). */
+const scopedDefinition: ChecklistDefinition = { ...definition, kind: "postDive" };
+
 function start(sectionIds?: readonly string[]): Driver {
   const d = createDriver();
-  const result = d.run((c) => startRun(definition, null, { runId: RUN_ID, textPack, ...(sectionIds === undefined ? {} : { sectionIds }) }, c));
+  const list = sectionIds === undefined ? definition : scopedDefinition;
+  const result = d.run((c) => startRun(list, null, { runId: RUN_ID, textPack, ...(sectionIds === undefined ? {} : { sectionIds }) }, c));
   if (!result.ok) throw new Error(`start failed: ${result.error.code}`);
   return d;
 }
@@ -155,6 +160,15 @@ describe("5.15 cell check thresholds on the ending event", () => {
     expect(d.state().linearityThresholds).toEqual(THRESHOLDS);
   });
 
+  it("5.19 abandonRun ends a run whose content the app does not hold, and every other check still applies", () => {
+    const d = start();
+    doCells(d);
+    const event = must(d.run((c) => abandonRun(undefined, d.state(), { linearityThresholds: THRESHOLDS }, c)));
+    expect(event.type).toBe("run.abandoned");
+    expect(d.state().status).toBe("abandoned");
+    expect(d.run((c) => abandonRun(undefined, d.state(), { linearityThresholds: THRESHOLDS }, c))).toEqual({ ok: false, error: { code: "run-ended" } });
+  });
+
   it("5.15 abandonRun records the thresholds on its event", () => {
     const d = start();
     const event = must(d.run((c) => abandonRun(definition, d.state(), { reason: "weather", linearityThresholds: { betweenCells: 0.1, absolute: 1 } }, c)));
@@ -204,7 +218,7 @@ describe("5.3 startRun", () => {
   it("5.3 rejects an empty, duplicated, or unknown scope with invalid-scope", () => {
     for (const sectionIds of [[], [SECTION_PREP, SECTION_PREP], ["nope"], [SECTION_PREP, "nope"]]) {
       const d = createDriver();
-      expect(d.run((c) => startRun(definition, null, { runId: RUN_ID, textPack, sectionIds }, c))).toEqual({
+      expect(d.run((c) => startRun(scopedDefinition, null, { runId: RUN_ID, textPack, sectionIds }, c))).toEqual({
         ok: false,
         error: { code: "invalid-scope" },
       });
@@ -641,7 +655,7 @@ describe("5.8 to 5.12 completing the run", () => {
 });
 
 describe("section 8: resuming after a gap", () => {
-  it("8.2 past the threshold every command on an active run is rejected with idle-gap, except resumeRun and abandonRun", () => {
+  it("8.2 past the threshold every command on an active run is rejected with idle-gap, except resumeRun, abandonRun, and addNote", () => {
     const d = start();
     doCells(d);
     d.setThreshold(600);
@@ -656,12 +670,65 @@ describe("section 8: resuming after a gap", () => {
     expect(cancelTimer(definition, s, { stepId: "prebreathe" }, c)).toEqual(idle);
     expect(reverifyStep(definition, s, { stepId: "cells" }, c)).toEqual(idle);
     expect(acknowledge(definition, s, { kind: "stale-build", detail: {} }, c)).toEqual(idle);
-    expect(addNote(definition, s, { text: "note" }, c)).toEqual(idle);
     expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual(idle);
     expect(abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, c).ok).toBe(true);
     expect(resumeRun(definition, s, {}, c)).toMatchObject({ ok: true, value: { type: "run.resumed", gapSeconds: 900 } });
+    // A note is accepted, and does not end the gap (rule 8.1).
+    const noted = foldRun([...d.events(), must(addNote(definition, s, { text: "note" }, c))]);
+    if (noted === null) throw new Error("fold");
+    expect(noted.lastEventAt).toBe(c.now);
+    expect(completeStep(definition, noted, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, { ...c, hlc: testHlc(Date.UTC(2026, 11, 19, 14, 0, 0)), newId: testId(8000) })).toEqual(idle);
     // At exactly the threshold the gap does not exceed it.
     expect(completeStep(definition, s, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, { ...c, now: instantAt(d.now() - 300) }).ok).toBe(true);
+  });
+
+  it("8.1 a gap no clock can tell needs a return: work last done on another device, or a clock set back since", () => {
+    const d = start();
+    doCells(d);
+    const s = d.state();
+    const c = d.context();
+    const unknown = { ok: false, error: { code: "idle-gap" } };
+    const pressure = (state: RunState, context: CommandContext) => completeStep(definition, state, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, context);
+    // Seconds after the last entry by both clocks, and hours after it: the other device cannot tell which.
+    for (const now of [c.now, instantAt(7200)]) {
+      const elsewhere = { ...c, now, hlc: testHlc(Date.UTC(2026, 11, 19, 15, 0, 0), 0, "otherdevice"), idleGapThresholdSeconds: 1e9 };
+      expect(pressure(s, elsewhere)).toEqual(unknown);
+      expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, elsewhere)).toEqual(unknown);
+      const returned = must(resumeRun(definition, s, {}, elsewhere));
+      expect(returned).not.toHaveProperty("gapSeconds");
+      // The return is that device's own entry, so it goes on by its own clock, and the recheck stands.
+      const back = foldRun([...d.events(), returned]);
+      if (back === null) throw new Error("fold");
+      const next = { ...elsewhere, hlc: testHlc(Date.UTC(2026, 11, 19, 15, 0, 5), 0, "otherdevice"), newId: testId(8001) };
+      expect(pressure(back, next)).toMatchObject({ ok: false, error: { code: "reverification-outstanding" } });
+      expect(reverifyStep(definition, back, { stepId: "cells" }, next).ok).toBe(true);
+    }
+    // The same device, its clock set back: by more than a network correction, and by less.
+    const last = Date.parse(s.lastWorkAt);
+    expect(pressure(s, { ...c, now: new Date(last - 61_000).toISOString() })).toEqual(unknown);
+    expect(pressure(s, { ...c, now: new Date(last - 60_000).toISOString() }).ok).toBe(true);
+  });
+
+  it("8.2 a return once found due stays due when the clock is corrected, until work after it is recorded", () => {
+    const d = start();
+    doCells(d);
+    const s = d.state();
+    // The clock reads a few seconds after the last work, though a return was already found due after it.
+    const c = { ...d.context(), returnDueHlc: s.lastWorkHlc };
+    const pressure = (state: RunState, context: CommandContext) => completeStep(definition, state, { stepId: "pressure", values: { o2: num("1", "bar") }, cellsByPosition: {} }, context);
+    expect(pressure(s, { ...c, returnDueHlc: undefined } as never).ok).toBe(true);
+    expect(pressure(s, c)).toEqual({ ok: false, error: { code: "idle-gap" } });
+    expect(completeRun(definition, s, { text: checklistText, linearityThresholds: THRESHOLDS }, c)).toEqual({ ok: false, error: { code: "idle-gap" } });
+    expect(abandonRun(definition, s, { linearityThresholds: THRESHOLDS }, c).ok).toBe(true);
+    // The time is not known: the clock no longer shows the gap that was seen. One that still does is measured.
+    const returned = must(resumeRun(definition, s, {}, c));
+    expect(returned).not.toHaveProperty("gapSeconds");
+    const last = Date.parse(s.lastWorkAt);
+    expect(must(resumeRun(definition, s, {}, { ...c, now: new Date(last + 7_200_000).toISOString() }))).toMatchObject({ gapSeconds: 7200 });
+    // The return is the later work, so the same stamp holds nothing back after it but the recheck.
+    const back = foldRun([...d.events(), returned]);
+    if (back === null) throw new Error("fold");
+    expect(pressure(back, { ...c, hlc: testHlc(Date.parse(c.now) + 5000), newId: testId(8002) })).toMatchObject({ error: { code: "reverification-outstanding" } });
   });
 
   it("8.3 resumeRun may be issued at any time on an active run and records the gap", () => {
@@ -1034,7 +1101,7 @@ describe("section 8: the redo sequence (rule 8.7)", () => {
     must(completeIn(sequenceDefinition, d, "loop"));
     const last = reopenIn(sequenceDefinition, d, "battery");
     expect(last).not.toHaveProperty("alsoReopened");
-    expect(Object.keys(last).sort()).toEqual(["at", "hlc", "id", "runId", "stepId", "type"]);
+    expect(Object.keys(last).sort()).toEqual(["after", "at", "hlc", "id", "runId", "stepId", "type"]);
     expect(d.state().steps["pressure"]?.status).toBe("completed");
     const outside = reopenIn(sequenceDefinition, d, "loop");
     expect(outside).not.toHaveProperty("alsoReopened");
@@ -1236,5 +1303,76 @@ describe("section 8: a step the content marks as redone after a gap (rules 8.4 a
     must(completeIn(redoDefinition, d, "cells", { c1: num("10.9"), c2: num("11.2") }));
     expect(stepsToReverify(redoDefinition, d.state())).toEqual([]);
     expect(d.state().steps["cells"]).toMatchObject({ status: "completed", completions: 2, values: { c1: { raw: "10.9" } } });
+  });
+});
+
+describe("rule 5.16: every entry says which entries its device held", () => {
+  it("5.16 a start names none, and each later entry the one before it, whatever it is", () => {
+    const d = start();
+    doCells(d);
+    doPressure(d);
+    must(d.run((c) => addNote(definition, d.state(), { text: "windy" }, c)));
+    must(d.run((c) => resumeRun(definition, d.state(), {}, c)));
+    must(d.run((c) => reverifyStep(definition, d.state(), { stepId: "cells" }, c)));
+    must(d.run((c) => reopenStep(definition, d.state(), { stepId: "pressure" }, c)));
+    must(d.run((c) => skipStep(definition, d.state(), { stepId: "pressure", reason: "done on the boat" }, c)));
+    must(d.run((c) => abandonRun(definition, d.state(), { linearityThresholds: THRESHOLDS }, c)));
+    must(d.run((c) => addNote(definition, d.state(), { text: "after" }, c)));
+    const ids = d.events().map((event) => event.id);
+    expect(d.events().map((event) => event.after)).toEqual(ids.map((_, index) => ids.slice(Math.max(0, index - 1), index)));
+  });
+
+  it("5.16 the first entry on a log of version 0.1.0 names every entry of it, and one on a merged log every end of it", () => {
+    const d = start();
+    doCells(d);
+    const older = d.events().map(as010);
+    const state = foldRun(older);
+    if (state === null) throw new Error("fold");
+    expect(must(addNote(definition, state, { text: "n" }, d.context()))).toMatchObject({ after: older.map((event) => event.id) });
+    const note = (n: number): RunEvent => ({ id: testId(7000 + n), runId: RUN_ID, hlc: testHlc(Date.UTC(2026, 11, 19, 14, n, 0), 0, `device${String(n)}`), at: instantAt(n), after: [d.events().at(-1)?.id ?? ""], type: "note.added", text: "n" });
+    const merged = foldRun([...d.events(), note(1), note(2)]);
+    if (merged === null) throw new Error("fold");
+    expect(must(addNote(definition, merged, { text: "n" }, { ...d.context(), hlc: testHlc(Date.UTC(2026, 11, 19, 15, 0, 0)) }))).toMatchObject({ after: [testId(7001), testId(7002)] });
+  });
+});
+
+describe("rule 7.5: a timer started on another device", () => {
+  it("7.5 counts as short of its minimum here: completing it needs a reason, or a restart on this device", () => {
+    const d = start();
+    doCells(d);
+    doPressure(d);
+    doScrubber(d, "axial");
+    // The timer is started on another device, whose clock is a few minutes ahead of this one.
+    const theirs = testHlc(Date.UTC(2026, 11, 19, 12, 5, 0), 0, "otherdevice");
+    const elsewhere = must(startTimer(definition, { ...d.state(), lastWorkHlc: theirs }, { stepId: "prebreathe" }, { ...d.context(), hlc: theirs }));
+    const log = [...d.events(), elsewhere];
+    const state = foldRun(log);
+    if (state === null) throw new Error("fold");
+    expect(state.steps["prebreathe"]?.timerStartedHlc).toBe(elsewhere.hlc);
+    // Far past the minimum by either clock, this device still cannot show that it passed.
+    const later = { ...d.context(), now: instantAt(3600), hlc: testHlc(Date.UTC(2026, 11, 19, 13, 0, 0)), newId: testId(8000) };
+    // This device takes the run over: it records the return first (rule 8.1), and confirms what that lists.
+    const taken: RunEvent[] = [...log];
+    const at = (n: number) => ({ ...later, hlc: testHlc(Date.UTC(2026, 11, 19, 12, 30, n)), newId: testId(7900 + n) });
+    const held = () => foldRun(taken) as RunState;
+    taken.push(must(resumeRun(definition, held(), {}, at(0))));
+    stepsToReverify(definition, held()).forEach((stepId, index) => taken.push(must(reverifyStep(definition, held(), { stepId }, at(index + 1)))));
+    const step = definition.sections[1]?.steps.find((candidate) => candidate.id === "prebreathe");
+    if (step === undefined) throw new Error("step");
+    expect(timerStatus(step, state.steps["prebreathe"], later.now, "testdevice1")).toMatchObject({ kind: "running", minimumMet: false, startedElsewhere: true, remainingSeconds: 180 });
+    expect(timerStatus(step, state.steps["prebreathe"], later.now, "otherdevice")).toMatchObject({ kind: "running", minimumMet: true });
+    expect(timerStatus(step, state.steps["prebreathe"], later.now)).not.toHaveProperty("startedElsewhere");
+    // A device that could not read its own id can show no start to be its own, whoever made it.
+    expect(timerStatus(step, state.steps["prebreathe"], later.now, null)).toMatchObject({ kind: "running", minimumMet: false, startedElsewhere: true, deviceUnknown: true, remainingSeconds: 180 });
+    expect(completeStep(definition, held(), { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, later)).toEqual({ ok: false, error: { code: "timer-started-elsewhere", stepId: "prebreathe" } });
+    // With a reason, the completion records the override, as finishing early does.
+    const overridden = must(completeStep(definition, held(), { stepId: "prebreathe", values: {}, cellsByPosition: CELLS, overrideReason: "timed on the tablet" }, later));
+    expect(overridden).toMatchObject({ timer: { startedAt: elsewhere.at, endedAt: later.now, minimumSeconds: 180, override: { reason: "timed on the tablet" } } });
+    // A restart here takes this device's clock, and the minimum is measured from it again.
+    const restarted = must(startTimer(definition, held(), { stepId: "prebreathe" }, later));
+    const afterRestart = foldRun([...taken, restarted]);
+    if (afterRestart === null) throw new Error("fold");
+    const end = { ...later, now: instantAt(3600 + 181), hlc: testHlc(Date.UTC(2026, 11, 19, 13, 3, 1)), newId: testId(8001) };
+    expect(must(completeStep(definition, afterRestart, { stepId: "prebreathe", values: {}, cellsByPosition: CELLS }, end))).not.toHaveProperty("timer.override");
   });
 });

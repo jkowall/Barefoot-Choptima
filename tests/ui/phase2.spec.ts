@@ -1,7 +1,7 @@
 /** Browser tests for phase 2: maintenance reminders, the cell order lead time, the calendar file, themes, and cell trends. */
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, openFresh, runToFinish, SURVIVAL_VALUES } from "./app";
+import { acceptAndSetUp, openCell, openFresh, openSetting, runToFinish, SURVIVAL_VALUES } from "./app";
 
 async function addReminder(page: Page, fields: { readonly title: string; readonly count: string; readonly unit: "Days" | "Months"; readonly lastDone?: string; readonly notice?: string }): Promise<void> {
   await page.getByRole("button", { name: "Add a reminder" }).click();
@@ -23,7 +23,8 @@ test("a reminder the diver sets shows on Today when due, Done today moves it on,
   await due.getByRole("button", { name: "Maintenance" }).click();
   await expect(page).toHaveURL(/#\/maintenance$/);
   await expect(page.getByRole("heading", { level: 1, name: "Maintenance" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Reminders", exact: true })).toContainText("This app supplies no maintenance schedule");
+  await expect(page.getByRole("region", { name: "Reminders", exact: true })).toContainText("No reminders yet");
+  await expect(page.getByRole("main")).toContainText("This app supplies no maintenance schedule");
 
   // A form that is missing its name or has an interval out of bounds is refused, in the caution treatment.
   await page.getByRole("button", { name: "Add a reminder" }).click();
@@ -185,14 +186,16 @@ test("the theme setting switches the whole app, and Match device follows the dev
   await acceptAndSetUp(page, "Second generation");
   const root = page.locator("html");
   await expect(root).not.toHaveAttribute("data-theme");
-  await page.goto("/#/settings");
+  await openSetting(page, "Appearance");
   const appearance = page.getByRole("region", { name: "Appearance" });
   await appearance.getByRole("radio", { name: "Sunlight" }).click({ force: true });
   await expect(root).toHaveAttribute("data-theme", "light-hc");
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#f7f3ea");
+  // The browser bar takes the color of the stage under it.
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#cfd8d7");
   // The choice is kept: a reload paints in it before the records open.
   await page.reload();
   await expect(root).toHaveAttribute("data-theme", "light-hc");
+  await openSetting(page, "Appearance");
   await appearance.getByRole("radio", { name: "Match device" }).click({ force: true });
   await expect(root).not.toHaveAttribute("data-theme");
   await page.emulateMedia({ colorScheme: "light" });
@@ -245,7 +248,7 @@ test("a cell read in three builds over a month shows a trend, normalized when ea
   }
 
   await page.goto("/#/cells");
-  if (!(await page.getByRole("button", { name: "All cells" }).isVisible())) await page.getByRole("button", { name: /^Serial R22-0100/ }).click();
+  if (!(await page.getByRole("button", { name: "All cells" }).isVisible())) await openCell(page, "R22-0100");
   const trend = page.getByRole("region", { name: "Trend" });
   await expect(trend).toContainText("Oxygen reading: falling about 2.1 mV per 30 days");
   await expect(trend).toContainText("A straight-line fit through 3 oxygen readings");

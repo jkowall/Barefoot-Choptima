@@ -1,10 +1,25 @@
-import { Box3, InstancedMesh, Matrix4, Mesh, Quaternion, Spherical, Vector3, type Object3D } from "three";
+import { Box3, Euler, InstancedMesh, Matrix4, Mesh, Quaternion, Spherical, Vector3, type Object3D } from "three";
 import type { PartId, Selection } from "./parts";
 
 export interface Pose {
   direction: Vector3;
   target: Vector3;
   zoom: number;
+}
+
+export type DiverPose = "auto" | "upright" | "prone";
+
+export function diverAngle(pose: DiverPose = "auto") {
+  // Look toward the mask from the head end when the diver faces left.
+  return new Vector3(pose === "prone" ? -.48 : .4, -.12, 1);
+}
+
+export function rigRotation(wide: boolean, slung: boolean, pose: DiverPose = "auto") {
+  // Head (+Y) to screen left, chest (+Z) down, with a slight roll to
+  // show the chest unit and the near side of the harness (+X).
+  if (pose === "prone") return new Euler(0, -1.28, Math.PI / 2, "ZYX");
+  // Auto keeps the stage label and valve clear of the forearm on wide screens.
+  return pose === "auto" && wide ? new Euler(0, slung ? -.1 : .79, -1.42, "ZYX") : new Euler();
 }
 
 const angles: Partial<Record<PartId, [number, number, number]>> = {
@@ -20,11 +35,14 @@ export function coverAngle() {
 }
 
 export function focusAngle({ part, detail }: Selection, step?: string) {
-  if (step === "bore-plug" || detail === "Bore plug nut") return new Vector3(-1, .1, .36);
+  if (step === "bore-plug") return new Vector3(-1, .08, .31);
+  if (detail === "Bore plug nut") return new Vector3(-.88, .33, 1);
+  if (detail === "Absorbent cartridge") return new Vector3(-1, .46, .91);
   if (step === "oxygen-supply" || step === "water-trap-tubes") return new Vector3(.04, .04, 1);
   if (step === "cover-and-cylinder") return coverAngle();
-  if (step === "load-scrubber" || step === "install-lid") return new Vector3(-.33, .18, 1);
-  if (step === "install-head") return new Vector3(.33, .18, 1);
+  if (step === "load-scrubber") return new Vector3(-1, .46, 1.04);
+  if (step === "install-lid") return new Vector3(-.32, .24, 1);
+  if (step === "install-head") return new Vector3(.32, .24, 1);
   // The ADV and the oxygen MAV sit on opposite sides, so the front shows both.
   if (step === "adv-and-mavs") return new Vector3(0, .14, 1);
   return new Vector3(...(angles[part] ?? [-.2, .1, 1]));

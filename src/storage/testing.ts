@@ -48,8 +48,8 @@ export function testEnvironment(name = "test"): TestEnvironment {
 }
 
 /** Issues a command with a context from the repository's clock and appends its event. */
-export async function issue(repo: Repository, command: (context: CommandContext) => CommandResult, threshold = 3600): Promise<RunEvent> {
-  const context = await repo.commandContext(threshold);
+export async function issue(repo: Repository, command: (context: CommandContext) => CommandResult): Promise<RunEvent> {
+  const context = await repo.commandContext();
   if (!context.ok) throw new Error(`context failed: ${context.error.code}`);
   const result = command(context.value);
   if (!result.ok) throw new Error(`command rejected: ${result.error.code}`);

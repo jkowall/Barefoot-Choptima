@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useState } from "react";
 import { StatusBadge, type StatusTone } from "./feedback";
 import { AddedFieldMark, type FieldMarkView } from "./fields";
 import { ActiveIcon, CheckIcon, ChevronRightIcon, ExternalIcon, HourglassIcon, InfoIcon, PendingIcon, RedoIcon, SkipIcon, TagIcon } from "./icons";
@@ -133,13 +133,36 @@ export function StepGlyph({ state }: { readonly state: StepVisualState }) {
   return <span aria-hidden="true" className="bf-step-glyph" data-state={state}>{STATES[state].glyph()}</span>;
 }
 
-/** The official step number, or a mark that the official list has none here. */
-function OfficialNumber({ value, size }: { readonly value: number | null; readonly size: "large" | "small" }) {
+/**
+ * Where a step sits in its list. The official number says it alone while it matches the place; once
+ * they part (a step that does not apply, a step this app added) the place follows in brackets.
+ */
+function placeOf(officialNumber: number | null, position: { readonly index: number; readonly total: number } | undefined): string {
+  if (position === undefined) return officialNumber === null ? "Unnumbered" : `Step ${String(officialNumber)}`;
+  const place = `${String(position.index)} of ${String(position.total)}`;
+  if (officialNumber === null) return `Item ${place}`;
+  return officialNumber === position.index ? `Step ${place}` : `Step ${String(officialNumber)} (${place})`;
+}
+
+export interface ProgressSection {
+  readonly id: string;
+  readonly steps: readonly { readonly id: string; readonly state: StepVisualState }[];
+}
+
+/**
+ * The list as a strip: one segment for each step that applies, grouped by section. Decorative: the
+ * caller says the same in words. The states differ by shape as well as color: the step in focus is
+ * taller, a skipped, stale, or recheck step is broken, and a pending one is thin.
+ */
+export function ProgressStrip({ sections }: { readonly sections: readonly ProgressSection[] }) {
   return (
-    <span className={`bf-official bf-official--${size}`}>
-      <span className="bf-official__caption">{value === null ? "Unnumbered" : "Step"}</span>
-      {value !== null && <span className="bf-official__number">{value}</span>}
-    </span>
+    <div aria-hidden="true" className="bf-strip">
+      {sections.map((section) => (
+        <div className="bf-strip__section" key={section.id} style={{ "--bf-steps": String(section.steps.length) } as CSSProperties}>
+          {section.steps.map((step) => <span className="bf-strip__step" data-state={step.state} key={step.id} />)}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -184,15 +207,19 @@ export interface StepCardProps {
   readonly noteOpen?: boolean;
   /** Marks a step this app added. */
   readonly added?: AddedStepView;
+  /** The list's progress, above the step's place in it. */
+  readonly progress?: ReactNode;
   /** A Callout or flags shown above the actions. */
   readonly notices?: ReactNode;
+  /** The way to the step before this one, at the start of the primary action's row. */
+  readonly backAction?: ReactNode;
   readonly primaryAction?: ReactNode;
   readonly secondaryActions?: ReactNode;
 }
 
-/** The one step in focus: official number, action in large type, detail, fields, timer, actions. */
+/** The one step in focus: its place in the list, the action in large type, detail, fields, timer, actions. */
 export function StepCard(props: StepCardProps) {
-  const { state, officialNumber, listTitle, sectionTitle, position, action, detail, children, timer, recorded, recordedNote, completedAt, skippedReason, staleNote, reverifyText, reverifyLabel, note, noteOpen, added, notices, primaryAction, secondaryActions } = props;
+  const { state, officialNumber, listTitle, sectionTitle, position, action, detail, children, timer, recorded, recordedNote, completedAt, skippedReason, staleNote, reverifyText, reverifyLabel, note, noteOpen, added, progress, notices, backAction, primaryAction, secondaryActions } = props;
   const style = STATES[state];
   const showEntry = state === "pending" || state === "active";
   const showRecorded = state === "completed" || state === "stale" || state === "reverify";
@@ -200,31 +227,24 @@ export function StepCard(props: StepCardProps) {
   return (
     <article aria-label={`${officialNumber === null ? "Unnumbered step" : `Step ${officialNumber}`}: ${style.label}`} className="bf-step-card" data-state={state}>
       <header className="bf-step-card__header">
-        <p className="bf-step-card__context">
-          <span>{listTitle}</span>
-          {sectionTitle && <span>{sectionTitle}</span>}
-        </p>
-        {position && <p className="bf-step-card__position">{position.index} of {position.total}</p>}
+        {progress}
+        <p className="bf-step-card__context">{sectionTitle === undefined ? listTitle : `${listTitle}, ${sectionTitle}`}</p>
+        <p className="bf-step-card__position">{placeOf(officialNumber, position)}</p>
       </header>
-      <div className="bf-step-card__lead">
-        <OfficialNumber size="large" value={officialNumber} />
+      {(added || !showEntry) && (
         <span className="bf-step-card__badges">
+          {!showEntry && (
+            <StatusBadge icon={OWN_GLYPH_IN_BADGE.has(state) ? style.glyph() : undefined} tone={style.tone}>
+              {style.label}
+              {state === "completed" && completedAt ? ` ${completedAt}` : ""}
+            </StatusBadge>
+          )}
           {added && <AddedBadge label={added.label} />}
-          <StatusBadge icon={OWN_GLYPH_IN_BADGE.has(state) ? style.glyph() : undefined} tone={style.tone}>
-            {style.label}
-            {state === "completed" && completedAt ? ` ${completedAt}` : ""}
-          </StatusBadge>
         </span>
-      </div>
+      )}
       <h2 className="bf-step-card__action">{action}</h2>
       {added?.note && <p className="bf-step-card__origin"><TagIcon />{added.note}</p>}
       {detail && <div className="bf-step-card__detail">{detail}</div>}
-      {note && (
-        <div className="bf-step-card__note">
-          <NoteToggle note={note} onToggle={noteState.toggle} open={noteState.open} panelId={noteState.panelId} />
-          {noteState.open && <NotePanel headingLevel="h3" id={noteState.panelId} note={note} />}
-        </div>
-      )}
       {state === "stale" && staleNote && <div className="bf-step-card__stale">{staleNote}</div>}
       {state === "reverify" && reverifyText && (
         <p className="bf-step-card__reverify">{reverifyLabel && <span>{reverifyLabel}</span>}{reverifyText}</p>
@@ -249,10 +269,16 @@ export function StepCard(props: StepCardProps) {
         <p className="bf-step-card__reason"><span>Reason</span>{skippedReason}</p>
       )}
       {notices && <div className="bf-step-card__notices">{notices}</div>}
-      {(primaryAction || secondaryActions) && (
+      {(backAction || primaryAction || secondaryActions || note) && (
         <footer className="bf-step-card__actions">
-          {secondaryActions && <div className="bf-step-card__secondary">{secondaryActions}</div>}
-          {primaryAction && <div className="bf-step-card__primary">{primaryAction}</div>}
+          {(backAction || primaryAction) && <div className="bf-action-row">{backAction}{primaryAction}</div>}
+          {(secondaryActions || note) && (
+            <div className="bf-step-card__secondary">
+              {secondaryActions}
+              {note && <NoteToggle note={note} onToggle={noteState.toggle} open={noteState.open} panelId={noteState.panelId} />}
+            </div>
+          )}
+          {note && noteState.open && <NotePanel headingLevel="h3" id={noteState.panelId} note={note} />}
         </footer>
       )}
     </article>

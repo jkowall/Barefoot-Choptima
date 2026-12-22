@@ -2,13 +2,13 @@
 
 <img src="assets/logo.png" alt="Barefoot Choptima logo: a barefoot diver in trim with a chest-mount rebreather reading a checklist" width="240">
 
-A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), for the web, with iOS and Android planned. Nothing is released or deployed yet, and the web app is not live until the first release. It is the third app in the Barefoot family, alongside [Barefoot Dive](https://github.com/jkowall/Barefoot-Dive) and [Barefoot Blender](https://github.com/jkowall/Barefoot-Blender).
+A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nickname "Choptima"), for the web, with iOS and Android planned. Nothing is released or deployed yet, and the web app is not live until the first release. It is the third app in the Barefoot family, alongside [Barefoot Planner](https://github.com/jkowall/Barefoot-Planner) and [Barefoot Blender](https://github.com/jkowall/Barefoot-Blender).
 
 > **Unofficial.** Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufacturer's current checklist and manual are authoritative, and this app does not replace training or the manufacturer's documentation. It never tells you a unit is safe to dive.
 
 ## Status
 
-**Phase 1 is on `main` and unreleased (version 0.1.0, not tagged).** It is a local web app, not deployed yet: it keeps its records in one browser, with no account, no server, and no sync. Browser storage is not a backup; an export creates a file, which is a copy only once you save it somewhere other than the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
+**Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.** It is a local web app: it keeps its records in one browser. Accounts are switched off and there is no sync. Browser storage is not a backup; an export creates a file, which is a copy only once you save it somewhere other than the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
 
 Production will be at https://choptima.barefootdive.app once the first release is deployed.
 
@@ -21,7 +21,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 - A "why this matters" note on steps, in this app's words with its sources. It explains purpose and leaves the procedure to the manufacturer's manual.
 - Cell inventory by serial with expiry warnings and "possible" flags computed from readings the checklist collects, with visible thresholds you can adjust.
 - Today, Status (readings, battery voltages, pressures, scrubber use, and activity as charts and tables of what was recorded), History with a printable build sheet, and Settings.
-- An illustrative [3D rig explorer](documentation/rig.md) on Status, with a shortcut on Today, an optional step preview in the runner, and short motion illustrations for ten Assembly steps. Exploring the model does not check equipment or record a step.
+- An illustrative [3D rig explorer](documentation/rig.md) on a screen of its own, opened from Today or Status, an optional step preview in the runner, and short motion illustrations for eleven Assembly steps. Exploring the model does not check equipment or record a step.
 - JSON export and import, and a CSV export of recorded values.
 - The app records what you entered. It never shows a verdict.
 - Timer sound and vibration run only while the app is open and active in this build, and a signal can still be missed, so watch the timer.
@@ -29,10 +29,10 @@ The documentation site, with a user guide and the feature list, is at https://jk
 
 ## Planned, not built
 
-- The content version registry and visual regression baselines (phase 2).
+- Visual regression baselines (phase 2).
 - Optional accounts with sync across devices (phase 3).
 - iOS and Android apps with native notifications and subscription (phases 4 and 5).
-- No notifications, accounts, or sync exists yet. The backend groundwork for sign-in and sync (`worker/`) is switched off, and nothing in the app calls it. The iOS and Android shells build from the repository but are not released.
+- There are no notifications. Accounts and sync are built (`worker/`, `src/auth/`, `src/sync/`) and switched off, so neither is available yet. The iOS and Android shells build from the repository but are not released.
 
 **Privacy stance**
 
@@ -66,5 +66,5 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 ## Related projects
 
-- [Barefoot Dive](https://github.com/jkowall/Barefoot-Dive): technical-dive planner
+- [Barefoot Planner](https://github.com/jkowall/Barefoot-Planner): technical-dive planner
 - [Barefoot Blender](https://github.com/jkowall/Barefoot-Blender): gas blending utility

@@ -2,7 +2,7 @@
 
 ## Today
 
-Barefoot Choptima is a web app that keeps its records in one browser. It has no account and no server that receives records. It makes no network request beyond loading its own files. It asks for no location, camera, microphone, contacts, or notification permission, and `public/_headers` disables camera, geolocation, microphone, and several sensor APIs by policy.
+Barefoot Choptima is a web app that keeps its records in one browser. It has no account and no server that receives records. It makes no network request beyond loading its own files, and one same-origin request from first run and from Settings, `GET /api/health`, which carries no record and asks only whether accounts and sync are switched on. They are off. It asks for no location, camera, microphone, contacts, or notification permission, and `public/_headers` disables camera, geolocation, microphone, and several sensor APIs by policy.
 
 ### What is stored, in IndexedDB
 
@@ -14,9 +14,11 @@ Database `barefoot-choptima` (see [storage.md](storage.md)):
 | `cellRecords`, `cellEvents` | Cells: serials, dates, status, notes, and the history of installs, marks, and retirement |
 | `settings` | Unit generation, pressure unit, time limits, thresholds, timer signals, optional diver name and unit serial, the acknowledgement |
 | `drafts` | What was typed in a step but not completed |
-| `device` | A random device id and the last clock stamp this installation issued |
+| `runMarks` | For a run that is here in part, as sync or an imported file left it: why |
+| `sync`, `outbox`, `unsent`, `held`, `secondVersions`, `exchanged` | Sync's own state. Empty on a device that never started syncing, which is every device while sync is off, unless it imported a file from one that did |
+| `device` | A random device id, the last clock stamp this installation issued, and which runs in progress are owed a return after a gap, by run id and clock stamp |
 
-Two more items sit in the browser's `localStorage`: the time of the last export on this device (`src/platform/lastExport.ts`), and a copy of the theme choice so the first paint uses it (`src/platform/theme.ts`, read before the stylesheet paints by `public/theme-boot.js`, a same-origin script in the page head). Neither is exported or synced. The calendar file is made on the device and handed to the browser's download; nothing is sent.
+Two more items sit in the browser's `localStorage`: the time of the last export on this device (`src/platform/lastExport.ts`) and a copy of the theme choice so the first paint uses it (`src/platform/theme.ts`, read before the stylesheet paints by `public/theme-boot.js`, a same-origin script in the page head). Neither is exported or synced, and nor is the `device` store. The calendar file is made on the device and handed to the browser's download; nothing is sent.
 
 Names typed into a run, a buddy's included, are personal data. They stay on the device and are in exports like the rest.
 
@@ -44,11 +46,11 @@ The hosted web domain may use Cloudflare Web Analytics injected at the edge. It 
 
 ### Not a backup
 
-Browser storage can be cleared by the diver or by the browser and is not a backup. An exported file is the only copy outside the browser until sync exists.
+Browser storage can be cleared by the diver or by the browser and is not a backup. An exported file is the only copy outside the browser that you control. Sync is no backup either: a deletion reaches every synced copy.
 
 ## Planned
 
-- **With an account (phase 3):** the server holds the provider's sign-in identifier (no name or email address), your sessions, and the records you sync, scoped to your account. One account cannot read another's records. You can delete the account and its data in the app. The Worker code for this is in `worker/` and is switched off; see [backend.md](backend.md).
+- **With an account (phase 3):** the server holds the provider's sign-in identifier (no name or email address), your sessions, and the records you sync, scoped to your account. Your unit's serial is among those records, so that each build counts for its own unit on every device. Diver name, location, and buddy stay on the device. Nothing syncs until you start it on a device, and a deletion also removes the server's copies. One account cannot read another's records. You can delete the account and its data in the app. The Worker code for this is in `worker/` and is switched off; see [backend.md](backend.md).
 - **Sessions (phase 3):** opaque tokens stored hashed on the server, revocable per device.
 - **Native apps today:** the iOS and Android shells ask for no permissions. Android declares `INTERNET` (from the Capacitor template) and the Play Billing and network state permissions that RevenueCat's library adds (neither prompts), and turns system backup off, so records are not copied to a Google account. See [Native shells](native.md).
 - **Native permissions (phase 4):** notification permission is requested when you create your first reminder or timer, not at launch. Android may ask for exact-alarm access for timer alerts. No location, camera, or contacts access is planned for v1.

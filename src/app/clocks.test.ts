@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { foldRun, lastWork, scrubberFacts, type RunEvent } from "../engine";
+import { driveRun, type DrivenRun } from "../engine/testing/realRuns";
+import { clocksOf } from "./clocks";
+import { contentFor } from "./content";
+import { statsRuns } from "./stats";
+import type { LoadedRun } from "./store";
+
+const HOUR = 3600_000;
+
+function loaded(events: readonly RunEvent[]): LoadedRun {
+  const state = foldRun(events);
+  if (state === null) throw new Error("no run");
+  const content = contentFor(state.content);
+  return { runId: state.runId, state, events, ...(content === undefined ? {} : { content }) };
+}
+
+/** The run as another device records it, under stamps this many hours later than its dates. */
+function on(device: string, driven: DrivenRun, stampedHours: number): LoadedRun {
+  const stamped = JSON.stringify(driven.events).replace(/(\d{13})-(\d{4})-device1/g, (_, ms: string, count: string) => `${String(Number(ms) + stampedHours * HOUR)}-${count}-${device}`);
+  return loaded(JSON.parse(stamped) as readonly RunEvent[]);
+}
+
+describe("what the entries of every run say of the devices' clocks", () => {
+  const drive = (kind: "assembly" | "preflight" | "postDive", seed: number, startHours: number) => driveRun({ kind, generation: "gen1", seed, startSeconds: startHours * 3600 });
+  // The first device's clock ran ten hours ahead when it built, and was then set right.
+  const build = on("device1", drive("assembly", 1, 10), 0);
+  const dive = on("device2", drive("postDive", 2, 6), 0);
+  const after = drive("preflight", 3, 4);
+  const now = Date.parse(dive.state.lastWorkAt) + 24 * HOUR;
+
+  it("puts a dive that may be from after the last build in the scrubber total, with the caution", () => {
+    const right = on("device1", after, 10);
+    const without = [build, dive];
+    expect(scrubberFacts(statsRuns(without), clocksOf(without, now))).toMatchObject({ diveTimesSince: [], orderUnknown: false });
+    const runs = [build, dive, right];
+    const facts = scrubberFacts(statsRuns(runs), clocksOf(runs, now));
+    expect(facts.build?.runId).toBe(build.runId);
+    expect(facts.diveTimesSince).toHaveLength(1);
+    expect(facts.orderUnknown).toBe(true);
+  });
+
+  it("still holds once the run that shows a clock was set right is worked on again later", () => {
+    const right = on("device1", after, 10);
+    const last = right.events.at(-1) as RunEvent;
+    const later = { ...right, state: { ...right.state, lastWorkAt: new Date(now).toISOString() }, events: [...right.events.slice(0, -1), { ...last, at: new Date(now - HOUR).toISOString() }] };
+    const runs = [build, dive, later];
+    expect(clocksOf(runs, now).orderUnknown(lastWork(build.state), lastWork(dive.state))).toBe(true);
+  });
+
+  it("is worked out again only for other runs, or once a date that was to come has passed", () => {
+    const runs = [build, dive];
+    const early = Date.parse(dive.state.startedAt) - HOUR;
+    const first = clocksOf(runs, early);
+    expect(clocksOf(runs, early + 1)).toBe(first);
+    expect(clocksOf(runs, now)).not.toBe(first);
+    expect(clocksOf(runs, early)).not.toBe(clocksOf(runs, now));
+    expect(clocksOf([...runs], now)).not.toBe(clocksOf(runs, now));
+  });
+});

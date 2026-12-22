@@ -6,11 +6,12 @@
  * the diver read Today, or since a confirmation opened, is ever passed over or acknowledged. Pure.
  */
 import type { ChecklistKind } from "../checklists/types";
+import { clocksOf } from "./clocks";
 import { cellsWithoutDetails, expiredInService } from "./due";
 import { localCalendarDate } from "./format";
 import { countedStates, isUnresolved } from "./standing";
 import { revisionOf, staleThreshold, type LoadedRun, type StartRecords } from "./store";
-import { buildFacts, suggestNext, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
+import { buildFacts, possibleLastBuilds, suggestNext, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
 import type { PendingAcknowledgement } from "./start";
 import { otherUnit, unitSerialOf } from "./unit";
 
@@ -25,19 +26,21 @@ export function currentUnitRuns({ runs, settings }: Pick<StartRecords, "runs" | 
 export function nextList(records: Pick<StartRecords, "runs" | "settings">, nowMs: number): Suggestion {
   const runs = currentUnitRuns(records);
   const unresolved = runs.filter((run) => run.state.status === "completed" && isUnresolved(run)).map((run) => run.state);
-  return suggestNext(countedStates(runs), nowMs, staleThreshold(records.settings), unresolved, records.runs.map((run) => run.state));
+  return suggestNext(countedStates(runs), nowMs, staleThreshold(records.settings), unresolved, clocksOf(records.runs, nowMs));
 }
 
 /** The last build of this unit whose records count (engine.md rule 5.17), and whether it is stale. */
 export function lastBuild(records: Pick<StartRecords, "runs" | "settings">, nowMs: number): BuildFacts {
   const staleSeconds = staleThreshold(records.settings);
+  const clocks = clocksOf(records.runs, nowMs);
   let runs = currentUnitRuns(records);
-  // Newest first, one at a time: judging a run's records asks the engine about each of its events.
+  // Only the ones that may be the last: judging a run's records asks the engine about each of its events.
   for (;;) {
-    const facts = buildFacts(runs.map((run) => run.state), nowMs, staleSeconds);
-    const latest = runs.find((run) => run.runId === facts.latest?.runId);
-    if (latest === undefined || !isUnresolved(latest)) return facts;
-    runs = runs.filter((run) => run !== latest);
+    const states = runs.map((run) => run.state);
+    const possible = new Set(possibleLastBuilds(states, nowMs, clocks).map((state) => state.runId));
+    const unresolved = new Set(runs.filter((run) => possible.has(run.runId) && isUnresolved(run)));
+    if (unresolved.size === 0) return buildFacts(states, nowMs, staleSeconds, clocks);
+    runs = runs.filter((run) => !unresolved.has(run));
   }
 }
 

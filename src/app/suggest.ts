@@ -10,8 +10,8 @@
  * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { CLOCK_SLACK_SECONDS, deviceOf, laterFirst } from "../engine";
-import type { RunState } from "../engine";
+import { BY_THEMSELVES, CLOCK_SLACK_SECONDS, deviceOf, lastWork, laterFirst } from "../engine";
+import type { ClockOrder, RunState } from "../engine";
 
 /** Post Dive's two sections, as the content names them. Each is run as its own scoped run. */
 export const AFTER_DIVE_SECTION = "after-dive";
@@ -50,13 +50,43 @@ function completedRuns(states: readonly RunState[]): RunState[] {
   return states.filter((state) => state.status === "completed" && !Number.isNaN(endedMs(state))).sort(laterFirst);
 }
 
-export function buildFacts(states: readonly RunState[], nowMs: number, staleBuildSeconds: number): BuildFacts {
-  const last = completedRuns(states).find((state) => BUILD_KINDS.has(state.kind));
-  if (last?.endedAt === undefined) return { stale: true };
-  const latest = { runId: last.runId, kind: last.kind, endedAt: last.endedAt };
-  if (endedMs(last) > nowMs + CLOCK_SLACK_SECONDS * 1000) return { latest, stale: true };
-  const ageSeconds = Math.max(0, Math.floor((nowMs - endedMs(last)) / 1000));
-  return { latest: { ...latest, ageSeconds }, stale: ageSeconds > staleBuildSeconds };
+/** Whether the first run is known to have come after the second, by the stamps and all that is known of the clocks. */
+function knownAfter(later: RunState, earlier: RunState, clocks: ClockOrder): boolean {
+  return laterFirst(later, earlier) < 0 && !clocks.orderUnknown(lastWork(later), lastWork(earlier));
+}
+
+/**
+ * Those of these runs, last first by stamp, that may have come last: the ones that no other is known
+ * to have followed. A run of another device shows that only while its own place before the last stamp
+ * (`last`) is not in doubt, since then its date is.
+ */
+function mayBeLast(runs: readonly RunState[], clocks: ClockOrder, last: RunState | undefined = runs[0]): readonly RunState[] {
+  const settled = (state: RunState) => last === undefined || !clocks.orderUnknown(lastWork(state), lastWork(last));
+  return runs.filter((state) => !runs.some((other) => knownAfter(other, state, clocks) && (deviceOf(other.lastWorkHlc) === deviceOf(state.lastWorkHlc) || settled(other))));
+}
+
+/**
+ * The completed builds that may be the last one: more than one when two devices' clocks leave it
+ * open. One dated later than the clock now is none of them once a build with a date that can be true
+ * has a later stamp: its date says nothing, and it would stay in doubt until that date.
+ */
+export function possibleLastBuilds(states: readonly RunState[], nowMs: number, clocks: ClockOrder = BY_THEMSELVES): readonly RunState[] {
+  const builds = completedRuns(states).filter((state) => BUILD_KINDS.has(state.kind));
+  const ahead = (state: RunState) => endedMs(state) > nowMs + CLOCK_SLACK_SECONDS * 1000;
+  return mayBeLast(builds, clocks).filter((state) => !ahead(state) || !builds.some((other) => !ahead(other) && laterFirst(other, state) < 0));
+}
+
+/** The last build. Of several that may be it, the oldest, or one whose age cannot be told, so that a doubt never makes a build look recent. */
+export function buildFacts(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, clocks: ClockOrder = BY_THEMSELVES): BuildFacts {
+  const facts = possibleLastBuilds(states, nowMs, clocks).flatMap((last): readonly BuildFacts[] => {
+    if (last.endedAt === undefined) return [];
+    const latest = { runId: last.runId, kind: last.kind, endedAt: last.endedAt };
+    if (endedMs(last) > nowMs + CLOCK_SLACK_SECONDS * 1000) return [{ latest, stale: true }];
+    const ageSeconds = Math.max(0, Math.floor((nowMs - endedMs(last)) / 1000));
+    return [{ latest: { ...latest, ageSeconds }, stale: ageSeconds > staleBuildSeconds }];
+  });
+  const age = ({ latest }: BuildFacts) => latest?.ageSeconds ?? Number.POSITIVE_INFINITY;
+  return facts.reduce<BuildFacts | undefined>((oldest, next) => (oldest === undefined || age(next) > age(oldest) ? next : oldest), undefined) ?? { stale: true };
 }
 
 /** True when the run covers the section: a run with no section scope covers the whole list. */
@@ -70,40 +100,8 @@ const PREFLIGHT: ListChoice = { kind: "preflight" };
 const AFTER_DIVE: ListChoice = { kind: "postDive", sectionId: AFTER_DIVE_SECTION };
 const END_OF_DAY: ListChoice = { kind: "postDive", sectionId: END_OF_DAY_SECTION };
 
-/**
- * Whether one run is known to have come after another, for each pair of these runs. Of one device the
- * stamps are always right. Of two, the stamps and the dates have to agree, as in `orderUnknown`, and
- * more is known of a date when the same device recorded something later under an earlier one: its
- * clock was changed, and nothing says which of the two dates is wrong. So the later run is taken to be
- * no later than the earliest date its device gave from then on, and the earlier run no earlier than
- * the latest date its device had given by then. A date still to come says nothing: that clock was
- * wrong, and it would leave every later run of the device in doubt until that date.
- */
-function knownOrder(runs: readonly RunState[], nowMs: number): (later: RunState, earlier: RunState) => boolean {
-  const slack = CLOCK_SLACK_SECONDS * 1000;
-  const inOrder = [...runs].sort((a, b) => laterFirst(b, a));
-  /** For each run, the date that `pick` chooses of its own and those of its device's runs before it in `list`. */
-  const datesOver = (list: readonly RunState[], pick: (a: number, b: number) => number): ReadonlyMap<string, number> => {
-    const byDevice = new Map<string | undefined, number>();
-    return new Map(list.map((run) => {
-      const [device, own] = [deviceOf(run.lastWorkHlc), Date.parse(run.lastWorkAt)];
-      const known = byDevice.get(device);
-      const date = known === undefined ? own : pick(known, own);
-      if (own <= nowMs + slack) byDevice.set(device, date);
-      return [run.runId, date];
-    }));
-  };
-  const latest = datesOver(inOrder, Math.max);
-  const earliest = datesOver([...inOrder].reverse(), Math.min);
-  return (later, earlier) => {
-    if (laterFirst(later, earlier) >= 0) return false;
-    if (deviceOf(later.lastWorkHlc) === deviceOf(earlier.lastWorkHlc)) return true;
-    return (latest.get(earlier.runId) ?? Number.NaN) <= (earliest.get(later.runId) ?? Number.NaN) + slack;
-  };
-}
-
-/** The more careful list first: a full build, then Survival, then Preflight. */
-const CARE: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "postDive"];
+/** The more careful list first: a full build, then Survival, then the after-dive items, then Preflight. */
+const CARE: readonly ChecklistKind[] = ["assembly", "survival", "postDive", "preflight"];
 
 /**
  * The completed run that came last decides where the diver is in the day. The age of the last build
@@ -122,8 +120,8 @@ const CARE: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "po
  *
  * Two devices' clocks can leave open which run that is. Then every run that may have come last is
  * asked, and the most careful of their answers is given: a doubt never leads to a lesser list. A run
- * that another is known to have followed did not come last. A Preflight that counts leads on to the
- * after-dive items unless its stamp is not the last, and then it says nothing here.
+ * that another is known to have followed did not come last. A Preflight that counts is asked only when
+ * it has the last stamp.
  *
  * `unresolved` holds the finished runs that do not count (engine.md 5.17). Such a run never leads on
  * to anything, but one that finished after every run that counts must not leave Preflight suggested
@@ -131,20 +129,22 @@ const CARE: readonly ChecklistKind[] = ["assembly", "survival", "preflight", "po
  * day as one that counts would, and a build is suggested again, Survival only while a build that
  * counts is not stale. A Preflight among them decides nothing, and the lists before it do.
  *
- * `others` are runs that say nothing of the day, such as active ones, and still show that their
- * device's clock was changed.
+ * `clocks`: what every entry held says of the devices' clocks (`clocksOf`).
  */
-export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = [], others: readonly RunState[] = []): Suggestion {
-  const facts = buildFacts(states, nowMs, staleBuildSeconds);
-  const known = knownOrder([...states, ...unresolved, ...others], nowMs);
+export function suggestNext(states: readonly RunState[], nowMs: number, staleBuildSeconds: number, unresolved: readonly RunState[] = [], clocks: ClockOrder = BY_THEMSELVES): Suggestion {
+  const facts = buildFacts(states, nowMs, staleBuildSeconds, clocks);
   const uncounted = new Set(unresolved.map((state) => state.runId));
   const counted = completedRuns(states)[0];
+  const preflight = counted?.kind === "preflight" ? counted : undefined;
   // Last first, by stamp, so of two answers that are as careful the one of the later run is given.
-  const deciding = completedRuns([...states, ...unresolved]).filter((state) => state.kind !== "preflight");
-  const maybeLast = deciding.filter((state) => !deciding.some((other) => known(other, state)));
+  const relevant = completedRuns([...states, ...unresolved]).filter((state) => state.kind !== "preflight" || state === preflight);
+  const maybeLast = mayBeLast(relevant.filter((state) => state !== preflight), clocks, relevant[0]);
 
   /** What comes next if this run came last. */
   const after = (state: RunState): Suggestion => {
+    // A Preflight is followed by a dive, so its after-dive items come next. A new diving day starts
+    // with a build, so both builds are offered beside them, with no time window to choose between.
+    if (state.kind === "preflight") return { reason: "after-preflight", primary: AFTER_DIVE, alternatives: [ASSEMBLY, SURVIVAL] };
     if (state.kind === "postDive") {
       // The end-of-day items close the diving day, alone or with the after-dive items.
       if (covers(state, END_OF_DAY_SECTION)) return { reason: "after-day", primary: ASSEMBLY, alternatives: [SURVIVAL] };
@@ -164,16 +164,11 @@ export function suggestNext(states: readonly RunState[], nowMs: number, staleBui
     return { reason: "after-build", primary: PREFLIGHT, alternatives: [] };
   };
 
-  // A Preflight is followed by a dive, so its after-dive items come next. A new diving day starts
-  // with a build, so both builds are offered beside them, with no time window to choose between.
-  const preflight = counted?.kind === "preflight" ? counted : undefined;
-  const candidates = preflight === undefined ? maybeLast : maybeLast.filter((state) => uncounted.has(state.runId) && !known(preflight, state));
-  const answers = candidates.map((state) => ({ state, suggestion: after(state) }));
+  const asked = preflight === undefined ? maybeLast : [...maybeLast.filter((state) => !knownAfter(preflight, state, clocks)), preflight].sort(laterFirst);
+  const answers = asked.map((state) => ({ state, suggestion: after(state) }));
   const care = ({ suggestion }: (typeof answers)[number]) => CARE.indexOf(suggestion.primary.kind);
   const chosen = [...answers].sort((a, b) => care(a) - care(b))[0];
-  if (chosen === undefined) {
-    return preflight === undefined ? { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] } : { reason: "after-preflight", primary: AFTER_DIVE, alternatives: [ASSEMBLY, SURVIVAL] };
-  }
+  if (chosen === undefined) return { reason: "no-build", primary: ASSEMBLY, alternatives: [SURVIVAL] };
   // The stamps put a build that counts last, and a dive may have come after it all the same.
   const last = answers[0]?.state;
   if (chosen.state.kind === "postDive" && last !== undefined && BUILD_KINDS.has(last.kind) && last === counted && !uncounted.has(chosen.state.runId)) {

@@ -13,6 +13,7 @@ import {
   SCRUBBER_TIME_NOTE,
 } from "../../engine/stats/messages";
 import { Button, Callout, ChevronRightIcon, LineChart, ModelIcon, SegmentedChoice, severityTone, Stage, StatusBadge, type ChartSeriesInput, type SeriesSlot } from "../../ui";
+import { clocksOf } from "../clocks";
 import { latestReadings, newestReading } from "../cells/latest";
 import { currentContent, titleOfRun } from "../content";
 import { formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetween } from "../format";
@@ -119,7 +120,7 @@ export function Status() {
             </div>
           )}
           {leftOut.length > 0 && <LeftOut runs={leftOut} />}
-          {latestShownUnknown(runs, range, now) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
+          {latestShownUnknown(runs, range, now, clocksOf(runs, now)) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {(view === "oxygen" || view === "air" || view === "ratio") && (
             <section aria-label={VIEW_TITLES[view]} className="bf-status__section">
               {cells.length === 0 && !uncertain && <p className="bf-panel__note">{STATUS.noCells}</p>}
@@ -132,7 +133,7 @@ export function Status() {
           <div hidden={view !== "dive-log"}><DiveLogPanel /></div>
           {view === "batteries" && <BatteriesSection generation={generation} inRange={inRange} />}
           {(view === "cylinder" || view === "leak" || view === "mixes" || view === "bailout") && <GasSection inRange={inRange} pressureUnit={pressureUnit} view={view} />}
-          {view === "scrubber" && <ScrubberSection all={all} />}
+          {view === "scrubber" && <ScrubberSection all={all} now={now} />}
           {view === "activity" && <ActivitySection all={all} generation={generation} inRange={inRange} now={now} />}
         </div>
         <nav aria-label={STATUS.viewsLabel} className="bf-status__views">
@@ -183,7 +184,8 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
     );
   };
   const outside = rangeWords(inRange);
-  const newerBuild = (after: Moment | undefined) => newerUnresolvedFinish(runs, ["assembly"], after) !== undefined && <Mark alert={false} words={`${STATUS.newerUnresolvedBuild} `} />;
+  const clocks = clocksOf(runs, now);
+  const newerBuild = (after: Moment | undefined) => newerUnresolvedFinish(runs, ["assembly"], after, clocks) !== undefined && <Mark alert={false} words={`${STATUS.newerUnresolvedBuild} `} />;
   switch (view) {
     case "oxygen": case "air": case "ratio": {
       return latest(cellSeriesFor(view, lines, inRange, current), (view === "ratio" ? (["air", "oxygen"] as const) : [view]).some((gas) => {
@@ -192,8 +194,8 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
         const newestShown = lastOf(lines.flatMap((line) => shown(line) ?? []));
         return lines.some((line) => {
           const [last, position] = [shown(line), line.points[0]?.position];
-          return last !== undefined && position !== undefined && newerUnresolvedReading(runs, line.byPosition ? { position } : { cellId: line.id }, gas, last);
-        }) || CELL_POSITIONS.some((position) => newerUnresolvedReading(runs, { position }, gas, newestShown));
+          return last !== undefined && position !== undefined && newerUnresolvedReading(runs, line.byPosition ? { position } : { cellId: line.id }, gas, last, clocks);
+        }) || CELL_POSITIONS.some((position) => newerUnresolvedReading(runs, { position }, gas, newestShown, clocks));
       }));
     }
     case "positions": return STATUS.inServiceCount(cells.filter((entry) => entry.state.status === "in-service").length + cellsWithoutDetails(cells, cellEvents).length);
@@ -325,7 +327,7 @@ function PositionFacts({ position, entry, missing, all, current, positionPoints,
   // A cell whose details are missing is in service all the same: what was read here without it is not of it.
   const cellId = entry?.record.id ?? missing;
   const points = cellId === undefined ? positionPoints : cellSeries(all, cellId, current);
-  const { air, oxygen, newerLeftOut, orderUnknown } = latestReadings(points, runs, cellId === undefined ? { position } : { cellId });
+  const { air, oxygen, newerLeftOut, orderUnknown } = latestReadings(points, runs, cellId === undefined ? { position } : { cellId }, clocksOf(runs, now));
   const since = entry === undefined ? undefined : installedAt(entry);
   const span = since === undefined ? undefined : secondsBetween(since, now);
   const expiry = entry === undefined ? undefined : describeExpiry(cellExpiry(entry.record), expiryLevel(cellExpiry(entry.record), today), entry.state.status, entry.record.doNotUseAfter);
@@ -455,13 +457,14 @@ function shownValue(run: StatsRun | undefined, role: FieldRole, value: RecordedV
   return undefined;
 }
 
-function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
+function ScrubberSection({ all, now }: { readonly all: readonly StatsRun[]; readonly now: number }) {
   const runs = useApp((state) => state.runs);
-  const facts = scrubberFacts(all);
+  const clocks = clocksOf(runs, now);
+  const facts = scrubberFacts(all, clocks);
   const build = facts.build;
-  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.worked);
+  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.worked, clocks);
   // The total runs from the build on, whatever the period shown, so it says itself what it leaves out.
-  const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.worked);
+  const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.worked, clocks);
   const run = build === undefined ? undefined : all.find((candidate) => candidate.state.runId === build.runId);
   const text = build === undefined ? undefined : runs.find((candidate) => candidate.runId === build.runId)?.content?.text;
   const fact = (label: string, role: FieldRole, value: RecordedValue | undefined) => {
@@ -537,7 +540,7 @@ function ActivitySection({ all, inRange, now, generation }: { readonly all: read
   const counts = activity(inRange);
   const lastBuild = activity(all).latestCompleted.assembly;
   // Over every run, whatever the period shown, like the time since it.
-  const newerBuild = newerUnresolvedFinish(runs, ["assembly"], lastBuild?.worked);
+  const newerBuild = newerUnresolvedFinish(runs, ["assembly"], lastBuild?.worked, clocksOf(runs, now));
   const since = lastBuild === undefined ? undefined : secondsBetween(lastBuild.endedAt, now);
   const recent = counts.runs.filter((run) => run.kind === "assembly" && run.status === "completed").slice(-5).reverse();
   const title = (runId: string) => {

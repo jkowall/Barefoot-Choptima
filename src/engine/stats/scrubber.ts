@@ -8,7 +8,9 @@ import { valueByRole } from "../cells/readings";
 import type { Instant, RecordedValue } from "../types";
 import { roleSeries } from "./series";
 import type { SeriesPoint } from "./series";
-import { lastWork, laterFirst, liveRuns, mayFollow, orderUnknown } from "./types";
+import { BY_THEMSELVES } from "./clocks";
+import type { ClockOrder } from "./clocks";
+import { lastWork, laterFirst, liveRuns } from "./types";
 import type { Moment, StatsRun } from "./types";
 
 export interface ScrubberBuild {
@@ -38,8 +40,8 @@ export interface ScrubberFacts {
   readonly orderUnknown: boolean;
 }
 
-/** Scrubber facts over the diver's runs. Deleted runs are left out. */
-export function scrubberFacts(runs: readonly StatsRun[]): ScrubberFacts {
+/** Scrubber facts over the diver's runs. Deleted runs are left out. `clocks`: what is known of the devices' clocks. */
+export function scrubberFacts(runs: readonly StatsRun[], clocks: ClockOrder = BY_THEMSELVES): ScrubberFacts {
   const live = liveRuns(runs);
   const latest = live.filter(({ state }) => state.kind === "assembly" && state.status === "completed" && state.endedAt !== undefined).sort((a, b) => laterFirst(a.state, b.state))[0];
   const endedAt = latest?.state.endedAt;
@@ -57,6 +59,6 @@ export function scrubberFacts(runs: readonly StatsRun[]): ScrubberFacts {
     ...optional("condition", valueByRole(definition, state, "scrubber-condition")),
     ...optional("minutesUsed", valueByRole(definition, state, "scrubber-minutes-used")),
   };
-  const diveTimesSince = roleSeries(live, "dive-time-minutes").filter((point) => point.kind === "postDive" && mayFollow(point, build.worked));
-  return { build, diveTimesSince, diveMinutesSince: diveTimesSince.reduce((sum, point) => sum + (point.value ?? 0), 0), orderUnknown: diveTimesSince.some((point) => orderUnknown(point, build.worked)) };
+  const diveTimesSince = roleSeries(live, "dive-time-minutes").filter((point) => point.kind === "postDive" && clocks.mayFollow(point, build.worked));
+  return { build, diveTimesSince, diveMinutesSince: diveTimesSince.reduce((sum, point) => sum + (point.value ?? 0), 0), orderUnknown: diveTimesSince.some((point) => clocks.orderUnknown(point, build.worked)) };
 }

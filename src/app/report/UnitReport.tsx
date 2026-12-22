@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { cellExpiry, cellSeries, expiryLevel, runCellReadings, runLinearity } from "../../engine";
+import type { ClockOrder } from "../../engine";
 import { describeCellCheck, describeExpiry, describeLinearityResult, formatCalendarDate, formatYearMonth, POSITION_NOT_CHECKED, SUSPECT_CELL_NOTE, type LinearityReport } from "../../engine/cells/messages";
 import { Button, Callout, ChevronLeftIcon, DocumentIcon, Stage, StatusBadge, UnofficialNotice, severityTone } from "../../ui";
 import { canPrint } from "../../platform/print";
@@ -7,6 +8,7 @@ import { CellCheckReport } from "../cellCheck";
 import { cellHistoryLine } from "../cells/historyLine";
 import { titleOfRun } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
+import { clocksOf } from "../clocks";
 import { useNow } from "../hooks";
 import { MissingCellDetails } from "../DueCells";
 import { latestReadings } from "../cells/latest";
@@ -89,7 +91,7 @@ export function UnitReport() {
             <>
               <p className="bf-panel__note">{REPORT.cellsNote}</p>
               <ul className="bf-report__cells">
-                {ordered.map((entry) => <ReportCell cells={cells} entry={entry} key={entry.record.id} shownRunId={latestChecked?.check.kind === "checked" ? latestChecked.run.runId : undefined} today={localCalendarDate(now)} />)}
+                {ordered.map((entry) => <ReportCell cells={cells} entry={entry} key={entry.record.id} shownRunId={latestChecked?.check.kind === "checked" ? latestChecked.run.runId : undefined} clocks={clocksOf(runs, now)} today={localCalendarDate(now)} />)}
               </ul>
             </>
           )}
@@ -97,7 +99,7 @@ export function UnitReport() {
 
         <section aria-labelledby="report-latest-check" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="report-latest-check">{REPORT.latestCheckTitle}</h3>
-          {latestUnknown([...allBuilds, ...leftOut]) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
+          {latestUnknown([...allBuilds, ...leftOut], clocksOf(runs, now)) && <Callout title={STATUS.clocksDisagree} tone="caution" />}
           {latestChecked === undefined ? <p className="bf-panel__empty">{otherUnitBuilds > 0 ? REPORT.noLatestCheckThisUnit : REPORT.noLatestCheck}</p>
             : latestChecked.check.kind === "unresolved" ? <Callout title={REPORT.latestUnresolved(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" />
             : latestChecked.check.kind !== "checked" ? <Callout title={REPORT.latestUnknown(titleOfRun(latestChecked.run), formatDateTime(latestChecked.run.state.endedAt ?? latestChecked.run.state.startedAt))} tone="caution" /> : (
@@ -199,7 +201,7 @@ function statusText(entry: CellEntry): string {
 }
 
 /** One cell: its details and dates, the expiry in the wording module's words, its latest reading, and its history. */
-function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellEntry; readonly cells: readonly CellEntry[]; readonly today: string; readonly shownRunId: string | undefined }) {
+function ReportCell({ entry, cells, clocks, today, shownRunId }: { readonly entry: CellEntry; readonly cells: readonly CellEntry[]; readonly clocks: ClockOrder; readonly today: string; readonly shownRunId: string | undefined }) {
   const { runs, settings } = useApp();
   const { record, state } = entry;
   const expiry = cellExpiry(record);
@@ -222,7 +224,7 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
   // The last reading in each gas, which can be of two runs: the check is of the run read last.
-  const { air, oxygen, airFrom, oxygenFrom, newerLeftOut, orderUnknown } = latestReadings(points, runs, { cellId: record.id });
+  const { air, oxygen, airFrom, oxygenFrom, newerLeftOut, orderUnknown } = latestReadings(points, runs, { cellId: record.id }, clocks);
   const unitWords = (run: LoadedRun) => (otherSerial(run, unitSerialOf(settings)) ? REPORT.unitOfSerial(run.header?.unitSerial.trim() ?? "") : REPORT.unitOfGeneration(GENERATION_SHORT[run.state.generation]));
   // One that is not of that run, or that was read at another position in it, says where it is from,
   // and each is of a unit of its own.
@@ -237,7 +239,7 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   });
   // A reading in a run this app cannot read is never silently passed over for an older one. It does
   // not say in which gas, so the older of the two shown counts.
-  const unreadable = newerUnreadableReading(runs, record.id, air === undefined || oxygen === undefined ? undefined : air.hlc < oxygen.hlc ? air : oxygen);
+  const unreadable = newerUnreadableReading(runs, record.id, air === undefined || oxygen === undefined ? undefined : air.hlc < oxygen.hlc ? air : oxygen, clocks);
   const unresolved = !unreadable && newerLeftOut;
   return (
     <li className="bf-report__cell">

@@ -5,7 +5,7 @@
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, ContentRef, UnitGeneration } from "../checklists/types";
 import type { CellEvent, CellRecord, LinearityThresholds } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
-import type { FieldInput, Hlc, Instant, PressureUnit, Progress, RunEvent, RunRecord, RunStatus } from "../engine";
+import type { FieldInput, FieldStamps, Hlc, Instant, PressureUnit, Progress, RunEvent, RunRecord, RunStatus } from "../engine";
 
 /** The store a record lives in. */
 export type StoreName = "runRecords" | "runEvents" | "cellRecords" | "cellEvents" | "settings" | "drafts" | "device" | "reminders";
@@ -56,7 +56,7 @@ export const DIVER_NAME_MAX_LENGTH = 80;
 export const UNIT_SERIAL_MAX_LENGTH = 40;
 
 /**
- * The diver's settings, one record, last write wins by `updated` as a whole. Every field added
+ * The diver's settings, one record, last write wins field by field (documentation/sync.md section 4). Every field added
  * after the first release is optional, so an older record still reads. No default is stored:
  * readers apply the exported defaults.
  */
@@ -64,8 +64,8 @@ export interface Settings {
   /** Last display configuration only. Never a run record. */
   readonly rig?: import("../rig/config").Rig;
   readonly pressureUnit: PressureUnit;
-  /** engine.md 8.2. A whole number from IDLE_GAP_MIN_SECONDS to IDLE_GAP_MAX_SECONDS. */
-  readonly idleGapThresholdSeconds: number;
+  /** engine.md 8.2. A whole number from IDLE_GAP_MIN_SECONDS to IDLE_GAP_MAX_SECONDS. Absent until the diver sets one. */
+  readonly idleGapThresholdSeconds?: number;
   /** For the printed build sheet. Personal data: stays on this device and in the diver's own exports. Trimmed, at most 80 characters. */
   readonly diverName?: string;
   /** For the printed build sheet. Trimmed, at most 40 characters. */
@@ -73,13 +73,14 @@ export interface Settings {
   /** When a completed build counts as stale. A whole number from STALE_BUILD_MIN_SECONDS to STALE_BUILD_MAX_SECONDS. */
   readonly staleBuildThresholdSeconds?: number;
   /** Timer and reminder signals. */
-  readonly signals?: { readonly sound: boolean; readonly vibration: boolean };
+  /** Each may be absent on its own, which means its default. */
+  readonly signals?: { readonly sound?: boolean; readonly vibration?: boolean };
   /** The diver's acceptance of the first-run notice. The app decides which version is current. */
   readonly acknowledgement?: { readonly at: Instant; readonly noticeVersion: number };
   /** The unit generation the diver last chose, if any. */
   readonly generation?: UnitGeneration;
-  /** Linearity thresholds the diver adjusted, if any (documentation/cells.md). */
-  readonly linearityThresholds?: LinearityThresholds;
+  /** Linearity thresholds the diver adjusted, if any (documentation/cells.md). Each may be absent on its own, which means its default. */
+  readonly linearityThresholds?: Partial<LinearityThresholds>;
   /** The screen theme. Absent means dark. `system` follows the device's light or dark setting. */
   readonly theme?: ThemeSetting;
   /**
@@ -87,9 +88,13 @@ export interface Settings {
    * from CELL_ORDER_LEAD_MIN_DAYS to CELL_ORDER_LEAD_MAX_DAYS. Absent means no order reminder.
    */
   readonly cellOrderLeadDays?: number;
-  /** Last write wins by this stamp. */
+  /** The stamp of the latest version in it. */
   readonly updated: Hlc;
+  readonly fieldStamps?: FieldStamps;
 }
+
+/** A change of settings: the fields to set, and those to remove (undefined). A threshold or signal not named stays as it is. */
+export type SettingsChange = { readonly [K in keyof Omit<Settings, "updated" | "fieldStamps">]?: Settings[K] | undefined };
 
 export type ThemeSetting = "dark" | "light-hc" | "system";
 export const THEME_SETTINGS: readonly ThemeSetting[] = ["dark", "light-hc", "system"];
@@ -157,14 +162,17 @@ export const EXPORT_FORMAT = "barefoot-choptima-export";
  * Version 2 (after 0.1.0) holds the same lists. Its events may say what the state they were
  * recorded against held (engine.md rules 4.13, 5.16, 5.17, and 7.6), and version 0.1.0 would read
  * such a run without those rules, taking a build whose work was undone for a finished one. It
- * refuses version 2 as made by a newer build instead. A version 1 file is still read.
+ * refuses version 2 as made by a newer build instead.
+ *
+ * Version 3 merges its records field by field, and its settings may hold one threshold or signal,
+ * or no idle-gap threshold, which a build for version 2 refuses to store. Older files are still read.
  */
-export const EXPORT_VERSION = 2;
+export const EXPORT_VERSION = 3;
 
 /** One versioned JSON document of everything stored, except this device's identity. */
 export interface ExportDocument {
   readonly format: typeof EXPORT_FORMAT;
-  readonly version: 1 | typeof EXPORT_VERSION;
+  readonly version: 1 | 2 | typeof EXPORT_VERSION;
   readonly exportedAt: Instant;
   /** The device that wrote the export, for the record. Importing never adopts it. */
   readonly sourceDeviceId: string;

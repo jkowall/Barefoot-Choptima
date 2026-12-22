@@ -29,11 +29,13 @@ import {
   runRecordProblems,
   settingsProblems,
 } from "./codec";
+import { applyChange, changeBetween, formChange, mergeRecords, sameFields, tombstoneOf } from "./merge";
+import type { FieldChange, MutableKind, MutableRecords } from "./merge";
 import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./exportFormat";
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { DATABASE_NAME, DATABASE_VERSION, DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import type { Envelope } from "./schema";
-import type { AppendOutcome, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, StepDraft, StorageError, StoredRecords, StoreName } from "./types";
+import type { AppendOutcome, ContentLookup, RunRevision, DeviceMeta, ExportDocument, ImportOptions, ImportReport, RunSummary, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -46,6 +48,10 @@ export interface RepositoryOptions {
   readonly randomBytes: (length: number) => Uint8Array;
   readonly contentFor: ContentLookup;
 }
+
+/** What a form edits of a cell or a reminder: everything but the id, the stamps, and the deletion. */
+export type CellFields = Omit<CellRecord, "id" | "updated" | "deleted" | "fieldStamps">;
+export type ReminderFields = Omit<ReminderRecord, "id" | "updated" | "deleted" | "fieldStamps">;
 
 type R<T> = Result<T, StorageError>;
 type Decoder<T> = (value: unknown) => T | undefined;
@@ -118,6 +124,14 @@ async function purgeRun(tx: IDBTransaction, runId: string): Promise<void> {
   await request(tx.objectStore("device").delete(returnDueKey(runId)));
 }
 
+/** Where each kind of mutable record is stored, and how one is checked. */
+const MUTABLE: { readonly [K in MutableKind]: { readonly store: StoreName; readonly problems: (value: unknown) => readonly string[]; readonly decode: Decoder<MutableRecords[K]> } } = {
+  runRecord: { store: "runRecords", problems: runRecordProblems, decode: asRunRecord },
+  cellRecord: { store: "cellRecords", problems: cellRecordProblems, decode: asCellRecord },
+  reminder: { store: "reminders", problems: reminderProblems, decode: asReminder },
+  settings: { store: "settings", problems: settingsProblems, decode: asSettings },
+};
+
 const RETURN_DUE_PREFIX = "return-due:";
 
 /** Where the device store keeps that a return is due on a run (engine.md 8.2), beside the device record. */
@@ -186,13 +200,88 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
   /** A run's header with these fields over the stored one, under a fresh stamp. */
   async function putHeaderIn(tx: IDBTransaction, runId: string, stored: RunRecord | undefined, changes: Partial<RunHeader>): Promise<R<void>> {
+    const header: RunHeader = { diver: "", unitSerial: "", location: "", buddy: "", ...stored?.header };
+    const next = { ...(stored ?? { id: runId, deleted: false }), header: { ...header, ...changes } };
+    const put = await changeIn(tx, "runRecord", runId, stored, changeBetween("runRecord", stored, next));
+    return put.ok ? ok(undefined) : put;
+  }
+
+  /**
+   * Stores a change this device makes to a record, over the stored version and under a fresh stamp,
+   * which only the fields whose value it alters take (sync.md 4.3). The caller read `stored` in this transaction.
+   */
+  async function changeIn<K extends MutableKind>(tx: IDBTransaction, kind: K, id: string, stored: MutableRecords[K] | undefined, change: FieldChange): Promise<R<MutableRecords[K]>> {
     const updated = await stampIn(tx, nowMs());
     if (!updated.ok) return updated;
-    const next: RunRecord = { id: runId, header: { diver: "", unitSerial: "", location: "", buddy: "", ...stored?.header, ...changes }, updated: updated.value, deleted: false };
-    const bad = runRecordProblems(next);
-    if (bad.length > 0) return fail({ code: "invalid-input", store: "runRecords", problems: bad });
-    const put = await putRunRecordIn(tx, next);
-    return put.ok ? ok(undefined) : put;
+    const record = applyChange(kind, stored, change, updated.value, kind === "settings" ? undefined : id);
+    const { store, problems } = MUTABLE[kind];
+    const bad = problems(record);
+    if (bad.length > 0) return fail({ code: "invalid-input", store, problems: bad });
+    await putRecordIn(tx, kind, record);
+    return ok(record);
+  }
+
+  async function putRecordIn<K extends MutableKind>(tx: IDBTransaction, kind: K, record: MutableRecords[K]): Promise<void> {
+    const objectStore = tx.objectStore(MUTABLE[kind].store);
+    await request(kind === "settings" ? objectStore.put(wrap(record), SETTINGS_KEY) : objectStore.put(wrap(record)));
+  }
+
+  /** What a deleted record leaves on the device: its tombstone, and nothing that belonged to it (rule 1.3). */
+  async function purgeIn(tx: IDBTransaction, kind: MutableKind, id: string): Promise<void> {
+    if (kind === "runRecord") await purgeRun(tx, id);
+    if (kind === "cellRecord") await purgeCell(tx, id);
+  }
+
+  /** Deletes a record: its tombstone under a fresh stamp. One already deleted keeps the tombstone it has. */
+  async function deleteIn<K extends "runRecord" | "cellRecord" | "reminder">(tx: IDBTransaction, kind: K, id: string): Promise<R<MutableRecords[K]>> {
+    const { store, problems, decode } = MUTABLE[kind];
+    const existing = await getOne(tx, store, id, decode);
+    if (!existing.ok) return existing;
+    let tombstone = existing.value;
+    if (tombstone === undefined || !isTombstone(tombstone)) {
+      const updated = await stampIn(tx, nowMs());
+      if (!updated.ok) return updated;
+      tombstone = tombstoneOf(kind, id, updated.value);
+      const bad = problems(tombstone);
+      if (bad.length > 0) return fail({ code: "invalid-input", store, problems: bad });
+      await putRecordIn(tx, kind, tombstone);
+    }
+    await purgeIn(tx, kind, id);
+    return ok(tombstone);
+  }
+
+  /**
+   * Merges a record from outside this device's own writes with the stored one, field by field, a
+   * tombstone final (sync.md 4.4). Not written when the stored one already holds all of it. When the
+   * result is a tombstone, what belonged to the record leaves the device.
+   */
+  async function mergeIn<K extends MutableKind>(tx: IDBTransaction, kind: K, record: MutableRecords[K]): Promise<R<{ readonly written: boolean; readonly record: MutableRecords[K] }>> {
+    const { store, problems, decode } = MUTABLE[kind];
+    const id = "id" in record ? record.id : SETTINGS_KEY;
+    const existing = await getOne(tx, store, id, decode);
+    if (!existing.ok) return existing;
+    const stored = existing.value;
+    // Merged with itself, a tombstone takes the one form it has.
+    const merged = stored !== undefined ? mergeRecords(kind, stored, record, "import") : isTombstone(record) ? mergeRecords(kind, record, record, "import") : record;
+    const written = stored === undefined || stored.updated !== merged.updated || !sameFields(kind, stored, merged);
+    if (written) {
+      const bad = problems(merged);
+      if (bad.length > 0) return fail({ code: "invalid-input", store, problems: bad });
+      await putRecordIn(tx, kind, merged);
+      const observed = await observeIn(tx, merged.updated);
+      if (!observed.ok) return observed;
+    }
+    if (isTombstone(merged)) await purgeIn(tx, kind, id);
+    return ok({ written, record: written ? merged : (stored ?? merged) });
+  }
+
+  async function saveFormIn<K extends "cellRecord" | "reminder">(tx: IDBTransaction, kind: K, id: string, next: Omit<MutableRecords[K], "updated">, base?: MutableRecords[K]): Promise<R<{ readonly written: boolean; readonly record: MutableRecords[K] }>> {
+    const existing = await getOne(tx, MUTABLE[kind].store, id, MUTABLE[kind].decode);
+    if (!existing.ok) return existing;
+    const stored = existing.value;
+    if (stored !== undefined && (isTombstone(stored) || base === undefined || !sameFields(kind, stored, base))) return ok({ written: false, record: stored });
+    const put = await changeIn(tx, kind, id, stored, formChange(kind, stored, next));
+    return put.ok ? ok({ written: true, record: put.value }) : put;
   }
 
   /** The device record, created on first use with a fresh random id. */
@@ -272,20 +361,6 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     const observed = await observeIn(tx, record.updated);
     if (!observed.ok) return observed;
     return ok({ written: true, record });
-  }
-
-  /** Writes a run record by the merge rules; when the stored result is a tombstone, purges the run. */
-  async function putRunRecordIn(tx: IDBTransaction, record: RunRecord): Promise<R<{ readonly written: boolean; readonly record: RunRecord }>> {
-    const result = await putLatestIn(tx, "runRecords", record.id, record, asRunRecord);
-    if (result.ok && result.value.record.deleted) await purgeRun(tx, record.id);
-    return result;
-  }
-
-  /** Writes a cell record by the merge rules; when the stored result is a tombstone, purges the cell. */
-  async function putCellRecordIn(tx: IDBTransaction, record: CellRecord): Promise<R<{ readonly written: boolean; readonly record: CellRecord }>> {
-    const result = await putLatestIn(tx, "cellRecords", record.id, record, asCellRecord);
-    if (result.ok && result.value.record.deleted) await purgeCell(tx, record.id);
-    return result;
   }
 
   /** True when the run, or the cell, has a stored tombstone. */
@@ -575,7 +650,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     writeRunRecord: async (record: RunRecord): Promise<R<{ readonly written: boolean; readonly record: RunRecord }>> =>
       invalidInput<{ readonly written: boolean; readonly record: RunRecord }>("runRecords", runRecordProblems(record)) ??
-      await write(["runRecords", "runEvents", "drafts", "device"], (tx) => putRunRecordIn(tx, record)),
+      await write(["runRecords", "runEvents", "drafts", "device"], (tx) => mergeIn(tx, "runRecord", record)),
 
     /**
      * Changes fields of an active run's header, over whatever is stored now and in one transaction,
@@ -603,21 +678,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      * events and drafts, in one transaction. Deleting a deleted run returns its tombstone unchanged.
      */
     deleteRun: (runId: string): Promise<R<RunRecord>> =>
-      write(["runRecords", "runEvents", "drafts", "device"], async (tx) => {
-        const existing = await getOne(tx, "runRecords", runId, asRunRecord);
-        if (!existing.ok) return existing;
-        if (existing.value?.deleted === true) {
-          await purgeRun(tx, runId);
-          return ok(existing.value);
-        }
-        const updated = await stampIn(tx, nowMs());
-        if (!updated.ok) return updated;
-        const tombstone: RunRecord = { id: runId, header: { diver: "", buddy: "", location: "", unitSerial: "" }, updated: updated.value, deleted: true };
-        const bad = runRecordProblems(tombstone);
-        if (bad.length > 0) return fail({ code: "invalid-input", store: "runRecords", problems: bad });
-        const put = await putRunRecordIn(tx, tombstone);
-        return put.ok ? ok(put.value.record) : put;
-      }),
+      write(["runRecords", "runEvents", "drafts", "device"], (tx) => deleteIn(tx, "runRecord", runId)),
 
     /** Every run, summarized from its log on each read, newest first. */
     listRuns: (): Promise<R<RunSummary[]>> =>
@@ -652,28 +713,14 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     writeCellRecord: async (record: CellRecord): Promise<R<{ readonly written: boolean; readonly record: CellRecord }>> =>
       invalidInput<{ readonly written: boolean; readonly record: CellRecord }>("cellRecords", cellRecordProblems(record)) ??
-      await write(["cellRecords", "cellEvents", "device"], (tx) => putCellRecordIn(tx, record)),
+      await write(["cellRecords", "cellEvents", "device"], (tx) => mergeIn(tx, "cellRecord", record)),
 
     /**
      * Deletes a cell (engine.md 1.3): writes its tombstone, with its details emptied, and removes
      * its events, in one transaction. Deleting a deleted cell returns its tombstone unchanged.
      */
     deleteCell: (cellId: string): Promise<R<CellRecord>> =>
-      write(["cellRecords", "cellEvents", "device"], async (tx) => {
-        const existing = await getOne(tx, "cellRecords", cellId, asCellRecord);
-        if (!existing.ok) return existing;
-        if (existing.value?.deleted === true) {
-          await purgeCell(tx, cellId);
-          return ok(existing.value);
-        }
-        const updated = await stampIn(tx, nowMs());
-        if (!updated.ok) return updated;
-        const tombstone: CellRecord = { id: cellId, serial: "", sensorType: "", notes: "", updated: updated.value, deleted: true };
-        const bad = cellRecordProblems(tombstone);
-        if (bad.length > 0) return fail({ code: "invalid-input", store: "cellRecords", problems: bad });
-        const put = await putCellRecordIn(tx, tombstone);
-        return put.ok ? ok(put.value.record) : put;
-      }),
+      write(["cellRecords", "cellEvents", "device"], (tx) => deleteIn(tx, "cellRecord", cellId)),
 
     listCellRecords: (): Promise<R<CellRecord[]>> => read(["cellRecords"], (tx) => getAll(tx, "cellRecords", asCellRecord)),
 
@@ -746,42 +793,47 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     listReminders: (): Promise<R<ReminderRecord[]>> => read(["reminders"], (tx) => getAll(tx, "reminders", asReminder)),
 
     /**
-     * Writes a reminder by the merge rules: last write wins by its stamp, a tombstone final. An edit
-     * passes `basedOn`, the stamp of the version it was made from: when the stored version is a
-     * different one (another tab wrote in between), nothing is written and the stored one comes
-     * back, checked in the same transaction as the write, so a stale form cannot overwrite it.
+     * Stores a cell's record from a form: a new one, or the fields the diver changed since `base`, the
+     * version the form opened with (sync.md 4.3). When the stored version holds another value or stamp
+     * by now, because another tab or an import changed it, nothing is written and that version comes
+     * back, so a form never puts an older value back over a newer one.
      */
-    writeReminder: async (record: ReminderRecord, basedOn?: Hlc): Promise<R<{ readonly written: boolean; readonly record: ReminderRecord }>> =>
+    saveCellRecord: (id: string, fields: CellFields, base?: CellRecord): Promise<R<{ readonly written: boolean; readonly record: CellRecord }>> =>
+      write(["cellRecords", "device"], (tx) => saveFormIn(tx, "cellRecord", id, { ...fields, id, deleted: false }, base)),
+
+    /** As `saveCellRecord`, for a reminder. */
+    saveReminder: (id: string, fields: ReminderFields, base?: ReminderRecord): Promise<R<{ readonly written: boolean; readonly record: ReminderRecord }>> =>
+      write(["reminders", "device"], (tx) => saveFormIn(tx, "reminder", id, { ...fields, id, deleted: false }, base)),
+
+    /** Merges one reminder, as an import merges each. */
+    writeReminder: async (record: ReminderRecord): Promise<R<{ readonly written: boolean; readonly record: ReminderRecord }>> =>
       invalidInput<{ readonly written: boolean; readonly record: ReminderRecord }>("reminders", reminderProblems(record)) ??
-      await write(["reminders", "device"], async (tx) => {
-        if (basedOn !== undefined) {
-          const existing = await getOne(tx, "reminders", record.id, asReminder);
-          if (!existing.ok) return existing;
-          if (existing.value !== undefined && existing.value.updated !== basedOn) return ok({ written: false, record: existing.value });
-        }
-        return putLatestIn(tx, "reminders", record.id, record, asReminder);
-      }),
+      await write(["reminders", "device"], (tx) => mergeIn(tx, "reminder", record)),
 
     /** Deletes a reminder: its tombstone, with the title and notes emptied, so the deletion can sync. */
     deleteReminder: (id: string): Promise<R<ReminderRecord>> =>
-      write(["reminders", "device"], async (tx) => {
-        const existing = await getOne(tx, "reminders", id, asReminder);
-        if (!existing.ok) return existing;
-        if (existing.value?.deleted === true) return ok(existing.value);
-        const updated = await stampIn(tx, nowMs());
-        if (!updated.ok) return updated;
-        const tombstone: ReminderRecord = { id, title: "", interval: existing.value?.interval ?? { count: 1, unit: "days" }, noticeDays: 0, notes: "", updated: updated.value, deleted: true };
-        const bad = reminderProblems(tombstone);
-        if (bad.length > 0) return fail({ code: "invalid-input", store: "reminders", problems: bad });
-        const put = await putLatestIn(tx, "reminders", id, tombstone, asReminder);
-        return put.ok ? ok(put.value.record) : put;
-      }),
+      write(["reminders", "device"], (tx) => deleteIn(tx, "reminder", id)),
 
     readSettings: (): Promise<R<Settings | undefined>> => read(["settings"], (tx) => getOne(tx, "settings", SETTINGS_KEY, asSettings)),
 
+    /**
+     * Changes settings: `update` is given the record as stored and names the fields to set or remove,
+     * all in one transaction, so a setting that another tab or an import changed meanwhile stays.
+     */
+    changeSettings: (update: (stored: Settings | undefined) => SettingsChange): Promise<R<Settings>> =>
+      write(["settings", "device"], async (tx) => {
+        const stored = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
+        if (!stored.ok) return stored;
+        const change = update(stored.value);
+        const next: Record<string, unknown> = { ...stored.value, ...change };
+        // A threshold or a signal is a field of its own: one that is not named stays.
+        for (const key of ["linearityThresholds", "signals"] as const) if (change[key] !== undefined) next[key] = { ...stored.value?.[key], ...change[key] };
+        return changeIn(tx, "settings", SETTINGS_KEY, stored.value, changeBetween("settings", stored.value, next as unknown as Omit<Settings, "updated">));
+      }),
+
     writeSettings: async (settings: Settings): Promise<R<{ readonly written: boolean; readonly record: Settings }>> =>
       invalidInput<{ readonly written: boolean; readonly record: Settings }>("settings", settingsProblems(settings)) ??
-      await write(["settings", "device"], (tx) => putLatestIn(tx, "settings", SETTINGS_KEY, settings, asSettings, true)),
+      await write(["settings", "device"], (tx) => mergeIn(tx, "settings", settings)),
 
     /** One versioned JSON document of everything stored, except this device's identity. */
     exportAll: (): Promise<R<ExportDocument>> =>
@@ -863,15 +915,15 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           return ok(undefined);
         };
         for (const record of doc.runRecords) {
-          const result = tally(await putRunRecordIn(tx, record));
+          const result = tally(await mergeIn(tx, "runRecord", record));
           if (!result.ok) return result;
         }
         for (const record of doc.cellRecords) {
-          const result = tally(await putCellRecordIn(tx, record));
+          const result = tally(await mergeIn(tx, "cellRecord", record));
           if (!result.ok) return result;
         }
         for (const record of doc.reminders ?? []) {
-          const result = tally(await putLatestIn(tx, "reminders", record.id, record, asReminder));
+          const result = tally(await mergeIn(tx, "reminder", record));
           if (!result.ok) return result;
         }
 
@@ -939,7 +991,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!result.ok) return result;
         }
         if (doc.settings !== undefined) {
-          const result = tally(await putLatestIn(tx, "settings", SETTINGS_KEY, doc.settings, asSettings, true));
+          const result = tally(await mergeIn(tx, "settings", doc.settings));
           if (!result.ok) return result;
         }
         const stamps = [...doc.runEvents, ...doc.cellEvents].map((event) => event.hlc);

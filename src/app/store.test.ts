@@ -1,12 +1,12 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { completeStep, reopenStep, resumeRun, skipStep } from "../engine";
+import { DEFAULT_LINEARITY_THRESHOLDS, completeStep, reopenStep, resumeRun, skipStep } from "../engine";
 import { installEvent } from "./cellActions";
 import { currentContent } from "./content";
 import { spendIds } from "./runner/completions";
 import { startList } from "./start";
 import { startBasis } from "./startBasis";
-import { deleteSpentDrafts, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, settingsWith, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
+import { deleteSpentDrafts, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 /** The run as this tab holds it now, as a screen would pass it. */
@@ -115,9 +115,7 @@ describe("reads that overlap", () => {
     // Another tab's write: stored directly, then this tab reads everything again.
     const stored = await repo.readSettings();
     if (!stored.ok || stored.value === undefined) throw new Error("No settings");
-    const stamp = await repo.nextStamp();
-    if (!stamp.ok) throw new Error("No stamp");
-    expect((await repo.writeSettings(settingsWith(stored.value, { pressureUnit: "psi" }, stamp.value))).ok).toBe(true);
+    expect((await repo.changeSettings(() => ({ pressureUnit: "psi" }))).ok).toBe(true);
     await reload();
     expect(useApp.getState().settings?.pressureUnit).toBe("psi");
   });
@@ -220,8 +218,25 @@ describe("a run or a cell another tab deleted first", () => {
     // Another tab deletes the cell, and this tab has not read it again yet.
     expect((await repo.deleteCell(saved.cellId)).ok).toBe(true);
     expect(await recordCellEvent((context) => installEvent(cell.state, "1", context))).toEqual({ ok: false, deleted: true });
-    expect(await saveCellRecord({ serial: "A-2", sensorType: "R22D", notes: "" }, saved.cellId)).toEqual({ ok: false, deleted: true });
+    expect(await saveCellRecord({ serial: "A-2", sensorType: "R22D", notes: "" }, cell.record)).toEqual({ ok: false, deleted: true });
     expect(await repo.listCellEvents(saved.cellId)).toEqual({ ok: true, value: [] });
+  });
+});
+
+describe("a cell edited after its record changed", () => {
+  it("is refused, and keeps the newer version, whichever stamp that carries", async () => {
+    await openApp(new IDBFactory());
+    const saved = await saveCellRecord({ serial: "A-1", sensorType: "R22D", notes: "" });
+    if (!saved.ok) throw new Error("The cell was not saved");
+    const record = () => useApp.getState().cells.find((entry) => entry.record.id === saved.cellId)?.record;
+    const opened = record();
+    expect(await saveCellRecord({ serial: "A-1", sensorType: "R22D", notes: "", doNotUseAfter: "2027-06" }, opened)).toMatchObject({ ok: true });
+    expect(await saveCellRecord({ serial: "A-1", sensorType: "R22D", notes: "spare" }, opened)).toEqual({ ok: false, conflict: true });
+    expect(record()).toMatchObject({ doNotUseAfter: "2027-06", notes: "" });
+    // From the version now stored, it is saved, and the date keeps the stamp of its own write.
+    const newer = record();
+    expect(await saveCellRecord({ serial: "A-1", sensorType: "R22D", notes: "spare", doNotUseAfter: "2027-06" }, newer)).toMatchObject({ ok: true });
+    expect(record()?.fieldStamps?.stamps.doNotUseAfter).toBe(newer?.updated);
   });
 });
 
@@ -376,13 +391,32 @@ describe("a return found due", () => {
 });
 
 const STAMP = "1797000000000-0000-device1";
-const LATER = "1797000001000-0000-device1";
 const ACK = { at: "2026-12-19T13:00:00.000Z", noticeVersion: NOTICE_VERSION };
 
 describe("settings writes", () => {
-  it("keeps every stored field when one changes, and removes a field given as undefined", () => {
-    const stored = { pressureUnit: "bar", idleGapThresholdSeconds: 1800, generation: "gen1", diverName: "Ana", acknowledgement: ACK, updated: STAMP } as const;
-    expect(settingsWith(stored, { pressureUnit: "psi", diverName: undefined }, LATER)).toEqual({ pressureUnit: "psi", idleGapThresholdSeconds: 1800, generation: "gen1", acknowledgement: ACK, updated: LATER });
+  it("keeps every stored field when one changes, and removes a field given as undefined", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ pressureUnit: "bar", idleGapThresholdSeconds: 1800, generation: "gen1", diverName: "Ana", acknowledgement: ACK })).toBeUndefined();
+    expect(await updateSettings({ pressureUnit: "psi", diverName: undefined })).toBeUndefined();
+    const { updated, fieldStamps, ...fields } = useApp.getState().settings ?? { updated: "" };
+    expect(fields).toEqual({ pressureUnit: "psi", idleGapThresholdSeconds: 1800, generation: "gen1", acknowledgement: ACK });
+    // Only what changed carries the new stamp, and a field that stays on the device carries none.
+    expect(fieldStamps?.at).toBe(updated);
+    expect(fieldStamps?.stamps.pressureUnit).toBe(updated);
+    expect((fieldStamps?.stamps.generation ?? "") < updated).toBe(true);
+    expect(fieldStamps?.stamps).not.toHaveProperty("diverName");
+  });
+
+  it("stores no threshold, signal, or idle gap that the diver did not set", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar" })).toBeUndefined();
+    expect(await updateSettings({ linearityThresholds: { absolute: 0.06 } })).toBeUndefined();
+    expect(await updateSettings({ signals: { sound: false } })).toBeUndefined();
+    const settings = useApp.getState().settings;
+    expect(settings).toMatchObject({ linearityThresholds: { absolute: 0.06 }, signals: { sound: false } });
+    expect(Object.keys(settings?.fieldStamps?.stamps ?? {}).sort()).toEqual(["generation", "linearityThresholds.absolute", "pressureUnit", "signals.sound"]);
+    expect(thresholds(settings)).toEqual({ ...DEFAULT_LINEARITY_THRESHOLDS, absolute: 0.06 });
+    expect(signalSettings(settings)).toEqual({ sound: false, vibration: true });
   });
 
   it("puts the record the repository returns into app state", async () => {
@@ -390,9 +424,8 @@ describe("settings writes", () => {
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
     expect(await updateSettings({ generation: "gen2", pressureUnit: "bar", acknowledgement: ACK })).toBeUndefined();
-    // The repository keeps the newer stored copy when a write loses the merge; app state must show that copy.
     const stored = { ...useApp.getState().settings, pressureUnit: "psi" } as const;
-    const writeSettings = vi.spyOn(repo, "writeSettings").mockResolvedValueOnce({ ok: true, value: { written: false, record: stored as never } });
+    const writeSettings = vi.spyOn(repo, "changeSettings").mockResolvedValueOnce({ ok: true, value: stored as never });
     expect(await updateSettings({ pressureUnit: "bar" })).toBeUndefined();
     expect(writeSettings).toHaveBeenCalledOnce();
     expect(useApp.getState().settings?.pressureUnit).toBe("psi");

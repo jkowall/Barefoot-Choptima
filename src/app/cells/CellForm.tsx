@@ -10,8 +10,7 @@ import { CELL_SERIAL_MAX_LENGTH, CELL_TYPE_MAX_LENGTH, NOTE_MAX_LENGTH } from ".
 import { saveCellRecord } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { CELL_FORM } from "../words";
-
-type Fields = Omit<CellRecord, "id" | "updated" | "deleted">;
+import type { CellFields } from "../../storage";
 
 /** Checks of what is typed. Every date is checked by the engine's own parsers, so 2026-02-30 is refused. */
 export function cellFormProblems(input: { serial: string; month: string; label: string; unpackaged: string }) {
@@ -27,7 +26,7 @@ export function cellFormProblems(input: { serial: string; month: string; label: 
 }
 
 /** The record fields from what is typed: trimmed, and a date left empty is left out. */
-export function cellFields(input: { serial: string; sensorType: string; month: string; label: string; unpackaged: string; notes: string }): Fields {
+export function cellFields(input: { serial: string; sensorType: string; month: string; label: string; unpackaged: string; notes: string }): CellFields {
   const month = input.month.trim();
   const label = input.label.trim();
   const unpackaged = input.unpackaged.trim();
@@ -54,6 +53,8 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
   const [label, setLabel] = useState(record?.doNotUseAfter ?? "");
   const [unpackaged, setUnpackaged] = useState(record?.unpackagedOn ?? "");
   const [notes, setNotes] = useState(record?.notes ?? "");
+  // The version the form opened with: a change made since, in another tab or by an import, is kept.
+  const [base] = useState(record);
   const [tried, setTried] = useState(false);
   const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const [saving, setSaving] = useState(false);
@@ -67,7 +68,7 @@ export function CellForm({ record, onDone }: { readonly record?: CellRecord; rea
     setTried(true);
     if (problems.serial || problems.month || problems.label || problems.unpackaged) return;
     setSaving(true);
-    const outcome = await saveCellRecord(cellFields({ serial, sensorType, month, label, unpackaged, notes }), record?.id);
+    const outcome = await saveCellRecord(cellFields({ serial, sensorType, month, label, unpackaged, notes }), base);
     setSaving(false);
     setMessage(cellOutcomeMessage(outcome));
     if (outcome.ok) onDone(outcome.cellId);

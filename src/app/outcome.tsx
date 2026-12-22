@@ -45,6 +45,7 @@ export function outcomeMessage(outcome: { readonly ok: true } | IssueFailure, st
 export function cellOutcomeMessage(outcome: CellOutcome | undefined): ScreenMessage | undefined {
   if (outcome === undefined || outcome.ok || "busy" in outcome) return undefined;
   if ("deleted" in outcome) return { title: ERRORS.commandTitle, body: ERRORS.cellDeletedBody };
+  if ("conflict" in outcome) return { title: ERRORS.notSavedTitle, body: ERRORS.cellChangedBody };
   return { title: ERRORS.notSavedTitle, body: ERRORS.notSavedBody };
 }
 

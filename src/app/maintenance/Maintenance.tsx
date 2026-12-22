@@ -76,7 +76,7 @@ export function Maintenance() {
     // The date at the moment of the click, not the display clock, which ticks once a minute.
     const fields: ReminderFields = { title: reminder.title, interval: reminder.interval, noticeDays: reminder.noticeDays, notes: reminder.notes, lastDoneOn: todayAtAction() };
     // Based on the version shown: a completion or edit from another tab in between is not overwritten.
-    const outcome = await saveReminder(fields, reminder.id, reminder.updated);
+    const outcome = await saveReminder(fields, reminder);
     setFailed(!outcome.ok);
   };
 
@@ -229,6 +229,8 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
   const [notes, setNotes] = useState(reminder?.notes ?? "");
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<"storage" | "conflict" | "deleted" | undefined>(undefined);
+  // The version the form opened with, so a change made since, in another tab or by an import, is kept.
+  const [base] = useState(reminder);
   // One save at a time: a second submit before the first settles would store a second new reminder.
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
@@ -256,8 +258,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
     inFlight.current = true;
     setSaving(true);
     try {
-      // Based on the version the form opened with, so a change made since in another tab is kept.
-      const outcome = await saveReminder(fields, reminder?.id, reminder?.updated);
+      const outcome = await saveReminder(fields, base);
       if (outcome.ok) onDone();
       else setFailed("conflict" in outcome ? "conflict" : "deleted" in outcome ? "deleted" : "storage");
     } finally {

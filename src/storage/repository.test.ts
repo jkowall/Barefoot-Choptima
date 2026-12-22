@@ -657,12 +657,12 @@ describe("records, drafts, settings, cells", () => {
       updated: value(await repo.nextStamp()),
     };
     value(await repo.writeSettings(full));
-    expect(value(await repo.readSettings())).toEqual(full);
+    expect(value(await repo.readSettings())).toMatchObject(full);
     const doc = value(await repo.exportAll());
-    expect(doc.settings).toEqual(full);
+    expect(doc.settings).toMatchObject(full);
     const target = await testEnvironment("settings-target").open();
     value(await target.importAll(JSON.parse(JSON.stringify(doc))));
-    expect(value(await target.readSettings())).toEqual(full);
+    expect(value(await target.readSettings())).toEqual(doc.settings);
     const bad = { ...doc, settings: { ...full, staleBuildThresholdSeconds: 60 } };
     expect(await target.importAll(bad)).toEqual({ ok: false, error: { code: "invalid-import", problems: ["settings.staleBuildThresholdSeconds is not a whole number from 3600 to 604800"] } });
   });
@@ -713,15 +713,17 @@ describe("records, drafts, settings, cells", () => {
     const opened: ReminderRecord = { id, title: "Annual service", interval: { count: 12, unit: "months" }, lastDoneOn: "2026-03-01", noticeDays: 30, notes: "", updated: value(await repo.nextStamp()), deleted: false };
     value(await repo.writeReminder(opened));
     // Tab B records Done today, based on the version it shows.
-    const done = { ...opened, lastDoneOn: "2026-12-21", updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeReminder(done, opened.updated)).written).toBe(true);
-    // Tab A saves a notes change from the form it opened before, with a fresh stamp: refused.
-    const stale = { ...opened, notes: "New O-rings", updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeReminder(stale, opened.updated))).toEqual({ written: false, record: done });
-    expect(value(await repo.listReminders())).toEqual([done]);
-    // Based on the version now stored, the edit is written.
-    const fresh = { ...done, notes: "New O-rings", updated: value(await repo.nextStamp()) };
-    expect(value(await repo.writeReminder(fresh, done.updated)).written).toBe(true);
+    const fields = { title: opened.title, interval: opened.interval, noticeDays: 30, notes: "" };
+    const done = value(await repo.saveReminder(id, { ...fields, lastDoneOn: "2026-12-21" }, opened));
+    expect(done).toMatchObject({ written: true, record: { lastDoneOn: "2026-12-21" } });
+    // Tab A saves a notes change from the form it opened before: refused.
+    const stale = { ...fields, lastDoneOn: "2026-03-01", notes: "New O-rings" };
+    expect(value(await repo.saveReminder(id, stale, opened))).toEqual({ written: false, record: done.record });
+    expect(value(await repo.listReminders())).toEqual([done.record]);
+    // Based on the version now stored, the edit is written, and stamps the notes alone.
+    const fresh = value(await repo.saveReminder(id, { ...stale, lastDoneOn: "2026-12-21" }, done.record));
+    expect(fresh.written).toBe(true);
+    expect(fresh.record.fieldStamps?.stamps).toMatchObject({ title: opened.updated, lastDoneOn: done.record.updated, notes: fresh.record.updated });
   });
 
   it("reminders travel in the export, merge on import, and a document without them still imports", async () => {
@@ -836,7 +838,7 @@ describe("export and import", () => {
 
   it("exports one versioned document of everything, and it survives JSON", async () => {
     const { doc } = await populated();
-    expect(doc).toMatchObject({ format: "barefoot-choptima-export", version: 2, exportedAt: new Date(BASE_MS).toISOString() });
+    expect(doc).toMatchObject({ format: "barefoot-choptima-export", version: 3, exportedAt: new Date(BASE_MS).toISOString() });
     expect(doc.runEvents).toHaveLength(2);
     expect(doc.runRecords).toHaveLength(1);
     expect(doc.drafts).toHaveLength(1);
@@ -999,7 +1001,7 @@ describe("export and import", () => {
     const { doc } = await populated();
     const target = await testEnvironment("bad-import").open();
     expect(await target.importAll({ format: "something-else" })).toMatchObject({ ok: false, error: { code: "invalid-import" } });
-    expect(await target.importAll({ ...doc, version: 3 })).toEqual({ ok: false, error: { code: "newer-import", version: 3 } });
+    expect(await target.importAll({ ...doc, version: 4 })).toEqual({ ok: false, error: { code: "newer-import", version: 4 } });
     const broken = { ...doc, runEvents: [{ ...doc.runEvents[0], hlc: "nope" }] };
     expect(await target.importAll(broken)).toEqual({ ok: false, error: { code: "invalid-import", problems: ["runEvents[0].hlc is not a clock stamp"] } });
     expect(value(await target.listRuns())).toEqual([]);

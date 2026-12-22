@@ -114,7 +114,7 @@ for (const generation of ["gen1", "gen2"] as const) {
       const confirming = shown("survival");
       expect(confirming.acknowledgements).toMatchObject([{ kind: "expired-cell", detail: { serial: "OLD-1" } }]);
       expect(await startList({ kind: "survival" }, generation)).toEqual(CHANGED);
-      expect(await saveCellRecord({ serial: "OLD-2", sensorType: "R22D", notes: "", doNotUseAfter: "2025-01" }, saved.cellId)).toMatchObject({ ok: true });
+      expect(await saveCellRecord({ serial: "OLD-2", sensorType: "R22D", notes: "", doNotUseAfter: "2025-01" }, cell.record)).toMatchObject({ ok: true });
       expect(await startList({ kind: "survival" }, generation, confirming)).toEqual(CHANGED);
       expect(await startList({ kind: "survival" }, generation, shown("survival"))).toMatchObject({ ok: true });
     });

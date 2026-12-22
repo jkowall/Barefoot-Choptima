@@ -102,7 +102,7 @@ export const MAINTENANCE = {
   notesLabel: "Notes",
   save: "Save reminder",
   cancel: "Cancel",
-  changedElsewhere: "This reminder was changed in another tab, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
+  changedElsewhere: "This reminder was changed in another tab or by an import, and that newer version is kept. It is shown in the list below. Select Cancel, then select Edit on the reminder to change it again.",
   deletedElsewhere: "This reminder was deleted in another tab, so these changes cannot be saved. Select Cancel to close the form. To keep the job, select Add a reminder and enter it again.",
   deleteTitle: "Delete this reminder?",
   deleteBody: (title: string) => `"${title}" is removed from this device. This cannot be undone.`,
@@ -1003,6 +1003,7 @@ export const ERRORS = {
   notSavedBody: "The action was not saved on this device, so nothing was recorded. Try again.",
   /** Another tab or window deleted the run or the cell first, so storage kept nothing (title: commandTitle). */
   runDeletedBody: "This run was deleted in another tab or window of the app, so nothing was recorded.",
+  cellChangedBody: "This cell's record changed after you opened this form, in another tab or by an import. The newer version is kept, and nothing you typed here was saved. Select Cancel, then edit the cell again to change it.",
   cellDeletedBody: "This cell was deleted in another tab or window of the app, so nothing was recorded.",
   /** Another tab or window changed the run after this one checked the action (title: commandTitle). */
   runChangedBody: "This run changed in another tab or window of the app, so nothing was recorded. Check the step as it stands now, then try again.",

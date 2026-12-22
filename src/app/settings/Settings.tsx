@@ -371,8 +371,8 @@ function TimesGroup({ settings }: { readonly settings: Settings }) {
 function ThresholdsGroup({ settings }: { readonly settings: Settings }) {
   const current = thresholds(settings);
   const { failed, save } = useSave();
-  // Merged into the stored thresholds in the write queue, so a quick second edit keeps the first.
-  const saveOne = (key: keyof LinearityThresholds) => (fraction: number) => save((stored) => ({ linearityThresholds: { ...thresholds(stored), [key]: fraction } }));
+  // One threshold is written alone: the other stays as stored, or at its default.
+  const saveOne = (key: keyof LinearityThresholds) => (fraction: number) => save({ linearityThresholds: { [key]: fraction } });
   const bounds = SETTINGS.thresholdBounds(`${MIN_PERCENT}%`, `${MAX_PERCENT}%`);
   const refused = SETTINGS.thresholdRefused(MIN_PERCENT, MAX_PERCENT);
   return (
@@ -418,8 +418,8 @@ function SignalsGroup({ settings }: { readonly settings: Settings }) {
   return (
     <Group id="settings-signals" title={SETTINGS.signalsTitle}>
       <p className="bf-panel__note">{SETTINGS.signalsIntro}</p>
-      <Toggle checked={signals.sound} label={SETTINGS.sound} onChange={(sound) => void save((stored) => ({ signals: { ...signalSettings(stored), sound } }))} />
-      <Toggle checked={signals.vibration} description={SETTINGS.vibrationHint} label={SETTINGS.vibration} onChange={(vibration) => void save((stored) => ({ signals: { ...signalSettings(stored), vibration } }))} />
+      <Toggle checked={signals.sound} label={SETTINGS.sound} onChange={(sound) => void save({ signals: { sound } })} />
+      <Toggle checked={signals.vibration} description={SETTINGS.vibrationHint} label={SETTINGS.vibration} onChange={(vibration) => void save({ signals: { vibration } })} />
       <NotSaved failed={failed} />
     </Group>
   );

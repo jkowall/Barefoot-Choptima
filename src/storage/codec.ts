@@ -18,6 +18,7 @@ import {
   REMINDER_NOTICE_MAX_DAYS,
   REMINDER_TITLE_MAX_LENGTH,
 } from "../engine/reminders/types";
+import { fieldStampProblems } from "./merge";
 import type { DeviceMeta, Settings, StepDraft } from "./types";
 import { isRig } from "../rig/config";
 import {
@@ -84,8 +85,11 @@ function count(o: Fields, key: string, path: string, problems: Problems): void {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) problems.push(`${path}.${key} is not a non-negative number`);
 }
 
-/** Optional cell check thresholds: each a finite number above 0 and at most 1 (engine.md 5.15). */
-function thresholds(o: Fields, path: string, problems: Problems): void {
+/**
+ * Optional cell check thresholds: each a finite number above 0 and at most 1 (engine.md 5.15). A
+ * run's end records both; settings may hold one, the other at its default.
+ */
+function thresholds(o: Fields, path: string, problems: Problems, eachOptional = false): void {
   const value = o.linearityThresholds;
   if (value === undefined) return;
   if (!isObject(value)) {
@@ -94,6 +98,7 @@ function thresholds(o: Fields, path: string, problems: Problems): void {
   }
   for (const key of ["betweenCells", "absolute"]) {
     const field = value[key];
+    if (field === undefined && eachOptional) continue;
     if (typeof field !== "number" || !Number.isFinite(field) || field <= 0 || field > 1) {
       problems.push(`${path}.linearityThresholds.${key} is not a number above 0 and at most 1`);
     }
@@ -298,6 +303,7 @@ export function runRecordProblems(value: unknown, path = "runRecord"): readonly 
       problems.push(`${path}.header.surfacePressure is not a string of at most ${SURFACE_PRESSURE_MAX_LENGTH.toString()} characters`);
     }
   }
+  problems.push(...fieldStampProblems("runRecord", value, path));
   return problems;
 }
 
@@ -320,6 +326,7 @@ export function cellRecordProblems(value: unknown, path = "cellRecord"): readonl
   }
   const opened = value.unpackagedOn;
   if (opened !== undefined && (typeof opened !== "string" || parseCalendarDate(opened) === undefined)) problems.push(`${path}.unpackagedOn is not a real YYYY-MM-DD date`);
+  problems.push(...fieldStampProblems("cellRecord", value, path));
   return problems;
 }
 
@@ -353,11 +360,11 @@ export function settingsProblems(value: unknown, path = "settings"): readonly st
   const problems: Problems = [];
   if (!isObject(value)) return [`${path} is not an object`];
   oneOf(value, "pressureUnit", ["bar", "psi"], path, problems);
-  wholeInRange(value, "idleGapThresholdSeconds", IDLE_GAP_MIN_SECONDS, IDLE_GAP_MAX_SECONDS, path, problems);
+  if (value.idleGapThresholdSeconds !== undefined) wholeInRange(value, "idleGapThresholdSeconds", IDLE_GAP_MIN_SECONDS, IDLE_GAP_MAX_SECONDS, path, problems);
   oneOf(value, "generation", GENERATIONS, path, problems, true);
   if (value.rig !== undefined && !isRig(value.rig)) problems.push(`${path}.rig is invalid`);
   hlc(value, "updated", path, problems);
-  thresholds(value, path, problems);
+  thresholds(value, path, problems, true);
   trimmedText(value, "diverName", DIVER_NAME_MAX_LENGTH, path, problems);
   trimmedText(value, "unitSerial", UNIT_SERIAL_MAX_LENGTH, path, problems);
   if (value.staleBuildThresholdSeconds !== undefined) {
@@ -367,8 +374,7 @@ export function settingsProblems(value: unknown, path = "settings"): readonly st
   if (signals !== undefined) {
     if (!isObject(signals)) problems.push(`${path}.signals is not an object`);
     else {
-      boolean(signals, "sound", `${path}.signals`, problems);
-      boolean(signals, "vibration", `${path}.signals`, problems);
+      for (const key of ["sound", "vibration"]) if (signals[key] !== undefined) boolean(signals, key, `${path}.signals`, problems);
     }
   }
   oneOf(value, "theme", THEME_SETTINGS, path, problems, true);
@@ -383,6 +389,7 @@ export function settingsProblems(value: unknown, path = "settings"): readonly st
       wholeInRange(acknowledgement, "noticeVersion", 1, Number.MAX_SAFE_INTEGER, `${path}.acknowledgement`, problems);
     }
   }
+  problems.push(...fieldStampProblems("settings", value, path));
   return problems;
 }
 
@@ -419,6 +426,7 @@ export function reminderProblems(value: unknown, path = "reminder"): readonly st
   wholeInRange(value, "noticeDays", 0, REMINDER_NOTICE_MAX_DAYS, path, problems);
   const done = value.lastDoneOn;
   if (done !== undefined && (typeof done !== "string" || parseCalendarDate(done) === undefined)) problems.push(`${path}.lastDoneOn is not a real YYYY-MM-DD date`);
+  problems.push(...fieldStampProblems("reminder", value, path));
   return problems;
 }
 

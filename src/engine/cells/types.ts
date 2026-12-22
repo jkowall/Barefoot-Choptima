@@ -7,14 +7,14 @@
  * and merges cleanly across devices. Nothing here imports React or storage.
  */
 import type { CellPosition, ReadingGas } from "../../checklists/types";
-import type { Hlc, Instant, LinearityThresholds } from "../types";
+import type { FieldStamps, Hlc, Instant, LinearityThresholds } from "../types";
 
 /** A calendar month, "YYYY-MM". */
 export type YearMonth = string;
 /** A calendar date, "YYYY-MM-DD". Dates are calendar dates, not instants: no time zone applies. */
 export type CalendarDate = string;
 
-/** The mutable facts about a cell. Last write wins by `updated`. */
+/** The mutable facts about a cell. Last write wins, field by field (documentation/sync.md section 4). */
 export interface CellRecord {
   /** UUIDv7. */
   readonly id: string;
@@ -29,6 +29,7 @@ export interface CellRecord {
   readonly notes: string;
   readonly updated: Hlc;
   readonly deleted: boolean;
+  readonly fieldStamps?: FieldStamps;
 }
 
 interface CellEventBase {

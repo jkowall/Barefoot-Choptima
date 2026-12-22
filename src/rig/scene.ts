@@ -110,7 +110,7 @@ function release(root: T.Object3D) {
 }
 
 export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneration, media: Media,
-  options: UnitOptions, mount: Rig["mount"], compact: boolean,
+  options: UnitOptions, mount: Rig["mount"],
   pick: (part: Selection) => void, report: (details: Details) => void, lost: () => void,
   hover?: (label: string) => void, onFace?: (face: Face) => void, onPlayback?: (state: Playback) => void) {
   const scene = new T.Scene(), world = new T.Group();
@@ -157,17 +157,17 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
   if (!context) { release(world); throw new Error("WebGL 2 unavailable"); }
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.25 : 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = .95;
-  renderer.shadowMap.enabled = !compact;
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const ambient = new T.HemisphereLight(0xffffff, 0xc2b8a6, .53);
   const key = new T.DirectionalLight(0xfff9ef, 2.44);
   const keyOffset = new T.Vector3(3.6, 4.4, 4.1);
   key.position.copy(keyOffset);
-  key.castShadow = !compact;
+  key.castShadow = true;
   key.shadow.mapSize.setScalar(1024);
   key.shadow.camera = new T.OrthographicCamera(-1, 1, 1, -1, 4, 10);
   key.shadow.radius = 2.4;
@@ -176,7 +176,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   scene.add(world, ambient, key, key.target, rim);
   const room = new RoomEnvironment();
   const generator = new T.PMREMGenerator(renderer);
-  const lighting = generator.fromScene(room, .04, .1, 100, { size: compact ? 64 : 128 });
+  const lighting = generator.fromScene(room, .04, .1, 100, { size: 128 });
   scene.environment = lighting.texture;
   scene.environmentIntensity = .51;
   room.dispose();
@@ -185,7 +185,6 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, .01, 20);
   camera.position.set(0, 0, 5);
   const controls = new OrbitControls(camera, canvas);
-  controls.enabled = !compact;
   controls.minZoom = .2;
   controls.maxZoom = 200;
   controls.rotateSpeed = .7;
@@ -352,7 +351,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       end.zoom = Math.min(end.zoom, 2 * Math.min(1, ratio) / minSpan);
     }
     stopFlight();
-    if (smooth && !motion.matches && !compact) {
+    if (smooth && !motion.matches) {
       const start = { direction: direction(), target: controls.target.clone(), zoom: camera.zoom };
       const begin = performance.now();
       flight = time => {
@@ -365,7 +364,6 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   }
 
   function lightSubject() {
-    if (compact) return;
     const bounds = new T.Box3();
     const measure = () => bounds.union(projectedBounds(world, keyOffset,
       obj => obj.castShadow && (!focused || surfaces.has(obj))));
@@ -630,7 +628,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     clip?.visible(inView, performance.now());
     if (inView && clip) schedule();
   }, { threshold: .35 });
-  if (!compact) visibility.observe(canvas);
+  visibility.observe(canvas);
   // A theme switch changes the tokens without a new view.
   const theme = new MutationObserver(() => { paint(); schedule(); });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

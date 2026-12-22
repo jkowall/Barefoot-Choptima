@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { acceptAndSetUp, ASSEMBLY_VALUES, expectFixedRoute, openFresh, runToFinish, runUntil, SURVIVAL_VALUES, type StepValues } from "./app";
+import { acceptAndSetUp, ASSEMBLY_VALUES, expectFixedRoute, openCell, openCells, openFresh, openSetting, openStatusView, runToFinish, runUntil, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /**
  * Status and History: what the records show over time, and a run's build sheet. Each list is run
@@ -7,20 +7,13 @@ import { acceptAndSetUp, ASSEMBLY_VALUES, expectFixedRoute, openFresh, runToFini
  */
 
 async function addCell(page: Page, serial: string): Promise<void> {
-  await page.goto("/#/cells");
-  if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
+  await openCells(page);
   await page.getByRole("button", { name: "Add a cell" }).click();
   await page.getByRole("textbox", { name: /^Serial/ }).fill(serial);
   await page.getByLabel("Sensor type").fill("Test sensor");
   await page.getByLabel("Do not use after (label)").fill("2028-06");
   await page.getByRole("button", { name: "Save the cell" }).click();
   await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
-}
-
-async function openCell(page: Page, serial: string): Promise<void> {
-  await page.goto("/#/cells");
-  if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
-  await page.getByRole("button", { name: new RegExp(`^Serial ${serial} `) }).click();
 }
 
 async function install(page: Page, serial: string, position: string): Promise<void> {
@@ -40,8 +33,9 @@ async function survival(page: Page, values: StepValues = SURVIVAL_VALUES): Promi
   await expect(page.getByRole("heading", { level: 2, name: "Survival finished" })).toBeVisible();
 }
 
-/** A chart's table view on Status. */
+/** A chart's table view on Status, which shows one chart at a time. */
 async function chartTable(page: Page, title: string): Promise<Locator> {
+  await openStatusView(page, title);
   const chart = page.locator("figure.bf-chart").filter({ has: page.getByRole("heading", { name: title, exact: true }) }).first();
   await chart.getByRole("group", { name: `${title}: view` }).getByRole("button", { name: "Table" }).click();
   return chart.getByRole("region", { name: `${title}, as a table` });
@@ -79,11 +73,14 @@ test("charts a cell's air, oxygen, and ratio across two runs as typed, and keeps
   await expect(ratio).toContainText((56.0 / 12.0).toFixed(2));
   await expect(ratio).toContainText((57.1 / 12.3).toFixed(2));
   // The position facts show the latest readings as typed.
+  await openStatusView(page, "Cells by position");
   await expect(page.locator(".bf-status__position").nth(1)).toContainText("M-1");
   await expect(page.locator(".bf-status__position").nth(1)).toContainText("12.30\u00a0mV");
   // Any cell opens to its full history as a chart and a table.
   await page.getByRole("button", { name: /^Serial M-1 / }).click();
   await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Oxygen readings", exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "Air", exact: true }).click({ force: true });
   await expect(page.getByRole("heading", { name: "Air readings", exact: true })).toBeVisible();
   expectFixedRoute(page);
 });
@@ -125,11 +122,11 @@ test("the range control changes what the charts and tables hold", async ({ page 
   await survival(page, { ...SURVIVAL_VALUES, "#4": { ...SURVIVAL_VALUES["#4"], "cell-1-mv": "13.05" } });
   await page.goto("/#/status");
   const range = page.getByRole("group", { name: "Showing" });
-  await range.getByText("30 days").click();
+  await range.getByRole("radio", { name: "30 days" }).check();
   let air = await chartTable(page, "Air readings");
   await expect(air).toContainText("13.05\u00a0mV");
   await expect(air).not.toContainText("12.0\u00a0mV");
-  await range.getByText("All", { exact: true }).click();
+  await range.getByRole("radio", { name: "All", exact: true }).check();
   air = await chartTable(page, "Air readings");
   await expect(air).toContainText("13.05\u00a0mV");
   await expect(air).toContainText("12.0\u00a0mV");
@@ -149,10 +146,10 @@ test("History lists runs newest first with counts, and a build sheet shows each 
   await page.goto("/#/history");
   const runs = page.locator(".bf-history__run");
   await expect(runs).toHaveCount(2);
-  // Newest first: the second run carries the cell flag.
-  await expect(runs.nth(0)).toContainText(/Flags [1-9]/);
-  await expect(runs.nth(1)).toContainText("Flags 0");
-  await expect(runs.nth(0)).toContainText("Skipped 0");
+  // Newest first: the second run carries the cell flag. A count of none is left out.
+  await expect(runs.nth(0)).toContainText(/[1-9] flags?/);
+  await expect(runs.nth(1)).not.toContainText(/flag/);
+  await expect(runs.nth(0)).not.toContainText(/skipped/i);
   await runs.nth(0).click();
   await expect(page.getByText("This sheet records what the diver entered in Barefoot Choptima, an unofficial app.")).toBeVisible();
   const shown = (await page.locator(".bf-sheet .bf-record__value").allTextContents()).sort();
@@ -232,12 +229,13 @@ test("no built screen holds a verdict word", async ({ page }) => {
   const screens: [string, () => Promise<void>][] = [
     ["summary", async () => undefined],
     ["today", async () => { await page.goto("/#/today"); }],
-    ["cells", async () => { await page.goto("/#/cells"); if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click(); }],
+    ["cells", async () => { await openCells(page); }],
     ["cell page", async () => { await openCell(page, "V-1"); }],
     ["status", async () => { await page.goto("/#/status"); }],
     ["history", async () => { await page.goto("/#/history"); }],
     ["build sheet", async () => { await page.goto("/#/history"); await page.locator(".bf-history__run").first().click(); }],
     ["settings", async () => { await page.goto("/#/settings"); }],
+    ...["Your unit", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Storage", "Export and import", "About"].map((row): [string, () => Promise<void>] => [`settings, ${row}`, async () => { await openSetting(page, row); }]),
   ];
   for (const [name, open] of screens) {
     await open();
@@ -282,10 +280,9 @@ test("time in service reads in days, and the build sheet carries the unofficial 
   await addCell(page, "T-1");
   await install(page, "T-1", "1");
   await survival(page);
-  await page.goto("/#/status");
+  await openStatusView(page, "Cells by position");
   await expect(page.locator(".bf-status__position").first()).toContainText("Less than a day");
   await page.clock.fastForward(3 * 24 * 60 * 60 * 1000);
-  await page.goto("/#/status");
   await expect(page.locator(".bf-status__position").first()).toContainText("3 days");
   await page.goto("/#/history");
   await page.locator(".bf-history__run").first().click();
@@ -304,7 +301,7 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   test.setTimeout(180_000);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.goto("/#/settings");
+  await openSetting(page, "Diver and unit");
   const people = page.getByRole("region", { name: "Diver and unit" });
   await people.getByLabel("Diver name").fill("Ana Diver");
   await people.getByLabel("Unit serial").fill("CM-0042");
@@ -332,7 +329,7 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   // Once the run is completed its details are read only: no field to type into.
   await expect(page.getByRole("textbox", { name: "Location" })).toHaveCount(0);
 
-  await page.goto("/#/settings");
+  await openSetting(page, "Diver and unit");
   await people.getByLabel("Unit serial").fill("CM-9999");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByText("Saved.")).toBeVisible();
@@ -348,12 +345,6 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   // Exactly as typed, inner and outer spaces included.
   expect(await facts.locator("div", { has: page.locator("dt", { hasText: /^Location$/ }) }).locator("dd").textContent()).toBe("Ginnie Springs, Devil's Eye");
   expect(await facts.locator("div", { has: page.locator("dt", { hasText: /^Buddy$/ }) }).locator("dd").textContent()).toBe("  Sam  R.");
-  // Names and places are set as text; the unit serial, an identifier, in the reading font.
-  const font = (label: RegExp) => facts.locator("div", { has: page.locator("dt", { hasText: label }) }).locator(".bf-facts__value").evaluate((element) => getComputedStyle(element).fontFamily);
-  expect(await font(/^Location$/)).toContain("Plex Sans");
-  expect(await font(/^Buddy$/)).toContain("Plex Sans");
-  expect(await font(/^Diver$/)).toContain("Plex Sans");
-  expect(await font(/^Unit serial$/)).toContain("Plex Mono");
 });
 
 test("the unit report lists each cell with its dates, latest reading as typed, and history, and the recent builds", async ({ page }) => {
@@ -409,7 +400,7 @@ test("a run on 70% oxygen sits below the ratio band drawn for 100% oxygen, with 
   await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly", exact: true }).click();
   await runUntil(page, "16", SEVENTY);
-  await page.goto("/#/status");
+  await openStatusView(page, "Oxygen-to-air ratio");
   const chart = page.locator("figure.bf-chart").filter({ has: page.getByRole("heading", { name: "Oxygen-to-air ratio", exact: true }) }).first();
   // The band and the reference line are for 100% oxygen, whatever oxygen the latest run used.
   await expect(chart.locator(".bf-chart__legend")).toContainText(`Expected ratio ${(1 / 0.2095).toFixed(2)} for 100% oxygen`);

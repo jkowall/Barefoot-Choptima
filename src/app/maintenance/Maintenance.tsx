@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   buildCalendar,
   CELL_ORDER_LEAD_MAX_DAYS,
@@ -15,14 +15,17 @@ import type { IntervalUnit, ReminderRecord, ReminderStatus } from "../../engine"
 import { parseCalendarDate } from "../../engine/cells/dates";
 import { formatCalendarDate } from "../../engine/cells/messages";
 import { CELL_ORDER_NOTE, describeInterval, describeReminder, REMINDER_SOURCE_NOTE } from "../../engine/reminders/messages";
-import { Button, Callout, ChevronLeftIcon, ConfirmDialog, DeleteIcon, DocumentIcon, InlineFlag, NumberField, PlusIcon, SegmentedChoice, severityTone, TextField } from "../../ui";
+import { Button, Callout, ConfirmDialog, DeleteIcon, DocumentIcon, InlineFlag, NumberField, PlusIcon, SegmentedChoice, severityTone, Stage, TextField } from "../../ui";
 import { datedFileName, localCalendarDate } from "../format";
-import { navigate, useNow } from "../hooks";
+import { useNow } from "../hooks";
+import { BackLink } from "../StageLink";
+import { partsStill } from "../stills";
 import { deleteReminder, saveReminder, updateSettings, useApp, type ReminderFields } from "../store";
-import { ERRORS, EXPORT, MAINTENANCE } from "../words";
+import { ERRORS, EXPORT, MAINTENANCE, STAGE } from "../words";
 import { saveText } from "../settings/download";
 import { NumberSetting, wholeIn } from "../settings/Settings";
 import { calendarEvents } from "./calendarFile";
+import { CellOrderItem, useCellOrders } from "./DuePanel";
 
 type Editing = { readonly kind: "add" } | { readonly kind: "edit"; readonly reminder: ReminderRecord } | undefined;
 
@@ -80,6 +83,7 @@ export function Maintenance() {
     setFailed(!outcome.ok);
   };
 
+  const orders = useCellOrders(today);
   const events = calendarEvents(reminders, cells, lead);
   const download = async () => {
     // On the web a browser download; in the native shells the share sheet, as for exports.
@@ -88,101 +92,105 @@ export function Maintenance() {
   };
 
   return (
-    <div className="bf-screen bf-maintenance">
-      <div className="bf-cell-page__top">
-        <Button icon={<ChevronLeftIcon />} onClick={() => navigate("today")} variant="quiet">{MAINTENANCE.back}</Button>
-      </div>
-      {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
-
-      <section aria-labelledby="maintenance-reminders" className="bf-panel">
-        <h2 className="bf-panel__title" id="maintenance-reminders">{MAINTENANCE.remindersTitle}</h2>
-        <p className="bf-panel__note">{REMINDER_SOURCE_NOTE.text}</p>
-        {editing === undefined && (
-          <div className="bf-setting__actions">
-            <Button icon={<PlusIcon />} onClick={() => setEditing({ kind: "add" })} variant="secondary">{MAINTENANCE.add}</Button>
-          </div>
-        )}
-        {editing !== undefined && (
-          <ReminderForm
-            // The version is in the key, so opening Edit on a newer version resets the fields with it.
-            key={editing.kind === "edit" ? `${editing.reminder.id}@${editing.reminder.updated}` : "add"}
-            // Closes only the session that is still open: a slow save of another reminder's form
-            // finishing after Edit was opened elsewhere leaves that newer form alone.
-            onDone={() => {
-              const session = editing;
-              setEditing((current) => (current === session ? undefined : current));
-            }}
-            reminder={editing.kind === "edit" ? editing.reminder : undefined}
-          />
-        )}
-        {reminders.length === 0 ? <p className="bf-panel__empty">{MAINTENANCE.remindersEmpty}</p> : (
-          <ul className="bf-reminders">
-            {ordered(reminders, today).map(({ reminder, status }) => (
-              <ReminderItem
-                key={reminder.id}
-                onDelete={() => setDeleting(reminder)}
-                onDone={() => void done(reminder)}
-                onEdit={() => setEditing({ kind: "edit", reminder })}
-                // The open form holds this reminder's last-done date; Done today here would be undone by its Save.
-                editing={editing?.kind === "edit" && editing.reminder.id === reminder.id}
-                saving={savingIds.has(reminder.id)}
-                reminder={reminder}
-                status={status}
-                today={today}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="maintenance-order" className="bf-panel">
-        <h2 className="bf-panel__title" id="maintenance-order">{MAINTENANCE.orderTitle}</h2>
-        <p className="bf-panel__note">{CELL_ORDER_NOTE.text}</p>
-        <NumberSetting
-          hint={<>{MAINTENANCE.orderHint(CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)} {lead === undefined ? MAINTENANCE.orderOff : MAINTENANCE.orderCurrent(lead)}</>}
-          initial={lead === undefined ? "" : String(lead)}
-          label={MAINTENANCE.orderLabel}
-          name="maintenance-order-lead"
-          parse={(raw) => wholeIn(raw, CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)}
-          refused={MAINTENANCE.orderRefused(CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)}
-          save={(days) => updateSettings({ cellOrderLeadDays: days })}
-          unit="days"
-          unitName="days"
-        />
-        {lead !== undefined && (
-          <div className="bf-setting__actions">
-            <Button onClick={() => void updateSettings({ cellOrderLeadDays: undefined }).then((error) => setFailed(error !== undefined))} variant="quiet">{MAINTENANCE.orderTurnOff}</Button>
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="maintenance-calendar" className="bf-panel">
-        <h2 className="bf-panel__title" id="maintenance-calendar">{MAINTENANCE.calendarTitle}</h2>
-        <p className="bf-panel__note">{MAINTENANCE.calendarIntro}</p>
-        {calendarFailed && <Callout announce title={EXPORT.failedTitle} tone="alert">{EXPORT.saveFailedBody}</Callout>}
-        {events.length === 0 ? <p className="bf-panel__empty">{MAINTENANCE.calendarEmpty}</p> : (
-          <div className="bf-export__item">
-            <Button icon={<DocumentIcon />} onClick={() => void download()} variant="secondary">{MAINTENANCE.calendarButton}</Button>
-            <p className="bf-field__hint">{MAINTENANCE.calendarSnapshot}</p>
-          </div>
-        )}
-      </section>
-
-      <ConfirmDialog
-        body={<p>{deleting === undefined ? "" : MAINTENANCE.deleteBody(deleting.title)}</p>}
-        confirmIcon={<DeleteIcon />}
-        confirmLabel={MAINTENANCE.deleteConfirm}
-        confirmTone="irreversible"
-        onCancel={() => setDeleting(undefined)}
-        onConfirm={() => {
-          const target = deleting;
-          setDeleting(undefined);
-          if (target !== undefined) void deleteReminder(target.id).then((error) => setFailed(error !== undefined));
-        }}
-        open={deleting !== undefined}
-        title={MAINTENANCE.deleteTitle}
+    <>
+      <Stage
+        actions={editing === undefined ? <Button icon={<PlusIcon />} onClick={() => setEditing({ kind: "add" })} variant="secondary">{MAINTENANCE.add}</Button> : undefined}
+        back={<BackLink to="settings" />}
+        illustration={STAGE.illustration}
+        picture={settings?.generation === undefined ? undefined : partsStill(settings.generation)}
+        size="band"
+        title={MAINTENANCE.title}
       />
-    </div>
+      <div className="bf-screen bf-maintenance">
+        {failed && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{ERRORS.notSavedBody}</Callout>}
+
+        <section aria-labelledby="maintenance-reminders" className="bf-panel">
+          <h2 className="bf-panel__title" id="maintenance-reminders">{MAINTENANCE.remindersTitle}</h2>
+          {editing !== undefined && (
+            <ReminderForm
+              // The version is in the key, so opening Edit on a newer version resets the fields with it.
+              key={editing.kind === "edit" ? `${editing.reminder.id}@${editing.reminder.updated}` : "add"}
+              // Closes only the session that is still open: a slow save of another reminder's form
+              // finishing after Edit was opened elsewhere leaves that newer form alone.
+              onDone={() => {
+                const session = editing;
+                setEditing((current) => (current === session ? undefined : current));
+              }}
+              reminder={editing.kind === "edit" ? editing.reminder : undefined}
+            />
+          )}
+          {reminders.length === 0 ? <p className="bf-panel__empty">{MAINTENANCE.remindersEmpty}</p> : (
+            <ul className="bf-reminders">
+              {ordered(reminders, today).map(({ reminder, status }) => (
+                <ReminderItem
+                  key={reminder.id}
+                  onDelete={() => setDeleting(reminder)}
+                  onDone={() => void done(reminder)}
+                  onEdit={() => setEditing({ kind: "edit", reminder })}
+                  // The open form holds this reminder's last-done date; Done today here would be undone by its Save.
+                  editing={editing?.kind === "edit" && editing.reminder.id === reminder.id}
+                  saving={savingIds.has(reminder.id)}
+                  reminder={reminder}
+                  status={status}
+                  today={today}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="maintenance-order" className="bf-panel">
+          <h2 className="bf-panel__title" id="maintenance-order">{MAINTENANCE.orderTitle}</h2>
+          {orders.length > 0 && <ul className="bf-due">{orders.map((order) => <CellOrderItem key={order.cellId} order={order} />)}</ul>}
+          <p className="bf-panel__note">{CELL_ORDER_NOTE.text}</p>
+          <NumberSetting
+            hint={<>{MAINTENANCE.orderHint(CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)} {lead === undefined ? MAINTENANCE.orderOff : MAINTENANCE.orderCurrent(lead)}</>}
+            initial={lead === undefined ? "" : String(lead)}
+            label={MAINTENANCE.orderLabel}
+            name="maintenance-order-lead"
+            parse={(raw) => wholeIn(raw, CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)}
+            refused={MAINTENANCE.orderRefused(CELL_ORDER_LEAD_MIN_DAYS, CELL_ORDER_LEAD_MAX_DAYS)}
+            save={(days) => updateSettings({ cellOrderLeadDays: days })}
+            unit="days"
+            unitName="days"
+          />
+          {lead !== undefined && (
+            <div className="bf-setting__actions">
+              <Button onClick={() => void updateSettings({ cellOrderLeadDays: undefined }).then((error) => setFailed(error !== undefined))} variant="quiet">{MAINTENANCE.orderTurnOff}</Button>
+            </div>
+          )}
+        </section>
+
+        <section aria-labelledby="maintenance-calendar" className="bf-panel">
+          <h2 className="bf-panel__title" id="maintenance-calendar">{MAINTENANCE.calendarTitle}</h2>
+          <p className="bf-panel__note">{MAINTENANCE.calendarIntro}</p>
+          {calendarFailed && <Callout announce title={EXPORT.failedTitle} tone="alert">{EXPORT.saveFailedBody}</Callout>}
+          {events.length === 0 ? <p className="bf-panel__empty">{MAINTENANCE.calendarEmpty}</p> : (
+            <div className="bf-export__item">
+              <Button icon={<DocumentIcon />} onClick={() => void download()} variant="secondary">{MAINTENANCE.calendarButton}</Button>
+              <p className="bf-field__hint">{MAINTENANCE.calendarSnapshot}</p>
+            </div>
+          )}
+        </section>
+
+        <p className="bf-panel__note">{REMINDER_SOURCE_NOTE.text}</p>
+
+        <ConfirmDialog
+          body={<p>{deleting === undefined ? "" : MAINTENANCE.deleteBody(deleting.title)}</p>}
+          confirmIcon={<DeleteIcon />}
+          confirmLabel={MAINTENANCE.deleteConfirm}
+          confirmTone="irreversible"
+          onCancel={() => setDeleting(undefined)}
+          onConfirm={() => {
+            const target = deleting;
+            setDeleting(undefined);
+            if (target !== undefined) void deleteReminder(target.id).then((error) => setFailed(error !== undefined));
+          }}
+          open={deleting !== undefined}
+          title={MAINTENANCE.deleteTitle}
+        />
+      </div>
+    </>
   );
 }
 
@@ -200,13 +208,19 @@ function ReminderItem({ reminder, status, today, editing, saving, onDone, onEdit
   const message = describeReminder(status);
   return (
     <li className="bf-reminders__item">
-      <h3 className="bf-reminders__title">{reminder.title}</h3>
-      <Callout title={message.headline} tone={severityTone(message.severity)}>
-        {message.detail !== "" && <p>{message.detail}</p>}
-      </Callout>
-      <dl className="bf-facts bf-facts--inline">
+      <div className="bf-reminders__head">
+        <h3 className="bf-reminders__title">{reminder.title}</h3>
+        {/* A reminder with nothing to act on is its date, on the title's line. */}
+        {message.severity === "note" && <p className="bf-reminders__next">{message.headline}</p>}
+      </div>
+      {message.severity !== "note" && (
+        <Callout title={message.headline} tone={severityTone(message.severity)}>
+          {message.detail !== "" && <p>{message.detail}</p>}
+        </Callout>
+      )}
+      <dl className="bf-reminders__facts">
         <div><dt>{MAINTENANCE.interval}</dt><dd>{describeInterval(reminder.interval)}</dd></div>
-        <div><dt>{MAINTENANCE.lastDone}</dt><dd className="bf-reading">{reminder.lastDoneOn === undefined ? MAINTENANCE.never : formatCalendarDate(reminder.lastDoneOn)}</dd></div>
+        <div><dt>{MAINTENANCE.lastDone}</dt><dd>{reminder.lastDoneOn === undefined ? MAINTENANCE.never : formatCalendarDate(reminder.lastDoneOn)}</dd></div>
         <div><dt>{MAINTENANCE.notice}</dt><dd>{MAINTENANCE.noticeValue(reminder.noticeDays)}</dd></div>
         {reminder.notes !== "" && <div><dt>{MAINTENANCE.notes}</dt><dd>{reminder.notes}</dd></div>}
       </dl>
@@ -232,6 +246,12 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
   // One save at a time: a second submit before the first settles would store a second new reminder.
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  // The form opens over the list, so the focus and the screen go to it.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true });
+    titleRef.current?.scrollIntoView({ block: "center" });
+  }, []);
 
   const parsedCount = wholeIn(count, REMINDER_INTERVAL_MIN, REMINDER_INTERVAL_MAX);
   const parsedNotice = wholeIn(notice, 0, REMINDER_NOTICE_MAX_DAYS);
@@ -276,7 +296,7 @@ function ReminderForm({ reminder, onDone }: { readonly reminder?: ReminderRecord
         void submit();
       }}
     >
-      <h3 className="bf-reminders__title" id="reminder-form-title">{reminder === undefined ? MAINTENANCE.formAddTitle : MAINTENANCE.formEditTitle}</h3>
+      <h3 className="bf-reminders__title" id="reminder-form-title" ref={titleRef} tabIndex={-1}>{reminder === undefined ? MAINTENANCE.formAddTitle : MAINTENANCE.formEditTitle}</h3>
       {failed !== undefined && <Callout announce title={ERRORS.notSavedTitle} tone="alert">{failed === "conflict" ? MAINTENANCE.changedElsewhere : failed === "deleted" ? MAINTENANCE.deletedElsewhere : ERRORS.notSavedBody}</Callout>}
       <TextField
         error={tried && trimmedTitle === "" ? <InlineFlag tone="caution">{MAINTENANCE.titleRequired}</InlineFlag> : undefined}

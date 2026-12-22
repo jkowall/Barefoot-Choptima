@@ -3,19 +3,40 @@
  * and the cells inside the order lead time. Which items and every word come from the engine
  * (`remindersToShow`, `cellOrderDue`, src/engine/reminders/messages.ts); this file only lays them out.
  */
-import { cellOrderDue, remindersToShow } from "../../engine";
+import { cellOrderDue, remindersToShow, type CellOrder } from "../../engine";
 import { describeCellOrder, describeReminder } from "../../engine/reminders/messages";
 import { Button, Callout, ChevronRightIcon, severityTone } from "../../ui";
 import { navigate } from "../hooks";
 import { useApp } from "../store";
 import { MAINTENANCE } from "../words";
 
+/** The cells inside the diver's order lead time. None without a lead time. */
+export function useCellOrders(today: string): readonly CellOrder[] {
+  const cells = useApp((state) => state.cells);
+  const lead = useApp((state) => state.settings?.cellOrderLeadDays);
+  return lead === undefined ? [] : cellOrderDue(cells.map(({ record, state }) => ({ record, status: state.status })), lead, today);
+}
+
+/** One cell to order, by its serial. A list item. */
+export function CellOrderItem({ order }: { readonly order: CellOrder }) {
+  const lead = useApp((state) => state.settings?.cellOrderLeadDays);
+  const serial = useApp((state) => state.cells.find((cell) => cell.record.id === order.cellId)?.record.serial) ?? order.cellId;
+  if (lead === undefined) return null;
+  const message = describeCellOrder(order, lead);
+  return (
+    <li className="bf-due__item">
+      <p className="bf-due__cell"><span className="bf-reading">{MAINTENANCE.cellLine(serial)}</span></p>
+      <Callout title={message.headline} tone={severityTone(message.severity)}>
+        <p>{message.detail}</p>
+      </Callout>
+    </li>
+  );
+}
+
 export function MaintenanceDue({ today }: { readonly today: string }) {
-  const { reminders, cells, settings } = useApp();
-  const lead = settings?.cellOrderLeadDays;
+  const reminders = useApp((state) => state.reminders);
   const due = remindersToShow(reminders, today);
-  const orders = lead === undefined ? [] : cellOrderDue(cells.map(({ record, state }) => ({ record, status: state.status })), lead, today);
-  const serialOf = (cellId: string) => cells.find((cell) => cell.record.id === cellId)?.record.serial ?? cellId;
+  const orders = useCellOrders(today);
   return (
     <section aria-labelledby="today-maintenance" className="bf-panel">
       <h2 className="bf-panel__title" id="today-maintenance">{MAINTENANCE.dueTitle}</h2>
@@ -32,17 +53,7 @@ export function MaintenanceDue({ today }: { readonly today: string }) {
               </li>
             );
           })}
-          {lead !== undefined && orders.map((order) => {
-            const message = describeCellOrder(order, lead);
-            return (
-              <li className="bf-due__item" key={`order-${order.cellId}`}>
-                <p className="bf-due__cell"><span className="bf-reading">{MAINTENANCE.cellLine(serialOf(order.cellId))}</span></p>
-                <Callout title={message.headline} tone={severityTone(message.severity)}>
-                  <p>{message.detail}</p>
-                </Callout>
-              </li>
-            );
-          })}
+          {orders.map((order) => <CellOrderItem key={`order-${order.cellId}`} order={order} />)}
         </ul>
       )}
       <div className="bf-setting__actions">

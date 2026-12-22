@@ -1,10 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, holdableChanges, holdChanges, openFresh, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
+import { acceptAndSetUp, activeCard, deliverChanges, expectFixedRoute, holdableChanges, holdChanges, openCell, openCells, openFresh, runToFinish, storedCellEvents, SURVIVAL_VALUES, type StepValues } from "./app";
 
 /** Adds a cell from the Cells screen and returns to the list. Dates are typed as the label prints them. */
 async function addCell(page: Page, serial: string, dates: { readonly label?: string; readonly unpackaged?: string; readonly month?: string } = {}): Promise<void> {
-  await page.goto("/#/cells");
-  if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
+  await openCells(page);
   await page.getByRole("button", { name: "Add a cell" }).click();
   await page.getByRole("textbox", { name: /^Serial/ }).fill(serial);
   await page.getByLabel("Sensor type").fill("Test sensor");
@@ -13,14 +12,6 @@ async function addCell(page: Page, serial: string, dates: { readonly label?: str
   if (dates.unpackaged !== undefined) await page.getByLabel("Left its packaging").fill(dates.unpackaged);
   await page.getByRole("button", { name: "Save the cell" }).click();
   // Saving opens the cell's page.
-  await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
-}
-
-/** Opens a cell's page from the list. */
-async function openCell(page: Page, serial: string): Promise<void> {
-  await page.goto("/#/cells");
-  if (await page.getByRole("button", { name: "All cells" }).isVisible()) await page.getByRole("button", { name: "All cells" }).click();
-  await page.getByRole("button", { name: new RegExp(`^Serial ${serial} `) }).click();
   await expect(page.getByRole("button", { name: "All cells" })).toBeVisible();
 }
 
@@ -290,7 +281,7 @@ test("installing an expired spare asks in the irreversible form with its alert l
   await expect(page.locator(".bf-cell-page__status")).toContainText("In service at position 2");
 });
 
-test("a cell card is named by its content: status, expiry headline, and suspect mark", async ({ page }) => {
+test("a cell's row is named by its content, expiry headline and suspect mark, in the list of its status", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await addCell(page, "K-77", { label: "2026-11-30" });
@@ -303,12 +294,9 @@ test("a cell card is named by its content: status, expiry headline, and suspect 
   await expect.poll(async () => (await storedCellEvents(page)).find((event) => event.type === "cell.marked-suspect")?.reason).toBe("  Slow in oxygen  ");
   await page.goto("/#/cells");
   await page.getByRole("button", { name: "All cells" }).click().catch(() => undefined);
-  const name = await page.getByRole("button", { name: /^Serial K-77 / }).evaluate((element) => element.textContent ?? "");
-  const card = page.getByRole("button", { name: /^Serial K-77 / });
-  await expect(card).toHaveAccessibleName(/Spare/);
+  const card = page.getByRole("region", { name: "Spares" }).getByRole("button", { name: /^Serial K-77 / });
   await expect(card).toHaveAccessibleName(/Expired/);
   await expect(card).toHaveAccessibleName(/Suspect/);
-  expect(name).toContain("K-77");
 });
 
 test("an older run's coarse readings carry that run's rounding caution on the cell's page", async ({ page }) => {

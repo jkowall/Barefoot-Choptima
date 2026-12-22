@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
-import { acceptAndSetUp, openFresh, START } from "./app";
+import { acceptAndSetUp, openFresh, openSetting, START } from "./app";
 
 /**
  * Settings: Account. The preview server has no Worker, so by default `/api/health` is not the
@@ -102,8 +102,7 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
 }
 
 async function openAccount(page: Page): Promise<ReturnType<Page["getByRole"]>> {
-  await page.goto("/#/settings");
-  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await openSetting(page, "Account");
   return page.getByRole("region", { name: "Account" });
 }
 
@@ -149,12 +148,14 @@ test("signed out: signing in goes to the Worker and comes back to Settings with 
   expect(fake.calls.some((entry) => entry.call === "GET /api/auth/google/start")).toBe(true);
   const back = page.getByRole("region", { name: "Account" });
   await expect(back.getByRole("alert")).toHaveText(/Signed in\./);
-  await expect(back).toContainText("Signed in on this browser.");
+  await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
   await expect(back.getByRole("button", { name: "Link Apple" })).toBeVisible();
 
   // The address is clean, so a reload shows the account without the message.
   await page.reload();
-  await expect(page.getByRole("region", { name: "Account" })).toContainText("Signed in on this browser.");
+  await expect(page.getByRole("button", { name: "Account Signed in", exact: true })).toBeVisible();
+  await openAccount(page);
+  await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
   await expect(page.getByRole("region", { name: "Account" }).getByRole("alert")).toHaveCount(0);
 });
 
@@ -163,14 +164,14 @@ test("an outcome in the address is shown once, then taken out of the address", a
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   await page.goto("/?account=expired");
-  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeFocused();
   const account = page.getByRole("region", { name: "Account" });
   await expect(account.getByRole("alert")).toHaveText(/took longer than 10 minutes or was started in another browser\. Nothing changed\./);
   await expect(account.locator('.bf-callout[data-tone="caution"]')).toHaveCount(1);
   expect(new URL(page.url()).search).toBe("");
   // Another screen and back: the message is not shown again.
   await page.goto("/#/cells");
-  await page.goto("/#/settings");
+  await openAccount(page);
   await expect(page.getByRole("region", { name: "Account" })).toContainText("An account is optional.");
   await expect(page.getByRole("region", { name: "Account" }).getByRole("alert")).toHaveCount(0);
 });
@@ -207,7 +208,7 @@ test("signed in: linked methods, sessions with the current one marked, ending an
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
-  await expect(account).toContainText("Signed in on this browser.");
+  await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
   const google = account.getByRole("listitem").filter({ hasText: "Google" });
   await expect(google).toContainText("Linked");
   await expect(account.getByRole("button", { name: "Unlink Google" })).toHaveCount(0);
@@ -222,12 +223,12 @@ test("signed in: linked methods, sessions with the current one marked, ending an
   await expect(account.getByRole("alert")).toHaveText(/The session is ended\./);
   await expect(account.getByRole("listitem").filter({ hasText: "Last used" })).toHaveCount(1);
   // The pressed control is gone: the focus is on the group's heading.
-  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 
   await account.getByRole("button", { name: "Sign out" }).click();
   await expect(account.getByRole("alert")).toHaveText(/Signed out\. Records on this device stay\./);
   await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 
   // Every write carried the app's own origin, which the Worker checks.
   const origin = new URL(page.url()).origin;
@@ -264,7 +265,7 @@ test("each result mounts its own alert, and the old controls stay out of reach u
   expect(await first?.evaluate((node) => node.isConnected)).toBe(false);
   release();
   await expect(account.getByRole("listitem").filter({ hasText: "Last used" })).toHaveCount(1);
-  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 });
 
 test("going back to a page the browser kept shows no old controls until the account is read again", async ({ page }) => {
@@ -303,7 +304,7 @@ test("a session that ends between the two reads shows the group signed out", asy
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
   await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  await expect(account).not.toContainText("Signed in on this browser.");
+  await expect(page.getByRole("main")).not.toContainText("Signed in on this browser.");
 });
 
 test("a sign-in that changes between the two reads shows neither account, and can be read again", async ({ page }) => {
@@ -318,14 +319,14 @@ test("a sign-in that changes between the two reads shows neither account, and ca
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
   await expect(account).toContainText("The sign-in changed while the account was being read");
-  await expect(account).not.toContainText("Signed in on this browser.");
+  await expect(page.getByRole("main")).not.toContainText("Signed in on this browser.");
   await expect(account.getByRole("listitem")).toHaveCount(0);
   await expect(account.getByRole("button")).toHaveText(["Try again"]);
   await account.getByRole("button", { name: "Try again" }).click();
   await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
   await expect(account.getByRole("listitem").filter({ hasText: "Google" })).toContainText("Not linked");
   await expect(account.getByRole("listitem").filter({ hasText: "This browser" })).toHaveCount(1);
-  await expect(account.getByRole("heading", { name: "Account", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 });
 
 test("a session list with a time no date can hold reads as a list that failed, and Settings stays up", async ({ page }) => {
@@ -375,7 +376,7 @@ test("coming back from a provider while the server does not answer offers to ask
   await expect(account).toContainText("No answer from the account server");
   await expect(account).not.toContainText("Accounts are not available yet.");
   await account.getByRole("button", { name: "Try again" }).click();
-  await expect(account).toContainText("Signed in on this browser.");
+  await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
 });
 
 test("a write whose answer is lost says the outcome is unconfirmed, and the group can be read again", async ({ page }) => {
@@ -384,7 +385,7 @@ test("a write whose answer is lost says the outcome is unconfirmed, and the grou
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
-  await expect(account).toContainText("Signed in on this browser.");
+  await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
   // The server ends the session, but the answer never arrives, and nor does the next health check.
   fake.once.set("DELETE /api/account/sessions/s-other", async (route) => {
     fake.sessions = fake.sessions.filter((entry) => entry.id !== "s-other");
@@ -396,7 +397,7 @@ test("a write whose answer is lost says the outcome is unconfirmed, and the grou
   await expect(account).toContainText("No answer from the account server");
   await expect(account).not.toContainText("Accounts are not available yet.");
   await account.getByRole("button", { name: "Try again" }).click();
-  await expect(account).toContainText("Signed in on this browser.");
+  await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
   await expect(account.getByRole("listitem").filter({ hasText: "Last used" })).toHaveCount(1);
 });
 
@@ -446,7 +447,8 @@ test("deleting the account asks first, with no gold button and the focus on Canc
   await expect(account.getByRole("alert")).toHaveText(/The account is deleted\. Records on this device stay\./);
   await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(fake.calls.filter((entry) => entry.call === "DELETE /api/account")).toHaveLength(1);
-  // The settings record on this device is still there: the unit group shows its generation.
+  // The settings record on this device is still there: the unit's screen shows its generation.
+  await openSetting(page, "Your unit");
   await expect(page.getByRole("region", { name: "Your unit" }).getByRole("radio", { name: "Second generation" })).toBeChecked();
 });
 
@@ -455,11 +457,12 @@ for (const theme of ["Dark", "Sunlight"] as const) {
     await fakeApi(page, signedInAccount());
     await openFresh(page);
     await acceptAndSetUp(page, "Second generation");
-    const account = await openAccount(page);
+    await openSetting(page, "Appearance");
     await page.getByRole("region", { name: "Appearance" }).getByRole("radio", { name: theme }).click({ force: true });
-    await expect(account).toContainText("Signed in on this browser.");
+    const account = await openAccount(page);
+    await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
     const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-    const group = await new AxeBuilder({ page }).withTags(tags).include("section[aria-labelledby='settings-account']").analyze();
+    const group = await new AxeBuilder({ page }).withTags(tags).include("main").analyze();
     expect(group.violations.map((violation) => violation.id)).toEqual([]);
     await account.getByRole("button", { name: "Delete the account" }).click();
     await expect(page.getByRole("dialog", { name: "Delete the account?" })).toBeVisible();

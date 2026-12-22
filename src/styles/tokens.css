@@ -4,6 +4,9 @@
    theme; data-theme="light-hc" is the high-contrast light theme reserved for direct sunlight.
    Component styles read only the role tokens below, never a raw color, so a theme swaps by value.
 
+   A screen has two parts: the stage, which carries the picture of the unit and the screen's title,
+   and the panel, where the diver reads and types.
+
    Color meaning is a safety rule (AGENTS.md, design.md):
    red     brand chrome, and failed or out-of-range states only: a value outside its range, an
            expired cell, a cell flag (every linearity, slow, or suspect cell flag is an alert);
@@ -31,29 +34,38 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* Surfaces: warm near-black, flat, in steps that sit beside the logo's black field. */
-  --bf-bg: #0c0b09;
-  --bf-surface-1: #14120f;
-  --bf-surface-2: #1c1a16;
-  --bf-surface-3: #25221d;
+  /* Surfaces: the working panel and its steps, near-black with a little of the stage's green. */
+  --bf-bg: #131615;
+  --bf-surface-1: #1a1e1d;
+  --bf-surface-2: #222726;
+  --bf-surface-3: #2c3230;
+  /* A field the diver types into: a step below the panel. */
+  --bf-field: #0b0d0c;
+  /* A step not reached yet, in the progress strips. */
+  --bf-pending: #4a504e;
   /* Hairline rules between regions. Decorative: they separate, they never carry a boundary alone. */
-  --bf-line: #36322b;
+  --bf-line: #383d3b;
   /* Boundaries of interactive controls: at least 3:1 on every surface. */
-  --bf-line-strong: #7d7566;
+  --bf-line-strong: #8a8f8b;
+
+  /* The chosen one of several: a raised fill inside a bright edge, so it needs no block of white. */
+  --bf-chosen: #39423f;
+  --bf-chosen-ink: #f5f2ea;
+  --bf-chosen-edge: #f5f2ea;
 
   /* Text, in the cream of the logo's lettering. */
-  --bf-text: #f4eee2;
-  --bf-text-muted: #c2b8a6;
-  --bf-text-faint: #a39985;
+  --bf-text: #f5f2ea;
+  --bf-text-muted: #bdbdb4;
+  --bf-text-faint: #a8a89f;
 
   /* Gold: the active step, running timers, and the primary action. */
-  --bf-accent: #e2b04a;
-  --bf-accent-hover: #ecc068;
-  --bf-accent-ink: #1a1406;
-  --bf-accent-text: #e2b04a;
+  --bf-accent: #e9b949;
+  --bf-accent-hover: #f1c866;
+  --bf-accent-ink: #171204;
+  --bf-accent-text: #e9b949;
   /* The outline of a gold control: its boundary against the surface, at least 3:1. */
-  --bf-accent-edge: #e2b04a;
-  --bf-accent-bg: #2b2210;
+  --bf-accent-edge: #e9b949;
+  --bf-accent-bg: #2b2412;
 
   /* Confirmed. A blue-leaning green, so it parts from gold for red-green color vision. */
   --bf-safe: #4cc79a;
@@ -66,7 +78,7 @@
   --bf-caution-bg: #221b33;
 
   /* Failed or out of range. */
-  --bf-danger: #f26b5e;
+  --bf-danger: #f58073;
   --bf-danger-ink: #2a0703;
   --bf-danger-bg: #2d1512;
 
@@ -94,25 +106,32 @@
   --bf-scrim: rgb(0 0 0 / 66%);
 }
 
-/* High-contrast light theme for direct sunlight. Token set only in phase 1; the full screen pass
-   is phase 2. Every pair is held to the same contrast floors as the dark theme. */
+/* High-contrast light theme for direct sunlight. Every pair is held to the same contrast floors as
+   the dark theme. */
 :root[data-theme="light-hc"] {
   color-scheme: light;
 
-  --bf-bg: #f7f3ea;
-  --bf-surface-1: #ffffff;
-  --bf-surface-2: #efe9dd;
-  --bf-surface-3: #e5ddcd;
-  --bf-line: #c9bfac;
-  --bf-line-strong: #6b6253;
+  --bf-bg: #ffffff;
+  --bf-surface-1: #f4f6f5;
+  --bf-surface-2: #eaeeec;
+  --bf-surface-3: #dde3e1;
+  --bf-field: #ffffff;
+  --bf-pending: #b4bcb8;
+  --bf-line: #b4bcb8;
+  --bf-line-strong: #5f6661;
+
+  /* In sunlight a tint washes out, so the chosen one is a solid dark fill. */
+  --bf-chosen: #12100b;
+  --bf-chosen-ink: #ffffff;
+  --bf-chosen-edge: #12100b;
 
   --bf-text: #12100b;
-  --bf-text-muted: #3b352b;
-  --bf-text-faint: #574f42;
+  --bf-text-muted: #46453d;
+  --bf-text-faint: #535249;
 
-  --bf-accent: #e0a530;
-  --bf-accent-hover: #eab452;
-  --bf-accent-ink: #1a1406;
+  --bf-accent: #e9b949;
+  --bf-accent-hover: #f1c866;
+  --bf-accent-ink: #171204;
   --bf-accent-text: #6e4c00;
   --bf-accent-edge: #6e4c00;
   --bf-accent-bg: #f8ecd0;
@@ -152,16 +171,22 @@
     --bf-surface-1: #ffffff;
     --bf-surface-2: #ffffff;
     --bf-surface-3: #ffffff;
-    --bf-line: #c9bfac;
-    --bf-line-strong: #6b6253;
+    --bf-field: #ffffff;
+    --bf-pending: #b4bcb8;
+    --bf-line: #b4bcb8;
+    --bf-line-strong: #5f6661;
+
+    --bf-chosen: #12100b;
+    --bf-chosen-ink: #ffffff;
+    --bf-chosen-edge: #12100b;
 
     --bf-text: #12100b;
-    --bf-text-muted: #3b352b;
-    --bf-text-faint: #574f42;
+    --bf-text-muted: #46453d;
+    --bf-text-faint: #535249;
 
-    --bf-accent: #e0a530;
-    --bf-accent-hover: #eab452;
-    --bf-accent-ink: #1a1406;
+    --bf-accent: #e9b949;
+    --bf-accent-hover: #f1c866;
+    --bf-accent-ink: #171204;
     --bf-accent-text: #6e4c00;
     --bf-accent-edge: #6e4c00;
     --bf-accent-bg: #f8ecd0;
@@ -191,11 +216,61 @@
   }
 }
 
+/* The stage: the ground behind the pictures of the unit and behind the interactive model. In the dark
+   theme it is a dark bench with a soft light behind the equipment, which is mostly black and would
+   disappear without it. In Sunlight it is one pale, flat ground. Inside it the role tokens take these
+   values, so a button, a badge or a focus ring reads on the ground at its brightest. */
+:root,
+:root[data-theme="dark"] {
+  --bf-stage: #1b2221;
+  --bf-stage-light: #4a5a57;
+}
+:root[data-theme="light-hc"] {
+  --bf-stage: #cfd8d7;
+  --bf-stage-light: #cfd8d7;
+}
+.bf-stage,
+.rig-studio,
+.rig-preview {
+  --bf-surface-1: #232b2a;
+  --bf-surface-2: #2d3735;
+  --bf-surface-3: #384341;
+  --bf-line: #5a6764;
+  --bf-line-strong: #a9b1ad;
+  --bf-text-muted: #d2d3cb;
+  --bf-text-faint: #d2d3cb;
+  --bf-safe: #5fd0a6;
+  --bf-caution: #c4acff;
+  --bf-danger: #ff978b;
+}
+:root[data-theme="light-hc"] .bf-stage,
+:root[data-theme="light-hc"] .rig-studio,
+:root[data-theme="light-hc"] .rig-preview {
+  --bf-bg: #f7f9f8;
+  --bf-surface-1: #f7f9f8;
+  --bf-surface-2: #e6ecea;
+  --bf-surface-3: #dbe3e1;
+  --bf-line: #a9b4b2;
+  --bf-line-strong: #5d6765;
+  --bf-chosen: #131615;
+  --bf-chosen-ink: #f7f9f8;
+  --bf-chosen-edge: #131615;
+  --bf-text: #131615;
+  --bf-text-muted: #3b4341;
+  --bf-text-faint: #4b5452;
+  --bf-accent-text: #5e4100;
+  --bf-accent-edge: #5e4100;
+  --bf-safe: #0a5a3f;
+  --bf-caution: #5227b0;
+  --bf-caution-bg: #ffffff;
+  --bf-danger: #a01d14;
+  --bf-danger-bg: #ffffff;
+}
+
 :root {
-  /* Type. Jost for headings, IBM Plex Sans for body, IBM Plex Mono for readings and timers. */
+  /* Type. Jost for headings and large figures, IBM Plex Sans for everything read or typed. */
   --bf-font-display: "Jost", "Futura", "Avenir Next", system-ui, sans-serif;
   --bf-font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --bf-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Type scale, read at arm's length. Nothing smaller than 12 px. */
   --bf-text-xs: .75rem;
@@ -205,11 +280,11 @@
   --bf-text-lg: 1.375rem;
   --bf-text-xl: 1.75rem;
   --bf-text-2xl: 2.25rem;
-  --bf-text-3xl: 3rem;
+  --bf-text-3xl: 3.25rem;
   /* The action of the step in focus. */
   --bf-text-step: 1.625rem;
   /* Timer digits. */
-  --bf-text-timer: 3.25rem;
+  --bf-text-timer: 5.5rem;
 
   /* Spacing, 4 px base. */
   --bf-space-1: 4px;
@@ -228,16 +303,19 @@
   --bf-radius-lg: 8px;
   --bf-radius-pill: 999px;
 
-  /* Touch geometry. Nothing interactive is under 44 px; runner primary actions are 56 px. */
+  /* Touch geometry. Nothing interactive is under 44 px; primary actions are 60 px. */
   --bf-control-h: 48px;
-  --bf-control-h-primary: 56px;
+  --bf-control-h-primary: 60px;
   --bf-target-min: 44px;
 
   /* Shell geometry. */
-  --bf-topbar-h: 3.5rem;
   --bf-nav-h: 4rem;
-  --bf-rail-w: 5.5rem;
-  --bf-content-pad: 16px;
+  --bf-content-pad: 20px;
+  /* From 900 px the stage is a column on the left, and this is its width. */
+  --bf-stage-w: 0px;
+  /* The navigation row over the panel, from 900 px. Headings scrolled to stay clear of it. */
+  --bf-topnav-h: 0px;
+  --bf-bottomnav-h: var(--bf-nav-h);
   /* Longest comfortable line of running text. */
   --bf-measure: 40rem;
   --bf-content-max: 72rem;
@@ -253,17 +331,21 @@
 :root[data-theme="light-hc"] ::backdrop { background: rgb(18 16 11 / 55%); }
 
 @media (min-width: 600px) {
-  :root { --bf-text-step: 2rem; --bf-text-timer: 3.75rem; --bf-content-pad: 24px; }
+  :root { --bf-text-step: 2rem; --bf-text-timer: 6.5rem; --bf-content-pad: 28px; }
 }
 
 @media (min-width: 720px) {
-  :root { --bf-text-step: 2.25rem; }
+  :root { --bf-text-step: 2.5rem; }
 }
 
 @media (pointer: fine) and (min-width: 900px) {
   :root { --bf-control-h: 44px; }
 }
 
+@media (min-width: 900px) {
+  :root { --bf-content-pad: 40px; --bf-topnav-h: 61px; --bf-bottomnav-h: 0px; }
+}
+
 @media (min-width: 1200px) {
-  :root { --bf-rail-w: 15rem; --bf-content-pad: 40px; }
+  :root { --bf-text-step: 3rem; --bf-content-pad: 48px; }
 }

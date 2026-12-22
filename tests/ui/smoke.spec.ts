@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { acceptAndSetUp, openFresh } from "./app";
+import { acceptAndSetUp, openFresh, openSetting } from "./app";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
 const REPOSITORY_URL = "https://github.com/jkowall/Barefoot-Choptima";
@@ -13,6 +13,7 @@ test("shows the unofficial notice on first run and in Settings, with the version
   await acceptAndSetUp(page, "Second generation");
   await page.getByRole("link", { name: "Settings" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await openSetting(page, "About");
   const about = page.getByRole("region", { name: "About" });
   await expect(about.getByRole("note").first()).toContainText("Not affiliated with or endorsed by Dive Rite");
   await expect(page.getByText(`Version ${version}`, { exact: true })).toBeVisible();
@@ -21,7 +22,7 @@ test("shows the unofficial notice on first run and in Settings, with the version
 test("links to the project in new tabs and to the legal pages in place", async ({ page }) => {
   await openFresh(page);
   await acceptAndSetUp(page, "First generation");
-  await page.goto("/#/settings");
+  await openSetting(page, "About");
   const projectLinks = page.getByRole("navigation", { name: "Project links" });
   for (const [label, href] of [
     ["User guide", `${DOCS_URL}guide/getting-started`],

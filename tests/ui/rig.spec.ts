@@ -5,6 +5,12 @@ const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment
 const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });
 const group = (page: Page, name: string) => equipment(page).getByRole("group", { name, exact: true });
 
+/** The explorer on Status, which opens on request. */
+async function openExplorer(page: Page) {
+  await page.goto("/#/status");
+  await page.getByRole("button", { name: "Explore in 3D" }).click();
+}
+
 async function explore(page: Page) {
   await page.goto("/");
   await acceptAndSetUp(page, "Second generation");
@@ -154,7 +160,7 @@ test("assembly playback follows the focused step without advancing it or writing
   await completeActive(page);
   await expect(preview).toContainText("Head & connections");
   await expect(position).toBeVisible();
-  await page.goto("/#/status");
+  await openExplorer(page);
   await button(page, "Checklist").click();
   await expect(equipment(page)).toContainText("Step 11 · Head & connections");
   await position.press("Home");
@@ -289,6 +295,7 @@ test("saves only the selected unit setup, including the display roles and bag co
   await press("Doubles");
   await expect(rig).toContainText("Blue · Offboard O₂ · NERD 2 + LED HUD");
   await page.reload();
+  await openExplorer(page);
   await expect(rig).toContainText("Blue · Offboard O₂ · NERD 2 + LED HUD");
   await expect(rig.locator('option[value="oxygen"]')).toBeDisabled();
   await expect(rig.locator('option[value="regulator"]')).toBeDisabled();
@@ -320,6 +327,7 @@ test("the optional Halcyon BCD survives reload independently of the bag and tank
   await button(page, "Show full rig").click();
   await expect(button(page, "Rig")).toHaveAttribute("aria-pressed", "true");
   await page.reload();
+  await openExplorer(page);
   await expect(rig).toContainText("Independent doubles · 2 × LP50 · Halcyon");
   await button(page, "Equipment").click();
   await expect(bcd).toHaveValue("halcyon");
@@ -363,6 +371,7 @@ test("only the last setup persists, with independent cylinders and explicit reli
   await press("Doubles");
   await expect(rig).toContainText("L LP50 / R AL80");
   await page.reload();
+  await openExplorer(page);
   await expect(rig).toContainText("Independent doubles · L LP50 / R AL80 · Back inflate");
   await press("Equipment");
   await press("Relink");
@@ -381,7 +390,7 @@ test("checklist preview follows the active step and never completes it", async (
   expect(await activeStepNumber(page)).toBe(1);
   await completeActive(page);
   await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve");
-  await page.goto("/#/status");
+  await openExplorer(page);
   await expect(equipment(page)).toContainText("Gen 1");
   await button(page, "Checklist").click();
   await expect(equipment(page)).toContainText("Step 2 · Oxygen cylinder & valve");
@@ -421,6 +430,7 @@ test("phone without WebGL can still use the parts list and change equipment", as
   await expect(equipment(page)).toContainText("Sidemount · 2 × LP50");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.reload();
+  await openExplorer(page);
   await button(page, "Scrubber").click();
   await expect(part).toContainText("Granular absorbent");
   await expect(equipment(page).locator(".rig-tray")).toHaveCount(0);
@@ -439,7 +449,7 @@ test("filling and analyzing cylinders light the oxygen cylinder and the tanks, s
   await completeActive(page);
   expect(await activeStepNumber(page)).toBe(3);
   await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
-  await page.goto("/#/status");
+  await openExplorer(page);
   await button(page, "Checklist").click();
   await expect(equipment(page)).toContainText("Step 3 · Oxygen cylinder & valve, Tanks");
   await expect(equipment(page).locator(".rig-caption")).toContainText("Oxygen cylinder & valve, Tanks");
@@ -461,7 +471,7 @@ test("the ADV step in Preflight lights both manual add valves", async ({ page })
   await runUntil(page, "#2");
   await page.getByRole("button", { name: "Show 3D" }).click();
   await expect(page.locator(".rig-step")).toContainText("Diluent ADV / MAV, Oxygen MAV");
-  await page.goto("/#/status");
+  await openExplorer(page);
   await button(page, "Checklist").click();
   await expect(equipment(page)).toContainText("Diluent ADV / MAV, Oxygen MAV");
   expect(errors).toEqual([]);
@@ -493,6 +503,7 @@ test("regulators can be hidden, and stage cylinders are added, labeled, and kept
   // Every change is written before the reload: the setup says it is busy while one is waiting.
   await expect(rig.getByRole("group", { name: "Equipment setup" })).toHaveAttribute("aria-busy", "false");
   await page.reload();
+  await openExplorer(page);
   await button(page, "Equipment").click();
   await expect(rig.getByRole("checkbox", { name: "Regulators" })).not.toBeChecked();
   // The label is stored trimmed, as typed otherwise.

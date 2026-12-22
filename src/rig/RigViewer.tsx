@@ -2,10 +2,10 @@ import { useId, useState } from "react";
 import type { UnitGeneration } from "../checklists/types";
 import { compareInstants, nextStep, progress, staleSteps, stepsToReverify } from "../engine";
 import { navigate } from "../app/hooks";
-import { selectCell, selectRun, updateSettings, useApp, type LoadedRun } from "../app/store";
+import { selectCell, selectRun, showExplorer, updateSettings, useApp, type LoadedRun } from "../app/store";
 import { runTitle } from "../app/content";
 import { GENERATION_SHORT } from "../app/words";
-import { Button, ChevronRightIcon } from "../ui";
+import { Button, ChevronRightIcon, ModelIcon } from "../ui";
 import { bcdNames, defaultUnit, initialRig, mediaNames, rigLabel, unitChoices, type Media } from "./config";
 import { available, controlsFor } from "./controls";
 import { Choices, Equipment } from "./Equipment";
@@ -39,12 +39,11 @@ export function RigShortcut({ generation }: { generation: UnitGeneration }) {
   const rig = useApp(state => state.settings?.rig) ?? initialRig;
   const noteId = useId();
   return (
-    <button type="button" className="rig-shortcut" onClick={() => navigate("status")} aria-describedby={noteId}>
-      <Viewport view={{ ...unitView, rig }} compact generation={generation} />
+    <button type="button" className="rig-shortcut" onClick={() => { showExplorer(true); navigate("status"); }} aria-describedby={noteId}>
+      <ModelIcon />
       <span className="rig-shortcut-copy">
-        <span className="bf-eyebrow">{GENERATION_SHORT[generation]} · Equipment</span>
         <strong>Explore in 3D</strong>
-        <span className="rig-note">{rigLabel(rig)} · {bcdNames[rig.bcd]}</span>
+        <span className="rig-note">{GENERATION_SHORT[generation]}, {rigLabel(rig)}, {bcdNames[rig.bcd]}</span>
         <span className="rig-note" id={noteId}>{ILLUSTRATION_NOTE}</span>
       </span>
       <ChevronRightIcon />

@@ -9,6 +9,7 @@ import {
   expectFixedRoute,
   fillValues,
   openFresh,
+  openSetting,
   overviewRow,
   runToFinish,
   runUntil,
@@ -54,6 +55,87 @@ test("first run cannot be bypassed", async ({ page }) => {
   await acceptAndSetUp(page, "Second generation");
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+});
+
+test("Back in setup returns to the notice and keeps what was chosen and typed", async ({ page }) => {
+  await openFresh(page);
+  const accept = page.getByRole("button", { name: "I have read this and accept it" });
+  await accept.click();
+  await page.getByRole("radio", { name: "First generation" }).check({ force: true });
+  await page.getByRole("radio", { name: "psi", exact: true }).check({ force: true });
+  await page.getByRole("textbox", { name: /Diver name/ }).fill("Sam");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Read this first" })).toBeVisible();
+  await accept.click();
+  await expect(page.getByRole("radio", { name: "First generation" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: /Diver name/ })).toHaveValue("Sam");
+});
+
+test("Back looks at the steps before, records nothing, and keeps what was typed", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  const card = page.locator(".bf-step-card");
+  const place = card.locator(".bf-step-card__position");
+  const back = page.getByRole("button", { name: /^Back to step \d+$/ });
+  const next = card.getByRole("button", { name: "Next step" });
+  // The first step has nothing before it, and a step still to do offers no way past it but its own actions.
+  await expect(place).toHaveText("Step 1 of 30");
+  await expect(back).toHaveCount(0);
+  await expect(next).toHaveCount(0);
+  await runUntil(page, "4");
+  await fillValues(page, { "cell-1-mv": "12.1" });
+
+  await page.getByRole("button", { name: "Back to step 3" }).click();
+  await expect(place).toHaveText("Step 3 of 30");
+  await expect(card).toHaveAttribute("data-state", "completed");
+  await expect(card.locator(".bf-recorded")).toBeVisible();
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator(".bf-runner__count").first()).toHaveText("3 of 30 done or skipped");
+  await back.click();
+  await back.click();
+  await expect(place).toHaveText("Step 1 of 30");
+  await expect(back).toHaveCount(0);
+
+  for (const step of [2, 3, 4]) {
+    await next.click();
+    await expect(place).toHaveText(`Step ${String(step)} of 30`);
+  }
+  await expect(card).toHaveAttribute("data-state", "active");
+  await expect(card.locator('input[name="cell-1-mv"]')).toHaveValue("12.1");
+  await expect(page.locator(".bf-runner__count").first()).toHaveText("3 of 30 done or skipped");
+
+  // A mistake found by going back is corrected there, by reopening the step.
+  await page.getByRole("button", { name: "Back to step 3" }).click();
+  await card.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("button", { name: "Reopen the step" }).click();
+  await expect(card).toHaveAttribute("data-state", "active");
+  await expect(place).toHaveText("Step 3 of 30");
+});
+
+test("Back works at a pause point and at the finish panel", async ({ page }) => {
+  test.slow();
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Assembly");
+  const card = page.locator(".bf-step-card");
+  const back = page.getByRole("button", { name: /^Back to step \d+$/ });
+  const next = card.getByRole("button", { name: "Next step" });
+  const onward = page.getByRole("button", { name: /^Continue to / });
+  const finish = page.getByRole("heading", { name: "Every step is done or skipped" });
+  for (let guard = 0; guard < 30 && !(await onward.isVisible()); guard += 1) await completeActive(page);
+  await expect(onward).toBeVisible();
+  await back.click();
+  await expect(card).toHaveAttribute("data-state", "completed");
+  await expect(onward).toHaveCount(0);
+  await next.click();
+  await expect(card).toHaveAttribute("data-state", "active");
+  await runToFinish(page);
+  await back.click();
+  await expect(card).toHaveAttribute("data-state", "completed");
+  await next.click();
+  await expect(finish).toBeVisible();
 });
 
 for (const generation of ["First generation", "Second generation"] as const) {
@@ -143,7 +225,7 @@ test("a timer another device started, finished here with a reason, never reads a
   await runUntil(phone, "24");
   await activeCard(phone).getByRole("button", { name: "Start the timer" }).click();
   await expect(activeCard(phone).locator(".bf-timer")).toHaveAttribute("data-phase", "running");
-  await phone.goto("/#/settings");
+  await openSetting(phone, "Export and import");
   const downloading = phone.waitForEvent("download");
   await phone.getByRole("button", { name: "Export everything (JSON)" }).click();
   const file = await (await downloading).path();
@@ -153,7 +235,7 @@ test("a timer another device started, finished here with a reason, never reads a
   const tablet = await (await browser.newContext()).newPage();
   await openFresh(tablet, new Date(await phone.evaluate(() => Date.now()) + 5 * 60_000));
   await acceptAndSetUp(tablet, "Second generation");
-  await tablet.goto("/#/settings");
+  await openSetting(tablet, "Export and import");
   await tablet.getByRole("region", { name: "Import" }).locator('input[type="file"]').setInputFiles(file);
   await expect(tablet.getByRole("region", { name: "Import" })).toContainText("Imported");
   await tablet.goto("/#/today");
@@ -962,7 +1044,7 @@ test("after a gap Survival's calibration is offered only a redo, with its rechec
   // The other listed steps are untimed and are confirmed again; then the calibration is run again from the start.
   for (const item of ["3", "2"]) await card.getByRole("button", { name: `Confirm item ${item} again` }).click();
   await expect(activeCard(page)).toBeVisible();
-  await expect(activeCard(page).locator(".bf-step-card__position")).toHaveText(/^5 of /);
+  await expect(activeCard(page).locator(".bf-step-card__position")).toHaveText(/^Item 5 of /);
   await expect(activeCard(page).locator('input[name="cell-1-mv"]')).toHaveValue("");
 });
 

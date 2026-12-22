@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import {
   ACCOUNT,
   ACTION_MESSAGES,
@@ -19,12 +19,14 @@ import {
   type AccountSession,
   type Provider,
 } from "../../auth";
-import { Button, Callout, ConfirmDialog, DeleteIcon, StatusBadge, type MessageTone } from "../../ui";
+import { Button, Callout, ConfirmDialog, DeleteIcon, type MessageTone } from "../../ui";
 import { formatFullDateTime } from "../format";
+import { openSettingsSection } from "../store";
 
 // A return from a provider lands on /?account=<outcome>. Read it as the app loads, before the first
-// render, so the address is clean and Settings opens with the outcome waiting for this group.
+// render, so the address is clean and Settings opens on this screen with the outcome waiting for it.
 captureAccountReturn();
+if (peekAccountOutcome() !== undefined) openSettingsSection("account");
 
 const client: AccountClient = createAccountClient();
 
@@ -76,25 +78,39 @@ async function readView(seenOn: { current: boolean }): Promise<View> {
 }
 
 /**
- * Brings the heading, and the notice under it, into view with the focus on the heading, which stays
- * whatever the view below it shows. Its scroll margin (account.css) keeps it clear of the top bar.
+ * Brings the screen's title, and the notice under it, into view with the focus on the title, which
+ * stays whatever the view below it shows. Does nothing once another screen has taken its place.
  */
-function showHeading(heading: HTMLHeadingElement | null): void {
-  heading?.focus({ preventScroll: true });
-  heading?.scrollIntoView({ block: "start" });
+export function showHeading(heading: HTMLHeadingElement | null): void {
+  if (heading === null) return;
+  heading.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 function failureNotice(failure: AccountFailure): Notice {
   return { tone: "caution", text: FAILURE_MESSAGES[failure] };
 }
 
+/** What Settings holds of the account while it is open: its list shows the state, its Account screen all of it. */
+export interface Account {
+  readonly view: View;
+  readonly busy: boolean;
+  readonly notice: (Notice & { readonly key: number }) | undefined;
+  readonly confirmingFor: string | undefined;
+  readonly setConfirmingFor: (sessionId: string | undefined) => void;
+  readonly act: <T>(run: () => Promise<AccountResult<T>>, done: (value: T) => Notice) => Promise<void>;
+  readonly signIn: (provider: Provider, linkTo?: string) => void;
+  readonly tryAgain: () => void;
+  /** Forgets the last message, once the diver has left the screen that showed it. */
+  readonly dismiss: () => void;
+}
+
 /**
- * Settings: Account. Sign-in is a full-page navigation to the Worker; everything else is a request
- * that changes the account on the server and nothing on this device. While accounts are off the
- * group says so and offers nothing to press; when the server does not answer, or the
- * sign-in changes while the account is read, it offers to ask again.
+ * Reads the account once, when Settings opens, and again after every action. Sign-in is a full-page
+ * navigation to the Worker; everything else is a request that changes the account on the server and
+ * nothing on this device. `headingRef` is the title of the Account screen, while it shows.
  */
-export function AccountGroup() {
+export function useAccount(headingRef: RefObject<HTMLHeadingElement | null>): Account {
   const [view, setView] = useState<View>({ kind: "checking", again: false });
   const [busy, setBusy] = useState(false);
   /** The session the delete confirmation was opened for. It closes if the view shows another. */
@@ -107,7 +123,6 @@ export function AccountGroup() {
     return outcome === undefined ? undefined : { ...OUTCOME_MESSAGES[outcome], key: 0 };
   });
   const [cameBack] = useState(() => { const outcome = peekAccountOutcome(); return outcome !== undefined && outcome !== "unavailable"; });
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const seenOn = useRef(cameBack);
   /** The latest read: an older one that answers late is dropped. */
   const readCount = useRef(0);
@@ -128,12 +143,12 @@ export function AccountGroup() {
     setConfirmingFor((shown) => (next.kind === "signed-in" && next.sessionId === shown ? shown : undefined));
   }, []);
 
-  // Coming back from a provider: the message is on screen, so forget it, and bring the group into view.
+  // Coming back from a provider: the message is on screen, so forget it, and bring it into view.
   useEffect(() => {
     if (peekAccountOutcome() === undefined) return;
     clearAccountOutcome();
     showHeading(headingRef.current);
-  }, []);
+  }, [headingRef]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -181,14 +196,27 @@ export function AccountGroup() {
     window.location.assign(startUrl(provider, linkTo));
   };
 
+  const dismiss = useCallback(() => setNotice(undefined), []);
+
+  return { view, busy, notice, confirmingFor, setConfirmingFor, act, signIn, tryAgain, dismiss };
+}
+
+/** The account in a word, for Settings' list. Nothing while it is not known. */
+export function accountValue({ view }: Account): string {
+  return view.kind === "signed-in" ? ACCOUNT.valueSignedIn : view.kind === "signed-out" ? ACCOUNT.valueSignedOut : view.kind === "unavailable" ? ACCOUNT.valueUnavailable : "";
+}
+
+/**
+ * Settings: Account. While accounts are off it says so and offers nothing to press; when the server
+ * does not answer, or the sign-in changes while the account is read, it offers to ask again.
+ */
+export function AccountPanel({ account }: { readonly account: Account }) {
+  const { view, busy, notice, confirmingFor, setConfirmingFor, act, signIn, tryAgain } = account;
   return (
-    <section aria-labelledby="settings-account" className="bf-panel bf-settings__group bf-account">
-      <h2 className="bf-panel__title" id="settings-account" ref={headingRef} tabIndex={-1}>{ACCOUNT.title}</h2>
-      {notice !== undefined && (
-        <Callout announce key={notice.key} title={notice.text} tone={notice.tone} />
-      )}
+    <>
+      {notice !== undefined && <Callout announce key={notice.key} title={notice.text} tone={notice.tone} />}
       {view.kind === "checking" && <p className="bf-panel__note" role="status">{view.again ? ACCOUNT.rereading : ACCOUNT.checking}</p>}
-      {view.kind === "unavailable" && <p className="bf-panel__note">{ACCOUNT.unavailable}</p>}
+      {view.kind === "unavailable" && <p>{ACCOUNT.unavailable}</p>}
       {view.kind === "unreachable" && (
         <Callout
           actions={<Button disabled={busy} onClick={tryAgain} variant="secondary">{ACCOUNT.tryAgain}</Button>}
@@ -209,92 +237,82 @@ export function AccountGroup() {
       )}
       {view.kind === "signed-out" && (
         <>
-          <div className="bf-settings__statement">
-            <p>{ACCOUNT.intro}</p>
-            <p>{ACCOUNT.recordsStay}</p>
-          </div>
-          <div className="bf-account__providers">
+          <p>{ACCOUNT.intro}</p>
+          <p>{ACCOUNT.recordsStay}</p>
+          <div className="bf-account__buttons">
             {PROVIDERS.map((provider) => (
               <Button disabled={busy} key={provider} onClick={() => signIn(provider)} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
             ))}
           </div>
-          <p className="bf-field__hint">{ACCOUNT.signInHint}</p>
+          <p className="bf-panel__note">{ACCOUNT.signInHint}</p>
         </>
       )}
       {view.kind === "signed-in" && (
         <>
-          <p className="bf-account__state">{ACCOUNT.signedIn}</p>
-          <div className="bf-settings__statement">
-            <p>{ACCOUNT.recordsStay}</p>
-          </div>
+          <p>{ACCOUNT.recordsStay}</p>
 
-          <h3 className="bf-account__subhead">{ACCOUNT.methodsTitle}</h3>
-          <ul className="bf-account__list">
-            {PROVIDERS.map((provider) => {
-              const linked = view.providers.includes(provider);
-              const name = PROVIDER_NAMES[provider];
-              return (
-                <li className="bf-account__item" key={provider}>
-                  <div className="bf-account__line">
-                    <span className="bf-account__name">{name}</span>
-                    <StatusBadge tone={linked ? "info" : "pending"}>{linked ? ACCOUNT.linked : ACCOUNT.notLinked}</StatusBadge>
-                  </div>
-                  {!linked && <Button disabled={busy} onClick={() => signIn(provider, view.sessionId)} variant="secondary">{ACCOUNT.link(name)}</Button>}
-                  {linked && view.providers.length > 1 && (
-                    <Button
-                      disabled={busy}
-                      onClick={() => void act(() => client.unlink(provider, view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.unlinked(name) }))}
-                      variant="quiet"
-                    >
-                      {ACCOUNT.unlink(name)}
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {view.providers.length === 1 && <p className="bf-field__hint">{ACCOUNT.unlinkHint}</p>}
-
-          <h3 className="bf-account__subhead">{ACCOUNT.sessionsTitle}</h3>
-          <p className="bf-panel__note">{ACCOUNT.sessionsIntro}</p>
-          {view.sessions === "failed" ? (
-            <p className="bf-panel__note">{ACCOUNT.sessionsFailed}</p>
-          ) : (
+          <div className="bf-account__part">
+            <h2 className="bf-panel__title">{ACCOUNT.methodsTitle}</h2>
             <ul className="bf-account__list">
-              {view.sessions.map((session) => (
-                <li className="bf-account__item" key={session.id}>
-                  <div className="bf-account__line">
-                    <span className="bf-account__name">{ACCOUNT.client(session.client)}</span>
-                    {session.current && <StatusBadge tone="neutral">{ACCOUNT.thisBrowser}</StatusBadge>}
-                  </div>
-                  <dl className="bf-account__times">
-                    <div><dt>{ACCOUNT.signedInAt}</dt><dd>{formatFullDateTime(session.createdAt)}</dd></div>
-                    <div><dt>{ACCOUNT.lastUsed}</dt><dd>{formatFullDateTime(session.lastSeenAt)}</dd></div>
-                    <div><dt>{ACCOUNT.endsAt}</dt><dd>{formatFullDateTime(session.expiresAt)}</dd></div>
-                  </dl>
-                  {!session.current && (
-                    <Button
-                      disabled={busy}
-                      onClick={() => void act(() => client.endSession(session.id, view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.sessionEnded }))}
-                      variant="secondary"
-                    >
-                      {ACCOUNT.endSession}
-                    </Button>
-                  )}
-                </li>
-              ))}
+              {PROVIDERS.map((provider) => {
+                const linked = view.providers.includes(provider);
+                const name = PROVIDER_NAMES[provider];
+                return (
+                  <li className="bf-account__item" key={provider}>
+                    <span className="bf-account__name">{name}</span>
+                    <span className="bf-account__state">{linked ? ACCOUNT.linked : ACCOUNT.notLinked}</span>
+                    {!linked && <Button disabled={busy} onClick={() => signIn(provider, view.sessionId)} variant="secondary">{ACCOUNT.link(name)}</Button>}
+                    {linked && view.providers.length > 1 && (
+                      <Button
+                        disabled={busy}
+                        onClick={() => void act(() => client.unlink(provider, view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.unlinked(name) }))}
+                        variant="secondary"
+                      >
+                        {ACCOUNT.unlink(name)}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
-          )}
-
-          <div className="bf-setting__actions">
-            <Button disabled={busy} onClick={() => void act(() => client.signOut(view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.signedOut }))} variant="secondary">{ACCOUNT.signOut}</Button>
+            {view.providers.length === 1 && <p className="bf-panel__note">{ACCOUNT.unlinkHint}</p>}
           </div>
 
-          <h3 className="bf-account__subhead">{ACCOUNT.deleteTitle}</h3>
-          <p className="bf-panel__note">{ACCOUNT.deleteIntro}</p>
-          <div className="bf-setting__actions">
+          <div className="bf-account__part">
+            <h2 className="bf-panel__title">{ACCOUNT.sessionsTitle}</h2>
+            {view.sessions === "failed" ? <p className="bf-panel__empty">{ACCOUNT.sessionsFailed}</p> : (
+              <ul className="bf-account__list">
+                {view.sessions.map((session) => (
+                  <li className="bf-account__item" key={session.id}>
+                    <div className="bf-account__session">
+                      <span className="bf-account__name">{session.current ? ACCOUNT.thisBrowser : ACCOUNT.client(session.client)}</span>
+                      <dl className="bf-account__times">
+                        <div><dt>{ACCOUNT.signedInAt}</dt><dd>{formatFullDateTime(session.createdAt)}</dd></div>
+                        <div><dt>{ACCOUNT.lastUsed}</dt><dd>{formatFullDateTime(session.lastSeenAt)}</dd></div>
+                        <div><dt>{ACCOUNT.endsAt}</dt><dd>{formatFullDateTime(session.expiresAt)}</dd></div>
+                      </dl>
+                    </div>
+                    {!session.current && (
+                      <Button
+                        disabled={busy}
+                        onClick={() => void act(() => client.endSession(session.id, view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.sessionEnded }))}
+                        variant="secondary"
+                      >
+                        {ACCOUNT.endSession}
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="bf-panel__note">{ACCOUNT.sessionsIntro}</p>
+          </div>
+
+          <div className="bf-account__buttons">
+            <Button disabled={busy} onClick={() => void act(() => client.signOut(view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.signedOut }))} variant="secondary">{ACCOUNT.signOut}</Button>
             <Button disabled={busy} icon={<DeleteIcon />} onClick={() => setConfirmingFor(view.sessionId)} variant="destructive">{ACCOUNT.deleteButton}</Button>
           </div>
+          <p className="bf-panel__note">{ACCOUNT.deleteIntro}</p>
           <ConfirmDialog
             body={<>{ACCOUNT.confirmBody.map((line) => <p key={line}>{line}</p>)}</>}
             confirmIcon={<DeleteIcon />}
@@ -311,6 +329,6 @@ export function AccountGroup() {
           />
         </>
       )}
-    </section>
+    </>
   );
 }

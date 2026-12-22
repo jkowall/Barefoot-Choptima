@@ -33,9 +33,14 @@ export function Overview({ content, state, focusedId, stale, recheck = [], onOpe
           .filter((view) => view.sectionId === section.id)
           .sort((a, b) => section.steps.findIndex((step) => step.id === a.stepId) - section.steps.findIndex((step) => step.id === b.stepId));
         const title = text.sections[section.id]?.title ?? section.id;
+        const settled = views.filter((view) => view.sectionId === section.id && view.status !== "pending").length;
+        const total = views.filter((view) => view.sectionId === section.id).length;
         return (
           <section aria-label={title} className="bf-overview__section" key={section.id}>
-            <h3 className="bf-overview__title">{title}</h3>
+            <div className="bf-overview__head">
+              <h3 className="bf-overview__title">{title}</h3>
+              <p className="bf-overview__count">{RUNNER.sectionCount(settled, total)}</p>
+            </div>
             <StepList label={title}>
               {rows.map((view) => {
                 const located = findStep(definition, view.stepId);

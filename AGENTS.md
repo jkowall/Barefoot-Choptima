@@ -181,6 +181,7 @@ Color is a safety signal on this checklist. Take every color from `src/styles/to
 ### The 3D rig explorer
 
 - The explorer is an illustration of the unit. It never verifies fit, installation, or a step, and it records and completes nothing. Wherever it is shown, it says it is an illustration. In the runner it opens on request and is never needed to complete a step.
+- Still pictures of the model lead the app's screens (`src/rig/stills/`, drawn by `scripts/render-rig-stills.mjs`, chosen in `src/app/stills.ts`). The same rule covers them: each says it is an illustration, and none shows a state. A step's picture comes from the step-to-part map below.
 - Its motion illustrations for Assembly steps are the owner's decision (20 December 2026) and the only place the app shows parts going together. Each one is approximate and states no value, limit, or interval. The step-note rule is unchanged: a note never says how to perform a step.
 - Adding, changing, or removing a motion illustration, or changing which part a step points to (`src/rig/parts.ts`, `src/rig/guide.ts`), needs the owner's review before release.
 - Highlights in the model follow the color rules above and take their colors from `src/styles/tokens.css`. The model's physical finishes (fabric, metal, rubber, lighting) depict equipment and carry no state meaning; the bag colors a diver can choose are the `--bf-rig-*` tokens.

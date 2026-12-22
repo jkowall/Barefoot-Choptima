@@ -18,8 +18,8 @@ import type { Decoder, R } from "./records";
 import { DEVICE_KEY, RECORD_VERSION, SETTINGS_KEY, SYNC_STATE_KEY } from "./schema";
 import { DEFAULT_IDLE_GAP_SECONDS } from "./types";
 import type { RepositoryOptions } from "./repository";
-import { isAt } from "./revision";
-import type { DeviceMeta, HeldChange, LogRevision, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
+import { cellsRevision, isAt } from "./revision";
+import type { CellsRevision, DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, StoredCells, SyncState, UnsentEntry } from "./types";
 
 export function parentKey(kind: TombstoneKind, id: string): ParentKey {
   return `${kind}:${id}`;
@@ -595,10 +595,18 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     return ok(event.type === "note.added" ? "ok" : "return-due");
   }
 
-  /** Whether the log of all cells, second versions included, is still the one these cells were read from. */
-  async function admitCellsIn(tx: IDBTransaction, basedOn: LogRevision): Promise<R<"ok" | "cells-stale">> {
-    const stored = await allCellEventsIn(tx);
-    return stored.ok ? ok(isAt(basedOn, stored.value) ? "ok" : "cells-stale") : stored;
+  /** Every cell record and event, second versions included. */
+  async function cellsIn(tx: IDBTransaction): Promise<R<StoredCells>> {
+    const records = await getAll(tx, "cellRecords", asCellRecord);
+    if (!records.ok) return records;
+    const events = await allCellEventsIn(tx);
+    return events.ok ? ok({ records: records.value, events: events.value }) : events;
+  }
+
+  /** Whether the cells and their events are still the ones that a screen was read from. */
+  async function admitCellsIn(tx: IDBTransaction, basedOn: CellsRevision): Promise<R<"ok" | "cells-stale">> {
+    const stored = await cellsIn(tx);
+    return stored.ok ? ok(basedOn === cellsRevision(stored.value.records, stored.value.events) ? "ok" : "cells-stale") : stored;
   }
 
   return {
@@ -638,5 +646,6 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     idleGapIn,
     admitIn,
     admitCellsIn,
+    cellsIn,
   };
 }

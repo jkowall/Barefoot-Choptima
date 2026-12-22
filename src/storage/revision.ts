@@ -1,12 +1,17 @@
-/** Which version of a log a screen was read from, so storage can tell whether it still stands. */
+/** Which version of the records a screen was read from, so storage can tell whether it still stands. */
 import type { Hlc } from "../engine";
-import type { LogRevision } from "./types";
+import type { CellEvent, CellRecord } from "../engine/cells/types";
+import type { CellsRevision, LogRevision } from "./types";
 
-export function logRevision(events: readonly { readonly hlc: Hlc }[]): LogRevision {
-  return { lastHlc: events.reduce<Hlc>((max, { hlc }) => (hlc > max ? hlc : max), ""), eventCount: events.length };
+/** Entries are only ever added to a run's log, so its latest stamp and its size tell two versions apart. */
+export function isAt(revision: LogRevision, events: readonly { readonly hlc: Hlc }[]): boolean {
+  return events.length === revision.eventCount && events.reduce<Hlc>((max, { hlc }) => (hlc > max ? hlc : max), "") === revision.lastHlc;
 }
 
-export function isAt(revision: LogRevision, events: readonly { readonly hlc: Hlc }[]): boolean {
-  const now = logRevision(events);
-  return now.lastHlc === revision.lastHlc && now.eventCount === revision.eventCount;
+/**
+ * Every record and every event by its id and stamp. A count would not do: one import can take a
+ * deleted cell's events away and add as many of another cell's.
+ */
+export function cellsRevision(records: readonly CellRecord[], events: readonly CellEvent[]): CellsRevision {
+  return [...records.map(({ id, updated }) => `${updated} ${id}`), ...events.map(({ id, hlc }) => `${hlc} ${id}`)].sort().join();
 }

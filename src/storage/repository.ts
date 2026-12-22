@@ -18,7 +18,7 @@ import { RETURN_DUE_PREFIX, draftSpent, fail, getAll, getOne, invalidInput, isTo
 import type { Decoder, R } from "./records";
 import { DEVICE_KEY, DATABASE_NAME, DATABASE_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import { createSyncStore } from "./sync";
-import type { AppendOutcome, ContentLookup, LogRevision, RunRevision, ExportDocument, ImportOptions, ImportReport, RunHold, RunSummary, Settings, SettingsChange, StepDraft, StoredRecords, StoredRun, StoredState, StoreName } from "./types";
+import type { AppendOutcome, CellsRevision, ContentLookup, RunRevision, ExportDocument, ImportOptions, ImportReport, RunHold, RunSummary, Settings, SettingsChange, StepDraft, StoredCells, StoredRecords, StoredRun, StoredState, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -53,7 +53,7 @@ export type Repository = ReturnType<typeof createRepository>;
 function createRepository(db: IDBDatabase, options: RepositoryOptions) {
   const { nowMs, randomBytes, contentFor } = options;
   const core = createCore(options);
-  const { putHeaderIn, changeIn, deleteIn, mergeIn, saveFormIn, deviceIn, observeIn, stampIn, putEventIn, putLatestIn, runDeletedIn, cellDeletedIn, eventsIn, allRunEventsIn, allCellEventsIn, holdsIn, placeRunIn, queueRunEventIn, queueCellEventIn, dropSpentDraftsIn, returnDueIn, keepReturnDueIn, idleGapIn, admitIn, admitCellsIn } = core;
+  const { putHeaderIn, changeIn, deleteIn, mergeIn, saveFormIn, deviceIn, observeIn, stampIn, putEventIn, putLatestIn, runDeletedIn, cellDeletedIn, eventsIn, allRunEventsIn, allCellEventsIn, holdsIn, placeRunIn, queueRunEventIn, queueCellEventIn, dropSpentDraftsIn, returnDueIn, keepReturnDueIn, idleGapIn, admitIn, admitCellsIn, cellsIn } = core;
 
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
   const write = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readwrite", work);
@@ -388,9 +388,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     /**
      * Stores one cell event. An event of a deleted cell is not stored (engine.md 1.3), nor is one
-     * whose ground changed: `basedOn` is the version of the log of all cells that it was built from.
+     * whose ground changed: `basedOn` is the version of the cells that it was built from.
      */
-    appendCellEvent: (event: CellEvent, basedOn?: LogRevision): Promise<R<AppendOutcome>> =>
+    appendCellEvent: (event: CellEvent, basedOn?: CellsRevision): Promise<R<AppendOutcome>> =>
       appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId), (tx) => queueCellEventIn(tx, event), basedOn === undefined ? undefined : (tx) => admitCellsIn(tx, basedOn)),
 
     /** One cell's events, or every cell event when no id is given. */
@@ -412,6 +412,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      */
     deleteCell: (cellId: string): Promise<R<CellRecord>> =>
       write([...STORES], (tx) => deleteIn(tx, "cellRecord", cellId)),
+
+    /** Every cell record and event, second versions included, as they stand together. */
+    readCells: (): Promise<R<StoredCells>> => read(["cellRecords", "cellEvents", "secondVersions"], cellsIn),
 
     listCellRecords: (): Promise<R<CellRecord[]>> => read(["cellRecords"], (tx) => getAll(tx, "cellRecords", asCellRecord)),
 

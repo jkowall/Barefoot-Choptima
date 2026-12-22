@@ -16,7 +16,7 @@ import { BUILD_KINDS, currentUnitRuns, lastBuild, nextList, startBasis, type Sta
 import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, openSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
 import { AFTER_DIVE_SECTION, buildFacts, END_OF_DAY_SECTION, type ListChoice } from "./suggest";
-import { newerUnresolvedFinish } from "./omitted";
+import { unresolvedLast } from "./omitted";
 import { canGoOn, countedStates, isUnresolved, standingOf } from "./standing";
 import { useSyncs } from "./sync";
 import { CellNotices, SyncLine } from "./SyncNotices";
@@ -71,10 +71,7 @@ export function Today() {
   const states = countedStates(unitRuns);
   const facts = lastBuild({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   // An unresolved run finished after every run that counts, whichever list it was.
-  const latestCounted = states
-    .flatMap((state) => (state.status === "completed" && state.endedAt !== undefined ? [state.endedAt] : []))
-    .sort((a, b) => compareInstants(b, a))[0];
-  const unresolved = newerUnresolvedFinish(unitRuns, KINDS, latestCounted);
+  const unresolved = unresolvedLast(unitRuns);
   const unresolvedKind = unresolved === undefined ? "clear" : standingOf(unresolved).kind;
   // Its entries fit together, and this device may hold only part of them.
   const onlyHeld = unresolved?.hold !== undefined && standingOf({ events: unresolved.events, ...(unresolved.content === undefined ? {} : { content: unresolved.content }) }).kind === "clear";

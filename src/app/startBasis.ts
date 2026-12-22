@@ -66,8 +66,9 @@ export function startBasis(choice: ListChoice, records: StartRecords, nowMs: num
   const staleBuildSeconds = staleThreshold(settings);
   const build = lastBuild(records, nowMs);
   const run = records.runs.find((candidate) => candidate.runId === build.latest?.runId);
-  // The build's age moves on by itself. What it is judged by, and which side it falls on, may not.
-  const key = JSON.stringify([...unit, staleBuildSeconds, build.stale, run === undefined ? null : [run.runId, revisionOf(run)]]);
+  // The build's age moves on by itself. What it is judged by, and what it counts as, may not.
+  const age = build.latest === undefined ? "none" : build.latest.ageSeconds === undefined ? "ahead" : build.stale ? "old" : "recent";
+  const key = JSON.stringify([...unit, staleBuildSeconds, age, run === undefined ? null : [run.runId, revisionOf(run)]]);
   if (!build.stale) return { key, acknowledgements: [], build };
   const detail: PendingAcknowledgement["detail"] = build.latest === undefined
     ? { lastBuild: "none", staleBuildSeconds }

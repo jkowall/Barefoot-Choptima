@@ -80,6 +80,15 @@ for (const generation of ["gen1", "gen2"] as const) {
       expect(started()[0]?.state.acknowledgements).toMatchObject([{ kind: "stale-build", detail: { lastBuild: "ahead" } }]);
     });
 
+    it("does not record the build's age as known when the clock was set back while the confirmation was open", async () => {
+      setNow(endOf(assembly) + 25 * HOUR);
+      const asked = shown();
+      expect(asked.acknowledgements).toMatchObject([{ detail: { ageSeconds: 90_000 } }]);
+      setNow(endOf(assembly) - HOUR);
+      expect(await startList(PREFLIGHT, generation, asked)).toEqual(CHANGED);
+      expect(started()).toEqual([]);
+    });
+
     it("does not record an acknowledgement about a build deleted while the confirmation was open", async () => {
       setNow(endOf(assembly) + 30 * HOUR);
       const confirming = shown();
@@ -139,7 +148,7 @@ for (const generation of ["gen1", "gen2"] as const) {
       if (!saved.ok) throw new Error("not saved");
       const cell = useApp.getState().cells.find((entry) => entry.record.id === saved.cellId);
       if (cell === undefined) throw new Error("No cell");
-      const installed = await recordCellEvent((context) => installEvent(cell.state, "1", context), useApp.getState().cellEvents);
+      const installed = await recordCellEvent((context) => installEvent(cell.state, "1", context), useApp.getState().cellsRevision);
       expect(installed).toMatchObject({ ok: true });
       const confirming = shown("survival");
       expect(confirming.acknowledgements).toMatchObject([{ kind: "expired-cell", detail: { serial: "OLD-1" } }]);

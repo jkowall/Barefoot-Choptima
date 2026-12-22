@@ -233,7 +233,7 @@ describe("a run or a cell another tab deleted first", () => {
     if (cell === undefined) throw new Error("No cell");
     // Another tab deletes the cell, and this tab has not read it again yet.
     expect((await repo.deleteCell(saved.cellId)).ok).toBe(true);
-    expect(await recordCellEvent((context) => installEvent(cell.state, "1", context), useApp.getState().cellEvents)).toEqual({ ok: false, deleted: true });
+    expect(await recordCellEvent((context) => installEvent(cell.state, "1", context), useApp.getState().cellsRevision)).toEqual({ ok: false, deleted: true });
     expect(await saveCellRecord({ serial: "A-2", sensorType: "R22D", notes: "" }, cell.record)).toEqual({ ok: false, deleted: true });
     expect(await repo.listCellEvents(saved.cellId)).toEqual({ ok: true, value: [] });
   });
@@ -257,7 +257,7 @@ describe("a cell edited after its record changed", () => {
 });
 
 describe("an action judged by cells another tab has changed since", () => {
-  const cellsNow = () => useApp.getState().cellEvents;
+  const cellsNow = () => useApp.getState().cellsRevision;
   const stateOf = (cellId: string) => {
     const entry = useApp.getState().cells.find((cell) => cell.record.id === cellId);
     if (entry === undefined) throw new Error("No cell");
@@ -295,6 +295,39 @@ describe("an action judged by cells another tab has changed since", () => {
     expect(stateOf(id)).toMatchObject({ suspect: true, suspectReason: "Wet" });
     expect(await recordCellEvent((context) => clearSuspectEvent(stateOf(id), context), cellsNow())).toMatchObject({ ok: true });
     expect(stateOf(id).suspect).toBe(false);
+  });
+
+  it("does not install a cell whose expiry date another tab changed", async () => {
+    const [id = ""] = await open(["A-1"]);
+    const seen = cellsNow();
+    const repo = useApp.getState().repo;
+    const stamp = await repo?.nextStamp();
+    if (stamp?.ok !== true) throw new Error("No stamp");
+    expect(await repo?.writeCellRecord({ id, serial: "A-1", sensorType: "R22D", notes: "", doNotUseAfter: "2020-01", updated: stamp.value, deleted: false })).toMatchObject({ ok: true });
+    expect(await recordCellEvent((context) => installEvent(stateOf(id), "1", context), seen)).toEqual({ ok: false, cellsChanged: true });
+    expect(useApp.getState().cells[0]).toMatchObject({ record: { doNotUseAfter: "2020-01" }, state: { status: "spare" } });
+  });
+
+  it("does not take an import that swaps one entry for another as no change", async () => {
+    const [first = "", other = ""] = await open(["A-1", "C-1"]);
+    expect(await recordCellEvent((context) => installEvent(stateOf(first), "1", context), cellsNow())).toMatchObject({ ok: true });
+    // Another device deletes that cell and installs a new one there, before this one installs a third.
+    const at = (ms: number) => ({ at: new Date(ms).toISOString(), hlc: `${String(ms)}-0000-device2` });
+    const [removed, installed] = [at(Date.now() - 2000), at(Date.now() - 1000)];
+    const added = "0194a000-0000-7000-8000-000000000002";
+    const record = { id: added, serial: "B-1", sensorType: "R22D", notes: "", updated: installed.hlc, deleted: false };
+    const file = {
+      format: "barefoot-choptima-export", version: 2, exportedAt: installed.at, sourceDeviceId: "device2", runRecords: [], runEvents: [],
+      cellRecords: [{ id: first, serial: "", sensorType: "", notes: "", updated: removed.hlc, deleted: true }, record],
+      cellEvents: [{ id: "0194a000-0000-7000-8000-000000000003", cellId: added, ...installed, type: "cell.installed", position: "1" }], drafts: [], reminders: [],
+    };
+    expect(await recordCellEvent((context) => installEvent(stateOf(other), "2", context), cellsNow())).toMatchObject({ ok: true });
+    const seen = cellsNow();
+    const count = useApp.getState().cellEvents.length;
+    expect(await useApp.getState().repo?.importAll(file)).toMatchObject({ ok: true });
+    expect(await recordCellEvent((context) => markSuspectEvent(stateOf(other), "", context), seen)).toEqual({ ok: false, cellsChanged: true });
+    expect(useApp.getState().cellEvents).toHaveLength(count);
+    expect(stateOf(added).position).toBe("1");
   });
 
   it("does not record a reading with a cell another tab replaced", async () => {

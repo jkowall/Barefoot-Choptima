@@ -8,7 +8,7 @@ import { clearSuspectEvent, displacedBy, installEvent, installPrompt, markSuspec
 import { CellCheckReport, CellFlagBody } from "../cellCheck";
 import { titleOfRun } from "../content";
 import { formatDateTime, localCalendarDate } from "../format";
-import { useNow } from "../hooks";
+import { clockNow, useNow } from "../hooks";
 import { REASON_MAX_LENGTH } from "../limits";
 import { deleteCell, recordCellEvent, selectCell, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { cellOutcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
@@ -70,12 +70,13 @@ type Dialog =
 
 /** A cell's page: expiry and which clock set it, details, actions its state offers, the latest check, readings, and history. */
 function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdit: () => void }) {
-  const { cells, cellEvents, runs, settings, busy } = useApp();
+  const { cells, cellEvents, cellsRevision, runs, settings, busy } = useApp();
   const syncs = useSyncs();
-  const today = localCalendarDate(useNow(60_000));
+  useNow(60_000);
+  const today = localCalendarDate(clockNow());
   const [dialog, setDialog] = useState<Dialog>(undefined);
-  /** The cells' events when the open dialog was opened: what it asks was judged by them. */
-  const [asked, setAsked] = useState(cellEvents);
+  /** The version of the cells when the open dialog was opened: what it asks was judged by it. */
+  const [asked, setAsked] = useState(cellsRevision);
   const [message, setMessage] = useState<ScreenMessage | undefined>(undefined);
   const { record, state } = entry;
   const offered = offeredActions(state);
@@ -85,11 +86,11 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
   const points = cellSeries(statsRuns(runs), record.id, thresholds(settings));
 
   const ask = (next: Dialog) => {
-    setAsked(cellEvents);
+    setAsked(cellsRevision);
     setDialog(next);
   };
   const act = async (make: Parameters<typeof recordCellEvent>[0]) => {
-    const seen = dialog === undefined ? cellEvents : asked;
+    const seen = dialog === undefined ? cellsRevision : asked;
     setDialog(undefined);
     setMessage(cellOutcomeMessage(await recordCellEvent(make, seen)));
   };
@@ -99,10 +100,11 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     ? restoredByDeleting(record.id, cellEvents).map((item) => ({ ...item, serial: cells.find((cell) => cell.record.id === item.cellId)?.record.serial ?? item.cellId }))
     : [];
 
+  const expiredNow = () => expiryLevel(expiry, localCalendarDate(clockNow())) === "expired";
   const install = (position: CellPosition) => {
     const displaced = displacedBy(position, record.id, cells.map((cell) => cell.state));
     const displacedEntry = displaced === undefined ? undefined : cells.find((cell) => cell.record.id === displaced.cellId);
-    const prompt = installPrompt(state, level === "expired", displaced);
+    const prompt = installPrompt(state, expiredNow(), displaced);
     if (prompt.ask) ask({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
     else void act((context) => installEvent(state, position, context));
   };
@@ -225,7 +227,9 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
           onConfirm={() => {
             if (dialog?.kind === "install") {
               const position = dialog.position;
-              void act((context) => installEvent(state, position, context));
+              // The cell expired while this was open, at midnight: ask again, and say so.
+              if (expiredNow() && !dialog.prompt.expired) install(position);
+              else void act((context) => installEvent(state, position, context));
             }
           }}
           open={dialog?.kind === "install"}

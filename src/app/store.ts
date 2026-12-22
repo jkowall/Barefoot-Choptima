@@ -8,8 +8,8 @@ import { create } from "zustand";
 import { DEFAULT_LINEARITY_THRESHOLDS, deviceOf, foldCells, foldRun, spareCell } from "../engine";
 import type { CellEvent, CellRecord, CellState, CommandContext, CommandError, CommandResult, LinearityThresholds, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { announceChange, listenForChanges, tellOtherTabs } from "../platform/changes";
-import { DEFAULT_IDLE_GAP_SECONDS, DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, logRevision, openRepository } from "../storage";
-import type { AppendOutcome, ImportReport, CellFields, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
+import { DEFAULT_IDLE_GAP_SECONDS, DEFAULT_SIGNALS, DEFAULT_STALE_BUILD_SECONDS, cellsRevision, openRepository } from "../storage";
+import type { AppendOutcome, CellFields, CellsRevision, ImportReport, ReminderFields, Repository, RunHold, RunRevision, Settings, SettingsChange, StepDraft, StorageError, StoredRecords, SyncOverview } from "../storage";
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { RecordGroup } from "../rig/parts";
 import { contentFor, type RunContent } from "./content";
@@ -64,6 +64,8 @@ interface AppState {
   readonly cells: readonly CellEntry[];
   /** Every stored cell event, as the cells were folded from. The delete confirmation reads them. */
   readonly cellEvents: readonly CellEvent[];
+  /** Which version of the stored cells `cells` and `cellEvents` were read from. */
+  readonly cellsRevision: CellsRevision;
   /** The maintenance reminders that are not deleted. */
   readonly reminders: readonly ReminderRecord[];
   /** The run the runner shows, chosen on Today. Never in the address bar. */
@@ -99,7 +101,7 @@ interface AppState {
   readonly busy: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], reminders: [], returnsDue: {}, reopenedElsewhere: {}, busy: false }));
+export const useApp = create<AppState>(() => ({ phase: "loading", runs: [], cells: [], cellEvents: [], cellsRevision: "", reminders: [], returnsDue: {}, reopenedElsewhere: {}, busy: false }));
 
 function repo(): Repository {
   const value = useApp.getState().repo;
@@ -156,14 +158,14 @@ function runFrom(runId: string, events: readonly RunEvent[], record: RunRecord |
   return { runId, state, events, ...(content === undefined ? {} : { content }), ...(header === undefined ? {} : { header }), ...(hold === undefined ? {} : { hold }) };
 }
 
-async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents" | "reminders" | "returnsDue" | "sync" | "deviceId">> {
+async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "reminders" | "returnsDue" | "sync" | "deviceId"> & CellsRead> {
   const read = await repository.readAll();
   if (!read.ok) throw read.error;
-  const { reminders, returnsDue, sync, cellEvents } = read.value;
+  const { reminders, returnsDue, sync, cellRecords, cellEvents } = read.value;
   // Sync gives a copied installation an id of its own, so this can change while the app is open. A
   // device without one gets it here.
   const device = read.value.deviceId === undefined ? await repository.deviceId() : { ok: true as const, value: read.value.deviceId };
-  return { ...recordsFrom(read.value), cellEvents, reminders: live(reminders), returnsDue, sync, ...(device.ok ? { deviceId: device.value } : {}) };
+  return { ...recordsFrom(read.value), cellEvents, cellsRevision: cellsRevision(cellRecords, cellEvents), reminders: live(reminders), returnsDue, sync, ...(device.ok ? { deviceId: device.value } : {}) };
 }
 
 function live(reminders: readonly ReminderRecord[]): readonly ReminderRecord[] {
@@ -176,13 +178,15 @@ async function loadReminders(repository: Repository): Promise<readonly ReminderR
   return live(records.value);
 }
 
+/** The cells, their events, and which version of the two this is, all from one read. */
+type CellsRead = Pick<AppState, "cells" | "cellEvents" | "cellsRevision">;
+
 /** Every cell that is not deleted, with its state folded from every cell event (an install moves others). */
-async function loadCells(repository: Repository): Promise<Pick<AppState, "cells" | "cellEvents">> {
-  const records = await repository.listCellRecords();
-  if (!records.ok) throw records.error;
-  const events = await repository.listCellEvents();
-  if (!events.ok) throw events.error;
-  return { cells: cellsFrom(records.value, events.value), cellEvents: events.value };
+async function loadCells(repository: Repository): Promise<CellsRead> {
+  const stored = await repository.readCells();
+  if (!stored.ok) throw stored.error;
+  const { records, events } = stored.value;
+  return { cells: cellsFrom(records, events), cellEvents: events, cellsRevision: cellsRevision(records, events) };
 }
 
 function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[]): readonly CellEntry[] {
@@ -299,7 +303,7 @@ type Snapshot = Awaited<ReturnType<typeof loadEverything>>;
  */
 function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<AppState> {
   const settings = claim("settings", ticket) ? { settings: loaded.settings } : {};
-  const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents } : {};
+  const cells = claim("cells", ticket) ? { cells: loaded.cells, cellEvents: loaded.cellEvents, cellsRevision: loaded.cellsRevision } : {};
   const reminders = claim("reminders", ticket) ? { reminders: loaded.reminders } : {};
   const ids = [...new Set([...loaded.runs, ...current.runs].map((run) => run.runId))];
   const runs = ids.flatMap((runId) => {
@@ -517,11 +521,11 @@ export async function saveCellRecord(fields: CellFields, base?: CellRecord): Pro
 /**
  * Stores one cell event, built by `make` from a fresh context taken from the repository's clock
  * (the instant, a stamp, and a UUIDv7). `make` returns undefined when the action is not offered.
- * `seen`: the cells' events as the screen showed them when the diver chose the action. Storage
- * appends the event only while they are still all there is, so nothing another tab recorded in
- * between, such as a newer suspect mark, is acted on unseen.
+ * `seen`: the version of the cells that the screen showed when the diver chose the action. Storage
+ * appends the event only while it still stands, so nothing another tab stored in between, such as a
+ * newer suspect mark or an earlier expiry date, is acted on unseen.
  */
-export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: readonly CellEvent[]): Promise<CellOutcome | undefined> {
+export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: CellsRevision): Promise<CellOutcome | undefined> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
@@ -530,7 +534,7 @@ export async function recordCellEvent(make: (context: CommandContext) => CellEve
     if (!context.ok) return { ok: false, storage: context.error };
     const event = make(context.value);
     if (event === undefined) return undefined;
-    const appended = await repo().appendCellEvent(event, logRevision(seen));
+    const appended = await repo().appendCellEvent(event, seen);
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a cell deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
@@ -641,10 +645,10 @@ export function revisionOf(run: LoadedRun): RunRevision {
  * Issues a command on a run as the caller holds it. A screen passes the run it shows, so what the
  * diver pressed is checked against what the screen said, and storage appends the event only while
  * the log is still that one: an import, or another tab's entry, that lands in between is never
- * acted on unseen, and the outcome says that the run changed. `cells`: the cells' events that a
- * command naming the cells in service was built from. It is stored only while they still stand too.
+ * acted on unseen, and the outcome says that the run changed. `cells`: the version of the cells that
+ * a command naming the ones in service was built from. It is stored only while that still stands too.
  */
-export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult, cells?: readonly CellEvent[]): Promise<IssueOutcome> {
+export function issueOn(run: LoadedRun, make: (context: CommandContext, state: RunState) => CommandResult, cells?: CellsRevision): Promise<IssueOutcome> {
   return issue(run.runId, (context) => {
     // Rule 8.2: a return once found due stays due, whatever the clock reads now, until it is recorded.
     // Storage read its own in the context; this tab may have found one it has not stored yet.
@@ -652,7 +656,7 @@ export function issueOn(run: LoadedRun, make: (context: CommandContext, state: R
     const result = make(here > (context.returnDueHlc ?? "") ? { ...context, returnDueHlc: here } : context, run.state);
     if (!result.ok && result.error.code === "idle-gap") keepReturnDue(run);
     return result;
-  }, (event) => repo().appendEvent(event, { ...revisionOf(run), ...(cells === undefined ? {} : { cells: logRevision(cells) }) }), async (outcome) => {
+  }, (event) => repo().appendEvent(event, { ...revisionOf(run), ...(cells === undefined ? {} : { cells }) }), async (outcome) => {
     if (outcome === "cells-stale") await reloadCells();
     // Another tab found a return due, or the threshold changed, while this command was on its way.
     if (outcome === "return-due") keepReturnDue(run);

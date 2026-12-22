@@ -88,7 +88,7 @@ interface VersionRow {
 async function conflictingVersions(env: Env, userId: string, request: SyncRequest): Promise<VersionKey[]> {
   const { results } = await env.DB.prepare(
     `SELECT stored.kind AS kind, stored.record_id AS id, stored.hlc AS hlc FROM json_each(?2) AS sent
-      JOIN record_versions AS stored ON stored.user_id = ?1 AND stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id'
+      CROSS JOIN record_versions AS stored ON stored.user_id = ?1 AND stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id'
         AND stored.hlc = sent.value ->> 'hlc' AND stored.device_id = ?3
       WHERE stored.deleted IS NOT (sent.value ->> 'deleted') OR stored.body IS NOT (sent.value ->> 'body')`,
   )
@@ -110,11 +110,10 @@ function repeatedKeys(request: SyncRequest): VersionKey[] {
   return conflicts;
 }
 
-/** The kind of a deleted record's events, by the kind of the record. */
-const EVENTS_OF = `CASE stored.kind WHEN 'runEvent' THEN 'runRecord' WHEN 'cellEvent' THEN 'cellRecord' END`;
-
 /**
- * Stores a push in one transaction, in three statements whatever its size.
+ * Stores a push in one transaction, in three statements whatever its size. Each reads the push and
+ * looks its entries up by the table's key: CROSS JOIN keeps SQLite, which has no statistics here,
+ * from reading everything the account holds for each of them (tested by plan in worker.test.ts).
  *
  * Deletions first. A version of a deleted record that is not itself a deletion, and an event of a
  * deleted run or cell, is taken as sent and not stored, whatever its stamp: a device that had not
@@ -133,20 +132,26 @@ function storing(env: Env, userId: string, request: SyncRequest, now: number) {
       ON CONFLICT (user_id, kind, record_id, hlc, device_id) DO UPDATE SET
         deleted = CASE WHEN excluded.deleted = record_versions.deleted AND excluded.body IS record_versions.body THEN record_versions.deleted ELSE 2 END`;
   const changes = JSON.stringify(request.changes);
-  const live = `sent.value ->> 'deleted' = 0 AND NOT EXISTS (
-        SELECT 1 FROM record_versions AS gone WHERE gone.user_id = ?1 AND gone.deleted = 1 AND (
-          (gone.kind = sent.value ->> 'kind' AND gone.record_id = sent.value ->> 'id')
-          OR (gone.kind = CASE sent.value ->> 'kind' WHEN 'runEvent' THEN 'runRecord' WHEN 'cellEvent' THEN 'cellRecord' END AND gone.record_id = sent.value ->> 'parent')))`;
+  // Two questions, and not one with OR, so that each is answered from the table's key.
+  const live = `sent.value ->> 'deleted' = 0
+        AND NOT EXISTS (SELECT 1 FROM record_versions AS gone
+          WHERE gone.user_id = ?1 AND gone.kind = sent.value ->> 'kind' AND gone.record_id = sent.value ->> 'id' AND gone.deleted = 1)
+        AND NOT EXISTS (SELECT 1 FROM record_versions AS gone
+          WHERE gone.user_id = ?1 AND gone.kind = CASE sent.value ->> 'kind' WHEN 'runEvent' THEN 'runRecord' WHEN 'cellEvent' THEN 'cellRecord' END
+            AND gone.record_id = sent.value ->> 'parent' AND gone.deleted = 1)`;
   return [
     env.DB.prepare(insert("sent.value ->> 'deleted' = 1")).bind(userId, changes, request.deviceId, now),
     env.DB.prepare(insert(live)).bind(userId, changes, request.deviceId, now),
     ...(request.changes.some((change) => change.deleted)
       ? [
           env.DB.prepare(
-            `DELETE FROM record_versions AS stored WHERE stored.user_id = ?1 AND stored.deleted = 0 AND EXISTS (
-              SELECT 1 FROM json_each(?2) AS sent WHERE sent.value ->> 'deleted' = 1 AND (
-                (stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id')
-                OR (${EVENTS_OF} = sent.value ->> 'kind' AND stored.parent = sent.value ->> 'id')))`,
+            `DELETE FROM record_versions WHERE seq IN (
+              SELECT stored.seq FROM json_each(?2) AS sent CROSS JOIN record_versions AS stored
+                ON stored.user_id = ?1 AND stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id' AND stored.deleted = 0
+              UNION ALL
+              SELECT stored.seq FROM json_each(?2) AS sent CROSS JOIN record_versions AS stored
+                ON stored.user_id = ?1 AND stored.kind = CASE sent.value ->> 'kind' WHEN 'runRecord' THEN 'runEvent' WHEN 'cellRecord' THEN 'cellEvent' END
+                  AND stored.parent = sent.value ->> 'id' AND stored.deleted = 0)`,
           ).bind(userId, JSON.stringify(request.changes.filter((change) => change.deleted))),
         ]
       : []),

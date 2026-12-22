@@ -9,16 +9,16 @@ import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
 import type { CommandContext, Hlc, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { UUID_RANDOM_BYTES, compareInstants, foldRun, progress, runOutcome, runStanding, uuidv7 } from "../engine";
-import { asCellEvent, asCellRecord, asDraft, asReminder, asRunEvent, asRunRecord, asSettings, cellEventProblems, cellRecordProblems, draftProblems, reminderProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
+import { asDevice, asCellEvent, asCellRecord, asDraft, asReminder, asRunEvent, asRunRecord, asSettings, cellEventProblems, cellRecordProblems, draftProblems, reminderProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
 import { createCore } from "./core";
 import { changeBetween } from "./merge";
 import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./exportFormat";
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { RETURN_DUE_PREFIX, draftSpent, fail, getAll, getOne, invalidInput, isTombstone, ok, returnDueKey, stepsSpentBy } from "./records";
 import type { Decoder, R } from "./records";
-import { DATABASE_NAME, DATABASE_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
+import { DEVICE_KEY, DATABASE_NAME, DATABASE_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import { createSyncStore } from "./sync";
-import type { AppendOutcome, ContentLookup, RunRevision, ExportDocument, ImportOptions, ImportReport, RunHold, RunSummary, Settings, SettingsChange, StepDraft, StoredRecords, StoreName } from "./types";
+import type { AppendOutcome, ContentLookup, RunRevision, ExportDocument, ImportOptions, ImportReport, RunHold, RunSummary, Settings, SettingsChange, StepDraft, StoredRecords, StoredRun, StoredState, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -53,7 +53,7 @@ export type Repository = ReturnType<typeof createRepository>;
 function createRepository(db: IDBDatabase, options: RepositoryOptions) {
   const { nowMs, randomBytes, contentFor } = options;
   const core = createCore(options);
-  const { putHeaderIn, changeIn, deleteIn, mergeIn, saveFormIn, deviceIn, observeIn, stampIn, putEventIn, putLatestIn, runDeletedIn, cellDeletedIn, eventsIn, allRunEventsIn, allCellEventsIn, holdsIn, queueRunEventIn, queueCellEventIn, dropSpentDraftsIn, returnDueIn, keepReturnDueIn, idleGapIn, admitIn } = core;
+  const { putHeaderIn, changeIn, deleteIn, mergeIn, saveFormIn, deviceIn, observeIn, stampIn, putEventIn, putLatestIn, runDeletedIn, cellDeletedIn, eventsIn, allRunEventsIn, allCellEventsIn, holdsIn, placeRunIn, queueRunEventIn, queueCellEventIn, dropSpentDraftsIn, returnDueIn, keepReturnDueIn, idleGapIn, admitIn } = core;
 
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
   const write = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readwrite", work);
@@ -121,8 +121,69 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     };
   }
 
+  async function returnsDueIn(tx: IDBTransaction): Promise<R<Readonly<Record<string, Hlc>>>> {
+    const due: Record<string, Hlc> = {};
+    for (const key of await request(tx.objectStore("device").getAllKeys())) {
+      if (typeof key !== "string" || !key.startsWith(RETURN_DUE_PREFIX)) continue;
+      const runId = key.slice(RETURN_DUE_PREFIX.length);
+      const stored = await returnDueIn(tx, runId);
+      if (!stored.ok) return stored;
+      if (stored.value !== undefined) due[runId] = stored.value;
+    }
+    return ok(due);
+  }
+
+  async function recordsIn(tx: IDBTransaction): Promise<R<StoredRecords>> {
+    const runEvents = await allRunEventsIn(tx);
+    if (!runEvents.ok) return runEvents;
+    const holds = await holdsIn(tx);
+    if (!holds.ok) return holds;
+    const runRecords = await getAll(tx, "runRecords", asRunRecord);
+    if (!runRecords.ok) return runRecords;
+    const cellRecords = await getAll(tx, "cellRecords", asCellRecord);
+    if (!cellRecords.ok) return cellRecords;
+    const cellEvents = await allCellEventsIn(tx);
+    if (!cellEvents.ok) return cellEvents;
+    const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
+    if (!settings.ok) return settings;
+    return ok({ runEvents: runEvents.value, runRecords: runRecords.value, cellRecords: cellRecords.value, cellEvents: cellEvents.value, holds: holds.value, ...(settings.value === undefined ? {} : { settings: settings.value }) });
+  }
+
   return {
     close: (): void => db.close(),
+
+    /**
+     * Everything the app shows, read in one transaction. A page of a sync changes a run's entries
+     * and what says that more of them are to come together, so reading the two apart could show a
+     * part of a run as all of it.
+     */
+    readAll: (): Promise<R<StoredState>> =>
+      read([...STORES], async (tx) => {
+        const records = await recordsIn(tx);
+        if (!records.ok) return records;
+        const reminders = await getAll(tx, "reminders", asReminder);
+        if (!reminders.ok) return reminders;
+        const returnsDue = await returnsDueIn(tx);
+        if (!returnsDue.ok) return returnsDue;
+        const overview = await sync.overviewIn(tx);
+        if (!overview.ok) return overview;
+        const device = await getOne(tx, "device", DEVICE_KEY, asDevice);
+        if (!device.ok) return device;
+        return ok({ ...records.value, reminders: reminders.value, returnsDue: returnsDue.value, sync: overview.value, ...(device.value === undefined ? {} : { deviceId: device.value.deviceId }) });
+      }),
+
+    /** One run, read in one transaction, as `readAll` reads every one. */
+    readRun: (runId: string): Promise<R<StoredRun>> =>
+      read(["runEvents", "secondVersions", "held", "runMarks", "runRecords"], async (tx) => {
+        const events = await eventsIn(tx, runId);
+        if (!events.ok) return events;
+        const record = await getOne(tx, "runRecords", runId, asRunRecord);
+        if (!record.ok) return record;
+        const holds = await holdsIn(tx, runId);
+        if (!holds.ok) return holds;
+        const [hold] = holds.value;
+        return ok({ events: events.value, ...(record.value === undefined ? {} : { record: record.value }), ...(hold === undefined ? {} : { hold }) });
+      }),
 
     /** This installation's device id, created once and kept. */
     deviceId: (): Promise<R<string>> =>
@@ -188,18 +249,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }),
 
     /** The returns found due, as `keepReturnDue` stored them: the stamp of the last work then, by run. */
-    listReturnsDue: (): Promise<R<Readonly<Record<string, Hlc>>>> =>
-      read(["device"], async (tx) => {
-        const due: Record<string, Hlc> = {};
-        for (const key of await request(tx.objectStore("device").getAllKeys())) {
-          if (typeof key !== "string" || !key.startsWith(RETURN_DUE_PREFIX)) continue;
-          const runId = key.slice(RETURN_DUE_PREFIX.length);
-          const stored = await returnDueIn(tx, runId);
-          if (!stored.ok) return stored;
-          if (stored.value !== undefined) due[runId] = stored.value;
-        }
-        return ok(due);
-      }),
+    listReturnsDue: (): Promise<R<Readonly<Record<string, Hlc>>>> => read(["device"], returnsDueIn),
 
     /** A fresh UUIDv7, for a new run or cell. */
     newId: (): R<string> => {
@@ -229,7 +279,10 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         runEventProblems(event),
         asRunEvent,
         (tx) => runDeletedIn(tx, event.runId),
-        (tx) => queueRunEventIn(tx, event),
+        async (tx) => {
+          const queued = await queueRunEventIn(tx, event);
+          return queued.ok ? placeRunIn(tx, event.runId) : queued;
+        },
         basedOn === undefined ? undefined : (tx) => admitIn(tx, event, basedOn),
         async (tx) => {
           for (const stepId of stepsSpentBy(event)) await request(tx.objectStore("drafts").delete([event.runId, stepId]));
@@ -250,20 +303,10 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       const problems = [...events.flatMap((event) => runEventProblems(event)), ...(runId === undefined || events.some((event) => event.runId !== runId) ? ["events: must be of one run"] : [])];
       if (runId === undefined || problems.length > 0) return fail({ code: "invalid-input", store: "runEvents", problems });
       return write([...STORES], async (tx) => {
-        const runEvents = await allRunEventsIn(tx);
-        if (!runEvents.ok) return runEvents;
-        const holds = await holdsIn(tx);
-        if (!holds.ok) return holds;
-        const runRecords = await getAll(tx, "runRecords", asRunRecord);
-        if (!runRecords.ok) return runRecords;
-        const cellRecords = await getAll(tx, "cellRecords", asCellRecord);
-        if (!cellRecords.ok) return cellRecords;
-        const cellEvents = await allCellEventsIn(tx);
-        if (!cellEvents.ok) return cellEvents;
-        const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
-        if (!settings.ok) return settings;
-        const exists = runEvents.value.some((other) => other.runId === runId) || runRecords.value.some((other) => other.id === runId);
-        const header = exists ? undefined : settle({ runEvents: runEvents.value, runRecords: runRecords.value, cellRecords: cellRecords.value, cellEvents: cellEvents.value, holds: holds.value, ...(settings.value === undefined ? {} : { settings: settings.value }) });
+        const stored = await recordsIn(tx);
+        if (!stored.ok) return stored;
+        const exists = stored.value.runEvents.some((other) => other.runId === runId) || stored.value.runRecords.some((other) => other.id === runId);
+        const header = exists ? undefined : settle(stored.value);
         if (header === undefined) return ok("stale" as const);
         for (const event of events) {
           const put = await putEventIn(tx, "runEvents", event, asRunEvent);

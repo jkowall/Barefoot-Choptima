@@ -263,3 +263,27 @@ test("what is recorded syncs by itself, and a signed-out browser keeps it for la
   await phone.page.reload();
   await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(2);
 });
+
+test("a run deleted on another device while it is open says so, and no other run takes its place", async ({ browser }) => {
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await acceptAndSetUp(phone.page, "Second generation");
+  for (const list of ["Survival", "Assembly"]) {
+    await phone.page.goto("/#/today");
+    await phone.page.getByRole("button", { name: new RegExp(`^Start ${list}`) }).first().click();
+    await expect(activeCard(phone.page)).toBeVisible();
+  }
+  await startSyncing(phone.page);
+  // The run on screen: the Assembly list, the later of the two.
+  await phone.page.goto("/#/run");
+  await expect(activeCard(phone.page)).toBeVisible();
+  const runs = server.rows().filter((row) => row.kind === "runEvent" && row.body?.includes("assembly"));
+  const { runId } = (JSON.parse(runs[0]?.body ?? "") as { value: { runId: string } }).value;
+  server.db.raw.prepare("INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES ('account-1', 'runRecord', ?, ?, 'elsewhere', 1, NULL, 0)").run(runId, (runs[0]?.hlc ?? "").replace(/[^-]+$/, "elsewhere1"));
+  await phone.page.clock.runFor(301_000);
+  await expect(phone.page.getByText("This run was deleted")).toBeVisible();
+  await expect(activeCard(phone.page)).toHaveCount(0);
+  await accessible(phone.page);
+  await phone.page.getByRole("button", { name: "Go to Today" }).click();
+  await expect(phone.page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+});

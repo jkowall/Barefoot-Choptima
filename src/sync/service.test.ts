@@ -23,17 +23,17 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     visible: true,
     statuses: [] as SyncStatus[],
   };
-  const batch = () => ({ accountId: world.state?.accountId ?? "", deviceId: "d", cursor: 0, changes: [] });
+  const batch = () => ({ accountId: world.state?.accountId ?? "", deviceId: "d", cursor: 0, answers: 0, changes: [] });
   const store = {
     overview: () => ok({ ...(world.state === undefined ? {} : { state: world.state }), waiting: world.waiting, held: [], seconds: [], unsent: [], notices: [] }),
     beginAccount: (accountId: string, replace: boolean) => {
       if (world.state !== undefined && world.state.accountId !== accountId && !replace) return ok("other-account" as const);
-      if (world.state?.accountId !== accountId) world.state = { accountId, cursor: 0, step: "pull" };
+      if (world.state?.accountId !== accountId) world.state = { accountId, cursor: 0, step: "pull", answers: 0 };
       return ok("ready" as const);
     },
     retryHeld: () => ok(0),
     nextBatch: () => ok(batch()),
-    applyPage: () => { world.waiting = 0; return ok("unchanged" as const); },
+    applyPage: () => { world.waiting = 0; return ok({ kind: "unchanged" as const, ended: true }); },
     fillOutbox: () => ok("filled" as const),
   };
   const exclusive: Exclusive = (work, wait) => (world.lockedElsewhere && !wait ? Promise.resolve("busy" as const) : work());
@@ -54,7 +54,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
   return { world, service };
 }
 
-const synced: SyncState = { accountId: "a-1", cursor: 1, step: "push" };
+const synced: SyncState = { accountId: "a-1", cursor: 1, step: "push", answers: 1 };
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("when this tab syncs", () => {
@@ -197,6 +197,55 @@ describe("when this tab syncs", () => {
     await service.now();
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
     expect(world.calls).toEqual([]);
+  });
+
+  it("still starts what the diver agreed to when the server first did not answer, and asks no faster than after any failure", async () => {
+    const { world, service } = setUp();
+    world.session = { ok: false, failure: "offline" };
+    await service.begin("a-1", false);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "offline" });
+    await pass(FIRST_RETRY_MS - 1);
+    expect(world.sessions).toBe(1);
+    await pass(1);
+    expect(world.sessions).toBe(2);
+    world.session = undefined;
+    await pass(2 * FIRST_RETRY_MS);
+    expect(world.state?.accountId).toBe("a-1");
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "done" });
+  });
+
+  it("forgets it once another account is signed in, and then asks nothing", async () => {
+    const { world, service } = setUp();
+    world.session = { ok: false, failure: "offline" };
+    await service.begin("a-1", false);
+    world.session = undefined;
+    world.account = "a-2";
+    await pass(FIRST_RETRY_MS);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "account-changed" });
+    world.account = "a-1";
+    const { sessions } = world;
+    await pass(4 * REGULAR_MS);
+    expect(world.sessions).toBe(sessions);
+    expect(world.state).toBeUndefined();
+  });
+
+  it("leaves a write to the next try after a failure, and to the diver when only they can go on", async () => {
+    const { world, service } = setUp({ state: synced });
+    world.waiting = 1;
+    world.answer = () => Promise.resolve({ kind: "offline" });
+    await service.now();
+    service.written();
+    await pass(FIRST_RETRY_MS - 1);
+    expect(world.calls).toHaveLength(1);
+    world.answer = () => Promise.resolve({ kind: "signed-out" });
+    await pass(1);
+    expect(world.calls).toHaveLength(2);
+    service.written();
+    await pass(4 * REGULAR_MS);
+    expect(world.calls).toHaveLength(2);
+    service.returned();
+    await pass(0);
+    expect(world.calls).toHaveLength(3);
   });
 
   it("leaves it to the tab that syncs already, and tries again soon when something still waits here", async () => {

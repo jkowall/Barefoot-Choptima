@@ -117,12 +117,17 @@ export function SyncIssues() {
         <Callout title={SYNC.unsentTitle} tone="caution">
           <p>{SYNC.unsentBody}</p>
           <ul className="bf-account__list">
-            {unsent.map((entry) => <Unsent entry={entry} key={`${entry.kind}-${entry.id}-${entry.hlc}`} />)}
+            {onePerRun(unsent).map((entry) => <Unsent entry={entry} key={`${entry.kind}-${entry.id}-${entry.hlc}`} />)}
           </ul>
         </Callout>
       )}
     </>
   );
+}
+
+/** Every entry of a run that waits for the rest of it says the same, so the run is listed once. */
+function onePerRun(unsent: readonly UnsentEntry[]): readonly UnsentEntry[] {
+  return unsent.filter((entry, index) => entry.reason !== "partial" || unsent.findIndex((other) => other.reason === "partial" && other.parent === entry.parent) === index);
 }
 
 /** One record that stays here, with the way to it: its run in History, its cell, or Maintenance. */

@@ -7,7 +7,7 @@ import { currentContent } from "./content";
 import { spendIds } from "./runner/completions";
 import { startList } from "./start";
 import { startBasis } from "./startBasis";
-import { deleteSpentDrafts, dismissReopened, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, saveCellRecord, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
+import { deleteSpentDrafts, dismissReopened, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, reloadSync, saveCellRecord, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 /** The run as this tab holds it now, as a screen would pass it. */
@@ -30,15 +30,15 @@ describe("app state after a command", () => {
 
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
-    const listRuns = vi.spyOn(repo, "listRuns");
-    const listEvents = vi.spyOn(repo, "listEvents");
+        const readAll = vi.spyOn(repo, "readAll");
+    const readRun = vi.spyOn(repo, "readRun");
     const { definition } = currentContent("survival", "gen2");
     const firstStep = definition.sections[0]?.steps[0]?.id ?? "";
     const outcome = await issueOn(heldRun(first.runId), (context, state) => completeStep(definition, state, { stepId: firstStep, values: {}, cellsByPosition: {} }, context));
 
     expect(outcome.ok).toBe(true);
-    expect(listRuns).not.toHaveBeenCalled();
-    expect(listEvents.mock.calls).toEqual([[first.runId]]);
+    expect(readAll).not.toHaveBeenCalled();
+    expect(readRun.mock.calls).toEqual([[first.runId]]);
     expect(useApp.getState().runs.find((run) => run.runId === first.runId)?.state.steps[firstStep]?.status).toBe("completed");
     // The other run is the same object as before: it was not read or folded again.
     expect(useApp.getState().runs.find((run) => run.runId === second.runId)).toBe(untouched);
@@ -47,22 +47,22 @@ describe("app state after a command", () => {
 
 describe("reads that overlap", () => {
   /**
-   * Holds the next full reload after its last read (the cell events), so all it read is older than
-   * a write made here before `release`.
+   * Holds the next full reload after it has read, so all it read is older than a write made here
+   * before `release`.
    */
   function holdReloadAfterItsReads(): { readonly read: Promise<void>; readonly release: () => void } {
     const repo = useApp.getState().repo;
     if (repo === undefined) throw new Error("No repository");
-    const listCellEvents = repo.listCellEvents;
+    const readAll = repo.readAll;
     let reached = (): void => undefined;
     let release = (): void => undefined;
     const read = new Promise<void>((resolve) => { reached = resolve; });
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    vi.spyOn(repo, "listCellEvents").mockImplementationOnce(async (cellId) => {
-      const events = await listCellEvents(cellId);
+    vi.spyOn(repo, "readAll").mockImplementationOnce(async () => {
+      const stored = await readAll();
       reached();
       await gate;
-      return events;
+      return stored;
     });
     return { read, release: () => { release(); } };
   }
@@ -106,6 +106,21 @@ describe("reads that overlap", () => {
     hold.release();
     await reloading;
     expect(useApp.getState().cells.map((cell) => cell.record.serial)).toEqual(["A-1"]);
+  });
+
+  it("takes a device id a reload brings, though what waits to be sent was read again meanwhile", async () => {
+    await openApp(new IDBFactory());
+    const repo = useApp.getState().repo;
+    if (repo === undefined) throw new Error("No repository");
+    const readAll = repo.readAll;
+    vi.spyOn(repo, "readAll").mockImplementationOnce(async () => {
+      const stored = await readAll();
+      // The sync goes on, and says so, while this reads.
+      await reloadSync();
+      return stored.ok ? { ok: true, value: { ...stored.value, deviceId: "another" } } : stored;
+    });
+    await reload();
+    expect(useApp.getState().deviceId).toBe("another");
   });
 
   it("still takes what a reload that started later read", async () => {

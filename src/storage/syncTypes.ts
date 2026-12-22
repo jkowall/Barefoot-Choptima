@@ -21,20 +21,23 @@ export interface UnsentEntry {
   readonly reason: UnsentReason;
   readonly parent?: ParentKey;
 }
-export type UnsentReason = "too-large" | "invalid" | "conflicting";
+/** `partial`: an entry of a run that another account holds more of than this device, which waits until this device has it (section 9.1). */
+export type UnsentReason = "too-large" | "invalid" | "conflicting" | "partial";
 
 /** Why a pulled change is held instead of applied (section 6). */
 export type HeldReason = "unknown-kind" | "newer-format" | "invalid" | "clock-ahead" | "clock-far-ahead" | "merge-failed";
 
 /** A pulled change this device cannot apply, as pulled. Keyed by kind, id, stamp, and pushing device. */
 export interface HeldChange extends Omit<PulledChange, "seq"> {
+  /** The accounts it came from. Another account may never have been sent it. */
+  readonly accounts: readonly string[];
   readonly reason: HeldReason;
   readonly heldAt: Instant;
   readonly parent?: ParentKey;
 }
 
 /** Another event under an id this device holds. The folds read both (section 3.2). */
-export type SecondVersion = { readonly id: string; readonly hlc: Hlc; readonly deviceId: string; readonly parent: ParentKey } & (
+export type SecondVersion = { readonly id: string; readonly hlc: Hlc; readonly deviceId: string; readonly parent: ParentKey; readonly accounts: readonly string[] } & (
   | { readonly kind: "runEvent"; readonly event: RunEvent }
   | { readonly kind: "cellEvent"; readonly event: CellEvent }
 );
@@ -47,22 +50,35 @@ export interface SyncState {
   readonly accountId: string;
   readonly cursor: number;
   readonly step: "pull" | "push";
-  /** When a pull last reached its end. */
+  /** How many answers this device has taken in. One asked for before the latest cannot end the pull (section 9.2). */
+  readonly answers: number;
+  /** When everything the server had was last here, and everything that waited was there. */
   readonly syncedAt?: Instant;
 }
 
-/** An event or a tombstone the server of an account has, and whether a pull brought it or this device sent it. */
+/** An event or a tombstone the server of an account has. */
 export interface Exchanged {
   readonly accountId: string;
   readonly kind: SyncKind;
   readonly id: string;
-  readonly by: "pull" | "push";
 }
 
 /** A pull that goes on, by a random id of its own, and the random id of the account it pulls from. */
 export interface ArrivingPull {
   readonly id: string;
   readonly accountId: string;
+}
+
+/** An entry of a run that a device held and could not apply, by its own id and stamp, whatever they are, and the accounts it came from. */
+export interface HeldEntry {
+  readonly id: string;
+  readonly hlc: string;
+  readonly accounts: readonly string[];
+}
+/** An entry of which a device held two versions, and the accounts the one not in the file came from. */
+export interface ConflictingEntry {
+  readonly id: string;
+  readonly accounts: readonly string[];
 }
 
 /** Why a run can read as whole here and not be (section 8.6). Kept beside the run, one for each. */
@@ -73,11 +89,11 @@ export interface RunMarks {
   /** Pulls known to have reached their end, passed on so that a file made during one stops counting. */
   readonly arrived: readonly string[];
   /** Entries a file's device held and could not apply. */
-  readonly held: readonly string[];
+  readonly held: readonly HeldEntry[];
   /** Entries of version 0.1.0 that only a pull, or a file that marked them, brought: this device must not link them. */
   readonly foreign: readonly string[];
   /** Entries a file's device held two versions of. */
-  readonly conflicting: readonly string[];
+  readonly conflicting: readonly ConflictingEntry[];
 }
 
 /** What a file says of a run its own device did not show as whole (section 8.6). */
@@ -85,9 +101,9 @@ export interface PartialRun {
   readonly runId: string;
   readonly arriving?: readonly ArrivingPull[];
   readonly arrived?: readonly string[];
-  readonly held?: readonly string[];
+  readonly held?: readonly HeldEntry[];
   readonly uncovered?: readonly string[];
-  readonly conflicting?: readonly string[];
+  readonly conflicting?: readonly ConflictingEntry[];
 }
 
 /** What keeps a run unresolved that its entries do not show. A run with none of it has no hold. */

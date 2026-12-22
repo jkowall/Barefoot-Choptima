@@ -412,6 +412,43 @@ describe("a deletion", () => {
   });
 });
 
+describe("a deletion's notice", () => {
+  /** Two cells that took position 1 in turn, on both devices. The first is out of service. */
+  async function twoInTurn(): Promise<readonly [string, string]> {
+    const cells = [await addCell(phone, "A"), await addCell(phone, "B")] as const;
+    for (const cell of cells) {
+      await install(phone, cell, "1");
+      world.wait(1);
+    }
+    await settleAll([phone, tablet]);
+    return cells;
+  }
+
+  it("comes too when the deletion was held first", async () => {
+    const [a, b] = await twoInTurn();
+    const ahead = stampAt(2 * 86_400, "elsewhere");
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "cellRecord", id: b, hlc: ahead, deleted: true, body: null }]);
+    await tablet.settle();
+    expect((await overview(tablet)).notices).toEqual([]);
+    value(await tablet.repo.sync.retryHeld(true));
+    expect((await overview(tablet)).notices).toEqual([{ cellId: b, serial: "B", returned: [{ cellId: a, position: "1" }], lost: 0 }]);
+  });
+
+  it("names no cell that the same page deletes or takes out again", async () => {
+    const [a, b] = await twoInTurn();
+    value(await phone.repo.deleteCell(b));
+    value(await phone.repo.deleteCell(a));
+    await settleAll([phone, tablet]);
+    expect((await overview(tablet)).notices).toEqual([]);
+    const [c, d] = await twoInTurn();
+    value(await phone.repo.deleteCell(d));
+    await install(phone, await addCell(phone, "E"), "1");
+    await settleAll([phone, tablet]);
+    expect(c).not.toBe(d);
+    expect((await overview(tablet)).notices).toEqual([]);
+  });
+});
+
 describe("what cannot be applied", () => {
   const cellId = "0193e1a0-0000-7000-8000-00000000000a";
   const cell = (hlc: string, more: Record<string, unknown> = {}) => ({ id: cellId, serial: "S1", sensorType: "R22", notes: "", deleted: false, updated: hlc, ...more });
@@ -545,6 +582,20 @@ describe("two installations with one device id", () => {
     expect(await shared(phone)).toEqual(await shared(copy));
   });
 
+  it("settle a deletion and an edit that got one stamp: the record is deleted everywhere", async () => {
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    const copy = await world.device("copy", "account-1", phone);
+    await editCell(phone, cell, { notes: "phone" });
+    const gone = value(await copy.repo.deleteCell(cell));
+    expect(gone.updated).toBe(value(await phone.repo.readCellRecord(cell))?.updated);
+    await settleAll([phone, copy]);
+    await settleAll([phone, copy]);
+    for (const device of [phone, copy]) expect(value(await device.repo.readCellRecord(cell))).toMatchObject({ deleted: true });
+    expect(world.server.rows().filter((row) => row.id === cell).map((row) => row.deleted)).toEqual([1]);
+    expect(await shared(phone)).toEqual(await shared(copy));
+  });
+
   it("stop with an error when a reused stamp has no such explanation, and send nothing under a new one", async () => {
     await phone.settle();
     await addCell(phone, "S1");
@@ -666,6 +717,180 @@ describe("runs of version 0.1.0 and runs in part", () => {
     value(await fourth.repo.importAll(ended));
     value(await fourth.repo.importAll(midway));
     expect(await standing(fourth)).toEqual({ kind: "clear", hold: undefined });
+  });
+});
+
+describe("what one account sent, on a device that goes on with another", () => {
+  const plain = (doc: unknown): unknown => JSON.parse(JSON.stringify(doc));
+  async function switchTo(device: Device, account: string): Promise<void> {
+    device.account = account;
+    device.cookie = await world.server.signIn(account);
+    const result = await device.sync({ replace: true });
+    expect(result.kind).toBe("done");
+  }
+  /** The tablet with part of a run the phone recorded: the pull that brings it was cut off. */
+  async function cutOff(): Promise<void> {
+    await start(phone, RUN);
+    await battery(phone, RUN);
+    await phone.settle();
+    world.server.setPage(1);
+    let calls = 0;
+    tablet.network = (send) => {
+      calls += 1;
+      return calls > 1 ? offline() : send();
+    };
+    await tablet.sync();
+    tablet.network = (send) => send();
+    world.server.setPage(undefined);
+    expect((await standing(tablet)).hold?.arriving).toBe(true);
+  }
+  const sentTo = async (account: string) => {
+    const fresh = await world.device(`fresh-${account}-${String(Math.random())}`, account);
+    await fresh.settle();
+    return fresh;
+  };
+
+  it("a part of a run is not sent there, and still reads as a part here, until the rest of it came", async () => {
+    await cutOff();
+    await switchTo(tablet, "account-2");
+    expect((await standing(tablet)).hold?.arriving).toBe(true);
+    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial", parent: `runRecord:${RUN}` }]);
+    // Nor is what is added to it meanwhile.
+    await command(tablet, RUN, (state, c) => addNote(definition, state, { text: "n" }, c));
+    await tablet.settle();
+    expect((await overview(tablet)).unsent).toHaveLength(2);
+    expect(value(await (await sentTo("account-2")).repo.listEvents(RUN))).toEqual([]);
+    // A device of the first account that was told of the pull says that it ended.
+    const midway = plain(value(await tablet.repo.exportAll()));
+    value(await phone.repo.importAll(midway));
+    await phone.settle();
+    value(await tablet.repo.importAll(plain(value(await phone.repo.exportAll()))));
+    expect(await standing(tablet)).toEqual({ kind: "clear", hold: undefined });
+    expect((await overview(tablet)).unsent).toEqual([]);
+    await tablet.settle();
+    const fresh = await sentTo("account-2");
+    expect(await standing(fresh)).toEqual({ kind: "clear", hold: undefined });
+    expect(value(await fresh.repo.listEvents(RUN))).toHaveLength(3);
+  });
+
+  it("another account that brings the same part does not make it whole", async () => {
+    await cutOff();
+    const part = value(await tablet.repo.listEvents(RUN));
+    await pushRaw(world, "account-2", "elsewhere", part.map((event) => ({ kind: "runEvent", id: event.id, hlc: event.hlc, deleted: false, parent: RUN, body: JSON.stringify({ v: 1, value: event }) })));
+    await switchTo(tablet, "account-2");
+    expect((await standing(tablet)).hold?.arriving).toBe(true);
+    await switchTo(tablet, "account-1");
+    expect(await standing(tablet)).toEqual({ kind: "clear", hold: undefined });
+  });
+
+  it("a held change that can be applied there is sent there too", async () => {
+    const ahead = stampAt(86_400 + 100, "elsewhere");
+    const [cellId, reminderId] = ["0193e1a0-0000-7000-8000-00000000000a", "0193e1a0-0000-7000-8000-00000000000b"];
+    await start(phone, RUN);
+    await settleAll([phone, tablet]);
+    const [first] = value(await phone.repo.listEvents(RUN));
+    const note = { ...first, id: "0193e1a0-0000-7000-8000-0000000000aa", hlc: ahead, at: new Date(BASE_MS + 86_500_000).toISOString(), type: "note.added", text: "n", after: [first?.id] };
+    const { runId, id, hlc, at, type, text, after } = note;
+    await pushRaw(world, "account-1", "elsewhere", [
+      { kind: "cellRecord", id: cellId, hlc: ahead, deleted: false, body: JSON.stringify({ v: 1, value: { id: cellId, serial: "S1", sensorType: "R22", notes: "", deleted: false, updated: ahead } }) },
+      { kind: "reminder", id: reminderId, hlc: ahead, deleted: true, body: null },
+      { kind: "runEvent", id, hlc: ahead, deleted: false, parent: RUN, body: JSON.stringify({ v: 1, value: { runId, id, hlc, at, type, text, after } }) },
+    ]);
+    await tablet.settle();
+    expect((await overview(tablet)).held.map((held) => held.reason)).toEqual(["clock-ahead", "clock-ahead", "clock-ahead"]);
+    await switchTo(tablet, "account-2");
+    // Another account has more of the run than this device can show.
+    expect((await overview(tablet)).unsent).toMatchObject([{ kind: "runEvent", reason: "partial" }]);
+    world.wait(200);
+    await tablet.settle();
+    expect((await overview(tablet)).held).toEqual([]);
+    expect((await overview(tablet)).unsent).toEqual([]);
+    const fresh = await sentTo("account-2");
+    expect(value(await fresh.repo.listCellRecords())).toMatchObject([{ serial: "S1" }]);
+    expect(value(await fresh.repo.listReminders())).toMatchObject([{ id: reminderId, deleted: true }]);
+    expect(value(await fresh.repo.listEvents(RUN))).toHaveLength(2);
+    expect(await standing(fresh)).toEqual({ kind: "clear", hold: undefined });
+  });
+});
+
+describe("an answer that comes late", () => {
+  it("ends no pull that a later one says goes on, and is dropped when the first sync began again", async () => {
+    // Where the browser has no lock, two tabs of the tablet sync at once.
+    value(await tablet.repo.sync.beginAccount("account-1", false));
+    const early = value(await tablet.repo.sync.nextBatch("account-1"));
+    if (early === undefined) throw new Error("no batch");
+    await start(phone, RUN);
+    await battery(phone, RUN);
+    await phone.settle();
+    world.server.setPage(1);
+    let calls = 0;
+    tablet.network = (send) => {
+      calls += 1;
+      return calls > 1 ? offline() : send();
+    };
+    await tablet.sync();
+    const { state } = await overview(tablet);
+    // As the server answered before the phone's push, or right up to where the other tab has come.
+    for (const cursor of [0, state?.cursor ?? 0]) {
+      expect(value(await tablet.repo.sync.applyPage(early, { accepted: 0, cursor, more: false, changes: [] }))).toMatchObject({ ended: false });
+      expect((await standing(tablet)).hold?.arriving).toBe(true);
+    }
+    expect(value(await tablet.repo.sync.applyPage({ ...early, cursor: 99 }, { accepted: 0, cursor: 99, more: false, changes: [] }))).toEqual({ kind: "dropped" });
+    tablet.network = (send) => send();
+    await tablet.settle();
+    expect(await standing(tablet)).toEqual({ kind: "clear", hold: undefined });
+  });
+
+  it("says when it last synced only once everything that waited was sent", async () => {
+    await addCell(phone, "S1");
+    phone.network = (send, request) => (request.changes.length === 0 ? send() : offline());
+    expect((await phone.sync()).kind).toBe("offline");
+    expect((await overview(phone)).state).toMatchObject({ step: "push" });
+    expect((await overview(phone)).state).not.toHaveProperty("syncedAt");
+    phone.network = (send) => send();
+    await phone.settle();
+    expect((await overview(phone)).state).toHaveProperty("syncedAt");
+  });
+});
+
+describe("a file from a device that held changes", () => {
+  const copyOf = async (device: Device) => JSON.parse(JSON.stringify(value(await device.repo.exportAll()))) as { partialRuns?: unknown };
+
+  it.each(["another stamp", "the same stamp"])("tells of a held version of an entry it holds under %s, and of one with no proper id", async (which) => {
+    await start(phone, RUN);
+    const event = await battery(phone, RUN);
+    await phone.settle();
+    const hlc = which === "the same stamp" ? event.hlc : stampAt(5, "elsewhere");
+    const other = { ...event, hlc, values: { volts: { kind: "number", raw: "1.4", unit: "V" } } };
+    await pushRaw(world, "account-1", "elsewhere", [{ kind: "runEvent", id: event.id, hlc, deleted: false, parent: RUN, body: JSON.stringify({ v: 2, value: other }) }]);
+    await phone.settle();
+    expect((await standing(phone)).hold?.held).toEqual([event.id]);
+    const third = await world.device("third", "account-3");
+    value(await third.repo.importAll(await copyOf(phone)));
+    expect((await standing(third)).hold).toBeDefined();
+    expect((await copyOf(third)).partialRuns).toBeDefined();
+
+    await pushRaw(world, "account-1", "elsewhere", [
+      { kind: "runEvent", id: "no-proper-id", hlc: stampAt(6, "elsewhere"), deleted: false, parent: RUN, body: JSON.stringify({ v: 1, value: { ...event, id: "no-proper-id" } }) },
+      { kind: "runEvent", id: "stray", hlc: stampAt(7, "elsewhere"), deleted: false, parent: "nowhere", body: JSON.stringify({ v: 1, value: { runId: "nowhere" } }) },
+    ]);
+    await phone.settle();
+    const fourth = await world.device("fourth", "account-4");
+    value(await fourth.repo.importAll(await copyOf(phone)));
+    expect((await standing(fourth)).hold?.held).toContain("no-proper-id");
+  });
+
+  it("does not empty what stays on the device that takes it", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "bar", diverName: "Ada" })));
+    await start(phone, RUN);
+    value(await phone.repo.changeRunHeader(RUN, { buddy: "Bo" }));
+    await settleAll([phone, tablet]);
+    world.wait(10);
+    value(await tablet.repo.changeSettings(() => ({ theme: "system" })));
+    value(await tablet.repo.changeRunHeader(RUN, { surfacePressure: "1013" }));
+    value(await phone.repo.importAll(await copyOf(tablet)));
+    expect(value(await phone.repo.readSettings())).toMatchObject({ diverName: "Ada", theme: "system" });
+    expect(value(await phone.repo.readRunRecord(RUN))?.header).toMatchObject({ buddy: "Bo", surfacePressure: "1013" });
   });
 });
 

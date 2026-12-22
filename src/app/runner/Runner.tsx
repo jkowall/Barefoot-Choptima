@@ -7,7 +7,7 @@ import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState
 import { addedMarkFor, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { useReturnGap } from "../returnGap";
-import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
+import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectRun, selectSheet, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { spendIds, spendKeys, spentSince } from "./completions";
 import { CONFLICT, ERRORS, GENERATION_SHORT, NAV, RUNNER, STAGE } from "../words";
@@ -20,7 +20,7 @@ import { localCalendarDate } from "../format";
 import { BackLink } from "../StageLink";
 import { stepStill, unitStill } from "../stills";
 import { Overview } from "./Overview";
-import { pickRun } from "./pickRun";
+import { chosenRunGone, pickRun } from "./pickRun";
 import { RunDetails } from "./RunDetails";
 import { Recheck, ReturnGate } from "./Resume";
 import { StepFocus } from "./StepFocus";
@@ -34,7 +34,24 @@ export function Runner() {
   // because another tab finished or abandoned the run reloads it as ended, and the summary that
   // replaces the active run must still say that nothing was recorded.
   const [message, setMessage] = useState<{ readonly runId: string; readonly message: ScreenMessage | undefined } | undefined>(undefined);
+  const gone = chosenRunGone(runs, currentRunId);
+  // The run in progress that the runner came to by itself is the one chosen from here on, so that
+  // its deletion elsewhere is noticed.
+  const picked = currentRunId === undefined && run?.state.status === "active" ? run.runId : undefined;
+  useEffect(() => { if (picked !== undefined) selectRun(picked); }, [picked]);
   if (settings === undefined) return null;
+  if (gone) {
+    return (
+      <>
+        <Stage illustration={STAGE.illustration} picture={settings.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)} size="short" title={NAV.run} />
+        <div className="bf-screen">
+          <Callout actions={<Button onClick={() => { selectRun(undefined); navigate("today"); }} variant="primary">{RUNNER.goToday}</Button>} announce title={RUNNER.deletedTitle} tone="caution">
+            <p>{RUNNER.deletedBody}</p>
+          </Callout>
+        </div>
+      </>
+    );
+  }
   if (run === undefined) {
     return (
       <>

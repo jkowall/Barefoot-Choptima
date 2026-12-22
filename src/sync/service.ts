@@ -59,6 +59,11 @@ export const FIRST_RETRY_MS = 30_000;
 /** A return to the app this soon after a finished sync asks for no other. */
 export const FRESH_MS = 60_000;
 
+/** Endings that only the diver, or a return to the app, gets past. */
+const WAITS_FOR_DIVER: readonly SyncOutcome[] = ["signed-out", "off", "other-account", "stamp-reused"];
+/** Endings a later try gets past by itself, so what the diver agreed to still stands. */
+const AGREED_WHILE: readonly SyncOutcome[] = ["offline", "server", "rate-limited", "storage"];
+
 type Consent = { readonly accountId: string; readonly replace: boolean };
 /** Why a sync is tried: something was written, the regular time or a return came, or the diver asked. */
 type Reason = "written" | "regular" | "asked";
@@ -75,6 +80,8 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   let nextRegularAt: number | undefined;
   let closed = false;
   let status: SyncStatus = { running: false };
+  /** What the diver agreed to and no call could begin yet, as when the server did not answer. */
+  let agreed: Consent | undefined;
 
   function report(next: SyncStatus): void {
     status = next;
@@ -94,17 +101,25 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     timers.set(reason, setTimeout(() => { timers.delete(reason); void attempt(reason); }, ms));
   }
 
+  /**
+   * Whether a write is left to what is planned already: the diver has to do something first, or the
+   * last try failed and the next one, which sends this too, has its time.
+   */
+  function writesWait(): boolean {
+    return (status.outcome !== undefined && WAITS_FOR_DIVER.includes(status.outcome)) || (failures > 0 && nextRegularAt !== undefined && Date.now() < nextRegularAt);
+  }
+
   function regularIn(ms: number): void {
     nextRegularAt = Date.now() + ms;
     schedule(ms, "regular");
   }
 
   /** The account to sync with, or why not. Undefined when there is nothing to do and nothing to say. */
-  async function accountFor(reason: Reason, consent: Consent | undefined): Promise<{ readonly accountId: string } | SyncStatus | undefined> {
+  async function accountFor(reason: Reason, consent: Consent | undefined): Promise<{ readonly accountId: string } | SyncStatus | "not-started" | undefined> {
     const overview = await store.overview();
     if (!overview.ok) return { running: false, outcome: "storage", storageError: overview.error };
     const { state, waiting } = overview.value;
-    if (state === undefined && consent === undefined) return undefined;
+    if (state === undefined && consent === undefined) return "not-started";
     if (reason === "written" && waiting === 0 && state?.step === "push") return undefined;
     if (reason === "regular" && !visible() && waiting === 0) return undefined;
     const signedIn = await session();
@@ -120,10 +135,17 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     return { accountId };
   }
 
-  async function sync(reason: Reason, consent: Consent | undefined): Promise<void> {
+  async function sync(reason: Reason, given: Consent | undefined): Promise<void> {
     const before = status;
+    if (given !== undefined) agreed = given;
+    const consent = agreed;
     const account = await accountFor(reason, consent);
     if (closed) return;
+    if (account === "not-started") {
+      // Whatever was planned was for a sync that never began.
+      nextRegularAt = undefined;
+      return;
+    }
     if (account === undefined) {
       if (nextRegularAt !== undefined && visible()) schedule(Math.max(0, nextRegularAt - Date.now()), "regular");
       return;
@@ -146,6 +168,8 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     } else {
       ended = account;
     }
+    // Once a sync began, sync's state says it. A refusal, or another account, is the diver's to answer.
+    if (ended.outcome === undefined || !AGREED_WHILE.includes(ended.outcome) || ("accountId" in account && ended.outcome !== "storage")) agreed = undefined;
     if (closed) return;
     report(ended);
     progress();
@@ -191,10 +215,8 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     cancel("written");
     const run = sync(reason, consent).finally(() => {
       current = undefined;
-      if (writtenMeanwhile) {
-        writtenMeanwhile = false;
-        schedule(AFTER_WRITE_MS, "written");
-      }
+      if (writtenMeanwhile && !writesWait()) schedule(AFTER_WRITE_MS, "written");
+      writtenMeanwhile = false;
     });
     current = run;
     return run;
@@ -204,11 +226,11 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     begin: (accountId, replace) => attempt("asked", { accountId, replace }),
     now: () => attempt("asked"),
     written() {
-      schedule(AFTER_WRITE_MS, "written");
+      if (!writesWait()) schedule(AFTER_WRITE_MS, "written");
     },
     returned() {
       if (Date.now() - finishedAt >= FRESH_MS) void attempt("regular");
-      else schedule(AFTER_WRITE_MS, "written");
+      else if (!writesWait()) schedule(AFTER_WRITE_MS, "written");
     },
     leaving() {
       if (!timers.has("written")) return;

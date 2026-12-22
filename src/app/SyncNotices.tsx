@@ -78,7 +78,12 @@ export function CellNotices() {
   const notices = useApp((state) => state.sync?.notices) ?? [];
   const cells = useApp((state) => state.cells);
   const serialOf = (cellId: string) => cells.find((cell) => cell.record.id === cellId)?.record.serial ?? cellId;
-  return notices.map((notice) => (
+  // A cell taken out of service, or deleted, since then is no longer one to check.
+  const shown = notices.map((notice) => ({
+    ...notice,
+    returned: notice.returned.filter(({ cellId, position }) => cells.some(({ record, state }) => record.id === cellId && state.status === "in-service" && state.position === position)),
+  })).filter(({ returned }) => returned.length > 0);
+  return shown.map((notice) => (
     <Callout
       actions={<Button onClick={() => void dismissCellNotice(notice.cellId)} variant="secondary">{SYNC.cellDismiss}</Button>}
       key={notice.cellId}

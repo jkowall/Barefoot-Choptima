@@ -1054,4 +1054,22 @@ describe("sync transport", () => {
       expect(stored().filter((row) => row.deleted === 0)).toHaveLength(2);
     });
   });
+
+  it("finds what a push touches by its key, never by reading all the account holds", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const statements = new Set<string>();
+    const { prepare } = db;
+    db.prepare = (sql) => {
+      statements.add(sql);
+      return prepare(sql);
+    };
+    await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "r1", "0001", null), change("cellRecord", "c1", "0002")] });
+    const versions = [...statements].filter((sql) => sql.includes("record_versions") && !sql.startsWith("SELECT MAX(seq)")); // The highest is the index's last entry.
+    expect(versions.length).toBeGreaterThanOrEqual(5);
+    const plan = versions.flatMap((sql) => (db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { readonly detail: string }[]).map((row) => row.detail));
+    const touches = plan.filter((line) => /^(SEARCH|SCAN) (record_versions|stored|gone)\b/.test(line));
+    expect(touches.length).toBeGreaterThanOrEqual(6);
+    expect(touches.filter((line) => line.startsWith("SCAN") || line.endsWith("(user_id=?)"))).toEqual([]);
+  });
 });

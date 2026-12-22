@@ -18,7 +18,7 @@ import type { Decoder, R } from "./records";
 import { DEVICE_KEY, SETTINGS_KEY, SYNC_STATE_KEY } from "./schema";
 import { DEFAULT_IDLE_GAP_SECONDS } from "./types";
 import type { RepositoryOptions } from "./repository";
-import type { DeviceMeta, HeldChange, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
+import type { ConflictingEntry, DeviceMeta, HeldChange, HeldEntry, OutboxEntry, ParentKey, RunHold, RunMarks, RunRevision, SecondVersion, StoreName, SyncState, UnsentEntry } from "./types";
 
 export function parentKey(kind: TombstoneKind, id: string): ParentKey {
   return `${kind}:${id}`;
@@ -27,6 +27,28 @@ export function parentKey(kind: TombstoneKind, id: string): ParentKey {
 /** What only this file and sync.ts write, in a store of its own. Read back as it was written. */
 export function asOwn<T>(value: unknown): T | undefined {
   return isObject(value) ? (value as T) : undefined;
+}
+
+/** Entries that name the same version, as one that came from the accounts of all of them. */
+export function joined<T extends { readonly id: string; readonly hlc?: string; readonly accounts: readonly string[] }>(entries: readonly T[]): readonly T[] {
+  const byKey = new Map<string, T>();
+  for (const entry of entries) {
+    const key = JSON.stringify([entry.id, entry.hlc]);
+    const known = byKey.get(key);
+    byKey.set(key, known === undefined ? entry : { ...known, accounts: [...new Set([...known.accounts, ...entry.accounts])] });
+  }
+  return [...byKey.values()];
+}
+
+/** What a run's own entries do not show of it (sync.md 7.6 and 8.6). */
+interface RunParts {
+  readonly runId: string;
+  readonly held: readonly HeldEntry[];
+  readonly arriving: RunMarks["arriving"];
+  readonly uncovered: readonly string[];
+  readonly conflicting: readonly ConflictingEntry[];
+  /** Of the held ones, those stored under the same id and stamp with other content. */
+  readonly otherVersions: readonly ConflictingEntry[];
 }
 
 export type Core = ReturnType<typeof createCore>;
@@ -121,6 +143,7 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const parent = kind === "settings" ? {} : { parent: parentKey(kind, id) };
     return queueIn(tx, { kind, id, hlc: record.updated, ...parent, ...(isDeleted(kind, record) ? {} : { value: forSending(kind, record) }) });
   }
+  /** Queues an entry of a run. The caller then settles where the run's entries wait (`placeRunIn`). */
   function queueRunEventIn(tx: IDBTransaction, event: RunEvent): Promise<R<void>> {
     return queueIn(tx, { kind: "runEvent", id: event.id, hlc: event.hlc, parent: parentKey("runRecord", event.runId), value: event });
   }
@@ -342,10 +365,12 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     const marks = await getOne(tx, "runMarks", runId, asOwn<RunMarks>);
     return marks.ok ? ok(marks.value ?? { runId, arriving: [], arrived: [], held: [], foreign: [], conflicting: [] }) : marks;
   }
+  function saysNothing(marks: RunMarks): boolean {
+    return [marks.arriving, marks.arrived, marks.held, marks.foreign, marks.conflicting].every((list) => list.length === 0);
+  }
   async function putMarksIn(tx: IDBTransaction, marks: RunMarks): Promise<void> {
-    const empty = [marks.arriving, marks.arrived, marks.held, marks.foreign, marks.conflicting].every((list) => list.length === 0);
     const store = tx.objectStore("runMarks");
-    if (empty) await request(store.delete(marks.runId));
+    if (saysNothing(marks)) await request(store.delete(marks.runId));
     else await request(store.put(wrap(marks)));
   }
 
@@ -355,6 +380,15 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
    * of version 0.1.0. With `runId`, that run's alone.
    */
   async function holdsIn(tx: IDBTransaction, runId?: string): Promise<R<readonly RunHold[]>> {
+    const parts = await partsIn(tx, runId);
+    if (!parts.ok) return parts;
+    const ids = (entries: readonly { readonly id: string }[]) => [...new Set(entries.map((entry) => entry.id))];
+    const holds = parts.value.map((part): RunHold => ({ runId: part.runId, held: ids(part.held), arriving: part.arriving.length > 0, uncovered: part.uncovered, conflicting: ids(part.conflicting) }));
+    return ok(holds.filter((hold) => hold.arriving || hold.held.length > 0 || hold.uncovered.length > 0 || hold.conflicting.length > 0));
+  }
+
+  /** What this device has word of for each run and does not hold in it, whichever store says so, and from which accounts. */
+  async function partsIn(tx: IDBTransaction, runId?: string): Promise<R<readonly RunParts[]>> {
     const only = runId === undefined ? undefined : parentKey("runRecord", runId);
     const heldAll = await getAll(tx, "held", asOwn<HeldChange>, only === undefined ? undefined : { name: "parent", key: only });
     if (!heldAll.ok) return heldAll;
@@ -362,33 +396,71 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     if (!marksAll.ok) return marksAll;
     const seconds = await getAll(tx, "secondVersions", asOwn<SecondVersion>, only === undefined ? undefined : { name: "parent", key: only });
     if (!seconds.ok) return seconds;
-    const marks = new Map((Array.isArray(marksAll.value) ? marksAll.value : [marksAll.value]).map((mark) => [mark.runId, mark]));
-    const held = new Map<string, string[]>();
-    const conflicting = new Map<string, string[]>();
-    const add = (map: Map<string, string[]>, parent: string | undefined, id: string) => {
+    const marks = new Map((Array.isArray(marksAll.value) ? marksAll.value : [marksAll.value]).filter((mark) => !saysNothing(mark)).map((mark) => [mark.runId, mark]));
+    const held = new Map<string, HeldEntry[]>();
+    const conflicting = new Map<string, ConflictingEntry[]>();
+    const add = <T>(map: Map<string, T[]>, parent: string | undefined, entry: T) => {
       const run = parent?.startsWith("runRecord:") === true ? parent.slice("runRecord:".length) : undefined;
-      if (run !== undefined) map.set(run, [...(map.get(run) ?? []), id]);
+      if (run !== undefined) map.set(run, [...(map.get(run) ?? []), entry]);
     };
-    for (const change of heldAll.value) if (change.kind === "runEvent") add(held, change.parent, change.id);
-    for (const second of seconds.value) add(conflicting, second.parent, second.id);
-    const holds: RunHold[] = [];
+    for (const { kind, parent, id, hlc, accounts } of heldAll.value) if (kind === "runEvent") add(held, parent, { id, hlc, accounts });
+    for (const { parent, id, accounts } of seconds.value) add(conflicting, parent, { id, accounts });
+    const parts: RunParts[] = [];
     for (const id of new Set([...marks.keys(), ...held.keys(), ...conflicting.keys()])) {
       const events = await eventsIn(tx, id);
       if (!events.ok) return events;
       const mark = marks.get(id);
-      const stored = new Set(events.value.map((event) => event.id));
+      const isStored = (entry: HeldEntry) => events.value.some((event) => event.id === entry.id && event.hlc === entry.hlc);
       const foreign = new Set(mark?.foreign ?? []);
-      const hold: RunHold = {
+      const heldHere = held.get(id) ?? [];
+      parts.push({
         runId: id,
-        // A held entry of an id that is stored is another version of it, which is not applied either.
-        held: [...new Set([...(held.get(id) ?? []), ...(mark?.held ?? []).filter((event) => !stored.has(event))])],
-        arriving: (mark?.arriving.length ?? 0) > 0,
+        // One that a file told of is here once an entry with its id and stamp is. One held here is
+        // not applied, though an entry with its id and stamp is stored: it is another version of it.
+        held: joined([...heldHere, ...(mark?.held ?? []).filter((entry) => !isStored(entry))]),
+        arriving: mark?.arriving ?? [],
         uncovered: foreign.size === 0 ? [] : uncoveredEntries(events.value).filter((event) => foreign.has(event)),
-        conflicting: [...new Set([...(conflicting.get(id) ?? []), ...(mark?.conflicting ?? [])])],
-      };
-      if (hold.arriving || hold.held.length > 0 || hold.uncovered.length > 0 || hold.conflicting.length > 0) holds.push(hold);
+        conflicting: joined([...(conflicting.get(id) ?? []), ...(mark?.conflicting ?? [])]),
+        otherVersions: joined(heldHere.filter(isStored).map(({ id: event, accounts }) => ({ id: event, accounts }))),
+      });
     }
-    return ok(holds);
+    return ok(parts);
+  }
+
+  /**
+   * Puts the entries of a run that wait to be sent where they belong (sync.md 9.1). While another
+   * account has more of the run than this device, as after a pull from it that was cut off, a device
+   * that took these entries from this account could not tell that they are a part. So they are listed
+   * as not sent, and go to the outbox once the run is whole here. What this account's own server has
+   * yet to bring here, it brings to every device.
+   */
+  async function placeRunIn(tx: IDBTransaction, runId: string): Promise<R<void>> {
+    const state = await stateIn(tx);
+    if (!state.ok) return state;
+    if (state.value?.step !== "push") return ok(undefined);
+    const { accountId } = state.value;
+    const parts = await partsIn(tx, runId);
+    if (!parts.ok) return parts;
+    const elsewhere = (entries: readonly { readonly accounts: readonly string[] }[]) => entries.some(({ accounts }) => !accounts.includes(accountId));
+    const isPart = parts.value.some((part) => part.arriving.some((pull) => pull.accountId !== accountId) || elsewhere(part.held) || elsewhere(part.conflicting));
+    const [from, to] = [tx.objectStore(isPart ? "outbox" : "unsent"), tx.objectStore(isPart ? "unsent" : "outbox")];
+    for (const key of await request(from.index("parent").getAllKeys(parentKey("runRecord", runId)))) {
+      const entry = asOwn<{ readonly value: OutboxEntry | UnsentEntry }>(await request(from.get(key)))?.value;
+      if (entry?.kind !== "runEvent" || (!isPart && !("reason" in entry && entry.reason === "partial"))) continue;
+      const stored = await getOne(tx, "runEvents", entry.id, asRunEvent);
+      if (!stored.ok) return stored;
+      await request(from.delete(key));
+      if (stored.value === undefined) continue;
+      if (isPart) {
+        const { kind, id, hlc, parent } = entry;
+        const bytes = "body" in entry && entry.body !== null ? new TextEncoder().encode(entry.body).length : 0;
+        await request(to.put(wrap({ kind, id, hlc, bytes, reason: "partial", ...(parent === undefined ? {} : { parent }) } satisfies UnsentEntry)));
+      } else {
+        const queued = await queueRunEventIn(tx, stored.value);
+        if (!queued.ok) return queued;
+      }
+    }
+    return ok(undefined);
   }
 
   /**
@@ -515,6 +587,8 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
     marksIn,
     putMarksIn,
     holdsIn,
+    partsIn,
+    placeRunIn,
     linkRunIn,
     dropSpentDraftsIn,
     returnDueIn,

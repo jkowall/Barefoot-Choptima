@@ -61,6 +61,9 @@ export const FIRST_RUN = {
   back: "Back",
   required: "Choose one to continue.",
   storageNote: "Stored on this device only. Local storage is not a backup.",
+  /** In place of the two lines above on a device that syncs already, with an account that held no settings. */
+  setupIntroSyncs: "These choices are stored on this device and in the account it syncs with. The diver name stays on this device.",
+  storageNoteSyncs: "Neither this device's storage nor the account is a backup.",
 } as const;
 
 export const GENERATION_SHORT = { gen1: "Gen 1", gen2: "Gen 2" } as const;
@@ -305,6 +308,8 @@ export const RUNNER = {
   noRun: "No run is open",
   noRunBody: "Start a list from Today.",
   goToday: "Go to Today",
+  deletedTitle: "This run was deleted",
+  deletedBody: "It was deleted in another tab or on another device while it was open here. Nothing more can be recorded in it.",
   addedNotePrefix: "Added",
   stepsLabel: "Steps",
   officialNumberMissing: "Unnumbered",
@@ -682,6 +687,7 @@ export const SYNC = {
     "too-large": "Too large to send",
     invalid: "Refused by the server",
     conflicting: "The server holds another version of this entry",
+    partial: "Waiting for the rest of this run, which this account does not have",
   },
   unsentKinds: { run: "Run", cell: "Cell", reminder: "Reminder", settings: "Settings" },
   unsentOpen: "Open",
@@ -711,7 +717,7 @@ export const SYNC = {
   deleteEverywhere: "This device syncs, so it is deleted on your other devices and on the server too.",
   /** In first run, once the server takes records. */
   firstRunTitle: "Already use this app on another device?",
-  firstRunBody: "Sign in to the account that device syncs with, and its records and settings come here. Otherwise, set up this device below.",
+  firstRunBody: "Sign in to the account that device syncs with. You can then bring its records and settings here. Otherwise, set up this device below.",
   firstRunBring: "Bring my records here",
   firstRunNone: "The account holds no settings yet. Set up this device below.",
 } as const;

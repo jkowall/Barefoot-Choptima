@@ -16,12 +16,17 @@ function listProblems(doc: Record<string, unknown>, key: string, check: (value: 
 
 /** What a file says of runs in part (documentation/sync.md section 8.6): lists of ids, one entry for each run. */
 function partialRunProblems(doc: Record<string, unknown>): string[] {
+  const isText = (value: unknown) => typeof value === "string" && value !== "";
   const isIds = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((id) => typeof id === "string" && isUuidV7(id)));
-  const isPulls = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((pull) => isObject(pull) && isIds([pull.id]) && typeof pull.accountId === "string" && pull.accountId !== ""));
+  const isPulls = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((pull) => isObject(pull) && isIds([pull.id]) && isText(pull.accountId)));
+  // An entry that could not be applied can have any id: that can be why it was not.
+  const isEntries = (value: unknown, stamped: boolean) =>
+    value === undefined || (Array.isArray(value) && value.every((entry) => isObject(entry) && isText(entry.id) && (!stamped || isText(entry.hlc)) && Array.isArray(entry.accounts) && entry.accounts.every(isText)));
   const runs = new Set<unknown>();
   return listProblems(doc, "partialRuns", (run, path) => {
     if (!isObject(run)) return [`${path} is not an object`];
-    const problems = ["arrived", "held", "uncovered", "conflicting"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
+    const problems = ["arrived", "uncovered"].filter((key) => !isIds(run[key])).map((key) => `${path}.${key} is not a list of ids`);
+    for (const key of ["held", "conflicting"]) if (!isEntries(run[key], key === "held")) problems.push(`${path}.${key} is not a list of entries`);
     if (!isPulls(run.arriving)) problems.push(`${path}.arriving is not a list of pulls`);
     if (typeof run.runId !== "string" || !isUuidV7(run.runId)) problems.push(`${path}.runId is not an id`);
     if (runs.has(run.runId)) problems.push(`${path}.runId is listed twice`);

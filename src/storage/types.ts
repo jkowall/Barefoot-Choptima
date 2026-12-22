@@ -5,7 +5,7 @@
 import type { ChecklistDefinition, ChecklistKind, ChecklistText, ContentRef, UnitGeneration } from "../checklists/types";
 import type { CellEvent, CellRecord, LinearityThresholds } from "../engine/cells/types";
 import type { ReminderRecord } from "../engine/reminders/types";
-import type { PartialRun, RunHold } from "./syncTypes";
+import type { PartialRun, RunHold, SyncOverview } from "./syncTypes";
 import type { FieldInput, FieldStamps, Hlc, Instant, PressureUnit, Progress, RunEvent, RunRecord, RunStatus } from "../engine";
 
 export type * from "./syncTypes";
@@ -131,6 +131,22 @@ export interface StoredRecords {
   readonly settings?: Settings;
   /** Runs that do not count for a reason their events do not show (documentation/sync.md section 7.6). */
   readonly holds: readonly RunHold[];
+}
+
+/** One run as stored at one moment: its entries, and what says whether they are all of it. */
+export interface StoredRun {
+  readonly events: readonly RunEvent[];
+  readonly record?: RunRecord;
+  readonly hold?: RunHold;
+}
+
+/** Everything the app shows, as stored at one moment. */
+export interface StoredState extends StoredRecords {
+  readonly reminders: readonly ReminderRecord[];
+  /** As `listReturnsDue` returns them. */
+  readonly returnsDue: Readonly<Record<string, Hlc>>;
+  readonly sync: SyncOverview;
+  readonly deviceId?: string;
 }
 
 /** This installation's identity and the last stamp it issued or observed. */

@@ -135,21 +135,11 @@ export function trimmedOrAbsent(text: string): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-async function loadRunFrom(repository: Repository, runId: string, known?: { readonly record?: RunRecord; readonly hold?: RunHold }): Promise<LoadedRun | undefined> {
-  const events = await repository.listEvents(runId);
-  if (!events.ok) throw events.error;
-  let { record, hold } = known ?? {};
-  if (record === undefined) {
-    const read = await repository.readRunRecord(runId);
-    if (!read.ok) throw read.error;
-    record = read.value;
-  }
-  if (known === undefined) {
-    const holds = await repository.listRunHolds(runId);
-    if (!holds.ok) throw holds.error;
-    hold = holds.value[0];
-  }
-  return runFrom(runId, events.value, record, hold);
+async function loadRunFrom(repository: Repository, runId: string): Promise<LoadedRun | undefined> {
+  const stored = await repository.readRun(runId);
+  if (!stored.ok) throw stored.error;
+  const { events, record, hold } = stored.value;
+  return runFrom(runId, events, record, hold);
 }
 
 /** A run as the screens hold it, from its events and its record. Undefined for a log with no start. */
@@ -162,37 +152,23 @@ function runFrom(runId: string, events: readonly RunEvent[], record: RunRecord |
 }
 
 async function loadEverything(repository: Repository): Promise<Pick<AppState, "settings" | "runs" | "cells" | "cellEvents" | "reminders" | "returnsDue" | "sync" | "deviceId">> {
-  const settings = await repository.readSettings();
-  if (!settings.ok) throw settings.error;
-  const summaries = await repository.listRuns();
-  if (!summaries.ok) throw summaries.error;
-  const holds = await repository.listRunHolds();
-  if (!holds.ok) throw holds.error;
-  const holdOf = new Map(holds.value.map((hold) => [hold.runId, hold]));
-  const runs: LoadedRun[] = [];
-  for (const summary of summaries.value) {
-    if (summary.record?.deleted === true || summary.started === undefined) continue;
-    const run = await loadRunFrom(repository, summary.runId, { ...(summary.record === undefined ? {} : { record: summary.record }), ...(holdOf.has(summary.runId) ? { hold: holdOf.get(summary.runId) as RunHold } : {}) });
-    if (run !== undefined) runs.push(run);
-  }
-  const { cells, cellEvents } = await loadCells(repository);
-  const reminders = await loadReminders(repository);
-  const returnsDue = await repository.listReturnsDue();
-  if (!returnsDue.ok) throw returnsDue.error;
-  const sync = await repository.sync.overview();
-  if (!sync.ok) throw sync.error;
-  // Sync gives a copied installation an id of its own, so this can change while the app is open.
-  const device = await repository.deviceId();
-  return {
-    ...(settings.value === undefined ? {} : { settings: settings.value }), runs, cells, cellEvents, reminders, returnsDue: returnsDue.value, sync: sync.value,
-    ...(device.ok ? { deviceId: device.value } : {}),
-  };
+  const read = await repository.readAll();
+  if (!read.ok) throw read.error;
+  const { reminders, returnsDue, sync, cellEvents } = read.value;
+  // Sync gives a copied installation an id of its own, so this can change while the app is open. A
+  // device without one gets it here.
+  const device = read.value.deviceId === undefined ? await repository.deviceId() : { ok: true as const, value: read.value.deviceId };
+  return { ...recordsFrom(read.value), cellEvents, reminders: live(reminders), returnsDue, sync, ...(device.ok ? { deviceId: device.value } : {}) };
+}
+
+function live(reminders: readonly ReminderRecord[]): readonly ReminderRecord[] {
+  return reminders.filter((record) => !record.deleted);
 }
 
 async function loadReminders(repository: Repository): Promise<readonly ReminderRecord[]> {
   const records = await repository.listReminders();
   if (!records.ok) throw records.error;
-  return records.value.filter((record) => !record.deleted);
+  return live(records.value);
 }
 
 /** Every cell that is not deleted, with its state folded from every cell event (an install moves others). */
@@ -326,8 +302,10 @@ function newestOf(current: AppState, loaded: Snapshot, ticket: number): Partial<
     const run = source.find((candidate) => candidate.runId === runId);
     return run === undefined ? [] : [run];
   });
-  const sync = claim("sync", ticket) ? { sync: loaded.sync, ...(loaded.deviceId === undefined ? {} : { deviceId: loaded.deviceId }) } : {};
-  return { ...settings, ...cells, ...reminders, ...sync, runs, returnsDue: laterOf(current.returnsDue, loaded.returnsDue), reopenedElsewhere: reopenedBy(current, runs) };
+  const sync = claim("sync", ticket) ? { sync: loaded.sync } : {};
+  // A slice of its own: what waits is read again and again while a sync goes on, and that reads no id.
+  const device = loaded.deviceId !== undefined && claim("device", ticket) ? { deviceId: loaded.deviceId } : {};
+  return { ...settings, ...cells, ...reminders, ...sync, ...device, runs, returnsDue: laterOf(current.returnsDue, loaded.returnsDue), reopenedElsewhere: reopenedBy(current, runs) };
 }
 
 /**

@@ -38,7 +38,8 @@ export async function runSync({ store, call, accountId, replace = false, changed
   if (begun.value === "other-account") return { kind: "other-account" };
   const retried = await store.retryHeld();
   if (!retried.ok) return { kind: "storage", error: retried.error };
-  if (retried.value > 0) changed();
+  // The other tabs learn that this device syncs now, or with another account, before anything arrives.
+  if (retried.value > 0 || begun.value === "started") changed();
 
   // After a refusal for a reused stamp: the entries it named, while empty calls bring the version
   // the server holds under it (section 9.5).
@@ -53,12 +54,12 @@ export async function runSync({ store, call, accountId, replace = false, changed
     const result = await call(batch);
     switch (result.kind) {
       case "page": {
-        const applied = await store.applyPage(accountId, batch.changes, result.page);
+        const applied = await store.applyPage(batch, result.page);
         if (!applied.ok) return { kind: "storage", error: applied.error };
-        if (applied.value === "dropped") return { kind: "account-changed" };
-        if (applied.value === "applied") changed();
+        if (applied.value.kind === "dropped") return { kind: "account-changed" };
+        if (applied.value.kind === "applied") changed();
         progress();
-        if (result.page.more) break;
+        if (!applied.value.ended) break;
         if (disputed !== undefined) {
           const waiting = await store.waiting(disputed);
           if (!waiting.ok) return { kind: "storage", error: waiting.error };

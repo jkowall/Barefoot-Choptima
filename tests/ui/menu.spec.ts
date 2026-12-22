@@ -86,7 +86,7 @@ for (const [size, viewport] of [["phone", { width: 375, height: 812 }], ["deskto
       await expect(page.getByRole("heading", { level: 1, name: "Cells" })).toBeVisible();
       await expect(menu(page)).toBeHidden();
       await page.goBack();
-      await page.getByRole("button", { name: "Start Assembly" }).first().click();
+      await page.getByRole("button", { name: "Start Build", exact: true }).first().click();
       await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
       await expect(menuButton(page)).toHaveCount(0);
       await page.goto("/#/explorer");

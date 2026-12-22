@@ -52,7 +52,7 @@ test("loads under the production Content-Security-Policy without errors", async 
   await page.route("**/api/health", (route) => route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ ok: true, accounts: false, sync: false }) }));
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await page.getByRole("button", { name: "Start Assembly" }).first().click();
+  await page.getByRole("button", { name: "Start Build" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
   await page.getByRole("button", { name: "All steps" }).click();
   await page.goto("/#/settings");
@@ -109,7 +109,7 @@ test("every screen starts at the same left edge on a wide window, a run included
     expect((await navigation.getByRole("link", { name: "Cells" }).boundingBox())!.x, screen).toBe(link);
   }
   await navigation.getByRole("link", { name: "Today" }).click();
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build" }).click();
   await expect(page.getByRole("button", { name: "All steps" })).toBeVisible();
   expect(await edge(".bf-stage__back")).toBe(today);
   expect(await edge(".bf-runner__focus")).toBe(today);

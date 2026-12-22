@@ -5,7 +5,7 @@ import { AddedBadge, Button, Callout, CautionIcon, CheckIcon, ChevronRightIcon, 
 import { dayLists, type DayList } from "./day";
 import { DueCellList, MissingCellDetails } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
-import { addedMarkFor, currentContent, isNewerContent, runTitle, titleOfRun } from "./content";
+import { addedMarkFor, currentContent, isNewerContent, listTitle, runTitle, titleOfRun } from "./content";
 import { cellsUncertain, dueCells, undatedCells, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
@@ -20,8 +20,9 @@ import { canGoOn, countedStates, isUnresolved, standingOf } from "./standing";
 import { useSyncs } from "./sync";
 import { CellNotices, SyncLine } from "./SyncNotices";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "./outcome";
-import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, RESUME, STAGE, SUGGESTION_REASONS, SYNC, TAG, TODAY, UNHELD } from "./words";
+import { ACKNOWLEDGE, CONFLICT, DAY, ERRORS, GENERATION_SHORT, LIST_NAMES, RESUME, STAGE, SUGGESTION_REASONS, SYNC, TAG, TODAY, UNHELD } from "./words";
 import { RigShortcut } from "../rig/RigViewer";
+import { ManualName } from "./ManualName";
 import { MaintenanceDue } from "./maintenance/DuePanel";
 import { Paywall } from "./subscription/Paywall";
 import { mayStartBuild } from "./subscription/state";
@@ -135,6 +136,7 @@ export function Today() {
   const suggestionPanel = (
     <section aria-label={TODAY.suggestedTitle} className="bf-suggestion">
       <h2 className="bf-suggestion__list">{choiceTitle(suggestion.primary, generation)}</h2>
+      <ManualName kind={suggestion.primary.kind} />
       <p className="bf-suggestion__reason">{SUGGESTION_REASONS[suggestion.reason]}</p>
       {unresolved !== undefined && (
         <Callout title={unresolvedTitle} tone="caution">
@@ -224,9 +226,10 @@ export function Today() {
             return (
               <li className="bf-lists__item" key={kind}>
                 <div className="bf-lists__head">
-                  <h3>{text.title}</h3>
+                  <h3>{listTitle(text)}</h3>
                   <StatusBadge tone="neutral">{GENERATION_SHORT[generation]}</StatusBadge>
                 </div>
+                <ManualName kind={kind} />
                 <p className="bf-lists__purpose">{text.purpose}</p>
                 <a className="bf-lists__source" href={definition.source.url} rel="noopener noreferrer" target="_blank">
                   <span>{TODAY.officialDocument}: {definition.source.title}, {definition.source.revision}</span>
@@ -236,7 +239,7 @@ export function Today() {
                 <div className="bf-lists__actions">
                   {choices.map((choice) => (
                     <Button disabled={busy} key={choice.sectionId ?? kind} onClick={() => requestStart(choice)} variant="secondary">
-                      {TODAY.start(choice.sectionId === undefined ? text.title : choiceTitle(choice, generation))}
+                      {TODAY.start(choiceTitle(choice, generation))}
                     </Button>
                   ))}
                 </div>
@@ -312,7 +315,7 @@ function TodayFigures({ run, facts, due }: { readonly run: LoadedRun | undefined
   const message = first?.expiry ? { title: first.expiry.headline, severity: first.expiry.severity } : first?.suspect ? { title: first.suspect.text, severity: first.suspect.severity } : undefined;
   return (
     <>
-      {run?.content !== undefined ? <RunFigure content={run.content} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : facts.latest.ageSeconds === undefined ? <p className="bf-stage__figureline">{TODAY.buildAhead}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
+      {run?.content !== undefined ? <RunFigure content={run.content} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : facts.latest.ageSeconds === undefined ? <p className="bf-stage__figureline">{TODAY.buildAhead}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} kind={facts.latest.kind} />}
       {first !== undefined && message !== undefined && (
         <button className="bf-stage__flag" data-tone={severityTone(message.severity)} onClick={() => showSection("today-due")} type="button">
           <strong><CautionIcon />{first.position === undefined ? TODAY.spare : TODAY.position(first.position)}</strong>
@@ -323,14 +326,14 @@ function TodayFigures({ run, facts, due }: { readonly run: LoadedRun | undefined
   );
 }
 
-function BuildFigure({ ageSeconds }: { readonly ageSeconds: number }) {
+function BuildFigure({ ageSeconds, kind }: { readonly ageSeconds: number; readonly kind: ChecklistKind }) {
   const [largest, rest] = splitSpan(ageSeconds);
-  // Both parts of the span are set as figures, so "52 min since your last build" is never read on its own.
+  // Both parts of the span are set as figures, so "52 min since your last Build" is never read on its own.
   return (
     <p className="bf-stage__figureline">
       <span className="bf-stage__number">{largest}</span>{" "}
       {rest !== "" && <span className="bf-stage__number bf-stage__number--rest">{rest} </span>}
-      <span>{TODAY.sinceBuild}</span>
+      <span>{TODAY.sinceLast(LIST_NAMES[kind])}</span>
     </p>
   );
 }
@@ -411,7 +414,6 @@ function InProgress({ run, now, primary }: { readonly run: LoadedRun; readonly n
 function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: ReturnType<typeof buildFacts>; readonly runs: readonly LoadedRun[]; readonly now: number; readonly staleSeconds: number }) {
   if (facts.latest === undefined) return <p className="bf-panel__empty">{TODAY.buildNone}</p>;
   const build = runs.find((run) => run.runId === facts.latest?.runId);
-  const title = build?.content?.text.title ?? facts.latest.kind;
   const prebreatheAt = build?.state.steps[PREBREATHE_STEP_ID]?.completedAt;
   const prebreatheAge = prebreatheAt === undefined ? undefined : secondsBetween(prebreatheAt, now);
   const { ageSeconds } = facts.latest;
@@ -419,7 +421,7 @@ function BuildFacts({ facts, runs, now, staleSeconds }: { readonly facts: Return
     <>
       <dl className="bf-facts">
         <div>
-          <dt>{title}</dt>
+          <dt>{LIST_NAMES[facts.latest.kind]}</dt>
           <dd><span className="bf-facts__value">{ageSeconds === undefined ? TODAY.aheadAge : TODAY.ago(formatSpan(ageSeconds))}</span><span className="bf-facts__when">{formatDateTime(facts.latest.endedAt)}</span></dd>
         </div>
         {prebreatheAt !== undefined && prebreatheAge !== undefined && (

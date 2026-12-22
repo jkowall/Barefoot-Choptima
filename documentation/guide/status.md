@@ -19,7 +19,7 @@ There are three charts: air readings, oxygen readings, and the oxygen-to-air rat
 - The charts show at most four lines: the four cells or positions read most recently in the period. A line tells you how many more have readings, and each cell's page has its full history.
 - The ratio chart draws the expected ratio and a band around it for 100% oxygen, with the thresholds the latest point's check used. A run on weaker oxygen is expected to sit lower, and its point may still sit inside the band, so its caption says why it differs. A point is marked only when that run's own cell check flagged it, with that flag's headline in words. The legend calls the marker "Flagged reading".
 - A point from an abandoned run, or from a run on oxygen below 100%, carries a caption saying so.
-- On every chart with a range, a value outside its range carries a short line. The short line does not say where the range comes from. The full flag on the step, the run summary, and the build sheet does, with the range's condition (for example, for Analytical Industries cells, and applied from Assembly in Survival).
+- On every chart with a range, a value outside its range carries a short line. The short line does not say where the range comes from. The full flag on the step, the run summary, and the build sheet does, with the range's condition (for example, for Analytical Industries cells, and applied from it to a Quick check).
 
 Under Cells by position, "Every cell" lists each cell, retired ones included, as a link to its page in [Cells](cells.md).
 
@@ -33,11 +33,11 @@ Cells that agree can still be wrong together, and the comparison cannot rule out
 
 ## Batteries
 
-Two charts: external battery voltage and internal battery voltage over time, from the readings Assembly, Survival, and Post Dive record. The external chart draws the minimum the Assembly list carries. The internal chart has no line and says why, because the manufacturer's list gives no single minimum for it.
+Two charts: external battery voltage and internal battery voltage over time, from the readings a Build, Quick check, and Post Dive record. The external chart draws the minimum the manufacturer's Assembly list carries. The internal chart has no line and says why, because the manufacturer's list gives no single minimum for it.
 
 ## Gas
 
-- **Oxygen cylinder pressure**, from Assembly ("At the build") and Post Dive ("After the dive"),
+- **Oxygen cylinder pressure**, from a Build ("At the Build") and Post Dive ("After the dive"),
 - **Leak-down test** pressures, start and end,
 - **Analyzed mixes**: oxygen, and diluent oxygen and helium,
 - **Analyzed bailout**: oxygen and helium.
@@ -48,14 +48,14 @@ Under the gas charts, links open [Barefoot Blender](https://trimix-blender.com/)
 
 ## Scrubber
 
-From the latest completed Assembly: the scrubber kind, the sorb, the condition, and the minutes you entered, and the dive time recorded in Post Dive since then. The group carries a caution and a note. When a Post Dive run whose records clash, are incomplete, or could not be checked holds a dive time, the total leaves it out and says so. It states no limit and no time remaining. The app does not estimate scrubber life.
+From the latest completed Build: the scrubber kind, the sorb, the condition, and the minutes you entered, and the dive time recorded in Post Dive since then. The group carries a caution and a note. When a Post Dive run whose records clash, are incomplete, or could not be checked holds a dive time, the total leaves it out and says so. It states no limit and no time remaining. The app does not estimate scrubber life.
 
 ## Activity
 
-Per list, the completed runs in the period, the dives and dive time logged, and the time since the last build. For the latest five completed builds, a table of skipped steps, timers finished early, and values outside their range. These counts are not a score.
+Per list, the completed runs in the period, the dives and dive time logged, and the time since the last Build. For the latest five completed Builds, a table of skipped steps, timers finished early, and values outside their range. These counts are not a score.
 
 ## Tables, empty charts, and unknown versions
 
-Every chart has a table view. A chart with nothing to show says what will appear there and which list records it, for example "Battery voltages appear here once Assembly or Survival records them." A run from a version of the app before 0.1.0, or from a newer version than this one, is left out of Status, and a caution opens it. Its records are kept and are in your export.
+Every chart has a table view. A chart with nothing to show says what will appear there and which list records it, for example "Battery voltages appear here once a Build or Quick check records them." A run from a version of the app before 0.1.0, or from a newer version than this one, is left out of Status, and a caution opens it. Its records are kept and are in your export.
 
 For how the charts are produced, see [Screens and flows](../flows.md) and [Run engine](../engine.md).

@@ -28,19 +28,19 @@ export type { MessageSeverity, Notice };
 /** Beside the chart of air readings: what moves the reading between builds besides the cell. */
 export const AIR_READING_NOTE: Notice = {
   severity: "note",
-  text: "An air reading moves with more than the cell. Air pressure changes with altitude and weather. Humidity, temperature, moisture on the cell face, and oxygen left in the head from a flush also move it. A change between builds can come from any of these or from the cell.",
+  text: "An air reading moves with more than the cell. Air pressure changes with altitude and weather. Humidity, temperature, moisture on the cell face, and oxygen left in the head from a flush also move it. A change between runs can come from any of these or from the cell.",
 };
 
 /** Beside the chart of oxygen readings: what moves the reading between builds besides the cell. */
 export const OXYGEN_READING_NOTE: Notice = {
   severity: "note",
-  text: "An oxygen reading moves with more than the cell. It depends on how complete the flush was, the oxygen content of the gas, and pressure built up in the head. Altitude, weather, and temperature also move it. A change between builds can come from any of these or from the cell.",
+  text: "An oxygen reading moves with more than the cell. It depends on how complete the flush was, the oxygen content of the gas, and pressure built up in the head. Altitude, weather, and temperature also move it. A change between runs can come from any of these or from the cell.",
 };
 
 /** Beside the ratio chart: what the ratio removes and what still moves it. */
 export const RATIO_NOTE: Notice = {
   severity: "note",
-  text: "The ratio divides a cell's oxygen reading by its air reading from the same build, so ambient pressure cancels when both readings are taken at the same pressure. The flush, the oxygen content, humidity, and temperature still move it.",
+  text: "The ratio divides a cell's oxygen reading by its air reading from the same run, so ambient pressure cancels when both readings are taken at the same pressure. The flush, the oxygen content, humidity, and temperature still move it.",
 };
 
 /** Beside every cell chart: a line that does not move says nothing about the cell's next dive. */
@@ -101,7 +101,7 @@ export function ratioChartNotes(oxygenFraction: number, thresholds: LinearityThr
 export function describeExternalBatteryMinimum(minimumVolts: number): Notice {
   return {
     severity: "note",
-    text: `Line: ${minimumVolts.toString()} V, the external battery minimum in the Assembly list (step 5, while the solenoid fires). The chart plots external battery voltages recorded in Assembly, Survival, and Post Dive. The controller samples this battery while firing; any unloaded measurement (such as with a separate meter) can sit above the line on a battery that falls below it under load.`,
+    text: `Line: ${minimumVolts.toString()} V, the external battery minimum in the manufacturer's Assembly list (step 5, while the solenoid fires). The chart plots external battery voltages recorded in a Build, Quick check, or Post Dive. The controller samples this battery while firing; any unloaded measurement (such as with a separate meter) can sit above the line on a battery that falls below it under load.`,
   };
 }
 
@@ -124,7 +124,7 @@ export const GAS_VALUES_NOTE: Notice = {
 /** Beside the scrubber facts. */
 export const SCRUBBER_NOTE: Notice = {
   severity: "note",
-  text: "This shows what was recorded: the scrubber and the minutes entered at the latest completed Assembly, and the Post Dive time recorded since then. The app tracks no scrubber limit and shows no time remaining.",
+  text: "This shows what was recorded: the scrubber and the minutes entered at the latest completed Build, and the Post Dive time recorded since then. The app tracks no scrubber limit and shows no time remaining.",
 };
 
 /**
@@ -134,7 +134,7 @@ export const SCRUBBER_NOTE: Notice = {
  */
 export const SCRUBBER_TIME_NOTE: Notice = {
   severity: "caution",
-  text: "The dive time counts only what was recorded in Post Dive after the latest completed Assembly. Any dive without a Post Dive record, or any other time on the loop, is not in it.",
+  text: "The dive time counts only what was recorded in Post Dive after the latest completed Build. Any dive without a Post Dive record, or any other time on the loop, is not in it.",
 };
 
 // Activity
@@ -142,5 +142,5 @@ export const SCRUBBER_TIME_NOTE: Notice = {
 /** Beside the counts of skipped steps, timers finished early, and out-of-range values. */
 export const ACTIVITY_COUNTS_NOTE: Notice = {
   severity: "note",
-  text: "These are counts of what was recorded: steps skipped, timers finished early, and values outside their expected range. They are not a score. A count of zero is not a verdict on a build or on the unit.",
+  text: "These are counts of what was recorded: steps skipped, timers finished early, and values outside their expected range. They are not a score. A count of zero is not a verdict on a run or on the unit.",
 };

@@ -140,19 +140,19 @@ describe("severity", () => {
 describe("cell charts", () => {
   test("the air chart note names what moves an air reading besides the cell", () => {
     expect(AIR_READING_NOTE.text).toBe(
-      "An air reading moves with more than the cell. Air pressure changes with altitude and weather. Humidity, temperature, moisture on the cell face, and oxygen left in the head from a flush also move it. A change between builds can come from any of these or from the cell.",
+      "An air reading moves with more than the cell. Air pressure changes with altitude and weather. Humidity, temperature, moisture on the cell face, and oxygen left in the head from a flush also move it. A change between runs can come from any of these or from the cell.",
     );
   });
 
   test("the oxygen chart note names what moves an oxygen reading besides the cell", () => {
     expect(OXYGEN_READING_NOTE.text).toBe(
-      "An oxygen reading moves with more than the cell. It depends on how complete the flush was, the oxygen content of the gas, and pressure built up in the head. Altitude, weather, and temperature also move it. A change between builds can come from any of these or from the cell.",
+      "An oxygen reading moves with more than the cell. It depends on how complete the flush was, the oxygen content of the gas, and pressure built up in the head. Altitude, weather, and temperature also move it. A change between runs can come from any of these or from the cell.",
     );
   });
 
   test("neither note rules the cell out", () => {
     for (const note of [AIR_READING_NOTE, OXYGEN_READING_NOTE]) {
-      expect(note.text.endsWith("A change between builds can come from any of these or from the cell.")).toBe(true);
+      expect(note.text.endsWith("A change between runs can come from any of these or from the cell.")).toBe(true);
     }
   });
 
@@ -175,7 +175,7 @@ describe("cell charts", () => {
     expect(notes[0]?.text).toContain("The reference line and band are drawn for 98.5% oxygen: expected ratio 4.70, plus or minus 5%.");
     expect(notes.at(-1)?.text).toContain("Surface readings cannot rule out a current-limited cell.");
     expect(RATIO_NOTE.text).toBe(
-      "The ratio divides a cell's oxygen reading by its air reading from the same build, so ambient pressure cancels when both readings are taken at the same pressure. The flush, the oxygen content, humidity, and temperature still move it.",
+      "The ratio divides a cell's oxygen reading by its air reading from the same run, so ambient pressure cancels when both readings are taken at the same pressure. The flush, the oxygen content, humidity, and temperature still move it.",
     );
   });
 
@@ -208,7 +208,7 @@ describe("cell charts", () => {
 describe("electronics", () => {
   test("the external battery line is the Assembly minimum, read while the solenoid fires", () => {
     expect(describeExternalBatteryMinimum(7.6).text).toBe(
-      "Line: 7.6 V, the external battery minimum in the Assembly list (step 5, while the solenoid fires). The chart plots external battery voltages recorded in Assembly, Survival, and Post Dive. The controller samples this battery while firing; any unloaded measurement (such as with a separate meter) can sit above the line on a battery that falls below it under load.",
+      "Line: 7.6 V, the external battery minimum in the manufacturer's Assembly list (step 5, while the solenoid fires). The chart plots external battery voltages recorded in a Build, Quick check, or Post Dive. The controller samples this battery while firing; any unloaded measurement (such as with a separate meter) can sit above the line on a battery that falls below it under load.",
     );
   });
 
@@ -242,7 +242,7 @@ describe("gas, scrubber, and activity", () => {
 
   test("the scrubber note says there is no limit and no time remaining", () => {
     expect(SCRUBBER_NOTE.text).toBe(
-      "This shows what was recorded: the scrubber and the minutes entered at the latest completed Assembly, and the Post Dive time recorded since then. The app tracks no scrubber limit and shows no time remaining.",
+      "This shows what was recorded: the scrubber and the minutes entered at the latest completed Build, and the Post Dive time recorded since then. The app tracks no scrubber limit and shows no time remaining.",
     );
     expect(SCRUBBER_NOTE.text).not.toMatch(/\d/);
   });
@@ -250,13 +250,13 @@ describe("gas, scrubber, and activity", () => {
   test("the scrubber time note says what the total leaves out", () => {
     expect(SCRUBBER_TIME_NOTE).toEqual({
       severity: "caution",
-      text: "The dive time counts only what was recorded in Post Dive after the latest completed Assembly. Any dive without a Post Dive record, or any other time on the loop, is not in it.",
+      text: "The dive time counts only what was recorded in Post Dive after the latest completed Build. Any dive without a Post Dive record, or any other time on the loop, is not in it.",
     });
   });
 
   test("the activity counts are counts of what was recorded, not a score", () => {
     expect(ACTIVITY_COUNTS_NOTE.text).toBe(
-      "These are counts of what was recorded: steps skipped, timers finished early, and values outside their expected range. They are not a score. A count of zero is not a verdict on a build or on the unit.",
+      "These are counts of what was recorded: steps skipped, timers finished early, and values outside their expected range. They are not a score. A count of zero is not a verdict on a run or on the unit.",
     );
   });
 });

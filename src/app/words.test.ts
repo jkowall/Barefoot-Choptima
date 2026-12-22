@@ -32,7 +32,7 @@ describe("the app's own words", () => {
   it("keep resume, expiry, number, pressure, suspect, and refusal wording aligned with engine and manual rules", () => {
     expect(words.RESUME.body).not.toContain("Nothing can be recorded");
     expect(words.RESUME.body).toContain("abandon the run");
-    expect(words.RESUME.body).toContain("Survival's oxygen flush and calibration");
+    expect(words.RESUME.body).toContain("the Quick check's oxygen flush and calibration");
     expect(words.commandErrorText({ code: "not-awaiting-reverification" })).toBe(
       "This step is not waiting to be confirmed again. The screen shows its current state.",
     );

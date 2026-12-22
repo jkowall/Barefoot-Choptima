@@ -5,6 +5,7 @@ import { describeLinearityResult } from "../../engine/cells/messages";
 import { AddedFieldMark, AlertIcon, Button, Callout, CautionIcon, TagIcon, ChevronLeftIcon, ChevronRightIcon, ConfirmDialog, DeleteIcon, DocumentIcon, EmptyState, ExternalIcon, formatDuration, severityTone, Stage, UnofficialNotice } from "../../ui";
 import { acknowledgementText, acknowledgementTitle } from "../acknowledgements";
 import { CellCheckReport } from "../cellCheck";
+import { ManualName } from "../ManualName";
 import { addedMark, addedMarkFor, allFieldsAddedNote, isNewerContent, stepsOf, titleOfRun, usedSorbAlert, type RunContent } from "../content";
 import { formatClock, formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
@@ -173,6 +174,7 @@ function BuildSheet({ run }: { readonly run: LoadedRun }) {
         <header className="bf-sheet__header">
           <p className="bf-sheet__kicker">{SHEET.title}</p>
           <h2 className="bf-sheet__title">{titleOfRun(run)}</h2>
+          <ManualName kind={state.kind} />
           <p className="bf-sheet__record-line">{SHEET.recordLine}</p>
           <UnofficialNotice variant="compact" />
           <dl className="bf-facts bf-facts--rows bf-sheet__facts">

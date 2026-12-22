@@ -33,6 +33,7 @@ import type { FieldInput, NumberUnit, PressureUnit, RecordedValue, RunState } fr
 import type { ContentLookup } from "../storage";
 import type { AddedStepView, FieldMarkView, StepNoteView } from "../ui";
 import type { MessageSeverity } from "../engine/cells/messages";
+import { LIST_NAMES } from "./words";
 
 /** The text pack new runs use. "official" exists only once the owner authorizes it. */
 export const TEXT_PACK_ID = "original" as const;
@@ -148,11 +149,18 @@ export function fieldLabel(text: ChecklistText, stepId: string, field: FieldDefi
   return text.steps[stepId]?.fields?.[field.id]?.label ?? field.id;
 }
 
+/** What the app calls this list, whichever version of it the run was made with. */
+export function listTitle(text: ChecklistText): string {
+  const kind = getChecklistById(text.checklistId)?.kind;
+  return kind === undefined ? text.title : LIST_NAMES[kind];
+}
+
 /** The list's title, with the section title when the run covers one section (Post Dive). */
 export function runTitle(text: ChecklistText, sectionIds: readonly string[] | undefined): string {
-  if (sectionIds === undefined || sectionIds.length !== 1) return text.title;
+  const title = listTitle(text);
+  if (sectionIds === undefined || sectionIds.length !== 1) return title;
   const section = text.sections[sectionIds[0] ?? ""];
-  return section === undefined ? text.title : `${text.title}: ${section.title}`;
+  return section === undefined ? title : `${title}: ${section.title}`;
 }
 
 /** A run's title in its own list's words, or in today's when this app does not hold that list. */

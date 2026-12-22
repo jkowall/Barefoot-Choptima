@@ -21,10 +21,10 @@ import type { RangeFlag } from "./views";
 
 const MANUFACTURER = "from the manufacturer's Assembly checklist";
 const APP = "applied to this reading by this app, not by the manufacturer";
-const APPLIED = "from the manufacturer's Assembly checklist and applied to this Survival reading by this app";
+const APPLIED = "from the manufacturer's Assembly checklist and applied to this Quick check reading by this app";
 const SHORT_MANUFACTURER = "manufacturer's Assembly checklist";
 const SHORT_APP = "applied by this app, not the manufacturer";
-const SHORT_APPLIED = "manufacturer's Assembly checklist, applied to Survival by this app";
+const SHORT_APPLIED = "manufacturer's Assembly checklist, applied to the Quick check by this app";
 const RECORDED = "Typed values are kept as written, without rounding or conversion.";
 const CELL_CONDITION = "for Analytical Industries cells";
 
@@ -200,8 +200,8 @@ describe("a range flag", () => {
   test("a range this app applies from the Assembly checklist names that list, and says this app applies it", () => {
     expect(describeRangeFlag(flag("below", { min: 10, max: 14, origin: "app", appliedFromAssembly: true }), "mV")).toEqual({
       severity: "alert",
-      full: "Below the expected range: 10 to 14 mV, from the manufacturer's Assembly checklist and applied to this Survival reading by this app. Typed values are kept as written, without rounding or conversion.",
-      short: "Below the expected range (10 to 14 mV; manufacturer's Assembly checklist, applied to Survival by this app)",
+      full: "Below the expected range: 10 to 14 mV, from the manufacturer's Assembly checklist and applied to this Quick check reading by this app. Typed values are kept as written, without rounding or conversion.",
+      short: "Below the expected range (10 to 14 mV; manufacturer's Assembly checklist, applied to the Quick check by this app)",
     });
     // `appliedFromAssembly: false` is the same as leaving it out: no list is named.
     expect(describeRangeFlag(flag("above", { max: 14, origin: "app", appliedFromAssembly: false }), "mV").full).toContain(APP);
@@ -285,7 +285,7 @@ describe("a range flag", () => {
     expect(describeRangeFlag(flag("below", { min: 1, origin: "manufacturer" }), "V").short).not.toContain("app");
   });
 
-  test("the manufacturer's range names the Assembly list that prints it, this app's own range names no list, and an applied range names the Survival list it is applied to", () => {
+  test("the manufacturer's range names the Assembly list that prints it, this app's own range names no list, and an applied range names the Quick check it is applied to", () => {
     for (const message of everyMessage()) {
       const fromTheApp = message.full.includes(APP);
       const applied = message.full.includes(APPLIED);
@@ -293,9 +293,9 @@ describe("a range flag", () => {
       expect(message.short.includes("manufacturer's Assembly checklist")).toBe(!fromTheApp);
       expect(/checklist/i.test(message.full)).toBe(!fromTheApp);
       expect(/checklist/i.test(message.short)).toBe(!fromTheApp);
-      // Survival is named only by the applied range, and no line says "the checklist" or names Preflight or Post Dive.
-      expect(message.full.includes("Survival")).toBe(applied);
-      expect(message.short.includes("Survival")).toBe(applied);
+      // The Quick check is named only by the applied range, and no line says "the checklist" or names Preflight or Post Dive.
+      expect(message.full.includes("Quick check")).toBe(applied);
+      expect(message.short.includes("Quick check")).toBe(applied);
       expect(message.full).not.toMatch(/Preflight|Post Dive|this checklist|the checklist/);
       expect(message.short).not.toMatch(/Preflight|Post Dive|this checklist|the checklist/);
     }
@@ -333,7 +333,8 @@ describe("a range flag", () => {
     ];
     for (const text of strings) {
       expect(text).not.toMatch(VERDICT);
-      expect(text).not.toMatch(INSTRUCTION);
+      // "Quick check" is a list's name, not something to do.
+      expect(text.replaceAll("Quick check", "")).not.toMatch(INSTRUCTION);
       expect(text).not.toMatch(/[!?]/);
     }
   });
@@ -500,18 +501,18 @@ describe("the ranges of the real content", () => {
   test("the content can raise fourteen lines today", () => {
     expect(linesOfTheContent()).toEqual([
       "Above the expected range: 10 to 14 mV (for Analytical Industries cells), applied to this reading by this app, not by the manufacturer. Typed values are kept as written, without rounding or conversion. | Above the expected range (10 to 14 mV; for Analytical Industries cells; applied by this app, not the manufacturer)",
-      "Above the expected range: 10 to 14 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Survival reading by this app. Typed values are kept as written, without rounding or conversion. | Above the expected range (10 to 14 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to Survival by this app)",
+      "Above the expected range: 10 to 14 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Quick check reading by this app. Typed values are kept as written, without rounding or conversion. | Above the expected range (10 to 14 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to the Quick check by this app)",
       "Above the expected range: 10 to 14 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist. Typed values are kept as written, without rounding or conversion. | Above the expected range (10 to 14 mV; for Analytical Industries cells; manufacturer's Assembly checklist)",
       "Above the expected range: 50 to 62 mV (for Analytical Industries cells), applied to this reading by this app, not by the manufacturer. Typed values are kept as written, without rounding or conversion. | Above the expected range (50 to 62 mV; for Analytical Industries cells; applied by this app, not the manufacturer)",
-      "Above the expected range: 50 to 62 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Survival reading by this app. Typed values are kept as written, without rounding or conversion. | Above the expected range (50 to 62 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to Survival by this app)",
+      "Above the expected range: 50 to 62 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Quick check reading by this app. Typed values are kept as written, without rounding or conversion. | Above the expected range (50 to 62 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to the Quick check by this app)",
       "Above the expected range: 50 to 62 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist. Typed values are kept as written, without rounding or conversion. | Above the expected range (50 to 62 mV; for Analytical Industries cells; manufacturer's Assembly checklist)",
       "Below the expected range: 10 to 14 mV (for Analytical Industries cells), applied to this reading by this app, not by the manufacturer. Typed values are kept as written, without rounding or conversion. | Below the expected range (10 to 14 mV; for Analytical Industries cells; applied by this app, not the manufacturer)",
-      "Below the expected range: 10 to 14 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Survival reading by this app. Typed values are kept as written, without rounding or conversion. | Below the expected range (10 to 14 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to Survival by this app)",
+      "Below the expected range: 10 to 14 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Quick check reading by this app. Typed values are kept as written, without rounding or conversion. | Below the expected range (10 to 14 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to the Quick check by this app)",
       "Below the expected range: 10 to 14 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist. Typed values are kept as written, without rounding or conversion. | Below the expected range (10 to 14 mV; for Analytical Industries cells; manufacturer's Assembly checklist)",
       "Below the expected range: 50 to 62 mV (for Analytical Industries cells), applied to this reading by this app, not by the manufacturer. Typed values are kept as written, without rounding or conversion. | Below the expected range (50 to 62 mV; for Analytical Industries cells; applied by this app, not the manufacturer)",
-      "Below the expected range: 50 to 62 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Survival reading by this app. Typed values are kept as written, without rounding or conversion. | Below the expected range (50 to 62 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to Survival by this app)",
+      "Below the expected range: 50 to 62 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist and applied to this Quick check reading by this app. Typed values are kept as written, without rounding or conversion. | Below the expected range (50 to 62 mV; for Analytical Industries cells; manufacturer's Assembly checklist, applied to the Quick check by this app)",
       "Below the expected range: 50 to 62 mV (for Analytical Industries cells), from the manufacturer's Assembly checklist. Typed values are kept as written, without rounding or conversion. | Below the expected range (50 to 62 mV; for Analytical Industries cells; manufacturer's Assembly checklist)",
-      "Below the expected range: at least 7.6 V (while the solenoid fires at Assembly step 5), from the manufacturer's Assembly checklist and applied to this Survival reading by this app. Typed values are kept as written, without rounding or conversion. | Below the expected range (at least 7.6 V; while the solenoid fires at Assembly step 5; manufacturer's Assembly checklist, applied to Survival by this app)",
+      "Below the expected range: at least 7.6 V (while the solenoid fires at Assembly step 5), from the manufacturer's Assembly checklist and applied to this Quick check reading by this app. Typed values are kept as written, without rounding or conversion. | Below the expected range (at least 7.6 V; while the solenoid fires at Assembly step 5; manufacturer's Assembly checklist, applied to the Quick check by this app)",
       "Below the expected range: at least 7.6 V (while the solenoid fires at Assembly step 5), from the manufacturer's Assembly checklist. Typed values are kept as written, without rounding or conversion. | Below the expected range (at least 7.6 V; while the solenoid fires at Assembly step 5; manufacturer's Assembly checklist)",
     ]);
   });

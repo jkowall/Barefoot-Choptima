@@ -4,6 +4,7 @@ import { abandonRun, cellsByPosition, completeRun, foldCells, heldBy, nextStep, 
 import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, ListIcon, ModelIcon, OriginNote, ProgressStrip, RunIcon, Stage, type StepVisualState } from "../../ui";
+import { ManualName } from "../ManualName";
 import { addedMarkFor, findStep, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { useReturnGap } from "../returnGap";
@@ -264,7 +265,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       back={back}
       heading={title}
       illustration={STAGE.illustration}
-      note={<><span>{GENERATION_SHORT[state.generation]}</span>{!unresolved && <span className="bf-runner__count">{count}</span>}</>}
+      note={<><span>{GENERATION_SHORT[state.generation]}</span><ManualName kind={state.kind} />{!unresolved && <span className="bf-runner__count">{count}</span>}</>}
       picture={unitStill(state.generation, settings?.rig?.unit)}
       size="band"
       title={NAV.run}

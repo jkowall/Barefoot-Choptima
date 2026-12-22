@@ -71,6 +71,8 @@
 
 /* Today: the suggestion. */
 .bf-suggestion { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-3); }
+/* The manual's name for a list the app calls something else. */
+.bf-manual-name { color: var(--bf-text-muted); font-size: var(--bf-text-sm); line-height: 1.4; }
 .bf-suggestion__reason { max-width: var(--bf-measure); font-size: 1.0625rem; line-height: 1.45; }
 .bf-suggestion__actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-2); }
 .bf-suggestion__others .bf-button { padding-inline: var(--bf-space-1); }

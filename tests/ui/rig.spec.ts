@@ -179,7 +179,7 @@ test("assembly playback follows the focused step without advancing it or writing
   await page.goto("/");
   await acceptAndSetUp(page, "Second generation");
   test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build" }).click();
   await runUntil(page, "9");
   await page.getByRole("button", { name: "Show 3D" }).click();
   const preview = page.locator(".rig-step");
@@ -501,7 +501,7 @@ test("only the last setup persists, with independent cylinders and explicit reli
 test("checklist preview follows the active step and never completes it", async ({ page }) => {
   await page.goto("/");
   await acceptAndSetUp(page, "First generation");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build" }).click();
   await page.getByRole("button", { name: "Show 3D" }).click();
   await expect(page.locator(".rig-step")).toContainText("Whole unit");
   expect(await activeStepNumber(page)).toBe(1);
@@ -562,7 +562,7 @@ test("filling and analyzing cylinders light the oxygen cylinder and the tanks, s
   await page.goto("/");
   await acceptAndSetUp(page, "Second generation");
   test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
-  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Assembly" }).click();
+  await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Build" }).click();
   await runUntil(page, "2");
   await page.getByRole("button", { name: "Show 3D" }).click();
   await expect(page.locator(".rig-step")).toContainText("Oxygen cylinder & valve, Tanks");
@@ -586,7 +586,7 @@ test("the ADV step in Preflight lights both manual add valves", async ({ page })
   await acceptAndSetUp(page, "Second generation");
   test.skip(!await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), "Requires WebGL 2.");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Preflight", exact: true }).click();
-  await page.getByRole("dialog", { name: "Start Preflight with no recent build?" })
+  await page.getByRole("dialog", { name: "Start Preflight with no recent Build or Quick check?" })
     .getByRole("button", { name: "Record the acknowledgement and start" }).click();
   await runUntil(page, "#2");
   await page.getByRole("button", { name: "Show 3D" }).click();

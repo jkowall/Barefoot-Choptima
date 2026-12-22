@@ -26,7 +26,7 @@
 .bf-first-run__logo { width: clamp(7rem, 34vw, 10rem); height: auto; margin: calc(-1 * var(--bf-space-1)) 0 0 calc(-1 * var(--bf-space-1)); align-self: start; }
 @media (min-width: 900px) {
   /* At the top of the column, clear of the unit's hose. */
-  .bf-first .bf-stage__lead { align-content: start; }
+  .bf-first .bf-stage[data-size="short"] .bf-stage__lead { align-content: start; }
 }
 .bf-first-run__intro { color: var(--bf-text-muted); font-size: 1.0625rem; line-height: 1.5; }
 .bf-first-run__points { display: grid; margin: 0; padding: 0; list-style: none; }

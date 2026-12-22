@@ -167,8 +167,8 @@ export const TODAY = {
   anotherList: "Choose another list",
   sinceBuild: "since your last build",
   noBuildYet: "No build recorded yet",
-  stepsDone: (done: number, total: number) => `${String(done)}/${String(total)}`,
-  stepsDoneLabel: (idle: string) => `steps done or skipped, idle ${idle}`,
+  /** After the number of steps done, set large: "12 of 30 steps done or skipped". */
+  stepsDone: (total: number) => `of ${String(total)} steps done or skipped`,
   moreDue: (count: number) => `and ${String(count)} more`,
   buildTitle: "Last build",
   buildNone: "No build is recorded on this device.",

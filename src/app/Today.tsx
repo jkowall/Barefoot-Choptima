@@ -159,7 +159,7 @@ export function Today() {
         <Stage
           actions={<SettingsLink />}
           illustration={STAGE.illustration}
-          lead={<TodayFigures due={due} facts={facts} now={now} run={going[0]} />}
+          lead={<TodayFigures due={due} facts={facts} run={going[0]} />}
           picture={unitStill(generation, settings?.rig?.unit)}
           title={TODAY.title}
         />
@@ -303,12 +303,12 @@ function showSection(headingId: string): void {
 }
 
 /** Beside the picture: how far the run in progress is, or how long since the last build, and a cell that needs a look. */
-function TodayFigures({ run, facts, due, now }: { readonly run: LoadedRun | undefined; readonly facts: ReturnType<typeof buildFacts>; readonly due: readonly DueCell[]; readonly now: number }) {
+function TodayFigures({ run, facts, due }: { readonly run: LoadedRun | undefined; readonly facts: ReturnType<typeof buildFacts>; readonly due: readonly DueCell[] }) {
   const [first, ...more] = due;
   const message = first?.expiry ? { title: first.expiry.headline, severity: first.expiry.severity } : first?.suspect ? { title: first.suspect.text, severity: first.suspect.severity } : undefined;
   return (
     <>
-      {run?.content !== undefined ? <RunFigure content={run.content} now={now} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
+      {run?.content !== undefined ? <RunFigure content={run.content} run={run} /> : facts.latest === undefined ? <p className="bf-stage__figureline">{TODAY.noBuildYet}</p> : <BuildFigure ageSeconds={facts.latest.ageSeconds} />}
       {first !== undefined && message !== undefined && (
         <button className="bf-stage__flag" data-tone={severityTone(message.severity)} onClick={() => showSection("today-due")} type="button">
           <strong><CautionIcon />{first.position === undefined ? TODAY.spare : TODAY.position(first.position)}</strong>
@@ -331,13 +331,12 @@ function BuildFigure({ ageSeconds }: { readonly ageSeconds: number }) {
   );
 }
 
-function RunFigure({ run, content, now }: { readonly run: LoadedRun; readonly content: NonNullable<LoadedRun["content"]>; readonly now: number }) {
+function RunFigure({ run, content }: { readonly run: LoadedRun; readonly content: NonNullable<LoadedRun["content"]> }) {
   const counts = progress(content.definition, run.state);
-  const { gapSeconds } = useReturnGap(run, now);
   return (
     <p className="bf-stage__figureline">
-      <span className="bf-stage__number">{TODAY.stepsDone(counts.completed + counts.skipped, counts.applicable)}</span>{" "}
-      <span>{TODAY.stepsDoneLabel(gapSeconds === undefined ? RESUME.gapUnknown : formatSpan(gapSeconds))}</span>
+      <span className="bf-stage__number">{counts.completed + counts.skipped}</span>{" "}
+      <span>{TODAY.stepsDone(counts.applicable)}</span>
     </p>
   );
 }

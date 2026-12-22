@@ -368,6 +368,20 @@ describe("imports", () => {
 });
 
 describe("a deletion", () => {
+  it("made on two devices ends as the later one on every device, also when the first sync finds the earlier", async () => {
+    const cell = await addCell(phone, "S1");
+    value(await tablet.repo.importAll(JSON.parse(JSON.stringify(value(await phone.repo.exportAll())))));
+    value(await tablet.repo.deleteCell(cell));
+    world.wait(1);
+    const later = value(await phone.repo.deleteCell(cell));
+    await tablet.settle();
+    await settleAll([phone, tablet]);
+    for (const device of [phone, tablet]) expect(value(await device.repo.listCellRecords())).toMatchObject([{ id: cell, deleted: true, updated: later.updated }]);
+    const sent = phone.sent.length;
+    await phone.settle();
+    expect(phone.sent.slice(sent).flatMap((request) => request.changes)).toEqual([]);
+  });
+
   it("of a run, a cell, and a reminder reaches the other device and the server, whatever the other device did meanwhile", async () => {
     await start(phone, RUN);
     await battery(phone, RUN);

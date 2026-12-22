@@ -124,8 +124,12 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
     return record.ok ? ok(isTombstone(record.value)) : record;
   }
 
-  async function exchangedIn(tx: IDBTransaction, accountId: string, kind: SyncKind, id: string): Promise<void> {
-    await request(tx.objectStore("exchanged").put(wrap({ accountId, kind, id } satisfies Exchanged)));
+  /** Notes that the server of an account has this event, or this tombstone. Of two tombstones of one record the later counts. */
+  async function exchangedIn(tx: IDBTransaction, accountId: string, { kind, id, hlc }: { readonly kind: SyncKind; readonly id: string; readonly hlc: string }): Promise<R<void>> {
+    const known = await getOne(tx, "exchanged", [accountId, kind, id], asOwn<Exchanged>);
+    if (!known.ok) return known;
+    if (known.value === undefined || known.value.hlc < hlc) await request(tx.objectStore("exchanged").put(wrap({ accountId, kind, id, hlc } satisfies Exchanged)));
+    return ok(undefined);
   }
 
   /** The version of a record this change carries, checked by section 6, steps 2 to 4, or why it is held. */
@@ -585,7 +589,10 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           const entry = await getOne(tx, "outbox", [kind, id, hlc], asOwn<OutboxEntry>);
           if (!entry.ok) return entry;
           await request(tx.objectStore("outbox").delete([kind, id, hlc]));
-          if (entry.value !== undefined && (entry.value.deleted || entry.value.kind === "runEvent" || entry.value.kind === "cellEvent")) await exchangedIn(tx, accountId, entry.value.kind, id);
+          if (entry.value !== undefined && (entry.value.deleted || entry.value.kind === "runEvent" || entry.value.kind === "cellEvent")) {
+            const noted = await exchangedIn(tx, accountId, entry.value);
+            if (!noted.ok) return noted;
+          }
         }
         const intake: Intake = { deviceId: meta.value.deviceId, accountId, acceptAhead: false, copy: false, runs: new Set() };
         const brought = new Set<string>();
@@ -593,7 +600,12 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           const outcome = await applyIn(tx, change, intake, [accountId]);
           if (!outcome.ok) return outcome;
           // Of an event kept as a second version the server may not have the one stored here yet.
-          if (outcome.value !== "second" && isSyncKind(change.kind) && (change.deleted || change.kind === "runEvent" || change.kind === "cellEvent")) await exchangedIn(tx, accountId, change.kind, change.id);
+          // And a deletion that is held deleted nothing here, so one of this device's own still has to go out.
+          const { kind } = change;
+          if (isSyncKind(kind) && (change.deleted ? outcome.value !== "held" : outcome.value !== "second" && (kind === "runEvent" || kind === "cellEvent"))) {
+            const noted = await exchangedIn(tx, accountId, { ...change, kind });
+            if (!noted.ok) return noted;
+          }
           const parent = change.kind === "runEvent" && outcome.value !== "deleted" ? parentOf(change, parseBody(change.body)) : undefined;
           if (parent !== undefined) brought.add(parent.slice(parent.indexOf(":") + 1));
         }
@@ -670,7 +682,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         await putStateIn(tx, { ...state.value, step: "push" });
         const exchanged = await getAll(tx, "exchanged", asOwn<Exchanged>, { name: "accountId", key: accountId });
         if (!exchanged.ok) return exchanged;
-        const known = new Set(exchanged.value.map(({ kind, id }) => `${kind}:${id}`));
+        const known = new Map(exchanged.value.map(({ kind, id, hlc }) => [`${kind}:${id}`, hlc]));
 
         for (const kind of ["runRecord", "cellRecord", "reminder", "settings"] as const) {
           const records = await getAll<MutableRecords[MutableKind]>(tx, MUTABLE[kind].store, MUTABLE[kind].decode);
@@ -678,7 +690,8 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           for (const record of records.value) {
             const id = recordId(kind, record);
             const deleted = isDeleted(kind, record);
-            if (deleted && known.has(`${kind}:${id}`)) continue;
+            // The server may have another device's deletion of it, and this one is the later.
+            if (deleted && known.get(`${kind}:${id}`) === record.updated) continue;
             const queued = deleted ? await queueRecordIn(tx, kind, id, record as never) : await republishIn(tx, kind, id, record as never);
             if (!queued.ok) return queued;
           }

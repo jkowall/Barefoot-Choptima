@@ -127,7 +127,7 @@ Seven stores, added in version 4, hold what a syncing device needs beside the re
 | `unsent` | kind, id, stamp | Versions that are not sent, with their size and why: too large, refused, conflicting, or an event of a run that another account has more of, which waits until the run is whole here |
 | `held` | kind, id, stamp, pushing device | Pulled changes this device cannot apply, as pulled, with why and from which accounts |
 | `secondVersions` | kind, id, stamp, pushing device | A second version of an event held here, with the accounts it came from. The folds read both |
-| `exchanged` | account, kind, id | Which events and tombstones the server of an account has, and whether they were pulled or sent |
+| `exchanged` | account, kind, id | Which events the server of an account has, and of each deleted record the latest tombstone, with its stamp |
 | `runMarks` | run id | Why a run can read as whole here and not be: a pull under way, or what a file said (sync.md 8.6) |
 
 - A device that never started syncing keeps nothing in `sync`, `outbox`, `unsent`, `held`, or `exchanged`. An import can still leave `runMarks`, taken from the file.

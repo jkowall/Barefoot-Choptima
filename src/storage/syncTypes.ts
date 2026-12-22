@@ -56,11 +56,13 @@ export interface SyncState {
   readonly syncedAt?: Instant;
 }
 
-/** An event or a tombstone the server of an account has. */
+/** An event the server of an account has, or the latest tombstone of a record it has. */
 export interface Exchanged {
   readonly accountId: string;
   readonly kind: SyncKind;
   readonly id: string;
+  /** Two devices can each delete one record, under stamps of their own. */
+  readonly hlc: string;
 }
 
 /** A pull that goes on, by a random id of its own, and the random id of the account it pulls from. */

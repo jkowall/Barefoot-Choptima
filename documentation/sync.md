@@ -5,9 +5,9 @@ How a device merges the record versions it pulls from the sync transport with th
 **Status:** on for the website. A device syncs once its diver signs in and starts it there. Section 10 says where each part lives.
 
 - **In force for imports and local writes today:** the engine's part (rules 4.13, 5.16, 5.17, 7.5, and 7.6 in [Engine](engine.md)), the app's treatment of a run whose records clash as unresolved (section 7.6), the field-by-field merge of section 4, linking entries, and the marks of runs in part in an export (section 8).
-- **In force once sync is turned on:** the sync client (sections 6, 7, and 9) and the Worker's transport ([Backend](backend.md), Sync transport).
+- **In force since sync was turned on (December 22, 2026):** the sync client (sections 6, 7, and 9) and the Worker's transport ([Backend](backend.md), Sync transport).
 
-Section 11 is the gate before sync is turned on.
+Section 11 was the gate before sync was turned on.
 
 ## 1. Principles
 
@@ -125,7 +125,7 @@ Every pulled change goes through the steps below, in this order, and the first s
 
 ## 7. What the client shows
 
-The words are in `src/app/words.ts`, and the owner proofreads them before sync is turned on. What they must say:
+The words are in `src/app/words.ts`, and the owner proofreads them. What they must say:
 
 1. **Held changes and second versions.** While any change is held, or any event has a second version, Account in Settings shows a caution with the count for each reason and what it means: from a newer version of the app (update the app on this device); clock more than a day ahead (check the date and time on this device and on the others; with the way to accept them, saying that this device's clock will follow them); clock far ahead (the app cannot use them; check the date and time on this device and on the one that recorded them); unreadable (this app cannot read them); could not be merged (a fault in this app; kept so that it can be looked into); conflicting (two different versions of one event, both kept: the run's fold keeps one by a fixed rule and lists the clash). It says that the records on this device may not include those changes. Today carries one caution line that leads there.
 2. **A run with held changes.** When a held change's parent is a run, the runner, the run's entry in History, and its build sheet say, in the caution treatment, that the run has changes from another device that this device has not applied, so what it shows may be out of date. What else follows depends on what is held:
@@ -253,11 +253,11 @@ The words are in `src/app/words.ts`, and the owner proofreads them before sync i
 - **The app** (`src/app/`): starting sync and its state (`sync.ts`, `settings/SyncPanel.tsx`, `FirstRunAccount.tsx`), the notices of section 7 (`SyncNotices.tsx`, `ClashNotice.tsx`), and the unresolved run (`standing.ts`). The words are the `SYNC` block of `words.ts`.
 - **Worker:** the transport (`worker/sync.ts`, `migrations/0002_record_parents.sql`), described in [Backend](backend.md).
 
-**Still needed before `SYNC_ENABLED` is turned on:** the privacy policy, [Permissions](permissions.md), the guide, and the store privacy labels for what an account holds, and everything else in section 11.
+**Still needed for the native apps:** the store privacy labels for what an account holds.
 
 ## 11. Before sync is turned on
 
-`SYNC_ENABLED` stays `"false"` until all of these hold. Turning it on is the owner's step.
+The gate that `SYNC_ENABLED` waited for. The owner turned it on on December 22, 2026. A change to sync keeps these holding.
 
 1. The sync client implements this page, with tests:
    - **Fields** (section 4): property tests over three devices that each write their own versions of every mutable kind, with optional fields set, removed, and never set, records with no field stamps and with an older map, a removal recorded in that older map included, and keys and members this build does not know, merged in every order and grouping: every device ends with the same record, and the codec accepts it. Named cases: an edit on a device whose copy lacks another device's new expiry date keeps the date; a threshold changed on each of two devices keeps both; "Use defaults" on one device and a later change of one threshold on another keeps that one and the default for the other; a removal that two versions both carry survives a merge of the two, and so does one that an older build carried along in an older map, when a version with the earlier value comes after; a reminder marked done on one device and renamed later on another keeps its last-done date, and so does a key this build does not know; a first sync of a record from before field stamps changes no field on another device.

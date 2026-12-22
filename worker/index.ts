@@ -2,8 +2,7 @@
  * The Worker entry. Static assets are served by Workers Static Assets; this script runs first only
  * for /api/* (`assets.run_worker_first` in wrangler.jsonc).
  *
- * Sign-in and sync are off unless AUTH_ENABLED and SYNC_ENABLED are "true", so deploying this
- * script changes nothing for the app until the owner turns them on.
+ * Sign-in and sync are off unless AUTH_ENABLED and SYNC_ENABLED are "true" (wrangler.jsonc).
  */
 import type { Env } from "./env";
 import { authEnabled, routeAuth, type Deps } from "./auth";

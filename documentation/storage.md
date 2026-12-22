@@ -2,7 +2,7 @@
 
 Runs, cells, drafts, and settings are kept on the device in IndexedDB, through the repository in `src/storage/`. The engine stays pure: storage injects the wall clock and random bytes, and the engine's rules decide how data merges.
 
-**Local storage is not a backup.** Clearing site data, uninstalling the app, a browser's storage eviction, or losing the device removes everything stored here. The JSON export is the only copy the diver can keep elsewhere. Sync ([Sync](sync.md)) is built and switched off, and it is no backup either: a deletion reaches every synced copy.
+**Local storage is not a backup.** Clearing site data, uninstalling the app, a browser's storage eviction, or losing the device removes everything stored here. The JSON export is the only copy the diver can keep elsewhere. Sync ([Sync](sync.md)) is no backup either: a deletion reaches every synced copy.
 
 ## Database
 

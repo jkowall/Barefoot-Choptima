@@ -198,8 +198,8 @@ The text "not affiliated with or endorsed by Dive Rite; the manufacturer's curre
 - Do not import React, storage, or app-state types into the engine or cell math.
 - Service-worker registration is skipped on native platforms (`src/platform/pwa.ts`). Preserve that rule.
 - Reminders are computed and scheduled on the device. The server adds no reminder component in v1.
-- Until sync is turned on, nothing leaves the browser. `localStorage` or IndexedDB is not a backup and must never be described as one.
-- Sign-in and sync stay switched off (`AUTH_ENABLED`, `SYNC_ENABLED`) until the owner turns them on. The sync server stores record versions and resolves none; merge rules live with the client.
+- Until the diver starts syncing a device, none of its records leaves the browser. `localStorage` or IndexedDB is not a backup and must never be described as one.
+- The owner turned sign-in and sync on on December 22, 2026 (`AUTH_ENABLED`, `SYNC_ENABLED`). Only the owner switches them. The sync server stores record versions and resolves none; merge rules live with the client.
 - The 3D rig explorer reads checklist progress and never writes run events. Its only saved state is the optional `rig` settings field.
 
 ## Verification matrix

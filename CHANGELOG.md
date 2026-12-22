@@ -47,6 +47,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Fixed
 
+- In both generations, the illustrated premix tube now runs through the scrubber and projects slightly past the threaded center tube.
 - A run started in a version of the app before 0.1.0 no longer leaves you stuck: its screen says why it cannot go on and lets you abandon it, with its records kept. The Run screen no longer opens such a run by itself.
 - Messages about runs the app has to leave out say so in plain words, and the one on Status opens each run it means.
 - A build dated later than this device's clock no longer counts as a recent build. The app says it cannot tell how old the build is, and asks before a Preflight. Today's next list goes by the order you finished lists in, so setting a wrong clock right, or adding a note to an older run, no longer changes it.

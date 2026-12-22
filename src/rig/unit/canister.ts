@@ -83,8 +83,12 @@ export function canister(unit: Unit, y: number, variant: Media) {
   head.ring("rubber", [163, y, 0], X, 47, 3);
   head.cylinder("graphite", [164, y, 0], X, 38, 5);
   const tube = head.detail("Premix tube");
-  tube.turn("polymer", pivot, X, [[80, 4], [80, 6], [144, 6], [144, 4], [80, 4]]);
-  tube.ring("rubber", [99, y, 0], X, 6, 1.3);
+  // The hollow tip projects slightly past the threaded steel tube at -120.
+  const tip = -126;
+  tube.turn("ceramic", pivot, X, [
+    [tip, 4], [tip, 5.1], [tip + .4, 5.5], [144, 5.5], [144, 4], [tip, 4],
+  ]);
+  tube.ring("rubber", [103.3, y, 0], X, 6, 1.3);
   ["1", "2", "3C", "3H"].forEach((label, i) => {
     const cy = y + 22 * (i < 2 ? 1 : -1), cz = i % 2 ? 22 : -22;
     const cell = unit.cells.detail("Cell " + label);

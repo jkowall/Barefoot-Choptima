@@ -96,6 +96,9 @@ describe("read-only assembly illustrations", () => {
       if (id === "install-head" || id === "install-lid") {
         expect(cue.bench).toEqual(["scrubber", "head", "cells", "solenoid", "lid"]);
         expect(inTray(cue, [{ part: id === "install-head" ? "lid" : "head" }])).toBe(true);
+        unit.head.updateMatrixWorld(true);
+        const tube = unit.head.getObjectByName("Premix tube")!;
+        expect(new Box3().setFromObject(tube).min.x).toBeGreaterThan(new Box3().setFromObject(unit.scrubber).max.x);
         for (const t of [0, .25, .5, .72, .86, 1]) {
           sample(t);
           const x = unit.head.position.x;
@@ -125,6 +128,16 @@ describe("read-only assembly illustrations", () => {
       const sample = bindClip(cueFor("scrubber-record", media, true, generation)!, tagged, joints);
       const named = (name: string) => [...tagged].find(([, { detail }]) => detail === name)![0];
       const box = (node: Object3D) => new Box3().setFromObject(node, true);
+      const tube = named("Premix tube");
+      const rim = box(unit.scrubber).max.x;
+      for (let percent = 0; percent <= 100; percent++) {
+        sample(percent / 100);
+        if (tube.position.y === 0) continue;
+        unit.head.updateMatrixWorld(true);
+        const bounds = box(tube);
+        expect(bounds.min.x).toBeGreaterThan(rim);
+        expect(bounds.max.x).toBeLessThan(box(named("Sensor plate")).min.x);
+      }
       sample(1);
       for (const part of partIds) unit[part].updateMatrixWorld(true);
       const inside = media === "cartridge" ? ["Absorbent cartridge"] : ["Wave spring", "Top plate"];

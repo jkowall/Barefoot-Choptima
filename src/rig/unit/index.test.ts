@@ -42,6 +42,8 @@ describe("CM preview geometry", () => {
       });
     }
     expect(names(model.cells)).toEqual(["Cell 1", "Cell 2", "Cell 3C", "Cell 3H"]);
+    // Only the long premix tube crosses the center of the scrubber.
+    model.head.getObjectByName("Premix tube")!.removeFromParent();
     expect(new Box3().setFromObject(model.head).min.x).toBeGreaterThan(0);
     expect(new Box3().setFromObject(model.lid).max.x).toBeLessThan(0);
   });

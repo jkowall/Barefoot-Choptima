@@ -56,7 +56,7 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 
 **Reopen.** Return a completed or skipped step to pending. Its earlier completion stays in the log. In a Build, reopening step 13 or 14 also returns step 15 and every later completed or skipped step that applies to pending, stops any timer running on a later step, and clears readings typed but not yet recorded for those steps.
 
-**Rig explorer.** The illustrative 3D model on a screen of its own, opened from Today or Status, and in the runner's **Show 3D** view. It records nothing and cannot verify fit or installation. See [3D rig explorer](../rig.md).
+**Rig explorer.** The illustrative 3D model on a screen of its own, opened from Today or Status. The same model shows the parts each step of a run is about. It records nothing and cannot verify fit or installation. See [3D rig explorer](../rig.md).
 
 **Run.** One pass through a list, recorded as an append-only log of events. See [Run engine](../engine.md).
 

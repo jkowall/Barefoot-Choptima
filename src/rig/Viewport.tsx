@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { UnitGeneration } from "../checklists/types";
 import { defaultUnit } from "./config";
+import { cueLabel } from "./guide";
 import type { Selection } from "./parts";
 import type { Playback } from "./playback";
 import type { CameraCommand, Details, Face, View, createScene } from "./scene";
+import { webgl } from "./webgl";
 
 const icons = {
   left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7",
@@ -22,15 +24,19 @@ interface Props {
   onDetails?: (details: Details) => void;
   rear?: boolean;
   onFace?: (face: Face) => void;
-  /** How long the model must stay on screen before it loads. Building it holds up the first taps. */
+  /** How long the model must stay on screen before it loads. Loading it slows the first taps. */
   delay?: number;
+  /** Whether the model is there to see. While it is not, its place can hold a picture. */
+  onLive?: (live: boolean) => void;
 }
 
 /** Lazy, on-demand WebGL. Keep every text and checklist control outside the canvas. */
-export function Viewport({ generation, view, onPick, onDetails, onFace, rear = false, delay = 0 }: Props) {
+export function Viewport({ generation, view, onPick, onDetails, onFace, rear = false, delay = 0, onLive }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<ReturnType<typeof createScene> | null>(null);
-  const [phase, setPhase] = useState<"loading" | "visible" | "fallback">("loading");
+  const scene = useRef<Awaited<ReturnType<typeof createScene>> | null>(null);
+  // "lost": the device took the graphics back. "fallback": it has none to give.
+  const [phase, setPhase] = useState<"loading" | "visible" | "lost" | "fallback">("loading");
+  const failed = phase === "lost" || phase === "fallback";
   const [retry, setRetry] = useState(0);
   const [face, setFace] = useState<Face>("Front");
   const [hover, setHover] = useState("");
@@ -40,11 +46,13 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
   const readUnit = useEffectEvent(() => view.rig.unit ?? defaultUnit);
   const mount = view.rig.mount;
   const interactive = !!onPick;
+  const listed = !!onDetails;
   const pick = useEffectEvent((selected: Selection) => onPick?.(selected));
   const orientation = useEffectEvent((next: Face) => {
     setFace(next);
     onFace?.(next);
   });
+  const live = useEffectEvent((shown: boolean) => onLive?.(shown));
   const report = useEffectEvent((details: Details) => onDetails?.(details));
   const initialize = useEffectEvent(() => {
     scene.current?.update(view);
@@ -56,20 +64,28 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
     if (!node) return;
     let closed = false;
     let timer: number | undefined;
-    function fallback() {
+    function fallback(lost = false) {
       if (closed) return;
+      closed = true;
       scene.current?.dispose();
       scene.current = null;
       setHover("");
-      setPhase("fallback");
+      setPhase(lost ? "lost" : "fallback");
+      live(false);
     }
     const start = async () => {
+      // The unit is built for the explorer's list of parts even where nothing can draw it, and for nothing else.
+      if (!listed && !webgl(node)) return fallback();
       try {
         const { createScene } = await import("./scene");
-        if (closed) return;
-        scene.current = createScene(node!, generation, media, readUnit(), mount, pick, report, fallback, interactive ? setHover : undefined, orientation, setPlayback);
+        const drawn = () => {
+          setPhase("visible");
+          live(true);
+        };
+        const made = await createScene(node!, () => !closed, generation, media, readUnit(), mount, pick, report, () => fallback(true), interactive ? setHover : undefined, orientation, setPlayback, drawn);
+        if (closed) return made?.dispose();
+        scene.current = made;
         initialize();
-        setPhase("visible");
       } catch { fallback(); }
     };
     const observer = new IntersectionObserver(entries => {
@@ -85,9 +101,21 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
       window.clearTimeout(timer);
       scene.current?.dispose();
       scene.current = null;
+      live(false);
     };
-  }, [generation, media, mount, unitKey, retry, interactive, delay]);
+  }, [generation, media, mount, unitKey, retry, interactive, listed, delay]);
   useEffect(() => { scene.current?.update(view); }, [view]);
+  // A phone can take the graphics away from a page in the background. The model comes back with the page.
+  useEffect(() => {
+    if (phase !== "lost") return;
+    const returned = () => {
+      if (document.visibilityState !== "visible") return;
+      setPhase("loading");
+      setRetry(count => count + 1);
+    };
+    document.addEventListener("visibilitychange", returned);
+    return () => { document.removeEventListener("visibilitychange", returned); };
+  }, [phase]);
   const setAspect = useEffectEvent(() => {
     scene.current?.command(rear ? "rear" : "home");
   });
@@ -97,7 +125,7 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
   return (
     <div className={view.cue ? "rig-preview rig-preview--guide" : "rig-preview"}>
       <canvas ref={canvas} key={generation + media + mount + unitKey + retry} tabIndex={phase !== "visible" ? undefined : 0}
-        aria-label="3D equipment model" aria-hidden={phase === "fallback"}
+        aria-label="3D equipment model" aria-hidden={failed}
         aria-description="Drag or use the arrow keys to rotate. Pinch or use plus and minus to zoom. Home resets the camera."
         onKeyDown={event => {
           if (Object.hasOwn(keys, event.key)) {
@@ -107,8 +135,8 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
         }} />
       {hover && <span className="rig-hover" aria-hidden="true">{hover}</span>}
       {phase === "loading" && <span className="rig-loading">Loading 3D…</span>}
-      {phase === "fallback" && (
-        <div className="rig-loading">
+      {failed && (
+        <div className="rig-loading rig-loading--failed">
           <span>3D unavailable</span>
           <button type="button" className="rig-action" onClick={() => { setPhase("loading"); setRetry(retry + 1); }}>Retry 3D</button>
         </div>
@@ -126,19 +154,19 @@ export function Viewport({ generation, view, onPick, onDetails, onFace, rear = f
         </div>
       )}
       {guide && (
-        <div className="rig-playback" role="group" aria-label="Assembly motion">
+        <div className="rig-playback" data-reduced={guide.reduced ? "" : undefined} role="group" aria-label="Step motion">
           {guide.reduced ? <span>Position</span> : (
-            <button type="button" className="rig-action" aria-label={label + " assembly motion"} onClick={() => scene.current?.play("toggle")}>
+            <button type="button" className="rig-action" aria-label={label + " step motion"} onClick={() => scene.current?.play("toggle")}>
               <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
                 {guide.playing ? <path d="M4 3h4v14H4zm8 0h4v14h-4z"/> : guide.percent === 100
                   ? <path d="M3 10a7 7 0 1 0 2-5M3 2v5h5" fill="none" stroke="currentColor" strokeWidth="2"/>
                   : <path d="M5 2l12 8-12 8z"/>}
-              </svg>{label}
+              </svg><span className="rig-playback__word">{label}</span>
             </button>
           )}
-          <input type="range" min="0" max="100" step="1" aria-label="Assembly preview position" value={guide.percent}
+          <input type="range" min="0" max="100" step="1" aria-label="Step motion position" value={guide.percent}
             onChange={event => scene.current?.play(Number(event.target.value))} />
-          <span>Assembly</span>
+          <span className="rig-playback__label" data-pressure={view.cue!.breath ? "" : undefined}>{cueLabel(view.cue!, guide.percent)}</span>
         </div>
       )}
     </div>

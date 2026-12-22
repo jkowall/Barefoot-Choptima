@@ -70,6 +70,16 @@ export function ModelIcon(props: IconProps) {
   return <Icon {...props}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" /><path d="m4 7.5 8 4.5 8-4.5M12 12v9" /></Icon>;
 }
 
+/** Shows the model larger: arrows out to two corners. */
+export function EnlargeIcon(props: IconProps) {
+  return <Icon {...props}><path d="M14 4h6v6M10 20H4v-6" /><path d="m20 4-6.5 6.5M4 20l6.5-6.5" /></Icon>;
+}
+
+/** Shows it small again: the arrows back in. */
+export function ShrinkIcon(props: IconProps) {
+  return <Icon {...props}><path d="M19.5 10.5h-6v-6M4.5 13.5h6v6" /><path d="m13.5 10.5 6.5-6.5M10.5 13.5 4 20" /></Icon>;
+}
+
 /* States. Each state has its own shape so it reads without color. */
 
 /** Pending: an open circle. */

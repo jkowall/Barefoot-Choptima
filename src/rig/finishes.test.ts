@@ -2,7 +2,7 @@ import { DataTexture, LatheGeometry, Mesh, Vector2, Vector3, type MeshStandardMa
 import { describe, expect, it } from "vitest";
 import { grain, turnedUV } from "./finishes";
 import { initialRig } from "./config";
-import { buildWorn } from "./worn";
+import { bcd, diver, tanks } from "./worn";
 import { buildUnit } from "./unit";
 import { Piece, surfaces } from "./unit/geometry";
 
@@ -17,7 +17,8 @@ describe("equipment surfaces", () => {
   });
 
   it("retains texture coordinates after batching and gives the suit and harness different weaves", () => {
-    const worn = buildWorn({ ...initialRig, stages: [{ size: 80, label: "" }] });
+    const rig = { ...initialRig, stages: [{ size: 80, label: "" }] } as const;
+    const worn = { diver: diver(), tanks: tanks(rig), bcd: bcd(rig) };
     for (const layer of Object.values(worn)) {
       for (const mesh of layer.children as Mesh[]) {
         const material = mesh.material as MeshStandardMaterial;

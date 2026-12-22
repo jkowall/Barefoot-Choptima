@@ -5,7 +5,7 @@
  */
 import type { UnitGeneration } from "../checklists/types";
 import { defaultUnit, type Media, type UnitOptions } from "../rig/config";
-import { parts, partsForStep, type PartId } from "../rig/parts";
+import { partsForStep, shortNames, type PartId } from "../rig/parts";
 import type { StagePicture } from "../ui";
 import { STAGE } from "./words";
 
@@ -40,7 +40,7 @@ export function partsStill(generation: UnitGeneration): StagePicture {
 export function partStill(generation: UnitGeneration, part: PicturedPart): StagePicture {
   return {
     src: file(generation, part),
-    label: parts[part],
+    label: shortNames[part],
     ...(SEE_THROUGH.has(part) ? { sunlight: file(generation, `${part}-sunlight`) } : {}),
     ...(GROUNDED.has(part) ? { grounded: true } : {}),
   };
@@ -64,40 +64,65 @@ function replaced(part: PartId, unit: UnitOptions): boolean {
 /** A picture of the work itself, off the unit, for each kind of scrubber the run can record. */
 type WorkPictures = Readonly<Record<Media, { readonly name: string; readonly label: string }>>;
 
+/** What is in the canister, beside it. */
+const inParts: WorkPictures = {
+  cartridge: { name: "canister-eac", label: shortNames.scrubber },
+  granular: { name: "canister-sorb", label: shortNames.scrubber },
+};
+
 /**
  * The Assembly steps done on the canister before it is mounted. What goes in, and which way the bore
- * plug faces, differ between an EAC and sorb.
+ * plug faces, differ between an EAC and sorb. The steps that look at what is in the canister show it
+ * in its parts.
  */
 const WORK: Readonly<Record<string, WorkPictures>> = {
   "load-scrubber": {
     cartridge: { name: "load-eac", label: STAGE.loadEac },
     granular: { name: "load-sorb", label: STAGE.loadSorb },
   },
+  "scrubber-record": inParts,
+  "scrubber-installed": inParts,
+  "scrubber-out": inParts,
   "bore-plug": {
     cartridge: { name: "bore-plug-eac", label: STAGE.borePlugEac },
     granular: { name: "bore-plug-sorb", label: STAGE.borePlugSorb },
   },
   "install-head": {
-    cartridge: { name: "install-head", label: parts.head },
-    granular: { name: "install-head", label: parts.head },
+    cartridge: { name: "install-head", label: shortNames.head },
+    granular: { name: "install-head", label: shortNames.head },
   },
   "install-lid": {
-    cartridge: { name: "install-lid-eac", label: parts.lid },
-    granular: { name: "install-lid-sorb", label: parts.lid },
+    cartridge: { name: "install-lid-eac", label: shortNames.lid },
+    granular: { name: "install-lid-sorb", label: shortNames.lid },
   },
+};
+
+/** The name of the work on the canister that a step's picture and its model show. */
+export function workLabel(stepId: string | undefined, media: Media): string | undefined {
+  return stepId !== undefined && Object.hasOwn(WORK, stepId) ? WORK[stepId]?.[media].label : undefined;
+}
+
+/** The pictures of several parts together, by the first part a step covers. Without one, the step shows that part alone. */
+const TOGETHER: Partial<Record<PartId, string>> = {
+  oxygen: "cylinder-gauge", controller: "controls", scrubber: "canister", dsv: "loop", loopHoses: "loop", diluent: "valves",
 };
 
 /**
  * The part a checklist step is about, or the whole unit for a step with no part of its own.
- * `media` is what the run recorded in its canister. Until it has, the
- * steps that depend on it show the canister as every other step does.
+ * The runner shows it until the 3D model is ready, and where the device cannot draw one.
+ * `media` is what is in the canister, as the model shows it. Without it, the steps that depend on it
+ * show the canister as every other step does.
  */
 export function stepStill(generation: UnitGeneration, stepId: string | undefined, unit: UnitOptions = defaultUnit, media?: Media): StagePicture {
   const work = stepId !== undefined && media !== undefined && Object.hasOwn(WORK, stepId) ? WORK[stepId]?.[media] : undefined;
   if (work) return { src: file(generation, work.name), label: work.label };
   const covered = stepId === undefined ? [] : partsForStep(stepId);
   const [first] = covered;
-  if (covered.length > 1) return { src: file(generation, "valves"), label: covered.map((part) => parts[part]).join(", ") };
+  const together = first !== undefined && covered.length > 1 ? TOGETHER[first] : undefined;
+  if (together !== undefined) {
+    return covered.some((part) => replaced(part, unit)) ? unitStill(generation, unit)
+      : { src: file(generation, stepId === "inspect-canister" ? "canister-empty" : together), label: covered.map((part) => shortNames[part]).join(", ") };
+  }
   const pictured = PICTURED.find((part) => part === first);
   return pictured === undefined || replaced(pictured, unit) ? unitStill(generation, unit) : partStill(generation, pictured);
 }

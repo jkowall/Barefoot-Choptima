@@ -214,10 +214,8 @@
   }
 }
 /* On the runner's stage the model takes the still picture's place: no box of its own. */
-.bf-stage .rig-step { display: flex; flex: 1; flex-direction: column; border: 0; border-radius: 0; background: none; overflow: visible; }
-.bf-stage .rig-step .rig-preview { flex: 1; margin-inline: calc(-1 * var(--bf-space-4)); }
-.bf-stage .rig-step .rig-row, .bf-stage .rig-step .rig-note { padding: var(--bf-space-1) 0; }
-.bf-stage .rig-step .bf-eyebrow { font-weight: 600; }
+.bf-stage .rig-step { position: absolute; inset: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+.bf-stage .rig-step .rig-preview { height: 100%; min-height: 0; }
 .rig-playback {
   position: absolute;
   inset: auto 0 0;
@@ -230,12 +228,52 @@
   border-top: 1px solid var(--bf-line);
 }
 .rig-playback .rig-action { min-width: 6rem; }
-.rig-playback span { font: var(--bf-text-xs) var(--bf-font-sans); color: var(--bf-text-muted); }
+.rig-playback > span { font: var(--bf-text-xs) var(--bf-font-sans); color: var(--bf-text-muted); }
 .rig-playback input[type="range"] { flex: 1; min-width: 0; height: 40px; margin: 0; accent-color: var(--bf-accent); cursor: pointer; }
 .rig-step .rig-preview--guide { height: max(350px, 40vh); }
 .rig-preview--guide .rig-camera { bottom: calc(56px + var(--bf-space-3)); }
 .rig-preview--guide canvas { height: calc(100% - 160px); }
 .rig-step .rig-preview--guide canvas { height: calc(100% - 130px); }
+.bf-stage .rig-step .rig-preview canvas {
+  top: 0;
+  height: calc(100% - 62px);
+  /* The unit runs past the edge of a close view. It fades there, with no hard cut across the stage. */
+  mask-image: linear-gradient(transparent, black min(20px, 6%), black calc(100% - min(20px, 6%)), transparent);
+}
+.bf-stage .rig-step .rig-preview--guide canvas { height: calc(100% - 118px); }
+.bf-stage .rig-playback { padding-inline: max(var(--bf-content-pad), env(safe-area-inset-left)) max(var(--bf-space-4), env(safe-area-inset-right)); border: 0; background: none; }
+/* The still picture stands there until the model does, so nothing says that it loads. */
+.bf-stage .rig-loading { display: none; }
+.bf-stage .rig-loading--failed { display: flex; inset: auto 0 var(--bf-space-2); align-items: center; justify-content: center; gap: var(--bf-space-3); }
+.bf-stage .rig-loading--failed .rig-action { min-height: var(--bf-target-min); padding-inline: 14px; }
+@media (min-width: 900px) {
+  .bf-stage .rig-playback { padding-inline: var(--bf-space-6); }
+}
+@media (max-width: 899px) {
+  /* A finger that moves up or down scrolls the page, and one that moves across turns the model.
+     The library that turns it sets this on the element itself. */
+  .bf-stage .rig-preview canvas { touch-action: pan-y !important; }
+}
+@media (max-width: 599px), (max-width: 899px) and (max-height: 699px) {
+  /* Made large, the model takes every move. */
+  .bf-stage[data-large] .rig-preview canvas { touch-action: none !important; }
+  /* A small stage shows the model alone, with its controls in the row of words under it, so the step's
+     action stays in reach. The rest of the controls come with the large one. */
+  .bf-stage[data-model="live"]:not([data-large]) :is(.bf-stage__view, .rig-step, .rig-preview) { position: static; }
+  .bf-stage:not([data-large]) .rig-step { height: 100%; }
+  .bf-stage:not([data-large]) .rig-step .rig-preview canvas { position: static; height: 100%; }
+  .bf-stage:not([data-large]) :is(.rig-camera, .rig-playback input, .rig-playback__word, .rig-playback[data-reduced]) { display: none; }
+  .bf-stage:not([data-large]) .rig-playback {
+    inset: auto calc(max(var(--bf-space-4), env(safe-area-inset-right)) + var(--bf-control-h) + var(--bf-space-2)) 12px auto;
+    height: auto;
+    padding: 0;
+  }
+  .bf-stage:not([data-large]) .rig-playback .rig-action { width: var(--bf-control-h); min-width: 0; height: var(--bf-control-h); padding: 0; background: var(--bf-surface-1); }
+  .bf-stage:not([data-large]) .rig-playback__label { position: absolute; right: 0; bottom: calc(100% + 18px); }
+  .bf-stage:not([data-large]) .rig-playback__label:not([data-pressure]) { display: none; }
+  .bf-stage .rig-loading--failed { inset: calc(100% + 6px) max(var(--bf-space-4), env(safe-area-inset-right)) auto auto; }
+  .bf-stage .rig-loading--failed span { display: none; }
+}
 @container (max-width: 740px) {
   .rig-main { grid-template-columns: minmax(0, 1fr); }
   .rig-panel { border-left: 0; border-top: 1px solid var(--bf-line); }

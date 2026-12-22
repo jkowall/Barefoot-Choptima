@@ -1,6 +1,6 @@
 # Rig explorer
 
-Open **Today > Explore in 3D**, or **Explore in 3D** at the top of **Status**. The explorer is a screen of its own (`#/explorer`) that fills the window, with none of Status in it. The button at its top left goes back to the screen it was opened from. The Today shortcut, the runner's step preview, and the explorer each say that the model is an illustration only and cannot verify installation. The illustration uses the generation chosen in Settings. The model cannot assess fit, verify installation or show live instrument readings. The manufacturer's current documentation and training remain authoritative.
+Open **Today > Explore in 3D**, or **Explore in 3D** at the top of **Status**. The explorer is a screen of its own (`#/explorer`) that fills the window, with none of Status in it. The button at its top left goes back to the screen it was opened from. The Today shortcut, the model in a run, and the explorer each say that the model is an illustration only and cannot verify installation. The illustration uses the generation chosen in Settings. The model cannot assess fit, verify installation or show live instrument readings. The manufacturer's current documentation and training remain authoritative.
 
 ## Inspect the model
 
@@ -59,26 +59,43 @@ The optional [settings](storage.md) field `rig` holds one mount, manifold and ma
 
 ## Still pictures
 
-The pictures at the top of the app's screens are stills of this model. `node scripts/render-rig-stills.mjs` draws them with the explorer's own scene into `src/rig/stills/`, as WebP files that are part of the offline copy. A part drawn inside a see-through outline of the unit has a second file for Sunlight (`-sunlight`). `src/app/stills.ts` picks the one for a step from the same step-to-part map the explorer uses, and shows the whole unit for a step with no part of its own. Steps 9 to 12 have a still of the work itself, held at one moment of the step's motion and chosen by the scrubber the run recorded, so an EAC and loose sorb are never shown for each other. Run the script again after any change to the model, and look at every picture before committing it. Each picture is labeled as an illustration and never shows a state.
+The pictures at the top of the app's screens are stills of this model. `node scripts/render-rig-stills.mjs` draws them with the explorer's own scene into `src/rig/stills/`, as WebP files that are part of the offline copy. A part drawn inside a see-through outline of the unit has a second file for Sunlight (`-sunlight`). `src/app/stills.ts` picks the one for a step from the same step-to-part map the explorer uses, and shows the whole unit for a step with no part of its own. In a run the still stands where the live model will be, until it is ready, and stays on a device without WebGL. A step that covers several parts has a still of them together, and the steps on the canister have one of the work itself, held at one moment of the step's motion and chosen by the scrubber the model shows, so an EAC and loose sorb are never shown for each other. Run the script again after any change to the model, and look at every picture before committing it. Each picture is labeled as an illustration and never shows a state.
 
 ## Checklist previews
 
-**Checklist** in the explorer follows an active list for the displayed generation. The runner's optional **Show 3D** follows the step in focus using the generation recorded for the run. The mapping in `src/rig/parts.ts` uses stable step IDs. A step that covers several parts highlights each of them: the ADV step in Preflight lights the diluent ADV and the oxygen MAV, seen from the front so both show. Filling the cylinders and analyzing their gases, Assembly steps 2 and 3, light the oxygen cylinder and the diver's tanks. The runner's preview shows the tanks for those steps, and in the explorer a note says when the Tanks layer is hidden. A step without a specific mapping has a whole-unit preview. The Assembly preview uses the run's recorded media when available and falls back to the rig setup. This leaves the saved setup unchanged. Only the runner records readings, timers and completions.
+In a run the model is the picture at every step. It follows the step in focus, using the generation recorded for the run, and one model stays from step to step (`src/app/runner/StepModel.tsx`). **Checklist** in the explorer follows an active list for the displayed generation. Both take their view from `src/rig/stepView.ts`. The names under the model in a run are short ones, so that three of them fit on a phone.
 
-Eleven Assembly steps have short illustrations. The camera frames the full travel of the parts. **Pause**, **Play**, **Replay** and the position slider control the illustration. Playback waits for the model to come into view. With reduced motion, camera changes are immediate and the model starts in its final pose. The slider remains available for manual inspection.
+The mapping in `src/rig/parts.ts` uses stable step IDs. A step that covers several parts highlights each of them and centers on the first:
 
-| Assembly step | Illustrated movement |
+- A step that reads the onboard cylinder's pressure, or opens or closes its valve, lights the cylinder and the gauge together.
+- The pressure checks light the DSV and the hoses, on the bag that holds the counterlungs.
+- The ADV step in Preflight lights the diluent ADV and the oxygen MAV, seen from the front so both show.
+- A step that fills, analyzes, reads, opens or closes the diver's own cylinders lights them too. The bailout steps light those tanks with their regulators, and the BCD step lights the BCD, without the unit. A run shows the layers a step needs, and in the explorer a note says when one is hidden.
+- Three steps are about no part and show the whole unit: rinsing the unit, drying it before storage, and the last item of the Quick check.
+
+What is in the canister comes from the run's own scrubber record. A list that does not record one shows what the last completed Build of the same generation recorded, and otherwise the rig setup. A Build shows the rig setup until its step 8 is recorded. A line under the model says which of these it is, where the step looks at the scrubber. The saved setup stays unchanged. Only the runner records readings, timers and completions.
+
+On a phone the model takes the place of the picture and shows two buttons beside its caption: play, where the step has a motion, and **Enlarge 3D**, which gives it the whole screen and adds the position slider and the camera buttons. While it is small, a finger that moves up or down scrolls the page and one that moves across turns the model. Under 900 px the mouse wheel scrolls the page too. Beside the step, from 900 px, it zooms the model.
+
+Nineteen steps have short illustrations. The camera frames the full travel of the parts. **Pause**, **Play**, **Replay** and the position slider control the illustration. Playback waits for the model to come into view. With reduced motion, camera changes are immediate and the model starts in its final pose. The slider remains available for manual inspection.
+
+| Step | Illustrated movement |
 | --- | --- |
-| 9 | The canister alone. A marker draws a line across the outward face of the cartridge and lifts away, then the cartridge slides in with the line on it. Loose media has a static view of the filled canister. |
-| 10 | The bore plug nut turning onto the center tube, with the canister alone. The tapered end goes into a cartridge, and faces out with loose media. |
-| 11, 12 | Head and lid pressed on from both ends together, then both locks. The step's own part is highlighted. |
-| 16, 17 | Water trap tubes in the bag cutaway, then the assembled canister |
-| 19, 20 | Hose ends at the DSV and bag |
-| 21 | Display plugs and tethered electronics |
-| 22 | Oxygen hose couplings |
-| 23 | Rear cover and straps, onboard bottle and regulator. Offboard omits this illustration. |
+| Build 7 and 8, the first item of the Quick check, and removing the scrubber in Post Dive | The canister off the unit, coming apart: the head and lid, the bore plug nut, the cartridge or the plate and spring, and the premix tube, laid out clear of each other. It is empty at step 7. The others highlight the scrubber, and the Quick check item the bore plug nut and the premix tube with it. |
+| Build 9 | The canister alone. A marker draws a line across the outward face of the cartridge and lifts away, then the cartridge slides in with the line on it. Loose media has a static view of the filled canister. |
+| Build 10 | The bore plug nut turning onto the center tube, with the canister alone. The tapered end goes into a cartridge, and faces out with loose media. |
+| Build 11, 12 | Head and lid pressed on from both ends together, then both locks. The step's own part is highlighted. |
+| Build 16, 17 | Water trap tubes in the bag cutaway, then the assembled canister |
+| Build 19, 20 | Hose ends at the DSV and bag |
+| Build 21 | Display plugs and tethered electronics |
+| Build 22 | Oxygen hose couplings |
+| Build 23 | Rear cover and straps, onboard bottle and regulator. Offboard omits this illustration. |
+| Build 24 and 25, and the third item of the Quick check | The bag and hoses drawing in for the negative check, and swelling for the positive one. The Quick check item shows the positive one first, as its wording does. |
+| Taking the loop apart in Post Dive | The DSV, both hoses and the water trap tubes coming away from the bag |
 
-Steps 9 to 12 are done before the canister is mounted, so their previews show it off the unit and leave out the diver, BCD and tanks.
+The canister is mounted at step 17 of a Build, so the steps on it before that show it off the unit and leave out the diver, BCD and tanks. The flush at step 13 shows it closed, without a motion.
+
+The swelling and drawing in is exaggerated, so that it shows on a small screen. It is one smooth movement of everything on the bag (`src/rig/unit/breath.ts`), worked out when the step opens and removed when it closes. The word beside it, Positive or Negative, names the check it illustrates. It implies no pressure, volume, time or result.
 
 Each illustration is independent. Hiding the unit or putting a related part in the tray suppresses its motion in the explorer. Manual controls return to their previous positions on leaving Checklist. Camera position and playback progress are temporary. The motions are approximate visualizations and cannot verify assembly, perform a test, enter a reading or complete a step.
 
@@ -122,6 +139,6 @@ The two poses share component identities. The Gen 2 pull cord and the display po
 
 ## Runtime and verification
 
-`src/rig/Viewport.tsx` loads the Three.js scene when the preview enters view. Highlights take `--bf-accent` and the translucent shape of a removed part takes `--bf-text-muted` from the active theme in `src/styles/tokens.css`, and the scene repaints them when the theme changes. Lighting and equipment finishes stay fixed, because they depict the equipment and carry no state meaning. The PWA precaches the scene bundle. Geometry, textures and lighting are generated locally. Fabric folds, raised stitching, brushed metal and textured bellows share the moving geometry. The shadow map fits visible geometry and expands to include both ends of a motion. The scene renders on demand and respects reduced motion. When WebGL 2 is unavailable, the component list, equipment controls and checklist remain available. Retry creates a fresh canvas after context loss.
+`src/rig/Viewport.tsx` loads the Three.js scene when the preview enters view. The unit is built a few pieces at a time (`src/rig/turns.ts`), and the graphics card compiles its finishes before the first picture, so the page still answers a tap while the model loads. Highlights take `--bf-accent` and the translucent shape of a removed part takes `--bf-text-muted` from the active theme in `src/styles/tokens.css`, and the scene repaints them when the theme changes. Lighting and equipment finishes stay fixed, because they depict the equipment and carry no state meaning. The PWA precaches the scene bundle. Geometry, textures and lighting are generated locally. Fabric folds, raised stitching, brushed metal and textured bellows share the moving geometry. The shadow map fits visible geometry and expands to include both ends of a motion. The scene renders on demand and respects reduced motion. When WebGL 2 is unavailable, the component list, equipment controls and checklist remain available. Retry creates a fresh canvas after context loss.
 
 Run `npm run check` and `npm run test:ui`. For visual review, compare both generations, both scrubber variants, independent and manifolded doubles, an unlinked sidemount pair and the diver on phone, tablet and desktop. Check the tray after switching stages, then reload offline to check the last equipment selection.

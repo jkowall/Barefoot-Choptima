@@ -5,13 +5,16 @@ import type { UnitGeneration } from "../checklists/types";
 import type { Media, Rig, UnitOptions } from "./config";
 import { assemblyOf, canDetach, isRemoved, partIds, parts, type PartId, type Selection } from "./parts";
 import { controlsFor } from "./controls";
-import { coverAngle, diverAngle, fit, focusAngle, projectedBounds, rigRotation, shadowFrame, transition, type DiverPose, type Pose } from "./framing";
+import { coverAngle, diverAngle, fit, focusAngle, gearAngle, projectedBounds, rigRotation, shadowFrame, transition, type DiverPose, type Pose } from "./framing";
 import { markingFor } from "./marking";
 import { benchFor, canisterStep, hiddenForLoading, type Cue } from "./guide";
 import { bindClip, playback, type Playback } from "./playback";
-import { buildUnit } from "./unit";
+import { inTurns, turn } from "./turns";
+import { unitInPieces } from "./unit";
+import { breathe } from "./unit/breath";
 import { poseMotion, tiltLoop } from "./unit/geometry";
-import { buildWorn, tanks, bcd } from "./worn";
+import { webgl } from "./webgl";
+import { bcd, diver, tanks } from "./worn";
 
 export type Layers = { unit: boolean; diver: boolean; tanks: boolean; bcd: boolean };
 export type Details = Partial<Record<PartId, string[]>>;
@@ -29,8 +32,10 @@ export interface View {
   cue?: Cue;
   /** Other parts the checklist step covers, highlighted with the selected one. */
   alsoParts?: readonly PartId[];
-  /** The checklist step also covers the diver's tanks, highlighted when shown. */
-  tanksLit?: boolean;
+  /** What the checklist step covers of the diver's tanks, highlighted when shown. */
+  tanksLit?: "cylinders" | "all";
+  /** The checklist step is about the diver's BCD, highlighted when shown. */
+  bcdLit?: boolean;
 }
 export type Face = "Front" | "Rear" | "Diver’s left" | "Diver’s right" | "Top" | "Bottom";
 export type CameraCommand = "home" | "rear" | "focus" | "in" | "out" | "left" | "right" | "up" | "down";
@@ -112,13 +117,16 @@ function release(root: T.Object3D) {
   textures.forEach(t => t.dispose());
 }
 
-export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneration, media: Media,
+/** Builds the unit in turns with the page's own work. Gives nothing once the model is not `wanted` any more. */
+export async function createScene(canvas: HTMLCanvasElement, wanted: () => boolean, generation: UnitGeneration, media: Media,
   options: UnitOptions, mount: Rig["mount"],
   pick: (part: Selection) => void, report: (details: Details) => void, lost: () => void,
-  hover?: (label: string) => void, onFace?: (face: Face) => void, onPlayback?: (state: Playback) => void) {
-  const scene = new T.Scene(), world = new T.Group();
+  hover?: (label: string) => void, onFace?: (face: Face) => void, onPlayback?: (state: Playback) => void,
+  onDrawn?: () => void) {
   const fabric = getComputedStyle(canvas).getPropertyValue("--bf-rig-" + options.bagColor).trim();
-  const unit = buildUnit(generation, media, options, mount, fabric);
+  const built = await inTurns(unitInPieces(generation, media, options, mount, fabric), wanted);
+  if (!built) return;
+  const unit = built, scene = new T.Scene(), world = new T.Group();
   const info: Details = {};
   const tagged = new Map<T.Object3D, Selection>();
   const start = new Map<T.Object3D, T.Vector3>();
@@ -157,7 +165,9 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     detailOffsets(group, details, offsets);
   }
   report(info);
-  const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
+  await turn();
+  if (!wanted()) return;
+  const context = webgl(canvas);
   if (!context) { release(world); throw new Error("WebGL 2 unavailable"); }
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -199,9 +209,16 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   const ghost = new T.MeshBasicMaterial({ transparent: true, opacity: .09, depthWrite: false });
   const shell = ghost.clone();
   shell.opacity = .032;
+  // Each highlighted material beside the finish it was made from.
   const highlights = new Map<T.Material, T.Material>();
-  function tint(mat: T.Material) {
-    if (mat instanceof T.MeshStandardMaterial || mat instanceof T.MeshPhongMaterial) mat.emissive.copy(accent);
+  function tint(mat: T.Material, source: T.Material) {
+    if (mat instanceof T.MeshStandardMaterial && source instanceof T.MeshStandardMaterial) {
+      mat.emissive.copy(accent);
+      // A glow at the rim is lost on bright metal, such as a cylinder, and on white plastic, such as a
+      // cell. The finish itself takes the tint, more of it the brighter it is.
+      const { r, g, b } = source.color;
+      mat.color.copy(source.color).lerp(accent, source.metalness > .5 ? .62 : .3 + .35 * (.2 * r + .7 * g + .1 * b));
+    } else if (mat instanceof T.MeshPhongMaterial) mat.emissive.copy(accent);
     else if (mat instanceof T.MeshBasicMaterial) mat.color.copy(accent);
   }
   function paint() {
@@ -210,14 +227,14 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const muted = style.getPropertyValue("--bf-text-muted").trim();
     ghost.color.set(muted);
     shell.color.set(muted);
-    highlights.forEach(tint);
+    highlights.forEach((mat, source) => tint(mat, source));
   }
   paint();
   function highlight(source: T.Material) {
     let mat = highlights.get(source);
     if (!mat) {
       mat = source.clone();
-      tint(mat);
+      tint(mat, source);
       if (mat instanceof T.MeshStandardMaterial || mat instanceof T.MeshPhongMaterial) {
         // Concentrate the warm selection tint at grazing angles. The pigment
         // and specular reflections remain visible across the face of the part.
@@ -233,16 +250,18 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     }
     return mat;
   }
-  // The diver's tanks are not unit parts. A step that covers them lights them the same way.
-  function lightTanks(lit: boolean) {
-    worn?.tanks.traverse(obj => {
+  // The diver's tanks and BCD are not unit parts. A step that covers them lights them the same way.
+  // Their pieces are batched by finish, and only the cylinders themselves are bare metal.
+  const bareMetal = /· (steel|brushed)$/;
+  function lightGear(gear: "tanks" | "bcd", lit: false | "cylinders" | "all") {
+    worn[gear]?.traverse(obj => {
       if (!(obj instanceof T.Mesh)) return;
       const normal = (obj.userData.normal ??= obj.material) as T.Material;
-      obj.material = lit ? highlight(normal) : normal;
+      obj.material = lit === "all" || (lit && bareMetal.test(obj.name)) ? highlight(normal) : normal;
     });
   }
-  function restoreTanks() {
-    worn?.tanks.traverse(obj => {
+  function restoreGear() {
+    for (const gear of [worn.tanks, worn.bcd]) gear?.traverse(obj => {
       const normal = obj.userData.normal as T.Material | undefined;
       if (!(obj instanceof T.Mesh) || !normal) return;
       obj.material = normal;
@@ -251,7 +270,8 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     });
   }
 
-  let worn: ReturnType<typeof buildWorn> | undefined;
+  // Each is built when a view first shows it.
+  const worn: Partial<Record<"diver" | "tanks" | "bcd", T.Group>> = {};
   let wornRig: Rig | undefined;
   let last: View | undefined;
   let raf = 0;
@@ -259,8 +279,11 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   let animation: ((time: number) => boolean) | undefined;
   let flight: ((time: number) => boolean) | undefined;
   let mark: ReturnType<typeof markingFor> | undefined;
+  let breath: ReturnType<typeof breathe> | undefined;
   let clip: ReturnType<typeof playback> | undefined;
   let inView = false;
+  // Set until the next picture is ready to be drawn.
+  let preparing: symbol | undefined = Symbol();
   // The camera is on the selected part. Only a step, isolating a part, or Focus part moves it there.
   let focused = false;
   // The covers over the selected part are see-through, so it shows from where the camera already is.
@@ -270,12 +293,15 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     if (raf || disposed) return;
     raf = requestAnimationFrame(time => {
       raf = 0;
+      if (preparing) return;
       if (animation?.(time)) schedule();
       else animation = undefined;
       if (flight?.(time)) schedule();
       else flight = undefined;
       if (clip?.tick(time)) schedule();
       renderer.render(scene, camera);
+      onDrawn?.();
+      onDrawn = undefined;
       if (onFace) {
         const v = camera.position.clone().sub(controls.target).applyQuaternion(world.quaternion.clone().invert());
         const next = Math.abs(v.y) > Math.max(Math.abs(v.x), Math.abs(v.z)) ? v.y > 0 ? "Top" : "Bottom"
@@ -290,6 +316,23 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   };
   controls.addEventListener("change", schedule);
 
+  /**
+   * Draws a changed view once its shapes are worked out and the graphics card has compiled its finishes,
+   * which it does on its own time. Until then the page is free, the last picture stays, and a clip waits.
+   */
+  async function prepare() {
+    const mine = preparing = Symbol();
+    clip?.visible(false, performance.now());
+    if (breath) await inTurns(breath.pieces, () => preparing === mine);
+    if (preparing !== mine) return;
+    // Without this extension nobody can ask whether the card is done, so there is nothing to wait for.
+    if (renderer.extensions.has("KHR_parallel_shader_compile")) await renderer.compileAsync(scene, camera);
+    if (preparing !== mine) return;
+    preparing = undefined;
+    clip?.visible(inView, performance.now());
+    schedule();
+  }
+
   const direction = () => camera.position.clone().sub(controls.target).normalize();
   function applyPose(pose: Pose) {
     controls.target.copy(pose.target);
@@ -303,7 +346,8 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
 
   function subject(mesh: T.Mesh) {
     if (mark?.meshes.has(mesh)) return true;
-    if (last?.tanksLit && worn && mesh.parent === worn.tanks) return true;
+    // The gauge would be lost in a view that takes in the tanks behind it.
+    if (last?.tanksLit && worn.tanks && mesh.parent === worn.tanks) return !last.alsoParts?.length;
     const item = surfaces.get(mesh);
     const selection = last?.selected;
     if (!selection || !item) return false;
@@ -313,12 +357,13 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     if (bench) return bench.includes(item.selection.part) && item.selection.part !== "bag";
     if (last?.step === "cover-and-cylinder") return item.selection.part === "oxygen" || item.motions.includes("cover");
     if (last?.step === "oxygen-supply") return item.motions.some(id => id === "solenoidEnd" || id === "mavEnd");
-    if (!detail && last?.alsoParts?.includes(item.selection.part)) return true;
-    if (item.selection.part !== part || (detail && item.selection.detail !== detail)) return false;
-    if (detail) return true;
+    if (last?.cue?.breath) return !!last.cue.uses?.includes(item.selection.part);
+    const own = item.selection.part;
+    if (own !== part && (detail || !last?.alsoParts?.includes(own))) return false;
+    if (detail) return item.selection.detail === detail;
     // Do not let a display lead or the internal cable slack dwarf the instrument.
-    if (part === "controller" || part === "hud") return [item.normal].flat().some(m => m.name === "Display glass");
-    if (part === "power" && !last?.isolated) return !item.selection.detail?.startsWith("Controller");
+    if (own === "controller" || own === "hud") return [item.normal].flat().some(m => m.name === "Display glass");
+    if (own === "power" && !last?.isolated) return !item.selection.detail?.startsWith("Controller");
     return true;
   }
 
@@ -338,6 +383,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       : mode === "focus" && nearEye ? new T.Vector3(selection.part === "hud" ? .36 : -.36, .16, -1)
       : mode === "focus" && selection ? focusAngle(selection, last.step).applyQuaternion(world.quaternion)
       : last.layers.diver && !last.isolated ? diverAngle(last.diverPose)
+      : last.step && (last.tanksLit || last.bcdLit) && !last.selected ? gearAngle(!!last.tanksLit)
       : last.spread > 0 && !last.isolated ? new T.Vector3(.09, .05, 1)
       : new T.Vector3(-.26, .12, 1);
     const bounds = new T.Box3();
@@ -346,13 +392,13 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       return !!item && (item.motions.includes("cover") || item.selection.part === "scrubber" || item.selection.part === "electronics");
     };
     const include = inspectCover ? cover : selection ? subject : undefined;
-    const measure = () => bounds.union(projectedBounds(world, angle, include, worn?.diver));
+    const measure = () => bounds.union(projectedBounds(world, angle, include, worn.diver));
     if (clip) clip.measure(measure);
     else measure();
-    if (bounds.isEmpty()) bounds.copy(projectedBounds(world, angle, undefined, worn?.diver));
+    if (bounds.isEmpty()) bounds.copy(projectedBounds(world, angle, undefined, worn.diver));
     if (bounds.isEmpty()) return;
     const display = selection && !selection.detail && (selection.part === "controller" || selection.part === "hud");
-    const coverage = canisterStep(last.step) ? .93 : inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
+    const coverage = canisterStep(last.step) || last.cue?.apart ? .93 : last.cue?.breath ? .8 : inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
     const end = fit(bounds, angle, ratio, coverage);
     if (selection && !last.isolated) {
       const minSpan = display ? .155 : selection.part === "dsv" ? .205 : .115;
@@ -361,9 +407,10 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     stopFlight();
     if (smooth && !motion.matches) {
       const start = { direction: direction(), target: controls.target.clone(), zoom: camera.zoom };
-      const begin = performance.now();
+      let begin: number | undefined;
       flight = time => {
-        const t = Math.max(0, Math.min(1, (time - begin) / 540));
+        begin ??= time;
+        const t = Math.min(1, (time - begin) / 540);
         applyPose(transition(start, end, t));
         return t < 1;
       };
@@ -392,7 +439,8 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     const fittings = new Set(isolated && selected ? controlsFor(selected, rig, generation)
       .map(([id]) => id).filter(id => id.endsWith("End") || id.endsWith("Plug")) : []);
     const reveal = uncovered && !isolated && !spread && selected
-      ? behindCover[selected.part] : undefined;
+      ? [selected.part, ...alsoParts ?? []].flatMap(part => behindCover[part] ?? []) : undefined;
+    const lungsShown = selected?.part === "counterlungs" || !!alsoParts?.includes("counterlungs");
     const onDiver = (layers.diver || layers.bcd) && !isolated && spread === 0;
     const bench = benchFor(view.step, cue);
     for (const id of partIds) unit[id].visible = (isolated || layers.unit) && (!bench || bench.includes(id));
@@ -411,14 +459,15 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
         || (selected?.part === "head" && selection.part === "solenoid")
         || (selected?.part === "electronics" && selection.part === "power" && !selection.detail?.startsWith("Controller"))
         || motions.some(id => fittings.has(id));
-      const cutaway = context || (reveal?.includes(selection.part) && !(view.actions?.includes("cover") && motions.includes("cover")))
+      const cutaway = context || (reveal?.includes(selection.part) && !covered && !(view.actions?.includes("cover") && motions.includes("cover")))
         || (isolated && selected?.detail === "Granular absorbent" && !active);
-      obj.visible = within && !empty && (!detached || active) && !hiddenForLoading(view.step, selection.detail);
+      obj.visible = within && !empty && (!detached || active) && !hiddenForLoading(view.step, selection.detail, cue);
       obj.castShadow = obj.receiveShadow = !detached && !cutaway;
       const loadBody = view.step === "load-scrubber" && !selection.detail;
-      const lit = active && !loadBody && (!isolated || !!selected?.detail) && selection.part !== "bag";
+      const named = cue?.lit ? cue.lit.some(item => item.part === selection.part && item.detail === selection.detail) : active;
+      const lit = named && !loadBody && (!isolated || !!selected?.detail) && selection.part !== "bag";
       if (detached) obj.material = ghost;
-      else if (cutaway) obj.material = selection.part === "bag" && (selected?.part === "counterlungs" || view.step === "mount-canister") ? ghost : shell;
+      else if (cutaway) obj.material = selection.part === "bag" && (lungsShown || view.step === "mount-canister") ? ghost : shell;
       else obj.material = lit ? (Array.isArray(normal) ? normal.map(highlight) : highlight(normal)) : normal;
     }
     const connected = layers.tanks && rig.regulators !== false;
@@ -445,23 +494,24 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
       && was.spread === spread && was.actions === view.actions) return;
     last = view;
     const showingGear = !isolated && (layers.diver || layers.bcd || layers.tanks);
-    if (showingGear && wornRig !== rig) {
-      if (worn) {
-        world.remove(worn.tanks, worn.bcd);
-        restoreTanks();
-        release(worn.tanks);
-        release(worn.bcd);
-        worn = { ...worn, tanks: tanks(rig), bcd: bcd(rig) };
-      } else worn = buildWorn(rig);
+    if (wornRig !== rig) {
+      restoreGear();
+      for (const gear of ["tanks", "bcd"] as const) {
+        if (!worn[gear]) continue;
+        world.remove(worn[gear]);
+        release(worn[gear]);
+        worn[gear] = undefined;
+      }
       wornRig = rig;
-      world.add(worn.diver, worn.bcd, worn.tanks);
     }
-    if (worn) {
-      worn.diver.visible = !isolated && layers.diver;
-      worn.bcd.visible = !isolated && layers.bcd;
-      worn.tanks.visible = !isolated && layers.tanks;
-      lightTanks(!!view.tanksLit && !isolated);
+    for (const [gear, build] of [["diver", diver], ["tanks", tanks], ["bcd", bcd]] as const) {
+      const shown = !isolated && layers[gear];
+      if (shown && !worn[gear]) world.add(worn[gear] = build(rig));
+      if (worn[gear]) worn[gear].visible = shown;
     }
+    lightGear("tanks", !isolated && (view.tanksLit ?? false));
+    // A BCD on its own needs no light to be found.
+    lightGear("bcd", !isolated && !!view.bcdLit && (layers.unit || layers.tanks || layers.diver) && "all");
     const wide = canvas.clientWidth > canvas.clientHeight * 1.06;
     const pose = !isolated && layers.diver ? view.diverPose : "upright";
     world.rotation.copy(rigRotation(wide, layers.tanks && !!rig.stages?.length, pose));
@@ -498,6 +548,8 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
         release(mark.props);
         mark = undefined;
       }
+      breath?.remove();
+      breath = undefined;
       clip = undefined;
     }
     const moves: ((progress: number) => void)[] = [];
@@ -531,15 +583,17 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     moveTo(1);
     if (view.cue && !clip) {
       mark = markingFor(view.step, unit.scrubber);
-      const sample = bindClip(view.cue, tagged, actuators.keys());
+      const cue = view.cue;
+      const sample = bindClip(cue, tagged, actuators.keys());
+      breath = cue.breath && breathe(generation, world, partIds.map(id => unit[id]));
       clip = playback(t => {
         sample(t);
         mark?.sample(t);
+        if (cue.breath) breath?.sample(cue.breath(t));
       }, state => {
         renderer.shadowMap.needsUpdate = true;
         onPlayback?.(state);
       }, motion.matches, performance.now(), was ? 600 : 350, view.cue);
-      clip.visible(inView, performance.now());
     }
     const cover = operate && changed("cover");
     const animate = !!was && !motion.matches && !resize && (!refit || cover) && !view.cue;
@@ -554,14 +608,17 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     if (animate && moves.length) {
       moveTo(0);
       // Bring the rear seam into view before releasing the straps.
-      const begin = performance.now() + (cover && flight ? 460 : 0);
+      const wait = cover && flight ? 460 : 0;
+      let begin: number | undefined;
       animation = time => {
+        begin ??= time + wait;
         const t = Math.max(0, Math.min(1, (time - begin) / (cover ? 780 : 360)));
         moveTo(1 - (1 - t) ** 3);
         return t < 1;
       };
     }
-    schedule();
+    if (resize) schedule();
+    else void prepare();
   };
 
   function command(action: CameraCommand) {
@@ -653,7 +710,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   // preview. Start its clock when the illustration comes into view.
   const visibility = new IntersectionObserver(entries => {
     inView = entries[entries.length - 1].intersectionRatio >= .35;
-    clip?.visible(inView, performance.now());
+    clip?.visible(inView && !preparing, performance.now());
     if (inView && clip) schedule();
   }, { threshold: .35 });
   visibility.observe(canvas);
@@ -661,11 +718,13 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
   const theme = new MutationObserver(() => { paint(); schedule(); });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   onResize();
+  await turn();
   return { update, command, play(action: number | "toggle") {
     clip?.control(action, performance.now());
     schedule();
   }, dispose() {
     disposed = true;
+    preparing = undefined;
     observer.disconnect();
     visibility.disconnect();
     theme.disconnect();
@@ -681,7 +740,7 @@ export function createScene(canvas: HTMLCanvasElement, generation: UnitGeneratio
     controls.removeEventListener("start", stopFlight);
     controls.dispose();
     for (const [obj, { normal }] of surfaces) obj.material = normal;
-    restoreTanks();
+    restoreGear();
     release(world);
     highlights.forEach(m => m.dispose());
     ghost.dispose();

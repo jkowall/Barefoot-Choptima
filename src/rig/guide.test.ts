@@ -1,13 +1,30 @@
 import { Box3, Mesh, Vector3, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
-import { ASSEMBLY_GEN1, ASSEMBLY_GEN2 } from "../checklists/assembly";
-import { defaultUnit } from "./config";
+import { CHECKLISTS, UNIT_GENERATIONS } from "../checklists";
+import { defaultUnit, type Media } from "./config";
 import { focusAngle, projectedBounds } from "./framing";
-import { benchFor, cueFor, cues, hiddenForLoading, inTray } from "./guide";
+import { benchFor, cueFor, cueLabel, cues, hiddenForLoading, inTray, seatedAt } from "./guide";
 import { canDetach, keyOf, partIds, stepPart, type Selection } from "./parts";
 import { bindClip, playback, type Playback } from "./playback";
 import { markingFor } from "./marking";
 import { buildUnit } from "./unit";
+
+/** The unit with everything a clip can move, as the scene tags it. */
+function rigged(generation: (typeof UNIT_GENERATIONS)[number], media: Media = "cartridge") {
+  const unit = buildUnit(generation, media, { ...defaultUnit, skidPlate: true });
+  const tagged = new Map<Object3D, Selection>();
+  const joints: Object3D[] = [];
+  for (const part of partIds) {
+    tagged.set(unit[part], { part });
+    unit[part].traverse(node => {
+      if (node.userData.detail) tagged.set(node, { part, detail: node.userData.detail });
+      if (node.userData.motion) joints.push(node);
+    });
+  }
+  const state = () => [...tagged.keys(), ...joints].flatMap(node =>
+    [...node.position.toArray(), ...node.quaternion.toArray(), ...(node instanceof Mesh ? node.morphTargetInfluences ?? [] : [])]);
+  return { unit, tagged, joints, state };
+}
 
 describe("read-only assembly illustrations", () => {
   it("only offers relevant clips, leaving inspection, readings, loose media and offboard hardware alone", () => {
@@ -24,46 +41,53 @@ describe("read-only assembly illustrations", () => {
     expect(inTray(cues["connect-loop-hoses"], [{ part: "oxygen" }])).toBe(false);
   });
 
-  it.each([ASSEMBLY_GEN1, ASSEMBLY_GEN2])("binds every $generation clip to its step, real joints and seated transforms", definition => {
-    const unit = buildUnit(definition.generation, "cartridge", { ...defaultUnit, skidPlate: true });
-    const tagged = new Map<Object3D, Selection>();
-    const joints: Object3D[] = [];
-    for (const part of partIds) {
-      tagged.set(unit[part], { part });
-      unit[part].traverse(node => {
-        if (node.userData.detail) tagged.set(node, { part, detail: node.userData.detail });
-        if (node.userData.motion) joints.push(node);
+  it("has a clip for the steps that put parts together, look into the canister or test the loop, and no others", () => {
+    for (const generation of UNIT_GENERATIONS) {
+      const shipped = CHECKLISTS.filter(list => list.generation === generation);
+      expect(Object.fromEntries(shipped.map(list => [list.kind, list.sections.flatMap(s => s.steps).filter(s => cues[s.id]).map(s => s.officialNumber ?? s.id)]))).toEqual({
+        assembly: [7, 8, 9, 10, 11, 12, 16, 17, 19, 20, 21, 22, 23, 24, 25],
+        survival: ["scrubber-installed", "valves-and-pressure-checks"],
+        preflight: [],
+        postDive: ["scrubber-out", "disassemble-loop"],
       });
+      const ids = new Set(shipped.flatMap(list => list.sections.flatMap(s => s.steps.map(step => step.id))));
+      expect(Object.keys(cues).filter(id => !ids.has(id))).toEqual([]);
     }
-    const state = () => [...tagged.keys(), ...joints].flatMap(node =>
-      [...node.position.toArray(), ...node.quaternion.toArray(), ...(node instanceof Mesh ? node.morphTargetInfluences ?? [] : [])]);
-    const steps = definition.sections.flatMap(s => s.steps);
-    expect(steps.filter(s => cues[s.id]).map(s => s.officialNumber)).toEqual([9, 10, 11, 12, 16, 17, 19, 20, 21, 22, 23]);
+  });
+
+  it.each(UNIT_GENERATIONS)("binds every %s clip to its step, real joints and seated transforms", generation => {
+    const { unit, tagged, joints, state } = rigged(generation);
+    // Sorb is held by a plate and a spring that an EAC does without.
+    const sorbOnly = ["scrubber/Top plate", "scrubber/Wave spring"];
+    expect([...rigged(generation, "granular").tagged.values()].map(keyOf)).toEqual(expect.arrayContaining(sorbOnly));
     for (const id of Object.keys(cues)) {
-      const cue = cueFor(id, "cartridge", true, definition.generation)!;
-      expect(steps.some(s => s.id === id)).toBe(true);
+      const cue = cueFor(id, "cartridge", true, generation)!;
       expect(stepPart(id)).toBeDefined();
       for (const track of cue.tracks) {
         if ("joints" in track) {
           for (const joint of track.joints) expect(joints.some(node => node.userData.motion.id === joint)).toBe(true);
         } else {
           for (const target of track.targets) {
-            expect([...tagged.values()].map(keyOf)).toContain(keyOf(target));
+            expect([...sorbOnly, ...[...tagged.values()].map(keyOf)]).toContain(keyOf(target));
             if (target.detail) expect(canDetach(target)).toBe(true);
           }
         }
       }
       const sample = bindClip(cue, tagged, joints);
       const resting = state();
-      sample(0);
-      expect(state()).not.toEqual(resting);
+      const seated = seatedAt(cue);
+      sample(1 - seated);
+      // A swell bends the surfaces and moves no part.
+      expect(cue.tracks.length === 0).toBe(!!cue.breath);
+      if (cue.breath) expect(state()).toEqual(resting);
+      else expect(state()).not.toEqual(resting);
       if (id === "install-head" || id === "install-lid" || id === "mount-canister") {
         expect(unit.head.position).toEqual(unit.solenoid.position);
         expect(unit.head.position).toEqual(unit.cells.position);
       }
       if (id === "water-trap-tubes") {
         expect(unit.bag.position.length() + unit.counterlungs.position.length()).toBe(0);
-        const socket = definition.generation === "gen1" ? -.138 : .015;
+        const socket = generation === "gen1" ? -.138 : .015;
         for (const tube of unit.counterlungs.children) {
           const tip = new Box3().setFromObject(tube, true).max.y;
           expect(socket - tip).toBeCloseTo(.009, 3);
@@ -89,9 +113,70 @@ describe("read-only assembly illustrations", () => {
       sample(.14);
       sample(.52);
       expect(state()).toEqual(paused);
-      sample(1);
+      sample(seated);
       const final = state();
       expect(final.every((value, i) => Math.abs(value - resting[i]) < 1e-9), id).toBe(true);
+    }
+  });
+
+  it.each(UNIT_GENERATIONS.flatMap(generation => (["cartridge", "granular"] as const).map(media => [generation, media] as const)))(
+    "lays the parts of the %s canister with its %s out clear of each other", (generation, media) => {
+      const { unit, tagged, joints } = rigged(generation, media);
+      const sample = bindClip(cueFor("scrubber-record", media, true, generation)!, tagged, joints);
+      const named = (name: string) => [...tagged].find(([, { detail }]) => detail === name)![0];
+      const box = (node: Object3D) => new Box3().setFromObject(node, true);
+      sample(1);
+      for (const part of partIds) unit[part].updateMatrixWorld(true);
+      const inside = media === "cartridge" ? ["Absorbent cartridge"] : ["Wave spring", "Top plate"];
+      const below = [unit.lid, named("Bore plug nut"), ...inside.map(named), named("Premix tube")].map(box);
+      below.slice(1).forEach((part, i) => expect(part.min.x - below[i].max.x).toBeGreaterThan(.015));
+      // They lie in a row under the canister and the head. Loose sorb stays where it is held, in the canister.
+      const mesh = box(named("Mesh screen & filter disc"));
+      for (const part of below) expect(part.max.y).toBeLessThan(mesh.min.y);
+      expect(box(named("Sensor plate")).min.x - mesh.max.x).toBeGreaterThan(.05);
+      if (media === "granular") expect(named("Granular absorbent").position.length()).toBe(0);
+    });
+
+  it("shows the canister as it is at each step: empty to inspect, and with its scrubber highlighted to record it", () => {
+    const inspect = cueFor("inspect-canister", "cartridge", true, "gen2")!;
+    const record = cueFor("scrubber-record", "cartridge", true, "gen2")!;
+    for (const scrubber of ["Absorbent cartridge", "Granular absorbent"]) {
+      expect(hiddenForLoading("inspect-canister", scrubber, inspect)).toBe(true);
+      expect(hiddenForLoading("scrubber-record", scrubber, record)).toBe(false);
+      for (const step of ["scrubber-record", "scrubber-installed", "scrubber-out"]) {
+        expect(cues[step].lit).toContainEqual({ part: "scrubber", detail: scrubber });
+      }
+    }
+    expect(hiddenForLoading("inspect-canister", "Bore plug nut", inspect)).toBe(false);
+    expect(hiddenForLoading("inspect-canister", undefined, inspect)).toBe(false);
+    // The flush is done on the closed canister, off the unit and without a motion.
+    expect(cueFor("oxygen-flush", "cartridge", true, "gen2")).toBeUndefined();
+    expect(benchFor("oxygen-flush")).toEqual(["scrubber", "head", "cells", "solenoid", "lid"]);
+  });
+
+  it("swells the loop for the positive check, draws it in for the negative one, and says which it shows", () => {
+    const positive = cues["positive-test"], negative = cues["negative-test"], both = cues["valves-and-pressure-checks"];
+    expect([0, .4, 1].map(positive.breath!)).toEqual([0, .5, 1]);
+    expect([0, .4, 1].map(t => negative.breath!(t) + 0)).toEqual([0, -.5, -1]);
+    expect([cueLabel(positive, 0), cueLabel(negative, 0)]).toEqual(["Positive", "Negative"]);
+    // The Survival step names the positive check first. The loop comes to rest between the two.
+    expect([0, .36, .6, 1].map(t => both.breath!(t) + 0)).toEqual([0, 1, 0, -1]);
+    expect([0, 36, 59, 60, 100].map(percent => cueLabel(both, percent))).toEqual(["Positive", "Positive", "Positive", "Negative", "Negative"]);
+    for (let t = 0; t <= 1; t += .01) expect(Math.abs(both.breath!(t))).toBeLessThanOrEqual(1);
+    // The camera is set for the largest swell, wherever in the clip it comes.
+    expect(both.extremes?.map(both.breath!)).toEqual([1]);
+    expect([cueLabel(cues["bore-plug"], 50), cueLabel(cues["scrubber-record"], 50)]).toEqual(["Assembly", "Parts"]);
+  });
+
+  it("puts the parts back before anything else moves them, whichever end of the clip that is", () => {
+    for (const step of ["scrubber-record", "positive-test", "install-head"]) {
+      let position = -1;
+      const cue = cues[step];
+      const player = playback(value => { position = value; }, () => {}, true, 0, 0, cue);
+      // With reduced motion the clip stands at its end: apart, swollen or put together.
+      expect(position, step).toBe(1);
+      player.restore();
+      expect(position, step).toBe(step === "install-head" ? 1 : 0);
     }
   });
 

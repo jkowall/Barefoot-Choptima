@@ -40,8 +40,6 @@ function upperShell(bag: Piece) {
     bag.hose("rubber", edge.map(([x, y, z]) => [x - 2 * s, y, z + 1.7]), 1.3);
     bag.hose("webbing", edge.map(([x, y, z]) => [x, y + Math.max(0, 1 - y / 105) * 21, -z]), 3.3);
   }
-
-  pockets(bag, false);
 }
 
 function shroud({ bag, mounts }: Unit, options: UnitOptions) {
@@ -203,11 +201,16 @@ function harness(mounts: Piece, s: number) {
   boltSnap(rest, false, [x - 3 * s, -252, z + 3], s * 2.45);
 }
 
-export function gen2Shell(unit: Unit, options: UnitOptions) {
+export function* gen2Shell(unit: Unit, options: UnitOptions) {
   upperShell(unit.bag);
+  yield;
+  pockets(unit.bag, false);
+  yield;
   shroud(unit, options);
+  yield;
   sideValves(unit, false, options);
   for (const s of sides) {
+    yield;
     harness(unit.mounts, s);
     const lung = unit.bag;
     pillow(lung, [s * 79, 114, -4], [156, 110, 109], false, false);

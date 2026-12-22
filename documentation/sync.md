@@ -2,7 +2,7 @@
 
 How a device merges the record versions it pulls from the sync transport with the records it holds, so that every device holding the same versions holds the same records. The transport is in [Backend](backend.md): the server stores every version it is sent and resolves none. These rules live with the client.
 
-**Status:** built, and switched off. `SYNC_ENABLED` is `"false"`, so no device syncs. Section 10 says where each part lives.
+**Status:** on for the website. A device syncs once its diver signs in and starts it there. Section 10 says where each part lives.
 
 - **In force for imports and local writes today:** the engine's part (rules 4.13, 5.16, 5.17, 7.5, and 7.6 in [Engine](engine.md)), the app's treatment of a run whose records clash as unresolved (section 7.6), the field-by-field merge of section 4, linking entries, and the marks of runs in part in an export (section 8).
 - **In force once sync is turned on:** the sync client (sections 6, 7, and 9) and the Worker's transport ([Backend](backend.md), Sync transport).

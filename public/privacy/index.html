@@ -13,18 +13,19 @@
       <p>
         Barefoot Choptima is a checklist for the Dive Rite O2ptima CM rebreather. It is an unofficial
         project and is not affiliated with or endorsed by Dive Rite. It does not use ads, tracking
-        pixels, or cross-app tracking. There is no account system and no server that receives your records.
-        The website uses cookieless, aggregate page-view analytics, described
+        pixels, or cross-app tracking. An account is optional. Your records
+        leave your device only when you export them or start syncing. The website uses cookieless, aggregate page-view analytics, described
         below.
       </p>
 
       <section>
         <h2>Data stored on your device</h2>
         <p>
-          The app keeps its records in your browser, in this site's storage on your device. All of it
-          stays there and is sent nowhere. The app makes no network request beyond loading its own files,
-          except that on the website, first run and Settings ask this site's own server whether accounts are available.
-          That request carries none of your records. The app stores these kinds of data:
+          The app keeps its records in your browser, in this site's storage on your device. All of it stays
+          there unless you sign in and start syncing the device (see Accounts and sync, below). Without an
+          account, the app makes no network request beyond loading its own files, except that on the
+          website, first run and Settings ask this site's own server whether accounts are available. That
+          request carries none of your records. The app stores these kinds of data:
         </p>
         <ul>
           <li>
@@ -40,8 +41,9 @@
           <li>Unfinished entries: what you typed in a step but have not completed.</li>
         </ul>
         <p>
-          If you type a buddy's name into a run, that is another person's data. It is kept on your device
-          and is included in exports like the rest.
+          If you type a buddy's name into a run's Buddy field, that is another person's data. It is kept on
+          your device, is never synced, and is included in exports like the rest. A name you type into a
+          note is part of the note, and syncs with it.
         </p>
         <p>
           The app also keeps its own files in a cache so it can open offline, and the time of your last
@@ -57,17 +59,58 @@
         </p>
         <p>
           To remove data, delete a run in History, delete a cell on its page in Cells, or clear this
-          site's data in your browser. Deleting a run or a cell removes its records from this device. A
-          copy you exported earlier is not changed.
+          site's data in your browser. Deleting a run or a cell removes its records from this device and, on a
+          device that syncs, from your other devices and the server. A copy you exported earlier is not
+          changed.
         </p>
       </section>
 
       <section>
-        <h2>Accounts</h2>
+        <h2>Accounts and sync</h2>
         <p>
-          There is no account. Optional accounts with sync across your devices are planned. They do not
-          exist yet. This page will be updated to describe exactly what is collected and how to delete it
-          before they ship.
+          You can use the whole app without an account. An account exists to keep your own devices in
+          step. You sign in with Google or Apple. They learn that you signed in to this app, under their
+          own privacy policies. This app never sees your password.
+        </p>
+        <p>What the server keeps for an account:</p>
+        <ul>
+          <li>A random account number, and when the account was made.</li>
+          <li>
+            The identifier that Google or Apple gives this app for you, and when you linked it. The app does
+            not ask for your name or email address, and stores neither.
+          </li>
+          <li>
+            Your sessions: when each browser signed in, was last used, and will be signed out. The key that
+            keeps you signed in is stored only in scrambled form.
+          </li>
+          <li>
+            Once you start syncing a device, and not before: copies of its runs with every value, time, and
+            note in them, its cells, its reminders, and its settings, your unit's serial number included,
+            with a random identifier for the device that sent them.
+          </li>
+        </ul>
+        <p>
+          The diver name in Settings, and the Diver, Location, and Buddy fields of a run, are never synced.
+          Entries you have not completed are not synced either.
+        </p>
+        <p>
+          The records are used to bring your devices in step and for nothing else. They are not sold,
+          shared, or used for advertising. Cloudflare hosts the server and the database, and processes the
+          data for this project. The records are encrypted on the way and where they are stored, but not so
+          that this project could not read them.
+        </p>
+        <p>
+          Signing in sets two cookies, both needed for it: one that keeps you signed in for up to 90 days,
+          and one that protects the sign-in itself and lasts ten minutes. Requests are counted for a short
+          time by network address, and by account, to limit abuse.
+        </p>
+        <p>
+          A run, cell, or reminder that you delete on a device that syncs is deleted on the server. Only a
+          mark that it was deleted stays, without its content, so that your other devices delete it too. To
+          delete everything the server holds, use Delete the account in Settings. It removes the account,
+          its sign-in methods, its sessions, and every synced record. The records on your devices stay
+          there. Cloudflare keeps the database's history for up to 30 days, so that it can be restored
+          after a failure, and deleted data leaves that history after that time.
         </p>
       </section>
 
@@ -103,8 +146,8 @@
         <h2>Health and dive data</h2>
         <p>
           Barefoot Choptima does not collect health data, location data, biometric data, or dive profiles.
-          The location field of a run is text you type; it is not read from your device. Checklist records
-          you create stay on your device.
+          The location field of a run is text you type; it is not read from your device, and it is not
+          synced. Checklist records you create stay on your device unless you start syncing.
         </p>
       </section>
 

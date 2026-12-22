@@ -7,7 +7,7 @@ The website bundle contains no keys or endpoints. A native build carries the two
 | `package.json` version (`0.1.0`) | Version shown in Settings, About, and in the documentation site's navigation | Client and documentation site | Change for a release ([releasing.md](releasing.md)) |
 | `DOCS_BASE` (optional) | Base path of the documentation site (`documentation/.vitepress/config.mts`) | Documentation build | Defaults to `/Barefoot-Choptima/` for GitHub Pages; set it only if the site moves to a custom domain |
 | `wrangler.jsonc` | Worker name, asset directory, custom domain, bindings, Worker variables | Build and deployment | Review with deployment changes |
-| `APP_ORIGIN`, `AUTH_ENABLED`, `SYNC_ENABLED`, `GOOGLE_CLIENT_ID`, `APPLE_SERVICES_ID` | Worker (`worker/env.ts`) | Worker variables in `wrangler.jsonc` | Public values. The two switches are `"false"`; see [backend.md](backend.md) |
+| `APP_ORIGIN`, `AUTH_ENABLED`, `SYNC_ENABLED`, `GOOGLE_CLIENT_ID`, `APPLE_SERVICES_ID` | Worker (`worker/env.ts`) | Worker variables in `wrangler.jsonc` | Public values. `"true"` turns each switch on; see [backend.md](backend.md) |
 | `DB` (D1 `barefoot-choptima`), `AUTH_LIMITER`, `SYNC_LIMITER` | Worker | Bindings in `wrangler.jsonc` | The D1 database ID is an identifier, not a credential |
 | `GOOGLE_CLIENT_SECRET` | Worker, Google code exchange | Worker secret | Set by the owner with `wrangler secret put`; never in the repository |
 | `.dev.vars` | `wrangler dev` | Local only | Git-ignored; local values for the Worker variables and the secret |

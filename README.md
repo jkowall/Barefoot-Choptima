@@ -8,7 +8,7 @@ A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nicknam
 
 ## Status
 
-**Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.** It is a local web app: it keeps its records in one browser. Accounts are switched off and there is no sync. Browser storage is not a backup; an export creates a file, which is a copy only once you save it somewhere other than the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
+**Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.** It keeps its records in the browser. An account is optional: signed in with Google or Apple, a diver can sync their own devices. Browser storage is not a backup; an export creates a file, which is a copy only once you save it somewhere other than the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
 
 Production will be at https://choptima.barefootdive.app once the first release is deployed.
 
@@ -32,7 +32,7 @@ The documentation site, with a user guide and the feature list, is at https://jk
 - Visual regression baselines (phase 2).
 - Optional accounts with sync across devices (phase 3).
 - iOS and Android apps with native notifications and subscription (phases 4 and 5).
-- There are no notifications. Accounts and sync are built (`worker/`, `src/auth/`, `src/sync/`) and switched off, so neither is available yet. The iOS and Android shells build from the repository but are not released.
+- There are no notifications. The iOS and Android shells build from the repository but are not released.
 
 **Privacy stance**
 

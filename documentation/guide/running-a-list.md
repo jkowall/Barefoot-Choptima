@@ -107,7 +107,7 @@ When every step that applies is done or skipped, the runner shows "Every step is
 
 ## Run details
 
-Above the list of steps, a closed "Run details" group holds four optional fields: Diver, Unit serial, Location, and Buddy, prefilled from the run's header. They are kept on this device and in your exports, and sent nowhere. They are editable while the run is active and read only once it ends.
+Above the list of steps, a closed "Run details" group holds four optional fields: Diver, Unit serial, Location, and Buddy, prefilled from the run's header. They are kept on this device and in your exports. Diver, Location, and Buddy are sent nowhere. The serial syncs with the run on a device that syncs. They are editable while the run is active and read only once it ends.
 
 ## When something is not recorded
 

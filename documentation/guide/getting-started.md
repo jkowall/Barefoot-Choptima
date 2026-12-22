@@ -12,7 +12,7 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufactu
 - Each list runs one step at a time. The app records what you typed and when.
 - Every list links to the manufacturer's official document, which stays the authority. The step wording in the app is this project's own, keyed to the official step numbers. It is not the manufacturer's text.
 - Cells, status charts, and a history of runs with a printable build sheet.
-- Your records stay in your browser. There is no account, no server that receives your records, and no sync. They leave the device only when you export or print them.
+- Your records stay in your browser. They leave the device only when you export or print them, or once you sign in and start syncing. An account is optional ([Account and sync](account-and-sync.md)).
 
 The official documents the lists follow are the [O2ptima CM user manual, first generation (Rev D, August 2022)](https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf), the [standalone Assembly checklist (August 2024)](https://diverite.com/wp-content/uploads/2024/08/O2ptima-CM-Assembly-Checklist.pdf), and the [second generation user manual (Rev E, November 2026)](https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf).
 
@@ -24,7 +24,7 @@ The first time you open the app on a device, it shows two screens, and nothing e
 2. **Your unit.** You choose:
    - **Unit generation:** First generation or Second generation. There is no default, because the lists differ between generations and new runs use your choice.
    - **Pressure unit:** bar or psi. There is no default. Pressures are recorded in the unit you choose here, exactly as you type them. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A recorded value is never converted.
-   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. The diver name is sent nowhere, and the serial would be sent only by syncing, which is not switched on yet. They appear on the printed [build sheet](history.md).
+   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. The diver name is sent nowhere, and the serial only if you sign in and start syncing. They appear on the printed [build sheet](history.md).
 
    "Save and continue" opens [Today](today.md).
 
@@ -50,7 +50,7 @@ The app is a progressive web app, so a browser can install it to your Home Scree
 
 ## Working offline
 
-After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that first run and Settings on the website ask this site's own server whether accounts are available, which carries none of your records. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
+After the first load, the app is cached and opens without a network connection. It makes no network request beyond loading its own files, except that first run and Settings on the website ask this site's own server whether accounts are available, which carries none of your records, and that a device you sync exchanges its records with that server. Everything you do in it works offline: runs, cells, Status, History, export, and import. Once the app is hosted, the website may count page views through cookieless Cloudflare Web Analytics, as the privacy page says.
 
 Timers keep time from the clock and survive a reload. In this build, the sound and vibration at a timer's minimum run only while the app is open and active, and the app sends no background or lock-screen notification. A signal can still be missed, so watch the timer. While a run is active the app asks the browser to keep the screen on, where the browser supports it.
 

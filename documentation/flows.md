@@ -2,7 +2,7 @@
 
 What each screen of the app shows, what it reads and writes, and how a diving day moves through them. This page covers first run, Today, the runner, Cells, Status, History, Settings with its Account group, and export and import.
 
-Everything here runs on the device. The app makes no network request beyond loading itself, except that first run and the Account group in Settings ask the app's own server whether accounts are available, and, once they are on and the diver uses them, the account requests and sync (see [Account](#account) and [Sync](#sync)). No record is sent until the diver starts syncing the device, and accounts and sync are switched off today. Local storage is not a backup.
+Everything here runs on the device. The app makes no network request beyond loading itself, except that first run and the Account group in Settings ask the app's own server whether accounts are available, and, for a diver who uses one, the account requests and sync (see [Account](#account) and [Sync](#sync)). No record is sent until the diver starts syncing the device. Local storage is not a backup.
 
 ## Structure
 
@@ -241,7 +241,7 @@ The Account screen (`src/app/settings/Account.tsx`, its client, words, and the r
 
 ### Sync
 
-Built and switched off with the server's `SYNC_ENABLED`. The rules are in [Sync](sync.md); this is what the diver sees (`src/app/settings/SyncPanel.tsx`, `src/app/SyncNotices.tsx`, and the `SYNC` words).
+The server's `SYNC_ENABLED` switches it. The rules are in [Sync](sync.md); this is what the diver sees (`src/app/settings/SyncPanel.tsx`, `src/app/SyncNotices.tsx`, and the `SYNC` words).
 
 1. **Starting.** Signed in, and with sync on at the server, the Account screen shows what syncing copies, the unit serial included, which fields stay on the device (diver name, location, and buddy), and that a deletion on one device deletes everywhere, with **Start syncing this device**. Nothing is copied before that. When this device last synced with another account, it says so and offers **Add this device's records to this account**, which asks for a confirmation.
 2. **Syncing.** The screen shows whether a sync runs, when the last one finished, how many records wait, how the last one ended when it did not finish, and **Sync now**. It lists changes from other devices that are not applied here, by reason, and records that were not sent, each with a link to its run or cell. A run that waits because another account has more of it is listed once.

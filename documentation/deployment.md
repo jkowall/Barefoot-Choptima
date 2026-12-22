@@ -1,6 +1,6 @@
 # Web deployment
 
-Barefoot Choptima is deployed as a Cloudflare Worker with static assets. Cloudflare serves the generated `dist/` bundle. The Worker script in `worker/` runs only for `/api/*`; its sign-in and sync endpoints are switched off ([backend.md](backend.md)).
+Barefoot Choptima is deployed as a Cloudflare Worker with static assets. Cloudflare serves the generated `dist/` bundle. The Worker script in `worker/` runs only for `/api/*`; its sign-in and sync endpoints are described in [backend.md](backend.md).
 
 ## Status
 

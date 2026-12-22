@@ -13,7 +13,7 @@ Choose Dark, Sunlight, or Match device. Sunlight is a high-contrast light theme 
 
 ## Diver and unit
 
-Diver name (up to 80 characters) and unit serial (up to 40). Both are optional, trimmed, and kept on this device and in your own exports. The diver name is sent nowhere, and the serial would be sent only by syncing, which is not switched on yet. They appear on the build sheet of runs you start afterwards.
+Diver name (up to 80 characters) and unit serial (up to 40). Both are optional, trimmed, and kept on this device and in your own exports. The diver name is sent nowhere, and the serial only if you sign in and start syncing. They appear on the build sheet of runs you start afterwards.
 
 ## Time limits
 
@@ -80,4 +80,4 @@ The version, the unofficial notice, the license (Apache 2.0, open source), proje
 
 ## What stays on the device
 
-Your records stay on the device. The app has no account and no server that receives your records, and they leave the device only when you export or print them. The hosted website may count page views, as the privacy page says. It uses IndexedDB for records, a service worker so it opens offline, the screen wake lock, vibration, and a generated tone for timers, and it saves exports through your browser's download. It asks for no location, camera, microphone, contacts, or notification permission. Names typed into a run, a buddy's included, are personal data. They stay on the device and are in your exports like the rest. See [Local storage](../storage.md) and [Permissions and data boundary](../permissions.md).
+Your records stay on the device, and leave it only when you export or print them, or once you sign in and start syncing ([Account and sync](account-and-sync.md)). The hosted website may count page views, as the privacy page says. It uses IndexedDB for records, a service worker so it opens offline, the screen wake lock, vibration, and a generated tone for timers, and it saves exports through your browser's download. It asks for no location, camera, microphone, contacts, or notification permission. The names typed into a run's Diver and Buddy fields are personal data. They stay on the device, synced or not, and are in your exports like the rest. A name in a note syncs with the note. See [Local storage](../storage.md) and [Permissions and data boundary](../permissions.md).

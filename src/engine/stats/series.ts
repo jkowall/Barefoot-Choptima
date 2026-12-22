@@ -4,9 +4,9 @@
  */
 import type { CellPosition, ChecklistKind, FieldRole, ReadingGas, UnitGeneration } from "../../checklists/types";
 import { allSteps } from "../content";
-import type { Instant, NumberUnit, PressureUnit, RunStatus } from "../types";
+import type { Hlc, Instant, NumberUnit, PressureUnit, RunStatus } from "../types";
 import { parseDecimal } from "../values";
-import { byInstant, liveRuns } from "./types";
+import { byStamp, liveRuns } from "./types";
 import type { StatsRun } from "./types";
 
 /** 1 bar in psi. */
@@ -15,6 +15,8 @@ export const PSI_PER_BAR = 14.5037738;
 export interface SeriesPoint {
   /** When the step holding the value was completed. */
   readonly at: Instant;
+  /** That completion's stamp. */
+  readonly hlc: Hlc;
   readonly runId: string;
   /** The run's status, so a point from an abandoned or active run can be marked. */
   readonly runStatus: RunStatus;
@@ -39,7 +41,7 @@ export interface PressurePoint extends SeriesPoint {
 
 /**
  * Every number value recorded under `role` in the standing completions of the runs, oldest first
- * (by completion instant, then run id, step id, field id). Deleted runs are left out; abandoned
+ * (by the completion's stamp, then run id, step id, field id). Deleted runs are left out; abandoned
  * and active runs are included, and each point names its run and that run's status.
  */
 export function roleSeries(runs: readonly StatsRun[], role: FieldRole): readonly SeriesPoint[] {
@@ -55,6 +57,7 @@ export function roleSeries(runs: readonly StatsRun[], role: FieldRole): readonly
         const parsed = parseDecimal(recorded.raw);
         points.push({
           at: stepState.completedAt,
+          hlc: stepState.completedHlc ?? "",
           runId: state.runId,
           runStatus: state.status,
           kind: state.kind,
@@ -70,7 +73,7 @@ export function roleSeries(runs: readonly StatsRun[], role: FieldRole): readonly
       }
     }
   }
-  return points.sort((a, b) => byInstant([a.at, a.runId, a.stepId, a.fieldId], [b.at, b.runId, b.stepId, b.fieldId]));
+  return points.sort((a, b) => byStamp([a.hlc, a.runId, a.stepId, a.fieldId], [b.hlc, b.runId, b.stepId, b.fieldId]));
 }
 
 /** A pressure in one unit, from a value in bar or psi. Undefined for any other unit. */

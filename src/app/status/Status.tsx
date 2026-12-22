@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CellPosition, ChecklistKind, FieldRole } from "../../checklists/types";
-import { activity, CELL_POSITIONS, cellExpiry, cellSeries, compareInstants, expiryLevel, positionSeries, pressureSeries, roleSeries, scrubberFacts } from "../../engine";
+import { activity, CELL_POSITIONS, cellExpiry, cellSeries, expiryLevel, positionSeries, pressureSeries, roleSeries, scrubberFacts } from "../../engine";
 import type { CellPoint, LinearityThresholds, RecordedValue, SeriesPoint, StatsRun } from "../../engine";
 import { describeExpiry } from "../../engine/cells/messages";
 import {
@@ -19,6 +19,8 @@ import { formatDateTime, formatDay, formatSpan, localCalendarDate, secondsBetwee
 import { navigate, useNow } from "../hooks";
 import { Mark } from "../Mark";
 import { NoticeLines } from "../NoticeLines";
+import { MissingCellDetails } from "../DueCells";
+import { cellsWithoutDetails } from "../due";
 import { hidesRecords, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
@@ -167,6 +169,7 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
   readonly now: number;
 }) {
   const runs = useApp((state) => state.runs);
+  const cellEvents = useApp((state) => state.cellEvents);
   const latest = (series: readonly ChartSeriesInput[], newerLeftOut = false) => {
     const points = series.flatMap((line) => line.points.at(-1) ?? []);
     return (
@@ -181,18 +184,18 @@ function ViewValue({ view, lines, all, inRange, cells, current, pressureUnit, no
   const newerBuild = (after: string | undefined) => newerUnresolvedFinish(runs, ["assembly"], after) !== undefined && <Mark alert={false} words={`${STATUS.newerUnresolvedBuild} `} />;
   switch (view) {
     case "oxygen": case "air": case "ratio": {
-      const newestShown = lines.flatMap((line) => line.points.at(-1)?.at ?? []).sort(compareInstants).at(-1);
+      const newestShown = lines.flatMap((line) => line.points.at(-1)?.hlc ?? []).sort().at(-1);
       return latest(cellSeriesFor(view, lines, inRange, current), CELL_POSITIONS.some((position) => newerUnresolvedReading(runs, { position }, newestShown)));
     }
-    case "positions": return STATUS.inServiceCount(cells.filter((entry) => entry.state.status === "in-service").length);
+    case "positions": return STATUS.inServiceCount(cells.filter((entry) => entry.state.status === "in-service").length + cellsWithoutDetails(cells, cellEvents).length);
     case "dive-log": return null;
     case "batteries": return latest([roleLine(inRange, "battery-external-volts", STATUS.externalChart, 0, outside), roleLine(inRange, "battery-internal-volts", STATUS.internalChart, 1, outside)]);
     case "cylinder": case "leak": case "mixes": case "bailout": return latest(gasSeries(view, inRange, pressureUnit));
     case "scrubber": {
       const build = scrubberFacts(all).build;
-      return <>{newerBuild(build?.endedAt)}{build === undefined ? STATUS.noReading : formatDay(build.endedAt, now)}</>;
+      return <>{newerBuild(build?.hlc)}{build === undefined ? STATUS.noReading : formatDay(build.endedAt, now)}</>;
     }
-    case "activity": return <>{newerBuild(activity(all).latestCompleted.assembly?.endedAt)}{STATUS.diveCount(activity(inRange).dives)}</>;
+    case "activity": return <>{newerBuild(activity(all).latestCompleted.assembly?.hlc)}{STATUS.diveCount(activity(inRange).dives)}</>;
   }
 }
 
@@ -219,17 +222,17 @@ function cellLines(inRange: readonly StatsRun[], cells: readonly CellEntry[], cu
   const candidates: (CellLine & { readonly latest: string })[] = [
     ...cells.flatMap((entry) => {
       const points = cellSeries(inRange, entry.record.id, current);
-      const latest = points.at(-1)?.at;
+      const latest = points.at(-1)?.hlc;
       return latest === undefined ? [] : [{ id: entry.record.id, label: entry.record.serial, slot: 0 as SeriesSlot, points, byPosition: false, latest }];
     }),
     ...CELL_POSITIONS.flatMap((position) => {
       const points = byPosition[position] ?? [];
-      const latest = points.at(-1)?.at;
+      const latest = points.at(-1)?.hlc;
       return latest === undefined ? [] : [{ id: `position-${position}`, label: STATUS.positionLine(position), slot: 0 as SeriesSlot, points, byPosition: true, latest }];
     }),
   ];
   // The four read most recently, then put in a fixed order (by label) so each keeps its look while the set is the same.
-  const chosen = [...candidates].sort((a, b) => compareInstants(b.latest, a.latest)).slice(0, MAX_LINES);
+  const chosen = [...candidates].sort((a, b) => (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0)).slice(0, MAX_LINES);
   const lines: CellLine[] = [...chosen]
     .sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))
     .map((line, index) => ({ id: line.id, label: line.label, slot: SLOTS[index] ?? 0, points: line.points, byPosition: line.byPosition }));
@@ -244,11 +247,13 @@ function PositionsSection({ all, cells, current, now }: {
 }) {
   const today = localCalendarDate(now);
   const byPosition = positionSeries(all, current, new Set(cells.map((entry) => entry.record.id)));
+  const missing = cellsWithoutDetails(cells, useApp((state) => state.cellEvents)).map((state) => state.position);
   const everyCell = [...cells].sort((a, b) => (a.record.serial < b.record.serial ? -1 : a.record.serial > b.record.serial ? 1 : 0));
   return (
     <section aria-labelledby="status-cells" className="bf-panel bf-status__section">
       <h2 className="bf-panel__title" id="status-cells">{STATUS.positionsTitle}</h2>
-      {cells.length === 0 && <p className="bf-panel__note">{STATUS.noCells}</p>}
+      <MissingCellDetails />
+      {cells.length === 0 && missing.length === 0 && <p className="bf-panel__note">{STATUS.noCells}</p>}
       <ul className="bf-status__positions">
         {CELL_POSITIONS.map((position) => (
           <PositionFacts
@@ -256,6 +261,7 @@ function PositionsSection({ all, cells, current, now }: {
             current={current}
             entry={cells.find((entry) => entry.state.status === "in-service" && entry.state.position === position)}
             key={position}
+            missing={missing.includes(position)}
             now={now}
             position={position}
             positionPoints={byPosition[position] ?? []}
@@ -292,9 +298,11 @@ function PositionsSection({ all, cells, current, now }: {
 }
 
 /** One position: the cell in it (serial, time in service, expiry headline in its own severity) and the latest readings as typed. */
-function PositionFacts({ position, entry, all, current, positionPoints, today, now }: {
+function PositionFacts({ position, entry, missing, all, current, positionPoints, today, now }: {
   readonly position: CellPosition;
   readonly entry: CellEntry | undefined;
+  /** A cell is in service here, and its details are not on this device. */
+  readonly missing: boolean;
   readonly all: readonly StatsRun[];
   readonly current: LinearityThresholds;
   readonly positionPoints: readonly CellPoint[];
@@ -313,7 +321,7 @@ function PositionFacts({ position, entry, all, current, positionPoints, today, n
       <dl className="bf-facts bf-facts--rows">
         <div>
           <dt>{CELLS.serial}</dt>
-          <dd>{entry === undefined ? <span className="bf-cell-page__missing">{STATUS.noCellAtPosition}</span> : <span className="bf-reading">{entry.record.serial}</span>}</dd>
+          <dd>{entry === undefined ? <span className="bf-cell-page__missing">{missing ? CELLS.noDetails : STATUS.noCellAtPosition}</span> : <span className="bf-reading">{entry.record.serial}</span>}</dd>
         </div>
         {entry !== undefined && (
           <div>
@@ -436,9 +444,9 @@ function ScrubberSection({ all }: { readonly all: readonly StatsRun[] }) {
   const runs = useApp((state) => state.runs);
   const facts = scrubberFacts(all);
   const build = facts.build;
-  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.endedAt);
+  const newer = newerUnresolvedFinish(runs, ["assembly"], build?.hlc);
   // The total runs from the build on, whatever the period shown, so it says itself what it leaves out.
-  const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.endedAt);
+  const missingTime = build !== undefined && newerUnresolvedDiveTime(runs, build.hlc);
   const run = build === undefined ? undefined : all.find((candidate) => candidate.state.runId === build.runId);
   const text = build === undefined ? undefined : runs.find((candidate) => candidate.runId === build.runId)?.content?.text;
   const fact = (label: string, role: FieldRole, value: RecordedValue | undefined) => {
@@ -513,7 +521,7 @@ function ActivitySection({ all, inRange, now, generation }: { readonly all: read
   const counts = activity(inRange);
   const lastBuild = activity(all).latestCompleted.assembly;
   // Over every run, whatever the period shown, like the time since it.
-  const newerBuild = newerUnresolvedFinish(runs, ["assembly"], lastBuild?.endedAt);
+  const newerBuild = newerUnresolvedFinish(runs, ["assembly"], lastBuild?.hlc);
   const since = lastBuild === undefined ? undefined : secondsBetween(lastBuild.endedAt, now);
   const recent = counts.runs.filter((run) => run.kind === "assembly" && run.status === "completed").slice(-5).reverse();
   const title = (runId: string) => {

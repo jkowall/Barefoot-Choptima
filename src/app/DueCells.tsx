@@ -7,20 +7,27 @@
 import { Fragment } from "react";
 import { Callout, severityTone } from "../ui";
 import { SUSPECT_CELL_NOTE } from "../engine/cells/messages";
-import { cellsWithoutDetails, type DueCell } from "./due";
+import { cellsWithoutDetails, heldCellChanges, type DueCell } from "./due";
 import { useApp } from "./store";
-import { CELLS, TODAY } from "./words";
+import { CELLS, SYNC, TODAY } from "./words";
 
-/** A cell in service whose details have not come here: it can be past its date, and no other line would say so, nor that it is marked suspect. */
+/** A cell in service whose details have not come here: it can be past its date, and no other line would say so, nor that it is marked suspect. And a change to a cell that is held here, which can be to its dates. */
 export function MissingCellDetails() {
   const cells = useApp((state) => state.cells);
   const events = useApp((state) => state.cellEvents);
-  return cellsWithoutDetails(cells, events).map(({ cellId, position, suspect, suspectReason }) => (
+  const held = useApp((state) => heldCellChanges(state.sync).length > 0);
+  const missing = cellsWithoutDetails(cells, events).map(({ cellId, position, suspect, suspectReason }) => (
     <Fragment key={cellId}>
       {suspect && <Callout title={`${CELLS.position(position)}: ${SUSPECT_CELL_NOTE.text}`} tone={severityTone(SUSPECT_CELL_NOTE.severity)}>{suspectReason}</Callout>}
       <Callout title={CELLS.noDetailsTitle(position)} tone="caution">{CELLS.noDetailsBody}</Callout>
     </Fragment>
   ));
+  return (
+    <>
+      {held && <Callout title={SYNC.cellsHeldTitle} tone="caution">{SYNC.cellsHeld}</Callout>}
+      {missing}
+    </>
+  );
 }
 
 export function DueCellList({ due }: { readonly due: readonly DueCell[] }) {

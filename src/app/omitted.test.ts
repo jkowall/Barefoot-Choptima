@@ -25,7 +25,7 @@ function handedOver(driven: DrivenRun): LoadedRun {
 describe.each(["gen1", "gen2"] as const)("a Post Dive whose records do not count, %s", (generation) => {
   const assembly = loaded(driveRun({ kind: "assembly", generation, seed: 201, startSeconds: 0 }).events);
   const postDive = handedOver(driveRun({ kind: "postDive", generation, seed: 202, startSeconds: 20_000, end: "none" }));
-  const builtAt = assembly.state.endedAt ?? "";
+  const builtAt = assembly.state.lastWorkHlc;
   const settings = { generation, pressureUnit: "bar", idleGapThresholdSeconds: 1800, updated: "" } as const;
 
   it("still says that a dive came after the build, so Preflight is not suggested on it", () => {
@@ -50,14 +50,11 @@ describe.each(["gen1", "gen2"] as const)("a Post Dive whose records do not count
       values: Object.fromEntries(Object.entries(event.values).map(([id, value]) => [id, value.kind === "number" ? { ...value, unit: "V" as const } : value])),
     }));
     expect(newerUnresolvedDiveTime([{ ...unknown, events: inVolts }], builtAt)).toBe(false);
-    // The total leaves out a dive time of the build's own instant, however either is written.
-    const diveAt = postDive.events.find((event) => event.type === "step.completed" && Object.values(event.values).some((value) => value.kind === "number" && value.unit === "min"))?.at ?? "";
-    expect(newerUnresolvedDiveTime([postDive], new Date(Date.parse(diveAt) - 1).toISOString())).toBe(true);
+    const diveAt = postDive.events.find((event) => event.type === "step.completed" && Object.values(event.values).some((value) => value.kind === "number" && value.unit === "min"))?.hlc ?? "";
     expect(newerUnresolvedDiveTime([postDive], diveAt)).toBe(false);
-    expect(diveAt).toMatch(/\.000Z$/);
-    const short = postDive.events.map((event) => ({ ...event, at: event.at.replace(".000Z", "Z") }));
-    expect(newerUnresolvedDiveTime([{ ...postDive, events: short }], diveAt)).toBe(false);
-    expect(newerUnresolvedDiveTime([assembly, postDive], postDive.state.endedAt ?? "")).toBe(false);
+    // By the stamps, whatever the clock said.
+    expect(newerUnresolvedDiveTime([{ ...postDive, events: postDive.events.map((event) => ({ ...event, at: "2020-01-01T00:00:00.000Z" })) }], builtAt)).toBe(true);
+    expect(newerUnresolvedDiveTime([assembly, postDive], postDive.state.lastWorkHlc)).toBe(false);
     expect(newerUnresolvedDiveTime([loaded(driveRun({ kind: "postDive", generation, seed: 202, startSeconds: 20_000 }).events)], builtAt)).toBe(false);
   });
 });

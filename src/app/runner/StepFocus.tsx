@@ -1,5 +1,4 @@
 import { type ReactNode, useState } from "react";
-import type { CellPosition } from "../../checklists/types";
 import { addNote, cancelTimer, cellsByPosition, completeStep, foldCells, heldBy, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
 import type { CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
 import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
@@ -56,11 +55,6 @@ function latestState(runId: string, fallback: RunState): RunState {
   return useApp.getState().runs.find((candidate) => candidate.runId === runId)?.state ?? fallback;
 }
 
-/** The cell in service at each position, by the entries alone: one whose details are not here is in service all the same. */
-function cellMap(): Partial<Record<CellPosition, string>> {
-  return cellsByPosition(foldCells(useApp.getState().cellEvents));
-}
-
 /** Only the visible fields' inputs go to the engine; a field hidden by a condition holds no value. */
 function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string, FieldInput>>): Record<string, FieldInput> {
   const values: Record<string, FieldInput> = {};
@@ -73,7 +67,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
 
 export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, back, onNext, progress, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
   const { definition, text } = content;
-  const { settings, busy, deviceId } = useApp();
+  const { settings, busy, deviceId, cellEvents, cellsRevision } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const located = findStep(definition, stepId);
@@ -117,10 +111,12 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
   };
 
   const complete = async (overrideReason?: string) => {
-    await draftsSettled();
-    // A reading is recorded with the cell in service at its position, so only while that still stands.
+    // A reading is recorded with the cell in service at its position, so only while that still
+    // stands: the cells as this step showed them, with the values it showed, before any wait. By the
+    // entries alone: one whose details are not here is in service all the same.
     const namesCells = visible.some((field) => "cell" in field && field.cell !== undefined);
-    const [installed, { cellsRevision }] = [cellMap(), useApp.getState()];
+    const installed = cellsByPosition(foldCells(cellEvents));
+    await draftsSettled();
     const done = await run1((context, current) =>
       completeStep(definition, current, { stepId, values: given, cellsByPosition: installed, ...(overrideReason === undefined ? {} : { overrideReason }) }, context), namesCells ? cellsRevision : undefined);
     if (done) {

@@ -1,4 +1,5 @@
 /** Which version of the records a screen was read from, so storage can tell whether it still stands. */
+import { canonicalJson } from "../engine";
 import type { Hlc } from "../engine";
 import type { CellEvent, CellRecord } from "../engine/cells/types";
 import type { CellsRevision, LogRevision } from "./types";
@@ -9,9 +10,11 @@ export function isAt(revision: LogRevision, events: readonly { readonly hlc: Hlc
 }
 
 /**
- * Every record and every event by its id and stamp. A count would not do: one import can take a
- * deleted cell's events away and add as many of another cell's.
+ * What every record says, and every event by its id and stamp. A count would not do: one import can
+ * take a deleted cell's events away and add as many of another cell's. Nor would a record's stamps: a
+ * merge can bring an older change to another field, and the later stamp stays (sync.md 4.4), and a
+ * record sent again gets a new one, though it says what it did (sync.md 9.1).
  */
 export function cellsRevision(records: readonly CellRecord[], events: readonly CellEvent[]): CellsRevision {
-  return [...records.map(({ id, updated }) => `${updated} ${id}`), ...events.map(({ id, hlc }) => `${hlc} ${id}`)].sort().join();
+  return [...records.map((record) => canonicalJson({ ...record, updated: undefined, fieldStamps: undefined })), ...events.map(({ id, hlc }) => `${hlc} ${id}`)].sort().join();
 }

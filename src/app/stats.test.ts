@@ -18,6 +18,7 @@ function point(overrides: Partial<CellPoint>): CellPoint {
     kind: "assembly",
     generation: "gen2",
     at: "2026-12-18T10:00:00.000Z",
+    hlc: "1",
     position: "1",
     oxygenFraction: { value: 1, origin: "default" },
     thresholds: DEFAULT_LINEARITY_THRESHOLDS,
@@ -44,7 +45,7 @@ describe("the Status range", () => {
 
 describe("chart points keep the value as typed", () => {
   it("shows a cell reading exactly as typed, placed by its millivolts", () => {
-    const points = readingPoints([point({ air: { raw: "010.60", millivolts: 10.6, at: "2026-12-18T10:00:00.000Z" } })], "air", () => undefined);
+    const points = readingPoints([point({ air: { raw: "010.60", millivolts: 10.6, at: "2026-12-18T10:00:00.000Z", hlc: "1" } })], "air", () => undefined);
     expect(points).toEqual([{ at: Date.parse("2026-12-18T10:00:00.000Z"), value: 10.6, display: "010.60\u00a0mV" }]);
   });
 
@@ -59,7 +60,7 @@ describe("chart points keep the value as typed", () => {
   });
 
   it("shows a pressure as typed in its unit while placing it in the chart's unit", () => {
-    const base = { at: "2026-12-18T10:00:00.000Z", runId: "r1", runStatus: "completed" as const, kind: "assembly" as const, generation: "gen2" as const, stepId: "s", fieldId: "f" };
+    const base = { at: "2026-12-18T10:00:00.000Z", hlc: "1", runId: "r1", runStatus: "completed" as const, kind: "assembly" as const, generation: "gen2" as const, stepId: "s", fieldId: "f" };
     const points = seriesPoints([{ ...base, raw: "3000", unit: "psi" as const, value: 3000, chartValue: 206.84 }], () => undefined, (p) => p.chartValue);
     expect(points[0]).toMatchObject({ value: 206.84, display: "3000\u00a0psi" });
   });

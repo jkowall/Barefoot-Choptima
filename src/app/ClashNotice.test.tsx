@@ -7,8 +7,8 @@ import type { DeviceOp } from "../engine/testing/devices";
 import { as010 } from "../engine/testing/release010";
 import { ClashNotice } from "./ClashNotice";
 import { runStatus } from "./history/status";
-import { lastReadingEventAt, newerUnresolvedFinish, newerUnresolvedReading } from "./omitted";
-import { unitBuilds, unresolvedBuilds, cellReadingAt } from "./report/builds";
+import { lastReadingStamp, newerUnresolvedFinish, newerUnresolvedReading } from "./omitted";
+import { unitBuilds, unresolvedBuilds, cellReadingStamp } from "./report/builds";
 import { standingOf } from "./standing";
 import type { LoadedRun } from "./store";
 import { CONFLICT, SUMMARY } from "./words";
@@ -107,8 +107,8 @@ describe("a newer reading in an unresolved run is never passed over silently", (
 
   it("finds it by cell and by position, from the events, applied or not", () => {
     expect(standingOf(run).kind).toBe("conflict");
-    const at = lastReadingEventAt(run);
-    const applied = run.state.steps["cells"]?.completedAt;
+    const at = lastReadingStamp(run);
+    const applied = run.state.steps["cells"]?.completedHlc;
     // Device B's completion came after the end of the run, so the folded state does not hold it.
     expect(at !== undefined && applied !== undefined && at > applied).toBe(true);
     expect(newerUnresolvedReading([run], { cellId: "cell-A" }, applied)).toBe(true);
@@ -119,14 +119,14 @@ describe("a newer reading in an unresolved run is never passed over silently", (
     expect(newerUnresolvedReading([clear], { cellId: "cell-A" })).toBe(false);
     // Without the list a reading's position is not known, so it may be any position's.
     expect(newerUnresolvedReading([loaded(union, false)], { position: "3C" })).toBe(true);
-    expect(cellReadingAt(run)).toBe(at);
+    expect(cellReadingStamp(run)).toBe(at);
   });
 
   it("counts the build it left out, and finds a finished one newer than the last that counts", () => {
     expect(unitBuilds([run, clear])).toEqual([clear]);
     expect(unresolvedBuilds([run, clear])).toEqual([run]);
     expect(newerUnresolvedFinish([run, clear], [run.state.kind])).toBe(run);
-    expect(newerUnresolvedFinish([run, clear], [run.state.kind], run.state.endedAt)).toBeUndefined();
+    expect(newerUnresolvedFinish([run, clear], [run.state.kind], run.state.lastWorkHlc)).toBeUndefined();
     expect(newerUnresolvedFinish([run, clear], ["postDive"])).toBeUndefined();
   });
 });

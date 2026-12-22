@@ -195,7 +195,7 @@ function cellsFrom(records: readonly CellRecord[], events: readonly CellEvent[])
 }
 
 /** What a list's start is judged by (startBasis.ts): the runs, the cells, and the settings. */
-export type StartRecords = Pick<AppState, "runs" | "cells" | "cellEvents" | "settings">;
+export type StartRecords = Pick<AppState, "runs" | "cells" | "cellEvents" | "settings"> & { readonly sync?: Pick<SyncOverview, "held"> };
 
 /** Everything stored, as app state holds it after a full read. */
 function recordsFrom(stored: StoredRecords): StartRecords {
@@ -208,7 +208,7 @@ function recordsFrom(stored: StoredRecords): StartRecords {
   const records = new Map(stored.runRecords.map((record) => [record.id, record]));
   const holds = new Map(stored.holds.map((hold) => [hold.runId, hold]));
   const runs = [...byRun].flatMap(([runId, events]) => runFrom(runId, events, records.get(runId), holds.get(runId)) ?? []);
-  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), cellEvents: stored.cellEvents, ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
+  return { runs, cells: cellsFrom(stored.cellRecords, stored.cellEvents), cellEvents: stored.cellEvents, sync: { held: stored.held }, ...(stored.settings === undefined ? {} : { settings: stored.settings }) };
 }
 
 function isStorageError(value: unknown): value is StorageError {
@@ -375,7 +375,10 @@ export async function acceptHeldAhead(): Promise<StorageError | undefined> {
 export async function reload(): Promise<void> {
   const ticket = takeTicket();
   try {
-    const loaded = await loadEverything(repo());
+    const repository = repo();
+    const loaded = await loadEverything(repository);
+    // The records were opened anew meanwhile: what this read found, a device id included, is of the old ones.
+    if (useApp.getState().repo !== repository) return;
     useApp.setState((current) => newestOf(current, loaded, ticket));
   } catch (cause) {
     useApp.setState({ phase: "error", storageError: isStorageError(cause) ? cause : { code: "unavailable", message: String(cause) } });
@@ -523,9 +526,10 @@ export async function saveCellRecord(fields: CellFields, base?: CellRecord): Pro
  * (the instant, a stamp, and a UUIDv7). `make` returns undefined when the action is not offered.
  * `seen`: the version of the cells that the screen showed when the diver chose the action. Storage
  * appends the event only while it still stands, so nothing another tab stored in between, such as a
- * newer suspect mark or an earlier expiry date, is acted on unseen.
+ * newer suspect mark or an earlier expiry date, is acted on unseen. `holds` says whether what the
+ * diver was asked still fits the date, as storage is about to write.
  */
-export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: CellsRevision): Promise<CellOutcome | undefined> {
+export async function recordCellEvent(make: (context: CommandContext) => CellEvent | undefined, seen: CellsRevision, holds?: () => boolean): Promise<CellOutcome | undefined> {
   const state = useApp.getState();
   if (state.busy) return { ok: false, busy: true };
   useApp.setState({ busy: true });
@@ -534,7 +538,7 @@ export async function recordCellEvent(make: (context: CommandContext) => CellEve
     if (!context.ok) return { ok: false, storage: context.error };
     const event = make(context.value);
     if (event === undefined) return undefined;
-    const appended = await repo().appendCellEvent(event, seen);
+    const appended = await repo().appendCellEvent(event, seen, holds);
     if (!appended.ok) return { ok: false, storage: appended.error };
     // Only a stored event is a success: storage skips one for a cell deleted in another tab.
     if (appended.value === "skipped-deleted") return { ok: false, deleted: true };
@@ -550,14 +554,21 @@ export async function recordCellEvent(make: (context: CommandContext) => CellEve
   }
 }
 
-/** Deletes a cell from this device permanently, then reads everything again. */
-export async function deleteCell(cellId: string): Promise<StorageError | undefined> {
-  const deleted = await repo().deleteCell(cellId);
-  if (!deleted.ok) return deleted.error;
+/**
+ * Deletes a cell from this device permanently, then reads everything again. `seen` as for
+ * `recordCellEvent`: the confirmation names the cells that the deletion puts back in service.
+ */
+export async function deleteCell(cellId: string, seen: CellsRevision): Promise<CellOutcome> {
+  const deleted = await repo().deleteCell(cellId, seen);
+  if (!deleted.ok) return { ok: false, storage: deleted.error };
+  if (deleted.value === "cells-stale") {
+    await reloadCells();
+    return { ok: false, cellsChanged: true };
+  }
   announceChange();
   useApp.setState({ currentCellId: undefined });
   await reload();
-  return undefined;
+  return { ok: true, cellId };
 }
 
 // Maintenance reminders. The due logic is the engine's (src/engine/reminders); these functions take

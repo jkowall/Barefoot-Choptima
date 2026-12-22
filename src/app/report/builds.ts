@@ -3,10 +3,10 @@
  * with the counts History shows for each. Pure: it reads loaded runs and computes nothing new.
  */
 import type { ChecklistKind } from "../../checklists/types";
-import { activity, compareInstants, runCellReadings } from "../../engine";
-import type { LinearityThresholds, StatsRun } from "../../engine";
+import { activity, compareInstants, laterFirst, runCellReadings } from "../../engine";
+import type { Hlc, LinearityThresholds, StatsRun } from "../../engine";
 import { cellFlagCount } from "../stats";
-import { lastReadingEventAt } from "../omitted";
+import { lastReadingStamp } from "../omitted";
 import { isUnresolved } from "../standing";
 import type { LoadedRun } from "../store";
 
@@ -61,7 +61,7 @@ export function otherUnitBuildCount(runs: readonly LoadedRun[], serial: string |
 export function unitBuilds(runs: readonly LoadedRun[], serial?: string): readonly LoadedRun[] {
   return runs
     .filter((run) => isBuild(run) && !otherUnit(run, serial))
-    .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? "") || (a.runId < b.runId ? 1 : -1));
+    .sort((a, b) => laterFirst(a.state, b.state));
 }
 
 export function recentBuilds(runs: readonly LoadedRun[], current: LinearityThresholds, count = REPORT_BUILD_COUNT, serial?: string): readonly ReportBuild[] {
@@ -87,40 +87,40 @@ export function firstRunAt(runs: readonly LoadedRun[]): string | undefined {
  * absent. Such a run cannot be read into points, so the report's latest reading may not be the
  * cell's latest.
  */
-export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: string, after?: string): boolean {
+export function newerUnreadableReading(runs: readonly LoadedRun[], cellId: string, after?: Hlc): boolean {
   return runs.some((run) => run.content === undefined && Object.values(run.state.steps).some((step) =>
     step.status === "completed"
-    && (after === undefined || (step.completedAt !== undefined && compareInstants(step.completedAt, after) > 0))
+    && (after === undefined || (step.completedHlc !== undefined && step.completedHlc > after))
     && Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId === cellId)));
 }
 
 /**
- * When a run's cell readings were taken: the latest of its cell readings. For a run whose content
+ * The stamp a run's cell readings were taken under: the latest of them. For a run whose content
  * version is not held, the latest completion of a step holding a value recorded with a cell in its
  * position. For a run whose merged records clash, its last completion holding a cell reading,
- * applied or not. A run with none falls back to when it ended or started.
+ * applied or not. A run with none falls back to its last work.
  */
-export function cellReadingAt(run: LoadedRun): string {
-  let latest: string | undefined;
-  const later = (at: string) => { if (latest === undefined || compareInstants(at, latest) > 0) latest = at; };
+export function cellReadingStamp(run: LoadedRun): Hlc {
+  let latest: Hlc | undefined;
+  const later = (stamp: Hlc) => { if (latest === undefined || stamp > latest) latest = stamp; };
   // An unresolved run: its folded state may lack a reading the diver took, so its events are read.
-  if (isUnresolved(run)) return lastReadingEventAt(run) ?? run.state.endedAt ?? run.state.startedAt;
+  if (isUnresolved(run)) return lastReadingStamp(run) ?? run.state.lastWorkHlc;
   // A run this app can read: every cell reading its list records, registered cell or not.
   if (run.content !== undefined) {
-    for (const reading of runCellReadings(run.content.definition, run.state)) later(reading.at);
-    return latest ?? run.state.endedAt ?? run.state.startedAt;
+    for (const reading of runCellReadings(run.content.definition, run.state)) later(reading.hlc);
+    return latest ?? run.state.lastWorkHlc;
   }
   for (const step of Object.values(run.state.steps)) {
-    if (step.status !== "completed" || step.completedAt === undefined) continue;
+    if (step.status !== "completed" || step.completedHlc === undefined) continue;
     if (!Object.values(step.values).some((value) => (value.kind === "number" || value.kind === "toggle") && value.cellId !== undefined)) continue;
-    later(step.completedAt);
+    later(step.completedHlc);
   }
-  return latest ?? run.state.endedAt ?? run.state.startedAt;
+  return latest ?? run.state.lastWorkHlc;
 }
 
 /** Runs newest first by when their cell readings were taken, not by when they were finished. */
 export function byReadingTime<T extends LoadedRun>(runs: readonly T[]): readonly T[] {
-  return runs.map((run) => ({ run, at: cellReadingAt(run) }))
-    .sort((a, b) => compareInstants(b.at, a.at) || (a.run.runId < b.run.runId ? 1 : -1))
+  return runs.map((run) => ({ run, stamp: cellReadingStamp(run) }))
+    .sort((a, b) => (a.stamp === b.stamp ? (a.run.runId < b.run.runId ? 1 : -1) : a.stamp < b.stamp ? 1 : -1))
     .map((item) => item.run);
 }

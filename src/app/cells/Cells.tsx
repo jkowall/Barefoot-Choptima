@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CellPosition } from "../../checklists/types";
-import { cellExpiry, cellSeries, expiryLevel, runLinearity } from "../../engine";
+import { cellExpiry, cellSeries, expiryLevel, foldCells, runLinearity } from "../../engine";
 import type { CellPoint, CellState, LinearityThresholds } from "../../engine";
 import { describeCellCheck, describeExpiry, describeLinearityResult, POSITION_NOT_CHECKED, SURFACE_CHECK_NOTE, SUSPECT_CELL_NOTE, type CellCheckLine, type Notice } from "../../engine/cells/messages";
 import { Button, Callout, ChevronLeftIcon, ConfirmDialog, DeleteIcon, ReasonDialog, Stage, StatusBadge, severityTone } from "../../ui";
@@ -89,10 +89,10 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
     setAsked(cellsRevision);
     setDialog(next);
   };
-  const act = async (make: Parameters<typeof recordCellEvent>[0]) => {
+  const act = async (make: Parameters<typeof recordCellEvent>[0], holds?: () => boolean) => {
     const seen = dialog === undefined ? cellsRevision : asked;
     setDialog(undefined);
-    setMessage(cellOutcomeMessage(await recordCellEvent(make, seen)));
+    setMessage(cellOutcomeMessage(await recordCellEvent(make, seen, holds)));
   };
 
   // Deleting this cell deletes its installs: a cell one of them took out of service goes back in.
@@ -102,11 +102,11 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
 
   const expiredNow = () => expiryLevel(expiry, localCalendarDate(clockNow())) === "expired";
   const install = (position: CellPosition) => {
-    const displaced = displacedBy(position, record.id, cells.map((cell) => cell.state));
+    const displaced = displacedBy(position, record.id, Object.values(foldCells(cellEvents)));
     const displacedEntry = displaced === undefined ? undefined : cells.find((cell) => cell.record.id === displaced.cellId);
     const prompt = installPrompt(state, expiredNow(), displaced);
     if (prompt.ask) ask({ kind: "install", position, prompt, ...(displacedEntry === undefined ? {} : { displaced: displacedEntry }) });
-    else void act((context) => installEvent(state, position, context));
+    else void act((context) => installEvent(state, position, context), () => !expiredNow());
   };
 
   const suspect = state.suspect && state.status !== "retired";
@@ -202,7 +202,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
         <History cells={cells} state={state} />
 
         <section aria-label={CELLS.delete} className="bf-cell-page__delete">
-          <Button icon={<DeleteIcon />} onClick={() => setDialog({ kind: "delete" })} variant="destructive">{CELLS.delete}</Button>
+          <Button icon={<DeleteIcon />} onClick={() => ask({ kind: "delete" })} variant="destructive">{CELLS.delete}</Button>
         </section>
 
         <ConfirmDialog
@@ -218,7 +218,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
                   {state.suspectReason !== undefined && <p>{CELLS.reason}: {state.suspectReason}</p>}
                 </Callout>
               )}
-              {dialog.displaced !== undefined && <p>{CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p>}
+              {dialog.prompt.displaced !== undefined && <p>{dialog.displaced === undefined ? CELLS.installDisplacesUnknown(dialog.position) : CELLS.installDisplaces(dialog.displaced.record.serial, dialog.position)}</p>}
             </div>
           ) : ""}
           confirmTone={dialog?.kind === "install" ? dialog.prompt.tone : "forward"}
@@ -229,7 +229,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
               const position = dialog.position;
               // The cell expired while this was open, at midnight: ask again, and say so.
               if (expiredNow() && !dialog.prompt.expired) install(position);
-              else void act((context) => installEvent(state, position, context));
+              else void act((context) => installEvent(state, position, context), () => dialog.prompt.expired || !expiredNow());
             }
           }}
           open={dialog?.kind === "install"}
@@ -276,7 +276,7 @@ function CellPage({ entry, onEdit }: { readonly entry: CellEntry; readonly onEdi
           onCancel={() => setDialog(undefined)}
           onConfirm={() => {
             setDialog(undefined);
-            void deleteCell(record.id).then((error) => setMessage(error === undefined ? undefined : cellOutcomeMessage({ ok: false, storage: error })));
+            void deleteCell(record.id, asked).then((outcome) => setMessage(cellOutcomeMessage(outcome)));
           }}
           open={dialog?.kind === "delete"}
           title={CELLS.deleteTitle}
@@ -311,7 +311,7 @@ function LatestCheck({ cellId, points, runs }: { readonly cellId: string; readon
     <section aria-labelledby="cell-latest-check" className="bf-panel bf-summary__section">
       <h2 className="bf-panel__title" id="cell-latest-check">{CELLS.latestCheckTitle}</h2>
       {/* Rule 5.17: a reading in a run whose merged records clash is never silently passed over for an older one. */}
-      {newerUnresolvedReading(runs, { cellId }, latest?.at) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
+      {newerUnresolvedReading(runs, { cellId }, latest?.hlc) && <Callout title={latest === undefined ? REPORT.onlyUnresolved : REPORT.newerUnresolved} tone="caution" />}
       {latest === undefined || report === undefined ? (
         <>
           <p className="bf-panel__empty">{CELLS.noCheck}</p>

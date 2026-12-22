@@ -3,17 +3,17 @@ import type { LoadedRun } from "../store";
 import { driveRun } from "../../engine/testing/realRuns";
 import { getChecklistText } from "../../checklists";
 import { runCellReadings } from "../../engine";
-import { byReadingTime, cellReadingAt, newerUnreadableReading, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
+import { byReadingTime, cellReadingStamp, newerUnreadableReading, otherUnitBuildCount, recentBuilds, REPORT_BUILD_COUNT, unitBuilds } from "./builds";
 
 /** One entry that says nothing came before it: whole and in order, with no list needed to tell (engine.md 5.17). */
 const RECORDED = [{ id: "e1", runId: "r", hlc: "1797000000000-0000-device1", at: "2026-12-01T09:00:00.000Z", after: [], type: "run.started", content: {}, kind: "assembly", generation: "gen1" }];
 
 /** A run with one completed step holding one value recorded for `cellId`. */
-function run(cellId: string, completedAt: string, readable: boolean): LoadedRun {
+function run(cellId: string, completedAt: string, readable: boolean, completedHlc = completedAt): LoadedRun {
   return {
     runId: `run-${cellId}-${completedAt}`,
     events: RECORDED,
-    state: { steps: { s1: { status: "completed", completedAt, values: { c1: { kind: "number", raw: "10.1", unit: "mV", cellId } } } } },
+    state: { lastWorkHlc: completedHlc, steps: { s1: { status: "completed", completedAt, completedHlc, values: { c1: { kind: "number", raw: "10.1", unit: "mV", cellId } } } } },
     ...(readable ? { content: {} } : {}),
   } as unknown as LoadedRun;
 }
@@ -38,24 +38,24 @@ describe("byReadingTime", () => {
   });
 });
 
-describe("cellReadingAt", () => {
+describe("cellReadingStamp", () => {
   it("takes a readable run's cell readings, registered cell or not, over when the run ended", () => {
     const driven = driveRun({ kind: "survival", generation: "gen1", seed: 11, startSeconds: 0 });
     const readings = runCellReadings(driven.definition, driven.state);
     expect(readings.length).toBeGreaterThan(0);
     expect(readings.every((reading) => reading.cellId === undefined)).toBe(true);
-    const latest = [...readings.map((reading) => reading.at)].sort().at(-1);
+    const latest = [...readings.map((reading) => reading.hlc)].sort().at(-1);
     const loaded = { runId: driven.state.runId, events: driven.events, state: { ...driven.state, endedAt: "2030-01-01T00:00:00.000Z" }, content: { definition: driven.definition, text: getChecklistText(driven.definition.id, "original") } } as unknown as LoadedRun;
-    expect(cellReadingAt(loaded)).toBe(latest);
+    expect(cellReadingStamp(loaded)).toBe(latest);
   });
 });
 
 /** A completed build, optionally recorded for a unit serial. */
-function build(runId: string, endedAt: string, unitSerial?: string, kind = "assembly"): LoadedRun {
+function build(runId: string, endedAt: string, unitSerial?: string, kind = "assembly", lastWorkHlc = endedAt): LoadedRun {
   return {
     runId,
     events: RECORDED,
-    state: { runId, kind, status: "completed", startedAt: endedAt, endedAt, steps: {} },
+    state: { runId, kind, status: "completed", startedAt: endedAt, endedAt, lastWorkHlc, steps: {} },
     ...(unitSerial === undefined ? {} : { header: { unitSerial } }),
   } as unknown as LoadedRun;
 }
@@ -78,6 +78,15 @@ describe("the builds a unit report lists", () => {
     expect(unitBuilds(runs).map((run) => run.runId)).toEqual(["d", "b", "c", "a"]);
     expect(unitBuilds(runs, "  ").map((run) => run.runId)).toEqual(["d", "b", "c", "a"]);
     expect(otherUnitBuildCount(runs, "  ")).toBe(0);
+  });
+
+  it("puts a build made after the clock was set right before one dated ahead", () => {
+    const later = [build("ahead", "2027-12-01T10:00:00Z", undefined, "assembly", "1"), build("right", "2026-12-01T10:00:00Z", undefined, "assembly", "2")];
+    expect(unitBuilds(later).map((item) => item.runId)).toEqual(["right", "ahead"]);
+    const [ahead, right] = [run("A", "2027-12-01T10:00:00Z", false, "1"), run("A", "2026-12-01T10:00:00Z", false, "2")];
+    expect(byReadingTime([ahead, right])).toEqual([right, ahead]);
+    expect(newerUnreadableReading([right], "A", "1")).toBe(true);
+    expect(newerUnreadableReading([ahead], "A", "2")).toBe(false);
   });
 
   it("lists at most ten builds", () => {

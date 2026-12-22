@@ -404,7 +404,8 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
   async function holdsIn(tx: IDBTransaction, runId?: string): Promise<R<readonly RunHold[]>> {
     const parts = await partsIn(tx, runId);
     if (!parts.ok) return parts;
-    const holds = parts.value.map(({ runId: id, held, arriving, uncovered, headerless }): RunHold => ({ runId: id, held: [...new Set(held.map((change) => change.id))], arriving: arriving.length > 0, uncovered, headerless }));
+    // A deletion that is held says that the run is gone, though it cannot be applied yet.
+    const holds = parts.value.map(({ runId: id, held, headers, arriving, uncovered, headerless }): RunHold => ({ runId: id, held: [...new Set([...held, ...headers.filter(({ deleted }) => deleted)].map((change) => change.id))], arriving: arriving.length > 0, uncovered, headerless }));
     return ok(holds.filter((hold) => hold.arriving || hold.headerless || hold.held.length > 0 || hold.uncovered.length > 0));
   }
 
@@ -571,6 +572,11 @@ export function createCore(options: Pick<RepositoryOptions, "nowMs" | "randomByt
       const admitted = await admitCellsIn(tx, basedOn.cells);
       if (!admitted.ok || admitted.value !== "ok") return admitted;
     }
+    // Section 9.5 of sync.md: once a page showed that this id is another installation's too, nothing
+    // more is recorded under it. The command is made again, with the new one.
+    const meta = await deviceIn(tx);
+    if (!meta.ok) return meta;
+    if (deviceOf(event.hlc) !== meta.value.deviceId) return ok("stale");
     if (event.type === "run.abandoned") return ok("ok");
     // Rule 5.18 for a run that its entries alone show as whole: only a note or an abandonment is
     // recorded on it. The tab reads it again and shows why.

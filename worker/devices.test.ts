@@ -1113,6 +1113,7 @@ describe("any devices, any order", () => {
         const all = createWorld();
         all.server.setPage(page);
         const devices = [await all.device("a"), await all.device("b"), await all.device("c")] as const;
+        const ids = await Promise.all(devices.map(async (device) => value(await device.repo.deviceId())));
         const at = <T>(list: readonly T[], pick: number): T | undefined => list[pick % Math.max(1, list.length)];
         for (const { device: index, action, pick, wait, calls } of ops) {
           all.wait(wait);
@@ -1128,6 +1129,7 @@ describe("any devices, any order", () => {
           else if (action === 6) {
             const run = value(await device.repo.listRuns()).find((one) => one.started !== undefined);
             if (run === undefined) await start(device, value(device.repo.newId()));
+            else if (pick === 2) value(await device.repo.changeRunHeader(run.runId, { unitSerial: `U${String(calls)}`, diver: `D${String(wait)}` }));
             else await battery(device, run.runId, `1.${String(pick)}`).catch(() => undefined);
           } else if (action === 7) value(await device.repo.importAll(JSON.parse(JSON.stringify(value(await (devices[(pick % 3) as 0 | 1 | 2]).repo.exportAll())))));
           else {
@@ -1144,6 +1146,8 @@ describe("any devices, any order", () => {
         }
         await settleAll(devices);
         await settleAll(devices);
+        // None of them is a copy of another, and none took itself for one.
+        expect(await Promise.all(devices.map(async (device) => value(await device.repo.deviceId())))).toEqual(ids);
         const [first, ...others] = await Promise.all(devices.map(shared));
         for (const other of others) expect(other).toEqual(first);
         for (const device of devices) {

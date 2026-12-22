@@ -49,6 +49,7 @@ const EXPECTED_EXPORTS = [
   "expiryLevel",
   "flagsForPosition",
   "foldCells",
+  "laterFirst",
   "liveRuns",
   "positionSeries",
   "pressureSeries",

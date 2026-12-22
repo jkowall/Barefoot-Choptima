@@ -6,7 +6,7 @@ import { dayLists, type DayList } from "./day";
 import { DueCellList, MissingCellDetails } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, isNewerContent, runTitle, titleOfRun } from "./content";
-import { cellsWithoutDetails, dueCells, type DueCell } from "./due";
+import { cellsWithoutDetails, dueCells, heldCellChanges, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
 import { SettingsLink } from "./StageLink";
@@ -46,7 +46,7 @@ interface PendingStart {
 }
 
 export function Today() {
-  const { runs, cells, cellEvents, reminders, settings, busy, openedFromTag } = useApp();
+  const { runs, cells, cellEvents, sync, reminders, settings, busy, openedFromTag } = useApp();
   const now = useNow();
   const [pending, setPending] = useState<PendingStart | undefined>(undefined);
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
@@ -204,7 +204,7 @@ export function Today() {
           <MissingCellDetails />
           {due.length > 0 ? (
             <DueCellList due={due} />
-          ) : cellsWithoutDetails(cells, cellEvents).length > 0 ? null : (
+          ) : cellsWithoutDetails(cells, cellEvents).length > 0 || heldCellChanges(sync).length > 0 ? null : (
             <p className="bf-panel__empty">{cells.length === 0 ? TODAY.dueNoCells : TODAY.dueNone}</p>
           )}
         </section>

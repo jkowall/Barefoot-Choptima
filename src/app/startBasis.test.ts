@@ -5,6 +5,7 @@ import { abandonRun, DEFAULT_LINEARITY_THRESHOLDS } from "../engine";
 import type { RunEvent } from "../engine";
 import { driveRun } from "../engine/testing/realRuns";
 import { installEvent } from "./cellActions";
+import { heldCellChanges } from "./due";
 import { startList } from "./start";
 import { lastBuild, startBasis, type StartBasis } from "./startBasis";
 import { deleteRun, importDocument, issueOn, openApp, recordCellEvent, saveCellRecord, updateSettings, useApp, type LoadedRun } from "./store";
@@ -149,6 +150,19 @@ for (const generation of ["gen1", "gen2"] as const) {
         before = shown("assembly");
       }
       expect(await startList({ kind: "assembly" }, generation, before)).toMatchObject({ ok: true });
+    });
+
+    it("does not start a build when a change to a cell came to be held since it was shown", async () => {
+      const before = shown("assembly");
+      const repo = useApp.getState().repo;
+      const file = repo === undefined ? undefined : await repo.exportAll();
+      if (repo === undefined || file?.ok !== true) throw new Error("not open");
+      const id = "0193e1a0-0000-7000-8000-00000000000c";
+      const held = { kind: "cellRecord", id, hlc: `${String(Date.now())}-0000-device2`, deviceId: "device2", deleted: false, body: "{", accounts: ["account-1"], reason: "newer-format", heldAt: new Date().toISOString(), parent: `cellRecord:${id}` };
+      expect(await repo.importAll(JSON.parse(JSON.stringify({ ...file.value, held: [held] })))).toMatchObject({ ok: true });
+      expect(await startList({ kind: "assembly" }, generation, before)).toEqual(CHANGED);
+      expect(heldCellChanges(useApp.getState().sync)).toMatchObject([{ id }]);
+      expect(await startList({ kind: "assembly" }, generation, shown("assembly"))).toMatchObject({ ok: true });
     });
 
     it("does not start for a unit that Settings no longer names", async () => {

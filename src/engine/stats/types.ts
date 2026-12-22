@@ -3,7 +3,6 @@
  * never judges: nothing here produces a verdict, a threshold, or a projection.
  */
 import type { ChecklistDefinition } from "../../checklists/types";
-import { compareInstants } from "../instant";
 import type { RunState } from "../types";
 
 /** One of the diver's runs: its folded state, the definition it ran against, and its tombstone. */
@@ -22,15 +21,25 @@ export function liveRuns(runs: readonly StatsRun[]): readonly StatsRun[] {
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Orders by instant (the first key, compared as a time), then by the given tiebreak keys, so the
- * result never depends on input order.
+ * Orders by stamp, then by the given tiebreak keys, so the result never depends on input order. A
+ * device stamps nothing earlier than what it has already recorded or received, so what was recorded
+ * while a clock ran ahead still comes before what was recorded after it.
  */
-export function byInstant(a: readonly string[], b: readonly string[]): number {
-  const time = compareInstants(a[0] ?? "", b[0] ?? "");
-  if (time !== 0) return time;
-  for (let index = 1; index < Math.max(a.length, b.length); index += 1) {
+export function byStamp(a: readonly string[], b: readonly string[]): number {
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
     const order = compare(a[index] ?? "", b[index] ?? "");
     if (order !== 0) return order;
   }
   return 0;
+}
+
+/**
+ * Sorts the run worked on last first. It goes by the stamp of the run's last work, never by its date:
+ * a device's stamps only go up, whatever its clock is set to, and rise past every record it has
+ * received, so a build made while a clock ran ahead still sorts before what was done after it. Of
+ * two runs with right clocks the stamps say the same as the dates. A note, an acknowledgement, or a
+ * link added later is no work (engine.md 8.1), so it moves no run.
+ */
+export function laterFirst(a: Pick<RunState, "lastWorkHlc" | "runId">, b: Pick<RunState, "lastWorkHlc" | "runId">): number {
+  return byStamp([b.lastWorkHlc, b.runId], [a.lastWorkHlc, a.runId]);
 }

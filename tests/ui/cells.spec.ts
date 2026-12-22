@@ -304,13 +304,44 @@ test("a step that reads the cells records nothing when another tab replaced one"
   await fillValues(first, SURVIVAL_VALUES["#5"] ?? {});
   const complete = activeCard(first).getByRole("button", { name: /^Complete (step \d+|this step)/ });
   await complete.click();
-  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or on another device, so nothing was recorded.");
-  // What was typed is kept, and the step can be completed on the cells as they are.
-  await expect(activeCard(first).locator('input[name="cell-1-mv"]')).toHaveValue(SURVIVAL_VALUES["#5"]?.["cell-1-mv"] ?? "");
+  await expect(first.getByRole("alert").filter({ hasText: "Your cells changed in another tab or on another device, so nothing was recorded." })).toBeVisible();
+  // The reading of the cell that was replaced is not the new one's: it is typed again. The rest is kept.
+  await expect(first.getByText("The cell at position 1 is another one now")).toBeVisible();
+  await expect(activeCard(first).locator('input[name="cell-1-mv"]')).toHaveValue("");
+  await expect(activeCard(first).locator('input[name="cell-2-mv"]')).toHaveValue(SURVIVAL_VALUES["#5"]?.["cell-2-mv"] ?? "");
+  expect((await new AxeBuilder({ page: first }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
+  await first.reload();
+  await expect(first.getByText("The cell at position 1 is another one now")).toBeVisible();
+  await activeCard(first).locator('input[name="cell-1-mv"]').fill("54.4");
+  await expect(first.getByText("The cell at position 1 is another one now")).toHaveCount(0);
   await complete.click();
   await expect(first.getByRole("alert")).toHaveCount(0);
   await openCell(second, "N-2");
-  await expect(second.getByText(SURVIVAL_VALUES["#5"]?.["cell-1-mv"] ?? "none").first()).toBeVisible();
+  await expect(second.getByText("54.4").first()).toBeVisible();
+  await openCell(second, "N-1");
+  await expect(second.getByText(SURVIVAL_VALUES["#5"]?.["cell-1-mv"] ?? "none")).toHaveCount(0);
+});
+
+test("a deletion confirmed after another tab changed the cells deletes nothing, and shows them as they are now", async ({ context }) => {
+  await holdableChanges(context);
+  const first = await context.newPage();
+  await openFresh(first);
+  await acceptAndSetUp(first, "Second generation");
+  await addCell(first, "D-1");
+  await addCell(first, "D-2");
+  await install(first, "D-1", "1");
+  const second = await context.newPage();
+  await openCell(second, "D-2");
+  await openCell(first, "D-1");
+  await holdChanges(first);
+  await first.getByRole("button", { name: "Delete the cell" }).click();
+  await second.getByRole("button", { name: "Install at position 1", exact: true }).click();
+  await second.getByRole("dialog").getByRole("button", { name: /^Install/ }).click();
+  await expect(second.locator(".bf-cell-page__status")).toContainText("In service at position 1");
+  await first.getByRole("dialog").getByRole("button", { name: "Delete the cell" }).click();
+  await expect(first.getByRole("alert")).toContainText("Your cells changed in another tab or on another device, so nothing was recorded.");
+  await openCell(second, "D-1");
+  await expect(second.locator(".bf-cell-page__status")).not.toContainText("In service");
 });
 
 test("deleting a cell that took another out of service names that cell and its position first", async ({ page }) => {

@@ -86,7 +86,7 @@ export { activity } from "./stats/activity";
 export type { Activity, LatestRun, RunCounts } from "./stats/activity";
 export { scrubberFacts } from "./stats/scrubber";
 export type { ScrubberBuild, ScrubberFacts } from "./stats/scrubber";
-export { liveRuns } from "./stats/types";
+export { laterFirst, liveRuns } from "./stats/types";
 export type { StatsRun } from "./stats/types";
 
 // Cell trends.

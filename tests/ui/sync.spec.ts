@@ -5,7 +5,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { createServer, type Server } from "../../worker/testing/devices";
-import { acceptAndSetUp, activeCard, activeStepNumber, openFresh, openCells, openSetting, overviewRow, runUntil, START } from "./app";
+import { acceptAndSetUp, activeCard, activeStepNumber, openFresh, openCell, openCells, openSetting, openStatusView, overviewRow, runUntil, START } from "./app";
 
 interface Device {
   readonly page: Page;
@@ -218,6 +218,47 @@ test("a cell deleted on one device names on the other the cell its records put b
   await expect(phone.page.getByText("Cell B2 was deleted on another device")).toHaveCount(0);
 });
 
+test("a cell whose details, or whose changes, could not come here is said to be so wherever cells are shown", async ({ browser }) => {
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await acceptAndSetUp(phone.page, "Second generation");
+  await addCell(phone.page, "A1");
+  await startSyncing(phone.page);
+  const at = START.toISOString();
+  const put = (kind: string, id: string, hlc: string, v: number, value: unknown, parent: string | null) => {
+    server.db.raw.prepare("INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at, parent) VALUES ('account-1', ?, ?, ?, 'elsewhere', 0, ?, 0, ?)").run(kind, id, hlc, JSON.stringify({ v, value }), parent);
+  };
+  // Installed on a device with a newer version of the app, whose record of the cell this one cannot read.
+  const cell = "0193e1a0-0000-7000-8000-0000000000cc";
+  const stamp = (n: number) => `${String(START.getTime() - 5000 + n)}-0000-elsewhere`;
+  put("cellRecord", cell, stamp(1), 9, { id: cell }, null);
+  put("cellEvent", "0193e1a0-0000-7000-8000-0000000000cd", stamp(2), 1, { id: "0193e1a0-0000-7000-8000-0000000000cd", cellId: cell, hlc: stamp(2), at, type: "cell.installed", position: "1" }, cell);
+  await sync(phone.page);
+  const [held, missing] = ["Some changes to your cells are missing here", "The details of the cell at position 1 are missing here"];
+  const screens = [
+    () => phone.page.goto("/#/today"),
+    () => openStatusView(phone.page, "Cells by position"),
+    async () => {
+      await phone.page.goto("/#/history");
+      await phone.page.getByRole("button", { name: "Unit report" }).click();
+    },
+  ];
+  for (const open of screens) {
+    await open();
+    for (const said of [held, missing]) await expect(phone.page.getByText(said).first()).toBeVisible();
+    await accessible(phone.page);
+  }
+  await phone.page.goto("/#/today");
+  await expect(phone.page.getByText("No registered cell is expired")).toHaveCount(0);
+  await phone.page.goto("/#/today");
+  await phone.page.getByRole("button", { name: /^Start Survival/ }).first().click();
+  await expect(activeCard(phone.page)).toBeVisible();
+  for (const said of [held, missing]) await expect(phone.page.getByText(said).first()).toBeVisible();
+  await openCell(phone.page, "A1");
+  await phone.page.getByRole("button", { name: "Install at position 1", exact: true }).click();
+  await expect(phone.page.getByRole("dialog")).toContainText("Another cell is in service at position 1 now, and its details are missing here.");
+});
+
 test("another account gets nothing until the diver adds this device's records to it", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
@@ -302,8 +343,11 @@ test("a finished run deleted on another device while a note is typed for it give
     await page.clock.runFor(1_000);
   }
   await startSyncing(page);
-  // Opened again, the runner comes to the latest one by itself.
+  // Opened again, the runner comes to the latest one by itself. The sync of that moment ends first: one
+  // still on its way takes the place of the next, and would have looked before the run is deleted.
+  const opened = page.waitForResponse("**/api/sync");
   await page.reload();
+  await (await opened).finished();
   await page.goto("/#/run");
   await page.getByRole("button", { name: "Add a note" }).click();
   const dialog = page.getByRole("dialog");

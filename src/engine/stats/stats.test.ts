@@ -206,6 +206,23 @@ describe("scrubber", () => {
     expect(Object.keys(facts).sort()).toEqual(["build", "diveMinutesSince", "diveTimesSince"]);
   });
 
+  it("goes by what was recorded after what, whatever the clock said", () => {
+    const { driven } = diary();
+    const [early, dive, late] = driven;
+    if (early === undefined || dive === undefined || late === undefined) throw new Error("no runs");
+    // The first build was dated a year ahead, before the clock was set right.
+    const ahead = (at: string | undefined) => new Date(Date.parse(at ?? "") + 365 * 86_400_000).toISOString();
+    const dated = { ...early.state, startedAt: ahead(early.state.startedAt), endedAt: ahead(early.state.endedAt), steps: Object.fromEntries(Object.entries(early.state.steps).map(([id, step]) => [id, step.completedAt === undefined ? step : { ...step, completedAt: ahead(step.completedAt) }])) };
+    const runs: StatsRun[] = [{ definition: early.definition, state: dated }, { definition: dive.definition, state: dive.state }];
+    expect(scrubberFacts(runs).diveTimesSince.map((p) => p.raw)).toEqual(["62"]);
+    const all = [...runs, { definition: late.definition, state: late.state }];
+    expect(scrubberFacts(all).build?.runId).toBe(late.state.runId);
+    expect(activity(all).latestCompleted.assembly?.runId).toBe(late.state.runId);
+    expect(activity(all).runs.map((run) => run.runId)).toEqual([dated.runId, dive.state.runId, late.state.runId]);
+    expect(cellSeries(all, A, LOOSE).map((p) => p.runId)).toEqual([dated.runId, late.state.runId]);
+    expect(roleSeries(all, "cell-mv").at(-1)?.runId).toBe(late.state.runId);
+  });
+
   it("with no completed build there are no facts to report", () => {
     expect(scrubberFacts([])).toEqual({ diveTimesSince: [], diveMinutesSince: 0 });
   });

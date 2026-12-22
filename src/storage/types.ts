@@ -112,6 +112,8 @@ export interface StepDraft {
   readonly stepId: string;
   readonly values: Readonly<Record<string, FieldInput>>;
   readonly overrideReason?: string;
+  /** By field, the cell in service at a reading's position when it was typed; empty when there was none. Absent in an older draft. */
+  readonly cells?: Readonly<Record<string, string>>;
   /**
    * The ids of the run's events that spend what is typed for the step (its completions, and the
    * reopenings that name it) and that the tab held when this was typed. Absent in a draft from
@@ -131,6 +133,8 @@ export interface StoredRecords {
   readonly settings?: Settings;
   /** Runs that do not count for a reason their events do not show (documentation/sync.md section 7.6). */
   readonly holds: readonly RunHold[];
+  /** The changes that came here and could not be applied. */
+  readonly held: readonly HeldChange[];
 }
 
 /** One run as stored at one moment: its entries, and what says whether they are all of it. */

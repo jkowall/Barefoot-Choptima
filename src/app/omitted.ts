@@ -6,12 +6,11 @@
  * apply still holds a reading the diver took. Pure.
  */
 import type { CellPosition, ChecklistKind } from "../checklists/types";
-import { compareInstants } from "../engine";
-import type { RunEvent } from "../engine";
+import { laterFirst } from "../engine";
+import type { Hlc, RunEvent } from "../engine";
 import { findStep } from "./content";
 import { isLeftOut } from "./standing";
 import type { LoadedRun } from "./store";
-import { laterFirst } from "./suggest";
 
 /** The readings of one registered cell, or those at a position. */
 export type ReadingOf = { readonly cellId: string } | { readonly position: CellPosition };
@@ -34,31 +33,31 @@ function holdsReading(run: LoadedRun, event: Completion, sought?: ReadingOf): bo
   });
 }
 
-/** When the run's last completion holding a cell reading was recorded, applied or not; undefined when none was. */
-export function lastReadingEventAt(run: LoadedRun, sought?: ReadingOf): string | undefined {
-  let latest: string | undefined;
+/** The stamp of the run's last completion holding a cell reading, applied or not; undefined when it has none. */
+export function lastReadingStamp(run: LoadedRun, sought?: ReadingOf): Hlc | undefined {
+  let latest: Hlc | undefined;
   for (const event of run.events) {
     if (event.type !== "step.completed" || !holdsReading(run, event, sought)) continue;
-    if (latest === undefined || compareInstants(event.at, latest) > 0) latest = event.at;
+    if (latest === undefined || event.hlc > latest) latest = event.hlc;
   }
   return latest;
 }
 
-/** True when an unresolved run holds a reading of `sought` taken after `after`, or any at all when `after` is absent. */
-export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: ReadingOf, after?: string): boolean {
+/** True when an unresolved run holds a reading of `sought` stamped after `after`, or any at all when `after` is absent. */
+export function newerUnresolvedReading(runs: readonly LoadedRun[], sought: ReadingOf, after?: Hlc): boolean {
   return runs.some((run) => {
     if (!isLeftOut(run)) return false;
-    const at = lastReadingEventAt(run, sought);
-    return at !== undefined && (after === undefined || compareInstants(at, after) > 0);
+    const stamp = lastReadingStamp(run, sought);
+    return stamp !== undefined && (after === undefined || stamp > after);
   });
 }
 
-/** The latest unresolved run of these lists that finished after `after`, or at all when `after` is absent. */
-export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonly ChecklistKind[], after?: string): LoadedRun | undefined {
+/** The latest unresolved run of these lists whose last work is stamped after `after`, or at all when `after` is absent. */
+export function newerUnresolvedFinish(runs: readonly LoadedRun[], kinds: readonly ChecklistKind[], after?: Hlc): LoadedRun | undefined {
   return runs
     .filter((run) => run.state.status === "completed" && run.state.endedAt !== undefined && kinds.includes(run.state.kind)
-      && (after === undefined || compareInstants(run.state.endedAt, after) > 0) && isLeftOut(run))
-    .sort((a, b) => compareInstants(b.state.endedAt ?? "", a.state.endedAt ?? ""))[0];
+      && (after === undefined || run.state.lastWorkHlc > after) && isLeftOut(run))
+    .sort((a, b) => laterFirst(a.state, b.state))[0];
 }
 
 /** The finished run that came last of all, by `laterFirst`, when it is an unresolved one. */
@@ -68,12 +67,12 @@ export function unresolvedLast(runs: readonly LoadedRun[]): LoadedRun | undefine
 }
 
 /**
- * True when an unresolved run holds a dive time recorded after `after`, whatever became of the run,
- * applied or not. "After" is the total's own rule (`scrubberFacts`): a later instant, however written.
+ * True when an unresolved run holds a dive time stamped after `after`, whatever became of the run,
+ * applied or not. "After" is the total's own rule (`scrubberFacts`).
  */
-export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: string): boolean {
+export function newerUnresolvedDiveTime(runs: readonly LoadedRun[], after: Hlc): boolean {
   return runs.some((run) => run.state.kind === "postDive" && isLeftOut(run) && run.events.some((event) => {
-    if (event.type !== "step.completed" || !(Date.parse(event.at) > Date.parse(after))) return false;
+    if (event.type !== "step.completed" || event.hlc <= after) return false;
     const fields = run.content === undefined ? undefined : findStep(run.content.definition, event.stepId)?.step.fields;
     // Without the list's content only a number in minutes may be the dive time.
     return Object.entries(event.values).some(([fieldId, value]) => value.kind === "number" && (fields === undefined ? value.unit === "min" : fields.some((field) => field.id === fieldId && field.role === "dive-time-minutes")));

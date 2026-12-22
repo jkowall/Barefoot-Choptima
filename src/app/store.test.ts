@@ -7,7 +7,7 @@ import { currentContent } from "./content";
 import { spendIds } from "./runner/completions";
 import { startList } from "./start";
 import { startBasis } from "./startBasis";
-import { deleteSpentDrafts, dismissReopened, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, reloadSync, saveCellRecord, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
+import { deleteCell, deleteSpentDrafts, dismissReopened, firstRunComplete, issueOn, keepReturnDue, listDrafts, openApp, recordCellEvent, reload, reloadSync, saveCellRecord, signalSettings, thresholds, updateSettings, useApp, writeDraft, writeRunHeader, type LoadedRun } from "./store";
 import { NOTICE_VERSION } from "./words";
 
 /** The run as this tab holds it now, as a screen would pass it. */
@@ -42,6 +42,19 @@ describe("app state after a command", () => {
     expect(useApp.getState().runs.find((run) => run.runId === first.runId)?.state.steps[firstStep]?.status).toBe("completed");
     // The other run is the same object as before: it was not read or folded again.
     expect(useApp.getState().runs.find((run) => run.runId === second.runId)).toBe(untouched);
+  });
+});
+
+describe("a read of records that were opened anew meanwhile", () => {
+  it("puts nothing of the old ones in place, its device id included", async () => {
+    await openApp(new IDBFactory());
+    expect(await updateSettings({ generation: "gen2", pressureUnit: "bar", unitSerial: "OLD" })).toBeUndefined();
+    const late = reload();
+    await openApp(new IDBFactory());
+    const { deviceId } = useApp.getState();
+    await late;
+    expect(useApp.getState().deviceId).toBe(deviceId);
+    expect(useApp.getState().settings?.unitSerial).toBeUndefined();
   });
 });
 
@@ -306,6 +319,26 @@ describe("an action judged by cells another tab has changed since", () => {
     expect(await repo?.writeCellRecord({ id, serial: "A-1", sensorType: "R22D", notes: "", doNotUseAfter: "2020-01", updated: stamp.value, deleted: false })).toMatchObject({ ok: true });
     expect(await recordCellEvent((context) => installEvent(stateOf(id), "1", context), seen)).toEqual({ ok: false, cellsChanged: true });
     expect(useApp.getState().cells[0]).toMatchObject({ record: { doNotUseAfter: "2020-01" }, state: { status: "spare" } });
+  });
+
+  it("does not install a cell that expired while the write waited, or on an answer given before it did", async () => {
+    const [id = ""] = await open(["A-1"]);
+    expect(await recordCellEvent((context) => installEvent(stateOf(id), "1", context), cellsNow(), () => false)).toEqual({ ok: false, cellsChanged: true });
+    expect(stateOf(id).status).toBe("spare");
+    expect(await recordCellEvent((context) => installEvent(stateOf(id), "1", context), cellsNow(), () => true)).toMatchObject({ ok: true });
+  });
+
+  it("does not delete a cell on a confirmation that another tab's change made untrue", async () => {
+    const [first = "", second = ""] = await open(["A-1", "A-2"]);
+    const seen = cellsNow();
+    // Another tab puts a second cell where the first one is, so deleting it means something else.
+    const state = stateOf(second);
+    await elsewhere((context) => installEvent(state, "1", context));
+    expect(await deleteCell(first, seen)).toEqual({ ok: false, cellsChanged: true });
+    expect(useApp.getState().cells.map((cell) => cell.record.id).sort()).toEqual([first, second].sort());
+    expect(stateOf(second).position).toBe("1");
+    expect(await deleteCell(first, cellsNow())).toEqual({ ok: true, cellId: first });
+    expect(useApp.getState().cells.map((cell) => cell.record.id)).toEqual([second]);
   });
 
   it("does not take an import that swaps one entry for another as no change", async () => {

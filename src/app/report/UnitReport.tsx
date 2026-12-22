@@ -8,7 +8,8 @@ import { cellHistoryLine } from "../cells/historyLine";
 import { titleOfRun } from "../content";
 import { formatDateTime, formatSpan, localCalendarDate, secondsBetween } from "../format";
 import { useNow } from "../hooks";
-import { lastReadingEventAt, newerUnresolvedReading } from "../omitted";
+import { MissingCellDetails } from "../DueCells";
+import { lastReadingStamp, newerUnresolvedReading } from "../omitted";
 import { isUnresolved } from "../standing";
 import { statsRuns } from "../stats";
 import { showUnitReport, thresholds, useApp, type CellEntry } from "../store";
@@ -80,6 +81,7 @@ export function UnitReport() {
 
         <section aria-labelledby="report-cells" className="bf-panel bf-sheet__section">
           <h3 className="bf-panel__title" id="report-cells">{REPORT.cellsTitle}</h3>
+          <MissingCellDetails />
           {ordered.length === 0 ? <p className="bf-panel__empty">{REPORT.noCells}</p> : (
             <>
               <p className="bf-panel__note">{REPORT.cellsNote}</p>
@@ -158,7 +160,7 @@ type BuildCheck = { readonly kind: "unknown" } | { readonly kind: "unresolved" }
 
 /** A build's cell check: unresolved when its merged records clash or could not be checked, not known when this build holds no copy of its list, none when it recorded no cell reading. */
 function buildCheck(run: Build, current: ReturnType<typeof thresholds>): BuildCheck {
-  if (isUnresolved(run)) return { kind: lastReadingEventAt(run) === undefined ? "none" : "unresolved" };
+  if (isUnresolved(run)) return { kind: lastReadingStamp(run) === undefined ? "none" : "unresolved" };
   if (run.content === undefined) return { kind: "unknown" };
   // Readings the run recorded, not fields its list offers: a build that skipped every cell step took no check.
   const hasCells = runCellReadings(run.content.definition, run.state).length > 0;
@@ -216,8 +218,8 @@ function ReportCell({ entry, cells, today, shownRunId }: { readonly entry: CellE
   const ownReport = ownRun?.content === undefined ? undefined : describeLinearityResult(runLinearity(ownRun.content.definition, ownRun.state, thresholds(settings)));
   const suspect = state.suspect && state.status !== "retired";
   // A reading in a run this app cannot read is never silently passed over for an older one.
-  const unreadable = newerUnreadableReading(runs, record.id, latest?.at);
-  const unresolved = !unreadable && newerUnresolvedReading(runs, { cellId: record.id }, latest?.at);
+  const unreadable = newerUnreadableReading(runs, record.id, latest?.hlc);
+  const unresolved = !unreadable && newerUnresolvedReading(runs, { cellId: record.id }, latest?.hlc);
   return (
     <li className="bf-report__cell">
       <div className="bf-report__cell-head">

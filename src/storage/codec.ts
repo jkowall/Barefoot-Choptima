@@ -444,6 +444,7 @@ export function draftProblems(value: unknown, path = "draft"): readonly string[]
   string(value, "stepId", path, problems);
   valueMap(value, "values", path, problems, true);
   string(value, "overrideReason", path, problems, true);
+  if (value.cells !== undefined && !(isObject(value.cells) && Object.values(value.cells).every((id) => typeof id === "string"))) problems.push(`${path}.cells is not a cell id by field`);
   if (value.seen !== undefined && !(Array.isArray(value.seen) && value.seen.every((id) => typeof id === "string" && isUuidV7(id)))) problems.push(`${path}.seen is not a list of event ids`);
   hlc(value, "updated", path, problems);
   return problems;

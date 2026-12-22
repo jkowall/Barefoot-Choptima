@@ -8,6 +8,7 @@ import type { CellPosition } from "../checklists/types";
 import type { CellEvent, CellState, ExpiryLevel } from "../engine";
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import type { ExpiryMessage, Notice } from "../engine/cells/messages";
+import type { HeldChange, SyncOverview } from "../storage";
 import type { CellEntry } from "./store";
 
 /** Levels that put a cell on Today: warnings start at 60 days, then 30 and 7, then expired. */
@@ -50,6 +51,14 @@ export function cellsWithoutDetails(cells: readonly CellEntry[], events: readonl
   const known = new Set(cells.map(({ record }) => record.id));
   const missing = Object.values(foldCells(events)).filter(({ cellId, status }) => status === "in-service" && !known.has(cellId));
   return CELL_POSITIONS.flatMap((position) => missing.filter((state) => state.position === position).map((state) => ({ ...state, position })));
+}
+
+/**
+ * The changes to a cell, or to its entries, that came from another device and could not be applied:
+ * what the cells show, an expiry date included, may be out of date.
+ */
+export function heldCellChanges(sync: Pick<SyncOverview, "held"> | undefined): readonly HeldChange[] {
+  return sync?.held.filter(({ kind }) => kind === "cellRecord" || kind === "cellEvent") ?? [];
 }
 
 /** In-service cells past their expiry date: starting a build with one needs an acknowledgement. */

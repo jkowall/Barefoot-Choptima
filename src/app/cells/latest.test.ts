@@ -8,6 +8,7 @@ const point = (at: string, readings: Pick<CellPoint, "air" | "oxygen">): CellPoi
   kind: "assembly",
   generation: "gen2",
   at,
+  hlc: at,
   position: "1",
   cellId: "cell-1",
   oxygenFraction: { value: 1, origin: "default" },
@@ -16,7 +17,7 @@ const point = (at: string, readings: Pick<CellPoint, "air" | "oxygen">): CellPoi
   ...readings,
 });
 
-const reading = (raw: string, at: string) => ({ raw, millivolts: Number(raw), at });
+const reading = (raw: string, at: string) => ({ raw, millivolts: Number(raw), at, hlc: at });
 
 describe("a cell's latest readings", () => {
   it("are the last one typed in each gas, as typed, even from different runs", () => {
@@ -28,6 +29,19 @@ describe("a cell's latest readings", () => {
     expect(latest.air?.raw).toBe("12.10");
     expect(latest.oxygen?.raw).toBe("55.9");
     expect(latest.newerLeftOut).toBe(false);
+  });
+
+  it("are each gas's own last one when two runs took them in turns", () => {
+    const [one, two, three, four] = ["1", "2", "3", "4"].map((hlc) => ({ ...reading(hlc, "2026-12-19T09:00:00.000Z"), hlc })) as [ReturnType<typeof reading>, ReturnType<typeof reading>, ReturnType<typeof reading>, ReturnType<typeof reading>];
+    // The run that sorts last has the older air reading.
+    const points = [point("a", { air: three, oxygen: two }), point("b", { air: one, oxygen: four })];
+    expect(latestReadings(points, [], { cellId: "cell-1" })).toMatchObject({ air: { raw: "3" }, oxygen: { raw: "4" } });
+  });
+
+  it("are the ones recorded last, whatever the clock said", () => {
+    const ahead = { ...reading("9.9", "2027-12-19T09:00:00.000Z"), hlc: "1" };
+    const right = { ...reading("12.1", "2026-12-19T09:00:00.000Z"), hlc: "2" };
+    expect(latestReadings([point("a", { air: right }), point("b", { air: ahead })], [], { cellId: "cell-1" }).air?.raw).toBe("12.1");
   });
 
   it("are absent when nothing was read", () => {

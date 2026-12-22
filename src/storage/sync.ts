@@ -16,7 +16,7 @@ import { asOwn, parentKey, parseBody } from "./core";
 import type { Core } from "./core";
 import { IMPORT_CLOCK_LIMIT_MS, IMPORT_CLOCK_TOLERANCE_MS } from "./exportFormat";
 import { request } from "./idb";
-import { fromPull, isDeleted, recordId, sameWrites, tombstoneOf } from "./merge";
+import { fieldStampsOf, fromPull, isDeleted, recordId, sameWrites, tombstoneOf } from "./merge";
 import type { MutableKind, MutableRecords } from "./merge";
 import { MUTABLE, fail, getAll, getOne, isTombstone, ok, wrap } from "./records";
 import type { R } from "./records";
@@ -223,12 +223,14 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
 
     const own = deviceOf(change.hlc) === intake.deviceId;
     if ("event" in version) return applyEventIn(tx, version.kind, version.event as RunEvent, change, parent, own, intake, accounts, elsewhere);
-    if (own) {
-      // Section 9.5: this device holds every version it made, or a later one, and what it set in it.
+    if (!gone.value) {
+      // Section 9.5: this device holds every version it made, or a later one, and every field it
+      // wrote, also where the version is another device's, which can have merged a copy's.
       const stored = await getOne<MutableRecords[MutableKind]>(tx, MUTABLE[version.kind].store, change.id, MUTABLE[version.kind].decode);
       if (!stored.ok) return stored;
-      if (!gone.value && (stored.value === undefined || stored.value.updated < change.hlc || (change.deleted && stored.value.updated === change.hlc)
-        || (!change.deleted && !sameWrites(version.kind, stored.value, version.record, (stamp) => deviceOf(stamp) === intake.deviceId)))) intake.copy = true;
+      const mine = (stamp: string) => deviceOf(stamp) === intake.deviceId;
+      if (own && (stored.value === undefined || stored.value.updated < change.hlc || (change.deleted && stored.value.updated === change.hlc))) intake.copy = true;
+      else if (!change.deleted && (stored.value === undefined ? [...fieldStampsOf(version.kind, version.record).values()].some(mine) : !sameWrites(version.kind, stored.value, version.record, mine))) intake.copy = true;
     }
     const merged = elsewhere ? await mergeIn(tx, version.kind, fromPull(version.kind, version.record), "import") : await mergeIn(tx, version.kind, version.record as never, "pull");
     if (merged.ok) {
@@ -556,7 +558,10 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       const run = partial.get(runId);
       const marked = new Set(run?.uncovered ?? []);
       const unmarked = new Set((inFile.get(runId) ?? []).filter((id) => !marked.has(id)));
-      const arrived = union(marks.value.arrived, run?.arrived);
+      const said = union(marks.value.arrived, run?.arrived);
+      // The end of a pull ends every id its mark had before, and a device that took one of those from
+      // an earlier file is still to hear of it.
+      const arrived = union(said, marks.value.arriving.filter(({ id }) => said.includes(id)).flatMap(({ was }) => was ?? []));
       const known = new Set([...arrived, ...marks.value.arriving.flatMap((arriving) => [arriving.id, ...(arriving.was ?? [])])]);
       const arriving = (run?.arriving ?? []).filter(({ id }) => !known.has(id)).map(({ id, accountId }) => ({ id, accountId, exported: true as const }));
       told ||= arriving.some(({ accountId }) => accountId === state.value?.accountId);
@@ -791,7 +796,11 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
           if (!outcome.ok) return outcome;
           const noted = await noteExchangedIn(tx, accountId, change, outcome.value);
           if (!noted.ok) return noted;
-          const parent = change.kind === "runEvent" && outcome.value !== "deleted" ? parentOf(change, parseBody(change.body)) : undefined;
+          if (outcome.value === "deleted" || change.deleted) continue;
+          // A run's record too: it can name another unit than before, and what else its device did
+          // with the run, on the next page, can be why the run is no finished one.
+          if (change.kind === "runRecord") brought.add(change.id);
+          const parent = change.kind === "runEvent" ? parentOf(change, parseBody(change.body)) : undefined;
           if (parent !== undefined) brought.add(parent.slice(parent.indexOf(":") + 1));
         }
         // A tombstone later in the page took its run's entries along.

@@ -10,7 +10,7 @@
  * runs apart, because one that finished later still says that the unit was dived or built since.
  */
 import type { ChecklistKind } from "../checklists/types";
-import { CLOCK_SLACK_SECONDS } from "../engine";
+import { CLOCK_SLACK_SECONDS, laterFirst } from "../engine";
 import type { RunState } from "../engine";
 
 /** Post Dive's two sections, as the content names them. Each is run as its own scoped run. */
@@ -44,18 +44,6 @@ const BUILD_KINDS: ReadonlySet<ChecklistKind> = new Set(["assembly", "survival"]
 
 function endedMs(state: RunState): number {
   return state.endedAt === undefined ? Number.NaN : Date.parse(state.endedAt);
-}
-
-/**
- * Sorts the run finished last first. It goes by the stamp of the run's last work, never by its date:
- * a device's stamps only go up, whatever its clock is set to, and rise past every record it has
- * received, so a build made while a clock ran ahead still sorts before what was done after it. Of
- * two runs with right clocks the stamps say the same as the dates. A note, an acknowledgement, or a
- * link added later is no work (engine.md 8.1), so it moves no run.
- */
-export function laterFirst(a: Pick<RunState, "lastWorkHlc" | "runId">, b: Pick<RunState, "lastWorkHlc" | "runId">): number {
-  if (a.lastWorkHlc !== b.lastWorkHlc) return a.lastWorkHlc < b.lastWorkHlc ? 1 : -1;
-  return a.runId < b.runId ? 1 : a.runId > b.runId ? -1 : 0;
 }
 
 function completedRuns(states: readonly RunState[]): RunState[] {

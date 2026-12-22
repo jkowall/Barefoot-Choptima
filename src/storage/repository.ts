@@ -10,7 +10,7 @@ import type { ReminderRecord } from "../engine/reminders/types";
 import type { CommandContext, Hlc, RunEvent, RunHeader, RunRecord, RunState } from "../engine";
 import { UUID_RANDOM_BYTES, compareInstants, foldRun, progress, runOutcome, runStanding, uuidv7 } from "../engine";
 import { asDevice, asCellEvent, asCellRecord, asDraft, asReminder, asRunEvent, asRunRecord, asSettings, cellEventProblems, cellRecordProblems, draftProblems, reminderProblems, runEventProblems, runRecordProblems, settingsProblems } from "./codec";
-import { createCore } from "./core";
+import { asOwn, createCore } from "./core";
 import { changeBetween } from "./merge";
 import { futureStamps, futureStampsError, parseExport, runsToCsv } from "./exportFormat";
 import { inTransaction, openDatabase, request, toStorageError } from "./idb";
@@ -18,7 +18,7 @@ import { RETURN_DUE_PREFIX, draftSpent, fail, getAll, getOne, invalidInput, isTo
 import type { Decoder, R } from "./records";
 import { DEVICE_KEY, DATABASE_NAME, DATABASE_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
 import { createSyncStore } from "./sync";
-import type { AppendOutcome, CellsRevision, ContentLookup, RunRevision, ExportDocument, ImportOptions, ImportReport, RunHold, RunSummary, Settings, SettingsChange, StepDraft, StoredCells, StoredRecords, StoredRun, StoredState, StoreName } from "./types";
+import type { AppendOutcome, CellsRevision, ContentLookup, RunRevision, ExportDocument, ImportOptions, ImportReport, RunHold, RunSummary, Settings, SettingsChange, HeldChange, StepDraft, StoredCells, StoredRecords, StoredRun, StoredState, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
 
 export interface RepositoryOptions {
@@ -146,7 +146,9 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     if (!cellEvents.ok) return cellEvents;
     const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
     if (!settings.ok) return settings;
-    return ok({ runEvents: runEvents.value, runRecords: runRecords.value, cellRecords: cellRecords.value, cellEvents: cellEvents.value, holds: holds.value, ...(settings.value === undefined ? {} : { settings: settings.value }) });
+    const held = await getAll(tx, "held", asOwn<HeldChange>);
+    if (!held.ok) return held;
+    return ok({ runEvents: runEvents.value, runRecords: runRecords.value, cellRecords: cellRecords.value, cellEvents: cellEvents.value, holds: holds.value, held: held.value, ...(settings.value === undefined ? {} : { settings: settings.value }) });
   }
 
   return {
@@ -388,10 +390,15 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
 
     /**
      * Stores one cell event. An event of a deleted cell is not stored (engine.md 1.3), nor is one
-     * whose ground changed: `basedOn` is the version of the cells that it was built from.
+     * whose ground changed: `basedOn` is the version of the cells that it was built from, and
+     * `holds` says whether what the clock had a part in, such as a cell's expiry, still stands. It is
+     * asked last, as the transaction can have waited past midnight.
      */
-    appendCellEvent: (event: CellEvent, basedOn?: CellsRevision): Promise<R<AppendOutcome>> =>
-      appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId), (tx) => queueCellEventIn(tx, event), basedOn === undefined ? undefined : (tx) => admitCellsIn(tx, basedOn)),
+    appendCellEvent: (event: CellEvent, basedOn?: CellsRevision, holds: () => boolean = () => true): Promise<R<AppendOutcome>> =>
+      appendEventTo("cellEvents", event, cellEventProblems(event), asCellEvent, (tx) => cellDeletedIn(tx, event.cellId), (tx) => queueCellEventIn(tx, event), async (tx) => {
+        const admitted = basedOn === undefined ? ok("ok" as const) : await admitCellsIn(tx, basedOn);
+        return admitted.ok && admitted.value === "ok" && !holds() ? ok("cells-stale" as const) : admitted;
+      }),
 
     /** One cell's events, or every cell event when no id is given. */
     listCellEvents: (cellId?: string): Promise<R<CellEvent[]>> =>
@@ -410,8 +417,12 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
      * Deletes a cell (engine.md 1.3): writes its tombstone, with its details emptied, and removes
      * its events, in one transaction. Deleting a deleted cell returns its tombstone unchanged.
      */
-    deleteCell: (cellId: string): Promise<R<CellRecord>> =>
-      write([...STORES], (tx) => deleteIn(tx, "cellRecord", cellId)),
+    deleteCell: (cellId: string, basedOn?: CellsRevision): Promise<R<CellRecord | "cells-stale">> =>
+      write<CellRecord | "cells-stale">([...STORES], async (tx) => {
+        const admitted = basedOn === undefined ? ok("ok" as const) : await admitCellsIn(tx, basedOn);
+        if (!admitted.ok) return admitted;
+        return admitted.value === "ok" ? deleteIn(tx, "cellRecord", cellId) : ok("cells-stale" as const);
+      }),
 
     /** Every cell record and event, second versions included, as they stand together. */
     readCells: (): Promise<R<StoredCells>> => read(["cellRecords", "cellEvents", "secondVersions"], cellsIn),

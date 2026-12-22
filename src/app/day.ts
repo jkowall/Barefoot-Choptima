@@ -4,8 +4,9 @@
  * and the one suggested next. Callers pass the runs that count (`countedStates` in standing.ts).
  */
 import type { ChecklistKind } from "../checklists/types";
+import { laterFirst } from "../engine";
 import type { RunState } from "../engine";
-import { AFTER_DIVE_SECTION, END_OF_DAY_SECTION, laterFirst, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
+import { AFTER_DIVE_SECTION, END_OF_DAY_SECTION, type BuildFacts, type ListChoice, type Suggestion } from "./suggest";
 
 export interface DayList {
   readonly choice: ListChoice;

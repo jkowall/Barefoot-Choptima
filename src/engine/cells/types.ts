@@ -86,6 +86,8 @@ export interface CellReading {
   /** The parsed value in millivolts. */
   readonly millivolts: number;
   readonly at: Instant;
+  /** The stamp of the completion that holds it: which of two readings came later, whatever the clock said. */
+  readonly hlc: Hlc;
   readonly runId: string;
 }
 

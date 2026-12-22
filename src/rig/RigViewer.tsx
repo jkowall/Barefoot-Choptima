@@ -11,6 +11,7 @@ import { available, controlsFor } from "./controls";
 import { Choices, Equipment } from "./Equipment";
 import type { DiverPose } from "./framing";
 import { cueFor, inTray } from "./guide";
+import { recordedMedia } from "./media";
 import { canDetach, coversTanks, isRemoved, keyOf, partIds, parts, partsForStep, recordLinks, stepPart, togglePart, trayOwner, type PartId, type Selection } from "./parts";
 import type { Details, Face, Layers, View } from "./scene";
 import { Viewport } from "./Viewport";
@@ -90,8 +91,7 @@ function checklistView(base: View, run?: LoadedRun, step?: string): View & { blo
   const alsoParts = step ? partsForStep(step).filter(other => other !== part && available(other, base.rig)) : [];
   const tanksLit = !!step && coversTanks(step);
   const assembly = run?.content?.definition.kind === "assembly";
-  const recorded = assembly && run.state.steps["scrubber-record"]?.values.kind;
-  const media = recorded && recorded.kind === "choice" ? recorded.option === "sorb" ? "granular" : "cartridge" : undefined;
+  const media = assembly ? recordedMedia(run.state) : undefined;
   const cue = assembly && step && selected && base.layers.unit
     ? cueFor(step, media ?? base.rig.media ?? "cartridge", available("oxygen", base.rig), run.state.generation) : undefined;
   const blocked = !!cue && inTray(cue, base.tray);

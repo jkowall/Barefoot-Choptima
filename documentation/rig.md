@@ -57,27 +57,32 @@ The optional [settings](storage.md) field `rig` holds one mount, manifold and ma
 
 ## Still pictures
 
-The pictures at the top of the app's screens are stills of this model. `node scripts/render-rig-stills.mjs` draws them with the explorer's own scene into `src/rig/stills/`, as WebP files that are part of the offline copy. A part drawn inside a see-through outline of the unit has a second file for Sunlight (`-sunlight`). `src/app/stills.ts` picks the one for a step from the same step-to-part map the explorer uses, and shows the whole unit for a step with no part of its own. Run the script again after any change to the model, and look at every picture before committing it. Each picture is labeled as an illustration and never shows a state.
+The pictures at the top of the app's screens are stills of this model. `node scripts/render-rig-stills.mjs` draws them with the explorer's own scene into `src/rig/stills/`, as WebP files that are part of the offline copy. A part drawn inside a see-through outline of the unit has a second file for Sunlight (`-sunlight`). `src/app/stills.ts` picks the one for a step from the same step-to-part map the explorer uses, and shows the whole unit for a step with no part of its own. Steps 9 to 12 have a still of the work itself, held at one moment of the step's motion and chosen by the scrubber the run recorded, so an EAC and loose sorb are never shown for each other. Run the script again after any change to the model, and look at every picture before committing it. Each picture is labeled as an illustration and never shows a state.
 
 ## Checklist previews
 
 **Checklist** on Status follows an active list for the displayed generation. The runner's optional **Show 3D** follows the step in focus using the generation recorded for the run. The mapping in `src/rig/parts.ts` uses stable step IDs. A step that covers several parts highlights each of them: the ADV step in Preflight lights the diluent ADV and the oxygen MAV, seen from the front so both show. Filling the cylinders and analyzing their gases, Assembly steps 2 and 3, light the oxygen cylinder and the diver's tanks. The runner's preview shows the tanks for those steps, and on Status a note says when the Tanks layer is hidden. A step without a specific mapping has a whole-unit preview. The Assembly preview uses the run's recorded media when available and falls back to the equipment setting. This leaves the saved setup unchanged. Only the runner records readings, timers and completions.
 
-Ten Assembly steps have short illustrations. The camera frames the full travel of the parts. **Pause**, **Play**, **Replay** and the position slider control the illustration. Playback waits for the model to come into view. With reduced motion, camera changes are immediate and the model starts in its final pose. The slider remains available for manual inspection.
+Eleven Assembly steps have short illustrations. The camera frames the full travel of the parts. **Pause**, **Play**, **Replay** and the position slider control the illustration. Playback waits for the model to come into view. With reduced motion, camera changes are immediate and the model starts in its final pose. The slider remains available for manual inspection.
 
 | Assembly step | Illustrated movement |
 | --- | --- |
-| 9 | Cartridge and canister cutaway. Loose media has a static preview. |
-| 11, 12 | Head and lid with their attached details |
+| 9 | The canister alone. A marker draws a line across the outward face of the cartridge and lifts away, then the cartridge slides in with the line on it. Loose media has a static view of the filled canister. |
+| 10 | The bore plug nut turning onto the center tube, with the canister alone. The tapered end goes into a cartridge, and faces out with loose media. |
+| 11, 12 | Head and lid pressed on from both ends together, then both locks. The step's own part is highlighted. |
 | 16, 17 | Water trap tubes in the bag cutaway, then the assembled canister |
 | 19, 20 | Hose ends at the DSV and bag |
 | 21 | Display plugs and tethered electronics |
 | 22 | Oxygen hose couplings |
 | 23 | Rear cover and straps, onboard bottle and regulator. Offboard omits this illustration. |
 
+Steps 9 to 12 are done before the canister is mounted, so their previews show it off the unit and leave out the diver, BCD and tanks.
+
 Each illustration is independent. Hiding the unit or putting a related part in the tray suppresses its motion on Status. Manual controls return to their previous positions on leaving Checklist. Camera position and playback progress are temporary. The motions are approximate visualizations and cannot verify assembly, perform a test, enter a reading or complete a step.
 
 ## Model sources and limits
+
+The [scrubber canister](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/scrubber-canister/), [cartridge](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-install-a-micropore-extendair-cartridge/) and [packing](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/how-to-pack-the-scrubber/) pages of the manual informed the bore plug nut, the wound cartridge, the top plate and the wave spring. The nut's lobes, size, taper, collar and thread, the fold of the plate's wire handle, and the angle of the marker line are estimates.
 
 The modeled tube lengths are visual estimates based on the available space in each counterlung. Both start at their original collar positions and extend higher into the bag. The direction of the rear cover motion reflects owner feedback. The tube profiles, rear fabric pattern and fold line have not been measured on a physical unit.
 

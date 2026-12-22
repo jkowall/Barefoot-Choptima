@@ -4,7 +4,7 @@
  * (src/rig/parts.ts), so the still and the 3D view never point at different parts.
  */
 import type { UnitGeneration } from "../checklists/types";
-import { defaultUnit, type UnitOptions } from "../rig/config";
+import { defaultUnit, type Media, type UnitOptions } from "../rig/config";
 import { parts, partsForStep, type PartId } from "../rig/parts";
 import type { StagePicture } from "../ui";
 import { STAGE } from "./words";
@@ -61,8 +61,40 @@ function replaced(part: PartId, unit: UnitOptions): boolean {
   }
 }
 
-/** The part a checklist step is about, or the whole unit for a step with no part of its own. */
-export function stepStill(generation: UnitGeneration, stepId: string | undefined, unit: UnitOptions = defaultUnit): StagePicture {
+/** A picture of the work itself, off the unit, for each kind of scrubber the run can record. */
+type WorkPictures = Readonly<Record<Media, { readonly name: string; readonly label: string }>>;
+
+/**
+ * The Assembly steps done on the canister before it is mounted. What goes in, and which way the bore
+ * plug faces, differ between an EAC and sorb.
+ */
+const WORK: Readonly<Record<string, WorkPictures>> = {
+  "load-scrubber": {
+    cartridge: { name: "load-eac", label: STAGE.loadEac },
+    granular: { name: "load-sorb", label: STAGE.loadSorb },
+  },
+  "bore-plug": {
+    cartridge: { name: "bore-plug-eac", label: STAGE.borePlugEac },
+    granular: { name: "bore-plug-sorb", label: STAGE.borePlugSorb },
+  },
+  "install-head": {
+    cartridge: { name: "install-head", label: parts.head },
+    granular: { name: "install-head", label: parts.head },
+  },
+  "install-lid": {
+    cartridge: { name: "install-lid-eac", label: parts.lid },
+    granular: { name: "install-lid-sorb", label: parts.lid },
+  },
+};
+
+/**
+ * The part a checklist step is about, or the whole unit for a step with no part of its own.
+ * `media` is what the run recorded in its canister. Until it has, the
+ * steps that depend on it show the canister as every other step does.
+ */
+export function stepStill(generation: UnitGeneration, stepId: string | undefined, unit: UnitOptions = defaultUnit, media?: Media): StagePicture {
+  const work = stepId !== undefined && media !== undefined && Object.hasOwn(WORK, stepId) ? WORK[stepId]?.[media] : undefined;
+  if (work) return { src: file(generation, work.name), label: work.label };
   const covered = stepId === undefined ? [] : partsForStep(stepId);
   const [first] = covered;
   if (covered.length > 1) return { src: file(generation, "valves"), label: covered.map((part) => parts[part]).join(", ") };

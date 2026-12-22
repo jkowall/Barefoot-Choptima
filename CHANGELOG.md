@@ -23,6 +23,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 ### Changed
 
 - A new design. A picture of your unit leads the screens, and in a run the picture shows the part the step is about. The default theme is dark throughout, with a soft light behind the unit. Text is larger, there are fewer boxes and small labels, and Sunlight is a true white. The pictures are illustrations and never show the state of your unit.
+- Assembly steps 9 to 12 show the canister off the unit, as it is when you do them: the EAC marked with a line and going in, or the canister filled with sorb; the bore plug nut and which way it faces for each; and the head and lid pressed on together. Show 3D plays each one, and the cartridge, bore plug nut, top plate and spring are modeled in more detail.
 - Today fits its first screen: the time since your last build, the day's lists in order with where each stands, and one button for what comes next.
 - While you run a list the navigation is out of the way, readings sit side by side with their shared hint said once, and All steps is a screen of its own.
 - Back, beside the main button of each step, opens the step before it, and Next step comes forward again. Looking back records nothing and keeps what you typed. Back in setup keeps your choices too.

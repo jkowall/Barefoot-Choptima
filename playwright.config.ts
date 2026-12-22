@@ -69,6 +69,11 @@ async function previewPort(): Promise<number> {
 // Locally nothing changes.
 const ci = !!process.env.CI;
 
+// Every run shows the 3D model, and drawing it in software takes most of a test's time. So WebGL is
+// off, and a run keeps its still picture, as on a device that has none. The files that look at the
+// model turn it on (`withModel` in tests/ui/app.ts).
+const args = ["--disable-3d-apis", ...(ci ? ["--webgl-antialiasing-mode=none"] : [])];
+
 const port = await previewPort();
 process.env.PLAYWRIGHT_PORT = String(port);
 const baseURL = `http://127.0.0.1:${port}`;
@@ -93,7 +98,7 @@ export default defineConfig({
     browserName: "chromium",
     launchOptions: {
       ...(chrome ? { executablePath: chrome } : {}),
-      ...(ci ? { args: ["--webgl-antialiasing-mode=none"] } : {}),
+      args,
     },
     locale: "en-US",
     timezoneId: "America/New_York",

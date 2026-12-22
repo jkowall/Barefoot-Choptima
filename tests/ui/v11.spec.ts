@@ -1,9 +1,9 @@
 /** Browser tests for the web-only v1.1 items: the Preflight tag and the links to the other Barefoot apps. */
 import { expect, test } from "@playwright/test";
-import { acceptAndSetUp, fakeClock, openFresh, openSetting, openStatusView } from "./app";
+import { acceptAndSetUp, openFresh, openSetting, openStatusView } from "./app";
 
 test("a Preflight tag opens Today with a prompt that starts nothing until the diver taps", async ({ page }) => {
-  await fakeClock(page);
+  await page.clock.install({ time: new Date("2026-12-19T08:00:00-05:00") });
   await page.goto("/#/preflight");
   // First run cannot be bypassed: the tag's address shows first run, then the prompt after it.
   await acceptAndSetUp(page, "Second generation");

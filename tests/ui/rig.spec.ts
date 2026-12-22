@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptAndSetUp, activeStepKey, activeStepNumber, completeActive, holdableChanges, holdChanges, openFresh, openSetting, runUntil, SURVIVAL_VALUES } from "./app";
+import { acceptAndSetUp, activeStepKey, activeStepNumber, completeActive, holdableChanges, holdChanges, openFresh, openSetting, runUntil, SURVIVAL_VALUES, withModel } from "./app";
+
+test.use(withModel);
 
 const equipment = (page: Page) => page.getByRole("region", { name: "3D equipment" });
 const button = (page: Page, name: string) => equipment(page).getByRole("button", { name, exact: true });

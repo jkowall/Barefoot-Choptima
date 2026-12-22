@@ -2,22 +2,20 @@
  * Shared steps for the app's browser tests: first run, and driving a list one step at a time the
  * way a diver does. Every value is typed into its field; nothing is completed in bulk.
  */
-import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page, type test } from "@playwright/test";
 
 export const START = new Date("2026-12-19T08:00:00-05:00");
 
-/**
- * A clock the test moves on, installed before the app loads. It calls back for every frame it skips,
- * and in a run each of those would draw the 3D model once more, so the model's motion is off.
- */
-export async function fakeClock(page: Page, time: Date = START): Promise<void> {
-  await page.clock.install({ time });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-}
+/** `test.use(withModel)`: the file's tests look at the 3D model, so they run with WebGL (see playwright.config.ts). */
+export const withModel: Parameters<typeof test.use>[0] = {
+  launchOptions: [async ({ launchOptions }, use) => {
+    await use({ ...launchOptions, args: launchOptions.args?.filter((arg) => arg !== "--disable-3d-apis") });
+  }, { scope: "worker" }],
+};
 
-/** A fresh device, on the fake clock, so every stamp uses it. */
+/** A fresh device: the fake clock is installed before the app loads, so every stamp uses it. */
 export async function openFresh(page: Page, time: Date = START): Promise<void> {
-  await fakeClock(page, time);
+  await page.clock.install({ time });
   await page.goto("/");
 }
 

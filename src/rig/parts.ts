@@ -64,7 +64,8 @@ export function assemblyOf(part: PartId): PartId {
   }
 }
 
-export const recordLinks: Partial<Record<PartId, "cells" | "electronics" | "gas" | "scrubber">> = {
+export type RecordGroup = "cells" | "electronics" | "gas" | "scrubber";
+export const recordLinks: Partial<Record<PartId, RecordGroup>> = {
   cells: "cells", power: "electronics", electronics: "electronics", controller: "electronics",
   oxygen: "gas", regulator: "gas", gasLines: "gas", scrubber: "scrubber",
 };

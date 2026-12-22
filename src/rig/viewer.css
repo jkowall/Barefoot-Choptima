@@ -9,9 +9,10 @@
   container-type: inline-size;
 }
 .rig, .rig-step, .rig-setup { font-size: var(--bf-text-sm); }
+/* The explorer is a screen of its own, edge to edge. */
+.rig { overflow: clip; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); background: var(--bf-bg); }
 /* The rig setup in Settings: the explorer's controls in one column of the screen. */
 .rig-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bf-space-4); max-width: 36rem; }
-.rig { overflow: clip; }
 .rig-top, .rig-row, .rig-bottom, .rig-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -20,7 +21,24 @@
   gap: var(--bf-space-2);
 }
 .rig-top { padding: var(--bf-space-4) var(--bf-space-5); border-bottom: 1px solid var(--bf-line); }
-.rig-top h2 { margin-top: var(--bf-space-1); font-size: var(--bf-text-xl); }
+.rig-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bf-space-1) var(--bf-space-4); }
+.rig-title h1 { font-size: var(--bf-text-xl); font-weight: 600; }
+.rig-title .bf-stage__link {
+  display: inline-flex;
+  min-height: var(--bf-target-min);
+  align-items: center;
+  gap: var(--bf-space-2);
+  padding: 0 14px 0 var(--bf-space-2);
+  border: 1px solid var(--bf-line-strong);
+  border-radius: var(--bf-radius-lg);
+  background: var(--bf-surface-1);
+  color: var(--bf-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rig-title .bf-stage__link:hover { background: var(--bf-surface-2); }
+.rig-title .bf-stage__link .bf-icon { width: 20px; height: 20px; }
 .rig-pills {
   display: flex;
   gap: 3px;
@@ -268,3 +286,15 @@
 .rig-stages { display: grid; gap: var(--bf-space-2); }
 .rig-stage-list { display: grid; gap: var(--bf-space-3); margin: 0; padding: 0; list-style: none; }
 .rig-stage { display: grid; gap: var(--bf-space-2); padding-bottom: var(--bf-space-3); border-bottom: 1px solid var(--bf-line); }
+
+/* From 900 px the explorer fills the window: the model takes what its controls leave, and a long
+   panel scrolls beside it. */
+@media (min-width: 900px) {
+  .rig { display: flex; height: 100%; flex-direction: column; }
+  .rig-top { padding: var(--bf-space-2) max(var(--bf-content-pad), env(safe-area-inset-right)) var(--bf-space-2) max(var(--bf-content-pad), env(safe-area-inset-left)); }
+  .rig-main { min-height: 0; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) clamp(20rem, 27vw, 26rem); grid-template-rows: minmax(0, 1fr); }
+  .rig-studio .rig-preview { min-height: 0; }
+  .rig-panel { overflow-y: auto; padding: var(--bf-space-5) max(var(--bf-space-5), env(safe-area-inset-right)) var(--bf-space-5) var(--bf-space-5); }
+  .rig-tray { flex: none; max-height: 9rem; overflow-y: auto; }
+  .rig-bottom { flex: none; padding-inline: var(--bf-content-pad); }
+}

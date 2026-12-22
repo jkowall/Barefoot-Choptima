@@ -32,8 +32,12 @@ export interface AppShellProps {
   readonly onNavigate?: (route: RouteKey, event: MouseEvent<HTMLAnchorElement>) => void;
   /** Hides the navigation while a list is run: the stage carries the way out. */
   readonly focused?: boolean;
-  /** How wide the stage's column is from 900 px. */
-  readonly stage?: "wide" | "narrow";
+  /**
+   * Where the stage's picture stands from 900 px. "side": in a column on the right, where it says
+   * something about the panel beside it. "top": the title row alone, over the panel. "none": the
+   * screen has no stage and fills the window.
+   */
+  readonly stage?: "side" | "top" | "none";
   /** The screen: a Stage, which holds the title, then its panel. */
   readonly children: ReactNode;
   readonly footer?: ReactNode;
@@ -50,10 +54,11 @@ function skipToMain(event: MouseEvent<HTMLAnchorElement>): void {
 
 /**
  * The application frame. Under 900 px the stage tops the screen and a navigation bar sits at the
- * bottom, inside the safe-area insets. From 900 px the stage is a column on the left, and the
- * navigation a row of words over the panel. Navigation uses fixed hash routes only.
+ * bottom, inside the safe-area insets. From 900 px the navigation is a row of words along the top and
+ * every screen starts at the same left edge, with the picture, where there is one, on the right.
+ * Navigation uses fixed hash routes only.
  */
-export function AppShell({ active, navigation = DEFAULT_NAVIGATION, onNavigate, focused = false, stage = "wide", children, footer }: AppShellProps) {
+export function AppShell({ active, navigation = DEFAULT_NAVIGATION, onNavigate, focused = false, stage = "side", children, footer }: AppShellProps) {
   const link = (item: NavigationItem, place: "top" | "bottom") => (
     <a
       aria-current={item.key === active ? "page" : undefined}

@@ -24,6 +24,10 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 - Your rig setup is a row in Settings: the bag color, oxygen cylinder, controller, displays, scrubber, tanks, BCD, regulators, and stage cylinders, with the 3D model on request. The rig explorer no longer has an Equipment tab and links there instead.
 - A new design. A picture of your unit leads the screens, and in a run the picture shows the part the step is about. The default theme is dark throughout, with a soft light behind the unit. Text is larger, there are fewer boxes and small labels, and Sunlight is a true white. The pictures are illustrations and never show the state of your unit.
+- Assembly steps 9 to 12 show the canister off the unit, as it is when you do them: the EAC marked with a line and going in, or the canister filled with sorb; the bore plug nut and which way it faces for each; and the head and lid pressed on together. Show 3D plays each one, and the cartridge, bore plug nut, top plate and spring are modeled in more detail.
+- The rig explorer is a screen of its own that fills the window, with a Back button to where you opened it and nothing from Status in it.
+- In the rig explorer the model stays where it is when you select a part. The part is highlighted in place and whatever covers it turns see-through. Focus part and Isolate zoom to it. With the diver shown, the whole diver stays in the middle.
+- On a wide window every screen starts at the same left edge, so opening a run no longer shifts everything to the right. The picture stands on the right on Today, in a run, and in setup, and the other screens use the full width.
 - Today fits its first screen: the time since your last build, the day's lists in order with where each stands, and one button for what comes next.
 - While you run a list the navigation is out of the way, readings sit side by side with their shared hint said once, and All steps is a screen of its own.
 - Back, beside the main button of each step, opens the step before it, and Next step comes forward again. Looking back records nothing and keeps what you typed. Back in setup keeps your choices too.

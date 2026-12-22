@@ -7,7 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { acceptAndSetUp, openFresh, openSetting } from "./app";
 
-const SCREENS = ["today", "maintenance", "cells", "status", "history", "settings"] as const;
+const SCREENS = ["today", "maintenance", "cells", "status", "history", "settings", "explorer"] as const;
 /** The rows of Settings that open as screens in a browser. */
 const SETTINGS_ROWS = ["Your unit", "Rig setup", "Appearance", "Diver and unit", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Storage", "Export and import", "About"] as const;
 

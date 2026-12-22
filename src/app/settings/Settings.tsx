@@ -16,7 +16,7 @@ import {
 } from "../../storage";
 import type { Settings } from "../../storage";
 import type { UnitGeneration } from "../../checklists/types";
-import { Button, Callout, ChevronRightIcon, ConfirmDialog, DocumentIcon, InlineFlag, NumberField, SegmentedChoice, Stage, TextField, Toggle, UnofficialNotice, type StagePicture } from "../../ui";
+import { Button, Callout, ChevronRightIcon, ConfirmDialog, DocumentIcon, InlineFlag, NumberField, SegmentedChoice, Stage, TextField, Toggle, UnofficialNotice } from "../../ui";
 import { canPrint } from "../../platform/print";
 import { subscriptionGates } from "../../platform/subscription";
 import { ACCOUNT } from "../../auth";
@@ -27,12 +27,11 @@ import { navigate } from "../hooks";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { SIBLING_APPS } from "../siblings";
 import { BackLink } from "../StageLink";
-import { partStill, unitStill } from "../stills";
 import { DEFAULT_IDLE_GAP_SECONDS, exportEverything, exportRunsCsv, idleThreshold, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
 import { SubscriptionPanel } from "../subscription/Paywall";
 import { TagPanel } from "../tag/TagPanel";
-import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, NAV, SETTINGS, SIBLINGS, STAGE, STORAGE, SUBSCRIPTION, TAG } from "../words";
+import { APPEARANCE, ERRORS, EXPORT, FIRST_RUN, IMPORT, MAINTENANCE, NAV, SETTINGS, SIBLINGS, STORAGE, SUBSCRIPTION, TAG } from "../words";
 import { AccountPanel, accountValue, showHeading, useAccount, type Account } from "./Account";
 import { saveText } from "./download";
 import { ImportPanel } from "./ImportPanel";
@@ -210,24 +209,20 @@ export function SettingsScreen() {
   }, [section, dismiss]);
 
   if (settings?.generation === undefined) return null;
-  const unit = unitStill(settings.generation, settings.rig?.unit);
   if (section === undefined) {
     return (
       <>
-        <Stage back={<BackLink to="today" />} illustration={STAGE.illustration} picture={unit} size="band" title={NAV.settings} />
+        <Stage back={<BackLink to="today" />} size="band" title={NAV.settings} />
         <div className="bf-screen bf-settings"><SettingsList account={account} settings={settings} /></div>
       </>
     );
   }
-  const picture: StagePicture = section === "thresholds" ? partStill(settings.generation, "cells") : unit;
   const signedIn = section === "account" && account.view.kind === "signed-in";
   return (
     <>
       <Stage
         back={<BackLink to="settings" />}
-        illustration={STAGE.illustration}
         note={signedIn ? ACCOUNT.signedIn : undefined}
-        picture={picture}
         size="band"
         title={SECTION_TITLES[section]}
         titleId={HEADING_ID}

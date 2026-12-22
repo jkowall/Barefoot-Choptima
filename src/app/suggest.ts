@@ -77,10 +77,12 @@ function mayBeLast(runs: readonly RunState[], clocks: ClockOrder): readonly RunS
  * of the same device can have come after one of these and be misdated itself, and then this one is all
  * that shows the doubt. So are those that may have come after another Post Dive in such doubt, whether
  * or not a build came after that one: end-of-day items can have closed the day it was in. One that a
- * Preflight of its own device followed is not: that day went on.
+ * Preflight of its own device followed is not, since that day went on, but only while that Preflight
+ * or a later run of the device may be the last: else this one is all that is left of the doubt.
  */
 function divesInDoubt(runs: readonly RunState[], asked: readonly RunState[]): readonly RunState[] {
-  const wentOn = (state: RunState) => runs.some((other) => other.kind === "preflight" && deviceOf(other.lastWorkHlc) === deviceOf(state.lastWorkHlc) && laterFirst(other, state) < 0);
+  const followed = (later: RunState, state: RunState) => deviceOf(later.lastWorkHlc) === deviceOf(state.lastWorkHlc) && laterFirst(later, state) < 0;
+  const wentOn = (state: RunState) => runs.some((other) => other.kind === "preflight" && followed(other, state) && asked.some((last) => last === other || followed(last, other)));
   const mayFollow = (state: RunState, other: RunState) => BY_THEMSELVES.mayFollow(lastWork(state), lastWork(other));
   let open = runs.filter((state) => state.kind === "postDive");
   const found: RunState[] = [];

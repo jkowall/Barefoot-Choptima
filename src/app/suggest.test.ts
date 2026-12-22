@@ -391,6 +391,17 @@ describe("build facts", () => {
     expect(suggestNext(done, NOW, DAY, [], seenIn(...done))).toMatchObject({ reason: "after-dive", primary: { kind: "survival" } });
   });
 
+  it("keeps the doubt that a misdated dive shows when the Preflight after it is taken to be earlier", () => {
+    const at = (time: string, day = 19) => `2026-12-${String(day)}T${time}:00.000Z`;
+    const stamp = (time: string, counter: number, device: string, day: number) => `${String(Date.parse(at(time, day)))}-000${String(counter)}-${device}`;
+    const build = run("assembly", at("10:00"), { stamp: stamp("10:00", 1, "device1", 22) });
+    const preflight = run("preflight", at("09:00"), { stamp: stamp("11:00", 1, "device2", 21) });
+    for (const [sectionIds, kind] of [[[AFTER_DIVE_SECTION], "survival"], [[END_OF_DAY_SECTION], "assembly"]] as const) {
+      const dive = run("postDive", at("11:00", 21), { sectionIds, stamp: stamp("11:00", 0, "device2", 21) });
+      expect(suggestNext([build, dive, preflight], NOW, DAY, [], seenIn(build, dive, preflight))).toMatchObject({ reason: "order-unknown", primary: { kind } });
+    }
+  });
+
   it("speaks of the clocks only when they leave open whether the dive followed a build", () => {
     const at = (time: string) => `2026-12-19T${time}:00.000Z`;
     const stamp = (time: string, counter: number, device: string) => `${String(Date.parse(at(time)))}-000${String(counter)}-${device}`;

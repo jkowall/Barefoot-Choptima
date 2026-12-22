@@ -888,7 +888,7 @@ export const DIVE_LOG = {
   thresholdsTitle: "Comparison thresholds",
   thresholdsNote: "For this comparison only; nothing is saved. The defaults are this app's starting point, not a published limit.",
   percentLabel: "PPO2 apart by more than",
-  percentHint: (min: string, max: string) => `A share of the middle reading, from ${min}% to ${max}%, in whole percent.`,
+  percentHint: (min: string, max: string) => `A share of the middle reading (the average when there are two), from ${min}% to ${max}%, in whole percent.`,
   secondsLabel: "For at least",
   secondsHint: (min: string, max: string) => `From ${min} to ${max} seconds.`,
   refused: "Not used. Type a value inside the bounds.",

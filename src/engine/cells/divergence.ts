@@ -40,13 +40,10 @@ export function gapBefore(samples: readonly DiveLogSample[], index: number): boo
   const sample = samples[index];
   const previous = samples[index - 1];
   if (sample === undefined || previous === undefined) return false;
-  return sample.afterGap === true || !withinInterval(previous.seconds, sample.seconds);
+  // The same rounding allowance as the thresholds: 65.9 - 5.9 is exactly 60 seconds, not a gap.
+  return sample.afterGap === true || sample.seconds - previous.seconds - DIVERGENCE_MAX_SAMPLE_GAP_SECONDS > GAP_TOLERANCE;
 }
 const GAP_TOLERANCE = 1e-9;
-/** The same rounding allowance as the thresholds: 65.9 - 5.9 is exactly 60 seconds, not a gap. */
-function withinInterval(from: number, to: number): boolean {
-  return to - from - DIVERGENCE_MAX_SAMPLE_GAP_SECONDS <= GAP_TOLERANCE;
-}
 
 /**
  * Differences are computed in binary floating point, so 1.2 - 1 is a hair under 0.2. A gap
@@ -119,7 +116,7 @@ function median(values: readonly number[]): number {
   return sorted.length % 2 === 1 ? sorted[middle] ?? 0 : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-interface Open { readonly key: string; readonly kind: DivergenceStretch["kind"]; readonly cells: readonly number[]; readonly from: number; to: number; readonly fromSample: number; toSample: number; largest: Largest; /** The cells with a reading at toSample. */ present: string }
+interface Open { readonly key: string; readonly kind: DivergenceStretch["kind"]; readonly cells: readonly number[]; readonly from: number; to: number; readonly fromSample: number; toSample: number; largest: Largest }
 
 /**
  * Compare the cells sample by sample. `cells` names the cell numbers the log maps (0 is cell 1);
@@ -151,9 +148,6 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
       open = new Map();
     }
     const present = sample.values.flatMap((value, cell) => (value === undefined ? [] : [{ cell, value }]));
-    const presentKey = present.map((item) => item.cell).join(" ");
-    // Pairs still apart by their own lower reading, though not by this sample's middle reading.
-    const held = new Set<string>();
     const apart = new Map<string, { kind: DivergenceStretch["kind"]; cells: number[]; gap: Gap }>();
     // The one reference for every comparison at this sample: the median of three or more readings,
     // or the mean of two. Pairs are measured against it too, so a cell within the threshold of the
@@ -169,43 +163,27 @@ export function compareCells(samples: readonly DiveLogSample[], thresholds: Dive
       compared++;
     }
     // Every pair of readings present is tracked on its own, whatever the number of readings, so a
-    // reading that drops out or returns for a moment never breaks a disagreement the other two still show.
+    // reading that drops out or returns does not by itself end a disagreement the other two still
+    // show. It does move the middle reading, and a pair that then falls inside the threshold ends.
     for (const [i, a] of present.entries()) {
       for (const b of present.slice(i + 1)) {
-        const key = `pair-${String(a.cell)}-${String(b.cell)}`;
         const gap = gapOver(Math.abs(a.value - b.value), middle, thresholds);
-        if (gap === undefined) {
-          if (gapOver(Math.abs(a.value - b.value), Math.min(a.value, b.value), thresholds) !== undefined) held.add(key);
-        } else apart.set(key, { kind: "disagree", cells: [a.cell, b.cell], gap });
+        if (gap !== undefined) apart.set(`pair-${String(a.cell)}-${String(b.cell)}`, { kind: "disagree", cells: [a.cell, b.cell], gap });
       }
     }
     longestSpan = Math.max(longestSpan, sample.seconds - spanStart);
     const next = new Map<string, Open>();
     for (const [key, item] of apart) {
-      let running = open.get(key);
-      // A pair held open below is not joined to a sample past the longest interval either.
-      if (running !== undefined && !withinInterval(running.to, sample.seconds)) {
-        close(running);
-        running = undefined;
-      }
-      if (running === undefined) next.set(key, { key, kind: item.kind, cells: item.cells, from: sample.seconds, to: sample.seconds, fromSample: index, toSample: index, largest: { percent: item.gap.percent, percentAt: index, bar: item.gap.bar, barAt: index }, present: presentKey });
+      const running = open.get(key);
+      if (running === undefined) next.set(key, { key, kind: item.kind, cells: item.cells, from: sample.seconds, to: sample.seconds, fromSample: index, toSample: index, largest: { percent: item.gap.percent, percentAt: index, bar: item.gap.bar, barAt: index } });
       else {
         running.to = sample.seconds;
         running.toSample = index;
         running.largest = larger(running.largest, item.gap, index);
-        running.present = presentKey;
         next.set(key, running);
       }
     }
-    // Another cell's reading dropping out or returning moves the middle reading, and that alone can
-    // put a pair just inside the threshold. Such a pair stays open for as long as the longest
-    // interval between samples, without counting these samples as its end. With the same cells
-    // present, a pair inside the threshold ends at once.
-    for (const [key, item] of open) {
-      if (next.has(key)) continue;
-      if (held.has(key) && item.present !== presentKey && withinInterval(item.to, sample.seconds)) next.set(key, item);
-      else close(item);
-    }
+    for (const [key, item] of open) if (!next.has(key)) close(item);
     open = next;
   }
   for (const item of open.values()) close(item);

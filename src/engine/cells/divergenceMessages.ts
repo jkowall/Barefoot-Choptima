@@ -76,14 +76,14 @@ const DISAGREE_CAUSES = [
 ];
 
 /**
- * "25% (0.30 bar)", with `of` after the percentage. When the two were largest at different times,
+ * "25% (0.30 bar)", with `of` after the percentage. When the two were largest at different samples,
  * each is stated on its own; with a middle reading of 0, which has no percentage, the bar is.
  */
 function largestDifference(stretch: DivergenceStretch, of = ""): string {
   const bar = `${formatGap(stretch.largestBar)} bar`;
   if (!Number.isFinite(stretch.largestPercent)) return `${bar}, with a middle reading of 0 at least once`;
   const percent = `${formatGapPercent(stretch.largestPercent)}${of}`;
-  return stretch.largestTogether ? `${percent} (${bar})` : `${percent} and, at another time, by up to ${bar}`;
+  return stretch.largestTogether ? `${percent} (${bar})` : `${percent} and, in another sample, by up to ${bar}`;
 }
 
 export function describeStretch(stretch: DivergenceStretch, thresholds: DivergenceThresholds): CellMessage {

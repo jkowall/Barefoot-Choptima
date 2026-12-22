@@ -8,7 +8,7 @@ When you finish or abandon a list, the runner shows a summary, in this order:
 
 1. The title ("Assembly finished", "Assembly abandoned", "finished with open steps", "records clash", "records incomplete", or "records not checked"), when it started and finished, how long it took, the diver, unit serial, location, and buddy where recorded, and a link to the official document.
 2. Counts of completed steps, skipped steps, timers finished early, and values outside their range.
-3. Every range flag and slow-response mark.
+3. Every range flag, and on an older run every cell you marked "slow to respond".
 4. For a list with cell readings, the cell check, with the thresholds the run recorded, each marked "default" or as differing from the default. See [Cells](cells.md#the-cell-check).
 5. Skipped steps with their reasons, and timers finished early with how long each had run against its minimum, and the reason.
 6. Acknowledgements in words: a cell that was expired when the run started, with its position, serial, and expiry date, or a build that was missing or older than your stale-build setting. Then notes and anomalies.

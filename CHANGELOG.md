@@ -26,6 +26,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Changed
 
+- The oxygen step of Assembly and Survival no longer has the four "slow to respond" boxes. A list started before this change keeps them, with anything you marked.
 - Your unit and your rig are one row in Settings, Unit and rig: the generation, serial, and pressure unit, then the bag color, oxygen cylinder, controller, displays, and scrubber, then the tanks, BCD, regulators, and stage cylinders. The unit serial moved there from Diver and unit, which is now Diver. The rig explorer no longer has an Equipment tab and links there instead.
 - A new design. A picture of your unit leads the screens, and in a run the picture shows the part the step is about. The default theme is dark throughout, with a soft light behind the unit. Text is larger, there are fewer boxes and small labels, and Sunlight is a true white. The pictures are illustrations and never show the state of your unit.
 - Assembly steps 9 to 12 show the canister off the unit, as it is when you do them: the EAC marked with a line and going in, or the canister filled with sorb; the bore plug nut and which way it faces for each; and the head and lid pressed on together. Show 3D plays each one, and the cartridge, bore plug nut, top plate and spring are modeled in more detail.

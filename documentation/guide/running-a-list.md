@@ -93,7 +93,7 @@ The note says this is the app's explanation and not the manufacturer's text. It 
 The app marks anything the manufacturer's list for your generation does not have, wherever it is shown, with the words "Added by this app".
 
 - **One added step.** On a second generation unit, the Post Dive section "Right after the dive" has a power-down step after the six printed items. The printed list has no such item, and the first generation list does. The step shows its mark and a sentence saying where it comes from.
-- **Added fields.** A field is added when the official item prints no blank for the value, for example the fourth cell position 3H, the "slow to respond" marks, the leak-down pressures at Assembly step 27, and the fields on Survival and Post Dive. The mark sits beside the field's label. A step in which every field is added says so once.
+- **Added fields.** A field is added when the official item prints no blank for the value, for example the fourth cell position 3H, the leak-down pressures at Assembly step 27, and the fields on Survival and Post Dive. The mark sits beside the field's label. A step in which every field is added says so once.
 - **Added or applied ranges.** On Survival, which prints no ranges, the app applies the manufacturer's Assembly ranges to the same readings, and the flag says so. Where no official list prints a range for a reading (cell 3H), the app applies one, and the flag says so.
 - **Pause points, timer labels, and rechecks** are also this app's.
 

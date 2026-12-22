@@ -10,13 +10,11 @@
  * Sections are pause points this project added. The official list has no groups.
  *
  * Fields. The official list has a blank for every value recorded here except these, which carry
- * `origin: "app"`: cell 3H in steps 4 and 15, the slow-response marks in step 15, and the two
- * pressures of step 27. The four fields of step 8 each stand for a blank the official item prints:
+ * `origin: "app"`: cell 3H in steps 4 and 15, and the two pressures of step 27. The four fields of step 8 each stand for a blank the official item prints:
  * the two tick marks for the kind, the type, the two tick marks for the condition, and the minutes.
  */
 import {
   cellMillivoltFields,
-  cellSlowResponseFields,
   EXTERNAL_BATTERY_VOLTS,
   externalBatteryField,
   internalBatteryField,
@@ -105,7 +103,7 @@ const ASSEMBLY_SECTIONS: readonly SectionDefinition[] = [
         id: "cells-in-oxygen",
         officialNumber: 15,
         reverifyOnResume: false,
-        fields: [...cellMillivoltFields("oxygen"), ...cellSlowResponseFields()],
+        fields: cellMillivoltFields("oxygen"),
       },
     ],
   },
@@ -181,7 +179,7 @@ export const ASSEMBLY_GEN1: ChecklistDefinition = {
   id: "assembly.gen1",
   kind: "assembly",
   generation: "gen1",
-  structureVersion: 6,
+  structureVersion: 7,
   source: ASSEMBLY_CHECKLIST_2024,
   sections: ASSEMBLY_SECTIONS,
   redoSequence: ASSEMBLY_REDO_SEQUENCE,
@@ -192,7 +190,7 @@ export const ASSEMBLY_GEN2: ChecklistDefinition = {
   id: "assembly.gen2",
   kind: "assembly",
   generation: "gen2",
-  structureVersion: 6,
+  structureVersion: 7,
   source: GEN2_MANUAL,
   sections: ASSEMBLY_SECTIONS,
   redoSequence: ASSEMBLY_REDO_SEQUENCE,

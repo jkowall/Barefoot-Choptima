@@ -76,6 +76,7 @@ export function cellMillivoltText(gas: ReadingGas, borrowedFromAssembly = false)
   };
 }
 
+/** Shown only by the released versions that had these marks (`released.ts`). */
 export const CELL_SLOW_RESPONSE_TEXT: Readonly<Record<string, FieldText>> = {
   "cell-1-slow": { label: "Cell 1 slow to respond" },
   "cell-2-slow": { label: "Cell 2 slow to respond" },

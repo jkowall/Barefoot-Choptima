@@ -103,7 +103,7 @@ The summary of a completed or abandoned run, in this order:
 
 1. The title (for a run whose records clash, "records clash" in place of "finished" or "abandoned", "records incomplete" for one whose records are, and "records not checked" for one that could not be checked, with the clash caution and its list, engine.md 5.17), when it started and finished, how long it took, the diver, unit serial, location, and buddy from the run's header (each only when recorded; a run with no header record shows none), and the official document link.
 2. Counts of completed and skipped steps, timers finished early, and values outside their range.
-3. Every range flag and slow-response mark, and the content's used-sorb alert for a step that recorded sorb and used together, in its own severity.
+3. Every range flag, every slow-response mark on a run whose list version had them, and the content's used-sorb alert for a step that recorded sorb and used together, in its own severity.
 4. For a list with cell readings, the cell check in the words `describeLinearityResult` produces from `runLinearity` with the thresholds the run recorded, and those thresholds marked default or different.
 5. Skipped steps with their reasons; timers finished early with how long each ran, its minimum, and the reason. For a timer that ran across two devices' clocks (engine.md 7.6) the line says that the time run is not known, with the minimum and the reason. A timer whose time is not known is listed that way when it has no early finish to list it under, too.
 6. Acknowledgements in words (an expired cell's position, serial, and expiry date; how old the last build was and the stale-build setting then, or that none was recorded), notes, and anomalies.

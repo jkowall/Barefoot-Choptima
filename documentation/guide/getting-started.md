@@ -24,7 +24,7 @@ The first time you open the app on a device, it shows two screens, and nothing e
 2. **Your unit.** You choose:
    - **Unit generation:** First generation or Second generation. There is no default, because the lists differ between generations and new runs use your choice.
    - **Pressure unit:** bar or psi. There is no default. Pressures are recorded in the unit you choose here, exactly as you type them. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A recorded value is never converted.
-   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports, and sent nowhere. They appear on the printed [build sheet](history.md).
+   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. The diver name is sent nowhere, and the serial would be sent only by syncing, which is not switched on yet. They appear on the printed [build sheet](history.md).
 
    "Save and continue" opens [Today](today.md).
 

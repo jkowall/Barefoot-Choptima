@@ -46,7 +46,7 @@ Every value is stored in an envelope `{ v, value }`. `v` is the record format ve
 
 - **Events** are keyed by id. Appending the same event again is harmless: one record, reported as `present`. An event whose id is already stored with different content is rejected as `conflicting-event` (engine.md 3.2), and the stored event is kept.
 - **Cell events** follow the same storage rule. If two different cell events sharing an id still reach the cell fold (for example both in one list handed to it), the fold settles it the way the run fold does: the lower stamp is kept, then the lower canonical JSON. The cell fold does not report it yet, because `CellState` has no anomaly list.
-- **Records** (run records, cell records, reminders, settings) merge field by field, last write wins by each field's own stamp ([Sync](sync.md), section 4; `src/storage/merge.ts`). A record without field stamps, as 0.1.0 wrote, takes its `updated` as the stamp of every value it holds, and a value it lacks removes nothing. The diver name, the unit serial, and a run's diver, serial, location, and buddy have no stamps: an import takes them from the version with the later `updated`, and under one stamp a value stands over an empty one. The exception is the tombstone, below. **Drafts** merge as a whole by their `updated` stamp; a stored one with an equal or later stamp is kept.
+- **Records** (run records, cell records, reminders, settings) merge field by field, last write wins by each field's own stamp ([Sync](sync.md), section 4; `src/storage/merge.ts`). A record without field stamps, as 0.1.0 wrote, takes its `updated` as the stamp of every value it holds, and a value it lacks removes nothing. The diver name and a run's diver, location, and buddy never leave the device in sync; their stamps are kept apart (`fieldStamps.deviceOnly`), and an import merges them by those like the rest. The exception is the tombstone, below. **Drafts** merge as a whole by their `updated` stamp; a stored one with an equal or later stamp is kept.
 - **Local writes.** Every write of such a record reads and changes the stored one in one transaction, and stamps only the fields whose value it changes (sync.md 4.3). The cell form and the reminder form pass the version they opened with: when the stored one holds another value or stamp by then, nothing is written and the form says so.
 - **Rule 8.7 across devices.** A merge keeps every event, and the fold applies them in stamp order, whichever device made them. Readings typed but not recorded are spent by a reopening that names their step (Records and versioning, above).
 - **Clashes.** A merge can bring together entries of two devices that each went on with a run without the other's. The merge stores them all; engine.md rule 5.17 lists them, and the app shows such a run as unresolved and never counts it as a finished list. A file that holds part of a run is stored too, and the run reads as incomplete until the rest arrives, when an entry it holds names one it lacks. A part that ends before the missing entries, or a part of a run that version 0.1.0 recorded, can go unnoticed (engine.md 5.17, "What it does not cover"). Storage decides nothing here.
@@ -74,7 +74,8 @@ Deleting a run is the diver removing their own data, and it is the one case wher
   - **Past 24 hours and up to 10 years** (`IMPORT_CLOCK_LIMIT_MS`, 10 years of 365.25 days): refused with `future-stamps` and `overridable: true`, and nothing is written. Importing again with `allowFutureStamps: true` goes through. This band keeps a diver's own export recoverable when the device that made it had the wrong date, or when this device's clock is behind.
   - **Past 10 years**: always refused, with `overridable: false`, whatever the option. No real device date is that far off, and a stamp near the clock's maximum (year 2286) would leave this device unable to issue a stamp, so no step could be recorded.
 - After an import accepted with `allowFutureStamps`, the clock has observed the latest stamp. Until the real time passes it, this device stamps every new event and record just after that time, so new records sort after the imported ones. Their instants (`at`) still come from the wall clock. The report says how many stamps were ahead (`futureStampsAccepted`).
-- `commandContext(threshold)` returns what a command needs in one call: the instant, a fresh stamp, a fresh UUIDv7, and the idle-gap threshold.
+- `commandContext(runId?)` returns what a command needs in one call: the instant, a fresh stamp, a fresh UUIDv7, and the idle-gap threshold, read in the same transaction, or its default (`DEFAULT_IDLE_GAP_SECONDS`) when none is stored. `startContexts(count)` does the same for a start.
+- `readAll()` reads everything the app shows in one transaction, and `readRun(runId)` one run with its record and what sync says of it, so a page that sync stores meanwhile never shows half applied.
 
 ## Export
 
@@ -96,7 +97,7 @@ Deleting a run is the diver removing their own data, and it is the one case wher
 ```
 
 - **Version 2** holds the same lists as version 1. Its events may carry `after`, which says what their device held. Version 0.1.0 does not read it, so it could take a build whose calibration was done again on another device for a finished one. It refuses a version 2 file as one from a newer version instead, and imports nothing from it.
-- **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole. It also carries `partialRuns` when it holds a run that its own device did not show as whole: for each, why (sync.md 8.6). An import takes the list over, so the run does not read as whole there either. A run's log may hold `run.linked` entries (engine.md 4.14).
+- **Version 3** holds the same lists. Its records carry field stamps, and its settings may hold one threshold or signal alone, or no idle-gap threshold, which a build for version 2 refuses to store. This build still reads versions 1 and 2, whole. It also carries `partialRuns` when it holds a run that its own device did not show as whole: for each, why, and from which accounts by their random ids (sync.md 8.6). An import takes the list over, so the run does not read as whole there either. A run's log may hold `run.linked` entries (engine.md 4.14).
 - Records appear without their storage envelopes. `settings` is absent when none were saved.
 - The JSON export is the exact record: every value as stored, nothing escaped or reformatted.
 - A deleted run or cell appears only as its tombstone. None of its events, drafts, or values are exported.
@@ -121,11 +122,11 @@ Seven stores, added in version 4, hold what a syncing device needs beside the re
 
 | Store | Key | Holds |
 | --- | --- | --- |
-| `sync` | `"state"`, and one entry for each notice | The account this device last synced with (a random id), the cursor, the first sync's step, when a sync last finished, and the notices of cells deleted on another device |
+| `sync` | `"state"`, and one entry for each notice | The account this device last synced with (a random id), the cursor, the first sync's step, how many responses were applied, when everything had last arrived and been sent, and the notices of cells deleted on another device |
 | `outbox` | kind, id, stamp | Versions waiting to be sent, each as the exact text that will be sent |
-| `unsent` | kind, id, stamp | Versions that are not sent, with their size and why: too large, refused, or conflicting |
-| `held` | kind, id, stamp, pushing device | Pulled changes this device cannot apply, as pulled, with why |
-| `secondVersions` | kind, id, stamp, pushing device | A second version of an event held here. The folds read both |
+| `unsent` | kind, id, stamp | Versions that are not sent, with their size and why: too large, refused, conflicting, or an event of a run that another account has more of, which waits until the run is whole here |
+| `held` | kind, id, stamp, pushing device | Pulled changes this device cannot apply, as pulled, with why and from which accounts |
+| `secondVersions` | kind, id, stamp, pushing device | A second version of an event held here, with the accounts it came from. The folds read both |
 | `exchanged` | account, kind, id | Which events and tombstones the server of an account has, and whether they were pulled or sent |
 | `runMarks` | run id | Why a run can read as whole here and not be: a pull under way, or what a file said (sync.md 8.6) |
 
@@ -154,7 +155,7 @@ One record, keyed `"settings"`, merged field by field (Merging, above). Each thr
 | Field | Rule | Default for readers |
 | --- | --- | --- |
 | `pressureUnit` | `bar` or `psi` | chosen by the app |
-| `idleGapThresholdSeconds` | optional, whole number from 600 to 86,400 (`IDLE_GAP_MIN_SECONDS`, `IDLE_GAP_MAX_SECONDS`) | chosen by the app |
+| `idleGapThresholdSeconds` | optional, whole number from 600 to 86,400 (`IDLE_GAP_MIN_SECONDS`, `IDLE_GAP_MAX_SECONDS`) | `DEFAULT_IDLE_GAP_SECONDS` in storage |
 | `generation` | optional, `gen1` or `gen2` | none |
 | `rig` | optional, one [equipment preview](rig.md) validated by `isRig` in `src/rig/config.ts`. The `bcd` field accepts `wing`, `halcyon`, `jacket`, `backInflate` or `sidemount`. | matched independent steel LP50 doubles, generic backplate and wing, cartridge, black bag, AL13, standard LP, Petrel 3 and LED HUD |
 | `linearityThresholds` | optional `{ betweenCells, absolute }`, each optional, a number above 0 and at most 1 | `DEFAULT_LINEARITY_THRESHOLDS` in the engine |

@@ -813,6 +813,8 @@ export const SYNC = {
   /** In first run, once the server takes records. */
   firstRunTitle: "Already use this app on another device?",
   firstRunBody: "Sign in to the account that device syncs with. You can then bring its records and settings here. Otherwise, set up this device below.",
+  /** In its place once signed in. */
+  firstRunSignedInBody: "If another device syncs with this account, you can bring its records and settings here. Otherwise, set up this device below.",
   firstRunBring: "Bring my records here",
   firstRunNone: "The account holds no settings yet. Set up this device below.",
 } as const;

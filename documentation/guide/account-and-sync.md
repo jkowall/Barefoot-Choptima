@@ -8,7 +8,7 @@ Settings > Account, or "Sign in and sync" in the [menu under your initials](toda
 
 ## Starting to sync
 
-A device syncs once you press "Start syncing this device" in Settings > Account. On a new device, first run asks "Already use this app on another device?". Sign in there and press "Bring my records here", and your unit, settings, and records arrive.
+A device syncs once you press "Start syncing this device" in Settings > Account. On a new device, first run asks "Already use this app on another device?". Sign in there, which brings you back to the same screen, and press "Bring my records here", and your unit, settings, and records arrive.
 
 - **What syncs:** runs with their readings and notes, cells, maintenance reminders, and settings, your unit's serial included. The serial lets each run count for its own unit on every device.
 - **What stays on the device:** the diver name, a run's Diver, Location, and Buddy, and what you typed but have not recorded. A name you type into a note syncs with the note.

@@ -5,6 +5,7 @@ import "../styles/menu.css";
 import { AppShell, Callout, UnofficialNotice, type NavigationItem } from "../ui";
 import { MenuButtons, Menus, type MenuKind } from "./AppMenu";
 import { FirstRun } from "./FirstRun";
+import { clearHeldFirstRun } from "./firstRunHeld";
 import { navigate, replaceRoute, useRoute } from "./hooks";
 import { Cells } from "./cells/Cells";
 import { History } from "./history/History";
@@ -71,6 +72,9 @@ export function AppRoot() {
     noteOpenedFromTag(true);
     replaceRoute("today");
   }, [ready, route]);
+
+  // However first run ended (saved, imported, or brought in by sync), nothing of it is held any longer.
+  useEffect(() => { if (ready) clearHeldFirstRun(); }, [ready]);
 
   if (phase === "loading") return <p className="bf-sr-only" role="status">{LOADING}</p>;
   if (phase === "error") {

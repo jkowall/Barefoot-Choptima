@@ -25,7 +25,8 @@ async function readStanding(): Promise<Standing> {
   return session.value.signedIn ? { accountId: session.value.accountId } : "signed-out";
 }
 
-export function FirstRunAccount() {
+/** `onLeave` runs as a sign-in starts, just before the browser leaves the page. */
+export function FirstRunAccount({ onLeave }: { readonly onLeave: () => void }) {
   const [standing, setStanding] = useState<Standing>("hidden");
   const [outcome] = useState(peekAccountOutcome);
   const [leaving, setLeaving] = useState(false);
@@ -40,7 +41,11 @@ export function FirstRunAccount() {
       // Said here, so Settings does not say it again later.
       if (next !== "hidden") clearAccountOutcome();
     });
-    return () => { current = false; };
+    // Back from the provider's page, the browser can show this one again as it was left, with its
+    // buttons still disabled.
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) setLeaving(false); };
+    window.addEventListener("pageshow", restored);
+    return () => { current = false; window.removeEventListener("pageshow", restored); };
   }, []);
 
   if (standing === "hidden") return null;
@@ -48,11 +53,11 @@ export function FirstRunAccount() {
     <section aria-labelledby="first-run-account" className="bf-panel">
       <h2 className="bf-panel__title" id="first-run-account">{SYNC.firstRunTitle}</h2>
       {outcome !== undefined && <Callout title={OUTCOME_MESSAGES[outcome].text} tone={OUTCOME_MESSAGES[outcome].tone} />}
-      <p className="bf-panel__note">{SYNC.firstRunBody}</p>
+      <p className="bf-panel__note">{standing === "signed-out" ? SYNC.firstRunBody : SYNC.firstRunSignedInBody}</p>
       {standing === "signed-out" ? (
         <div className="bf-account__buttons">
           {PROVIDERS.map((provider) => (
-            <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
+            <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); onLeave(); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
           ))}
         </div>
       ) : (

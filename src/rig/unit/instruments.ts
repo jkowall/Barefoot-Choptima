@@ -48,33 +48,6 @@ function instrument(controller: Piece, battery: Piece, cap: Piece) {
   controller.ring("graphite", [360, 122, 246], X, 8, 1);
 }
 
-/** Sight line is toward the diver (-Z). The two DiveCAN roles have mirrored mounts. */
-export function nearEye(piece: Piece, side: number) {
-  const x = side * 38;
-  const bracket = piece.detail("Display bracket");
-  bracket.ring("graphite", [x, 340, 92], X, 25, 3.5);
-  bracket.box("rubber", [x, 363, 97], [11, 15, 23], 3);
-  bracket.cylinder("steel", [x, 366, 103], X, 4, 15);
-  bracket.box("graphite", [x, 366, 96], [30, 6, 31], 2);
-  piece.box("rubber", [x, 383, 95], [44, 33, 61], 8);
-  piece.box("graphite", [x, 384, 96], [45, 26, 53], 7);
-  piece.box("polymer", [x, 383, 120], [41, 30, 14], 5);
-  for (const offset of [-13, 13]) {
-    piece.cylinder("alloy", [x + offset, 384, 127], Z, 2.2, 1.2, 12);
-    piece.cylinder("gasket", [x + offset, 384, 127.8], Z, 1.1, 1, 6);
-  }
-  const lens: Point = [x, 383, 65];
-  piece.turn("polymer", lens, Z, [[-23, 11], [-23, 15], [-20, 16], [-15, 15], [-6, 15], [1, 16], [4, 16], [4, 0]]);
-  for (const z of [47, 50, 53, 56]) piece.ring("rubber", [x, 383, z], Z, 15, .9);
-  piece.cylinder("glass", [x, 383, 44], Z, 11, 2);
-  for (const z of [89, 107]) {
-    piece.cylinder("gasket", [x, 399, z], Y, 6.5, 3);
-    piece.motion(side < 0 ? "controllerButton" : "hudButton", [0, -2, 0])
-      .cylinder("alloy", [x, 401, z], Y, 5, 3);
-  }
-  piece.cylinder("rubber", [side * 62, 379, 105], X, 5, 10);
-}
-
 // Display leads enter beside the shoulder fitting. For the second generation
 // the junction lies on the rotation axis of the resting loop.
 export function entry(first: boolean, side: number): Point {

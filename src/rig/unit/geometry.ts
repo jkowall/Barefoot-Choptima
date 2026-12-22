@@ -44,6 +44,7 @@ const finishes = {
   gasket: ["matte", 0x0c0b09], ceramic: ["matte", 0xf4eee2], trim: ["matte", 0xa39985],
   winding: ["winding", 0xf4eee2], wrap: ["wrap", 0xf4eee2], core: ["core", 0xf4eee2],
   glass: ["glass", 0x0c0b09],
+  optic: ["glass", new T.Color(0x14120f).lerp(new T.Color(0x5aa2ec), .055).getHex()],
   clear: ["clear", 0xffffff],
   hudRed: ["hudRed", 0xffffff], hudYellow: ["hudYellow", 0xffffff], hudGreen: ["hudGreen", 0xffffff],
 } as const;

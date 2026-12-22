@@ -2,11 +2,14 @@ import * as T from "three";
 import { type Piece, type Point, X, Z, tau } from "./geometry";
 import type { Unit } from "./index";
 import type { UnitOptions } from "../config";
-import { entry, nearEye } from "./instruments";
+import { entry } from "./instruments";
+import { nearEye } from "./nearEye";
 
 const drum: Point = [0, 340, 92];
 
-function bite(mouth: Piece, worn: boolean) {
+// The wearer is behind the unit (-Z), including when the diver is hidden.
+// Let the whole loop tilt together so the bite stays aligned with the optics.
+function bite(mouth: Piece) {
   const neck = [
     [40, 10], [40, 14], [48, 16], [57, 15], [60, 18], [74, 18], [74, 10], [40, 10],
   ];
@@ -26,16 +29,10 @@ function bite(mouth: Piece, worn: boolean) {
     for (let i = 0; i < 5; i++) mouth.box("polymer", [side * 23, 344, 17 + 5 * i], [9, 1.5, 1.5], .6);
   }
   mouth.add("polymer", new T.TorusGeometry(18, 1.7, 7, 32).scale(1.4, .85, 1), [0, 340, 64]);
-  if (!worn) {
-    const pivot = new T.Matrix4().makeTranslation(...drum);
-    mouth.transform(pivot.clone().multiply(new T.Matrix4().makeRotationX(1.85)).multiply(pivot.invert()));
-  }
 }
 
 export function mouthpiece(dsv: Piece) {
-  const mouth = dsv.detail("Mouthpiece");
-  bite(mouth.pose(true), true);
-  bite(mouth.pose(false), false);
+  bite(dsv.detail("Mouthpiece"));
   // The housing leaves a narrow track for the lever from below the barrel
   // (-Y) to the front (+Z). The dark inner barrel is visible in the track.
   const halfSlot = 5.5;
@@ -130,7 +127,7 @@ function couplings(hose: Piece, port: Point, s: number) {
   return new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
 }
 
-function ledDisplay(hud: Piece) {
+function ledDisplay(hud: Piece): Point[] {
   const bracket = hud.detail("Display bracket");
   bracket.ring("polymer", [37, 340, 92], X, 22, 3);
   bracket.box("polymer", [37, 365, 85], [8, 18, 9], 2);
@@ -152,15 +149,14 @@ function ledDisplay(hud: Piece) {
   hud.motion("hudButton", [2, 0, 0]).cylinder("steel", [16, 377, 82], X, 1.8, 4, 16);
   hud.cylinder("rubber", [54, 377, 82], X, 5, 9, 20);
   hud.ring("alloy", [58, 377, 82], X, 4.7, .8);
+  return [[58, 377, 82], [72, 376, 85]];
 }
 
 export function loopDisplay(unit: Unit, side: number, hose: Piece, path: T.CatmullRomCurve3, options: UnitOptions, first: boolean) {
   if (side < 0 && options.controller !== "nerd2") return;
   const display = side > 0 ? unit.hud : unit.controller;
   const nerd = side < 0 || options.display === "nerd2";
-  if (nerd) nearEye(display, side);
-  else ledDisplay(display);
-  const cable: Point[] = nerd ? [[side * 66, 379, 105], [side * 79, 376, 102]] : [[58, 377, 82], [72, 376, 85]];
+  const cable = nerd ? nearEye(display, side) : ledDisplay(display);
   const radius = first ? 19.3 : 24.5;
   // Follow the corresponding bellows to the shoulder, then pass inside.
   const outside = (t: number, distance: number) =>

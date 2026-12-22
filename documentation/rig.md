@@ -24,7 +24,7 @@ All 20 groups remain inspectable in the illustrated unit. The tray and the explo
 | 2. Batteries | Separate batteries and caps for SOLO and OBOE. The Petrel has a removable battery and cap. |
 | 3. Scrubber | Canister with fixed center tube, bore plug nut, combined filter disc and bottom mesh. Cartridge or loose fill, with a plate and spring for granular. Use the fill and empty controls for loose material. |
 | 4. Lid | Rotating end cap and separate water trap with its seal. |
-| 5. Mouthpiece and DSV | Broad open mouthpiece, two mushroom valves, and one steel lever. Push and pull controls move the lever between the underside and front of the barrel. |
+| 5. Mouthpiece and DSV | The bite faces the wearer behind the unit, in line with the HUD or NERD 2, even with the diver hidden. Two mushroom valves sit inside the DSV. Push and pull controls move the steel lever between the underside and front of the barrel. |
 | 6. Breathing hoses | Two hoses, each with captive fittings and seals. The ends disconnect independently. |
 | 7. Counterlungs | The bag and counterlungs stay together. The cutaway shows the long hollow inhale and exhale water trap tubes inside the lungs. Each tube can be removed separately. |
 | 8. Head | Remove the sensor plate and premix tube separately. The retaining screw follows the plate and the tube carries its O-ring. The harness stays with the head. |
@@ -138,6 +138,8 @@ The black Gen 2 study uses the [manufacturer's gallery](https://diverite.com/pro
 | [Upright unit](https://diverite.com/wp-content/uploads/2026/10/Choptima-1.jpg) and [worn unit](https://diverite.com/wp-content/uploads/2026/10/Choptima-3.jpg) | Overall proportions and how the loop, controller and mounting hardware change position on the diver |
 
 The two poses share component identities. The Gen 2 pull cord and the display positions reflect owner input. The cover hinge, accessory positions and hose motion are illustrative. The gallery provides no common calibrated scale or complete view of the diver's left side, concealed routing and attachment points on a specific harness. Those dimensions and routes remain estimates. Control positions are transient and independent of the checklist.
+
+In **Unit**, select **Mouthpiece & DSV** and choose **Focus part** for the wearer's view. The bite and lenses tilt together with the Gen 2 loop. With the diver visible, the camera stays outside the mask. The [Shearwater NERD 2 drawings](https://shearwater.com/products/nerd-2) inform the ribbed barrel, recessed lens, side buttons and hinged bracket. The controller and monitor use the same unlit optic with mirrored mounts and cable routes.
 
 The [mouthpiece photo](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/dive-surface-valve-dsv/) informs the broad, open bite section. The [DSV underside](https://manuals.diverite.com/manuals/o2ptima-cm/basic-operation-use/dsv-operation/) and [side view](https://manuals.diverite.com/manuals/o2ptima-cm/assembling-the-o2ptima-cm/installing-the-dsv/) show the lever's recessed track and flared tip. The [HUD close-up](https://manuals.diverite.com/manuals/o2ptima-cm/component-features-functions/hud/) shows a compact clear tube containing nine LED elements. The illustration uses three columns and red, yellow, and green rows as fixed lens pigments from `--bf-rig-led-*` tokens. It does not emit or blink a PPO2 code, react to recorded cells, or show a checklist result. Dimensions remain illustrative estimates.
 

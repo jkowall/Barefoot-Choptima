@@ -8,13 +8,15 @@
 import { returnedSession } from "../auth";
 
 const KEY = "barefoot-choptima.sync-on-sign-in";
+/** The Worker gives a sign-in 10 minutes. A mark older than that was left by one that never came back. */
+const HOLDS_MS = 10 * 60_000;
 
 let wantedFor: string | undefined;
 
 /** Runs as a sign-in starts, just before the browser leaves the page. Not for a link or a confirmation. */
 export function holdSignInStart(): void {
   try {
-    globalThis.sessionStorage.setItem(KEY, "1");
+    globalThis.sessionStorage.setItem(KEY, String(Date.now()));
   } catch {
     // A browser that refuses sessionStorage: Account in Settings offers the start instead.
   }
@@ -36,7 +38,8 @@ function forget(): void {
  */
 export function captureSignInStart(win: Pick<Window, "addEventListener"> | undefined = typeof window === "undefined" ? undefined : window): void {
   try {
-    wantedFor = globalThis.sessionStorage.getItem(KEY) === null ? undefined : returnedSession();
+    const age = Date.now() - Number(globalThis.sessionStorage.getItem(KEY) ?? Number.NaN);
+    wantedFor = age >= 0 && age <= HOLDS_MS ? returnedSession() : undefined;
   } catch {
     wantedFor = undefined;
   }

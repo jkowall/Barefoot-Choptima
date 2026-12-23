@@ -42,9 +42,16 @@ describe("a sign-in starts syncing", () => {
   it("never from an address alone, nor after a sign-in that did not complete", async () => {
     expect((await load("?account=signed-in&session=s-1", kept)).signInStartSession()).toBeUndefined();
     for (const search of ["?account=signed-in", "?account=cancelled", "?account=linked&session=s-1", "?account=confirmed&session=s-1", ""]) {
-      kept.set(KEY, "1");
+      kept.set(KEY, String(Date.now()));
       expect((await load(search, kept)).signInStartSession()).toBeUndefined();
       expect(kept.has(KEY)).toBe(false);
+    }
+  });
+
+  it("not once the sign-in that left the mark can no longer finish", async () => {
+    for (const [mark, session] of [[Date.now() - 9 * 60_000, "s-1"], [Date.now() - 11 * 60_000, undefined], [Date.now() + 60_000, undefined]] as const) {
+      kept.set(KEY, String(mark));
+      expect((await load("?account=signed-in&session=s-1", kept)).signInStartSession()).toBe(session);
     }
   });
 

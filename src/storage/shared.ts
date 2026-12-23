@@ -26,6 +26,8 @@ interface Kept {
   readonly changedAt: number;
   /** It was changed here and the server has not answered it yet. */
   readonly waits?: true;
+  /** While it waits: what the account last answered, if it has. */
+  readonly answered?: { readonly value: string | null; readonly changedAt: number };
 }
 
 interface SharedState {
@@ -100,6 +102,16 @@ export function createShared(core: Core, nowMs: () => number) {
     return core.changeIn(tx, "settings", SETTINGS_KEY, stored, changeBetween("settings", stored, { ...stored, ...change } as Settings));
   }
 
+  /** What the record has to change to say what is shared. A setting that is not shared yet stays as it is there. */
+  function behind(settings: Settings | undefined, values: SharedState["values"]): SettingsChange {
+    const change: Record<string, string | undefined> = {};
+    for (const { field, name, toShared, fromShared } of FIELDS) {
+      const kept = values[name];
+      if (settings !== undefined && kept !== undefined && toShared(settings[field]) !== kept.value) change[field] = fromShared(kept.value);
+    }
+    return change as SettingsChange;
+  }
+
   return {
     /** The settings as every screen reads them. */
     async settingsIn(tx: IDBTransaction): Promise<R<Settings | undefined>> {
@@ -135,28 +147,42 @@ export function createShared(core: Core, nowMs: () => number) {
         if (value === (kept !== undefined ? kept.value : before === undefined || field === "diverName" ? undefined : toShared(before[field]))) continue;
         // First setup leaves an empty name out, which is no choice to clear it.
         if (value === null && kept === undefined) continue;
-        values[name] = { value, changedAt: Math.max(nowMs(), (kept?.changedAt ?? -1) + 1), waits: true };
+        const answered = kept?.waits === true ? kept.answered : kept;
+        values[name] = { value, changedAt: Math.max(nowMs(), (kept?.changedAt ?? -1) + 1), waits: true, ...(answered === undefined ? {} : { answered: { value: answered.value, changedAt: answered.changedAt } }) };
       }
+      // The first record starts with what is shared already, as when a new device is set up.
+      if (before === undefined) for (const { field, name, fromShared } of FIELDS) if (values[name] !== undefined) left[field] = fromShared(values[name].value);
       await put(tx, { ...state.value, values, ...(own === undefined ? {} : { ownTheme: own }) });
       return ok(left as SettingsChange);
     },
 
     /**
-     * What waits to be sent to this account. As the device joins it (`joining`), that is what the diver
-     * had set here. A device that synced before settings were shared was told that the name stays on
-     * it, so the name waits for the diver to save it. For another account than the last it is nothing:
-     * what this device holds can have come from that one.
+     * Begins with an account. On a device that syncs for the first time (`first`), what the diver had set
+     * here waits to be sent. For another account than the last, nothing does: what this device holds can
+     * have come from that one, and a version before this one said that the name stays on the device.
      */
-    async waitingIn(tx: IDBTransaction, accountId: string, joining: boolean): Promise<R<readonly SharedSetting[]>> {
+    async joinIn(tx: IDBTransaction, accountId: string, first: boolean): Promise<R<void>> {
+      const state = await stateIn(tx);
+      if (!state.ok) return state;
+      const settings = await recordIn(tx);
+      if (!settings.ok) return settings;
+      const own = state.value?.ownTheme;
+      await put(tx, { accountId, values: first ? setHere(settings.value) : {}, ...(own === undefined ? {} : { ownTheme: own }) });
+      return ok(undefined);
+    },
+
+    /** What waits to be sent to this account. */
+    async waitingIn(tx: IDBTransaction, accountId: string): Promise<R<readonly SharedSetting[]>> {
       const stored = await stateIn(tx);
       if (!stored.ok) return stored;
       let state = stored.value;
       if (state?.accountId !== accountId) {
+        // A version before shared settings began with this account. It told the diver that the name stays
+        // on this device, so a name waits here until the diver saves it.
         const settings = await recordIn(tx);
         if (!settings.ok) return settings;
-        const { name, ...others } = state === undefined ? setHere(settings.value) : {};
-        const values = name === undefined || (!joining && name.value !== null) ? others : { ...others, name };
-        state = { accountId, values, ...(state?.ownTheme === undefined ? {} : { ownTheme: state.ownTheme }) };
+        const { name, ...others } = setHere(settings.value);
+        state = { accountId, values: name?.value === null ? { ...others, name } : others };
         await put(tx, state);
       }
       return ok(Object.entries(state.values).flatMap(([name, { value, changedAt, waits }]) => (waits === true ? [{ name, value, changedAt }] : [])));
@@ -171,9 +197,9 @@ export function createShared(core: Core, nowMs: () => number) {
       if (!state.ok) return state;
       if (state.value === undefined || state.value.accountId !== accountId) return ok(false);
       const values = { ...state.value.values };
-      const change: Record<string, string | undefined> = {};
       let moved = false;
-      for (const { field, name, fromShared } of FIELDS) {
+      let shows = false;
+      for (const { name } of FIELDS) {
         const mine = values[name];
         const answer = held.find((setting) => setting.name === name);
         const answered = mine?.waits === true && sent.some((setting) => setting.name === name && setting.changedAt === mine.changedAt && setting.value === mine.value);
@@ -182,14 +208,14 @@ export function createShared(core: Core, nowMs: () => number) {
         const next: Kept = answer === undefined ? { value: mine?.value ?? null, changedAt: mine?.changedAt ?? 0 } : { value: answer.value, changedAt: answer.changedAt };
         values[name] = next;
         moved = true;
-        if (mine === undefined || next.value !== mine.value) change[field] = fromShared(next.value);
+        shows ||= mine === undefined || next.value !== mine.value;
       }
-      if (!moved) return ok(false);
-      await put(tx, { ...state.value, values });
+      if (moved) await put(tx, { ...state.value, values });
+      // Also a record that came after the settings did, or from a build that knows nothing of them.
       const settings = await recordIn(tx);
       if (!settings.ok) return settings;
-      const copied = await copyIn(tx, settings.value, change as SettingsChange);
-      return copied.ok ? ok(Object.keys(change).length > 0) : copied;
+      const copied = await copyIn(tx, settings.value, behind(settings.value, values));
+      return copied.ok ? ok(shows) : copied;
     },
 
     /** Keeps the theme of this device apart from the other devices and apps, as it is now, or goes back to the shared one. */
@@ -199,38 +225,49 @@ export function createShared(core: Core, nowMs: () => number) {
       const settings = await recordIn(tx);
       if (!settings.ok) return settings;
       const { ownTheme, ...rest } = state.value;
+      if (!apart) {
+        await put(tx, rest);
+        return ok(undefined);
+      }
       const now = settings.value === undefined ? undefined : shown(settings.value, state.value).theme;
-      // One that still waits is this device's own from here on: the next answer brings the shared one.
       const { theme, ...others } = rest.values;
-      const values = theme?.waits === true ? others : rest.values;
-      await put(tx, apart ? { ...rest, values, ownTheme: ownTheme ?? now ?? "dark" } : rest);
-      return ok(undefined);
+      const values = theme?.waits !== true ? rest.values : theme.answered === undefined ? others : { ...others, theme: theme.answered };
+      await put(tx, { ...rest, values, ownTheme: ownTheme ?? now ?? "dark" });
+      if (theme?.waits !== true || settings.value === undefined) return ok(undefined);
+      // One that still waited is this device's own from here on, so it leaves the record too, and every
+      // version of it that waits to be sent.
+      const outbox = tx.objectStore("outbox");
+      for (const key of await request(outbox.index("record").getAllKeys(["settings", SETTINGS_KEY]))) await request(outbox.delete(key));
+      const answered = theme.answered?.value;
+      const written = await core.changeIn(tx, "settings", SETTINGS_KEY, settings.value, new Map([["theme", answered === "sunlight" ? "light-hc" : answered === "device" ? "system" : undefined]]));
+      return written.ok ? ok(undefined) : written;
     },
 
     /**
-     * After an import has merged a file's settings into the record: one the file changed later is a
-     * change made here, to be sent. The others go back to what is shared, so that the record, which an
-     * export holds, says what the screens show.
+     * After an import has merged a file's settings into the record, which was `before`: one the file
+     * changed later than the shared one is a change made here, to be sent, and so is one that is not
+     * shared yet. The others go back to what is shared, so that the record, which an export holds, says
+     * what the screens show. A name that is not shared yet waits for the diver to save it.
      */
-    async importedIn(tx: IDBTransaction): Promise<R<void>> {
+    async importedIn(tx: IDBTransaction, file: Settings, before: Settings | undefined): Promise<R<void>> {
       const state = await stateIn(tx);
       if (!state.ok || state.value === undefined) return state.ok ? ok(undefined) : state;
       const settings = await recordIn(tx);
       if (!settings.ok || settings.value === undefined) return settings.ok ? ok(undefined) : settings;
-      const stamps = stampsOf(settings.value);
+      const stamps = stampsOf(file);
       const values = { ...state.value.values };
-      const back: Record<string, string | undefined> = {};
-      for (const { field, name, toShared, fromShared } of FIELDS) {
+      const themeApart = state.value.ownTheme !== undefined;
+      for (const { field, name, toShared } of FIELDS) {
         const kept = values[name];
-        const value = toShared(settings.value[field]);
-        if (kept === undefined || value === kept.value) continue;
+        const value = toShared(file[field]);
         const parsed = parseHlc(stamps.get(field) ?? "");
-        const newer = parsed.ok && parsed.value.ms > kept.changedAt && chosen(settings.value, stamps, field);
-        if (newer && !(field === "theme" && state.value.ownTheme !== undefined)) values[name] = { value, changedAt: Math.max(kept.changedAt + 1, Math.min(parsed.value.ms, nowMs())), waits: true };
-        else back[field] = fromShared(kept.value);
+        if (!parsed.ok || !chosen(file, stamps, field) || (field === "theme" && themeApart)) continue;
+        const taken = kept === undefined ? field !== "diverName" && value === toShared(settings.value[field]) && (before === undefined || value !== toShared(before[field])) : parsed.value.ms > kept.changedAt && value !== kept.value;
+        if (taken) values[name] = { value, changedAt: Math.max((kept?.changedAt ?? -1) + 1, Math.min(parsed.value.ms, nowMs())), waits: true };
       }
       await put(tx, { ...state.value, values });
-      const copied = await copyIn(tx, settings.value, back as SettingsChange);
+      const back = { ...behind(settings.value, values), ...(themeApart && values.theme === undefined && settings.value.theme !== before?.theme ? { theme: before?.theme } : {}) };
+      const copied = await copyIn(tx, settings.value, back);
       return copied.ok ? ok(undefined) : copied;
     },
 

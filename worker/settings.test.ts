@@ -289,6 +289,75 @@ describe("the shared settings", () => {
     expect((await settings(phone))?.diverName).toBe("Ada");
   });
 
+  it("keep the name of a device from before settings were shared, also when it goes to another account first", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
+    await phone.settle();
+    world.server.db.raw.exec("DELETE FROM account_settings");
+    await inStore(phone, "sync", (records) => void records.delete("shared"));
+    phone.account = "account-2";
+    phone.cookie = await world.server.signIn("account-2");
+    expect((await phone.sync({ replace: true })).kind).toBe("done");
+    await phone.settle();
+    expect(held()).toEqual([]);
+    expect(await settings(phone)).toMatchObject({ diverName: "Ada" });
+  });
+
+  it("keep the name when the version before had begun its first sync and not finished it", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
+    value(await phone.repo.sync.beginAccount("account-1", false));
+    await inStore(phone, "sync", (records) => void records.delete("shared"));
+    await phone.settle();
+    expect(held().map(({ name }) => name)).toEqual(["units.pressure"]);
+  });
+
+  it("send a theme kept on this device in no record either", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", theme: "system" })));
+    await phone.settle();
+    world.wait(5);
+    value(await phone.repo.changeSettings(() => ({ theme: "light-hc" })));
+    value(await phone.repo.keepThemeApart(true));
+    await phone.settle();
+    expect(world.server.rows().filter(({ kind }) => kind === "settings").map(({ body }) => body).join()).not.toContain("light-hc");
+    expect(held()).toContainEqual(expect.objectContaining({ name: "theme", value: '"device"' }));
+    expect((await settings(phone))?.theme).toBe("light-hc");
+    expect(value(await phone.repo.exportAll()).settings?.theme).toBe("system");
+  });
+
+  it("share what an imported file brings where the account has none, but no name", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
+    await phone.settle();
+    world.wait(5);
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "psi", theme: "light-hc", diverName: "Ada" })));
+    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
+    await phone.settle();
+    expect(held().map(({ name, value: stored }) => [name, stored])).toEqual([["theme", '"sunlight"'], ["units.pressure", '"psi"']]);
+    expect(await settings(phone)).toMatchObject({ theme: "light-hc", diverName: "Ada" });
+  });
+
+  it("let the later choice in an imported file win, though this device heard of the older one after it", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "bar" })));
+    await phone.settle();
+    fromBlender("units.pressure", '"psi"', BASE_MS + 10_000);
+    world.wait(15);
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar" })));
+    const file = value(await tablet.repo.exportAll());
+    world.wait(5);
+    await phone.settle();
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "psi" });
+    value(await phone.repo.importAll(file));
+    await phone.settle();
+    expect(held()).toEqual([{ name: "units.pressure", value: '"bar"', at: BASE_MS + 15_000, app: "choptima" }]);
+    expect(value(await phone.repo.exportAll()).settings).toMatchObject({ pressureUnit: "bar" });
+  });
+
+  it("are in the first record that setup makes, so an export has the theme on screen", async () => {
+    fromBlender("theme", '"sunlight"', 5);
+    await phone.settle();
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", generation: "gen2" })));
+    expect((await settings(phone))?.theme).toBe("light-hc");
+    expect(value(await phone.repo.exportAll()).settings).toMatchObject({ theme: "light-hc" });
+  });
+
   it("are known before the settings record is, for setup, whose empty name clears nothing", async () => {
     fromBlender("name", '"Ada"', 5);
     fromBlender("units.pressure", '"psi"', 5);

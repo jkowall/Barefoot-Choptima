@@ -25,7 +25,7 @@ Your name, theme, and units. Once you sync, they are shared with the other Baref
 
 Once you sync, "Only on this device" keeps this device's theme to itself, for example a phone in Sunlight at the dive site. Turn it off to go back to the shared theme.
 
-**Pressure unit.** bar or psi, changed on one tap. It applies to runs that hold no pressure yet. A run keeps the unit of the first pressure you typed or recorded in it, so one run never mixes the two. Values are recorded exactly as typed and never converted. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A chart converts only to plot values of mixed units on one axis, while its table shows each value as typed.
+**Pressure unit.** bar or psi, changed on one tap. It applies to runs that hold no pressure yet. A run keeps the unit of the first pressure you typed or recorded in it, so one run never mixes the two. Values are recorded exactly as typed and never converted. If the run's first pressure arrives from another device in the other unit, the app asks you to type yours again. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A chart converts only to plot values of mixed units on one axis, while its table shows each value as typed.
 
 ## Time limits
 

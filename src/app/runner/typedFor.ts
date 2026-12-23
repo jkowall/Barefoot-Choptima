@@ -4,7 +4,7 @@
  * typed again. Pure.
  */
 import type { CellPosition, StepDefinition } from "../../checklists/types";
-import type { FieldInput } from "../../engine";
+import type { FieldInput, PressureUnit } from "../../engine";
 import type { StepDraft } from "../../storage";
 
 /** What is typed and not recorded yet: the values by field and, for a cell's reading, the cell's id, empty when none was in service. */
@@ -61,4 +61,15 @@ export function withInput(step: StepDefinition | undefined, typed: Typed | undef
   const position = positionOf(step, fieldId);
   const typedCells = position === undefined ? cells : { ...cells, [fieldId]: installed[position] ?? "" };
   return { values: { ...values, [fieldId]: value }, ...(Object.keys(typedCells).length === 0 ? {} : { cells: typedCells }) };
+}
+
+/**
+ * What of the values typed in a step is in the run's pressure unit. A pressure typed before the run's
+ * first one arrived from another device can be in the other: it is never converted, so it is typed
+ * again. `other` is its unit then.
+ */
+export function inRunUnit(values: Typed["values"], unit: PressureUnit): { readonly values: Typed["values"]; readonly other?: PressureUnit } {
+  const other = unit === "bar" ? "psi" : "bar";
+  const kept = Object.entries(values).filter(([, value]) => !(value.kind === "number" && value.unit === other && saysSomething(value)));
+  return kept.length === Object.keys(values).length ? { values } : { values: Object.fromEntries(kept), other };
 }

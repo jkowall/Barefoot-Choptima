@@ -568,7 +568,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
       }),
 
     /** Keeps this device's theme out of the shared settings, or goes back to the shared one. Does nothing on a device that shares none. */
-    keepThemeApart: (apart: boolean): Promise<R<void>> => write(["settings", "sync"], (tx) => shared.keepThemeIn(tx, apart)),
+    keepThemeApart: (apart: boolean): Promise<R<void>> => write([...STORES], (tx) => shared.keepThemeIn(tx, apart)),
 
     writeSettings: async (settings: Settings): Promise<R<{ readonly written: boolean; readonly record: Settings }>> =>
       invalidInput<{ readonly written: boolean; readonly record: Settings }>("settings", settingsProblems(settings)) ??
@@ -759,9 +759,11 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!result.ok) return result;
         }
         if (doc.settings !== undefined) {
+          const before = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
+          if (!before.ok) return before;
           const result = tally(await mergeIn(tx, "settings", doc.settings));
           if (!result.ok) return result;
-          const taken = await shared.importedIn(tx);
+          const taken = await shared.importedIn(tx, doc.settings, before.value);
           if (!taken.ok) return taken;
         }
         const stamps = [...doc.runEvents, ...doc.cellEvents].map((event) => event.hlc);

@@ -1354,6 +1354,8 @@ export const ERRORS = {
   cellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. This page now shows them as they stand. Check it, then try again.",
   readingReplacedTitle: (positions: string) => `The cell at position ${positions} is another one now`,
   readingReplacedBody: "What you typed was a reading of the cell that was there before, so it is not used. Type the reading of the cell that is installed now.",
+  pressureUnitTitle: (unit: string) => `Type the pressure again in ${unit}`,
+  pressureUnitBody: (typed: string, unit: string) => `What you typed is in ${typed}, and this run records its pressures in ${unit}, so it is not used.`,
   readingUnknownTitle: (positions: string) => `Type the cell readings again (position ${positions})`,
   readingUnknownBody: "What was typed is from an earlier version of the app, which did not note which cell each reading was of, so it is not used.",
   stepCellsChangedBody: "Your cells changed in another tab or on another device, so nothing was recorded. Check that the readings you typed are from the cells now installed, then try again.",

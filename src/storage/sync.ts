@@ -783,7 +783,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
      * has is kept. Without it, another account is refused. `started`: the account is new here.
      */
     beginAccount: (accountId: string, replace: boolean): Promise<R<"started" | "ready" | "other-account">> =>
-      write(["sync", "outbox", "unsent"], async (tx) => {
+      write(["sync", "outbox", "unsent", "settings"], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
         if (state.value?.accountId === accountId) return ok("ready" as const);
@@ -794,7 +794,8 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         // What is not known to have reached the last account stays so: a deletion from it can still be held here.
         const sentCells = state.value?.sentCells;
         await putStateIn(tx, { accountId, cursor: 0, step: "pull", answers: (state.value?.answers ?? -1) + 1, ...(sentCells === undefined ? {} : { sentCells }) });
-        return ok("started" as const);
+        const joined = await shared.joinIn(tx, accountId, state.value === undefined);
+        return joined.ok ? ok("started" as const) : joined;
       }),
 
     /** The next call: the stored cursor and the oldest entries that wait, as many as one request takes (section 9.2). */
@@ -858,7 +859,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
             if (full || changes.length === MAX_CHANGES_PER_PUSH) break;
           }
         }
-        const settings = await shared.waitingIn(tx, accountId, state.value.cursor === 0 && state.value.syncedAt === undefined);
+        const settings = await shared.waitingIn(tx, accountId);
         if (!settings.ok) return settings;
         return ok({ accountId, deviceId: meta.value.deviceId, cursor: state.value.cursor, answers: state.value.answers, changes, settings: settings.value, sentAt: nowMs() });
       }),

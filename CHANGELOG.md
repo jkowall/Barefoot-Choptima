@@ -4,6 +4,10 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ## [Unreleased]
 
+### Changed
+
+- Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.
+
 ## [0.2.0] - 2026-12-22
 
 Accounts and sync, maintenance reminders, cell trends, and the live 3D model at every step of a run.
@@ -33,7 +37,6 @@ Accounts and sync, maintenance reminders, cell trends, and the live 3D model at 
 
 ### Changed
 
-- Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.
 - Every step of a run shows the parts it is about on the live 3D model, which takes the place of the still picture and the Show 3D button. Each step points to the right parts: one that reads the cylinder pressure highlights the gauge with the cylinder, the scrubber steps show the canister off the unit with its parts laid out, and the bag and hoses swell and draw in for the positive and negative checks. On a phone, Enlarge 3D gives the model the whole screen and all its controls. The still picture stays while the model loads, and on a device that cannot draw it. The model is an illustration and never shows the state of your unit.
 - Two lists have new names: Assembly is now Build, and Survival is now Quick check. Dive Rite's names stay in small print under them. Messages that said "a build" for either list now name both, and "stale-build setting" is now the age limit in Settings. The steps, their numbers, and your records are unchanged, and earlier runs show the new names too.
 - The oxygen step of Build and Quick check no longer has the four "slow to respond" boxes. A list started before this change keeps them, with anything you marked. For both generations, this is version 7 of the Build list and version 5 of the Quick check.

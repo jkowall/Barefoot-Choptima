@@ -288,7 +288,7 @@ describe("when this tab syncs", () => {
     expect(world.state?.accountId).toBe("a-1");
     // Another tab moves the device to a third account while this one waits for the lock.
     world.beforeWork = () => { world.state = { ...synced, accountId: "a-3" }; };
-    await service.begin("a-2", synced);
+    await service.begin("a-2", world.state ?? synced);
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
     expect(world.state?.accountId).toBe("a-3");
     expect(world.calls).toEqual([]);

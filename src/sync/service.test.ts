@@ -43,7 +43,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     session: () => {
       world.sessions += 1;
       if (world.session !== undefined) return Promise.resolve(world.session);
-      return ok(world.account === undefined ? { signedIn: false } : { signedIn: true, sessionId: "s", accountId: world.account, providers: [] });
+      return ok(world.account === undefined ? { signedIn: false } : { signedIn: true, sessionId: "s", accountId: world.account, confirmed: true, providers: [] });
     },
     exclusive,
     changed: () => undefined,
@@ -70,6 +70,25 @@ describe("when this tab syncs", () => {
     expect(world.sessions).toBe(0);
     expect(world.calls).toEqual([]);
     expect(world.statuses).toEqual([]);
+  });
+
+  it("waits for the regular time when the account is full, whatever is written, unless the diver asks", async () => {
+    const { world, service } = setUp();
+    world.state = synced;
+    world.answer = () => Promise.resolve({ kind: "full" });
+    await service.now();
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "full" });
+    // One call with everything, one with deletions alone.
+    expect(world.calls).toHaveLength(2);
+    world.waiting = 1;
+    service.written();
+    await pass(REGULAR_MS - 1);
+    expect(world.calls).toHaveLength(2);
+    await pass(1);
+    expect(world.calls).toHaveLength(4);
+    await service.now();
+    expect(world.calls).toHaveLength(6);
+    service.close();
   });
 
   it("starts for the account the diver saw, and then goes on every few minutes", async () => {

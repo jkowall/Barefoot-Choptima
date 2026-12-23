@@ -4,7 +4,7 @@ An account is optional. It has one use: to keep your own devices in step. Everyt
 
 ## Signing in
 
-Settings > Account, or "Sign in and sync" in the [menu under your initials](today.md#the-menu-under-your-initials), offers sign-in with Google and with Apple. The app does not ask them for your name or email address and stores neither. Signing in by itself copies nothing. You can link both to one account, see the browsers that are signed in, end any of them, sign out, and delete the account.
+Settings > Account, or "Sign in and sync" in the [menu under your initials](today.md#the-menu-under-your-initials), offers sign-in with Google and with Apple. The app does not ask them for your name or email address and stores neither. Signing in by itself copies nothing. You can link both to one account, see the browsers that are signed in, end any of them, sign out, and delete the account. Linking a method and deleting the account need a sign-in from the last 10 minutes, so the app may ask you to sign in again first.
 
 One account serves three apps: Barefoot Choptima, Barefoot Blender, and Barefoot Planner. You sign in to each app separately, once it offers sign-in, and each app syncs only its own records. The list of sessions covers all three. Linking or unlinking a sign-in method changes how you sign in to all three.
 
@@ -23,6 +23,10 @@ After that the app syncs by itself: when it opens, shortly after you record some
 - If two devices each went on with one run without the other's entries, the run reads "Records clash" and counts as no finished list. The app never puts the two together. Start the list again.
 - While only part of a run has arrived, it says so and counts as no finished list.
 - A device that has not synced since it was last used can still hold entries of a run. When they arrive, the run can change how it reads. Sync every device before you rely on what one shows.
+
+## If your account is full
+
+An account has room for 50 MB of Choptima records, about 800 full diving days. When it is full, Today and Settings > Account say so. What you record then stays on that device and does not reach your others, while their records still come to it. To make room, delete runs you no longer need. That deletes them on every device that syncs, so export a file first if you want to keep them.
 
 ## Deleting
 

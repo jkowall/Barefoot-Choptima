@@ -13,6 +13,15 @@ export type TombstoneKind = (typeof TOMBSTONE_KINDS)[number];
 export const MAX_REQUEST_BYTES = 1_048_576;
 export const MAX_CHANGES_PER_PUSH = 200;
 export const PULL_PAGE = 100;
+/**
+ * What one account may hold on the server, in bytes: each version's body, and VERSION_BYTES for the
+ * rest of its row. A day of all four lists takes about 60,000, so this holds some 800 of them.
+ */
+export const MAX_ACCOUNT_BYTES = 50_000_000;
+/** Counted for each version besides its body. The migration that began the count uses the same number. */
+export const VERSION_BYTES = 512;
+/** A push of deletions alone may pass the limit by this much, since it is what makes room. */
+export const DELETION_SPARE_BYTES = 1_000_000;
 /** A run's entry can name every entry of a long run of version 0.1.0 (documentation/sync.md section 8.4). */
 const MAX_RUN_EVENT_BYTES = 262_144;
 const MAX_BODY_BYTES = 65_536;

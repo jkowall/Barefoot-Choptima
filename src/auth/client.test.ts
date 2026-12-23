@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SESSION_HEADER, createAccountClient, listIsFor, startUrl, type FetchLike } from "./client";
+import { SESSION_HEADER, confirmUrl, createAccountClient, listIsFor, startUrl, type FetchLike } from "./client";
 
 interface Call {
   readonly url: string;
@@ -116,7 +116,7 @@ describe("answers", () => {
       "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] }),
       "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }),
     });
-    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] } });
+    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", confirmed: true, providers: ["apple", "google"] } });
     expect(await client.sessions()).toEqual({ ok: true, value: [{ id: "s1", app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] });
   });
 
@@ -125,6 +125,13 @@ describe("answers", () => {
     expect(await list("blender")).toMatchObject({ ok: true, value: [{ app: "blender" }] });
     for (const none of [undefined, null]) expect(await list(none)).toMatchObject({ ok: true, value: [{ app: null }] });
     expect(await list(7)).toEqual({ ok: false, failure: "server" });
+  });
+
+  it("say whether the last sign-in is recent, and ask for none when the Worker does not say", async () => {
+    const read = (over: object) => stand({ "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["google"], ...over }) }).client.session();
+    expect(await read({ confirmed: false })).toMatchObject({ ok: true, value: { confirmed: false } });
+    expect(await read({ confirmed: true })).toMatchObject({ ok: true, value: { confirmed: true } });
+    expect(await read({})).toMatchObject({ ok: true, value: { confirmed: true } });
   });
 
   it("refuse a shape they do not expect", async () => {
@@ -169,6 +176,7 @@ describe("answers", () => {
       [json({ error: "conflict" }, 409), "server"],
       [json({ error: "not-found" }, 404), "not-found"],
       [json({ error: "cross-origin" }, 403), "refused"],
+      [json({ error: "confirm-first" }, 403), "confirm-first"],
       [json({ error: "rate-limited" }, 429), "rate-limited"],
       [json({ error: "server-error" }, 500), "server"],
       [new Response("<html></html>", { status: 404, headers: { "content-type": "text/html" } }), "not-found"],
@@ -185,6 +193,12 @@ describe("startUrl", () => {
     expect(startUrl("google")).toBe("/api/auth/google/start");
     expect(startUrl("apple", "shown-1")).toBe("/api/auth/apple/start?link=1&session=shown-1");
     expect(startUrl("apple", "a&link=0#b")).toBe("/api/auth/apple/start?link=1&session=a%26link%3D0%23b");
+  });
+});
+
+describe("confirmUrl", () => {
+  it("names the provider and the session the screen showed", () => {
+    expect(confirmUrl("google", "a&b")).toBe("/api/auth/google/start?confirm=1&session=a%26b");
   });
 });
 

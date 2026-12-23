@@ -412,6 +412,33 @@ test("what is recorded syncs by itself, and a signed-out browser keeps it for la
   await expect(phone.page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
 });
 
+test("a full account says so, keeps the record on this device, and goes on once there is room", async ({ browser }) => {
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
+  await startSyncing(phone.page);
+  server.setAccountBytes(1);
+  await addCell(phone.page, "A100");
+  const group = await accountGroup(phone.page);
+  await group.getByRole("button", { name: "Sync now" }).click();
+  await expect(group).toContainText("Your account has no room for more Choptima records");
+  await expect(group.locator("dl.bf-account__times").first()).not.toContainText(/Waiting to be sent\s*0/);
+  expect(server.rows().map((row) => row.kind)).toEqual(["settings"]);
+  await accessible(phone.page);
+  await phone.page.goto("/#/today");
+  await expect(phone.page.locator(".bf-callout__title", { hasText: /Your account is full$/ })).toBeVisible();
+  await accessible(phone.page);
+  await openCells(phone.page);
+  await expect(phone.page.getByRole("button", { name: /A100/ })).toBeVisible();
+
+  server.setAccountBytes(undefined);
+  await sync(phone.page);
+  expect(server.rows().map((row) => row.kind).sort()).toEqual(["cellRecord", "settings"]);
+  await phone.page.goto("/#/today");
+  await expect(phone.page.getByRole("region", { name: "All lists" })).toBeVisible();
+  await expect(phone.page.locator(".bf-callout__title", { hasText: /Your account is full$/ })).toHaveCount(0);
+});
+
 test("a run deleted on another device while it is open says so, and no other run takes its place", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");

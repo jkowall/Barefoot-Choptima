@@ -216,6 +216,8 @@ The words are in `src/app/words.ts`, and the owner proofreads them. What they mu
      - `account-changed`: this browser is signed in to another account than the one this device last synced with. Nothing is wrong with the records. The client stops syncing, reads the session again, and asks as point 3 says; it goes on by itself once the session is the earlier account's again. It never sends the call again under the other account's id unless the diver chooses to add this device's records there.
      - Any other 409 stops syncing and shows the error.
 
+     A 507 (`storage-full`) says that the account has no room for the push, and that nothing of it was stored. The outbox keeps every entry. In the same sync the client then sends only the deletions that wait, which a full account still takes, and pulls to the end, so that the other devices' work still comes here. If any deletion went, it tries the rest once more. Otherwise the sync ends as full, and the app says so.
+
      A 401 stops syncing until the diver signs in again.
    - After the writes, the tab posts its change message, so other tabs read again.
 3. **What the client never pushes:**
@@ -243,7 +245,7 @@ The words are in `src/app/words.ts`, and the owner proofreads them. What they mu
    - 5 seconds after a write, if anything waits to be sent, and at once when the app goes out of view with a write waiting;
    - when the diver presses "Sync now".
 
-   A tab that finds another one syncing tries again after 10 seconds. After no answer, an answer it cannot use, a refusal for too many requests, a page it could not store, or a changed account, it tries again after 30 seconds, then after twice as long each time, up to 5 minutes. A write meanwhile, or during the try that failed, does not bring that time forward; the next try sends it too. Signed out, switched off on the server, another account, or a reused stamp: it waits for the diver, or for the app to be opened or returned to, and a write starts nothing. Signing out keeps sync's state and pauses it. The time of the last sync that the Account screen shows is when a pull had last reached its end with nothing left in the outbox. Where the browser has no lock across tabs, two tabs can sync at once, which costs repeated calls and changes no result, since each page is applied whole and each version is stored once.
+   A tab that finds another one syncing tries again after 10 seconds. After no answer, an answer it cannot use, a refusal for too many requests, a page it could not store, or a changed account, it tries again after 30 seconds, then after twice as long each time, up to 5 minutes. With the account full, it tries again after 5 minutes. A write meanwhile, or during the try that failed, does not bring that time forward; the next try sends it too. Signed out, switched off on the server, another account, or a reused stamp: it waits for the diver, or for the app to be opened or returned to, and a write starts nothing. Signing out keeps sync's state and pauses it. The time of the last sync that the Account screen shows is when a pull had last reached its end with nothing left in the outbox. Where the browser has no lock across tabs, two tabs can sync at once, which costs repeated calls and changes no result, since each page is applied whole and each version is stored once.
 
 ## 10. Where each part lives
 

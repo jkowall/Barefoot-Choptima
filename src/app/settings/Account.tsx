@@ -9,6 +9,7 @@ import {
   PROVIDERS,
   captureAccountReturn,
   clearAccountOutcome,
+  confirmUrl,
   createAccountClient,
   listIsFor,
   peekAccountOutcome,
@@ -46,6 +47,8 @@ type View =
     readonly sessionId: string;
     /** The account's random id, which sync names in every call. */
     readonly accountId: string;
+    /** Whether the last sign-in is recent enough to link a method or delete the account. */
+    readonly confirmed: boolean;
     /** Whether the server takes records. */
     readonly sync: boolean;
     readonly providers: readonly Provider[];
@@ -81,7 +84,7 @@ async function readView(seenOn: { current: boolean }): Promise<View> {
   // Another tab can replace the shared cookie between the two requests: the list is then another
   // session's, and is never shown beside this one's sign-in methods.
   if (sessions.ok && !listIsFor(sessions.value, session.value.sessionId)) return { kind: "changed" };
-  return { kind: "signed-in", sessionId: session.value.sessionId, accountId: session.value.accountId, sync, providers: session.value.providers, sessions: sessions.ok ? sessions.value : "failed" };
+  return { kind: "signed-in", sessionId: session.value.sessionId, accountId: session.value.accountId, confirmed: session.value.confirmed, sync, providers: session.value.providers, sessions: sessions.ok ? sessions.value : "failed" };
 }
 
 /**
@@ -105,6 +108,11 @@ export interface Account {
   readonly notice: (Notice & { readonly key: number }) | undefined;
   readonly confirmingFor: string | undefined;
   readonly setConfirmingFor: (sessionId: string | undefined) => void;
+  /** Whether the diver chose something that needs a fresh sign-in, and is asked for one. */
+  readonly signInFirst: boolean;
+  readonly setSignInFirst: (ask: boolean) => void;
+  /** Has the diver sign in again, for the account of the session the view shows. */
+  readonly signInAgain: (provider: Provider, sessionId: string) => void;
   readonly act: <T>(run: () => Promise<AccountResult<T>>, done: (value: T) => Notice) => Promise<void>;
   readonly signIn: (provider: Provider, linkTo?: string) => void;
   readonly tryAgain: () => void;
@@ -122,6 +130,7 @@ export function useAccount(headingRef: RefObject<HTMLHeadingElement | null>): Ac
   const [busy, setBusy] = useState(false);
   /** The session the delete confirmation was opened for. It closes if the view shows another. */
   const [confirmingFor, setConfirmingFor] = useState<string | undefined>(undefined);
+  const [signInFirst, setAsking] = useState(() => peekAccountOutcome() === "confirm-first" || peekAccountOutcome() === "confirm-other");
   // Each notice has its own key, so a result that reads the same as the last still mounts a new
   // alert and is announced.
   const noticeCount = useRef(0);
@@ -147,6 +156,7 @@ export function useAccount(headingRef: RefObject<HTMLHeadingElement | null>): Ac
     if (!mounted.current || ticket !== readCount.current) return;
     setView(next);
     // A delete confirmation stays open only while the view still shows the session it was opened for.
+    if (next.kind !== "signed-in" || next.confirmed) setAsking(false);
     setConfirmingFor((shown) => (next.kind === "signed-in" && next.sessionId === shown ? shown : undefined));
   }, []);
 
@@ -187,11 +197,13 @@ export function useAccount(headingRef: RefObject<HTMLHeadingElement | null>): Ac
   const act = async <T,>(run: () => Promise<AccountResult<T>>, done: (value: T) => Notice) => {
     setBusy(true);
     setNotice(undefined);
+    setAsking(false);
     const result = await run();
     if (!mounted.current) return;
     showHeading(headingRef.current);
     noticeCount.current += 1;
     setNotice({ ...(result.ok ? done(result.value) : failureNotice(result.failure)), key: noticeCount.current });
+    if (!result.ok && result.failure === "confirm-first") setAsking(true);
     setView({ kind: "checking", again: true });
     // On a device that syncs, this says at once that it is paused, or goes on. Elsewhere it does nothing.
     void syncNow();
@@ -205,9 +217,20 @@ export function useAccount(headingRef: RefObject<HTMLHeadingElement | null>): Ac
     window.location.assign(startUrl(provider, linkTo));
   };
 
-  const dismiss = useCallback(() => setNotice(undefined), []);
+  const signInAgain = (provider: Provider, sessionId: string) => {
+    setBusy(true);
+    window.location.assign(confirmUrl(provider, sessionId));
+  };
 
-  return { view, busy, notice, confirmingFor, setConfirmingFor, act, signIn, tryAgain, dismiss };
+  const setSignInFirst = (ask: boolean) => {
+    setNotice(undefined);
+    setAsking(ask);
+    showHeading(headingRef.current);
+  };
+
+  const dismiss = useCallback(() => { setNotice(undefined); setAsking(false); }, []);
+
+  return { view, busy, notice, confirmingFor, setConfirmingFor, signInFirst, setSignInFirst, signInAgain, act, signIn, tryAgain, dismiss };
 }
 
 /** The account in a word, for Settings' list. Nothing while it is not known. */
@@ -220,10 +243,27 @@ export function accountValue({ view }: Account): string {
  * does not answer, or the sign-in changes while the account is read, it offers to ask again.
  */
 export function AccountPanel({ account }: { readonly account: Account }) {
-  const { view, busy, notice, confirmingFor, setConfirmingFor, act, signIn, tryAgain } = account;
+  const { view, busy, notice, confirmingFor, setConfirmingFor, signInFirst, setSignInFirst, signInAgain, act, signIn, tryAgain } = account;
   return (
     <>
       {notice !== undefined && <Callout announce key={notice.key} title={notice.text} tone={notice.tone} />}
+      {view.kind === "signed-in" && signInFirst && (
+        <Callout
+          actions={
+            <>
+              {view.providers.map((provider) => (
+                <Button disabled={busy} key={provider} onClick={() => signInAgain(provider, view.sessionId)} variant="secondary">{ACCOUNT.confirmWith(PROVIDER_NAMES[provider])}</Button>
+              ))}
+              <Button disabled={busy} onClick={() => setSignInFirst(false)} variant="quiet">{ACCOUNT.confirmCancel}</Button>
+            </>
+          }
+          announce
+          title={ACCOUNT.confirmFirstTitle}
+          tone="info"
+        >
+          <p>{ACCOUNT.confirmFirstBody}</p>
+        </Callout>
+      )}
       <SyncIssues />
       {view.kind === "checking" && <p className="bf-panel__note" role="status">{view.again ? ACCOUNT.rereading : ACCOUNT.checking}</p>}
       {view.kind === "unavailable" && <p>{ACCOUNT.unavailable}</p>}
@@ -271,7 +311,7 @@ export function AccountPanel({ account }: { readonly account: Account }) {
                   <li className="bf-account__item" key={provider}>
                     <span className="bf-account__name">{name}</span>
                     <span className="bf-account__state">{linked ? ACCOUNT.linked : ACCOUNT.notLinked}</span>
-                    {!linked && <Button disabled={busy} onClick={() => signIn(provider, view.sessionId)} variant="secondary">{ACCOUNT.link(name)}</Button>}
+                    {!linked && <Button disabled={busy} onClick={() => (view.confirmed ? signIn(provider, view.sessionId) : setSignInFirst(true))} variant="secondary">{ACCOUNT.link(name)}</Button>}
                     {linked && view.providers.length > 1 && (
                       <Button
                         disabled={busy}
@@ -321,7 +361,7 @@ export function AccountPanel({ account }: { readonly account: Account }) {
 
           <div className="bf-account__buttons">
             <Button disabled={busy} onClick={() => void act(() => client.signOut(view.sessionId), () => ({ tone: "info", text: ACTION_MESSAGES.signedOut }))} variant="secondary">{ACCOUNT.signOut}</Button>
-            <Button disabled={busy} icon={<DeleteIcon />} onClick={() => setConfirmingFor(view.sessionId)} variant="destructive">{ACCOUNT.deleteButton}</Button>
+            <Button disabled={busy} icon={<DeleteIcon />} onClick={() => (view.confirmed ? setConfirmingFor(view.sessionId) : setSignInFirst(true))} variant="destructive">{ACCOUNT.deleteButton}</Button>
           </div>
           <p className="bf-panel__note">{ACCOUNT.deleteIntro}</p>
           <ConfirmDialog

@@ -37,10 +37,15 @@ export function createServer() {
   const db = createTestD1();
   const env: Env = { ASSETS: { fetch: async () => new Response("") }, DB: db, APP_ORIGIN: ORIGIN, AUTH_ENABLED: "true", SYNC_ENABLED: "true" };
   let pullPage: number | undefined;
+  let accountBytes: number | undefined;
   return {
     db,
     setPage: (size: number | undefined) => {
       pullPage = size;
+    },
+    /** What one account may hold, in bytes. */
+    setAccountBytes: (bytes: number | undefined) => {
+      accountBytes = bytes;
     },
     async signIn(accountId: string): Promise<string> {
       db.raw.prepare("INSERT OR IGNORE INTO users (id, created_at) VALUES (?, 0)").run(accountId);
@@ -53,7 +58,7 @@ export function createServer() {
       headers.set("cookie", cookie);
       headers.set("origin", ORIGIN);
       // The signal is left out: the stand-in answers whether or not the caller still waits.
-      return handle(new Request(`${ORIGIN}${url}`, { method: init.method ?? "GET", headers, body: init.body ?? null }), env, { now: Date.now, fetch, ...(pullPage === undefined ? {} : { pullPage }) });
+      return handle(new Request(`${ORIGIN}${url}`, { method: init.method ?? "GET", headers, body: init.body ?? null }), env, { now: Date.now, fetch, ...(pullPage === undefined ? {} : { pullPage }), ...(accountBytes === undefined ? {} : { accountBytes }) });
     },
     rows: () => db.raw.prepare("SELECT kind, record_id AS id, hlc, device_id AS device, deleted, body FROM record_versions ORDER BY seq").all() as unknown as readonly { readonly kind: string; readonly id: string; readonly hlc: string; readonly device: string; readonly deleted: number; readonly body: string | null }[],
   };

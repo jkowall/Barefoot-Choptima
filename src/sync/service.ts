@@ -184,6 +184,12 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
         finishedAt = Date.now();
         regularIn(REGULAR_MS);
         return;
+      case "full":
+        // Each write would send the same batch again to be refused, so they wait for the regular time.
+        cancel("written");
+        failures = 1;
+        regularIn(REGULAR_MS);
+        return;
       case "offline":
       case "server":
       case "rate-limited":

@@ -20,14 +20,14 @@ export function hasSyncIssues(sync: SyncOverview | undefined): boolean {
 export function SyncLine() {
   const sync = useApp((state) => state.sync);
   const { outcome } = useSyncStatus();
-  const waitsForDiver = outcome === "signed-out" || outcome === "other-account" || outcome === "stamp-reused";
+  const waitsForDiver = outcome === "signed-out" || outcome === "other-account" || outcome === "stamp-reused" || outcome === "full";
   const issues = hasSyncIssues(sync);
   if (sync?.state === undefined ? !issues : !waitsForDiver && !issues) return null;
   const paused = sync?.state !== undefined && waitsForDiver;
   return (
     <Callout
       actions={<Button onClick={() => { openSettingsSection("account"); navigate("settings"); }} variant="secondary">{SYNC.toAccount}</Button>}
-      title={!paused ? SYNC.todayIssues : outcome === "stamp-reused" ? SYNC.todayStoppedTitle : SYNC.todayPausedTitle}
+      title={!paused ? SYNC.todayIssues : outcome === "stamp-reused" ? SYNC.todayStoppedTitle : outcome === "full" ? SYNC.todayFullTitle : SYNC.todayPausedTitle}
       tone="caution"
     >
       {paused && <p>{SYNC.outcomes[outcome]}</p>}

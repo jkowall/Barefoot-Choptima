@@ -228,6 +228,36 @@ function value2(device: Device): string {
   return device.sent[0]?.deviceId ?? "";
 }
 
+describe("a full account", () => {
+  const held = () => (world.server.db.raw.prepare("SELECT bytes FROM record_usage").get() as { readonly bytes: number }).bytes;
+
+  it("keeps what is new on its device, still brings what others sent, and goes on once a deletion makes room", async () => {
+    const [phone, tablet] = [await world.device("phone"), await world.device("tablet")];
+    const large = await addCell(phone, "large");
+    await editCell(phone, large, { notes: "n".repeat(20_000) });
+    await phone.settle();
+    await tablet.settle();
+    await addCell(tablet, "from-tablet");
+    await tablet.settle();
+    world.server.setAccountBytes(held() + 100);
+
+    const kept = await addCell(phone, "kept");
+    expect(await phone.sync()).toEqual({ kind: "full" });
+    // The other device's cell came, and what is new here waits.
+    expect(value(await phone.repo.listCellRecords()).map((cell) => cell.serial).sort()).toEqual(["from-tablet", "kept", "large"]);
+    expect((await overview(phone)).waiting).toBeGreaterThan(0);
+    expect(world.server.rows().some((row) => row.id === kept)).toBe(false);
+    // Nothing changed: it says the same again.
+    expect(await phone.sync()).toEqual({ kind: "full" });
+
+    value(await phone.repo.deleteCell(large));
+    expect(await phone.sync()).toEqual({ kind: "done" });
+    expect((await overview(phone)).waiting).toBe(0);
+    await tablet.settle();
+    expect(await shared(tablet)).toEqual(await shared(phone));
+  });
+});
+
 describe("the account", () => {
   it("another tab signs in to another account between the look at the session and the call: nothing is stored, returned, or lost", async () => {
     const other = await world.device("other", "account-2");

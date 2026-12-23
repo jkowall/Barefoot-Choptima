@@ -39,6 +39,7 @@ function useSyncState(): SyncState {
   const state = sync?.state;
   if (state === undefined) return { syncs: false, line: issues ? MENU.issues : MENU.notSyncing, attention: issues };
   if (outcome === "stamp-reused") return { syncs: true, line: SYNC.todayStoppedTitle, attention: true };
+  if (outcome === "full") return { syncs: true, line: SYNC.todayFullTitle, attention: true };
   if (outcome === "signed-out" || outcome === "other-account") return { syncs: true, line: SYNC.todayPausedTitle, attention: true };
   if (issues) return { syncs: true, line: MENU.issues, attention: true };
   if (running) return { syncs: true, line: MENU.syncing, attention: false };

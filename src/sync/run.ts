@@ -15,6 +15,8 @@ export type SyncResult =
   /** This device gave one stamp to two versions, and no copy of it explains that. Nothing is re-stamped to get past it. */
   | { readonly kind: "stamp-reused"; readonly conflicts: readonly VersionKey[] }
   | { readonly kind: "storage"; readonly error: StorageError }
+  /** Everything the server had is here, and so are this device's deletions there, but the account holds all it may. The rest waits here. */
+  | { readonly kind: "full" }
   | { readonly kind: "account-changed" | "signed-out" | "rate-limited" | "off" | "offline" | "server" | "stopped" };
 
 export interface SyncRunOptions {
@@ -44,9 +46,13 @@ export async function runSync({ store, call, accountId, replace = false, changed
   // After a refusal for a reused stamp: the entries it named, while empty calls bring the version
   // the server holds under it (section 9.5).
   let disputed: readonly VersionKey[] | undefined;
+  // Once the account is full only deletions go, which make room, and pages still come. When some went,
+  // the rest is tried once more.
+  let full = false;
+  let freed = false;
   for (;;) {
     if (stopped()) return { kind: "stopped" };
-    const next = await store.nextBatch(accountId);
+    const next = await store.nextBatch(accountId, full);
     if (!next.ok) return { kind: "storage", error: next.error };
     // Another tab gave this device to another account meanwhile.
     if (next.value === undefined) return { kind: "account-changed" };
@@ -59,6 +65,7 @@ export async function runSync({ store, call, accountId, replace = false, changed
         if (applied.value.kind === "dropped") return { kind: "account-changed" };
         if (applied.value.kind === "applied") changed();
         progress();
+        if (full && batch.changes.length > 0) freed = true;
         if (!applied.value.ended) break;
         if (disputed !== undefined) {
           const waiting = await store.waiting(disputed);
@@ -71,9 +78,14 @@ export async function runSync({ store, call, accountId, replace = false, changed
         const filled = await store.fillOutbox(accountId);
         if (!filled.ok) return { kind: "storage", error: filled.error };
         if (filled.value === "dropped") return { kind: "account-changed" };
-        const left = await store.nextBatch(accountId);
+        const left = await store.nextBatch(accountId, full);
         if (!left.ok) return { kind: "storage", error: left.error };
-        if (left.value?.changes.length === 0) return { kind: "done" };
+        if (left.value?.changes.length === 0) {
+          if (!full) return { kind: "done" };
+          if (!freed) return { kind: "full" };
+          full = false;
+          freed = false;
+        }
         break;
       }
       case "entry-refused": {
@@ -85,6 +97,11 @@ export async function runSync({ store, call, accountId, replace = false, changed
       case "conflicting-version":
         if (disputed !== undefined) return { kind: "server" };
         disputed = result.conflicts;
+        break;
+      case "full":
+        // Not even deletions fit, or the server refused a call that stores nothing.
+        if (full) return result;
+        full = true;
         break;
       default:
         return result;

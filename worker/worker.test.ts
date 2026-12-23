@@ -547,6 +547,25 @@ describe("sessions and account deletion", () => {
     // The cookie stays, and names nothing.
     expect(await (await browser.request("/api/auth/session")).json()).toEqual({ signedIn: false });
   });
+
+  it("takes what the other Barefoot apps synced to the account along, and leaves other accounts alone", async () => {
+    const them = new Browser();
+    await them.signInWithGoogle("them");
+    const me = new Browser();
+    await me.signInWithGoogle("me");
+    // Stand-ins for the tables the siblings' own migrations add to this database, with the reference
+    // to `users` each of them has (documentation/backend.md).
+    for (const table of ["blender_versions", "planner_versions"]) {
+      db.raw.exec(`CREATE TABLE ${table} (user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE)`);
+      db.raw.exec(`INSERT INTO ${table} SELECT id FROM users`);
+    }
+    const [mine, theirs] = [await accountId(me), await accountId(them)];
+    expect(mine).not.toBe(theirs);
+    expect((await me.write("/api/account", "DELETE")).status).toBe(200);
+    for (const table of ["blender_versions", "planner_versions"]) {
+      expect(db.raw.prepare(`SELECT user_id FROM ${table}`).all()).toEqual([{ user_id: theirs }]);
+    }
+  });
 });
 
 describe("a response that arrives after another tab replaced the cookie", () => {

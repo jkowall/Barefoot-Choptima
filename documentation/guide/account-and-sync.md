@@ -6,6 +6,8 @@ An account is optional. It has one use: to keep your own devices in step. Everyt
 
 Settings > Account, or "Sign in and sync" in the [menu under your initials](today.md#the-menu-under-your-initials), offers sign-in with Google and with Apple. The app does not ask them for your name or email address and stores neither. Signing in by itself copies nothing. You can link both to one account, see the browsers that are signed in, end any of them, sign out, and delete the account.
 
+One account serves three apps: Barefoot Choptima, Barefoot Blender, and Barefoot Planner. You sign in to each app separately, once it offers sign-in, and each app syncs only its own records. The list of sessions covers all three. Linking or unlinking a sign-in method changes how you sign in to all three.
+
 ## Starting to sync
 
 A device syncs once you press "Start syncing this device" in Settings > Account. On a new device, first run asks "Already use this app on another device?". Sign in there, which brings you back to the same screen, and press "Bring my records here", and your unit, settings, and records arrive.
@@ -26,7 +28,7 @@ After that the app syncs by itself: when it opens, shortly after you record some
 
 Deleting a run, a cell, or a reminder on a device that syncs deletes it on your other devices and on the server. **Sync is not a backup.** For a copy of your own, export a file ([Settings](settings.md#export-and-import)).
 
-"Delete the account" in Settings > Account deletes the account and every copy on the server. The records on your devices stay there.
+"Delete the account" in Settings > Account deletes the account for all three apps, and every record synced to it from any of them, from the server. Deleting it in one of the other apps does the same. The records on your devices stay there.
 
 ## Another account
 

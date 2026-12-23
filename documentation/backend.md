@@ -33,7 +33,7 @@ The sign-in screens are the Account group in Settings: sign in with Google or Ap
 | `GET /api/account/sessions` | This account's sessions, with which one is current |
 | `DELETE /api/account/sessions/:id` | Ends one session (another device's, or this one) |
 | `DELETE /api/account/identities/:provider` | Unlinks a provider. The last one cannot be unlinked; deleting the account is the way out |
-| `DELETE /api/account` | Deletes the account, its identities, its sessions, and every synced record version |
+| `DELETE /api/account` | Deletes the account for all three Barefoot apps: its identities, its sessions, and every synced record version, the other apps' included (see [One account, three apps](#one-account-three-apps)) |
 | `POST /api/sync` | Pushes a device's changes and pulls other devices' changes after a cursor |
 
 A callback ends with a 303 back to the app at `/?account=<outcome>`, where the outcome is one of `signed-in`, `linked`, `cancelled`, `expired`, `failed`, `uncertain`, `identity-in-use`, `provider-already-linked`, `signed-out`, `session-changed`, or `rate-limited`.
@@ -45,6 +45,13 @@ Starts and callbacks send the browser back whatever goes wrong, so a person neve
 Every write that ends or changes a session or the account (sign-out, ending a session, unlinking, deleting the account) carries the `X-Choptima-Session` header: the session ID the app showed when the person chose the action. When the cookie now carries another session, as after another tab signed in to another account, the Worker refuses the write with 409 `session-changed` and changes nothing; the app reads the account again and asks for the action, and for a deletion its confirmation, again. A link is a navigation, which cannot carry a header, so its start names the session in the `session` query parameter under the same rule. A sign-out with no session needs no header. With no session, the other writes answer 401 before the header is read.
 
 The app reads an account in two requests, `GET /api/auth/session` and then `GET /api/account/sessions`, and another tab can replace the cookie between them. The app shows the two together only when the list's current session is the session the first answer named. Otherwise it shows neither, says that the sign-in changed, and offers to read again. A session time past the range of a JavaScript Date is an answer the app cannot read, and an answer whose body has not arrived in full within the app's 10 second limit counts as no answer.
+
+## One account, three apps
+
+The owner decided on December 22, 2026 that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner. Each app has its own Worker, session cookie, and sync table, and all of them bind the D1 database `barefoot-choptima`.
+
+- This repository owns `users`, `identities`, `sessions`, and `oauth_transactions`. A change to one of them must keep the other two apps' Workers working. Each of them keeps its own migration history, in its own `migrations_table`.
+- No Worker names another app's sync table. Each of those tables references `users (id) ON DELETE CASCADE`, and D1 enforces foreign keys, so deleting the account from any of the apps deletes what all of them synced. The delete confirmation and the privacy page promise this. `worker/worker.test.ts` holds it, with stand-ins for the other apps' tables.
 
 ## Trust boundary
 

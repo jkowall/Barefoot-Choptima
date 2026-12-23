@@ -135,6 +135,24 @@ describe("verifyIdToken", () => {
     });
   });
 
+  it("keeps the newer key set when a given-up fetch answers late", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const token = await provider.sign(claims());
+      let answer: (response: Response) => void = () => {};
+      const late = verifyIdToken(token, options({ fetcher: () => new Promise((resolve) => { answer = resolve; }) }));
+      await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS);
+      expect(await late).toEqual({ ok: false, reason: "keys-unavailable" });
+      expect((await verifyIdToken(token, options())).ok).toBe(true);
+      answer(Response.json({ keys: [] }));
+      await vi.advanceTimersByTimeAsync(0);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect((await verifyIdToken(token, options())).ok).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("caches the key set and refetches early for a new key ID at most once a minute", async () => {
     const token = await provider.sign(claims());
     await verifyIdToken(token, options());

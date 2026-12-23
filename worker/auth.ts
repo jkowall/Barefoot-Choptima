@@ -363,7 +363,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
       "SELECT id, app, client, created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
     )
       .bind(session.userId, now)
-      .all<{ id: string; app: string; client: string; created_at: number; last_seen_at: number; expires_at: number }>();
+      .all<{ id: string; app: string | null; client: string; created_at: number; last_seen_at: number; expires_at: number }>();
     return json({
       sessions: results.map((row) => ({
         id: row.id,

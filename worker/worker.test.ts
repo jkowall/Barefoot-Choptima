@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env";
-import { clearKeyCache } from "./idToken";
+import { PROVIDER_TIMEOUT_MS, clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
 import { sha256Base64Url } from "./encoding";
 import { API_HEADERS } from "./http";
@@ -352,6 +354,21 @@ describe("Google sign-in", () => {
     expect(outcome(response)).toBe("failed");
   });
 
+  it("gives up on a token endpoint that never finishes its answer", async () => {
+    const browser = new Browser();
+    const authorize = new URL((await browser.request("/api/auth/google/start")).headers.get("location")!);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      nextGoogleToken = () => new Promise(() => {});
+      const waiting = browser.request(`/api/auth/google/callback?state=${authorize.searchParams.get("state")}&code=c`);
+      await vi.waitFor(() => expect(tokenRequests).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS);
+      expect(outcome(await waiting)).toBe("failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives two first sign-ins racing with one new identity the same account", async () => {
     const browsers = [new Browser(), new Browser()];
     const tokens = new Map<string, string>();
@@ -569,6 +586,23 @@ describe("sessions and account deletion", () => {
     expect(await list()).toEqual([[id, "choptima"], ["theirs", "blender"]].sort());
     expect((await browser.write("/api/account/sessions/theirs", "DELETE")).status).toBe(200);
     expect(await list()).toEqual([[id, "choptima"]]);
+  });
+
+  it("keeps everyone signed in when the app column arrives, and names a session when it is used here", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    // As the table stood before migration 0003, then the migration over its rows.
+    db.raw.exec("ALTER TABLE sessions DROP COLUMN app");
+    db.raw.exec(readFileSync(join(import.meta.dirname, "..", "migrations", "0003_session_app.sql"), "utf8"));
+    // A sibling's Worker that does not name itself yet still stores a session.
+    db.raw
+      .prepare("INSERT INTO sessions (id, user_id, token_hash, client, created_at, last_seen_at, expires_at) SELECT 'theirs', user_id, 'hash', 'web', created_at, last_seen_at, expires_at FROM sessions")
+      .run();
+    const apps = () => db.raw.prepare("SELECT id, app FROM sessions ORDER BY id = 'theirs'").all();
+    expect(apps().map((row) => row.app)).toEqual([null, null]);
+    const id = await browser.sessionId();
+    expect(id).not.toBe("");
+    expect(apps()).toEqual([{ id, app: "choptima" }, { id: "theirs", app: null }]);
   });
 
   it("cannot revoke a session of another account", async () => {

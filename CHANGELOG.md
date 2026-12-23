@@ -11,7 +11,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Security
 
-- Sign-in is stricter: it takes only a provider's answer meant for this app alone, gives up on a provider that does not answer, limits requests from one connection sooner, and works only on the app's own address. A session is good only in the app you signed in to.
+- Sign-in is stricter: it refuses a provider's answer that is also meant for another sign-in client, gives up on a provider that does not answer, limits requests from one connection sooner, and works only on the app's own address. A session records the Barefoot app it belongs to, and is refused in another once it does.
 
 ## [0.2.0] - 2026-12-22
 

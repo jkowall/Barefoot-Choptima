@@ -114,16 +114,16 @@ describe("answers", () => {
   it("read the session and the session list", async () => {
     const { client } = stand({
       "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] }),
-      "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }),
+      "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }),
     });
     expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] } });
     expect(await client.sessions()).toEqual({ ok: true, value: [{ id: "s1", app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] });
   });
 
-  it("name the app each session is in, and take one that names none as this app's", async () => {
+  it("name the app each session is in, and keep one that names none apart", async () => {
     const list = (app: unknown) => stand({ "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", app, client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }) }).client.sessions();
     expect(await list("blender")).toMatchObject({ ok: true, value: [{ app: "blender" }] });
-    expect(await list(undefined)).toMatchObject({ ok: true, value: [{ app: "choptima" }] });
+    for (const none of [undefined, null]) expect(await list(none)).toMatchObject({ ok: true, value: [{ app: null }] });
     expect(await list(7)).toEqual({ ok: false, failure: "server" });
   });
 

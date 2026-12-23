@@ -1,5 +1,5 @@
--- The Barefoot app a session belongs to: 'choptima', 'blender', or 'planner'. The three share this table,
--- and each accepts only its own sessions. Every session stored before this one is Choptima's, and so is
--- one stored without naming its app, as the version live while this is applied does.
--- Blender and Planner name themselves when they store a session.
-ALTER TABLE sessions ADD COLUMN app TEXT NOT NULL DEFAULT 'choptima';
+-- The Barefoot app a session belongs to: 'choptima', 'blender', or 'planner'. The three share this table.
+-- Null for a session stored without naming its app: every one from before this column, and those of a
+-- Worker that does not name itself yet. The app that session is next used in then names itself
+-- (worker/sessions.ts), so nobody is signed out and no session is counted as the wrong app's.
+ALTER TABLE sessions ADD COLUMN app TEXT;

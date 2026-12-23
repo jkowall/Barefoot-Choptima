@@ -2,7 +2,7 @@
  * Verification of provider ID tokens (OpenID Connect JWTs signed with RS256).
  *
  * A token is accepted only when its signature verifies against a key from the provider's JWKS,
- * its issuer matches, it was issued to this app alone, it has not expired, and its nonce equals the one this Worker
+ * its issuer matches, it was issued to this app's own client ID and no other, it has not expired, and its nonce equals the one this Worker
  * issued for the sign-in. Anything else is refused with a reason, and nothing from an unverified
  * token is used.
  */
@@ -116,6 +116,8 @@ async function loadKeys(url: string, fetcher: typeof fetch, now: number, signal:
   if (!response.ok) throw new Error(`key set fetch failed: ${response.status}`);
   const body = (await response.json()) as { keys?: unknown };
   const keys = Array.isArray(body.keys) ? (body.keys as Jwk[]) : [];
+  // Given up already: a newer fetch may have stored its answer, which this one must not replace.
+  if (signal.aborted) throw new Error("the key set arrived too late");
   const cached = { keys, fetchedAt: now, expiresAt: now + maxAgeMs(response.headers.get("cache-control")) };
   keyCache.set(url, cached);
   return cached;
@@ -175,7 +177,7 @@ export async function verifyIdToken(token: string, options: VerifyOptions): Prom
   if (!verified) return { ok: false, reason: "signature" };
 
   if (typeof claims.iss !== "string" || !options.issuers.includes(claims.iss)) return { ok: false, reason: "issuer" };
-  // Meant for this app alone: no other audience, and issued to no other client (`azp`).
+  // Meant for this client ID alone: no other audience, and issued to no other client (`azp`).
   const audiences: unknown[] = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   const isOurs = (client: unknown): boolean => typeof client === "string" && options.audiences.includes(client);
   if (audiences.length === 0 || !audiences.every(isOurs) || (claims.azp !== undefined && !isOurs(claims.azp))) {

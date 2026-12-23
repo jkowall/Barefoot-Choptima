@@ -103,10 +103,9 @@ function sessionStateFrom(body: unknown): SessionState | undefined {
 function sessionFrom(value: unknown): AccountSession | undefined {
   if (!isRecord(value)) return undefined;
   const { id, app, client, createdAt, lastSeenAt, expiresAt, current } = value;
-  if (typeof id !== "string" || id === "" || typeof client !== "string" || (app !== undefined && typeof app !== "string") || typeof current !== "boolean") return undefined;
+  if (typeof id !== "string" || id === "" || typeof client !== "string" || (app !== undefined && app !== null && typeof app !== "string") || typeof current !== "boolean") return undefined;
   if (!isTime(createdAt) || !isTime(lastSeenAt) || !isTime(expiresAt)) return undefined;
-  // A Worker from before sessions named their app sends none: every session it lists is this app's.
-  return { id, app: app ?? "choptima", client, createdAt, lastSeenAt, expiresAt, current };
+  return { id, app: app ?? null, client, createdAt, lastSeenAt, expiresAt, current };
 }
 
 function sessionsFrom(body: unknown): readonly AccountSession[] | undefined {

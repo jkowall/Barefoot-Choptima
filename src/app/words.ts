@@ -1337,7 +1337,7 @@ export const IMPORT = {
   reportEventsAdded: "Events added",
   reportEventsPresent: "Events already on this device",
   reportRecordsWritten: "Records written",
-  reportRecordsKept: "Records kept because this device held the newer stamp or a deletion record",
+  reportRecordsKept: "Records kept because this device held the newer stamp or a deletion record, or your account has the setting",
   reportSkipped: "Events and drafts skipped because their run or cell has a deletion record",
   reportFuture: "Times ahead of this device's clock, accepted",
 } as const;

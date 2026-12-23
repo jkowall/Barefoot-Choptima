@@ -14,7 +14,7 @@
 import type { Env } from "./env";
 import { error, isSameOrigin, json, readJson } from "./http";
 import { currentSession } from "./sessions";
-import { authEnabled, withinLimit, type Deps } from "./auth";
+import { authEnabled, clientKey, withinLimit, type Deps } from "./auth";
 import { ACCOUNT_HEADER, MAX_CHANGES_PER_PUSH, MAX_REQUEST_BYTES, PULL_PAGE, SYNC_KINDS, TOMBSTONE_KINDS, maxBodyBytes } from "../src/sync/transport";
 import type { PushedChange, SyncKind, SyncPage, SyncRequest, VersionKey } from "../src/sync/transport";
 
@@ -164,6 +164,7 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
   if (!syncEnabled(env)) return error(503, "sync-disabled");
   if (request.method !== "POST") return error(405, "method-not-allowed", { allow: "POST" });
   if (!isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");
+  if (!(await withinLimit(env.ACCOUNT_LIMITER, `account:${clientKey(request)}`))) return error(429, "rate-limited");
 
   const now = deps.now();
   const session = await currentSession(env, request, now);

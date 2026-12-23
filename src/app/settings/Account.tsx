@@ -296,7 +296,7 @@ export function AccountPanel({ account }: { readonly account: Account }) {
                 {view.sessions.map((session) => (
                   <li className="bf-account__item" key={session.id}>
                     <div className="bf-account__session">
-                      <span className="bf-account__name">{session.current ? ACCOUNT.thisBrowser : ACCOUNT.client(session.client)}</span>
+                      <span className="bf-account__name">{session.current ? ACCOUNT.thisBrowser : ACCOUNT.client(session.client, session.app)}</span>
                       <dl className="bf-account__times">
                         <div><dt>{ACCOUNT.signedInAt}</dt><dd>{formatFullDateTime(session.createdAt)}</dd></div>
                         <div><dt>{ACCOUNT.lastUsed}</dt><dd>{formatFullDateTime(session.lastSeenAt)}</dd></div>

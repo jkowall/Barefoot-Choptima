@@ -37,4 +37,8 @@ describe("the Account group's words", () => {
   it("have one message for every outcome the Worker sends, none of them green", () => {
     for (const outcome of ACCOUNT_OUTCOMES) expect(words.OUTCOME_MESSAGES[outcome].tone).toMatch(/^(info|caution)$/);
   });
+
+  it("names a session in another Barefoot app by that app, and one with no app by where it runs", () => {
+    expect(["blender", "planner", "choptima", null, "new-app"].map((app) => words.ACCOUNT.client("web", app))).toEqual(["Barefoot Blender", "Barefoot Planner", "Web browser", "Web browser", "Other app"]);
+  });
 });

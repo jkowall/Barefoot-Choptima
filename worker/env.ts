@@ -34,6 +34,8 @@ export interface Env {
   readonly DB: D1Database;
   /** Optional: absent in tests and local development without the binding. */
   readonly AUTH_LIMITER?: RateLimit;
+  /** Per client IP, before a session is looked up. */
+  readonly ACCOUNT_LIMITER?: RateLimit;
   readonly SYNC_LIMITER?: RateLimit;
 
   /** The app's own origin, such as https://choptima.barefootdive.app. Redirect URIs derive from it. */

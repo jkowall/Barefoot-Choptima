@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env";
-import { clearKeyCache } from "./idToken";
+import { PROVIDER_TIMEOUT_MS, clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
+import { sha256Base64Url } from "./encoding";
+import { API_HEADERS } from "./http";
 import { handle } from "./index";
 import { APPLE, GOOGLE } from "./providers";
 import { ACCOUNT_HEADER } from "../src/sync/transport";
@@ -175,6 +179,50 @@ describe("routing and switches", () => {
     }
   });
 
+  it("has no accounts and no sync on any address but the app's own", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const cookie = `__Host-choptima_session=${browser.cookies.get("__Host-choptima_session")!}`;
+    for (const address of ["https://preview.example", ORIGIN.replace("https:", "http:"), `${ORIGIN}:8443`]) {
+      const at = (path: string, method = "GET") =>
+        handle(new Request(`${address}${path}`, { method, headers: { cookie, origin: ORIGIN } }), makeEnv(), { now: () => clock, fetch: fakeFetch });
+      expect(await (await at("/api/health")).json()).toEqual({ ok: true, accounts: false, sync: false });
+      expect((await at("/api/auth/google/start")).headers.get("location")).toBe("/?account=unavailable");
+      for (const [path, method] of [["/api/auth/session", "GET"], ["/api/account", "DELETE"], ["/api/sync", "POST"]] as const) {
+        expect((await at(path, method)).status).toBe(503);
+      }
+      expect(await (await at("/cells")).text()).toBe("asset");
+    }
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM oauth_transactions").get()).toEqual({ n: 0 });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 1 });
+  });
+
+  it("limits account requests and sync by address before it looks anything up", async () => {
+    const keys: string[] = [];
+    const limiter = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: false }; } };
+    const refuse = (): never => { throw new Error("looked up"); };
+    const browser = new Browser(makeEnv({ ACCOUNT_LIMITER: limiter, DB: { prepare: refuse, batch: refuse } }));
+    browser.cookies.set("__Host-choptima_session", "a".repeat(43));
+    const headers = { "cf-connecting-ip": "192.0.2.1" };
+    for (const [path, method] of [["/api/auth/session", "GET"], ["/api/auth/signout", "POST"], ["/api/account", "DELETE"], ["/api/sync", "POST"]] as const) {
+      const response = await browser.request(path, { method, headers });
+      expect([response.status, await response.json()]).toEqual([429, { error: "rate-limited" }]);
+    }
+    expect(keys).toEqual(Array(4).fill("account:192.0.2.1"));
+  });
+
+  it("answers no path that has more parts than its endpoint", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const id = await browser.sessionId();
+    for (const path of ["/api/auth/session/x", "/api/auth/google/start/x", "/api/auth/google/callback/x", "/api/account/sessions/x/y"]) {
+      expect((await browser.request(path)).status).toBe(404);
+    }
+    expect((await browser.write("/api/auth/signout/x", "POST", id)).status).toBe(404);
+    expect((await browser.write(`/api/account/sessions/${id}/x`, "DELETE", id)).status).toBe(404);
+    expect(await browser.sessionId()).toBe(id);
+  });
+
   it("keeps sync off while SYNC_ENABLED is not true, even with sign-in on", async () => {
     const browser = new Browser(makeEnv({ SYNC_ENABLED: undefined }));
     expect((await browser.request("/api/sync", { method: "POST", body: "{}" })).status).toBe(503);
@@ -221,7 +269,8 @@ describe("Google sign-in", () => {
     expect(url.searchParams.get("scope")).toBe("openid");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/google/callback`);
-    expect(start.headers.get("set-cookie")).toMatch(/^__Host-choptima_oauth=.*Secure; HttpOnly; SameSite=None/);
+    expect(start.headers.get("set-cookie")).toMatch(/^__Host-choptima_oauth=.*Secure; HttpOnly; SameSite=Lax$/);
+    for (const [name, value] of Object.entries(API_HEADERS)) expect(start.headers.get(name)).toBe(value);
   });
 
   it("creates an account, sets a session cookie, and reports who is signed in", async () => {
@@ -305,6 +354,21 @@ describe("Google sign-in", () => {
     expect(outcome(response)).toBe("failed");
   });
 
+  it("gives up on a token endpoint that never finishes its answer", async () => {
+    const browser = new Browser();
+    const authorize = new URL((await browser.request("/api/auth/google/start")).headers.get("location")!);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      nextGoogleToken = () => new Promise(() => {});
+      const waiting = browser.request(`/api/auth/google/callback?state=${authorize.searchParams.get("state")}&code=c`);
+      await vi.waitFor(() => expect(tokenRequests).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS);
+      expect(outcome(await waiting)).toBe("failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives two first sign-ins racing with one new identity the same account", async () => {
     const browsers = [new Browser(), new Browser()];
     const tokens = new Map<string, string>();
@@ -335,6 +399,8 @@ describe("Sign in with Apple", () => {
     const url = new URL(start.headers.get("location")!);
     expect(url.searchParams.get("response_mode")).toBe("form_post");
     expect(url.searchParams.has("scope")).toBe(false);
+    // Apple returns with a cross-site POST, which a Lax cookie would not accompany.
+    expect(start.headers.get("set-cookie")).toMatch(/^__Host-choptima_oauth=.*SameSite=None$/);
   });
 
   it("signs in from Apple's cross-site POST", async () => {
@@ -499,6 +565,44 @@ describe("sessions and account deletion", () => {
     const other = sessions.find((s) => !s.current)!;
     expect((await laptop.write(`/api/account/sessions/${other.id}`, "DELETE")).status).toBe(200);
     expect(await (await phone.request("/api/auth/session")).json()).toEqual({ signedIn: false });
+  });
+
+  it("takes no other Barefoot app's session as its own, and lists and ends it by its app", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const id = await browser.sessionId();
+    // Another app's Worker stores a session on the same account.
+    const token = "b".repeat(43);
+    db.raw
+      .prepare("INSERT INTO sessions (id, user_id, token_hash, app, client, created_at, last_seen_at, expires_at) SELECT 'theirs', user_id, ?, 'blender', 'web', created_at, last_seen_at, expires_at FROM sessions")
+      .run(await sha256Base64Url(token));
+    const other = new Browser();
+    other.cookies.set("__Host-choptima_session", token);
+    expect(await (await other.request("/api/auth/session")).json()).toEqual({ signedIn: false });
+    expect((await other.write("/api/account", "DELETE", "theirs")).status).toBe(401);
+    expect((await call(other, { deviceId: "d1", cursor: 0, changes: [] })).status).toBe(401);
+
+    const list = async () => ((await (await browser.request("/api/account/sessions")).json()) as { sessions: { id: string; app: string }[] }).sessions.map((s) => [s.id, s.app]).sort();
+    expect(await list()).toEqual([[id, "choptima"], ["theirs", "blender"]].sort());
+    expect((await browser.write("/api/account/sessions/theirs", "DELETE")).status).toBe(200);
+    expect(await list()).toEqual([[id, "choptima"]]);
+  });
+
+  it("keeps everyone signed in when the app column arrives, and names a session when it is used here", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    // As the table stood before migration 0003, then the migration over its rows.
+    db.raw.exec("ALTER TABLE sessions DROP COLUMN app");
+    db.raw.exec(readFileSync(join(import.meta.dirname, "..", "migrations", "0003_session_app.sql"), "utf8"));
+    // A sibling's Worker that does not name itself yet still stores a session.
+    db.raw
+      .prepare("INSERT INTO sessions (id, user_id, token_hash, client, created_at, last_seen_at, expires_at) SELECT 'theirs', user_id, 'hash', 'web', created_at, last_seen_at, expires_at FROM sessions")
+      .run();
+    const apps = () => db.raw.prepare("SELECT id, app FROM sessions ORDER BY id = 'theirs'").all();
+    expect(apps().map((row) => row.app)).toEqual([null, null]);
+    const id = await browser.sessionId();
+    expect(id).not.toBe("");
+    expect(apps()).toEqual([{ id, app: "choptima" }, { id: "theirs", app: null }]);
   });
 
   it("cannot revoke a session of another account", async () => {

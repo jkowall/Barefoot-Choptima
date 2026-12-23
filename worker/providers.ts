@@ -12,7 +12,7 @@
  * scope at all. The account is the provider's subject ID and nothing else.
  */
 import type { Env } from "./env";
-import { verifyIdToken, type VerifyResult } from "./idToken";
+import { verifyIdToken, withTimeout, type VerifyResult } from "./idToken";
 
 export type ProviderName = "google" | "apple";
 
@@ -82,27 +82,30 @@ export async function googleIdentity(
   now: number = Date.now(),
 ): Promise<VerifyResult> {
   const client = clientId(env, "google");
-  if (client === null || env.GOOGLE_CLIENT_SECRET === undefined) return { ok: false, reason: "not-configured" };
+  const secret = env.GOOGLE_CLIENT_SECRET;
+  if (client === null || secret === undefined) return { ok: false, reason: "not-configured" };
   let idToken: string;
   try {
-    const response = await fetcher(GOOGLE.tokenUrl, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        client_id: client,
-        client_secret: env.GOOGLE_CLIENT_SECRET,
-        redirect_uri: callbackUrl(env, "google"),
-        code_verifier: codeVerifier,
-      }),
+    const body = await withTimeout(async (signal) => {
+      const response = await fetcher(GOOGLE.tokenUrl, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          client_id: client,
+          client_secret: secret,
+          redirect_uri: callbackUrl(env, "google"),
+          code_verifier: codeVerifier,
+        }),
+        signal,
+      });
+      return response.ok ? ((await response.json()) as { id_token?: unknown }) : {};
     });
-    if (!response.ok) return { ok: false, reason: "code-exchange" };
-    const body = (await response.json()) as { id_token?: unknown };
     if (typeof body.id_token !== "string") return { ok: false, reason: "code-exchange" };
     idToken = body.id_token;
   } catch {
-    // A network failure or a body that is not JSON: the sign-in fails, and the browser goes back to the app.
+    // A network failure, no answer in time, or a body that is not JSON: the sign-in fails, and the browser goes back to the app.
     return { ok: false, reason: "code-exchange" };
   }
   // The token came straight from Google over TLS, but it is verified all the same.

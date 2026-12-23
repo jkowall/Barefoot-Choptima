@@ -36,7 +36,8 @@ export const ACCOUNT = {
   sessionsIntro: "Every sign-in to this account, from any of the three Barefoot apps. Each app has its own, even in the same browser. A session ends by itself 90 days after its sign-in.",
   sessionsFailed: "The list of sessions could not be read.",
   thisBrowser: "Choptima in this browser",
-  client: (client: string) => (client === "web" ? "Web browser" : "Other app"),
+  /** Another Barefoot app's session by the app's name; any other by where it runs. */
+  client: (client: string, app: string | null) => (app === "blender" ? "Barefoot Blender" : app === "planner" ? "Barefoot Planner" : (app === null || app === "choptima") && client === "web" ? "Web browser" : "Other app"),
   signedInAt: "Signed in",
   lastUsed: "Last used",
   endsAt: "Ends",

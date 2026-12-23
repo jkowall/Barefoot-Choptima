@@ -772,6 +772,27 @@ describe("sessions and account deletion", () => {
       expect(db.raw.prepare(`SELECT user_id FROM ${table}`).all()).toEqual([{ user_id: theirs }]);
     }
   });
+
+  it("takes the shared settings, the email choices, and an unlinked method's address along", async () => {
+    // Written here by hand: no app writes them yet (migrations/0006_shared_settings_and_email.sql).
+    const them = new Browser();
+    await them.signInWithGoogle("them");
+    const me = new Browser();
+    await me.signInWithGoogle("me");
+    await me.signInWithApple("me-apple", true);
+    const [mine, theirs] = [await accountId(me), await accountId(them)];
+    for (const id of [mine, theirs]) {
+      db.raw.prepare("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES (?, 'theme', '\"dark\"', NULL, 'blender')").run(id);
+      db.raw.prepare("INSERT INTO email_choices (user_id, wanted, chosen, created_at, app, wording) VALUES (?, 1, 0, 1, 'choptima', 'Email me')").run(id);
+      db.raw.prepare("UPDATE identities SET email = provider || '@example.com', email_verified = 1, email_relay = 0 WHERE user_id = ?").run(id);
+    }
+    expect((await me.write("/api/account/identities/apple", "DELETE")).status).toBe(200);
+    expect(db.raw.prepare("SELECT email FROM identities WHERE user_id = ?").all(mine)).toEqual([{ email: "google@example.com" }]);
+    expect((await me.write("/api/account", "DELETE")).status).toBe(200);
+    for (const table of ["account_settings", "email_choices", "identities"]) {
+      expect(db.raw.prepare(`SELECT user_id FROM ${table}`).all()).toEqual([{ user_id: theirs }]);
+    }
+  });
 });
 
 describe("a response that arrives after another tab replaced the cookie", () => {

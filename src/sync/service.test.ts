@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountClient } from "../auth";
-import type { SyncState } from "../storage";
+import type { HeldChange, SyncState } from "../storage";
 import type { Batch, Replace } from "../storage/sync";
 import type { CallResult } from "./call";
 import { AFTER_WRITE_MS, BUSY_MS, FIRST_RETRY_MS, FRESH_MS, LONGEST_WAIT_MS, REGULAR_MS, createSyncService, type Exclusive, type SyncStatus } from "./service";
@@ -13,6 +13,9 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
   const world = {
     state: options.state,
     waiting: 0,
+    held: [] as HeldChange[],
+    /** Runs when held changes are tried again. */
+    beforeRetry: () => undefined as void,
     /** Undefined when signed out. */
     account: "account" in options ? options.account : "a-1",
     session: undefined as Awaited<ReturnType<AccountClient["session"]>> | undefined,
@@ -32,7 +35,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
   };
   const batch = () => ({ accountId: world.state?.accountId ?? "", deviceId: "d", cursor: 0, answers: 0, changes: [] as Batch["changes"] });
   const store = {
-    overview: () => ok({ ...(world.state === undefined ? {} : { state: world.state }), waiting: world.waiting, held: [], seconds: [], unsent: [], notices: [] }),
+    overview: () => ok({ ...(world.state === undefined ? {} : { state: world.state }), waiting: world.waiting, held: world.held, seconds: [], unsent: [], notices: [] }),
     beginAccount: (accountId: string, replace: Replace) => {
       world.beforeBegin();
       const allowed = typeof replace === "object" ? replace.accountId === world.state?.accountId && replace.answers === world.state.answers : replace;
@@ -40,7 +43,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
       if (world.state?.accountId !== accountId) world.state = { accountId, cursor: 0, step: "pull", answers: 0 };
       return ok("ready" as const);
     },
-    retryHeld: () => ok(0),
+    retryHeld: () => (world.beforeRetry(), ok(0)),
     nextBatch: (_: string, sending = "all") => (world.beforeBatch(), ok({ ...batch(), changes: world.waiting > 0 && sending === "all" ? [{ kind: "settings" as const, id: "s", hlc: "1", deleted: false, body: "{}" }] : [] })),
     applyPage: (sent: Batch) => { if (sent.changes.length > 0) world.waiting = 0; return ok({ kind: "unchanged" as const, ended: true }); },
     fillOutbox: () => ok("filled" as const),
@@ -334,6 +337,30 @@ describe("when this tab syncs", () => {
     service.written();
     await pass(AFTER_WRITE_MS);
     expect(world.calls).toHaveLength(1);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
+  });
+
+  it("looks before it tries held changes again, and before it sends what came up during a sync", async () => {
+    const { world, service } = setUp({ state: synced });
+    await service.now();
+    let retries = 0;
+    world.beforeRetry = () => { retries += 1; world.waiting = 1; };
+    world.account = undefined;
+    // The one that began without a look has a record to send by its first call.
+    await pass(REGULAR_MS);
+    expect(retries).toBe(1);
+    expect(world.calls).toHaveLength(1);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
+    world.account = "a-1";
+    await service.now();
+    expect(world.calls).toHaveLength(2);
+    // With a change held, nothing is tried before the look.
+    world.held = [{} as HeldChange];
+    world.account = undefined;
+    const before = retries;
+    await pass(REGULAR_MS);
+    expect(retries).toBe(before);
+    expect(world.calls).toHaveLength(2);
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
   });
 

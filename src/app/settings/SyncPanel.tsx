@@ -17,7 +17,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
   const sync = useApp((state) => state.sync);
   const { running, outcome } = useShownSyncStatus();
   const [confirming, setConfirming] = useState(false);
-  /** The move that the diver chose and that did not begin: from sync's state as it was, to an account. */
+  /** The move that the diver chose and that did not begin: from sync's state as that try left it, to an account. */
   const [failed, setFailed] = useState<{ readonly from: SyncState; readonly to: string } | undefined>(undefined);
   const state = sync?.state;
   const held = disabled || running;
@@ -48,10 +48,9 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
           confirmLabel={SYNC.otherConfirm}
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
-            const move = { from: state, to: accountId };
             setConfirming(false);
             setFailed(undefined);
-            void beginSync(accountId, state).then((moved) => { if (!moved) setFailed(move); });
+            void beginSync(accountId, state).then((now) => { if (now !== undefined && now.accountId !== accountId) setFailed({ from: now, to: accountId }); });
           }}
           open={confirming}
           title={SYNC.otherConfirmTitle}

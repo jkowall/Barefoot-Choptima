@@ -83,15 +83,15 @@ export function startSync(store: Repository["sync"]): () => void {
 /**
  * The diver chose to sync this device with the account shown. `from`: though it last synced with another, as sync's state on the screen that asked said.
  * It also asks the browser to keep this site's storage, for what has not synced yet and the names
- * that never do. The sync does not wait for the answer or depend on it. Returns whether this device
- * now syncs with that account.
+ * that never do. The sync does not wait for the answer or depend on it. Returns sync's
+ * state after it, whichever account that names.
  */
-export async function beginSync(accountId: string, from?: SyncState): Promise<boolean> {
+export async function beginSync(accountId: string, from?: SyncState): Promise<SyncState | undefined> {
   // First, while the press still counts: a browser may show its question only then.
   void requestPersistentStorage();
   await service?.begin(accountId, from);
   await reloadSync();
-  return useApp.getState().sync?.state?.accountId === accountId;
+  return useApp.getState().sync?.state;
 }
 
 /** Syncs now. Does nothing on a device that never started. */

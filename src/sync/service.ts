@@ -6,7 +6,7 @@
  * taken and try again. The caller supplies the lock, the account's session, and what to do when
  * records change, so this file touches neither the browser nor app state.
  */
-import type { AccountClient } from "../auth";
+import type { AccountClient, AccountFailure } from "../auth";
 import type { Repository, StorageError, SyncState } from "../storage";
 import type { SyncCall } from "./call";
 import { runSync, type SyncResult } from "./run";
@@ -80,6 +80,11 @@ type Consent = { readonly accountId: string; readonly replace: false } | { reado
 /** Why a sync is tried: something was written, the regular time or a return came, or the diver asked. */
 type Reason = "written" | "regular" | "asked";
 
+function outcomeOf(failure: AccountFailure): "off" | "signed-out" | "offline" | "rate-limited" | "server" {
+  if (failure === "unavailable") return "off";
+  return failure === "signed-out" || failure === "offline" || failure === "rate-limited" ? failure : "server";
+}
+
 function stillAt(from: SyncState, state: SyncState | undefined): boolean {
   return state !== undefined && from.accountId === state.accountId && from.answers === state.answers;
 }
@@ -108,7 +113,8 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   /**
    * The last sync went through, so the next one that nobody asked for and that has nothing to send
    * takes the account from sync's state and leaves out the look at the session: the server checks the
-   * account of every call. Records go out only after a look, since the diver can have signed out.
+   * account of every call. Records go out only after a look (`looked`), since the diver can have signed
+   * out, and held changes are tried again only after one, since they can become records to send.
    */
   let accountConfirmed = false;
   /** The account that was full, and until when no sync but one the diver asks for tries it again. */
@@ -149,10 +155,10 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   }
 
   /** The account to sync with, or why not. Undefined when there is nothing to do and nothing to say. */
-  async function accountFor(reason: Reason, consent: Consent | undefined, again: boolean): Promise<{ readonly accountId: string; readonly shown: boolean } | SyncStatus | "not-started" | undefined> {
+  async function accountFor(reason: Reason, consent: Consent | undefined, again: boolean): Promise<{ readonly accountId: string; readonly shown: boolean; readonly looked: boolean } | SyncStatus | "not-started" | undefined> {
     const overview = await store.overview();
     if (!overview.ok) return { running: false, outcome: "storage", storageError: overview.error };
-    const { state, waiting } = overview.value;
+    const { state, waiting, held } = overview.value;
     if (state === undefined && consent === undefined) return "not-started";
     if (!again && reason === "written" && waiting === 0 && state?.step === "push") return undefined;
     if (!again && reason === "regular" && !visible() && waiting === 0) return undefined;
@@ -162,18 +168,30 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       return undefined;
     }
     const shown = reason === "asked" || state?.step !== "push";
-    if (accountConfirmed && waiting === 0 && !shown && state !== undefined && consent === undefined) return { accountId: state.accountId, shown };
+    if (accountConfirmed && waiting === 0 && held.length === 0 && !shown && state !== undefined && consent === undefined) return { accountId: state.accountId, shown, looked: false };
     const signedIn = await session();
-    if (!signedIn.ok) {
-      const { failure } = signedIn;
-      return { running: false, outcome: failure === "unavailable" ? "off" : failure === "signed-out" || failure === "offline" || failure === "rate-limited" ? failure : "server" };
-    }
+    if (!signedIn.ok) return { running: false, outcome: outcomeOf(signedIn.failure) };
     if (!signedIn.value.signedIn) return { running: false, outcome: "signed-out" };
     const { accountId } = signedIn.value;
     // What the diver agreed to was said of one account. Another tab may have signed in to another since.
     if (consent !== undefined && consent.accountId !== accountId) return { running: false, outcome: "account-changed" };
     if (state !== undefined && state.accountId !== accountId && !(consent?.replace === true && stillAt(consent.from, state))) return { running: false, outcome: "other-account" };
-    return { accountId, shown };
+    return { accountId, shown, looked: true };
+  }
+
+  /** Before the first batch with records in a sync that began without a look: what was written since, for one. */
+  function lookingFirst(accountId: string): SyncCall {
+    let looked = false;
+    return async (batch) => {
+      if (!looked && batch.changes.length > 0) {
+        const signedIn = await session();
+        if (!signedIn.ok) return { kind: outcomeOf(signedIn.failure) };
+        if (!signedIn.value.signedIn) return { kind: "signed-out" };
+        if (signedIn.value.accountId !== accountId) return { kind: "account-changed" };
+        looked = true;
+      }
+      return call(batch);
+    };
   }
 
   /** `again`: the last call of this sync found another account, so the session is looked at now. */
@@ -199,7 +217,7 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       if (account.shown) report({ ...before, running: true });
       const result = await exclusive(
         // Another tab can have moved this device while this one waited for its turn, so storage compares again.
-        () => runSync({ store, call, accountId: account.accountId, replace: consent?.replace === true ? consent.from : false, passed, changed, progress, stopped: () => closed || interrupted }),
+        () => runSync({ store, call: account.looked ? call : lookingFirst(account.accountId), accountId: account.accountId, replace: consent?.replace === true ? consent.from : false, passed, changed, progress, stopped: () => closed || interrupted }),
         reason === "asked",
       ).catch(() => ({ kind: "failed" as const }));
       if (result === "busy") {

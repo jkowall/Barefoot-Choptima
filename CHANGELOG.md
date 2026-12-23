@@ -12,6 +12,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 ### Changed
 
 - Settings has one page, Global settings, for your name, theme, and pressure unit. It replaces Appearance and Diver, and the pressure unit is no longer under Unit and rig.
+- An app update that arrives just as you come back from signing in no longer closes the Account screen.
 - A run keeps the unit of its first pressure. A change of pressure unit applies to runs that hold none yet.
 - Sync is faster: what you record goes out about a second later, and a device with the app open picks up changes from your others within about a minute, or at once when you come back to it or get a connection again. Nothing needs to be pressed.
 - Account and the privacy page now say that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner, and that deleting it deletes it for all three, with everything any of them synced to it.

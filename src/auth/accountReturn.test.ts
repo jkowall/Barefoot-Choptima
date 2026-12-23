@@ -52,6 +52,19 @@ describe("captureAccountReturn", () => {
   });
 });
 
+describe("reloadAddress", () => {
+  it("brings the outcome back for a reload just after it came, also once its message was shown, and not later", async () => {
+    vi.resetModules();
+    const fresh = await import("./accountReturn");
+    const here = { pathname: "/", hash: "#/settings" };
+    expect(fresh.reloadAddress(here)).toBeUndefined();
+    fresh.captureAccountReturn({ location: { pathname: "/", search: "?account=signed-in&session=s-1", hash: "" }, history: { state: null, replaceState: () => undefined } } as unknown as Pick<Window, "location" | "history">);
+    fresh.clearAccountOutcome();
+    expect(fresh.reloadAddress(here)).toBe("/?account=signed-in&session=s-1#/settings");
+    expect(fresh.reloadAddress(here, Date.now() + 60_000)).toBeUndefined();
+  });
+});
+
 describe("captureAccountReturn when the browser refuses the address", () => {
   it("does not throw, and still holds the outcome", async () => {
     vi.resetModules();

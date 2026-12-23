@@ -365,6 +365,17 @@ describe("the account", () => {
     expect(phone.sent.slice(from).flatMap((request) => request.changes).filter((change) => change.kind === "runEvent")).toEqual([]);
   });
 
+  it("leaves an account only from the state the diver's answer was said of, not after a move away and back", async () => {
+    await phone.settle();
+    const said = (await overview(phone)).state;
+    if (said === undefined) throw new Error("no state");
+    for (const account of ["account-2", "account-1"]) value(await phone.repo.sync.beginAccount(account, true));
+    expect(value(await phone.repo.sync.beginAccount("account-2", said))).toBe("other-account");
+    const now = (await overview(phone)).state;
+    expect(now?.accountId).toBe("account-1");
+    expect(value(await phone.repo.sync.beginAccount("account-2", now ?? false))).toBe("started");
+  });
+
   it("drops an answer when this device came to sync with another account meanwhile", async () => {
     await phone.settle();
     await addCell(phone, "S1");

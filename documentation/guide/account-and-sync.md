@@ -20,7 +20,7 @@ A device syncs once you press "Start syncing this device" in Settings > Account.
 - **What the Barefoot apps share:** your name, theme, and units, in every app and on every device you sync. The newest change wins. A theme can stay on one device: turn on "Only on this device" in Settings > Global settings.
 - **What stays on the device:** a run's Diver, Location, and Buddy, and what you typed but have not recorded. A name you type into a note syncs with the note.
 
-After that the app syncs by itself: when it opens, shortly after you record something, and every few minutes while you use it. Without a connection it works as before, and what you record waits.
+After that the app syncs by itself, with nothing to press. What you record goes out about a second later. While the app is open on your screen, it looks for changes from your other devices every minute, and at once when you open it, come back to it, or get a connection again. Without a connection it works as before, and what you record waits.
 
 ## Two devices and one run
 

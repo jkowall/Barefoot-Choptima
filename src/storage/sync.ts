@@ -38,6 +38,9 @@ const REQUEST_SPARE_BYTES = 1024;
 /** What the next call sends: what waits, nothing, or the deletions that wait, at most `take` of them after the first `skip`. */
 export type Sending = "all" | "nothing" | { readonly skip: number; readonly take: number };
 
+/** Whether this device may leave the account it syncs with, or the state of sync that it may leave. */
+export type Replace = boolean | Pick<SyncState, "accountId" | "answers">;
+
 /** One batch of a call: the cursor it pulls from and what it sends, both as stored. */
 export interface Batch {
   readonly accountId: string;
@@ -782,14 +785,16 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
      * Makes an account the one this device syncs with, its first sync still to come. Does nothing
      * when it is already. `replace`: the diver chose to add this device's records to another account
      * than the last (section 9.3), so what waited for that one is dropped; which events each account
-     * has is kept. Without it, another account is refused. `started`: the account is new here.
+     * has is kept. Given as the state it was said of, it counts only while the state here is still that
+     * one, by account and by answers. Without it, another account is refused. `started`: the account is new here.
      */
-    beginAccount: (accountId: string, replace: boolean): Promise<R<"started" | "ready" | "other-account">> =>
+    beginAccount: (accountId: string, replace: Replace): Promise<R<"started" | "ready" | "other-account">> =>
       write(["sync", "outbox", "unsent", "settings", "device"], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
         if (state.value?.accountId === accountId) return ok("ready" as const);
-        if (state.value !== undefined && !replace) return ok("other-account" as const);
+        const allowed = typeof replace === "object" ? replace.accountId === state.value?.accountId && replace.answers === state.value.answers : replace;
+        if (state.value !== undefined && !allowed) return ok("other-account" as const);
         await request(tx.objectStore("outbox").clear());
         await request(tx.objectStore("unsent").clear());
         // Counted on, so that an answer to a call made before says nothing here if the account comes back.

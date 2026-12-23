@@ -738,11 +738,14 @@ export const SYNC = {
     "This device then syncs with this account only. The other account keeps what it has.",
   ],
   otherConfirm: "Add them",
+  /** The device still syncs with the other account after the diver chose to add its records here. */
+  otherFailed: "This device is not set to sync with this account. Try again, and check your connection if this keeps happening.",
   running: "Syncing now.",
   lastSynced: "Last synced",
   neverFinished: "The first sync has not finished",
   waiting: "Waiting to be sent",
   now: "Sync now",
+  automatic: "This device syncs by itself while the app is open. You don't need to press anything.",
   lastNote: "This device has everything the server had then. A device that has not synced since you last used it may still have records that are missing here, and they can change a run.",
   signOutNote: "Signing out stops syncing on this device. Its records stay here, and what you record waits until you sign in again.",
   /** How the last sync ended, when it did not finish. */
@@ -751,6 +754,7 @@ export const SYNC = {
     server: "Syncing failed because of a problem on the server. Your records here are unchanged, and the app tries again by itself.",
     "rate-limited": "The server asked for a pause. The app tries again by itself.",
     storage: "This browser could not save what the server sent. The app tries again by itself. If it keeps happening, free some space on this device.",
+    failed: "Syncing stopped because of a problem in this browser. Your records on this device are unchanged, and the app tries again by itself.",
     "account-changed": "Another tab signed in to a different account, so syncing stopped. Nothing was sent to that account.",
     full: "Your account does not have room for all the Choptima records waiting here, so what you record here is not reaching your other devices. It stays on this device, and their records still come here. To make room, delete runs you no longer need. That deletes them on every device that syncs, so export a file first if you want to keep them.",
     off: "Syncing is switched off on the server for now. Your records stay on this device.",

@@ -4,7 +4,7 @@
  * (documentation/sync.md sections 7 and 9.3).
  */
 import { useState } from "react";
-import type { HeldReason, UnsentEntry } from "../../storage";
+import type { HeldReason, SyncState, UnsentEntry } from "../../storage";
 import { Button, Callout, ConfirmDialog } from "../../ui";
 import { formatDateTime } from "../format";
 import { navigate } from "../hooks";
@@ -17,6 +17,8 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
   const sync = useApp((state) => state.sync);
   const { running, outcome } = useShownSyncStatus();
   const [confirming, setConfirming] = useState(false);
+  /** The move that the diver chose and that did not begin: from sync's state as that try left it, to an account. */
+  const [failed, setFailed] = useState<{ readonly from: SyncState; readonly to: string } | undefined>(undefined);
   const state = sync?.state;
   const held = disabled || running;
 
@@ -28,7 +30,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <p>{SYNC.offerDeletes}</p>
         {outcome !== undefined && <SyncOutcomeLine />}
         <div className="bf-setting__actions">
-          <Button disabled={held} onClick={() => void beginSync(accountId, false)} variant="secondary">{SYNC.start}</Button>
+          <Button disabled={held} onClick={() => void beginSync(accountId)} variant="secondary">{SYNC.start}</Button>
         </div>
       </div>
     );
@@ -40,11 +42,16 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <Callout actions={<Button disabled={held} onClick={() => setConfirming(true)} variant="secondary">{SYNC.otherAdd}</Button>} title={SYNC.otherTitle} tone="caution">
           <p>{SYNC.otherBody}</p>
         </Callout>
+        {failed?.from.accountId === state.accountId && failed.from.answers === state.answers && failed.to === accountId && !running && <Callout announce title={SYNC.otherFailed} tone="caution" />}
         <ConfirmDialog
           body={<>{SYNC.otherConfirmBody.map((line) => <p key={line}>{line}</p>)}</>}
           confirmLabel={SYNC.otherConfirm}
           onCancel={() => setConfirming(false)}
-          onConfirm={() => { setConfirming(false); void beginSync(accountId, true); }}
+          onConfirm={() => {
+            setConfirming(false);
+            setFailed(undefined);
+            void beginSync(accountId, state).then((now) => { if (now !== undefined && now.accountId !== accountId) setFailed({ from: now, to: accountId }); });
+          }}
           open={confirming}
           title={SYNC.otherConfirmTitle}
         />
@@ -59,6 +66,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <div><dt>{SYNC.waiting}</dt><dd>{String(sync?.waiting ?? 0)}</dd></div>
       </dl>
       <SyncOutcomeLine />
+      {(outcome === undefined || outcome === "done") && <p>{SYNC.automatic}</p>}
       <p className="bf-field__hint">{SYNC.lastNote}</p>
       <div className="bf-setting__actions">
         <Button disabled={held} onClick={() => void syncNow()} variant="secondary">{SYNC.now}</Button>

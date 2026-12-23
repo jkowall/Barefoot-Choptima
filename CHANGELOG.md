@@ -13,7 +13,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 - Settings has one page, Global settings, for your name, theme, and pressure unit. It replaces Appearance and Diver, and the pressure unit is no longer under Unit and rig.
 - A run keeps the unit of its first pressure. A change of pressure unit applies to runs that hold none yet.
-
+- Sync is faster: what you record goes out about a second later, and a device with the app open picks up changes from your others within about a minute, or at once when you come back to it or get a connection again. Nothing needs to be pressed.
 - Account and the privacy page now say that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner, and that deleting it deletes it for all three, with everything any of them synced to it.
 - Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.
 - The list of sessions in Settings can name the Barefoot app a session is in, once that app records its name. Blender and Planner share your account.

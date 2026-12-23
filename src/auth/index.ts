@@ -1,5 +1,5 @@
 /** Sign-in and account management against the Worker's endpoints. Nothing here syncs a record. */
-export { clearAccountOutcome, captureAccountReturn, peekAccountOutcome, readAccountReturn, type AddressParts, type ReturnRead } from "./accountReturn";
+export { clearAccountOutcome, captureAccountReturn, peekAccountOutcome, readAccountReturn, reloadAddress, type AddressParts, type ReturnRead } from "./accountReturn";
 export { holdEmailChoice, sendEmailChoice, type EmailChoice } from "./emailChoice";
 export { EMAIL_WORDING, EMAIL_WORDINGS } from "./emailWording";
 export { SESSION_HEADER, confirmUrl, createAccountClient, listIsFor, startUrl, type AccountClient, type AccountClientOptions, type FetchLike } from "./client";

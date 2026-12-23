@@ -20,8 +20,9 @@ describe("PWA registration boundary", () => {
 
   it("registers the service worker in a browser build", () => {
     mocks.isNativePlatform.mockReturnValue(false);
-    registerPwa();
-    expect(mocks.registerSW).toHaveBeenCalledWith({ immediate: true });
+    const reload = vi.fn();
+    registerPwa(reload);
+    expect(mocks.registerSW).toHaveBeenCalledWith({ immediate: true, onNeedReload: reload });
   });
 
   it("does not register a service worker inside a native Capacitor shell", () => {

@@ -47,7 +47,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
           body={<>{SYNC.otherConfirmBody.map((line) => <p key={line}>{line}</p>)}</>}
           confirmLabel={SYNC.otherConfirm}
           onCancel={() => setConfirming(false)}
-          onConfirm={() => { 
+          onConfirm={() => {
             const move = { from: state.accountId, to: accountId };
             setConfirming(false);
             setFailed(undefined);

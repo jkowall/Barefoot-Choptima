@@ -69,7 +69,7 @@ export function startSync(store: Repository["sync"]): () => void {
   const stopListening = listenForOwnWrites(() => current.written());
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("online", onOnline);
-  void current.now();
+  current.returned();
   return () => {
     stopListening();
     document.removeEventListener("visibilitychange", onVisibility);

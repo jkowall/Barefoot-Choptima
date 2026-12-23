@@ -45,7 +45,7 @@ export interface SyncService {
   now(): Promise<void>;
   /** This tab wrote something. Syncs shortly, if anything waits to be sent. */
   written(): void;
-  /** The app came into view, or the device came online. */
+  /** The app opened or came into view, or the device came online. */
   returned(): void;
   /** The app is going out of view: what waits goes now, since a timer may not run there. */
   leaving(): void;
@@ -92,12 +92,12 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
    * state and leaves out the look at the session: the server checks the account of every call.
    */
   let accountConfirmed = false;
-  /** A sync that is not shown is under way. */
-  let quiet = false;
+  /** Syncs the diver asked for that wait for the one under way. It reads as running until theirs has had its turn. */
+  let asking = 0;
 
   function report(next: SyncStatus): void {
-    status = next;
-    onStatus(next);
+    status = asking > 0 ? { ...next, running: true } : next;
+    onStatus(status);
   }
 
   function cancel(reason: Reason): void {
@@ -127,13 +127,13 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   }
 
   /** The account to sync with, or why not. Undefined when there is nothing to do and nothing to say. */
-  async function accountFor(reason: Reason, consent: Consent | undefined): Promise<{ readonly accountId: string; readonly shown: boolean } | SyncStatus | "not-started" | undefined> {
+  async function accountFor(reason: Reason, consent: Consent | undefined, again: boolean): Promise<{ readonly accountId: string; readonly shown: boolean } | SyncStatus | "not-started" | undefined> {
     const overview = await store.overview();
     if (!overview.ok) return { running: false, outcome: "storage", storageError: overview.error };
     const { state, waiting } = overview.value;
     if (state === undefined && consent === undefined) return "not-started";
-    if (reason === "written" && waiting === 0 && state?.step === "push") return undefined;
-    if (reason === "regular" && !visible() && waiting === 0) return undefined;
+    if (!again && reason === "written" && waiting === 0 && state?.step === "push") return undefined;
+    if (!again && reason === "regular" && !visible() && waiting === 0) return undefined;
     const shown = reason === "asked" || state?.step !== "push";
     if (accountConfirmed && !shown && state !== undefined && consent === undefined) return { accountId: state.accountId, shown };
     const signedIn = await session();
@@ -149,11 +149,12 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     return { accountId, shown };
   }
 
-  async function sync(reason: Reason, given: Consent | undefined): Promise<void> {
+  /** `again`: the last call of this sync found another account, so the session is looked at now. */
+  async function sync(reason: Reason, given: Consent | undefined, again = false): Promise<void> {
     const before = status;
     if (given !== undefined) agreed = given;
     const consent = agreed;
-    const account = await accountFor(reason, consent);
+    const account = await accountFor(reason, consent, again);
     if (closed) return;
     if ((account === "not-started" || account === undefined) && status.running) report({ ...status, running: false });
     if (account === "not-started") {
@@ -167,13 +168,11 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     }
     let ended: SyncStatus;
     if ("accountId" in account) {
-      const trusted = accountConfirmed;
       if (account.shown) report({ ...before, running: true });
-      quiet = !account.shown;
       const result = await exclusive(
         () => runSync({ store, call, accountId: account.accountId, replace: consent?.replace ?? false, passed, changed, progress, stopped: () => closed }),
         reason === "asked",
-      ).finally(() => { quiet = false; });
+      ).catch(() => ({ kind: "failed" as const }));
       if (result === "busy") {
         // The other tab sends what waits here too, unless it had passed that point.
         if (!closed && status.running) report({ ...before, running: false });
@@ -182,9 +181,10 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
         return;
       }
       accountConfirmed = result.kind === "done";
-      // The session may not have been looked at. It says whether to ask the diver about another account.
-      if (result.kind === "account-changed" && trusted && !closed) return sync(reason, undefined);
-      ended = { running: false, outcome: result.kind, ...(result.kind === "storage" ? { storageError: result.error } : {}) };
+      // The session says whether to ask the diver about another account. Once: the next one waits as after any failure.
+      if (result.kind === "account-changed" && !again && !closed) return sync(reason, undefined, true);
+      // The browser refused the lock, or the work broke off.
+      ended = result.kind === "failed" ? { running: false, outcome: "storage" } : { running: false, outcome: result.kind, ...(result.kind === "storage" ? { storageError: result.error } : {}) };
     } else {
       accountConfirmed = false;
       ended = account;
@@ -236,8 +236,12 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
         writtenMeanwhile = true;
         return current;
       }
-      if (reason === "asked" && quiet) report({ ...status, running: true });
+      if (reason === "asked") {
+        asking += 1;
+        if (!status.running) report(status);
+      }
       await current;
+      if (reason === "asked") asking -= 1;
       // The one that ran did what the regular one would; what the diver asked for runs after it.
       if (reason === "regular") return;
       return attempt(reason, consent);
@@ -263,6 +267,9 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       if (current !== undefined) {
         // One that began without a connection, or before the device slept, can still fail. Then it goes again at once.
         void current.then(() => { if (status.outcome === "offline") void attempt("regular"); });
+      } else if (status.outcome === "full" && nextRegularAt !== undefined && Date.now() < nextRegularAt) {
+        // The same batch would be refused again. Out of view the timer can have passed without a sync, so it is set anew.
+        schedule(nextRegularAt - Date.now(), "regular");
       } else if (Date.now() - finishedAt >= FRESH_MS) void attempt("regular");
       else if (!writesWait()) schedule(AFTER_WRITE_MS, "written");
     },

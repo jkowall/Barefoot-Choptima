@@ -436,7 +436,7 @@ test("two open devices follow each other with nothing pressed, and one that was 
   const before = tablet.calls.length;
   await tablet.page.clock.runFor(61_000);
   await expect.poll(() => tablet.calls.length).toBeGreaterThan(before);
-  expect(new Set(tablet.calls.slice(before))).toEqual(new Set(["POST /api/sync"]));
+  expect(tablet.calls.slice(before)).toEqual(["POST /api/sync"]);
   await expect(group.getByRole("button", { name: "Sync now" })).toBeEnabled();
 
   await tablet.page.goto("/#/cells");
@@ -445,7 +445,9 @@ test("two open devices follow each other with nothing pressed, and one that was 
   await addCell(phone.page, "B2");
   await phone.page.clock.runFor(1_500);
   await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(2);
+  const failed = tablet.page.waitForEvent("requestfailed", (request) => request.url().endsWith("/api/sync"));
   await tablet.page.clock.runFor(61_000);
+  await failed;
   await expect(tablet.page.getByRole("button", { name: /B2/ })).toHaveCount(0);
   await tablet.page.unroute("**/api/sync");
   await tablet.page.context().setOffline(false);

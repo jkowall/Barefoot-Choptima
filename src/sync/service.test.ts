@@ -20,6 +20,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     calls: [] as Batch[],
     answer: (): Promise<CallResult> => Promise.resolve({ kind: "page", page: { accepted: 0, cursor: 1, more: false, changes: [] } }),
     lockedElsewhere: false,
+    lockRefused: false,
     visible: true,
     statuses: [] as SyncStatus[],
   };
@@ -36,7 +37,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     applyPage: (sent: Batch) => { if (sent.changes.length > 0) world.waiting = 0; return ok({ kind: "unchanged" as const, ended: true }); },
     fillOutbox: () => ok("filled" as const),
   };
-  const exclusive: Exclusive = (work, wait) => (world.lockedElsewhere && !wait ? Promise.resolve("busy" as const) : work());
+  const exclusive: Exclusive = (work, wait) => (world.lockRefused ? Promise.reject(new Error("refused")) : world.lockedElsewhere && !wait ? Promise.resolve("busy" as const) : work());
   const service = createSyncService({
     store: store as never,
     call: (sent) => { world.calls.push(sent); return world.answer(); },
@@ -87,8 +88,14 @@ describe("when this tab syncs", () => {
     expect(world.calls).toHaveLength(2);
     await pass(1);
     expect(world.calls).toHaveLength(4);
-    await service.now();
+    // Coming back to the app does not bring it forward, and the time still stands.
+    service.returned();
+    await pass(0);
+    expect(world.calls).toHaveLength(4);
+    await pass(LONGEST_WAIT_MS);
     expect(world.calls).toHaveLength(6);
+    await service.now();
+    expect(world.calls).toHaveLength(8);
     service.close();
   });
 
@@ -171,9 +178,12 @@ describe("when this tab syncs", () => {
     expect(world.statuses.at(-1)?.running).toBe(false);
     const asked = service.now();
     expect(world.statuses.at(-1)?.running).toBe(true);
+    const from = world.statuses.length;
     answer();
     await asked;
     expect(world.calls).toHaveLength(3);
+    // Never in between, when the regular one ended and theirs had not begun.
+    expect(world.statuses.slice(from, -1).every(({ running }) => running)).toBe(true);
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "done" });
     service.close();
   });
@@ -189,6 +199,36 @@ describe("when this tab syncs", () => {
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "other-account" });
     await pass(4 * LONGEST_WAIT_MS);
     expect(world.calls).toHaveLength(2);
+  });
+
+  it("looks at the session once more when the account changed during the very first call", async () => {
+    const { world, service } = setUp({ state: synced });
+    world.answer = () => { world.account = "a-2"; return Promise.resolve({ kind: "account-changed" }); };
+    await service.now();
+    expect(world.sessions).toBe(2);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "other-account" });
+    // A server that goes on saying so is asked again no faster than after any failure.
+    world.answer = () => { world.account = "a-1"; return Promise.resolve({ kind: "account-changed" }); };
+    world.account = "a-1";
+    const before = world.calls.length;
+    await service.now();
+    expect(world.calls).toHaveLength(before + 2);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "account-changed" });
+    await pass(FIRST_RETRY_MS - 1);
+    expect(world.calls).toHaveLength(before + 2);
+    service.close();
+  });
+
+  it("ends as a failure, and tries again, when the browser refuses the lock", async () => {
+    const { world, service } = setUp({ state: synced });
+    world.lockRefused = true;
+    await service.now();
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "storage" });
+    world.lockRefused = false;
+    await pass(FIRST_RETRY_MS);
+    expect(world.calls).toHaveLength(1);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "done" });
+    service.close();
   });
 
   it("goes again at once when the device comes online during a try that fails", async () => {

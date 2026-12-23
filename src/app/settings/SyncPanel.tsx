@@ -59,7 +59,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <div><dt>{SYNC.waiting}</dt><dd>{String(sync?.waiting ?? 0)}</dd></div>
       </dl>
       <SyncOutcomeLine />
-      <p>{SYNC.automatic}</p>
+      {(outcome === undefined || outcome === "done") && <p>{SYNC.automatic}</p>}
       <p className="bf-field__hint">{SYNC.lastNote}</p>
       <div className="bf-setting__actions">
         <Button disabled={held} onClick={() => void syncNow()} variant="secondary">{SYNC.now}</Button>

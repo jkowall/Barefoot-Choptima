@@ -20,6 +20,14 @@ export type SessionState =
   | { readonly signedIn: false }
   | { readonly signedIn: true; readonly sessionId: string; readonly accountId: string; readonly confirmed: boolean; readonly providers: readonly Provider[] };
 
+/** `GET /api/account/email`: the address each sign-in method gave, the one in use, and the choice about being emailed. */
+export interface AccountEmail {
+  readonly addresses: readonly { readonly provider: Provider; readonly email: string; readonly relay: boolean }[];
+  readonly used: Provider | null;
+  /** Null when the account was never told of the choice. It is then not emailed. */
+  readonly wanted: boolean | null;
+}
+
 /** One entry of `GET /api/account/sessions`. Times are milliseconds since the epoch, as the Worker stores them. */
 export interface AccountSession {
   readonly id: string;

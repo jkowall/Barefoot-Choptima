@@ -12,7 +12,7 @@ Database `barefoot-choptima` (see [storage.md](storage.md)):
 | --- | --- |
 | `runRecords`, `runEvents` | Checklist runs: header (diver, buddy, and location text), and the append-only log of every value as typed, times, and notes |
 | `cellRecords`, `cellEvents` | Cells: serials, dates, status, notes, and the history of installs, marks, and retirement |
-| `settings` | Unit generation, pressure unit, time limits, thresholds, timer signals, optional diver name and unit serial, the acknowledgement |
+| `settings` | Unit generation, pressure unit, theme, time limits, thresholds, timer signals, optional diver name and unit serial, the acknowledgement |
 | `drafts` | What was typed in a step but not completed |
 | `runMarks` | For a run that is here in part, as sync or an imported file left it: why |
 | `sync`, `outbox`, `unsent`, `held`, `secondVersions`, `exchanged` | Sync's own state. Empty on a device that never started syncing unless it imported a file from one that did |
@@ -46,7 +46,7 @@ The hosted web domain may use Cloudflare Web Analytics injected at the edge. It 
 
 ### With an account
 
-The server holds the identifier that Google or Apple gives this app (no name or email address), your sessions, and the records you sync, scoped to your account. Your unit's serial is among those records, so that each build counts for its own unit on every device. Diver name, location, and buddy stay on the device. Nothing syncs until you start it on a device, and a deletion also removes the server's copies. One account cannot read another's records. Session tokens are stored hashed, and you can end each session in Settings. You can delete the account and its data there too. The Worker code is in `worker/`; see [backend.md](backend.md).
+The server holds the identifier that Google or Apple gives this app, the email address they give when you sign in, whether you want emails about the Barefoot apps, your sessions, and the records you sync, scoped to your account. Your unit's serial is among those records, so that each build counts for its own unit on every device. Once you start syncing, your name, theme, and units are shared with the other Barefoot apps you sync. A run's diver, location, and buddy stay on the device. Nothing syncs until you start it on a device, and a deletion also removes the server's copies. One account cannot read another's records. Session tokens are stored hashed, and you can end each session in Settings. You can delete the account and its data there too. The Worker code is in `worker/`; see [backend.md](backend.md).
 
 ### Not a backup
 

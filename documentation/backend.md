@@ -14,6 +14,8 @@ The sign-in screens are the Account group in Settings: sign in with Google or Ap
 | `worker/idToken.ts` | ID token verification (RS256 against the provider's key set) |
 | `worker/sessions.ts` | Session creation and lookup |
 | `worker/sync.ts` | `POST /api/sync` |
+| `worker/settings.ts` | The settings shared by the three apps |
+| `worker/email.ts` | The account's email address and the choice about being emailed |
 | `worker/env.ts` | Bindings and configuration, and the subset of the D1 API the Worker uses |
 | `migrations/` | D1 schema, applied with Wrangler; a released migration is never edited |
 | `worker/testing/` | A D1 stand-in over Node's built-in SQLite and a test identity provider |
@@ -33,6 +35,9 @@ The sign-in screens are the Account group in Settings: sign in with Google or Ap
 | `GET /api/account/sessions` | This account's sessions in every Barefoot app, each with its `app`, and which one is current |
 | `DELETE /api/account/sessions/:id` | Ends one session (another device's, or this one) |
 | `DELETE /api/account/identities/:provider` | Unlinks a provider. The last one cannot be unlinked; deleting the account is the way out |
+| `GET /api/account/email` | `{ addresses, used, wanted }`: the address each linked provider gave, which one is used, and whether the diver wants emails (`null`: never asked) |
+| `POST /api/account/email/choice` | Records `{ wanted, chosen, wording }` |
+| `POST /api/account/email/provider` | Picks which linked provider's address is used |
 | `DELETE /api/account` | Deletes the account for all three Barefoot apps: its identities, its sessions, and every synced record version, the other apps' included (see [One account, three apps](#one-account-three-apps)). Needs [a fresh sign-in](#a-fresh-sign-in) |
 | `POST /api/sync` | Pushes a device's changes and pulls other devices' changes after a cursor |
 
@@ -64,7 +69,7 @@ Linking a sign-in method and deleting the account need a sign-in from the last 1
 The owner decided on December 22, 2026 that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner. Each app has its own Worker, session cookie, and sync table, and all of them bind the D1 database `barefoot`.
 
 - This repository owns `users`, `identities`, `sessions`, `oauth_transactions`, `account_settings`, and `email_choices`. A change to one of them must keep the other two apps' Workers working. Each of them keeps its own migration history, in its own `migrations_table`.
-- `account_settings`, `email_choices`, and the email columns of `identities` (migration `0006`) are for settings the three apps will share and for the account's email address. They are empty: this Worker reads and writes none of them yet, and still asks Google and Apple for no address.
+- `account_settings`, `email_choices`, and the email columns of `identities` (migration `0006`) hold the settings the three apps share ([Sync](sync.md), section 13), the email address each sign-in method gave, and each choice about being emailed, newest last. No row in `email_choices` means: do not email. A row's `wording` names the text the diver was shown; every version stays in `src/auth/emailWording.ts`.
 - No Worker names another app's sync table. Each of those tables references `users (id) ON DELETE CASCADE`, and D1 enforces foreign keys, so deleting the account from any of the apps deletes what all of them synced. The delete confirmation and the privacy page promise this. `worker/worker.test.ts` holds it, with stand-ins for the other apps' tables.
 
 ### The move to `barefoot`
@@ -78,7 +83,7 @@ The database was named `barefoot-choptima` first. D1 cannot rename one, so `bare
 
 ## Trust boundary
 
-- **What the account holds.** A random user ID, the provider and subject ID of each linked sign-in, sessions, and synced record versions. No name, email address, or profile: Google is asked only for `openid`, and Apple for no scope.
+- **What the account holds.** A random user ID, the provider and subject ID of each linked sign-in, sessions, synced record versions, the shared settings (the name the diver typed among them), the email address each provider gave, and the email choices. Google is asked for `openid email` and Apple for `email`; neither is asked for a name or a profile. An address never finds or joins an account: only the provider's subject ID does. A sign-in that brings no address keeps the stored one, unlinking a method deletes its address, and deleting the account deletes all of it.
 - **Sign-in transactions.** Each start stores a single-use row with a random `state`, a random `nonce`, and for Google a PKCE verifier. The browser holds a random value in `__Host-choptima_oauth` (Secure, HttpOnly, SameSite=Lax for Google, and None for Apple, which returns with a cross-site POST), and D1 stores only its SHA-256 hash. A callback must carry that cookie and the matching `state`, for the same provider, within ten minutes, once: the row is taken by a single delete that returns it, so two racing callbacks cannot both use it. The provider and `state` are checked before anything is deleted (for Apple, after its form is read, because the `state` is in it). A callback refused before that point, by the rate limit, by its form, or because its `state` is not the one the cookie's transaction holds, uses nothing up: the cookie may name a newer sign-in from another tab, which can still complete. The cookie holds one transaction, so of two sign-ins started in one browser only the newer can complete, and the older one's callback ends as `failed` or `expired`. A link records the session that started it, and is dropped if that session has ended by the time the provider answers.
 - **ID tokens.** Verified in `worker/idToken.ts`: RS256 only (refuses `none` and any other algorithm), a key from the provider's key set by `kid`, issuer, an audience that is the configured client ID and no other, an authorized party (`azp`), when there is one, that is the same client ID, expiry and issue time with 60 seconds of skew, and the nonce this Worker issued. The Google token is verified even though it arrives from Google's token endpoint. Key sets are cached by their `Cache-Control` max-age and fetched again early for an unknown key ID at most once a minute after a fetch that succeeded. A provider that has not answered in full within 5 seconds is given up, and the sign-in ends as `failed`.
 - **Sessions.** 32 random bytes in `__Host-choptima_session` (Secure, HttpOnly, SameSite=Lax), 90 days from sign-in; D1 stores only the SHA-256 hash. A session ends when its row is deleted (sign-out, ending the session, deleting the account) or its 90 days pass.
@@ -129,7 +134,7 @@ Sign in with Apple on the web needs no secret: the ID token arrives in Apple's f
 These steps are the owner's. Each changes production.
 
 1. Apply the schema: `npx wrangler d1 migrations apply DB --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy. Done on December 22, 2026.
-2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`. Done on December 22, 2026. The Google app can stay in "Testing": the sign-in asks only for `openid`, and Google lets any account sign in to such an app.
+2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`. Done on December 22, 2026. The Google app can stay in "Testing": the sign-in asks only for `openid` and `email`, and Google lets any account sign in to such an app.
 3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`. Done on December 22, 2026.
 4. `npx wrangler secret put GOOGLE_CLIENT_SECRET`, or add it as a secret in the Cloudflare dashboard. Done on December 22, 2026.
 5. Update the privacy policy, [permissions.md](permissions.md), and the store privacy labels for what an account holds, before anyone can sign in. The website's part was done on December 22, 2026. The store labels wait for the native apps.

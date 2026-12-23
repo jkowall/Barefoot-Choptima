@@ -39,8 +39,8 @@ describe("the app's own words", () => {
     expect(words.ACKNOWLEDGE.expiredBody).toContain("has reached its expiry date");
     expect(words.ACKNOWLEDGE.expiredBody).not.toContain("past its expiry date");
     expect(words.RUNNER.invalidNumber).toContain("at most one decimal point or comma");
-    expect(words.FIRST_RUN.pressureHint).toContain("open runs included");
-    expect(words.SETTINGS.pressureHint).toContain("open runs included");
+    expect(words.FIRST_RUN.pressureHint).toContain("A run that already has a pressure in it keeps its unit.");
+    expect(words.SETTINGS.pressureHint).toContain("A run that already has a pressure in it keeps its unit.");
     expect(words.CELLS.suspectDescription).toContain("this app applies the replace-before-diving rule to every suspect cell");
     expect(words.CELLS.suspectDescription).not.toContain("The manufacturer's rule is to replace a suspect cell before diving");
     expect(words.CELLS.suspectDescription).toContain("Clearing the mark changes only this record");

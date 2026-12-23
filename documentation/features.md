@@ -72,8 +72,9 @@ See [History and build sheets](guide/history.md).
 
 ### Settings and records
 
-- Unit and rig: the generation, serial, and pressure unit, with your rig setups beside the 3D model.
-- Diver name, theme, idle gap, the age limit for a Build or Quick check, cell check thresholds, and timer signals.
+- Unit and rig: the generation and serial, with your rig setups beside the 3D model.
+- Global settings: diver name, theme, and pressure unit. Once you sync, they match in every Barefoot app you sync, and a theme can stay on one device.
+- Idle gap, the age limit for a Build or Quick check, cell check thresholds, and timer signals.
 - Storage facts, and a request to the browser to keep the data.
 - Export everything (JSON) and import it, and export runs (CSV). Import keeps every event from both sides, keeps the latest change of each field where both hold a record, refuses a file whose event ids conflict, and applies deletion records from either side.
 - The Preflight tag.
@@ -97,7 +98,7 @@ See [Settings and your records](guide/settings.md).
 ### The platform
 
 - A web app that works offline after the first load, and can be added to the Home Screen.
-- An optional account, with Google or Apple, that syncs your own devices on the website. Each device syncs only after you start it there. The diver name, location, and buddy never sync.
+- An optional account, with Google or Apple, that syncs your own devices on the website. Each device syncs only after you start it there. A run's diver, location, and buddy never sync. The account keeps the email address Google or Apple gives, and a switch, on unless you turn it off, says whether you want emails about the Barefoot apps.
 - A run that two devices each went on with apart reads "Records clash", and one that is here only in part "Records incomplete". Neither counts as a finished list, and nothing is joined or chosen for you.
 - You can end sessions and delete the account in Settings. See [Account and sync](guide/account-and-sync.md).
 - Records stay in the browser unless you sign in and start syncing the device. Without that, records leave the device only when you export or print them. The hosted website may count page views. Browser storage is not a backup, and an export is a copy only once you save the file somewhere else.

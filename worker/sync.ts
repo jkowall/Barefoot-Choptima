@@ -8,13 +8,17 @@
  * past its limit is answered 507 `storage-full` and stores nothing; one of deletions alone still goes in. Every response, a push's
  * included, is a page the client applies (sync.md, section 9.2).
  *
- * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body, parent? }] }, body a string or null,
- *           with the account the call is for in the X-Choptima-Account header
- * Response: { accepted, cursor, changes: [{ seq, kind, id, hlc, deviceId, deleted, body }], more }
+ * The settings that the three Barefoot apps share travel in the same call (settings.ts). A call that names
+ * `settings`, if only an empty list, is answered with those the account holds.
+ *
+ * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body, parent? }], settings?: [{ name, value, changedAt }] },
+ *           body a string or null, with the account the call is for in the X-Choptima-Account header
+ * Response: { accepted, cursor, changes: [{ seq, kind, id, hlc, deviceId, deleted, body }], more, settings? }
  */
 import type { Env } from "./env";
 import { error, isSameOrigin, json, readJson } from "./http";
 import { currentSession } from "./sessions";
+import { readSettings, settingsOf, storeSettings } from "./settings";
 import { authEnabled, clientKey, withinLimit, type Deps } from "./auth";
 import { ACCOUNT_HEADER, DELETION_SPARE_BYTES, MAX_ACCOUNT_BYTES, MAX_CHANGES_PER_PUSH, MAX_REQUEST_BYTES, PULL_PAGE, SYNC_KINDS, TOMBSTONE_KINDS, VERSION_BYTES, maxBodyBytes } from "../src/sync/transport";
 import type { PushedChange, SyncKind, SyncPage, SyncRequest, VersionKey } from "../src/sync/transport";
@@ -68,7 +72,8 @@ export function parseSyncRequest(value: unknown): SyncRequest | { readonly probl
     if (typeof change === "string") return problem({ entry: { kind, id, hlc }, reason: change });
     changes.push(change);
   }
-  return { deviceId: input.deviceId, cursor: input.cursor, changes };
+  const settings = readSettings(input.settings);
+  return { deviceId: input.deviceId, cursor: input.cursor, changes, ...(settings === undefined ? {} : { settings }) };
 }
 
 interface VersionRow {
@@ -221,6 +226,9 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
     return json({ error: "entry-refused", ...parsed.problem }, 422);
   }
 
+  // On their own, so that they arrive although the account has no room for the records beside them.
+  if (parsed.settings !== undefined) await storeSettings(env, session.userId, parsed.settings, now);
+
   if (parsed.changes.length > 0) {
     const repeated = repeatedKeys(parsed);
     if (repeated.length > 0) return json({ error: "conflicting-version", conflicts: repeated }, 409);
@@ -279,5 +287,6 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
       deleted: row.deleted === 1,
       body: row.body,
     })),
+    ...(parsed.settings === undefined ? {} : { settings: await settingsOf(env, session.userId) }),
   } satisfies SyncPage);
 }

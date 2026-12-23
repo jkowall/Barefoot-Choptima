@@ -500,3 +500,40 @@ test("a finished run deleted on another device while a note is typed for it give
   await page.getByRole("button", { name: /^Start Quick check/ }).first().click();
   await expect(activeCard(page)).toBeVisible();
 });
+
+test("name, theme, and unit follow to the other device, and a theme can stay on one", async ({ browser }) => {
+  test.slow();
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
+  let settings = await openSetting(phone.page, "Global settings");
+  await settings.getByLabel("Diver name").fill("Ana");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings.getByText("Saved.")).toBeVisible();
+  await startSyncing(phone.page);
+
+  // Another Barefoot app changes the unit and the theme.
+  server.db.raw.exec("UPDATE account_settings SET value = '\"psi\"', changed_at = changed_at + 1000, app = 'blender' WHERE name = 'units.pressure'");
+  server.db.raw.exec("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES ('account-1', 'theme', '\"sunlight\"', 5, 'blender')");
+  await sync(phone.page);
+  await expect(phone.page.locator("html")).toHaveAttribute("data-theme", "light-hc");
+  settings = await openSetting(phone.page, "Global settings");
+  await expect(settings.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await accessible(phone.page);
+
+  // First setup on another device fills in what the account knows.
+  const tablet = await device(browser, server, "account-1");
+  await tablet.page.getByRole("button", { name: "I have read this and accept it" }).click();
+  await tablet.page.getByRole("button", { name: "Bring my records here" }).click();
+  settings = await openSetting(tablet.page, "Global settings");
+  await expect(settings.getByLabel("Diver name")).toHaveValue("Ana");
+  await settings.getByRole("switch", { name: "Only on this device" }).click();
+  await settings.getByRole("radio", { name: "Dark" }).click({ force: true });
+  await expect(tablet.page.locator("html")).not.toHaveAttribute("data-theme");
+  await sync(tablet.page);
+  await sync(phone.page);
+  await expect(phone.page.locator("html")).toHaveAttribute("data-theme", "light-hc");
+  settings = await openSetting(tablet.page, "Global settings");
+  await settings.getByRole("switch", { name: "Only on this device" }).click();
+  await expect(tablet.page.locator("html")).toHaveAttribute("data-theme", "light-hc");
+});

@@ -5,6 +5,7 @@
  */
 import type { FetchLike } from "../auth/client";
 import type { Batch } from "../storage/sync";
+import { knownSettings } from "./settings";
 import { ACCOUNT_HEADER } from "./transport";
 import type { PulledChange, SyncPage, SyncRequest, VersionKey } from "./transport";
 
@@ -48,7 +49,7 @@ function pageFrom(body: unknown, batch: Batch): SyncPage | undefined {
   if (!Number.isSafeInteger(body.cursor) || (body.cursor as number) < batch.cursor) return undefined;
   // A page that says more is to come and moves the cursor nowhere would be asked for forever.
   if (body.more && body.cursor === batch.cursor) return undefined;
-  return { accepted: batch.changes.length, cursor: body.cursor as number, more: body.more, changes: body.changes };
+  return { accepted: batch.changes.length, cursor: body.cursor as number, more: body.more, changes: body.changes, ...(Array.isArray(body.settings) ? { settings: knownSettings(body.settings) } : {}) };
 }
 
 function resultFrom(status: number, body: unknown, batch: Batch): CallResult {
@@ -81,7 +82,7 @@ export function createSyncCall(options: CallOptions = {}): SyncCall {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     try {
-      const request: SyncRequest = { deviceId: batch.deviceId, cursor: batch.cursor, changes: batch.changes };
+      const request: SyncRequest = { deviceId: batch.deviceId, cursor: batch.cursor, changes: batch.changes, ...(batch.settings === undefined ? {} : { settings: batch.settings }) };
       const answer = async (): Promise<Response> => fetchImpl(url, {
         method: "POST",
         credentials: "same-origin",

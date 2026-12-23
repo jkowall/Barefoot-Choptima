@@ -10,19 +10,22 @@ Three groups of fields, with the 3D model of your unit always in view. The model
 
 - **Unit generation.** First generation or Second generation. A change asks first ("Use the second generation lists?") and applies to runs you start afterwards. Runs already started keep theirs.
 - **Unit serial.** Up to 40 characters, optional and trimmed. It tells your runs apart from another unit's and appears on the build sheet of runs you start afterwards. It is kept on this device and in your own exports, and is sent only if you sign in and start syncing.
-- **Pressure unit.** bar or psi, changed on one tap. Pressures you type from now on are recorded in this unit, exactly as typed, including in a run that is already open. A value already typed but not yet recorded keeps the unit it shows until you clear the field. Values already recorded keep the unit they were typed in. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. Stored values are never converted, and a chart converts only to plot values of mixed units on one axis, while its table shows each value as typed.
 
 **Unit parts** and **Tanks & BCD** are your rig. What you choose there changes the pictures and the 3D model, and no list, limit, or reading. Unit parts holds the bag color, oxygen cylinder, diluent fitting, controller, secondary display, scrubber, skid plate, and scooter ring. Tanks & BCD holds the tank mount, cylinders, BCD, regulators, and stage cylinders. Each change is saved to the setup in use when you make it.
 
 **Setup in use**, above both, switches between your saved setups. **New setup** copies the one in use under a name you type, **Rename** changes its name, and **Delete** removes it after asking and puts another in use. You can keep up to ten, and the last one cannot be deleted. Switching never changes your unit's generation, its serial, or a list.
 
-## Appearance
+## Global settings
 
-Choose Dark, Sunlight, or Match device. Sunlight is a high-contrast light theme for bright daylight. Match device follows your device's light or dark setting. Colors mean the same thing in every theme.
+Your name, theme, and units. Once you sync, they are shared with the other Barefoot apps you sync, so a change in one shows in all of them. Until then they stay on this device.
 
-## Diver
+**Diver name.** Up to 80 characters, optional and trimmed. It appears on the build sheet of runs you start afterwards. The Diver field of a run is never synced.
 
-Your name, up to 80 characters. It is optional, trimmed, and kept on this device and in your own exports, and it is sent nowhere. It appears on the build sheet of runs you start afterwards.
+**Theme.** Choose Dark, Sunlight, or Match device. Sunlight is a high-contrast light theme for bright daylight. Match device follows your device's light or dark setting. Colors mean the same thing in every theme.
+
+Once you sync, "Only on this device" keeps this device's theme to itself, for example a phone in Sunlight at the dive site. Turn it off to go back to the shared theme.
+
+**Pressure unit.** bar or psi, changed on one tap. It applies to runs that hold no pressure yet. A run keeps the unit of the first pressure you typed or recorded in it, so one run never mixes the two. Values are recorded exactly as typed and never converted. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A chart converts only to plot values of mixed units on one axis, while its table shows each value as typed.
 
 ## Time limits
 

@@ -6,7 +6,7 @@ import type { CellsRevision } from "../../storage";
 import { primeSignal } from "../../platform/signal";
 import { Button, Callout, ConfirmDialog, InlineFlag, NoteIcon, ReasonDialog, RedoIcon, SkipIcon, StepCard, Timer, TimerIcon, formatDuration, severityTone } from "../../ui";
 import type { StepVisualState } from "../../ui";
-import { listTitle, addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, usedSorbAlert, type RunContent } from "../content";
+import { runPressureUnit, listTitle, addedMark, allFieldsAddedNote, fieldLabel, findStep, stepNote, usedSorbAlert, type RunContent } from "../content";
 import { formatTime } from "../format";
 import { deleteSpentDrafts, draftsSettled, issueOn, useApp, type LoadedRun } from "../store";
 import { NOTE_MAX_LENGTH, REASON_MAX_LENGTH } from "../limits";
@@ -286,7 +286,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
           <StepFields
             inputs={inputs}
             onChange={(fieldId, value) => onInput(stepId, fieldId, value)}
-            pressureUnit={settings.pressureUnit}
+            pressureUnit={runPressureUnit(state, inputs, settings.pressureUnit)}
             state={state}
             step={step}
             text={text}

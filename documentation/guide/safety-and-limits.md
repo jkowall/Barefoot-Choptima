@@ -50,7 +50,7 @@ Deleting a record and abandoning a run are neutral buttons, and their confirmati
 
 ## What the app records about you
 
-Your records stay on the device, and leave it only when you export or print them, or once you start syncing. Diver name, unit serial, location, and buddy are optional and appear on build sheets and in your own exports. Of these, only the unit serial syncs. See [Permissions and data boundary](../permissions.md).
+Your records stay on the device, and leave it only when you export or print them, or once you start syncing. Diver name, unit serial, location, and buddy are optional and appear on build sheets and in your own exports. Of these, the unit serial syncs, and the name in Settings is shared with the Barefoot apps you sync. A run's diver, location, and buddy never leave the device. See [Permissions and data boundary](../permissions.md).
 
 ## Your responsibilities
 

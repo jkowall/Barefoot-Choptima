@@ -4,6 +4,7 @@
  * address so a reload does not show it again, and opens Settings, where the Account group shows one
  * message for it.
  */
+import { settleEmailChoice } from "./emailChoice";
 import { isAccountOutcome, type AccountOutcome } from "./types";
 
 const PARAM = "account";
@@ -52,6 +53,7 @@ export function captureAccountReturn(win: Pick<Window, "location" | "history"> |
   taken = true;
   const { outcome, replaceWith } = readAccountReturn(win.location);
   held = outcome;
+  if (outcome !== undefined) settleEmailChoice(outcome);
   if (replaceWith === undefined) return;
   // This runs as the app loads: an address the browser will not take must not stop the app.
   try {

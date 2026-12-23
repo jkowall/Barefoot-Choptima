@@ -97,6 +97,24 @@ export function fieldUnit(field: NumberField, pressureUnit: PressureUnit): Numbe
   return field.quantity === "pressure" ? pressureUnit : FIXED_UNITS[field.quantity];
 }
 
+/**
+ * The pressure unit of a run: the one its first recorded pressure is in, or, before there is one, of a
+ * pressure typed in the step. So a run stays in one unit when the setting changes meanwhile, which
+ * another device or another Barefoot app can do. A run with no pressure yet takes the setting.
+ */
+export function runPressureUnit(state: RunState, inputs: Readonly<Record<string, FieldInput>>, setting: PressureUnit): PressureUnit {
+  const unitIn = (values: Readonly<Record<string, FieldInput | RecordedValue>>): PressureUnit | undefined => {
+    for (const value of Object.values(values)) if (value.kind === "number" && value.raw.trim() !== "" && (value.unit === "bar" || value.unit === "psi")) return value.unit;
+    return undefined;
+  };
+  const steps = Object.values(state.steps).filter((step) => step.completedAt !== undefined).sort((a, b) => ((a.completedAt ?? "") < (b.completedAt ?? "") ? -1 : 1));
+  for (const step of steps) {
+    const unit = unitIn(step.values);
+    if (unit !== undefined) return unit;
+  }
+  return unitIn(inputs) ?? setting;
+}
+
 export function unitName(unit: NumberUnit): string {
   return UNIT_NAMES[unit];
 }

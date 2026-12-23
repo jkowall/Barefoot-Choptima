@@ -4,7 +4,15 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ## [Unreleased]
 
+### Added
+
+- Your name, theme, and units match in Choptima and the other Barefoot apps you sync, on every device. The newest change wins. "Only on this device" keeps a device's theme to itself.
+- The account keeps the email address Google or Apple gives when you sign in, and Settings > Account shows it. "Email me about Barefoot apps" is on when you sign in unless you turn it off, and off for accounts from before this version.
+
 ### Changed
+
+- Settings has one page, Global settings, for your name, theme, and pressure unit. It replaces Appearance and Diver, and the pressure unit is no longer under Unit and rig.
+- A run keeps the unit of its first pressure. A change of pressure unit applies to runs that hold none yet.
 
 - Account and the privacy page now say that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner, and that deleting it deletes it for all three, with everything any of them synced to it.
 - Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.

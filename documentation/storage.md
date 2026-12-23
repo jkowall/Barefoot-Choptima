@@ -123,7 +123,7 @@ Seven stores, added in version 4, hold what a syncing device needs beside the re
 
 | Store | Key | Holds |
 | --- | --- | --- |
-| `sync` | `"state"`, and one entry for each notice | The account this device last synced with (a random id), the cursor, the first sync's step, how many responses were applied, when everything had last arrived and been sent, and the notices of cells deleted on another device |
+| `sync` | `"state"`, and one entry for each notice | The account this device last synced with (a random id), the cursor, the first sync's step, how many responses were applied, when everything had last arrived and been sent, and the notices of cells deleted on another device. `"shared"`: the settings the Barefoot apps share, with their times and what waits to be sent (sync.md 13) |
 | `outbox` | kind, id, stamp | Versions waiting to be sent, each as the exact text that will be sent |
 | `unsent` | kind, id, stamp | Versions that are not sent, with their size and why: too large, refused, conflicting, or an event of a run that another account has more of, which waits until the run is whole here |
 | `held` | kind, id, stamp, pushing device, and a number that tells apart two that share them | Pulled changes this device cannot apply, as pulled, with why and from which accounts |

@@ -47,7 +47,7 @@ export const FIRST_RUN = {
   accept: "I have read this and accept it",
   diverNameLabel: "Diver name",
   unitSerialLabel: "Unit serial",
-  personalHint: "Optional. Kept on this device and in your own exports; this app sends it nowhere.",
+  personalHint: "Optional. Printed on your build sheets. Kept on this device and in your own exports, and sent only if you sign in and start syncing.",
   serialHint: "Optional. Tells your runs apart from another unit's. Kept on this device and in your own exports, and sent only if you sign in and start syncing.",
   restoreTitle: "Restoring records?",
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
@@ -57,13 +57,13 @@ export const FIRST_RUN = {
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
   pressureLabel: "Pressure unit",
-  pressureHint: "Pressures you type are stored in this unit, exactly as typed. Changing the unit later applies to values typed from then on, open runs included; a value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
+  pressureHint: "Pressures you type are stored in this unit, exactly as typed. A run that already has a pressure in it keeps its unit. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   finish: "Save and continue",
   back: "Back",
   required: "Choose one to continue.",
   storageNote: "Stored on this device only. Local storage is not a backup.",
   /** In place of the two lines above on a device that syncs already, with an account that held no settings. */
-  setupIntroSyncs: "These choices are stored on this device and in the account it syncs with. The diver name stays on this device.",
+  setupIntroSyncs: "These choices are stored on this device and in the account it syncs with. Your name and pressure unit are used in the other Barefoot apps you sync too.",
   storageNoteSyncs: "Neither this device's storage nor the account is a backup.",
 } as const;
 
@@ -133,7 +133,13 @@ export const MAINTENANCE = {
 } as const;
 
 export const APPEARANCE = {
-  title: "Appearance",
+  /** The settings that the three Barefoot apps share. */
+  title: "Global settings",
+  /** Above them, on a device that syncs, and on one that does not. */
+  shared: "These apply to every Barefoot app you sync, on all your devices. The newest change wins.",
+  notShared: "These apply to this device. Once you sign in and start syncing, they are the same in every Barefoot app you sync.",
+  apart: "Only on this device",
+  apartHint: "Keeps this device's theme to itself, for example Sunlight on deck. Turn it off to use the shared theme again.",
   themeLabel: "Theme",
   themeHint: "Sunlight is a high-contrast light theme for bright daylight. Match device follows your device's light or dark setting, using Sunlight for light. Colors keep the same meaning in every theme.",
   themes: { dark: "Dark", "light-hc": "Sunlight", system: "Match device" },
@@ -718,8 +724,8 @@ export const SYNC = {
   title: "Sync",
   /** Beside the sign-in buttons, once the server takes records. */
   signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
-  accountHolds: "Once you start syncing in an app, the account also holds copies of that app's records.",
-  offer: "Syncing copies this device's runs, readings, cells, reminders, and settings, the unit serial included, to your account on the server, and brings the account's records to this device. Diver name, location, and buddy stay on this device.",
+  accountHolds: "Once you start syncing in an app, the account also holds copies of that app's records. Your name, theme, and units are shared between the apps you sync.",
+  offer: "Syncing copies this device's runs, readings, cells, reminders, and settings, your name and the unit serial included, to your account on the server, and brings the account's records to this device. Your name, theme, and pressure unit are shared with your other Barefoot apps. The Diver, Location, and Buddy fields of a run stay on this device.",
   offerDeletes: "Sync is not a backup. A run, a cell, or a reminder deleted on one device is deleted on every device that syncs, and on the server.",
   start: "Start syncing this device",
   otherTitle: "This device last synced with another account",
@@ -758,7 +764,7 @@ export const SYNC = {
   todayIssues: "Some records are not synced. Changes from your other devices may be missing here, or changes from this one may be missing there.",
   toAccount: "Open Account in Settings",
   /** In Settings, in place of the lines that say this browser holds the only copy. */
-  copies: "This device syncs, so the server has copies of what has synced. Unfinished entries, diver name, location, and buddy are only in this browser. Deleting a record deletes every synced copy too, so export a file if you want a copy of your own.",
+  copies: "This device syncs, so the server has copies of what has synced. Unfinished entries, and the Diver, Location, and Buddy fields of your runs, are only in this browser. Deleting a record deletes every synced copy too, so export a file if you want a copy of your own.",
   storageStatement: "The browser's storage is not a backup. Clearing site data, or uninstalling the app on platforms that clear its storage, removes the records stored here.",
   /** On Today, for a run in progress that this device may hold only part of. */
   activeHold: "Some of its records from another device are missing here, so you cannot go on with it yet.",
@@ -1112,14 +1118,13 @@ export const SETTINGS = {
   unitChanged: "The unit was changed in another tab or on another device, so the generation was not changed. Check the generation and the serial, then choose again.",
   /** The unit was changed elsewhere between typing a serial and saving it. */
   serialUnitChanged: "The unit was changed in another tab or on another device, so the serial was not saved. Check the generation, then type the serial again.",
-  pressureHint: "Pressures you type from now on, open runs included, are stored in this unit, exactly as typed. A value already typed but not recorded keeps the unit it shows until you clear it. Stored values are never converted; charts convert only to plot mixed units on one axis.",
+  pressureHint: "Pressures you type from now on are stored in this unit, exactly as typed. A run that already has a pressure in it keeps its unit. Stored values are never converted; charts convert only to plot mixed units on one axis.",
   /** A change of generation asks first. `which` is "first" or "second". */
   generationTitle: (which: string) => `Use the ${which} generation lists?`,
   generationBody: (which: string) => `Lists you start from now on are the ${which} generation lists. Runs already started keep theirs. Choose the generation of the unit you dive.`,
   generationConfirm: (which: string) => `Use the ${which} generation lists`,
   rigTitle: "Rig setup",
   rigIntro: "What you choose here changes the pictures and the 3D model, and no list, limit, or reading.",
-  peopleTitle: "Diver",
   save: "Save",
   saved: "Saved.",
   timesTitle: "Time limits",

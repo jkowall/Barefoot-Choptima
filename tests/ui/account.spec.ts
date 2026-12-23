@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request, type Route } from "@playwright/test";
 import { acceptAndSetUp, openFresh, openSetting, START } from "./app";
 
 /**
@@ -21,6 +21,10 @@ interface FakeAccount {
   /** When set, the next request to this "METHOD /path" is answered by it instead (once). */
   readonly once: Map<string, (route: Route) => Promise<void>>;
   providers: string[];
+  /** The address each provider gave, the choice stored, and every choice sent. */
+  emails: Record<string, string>;
+  wanted: boolean | null;
+  readonly choices: unknown[];
   sessions: { id: string; client: string; createdAt: number; lastSeenAt: number; expiresAt: number; current: boolean }[];
   /** Every request the fake answered, as "METHOD /path", with the Origin it carried. */
   readonly calls: { readonly call: string; readonly origin: string | null }[];
@@ -39,6 +43,9 @@ function signedInAccount(): FakeAccount {
     confirmsAs: "confirmed",
     once: new Map(),
     providers: ["google"],
+    emails: { google: "sam@dive.example" },
+    wanted: true,
+    choices: [],
     sessions: [
       { id: "s-this", client: "web", createdAt: now - 2 * DAY, lastSeenAt: now - 3_600_000, expiresAt: now + 88 * DAY, current: true },
       { id: "s-other", client: "web", createdAt: now - 10 * DAY, lastSeenAt: now - 5 * DAY, expiresAt: now + 80 * DAY, current: false },
@@ -108,6 +115,16 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
       return reply({ deleted: true });
     }
     if (path === "/api/account/sessions" && method === "GET") return reply({ sessions: account.sessions });
+    if (path === "/api/account/email/choice" && method === "POST") {
+      const choice = request.postDataJSON() as { readonly wanted: boolean };
+      account.choices.push(choice);
+      account.wanted = choice.wanted;
+    }
+    if (path.startsWith("/api/account/email")) {
+      if (shown !== account.sessionId) return reply({ error: "session-changed" }, 409);
+      const addresses = account.providers.flatMap((provider) => (account.emails[provider] === undefined ? [] : [{ provider, email: account.emails[provider], verified: true, relay: account.emails[provider].endsWith("@privaterelay.appleid.com") }]));
+      return reply({ addresses, used: addresses[0]?.provider ?? null, wanted: account.wanted });
+    }
     const session = /^\/api\/account\/sessions\/(.+)$/.exec(path);
     if (session !== null && method === "DELETE") {
       account.sessions = account.sessions.filter((entry) => entry.id !== session[1]);
@@ -121,6 +138,9 @@ async function openAccount(page: Page): Promise<ReturnType<Page["getByRole"]>> {
   await openSetting(page, "Account");
   return page.getByRole("region", { name: "Account" });
 }
+
+/** The row of a sign-in method, not the row of the address it gave. */
+const method = (account: Locator, name: string) => account.getByRole("listitem").filter({ hasText: new RegExp(`^${name}(Linked|Not linked)`) });
 
 test("with accounts off, the Account group says they are not available and offers nothing to press", async ({ page }) => {
   const requests: string[] = [];
@@ -226,11 +246,11 @@ test("signed in: linked methods, sessions with the current one marked, ending an
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
   await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
-  const google = account.getByRole("listitem").filter({ hasText: "Google" });
+  const google = method(account, "Google");
   await expect(google).toContainText("Linked");
   await expect(account.getByRole("button", { name: "Unlink Google" })).toHaveCount(0);
   await expect(account).toContainText("The last sign-in method cannot be unlinked.");
-  await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Not linked");
+  await expect(method(account, "Apple")).toContainText("Not linked");
 
   const sessions = account.getByRole("listitem").filter({ hasText: "Last used" });
   await expect(sessions).toHaveCount(2);
@@ -307,7 +327,7 @@ test("going back to a page the browser kept shows no old controls until the acco
   await expect(dialog).toHaveCount(0);
   release();
   // Account B, with its controls free and no confirmation left open from account A.
-  await expect(account.getByRole("listitem").filter({ hasText: "Google" })).toContainText("Not linked");
+  await expect(method(account, "Google")).toContainText("Not linked");
   await expect(account.getByRole("button", { name: "Link Google" })).toBeEnabled();
   await expect(account.getByRole("button", { name: "Delete the account" })).toBeEnabled();
   await expect(dialog).toHaveCount(0);
@@ -340,8 +360,8 @@ test("a sign-in that changes between the two reads shows neither account, and ca
   await expect(account.getByRole("listitem")).toHaveCount(0);
   await expect(account.getByRole("button")).toHaveText(["Try again"]);
   await account.getByRole("button", { name: "Try again" }).click();
-  await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
-  await expect(account.getByRole("listitem").filter({ hasText: "Google" })).toContainText("Not linked");
+  await expect(method(account, "Apple")).toContainText("Linked");
+  await expect(method(account, "Google")).toContainText("Not linked");
   await expect(account.getByRole("listitem").filter({ hasText: "Choptima in this browser" })).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 });
@@ -373,7 +393,7 @@ test("linking names the account shown; after another tab signed in to another ac
   await expect(page).toHaveURL(/\/#\/settings$/);
   expect(fake.providers).toEqual(["apple"]);
   // The group shows account B now, and a link chosen for it goes through.
-  await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
+  await expect(method(account, "Apple")).toContainText("Linked");
   await account.getByRole("button", { name: "Link Google" }).click();
   await expect(account.getByRole("alert")).toHaveText(/The sign-in method is linked to the account that started the link\./);
   expect(fake.calls.map((entry) => entry.call).filter((call) => call.includes("/start"))).toEqual([
@@ -432,7 +452,7 @@ test("a delete confirmed after another tab signed in to another account deletes 
   await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing was done\./);
   expect(fake.signedIn).toBe(true);
   // The group shows account B now; deleting it takes a new confirmation.
-  await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
+  await expect(method(account, "Apple")).toContainText("Linked");
   await expect(dialog).toBeHidden();
   await account.getByRole("button", { name: "Delete the account" }).click();
   await expect(dialog).toBeVisible();
@@ -553,8 +573,8 @@ for (const theme of ["Dark", "Sunlight"] as const) {
     await fakeApi(page, fake);
     await openFresh(page);
     await acceptAndSetUp(page, "Second generation");
-    await openSetting(page, "Appearance");
-    await page.getByRole("region", { name: "Appearance" }).getByRole("radio", { name: theme }).click({ force: true });
+    await openSetting(page, "Global settings");
+    await page.getByRole("region", { name: "Global settings" }).getByRole("radio", { name: theme }).click({ force: true });
     const account = await openAccount(page);
     await expect(page.getByRole("main")).toContainText("Signed in on this browser.");
     const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -574,3 +594,55 @@ for (const theme of ["Dark", "Sunlight"] as const) {
     expect(asking.violations.map((violation) => violation.id)).toEqual([]);
   });
 }
+
+test("the email switch beside the sign-in buttons is on, and what it says goes to the account signed in to", async ({ page }) => {
+  const fake = { ...signedInAccount(), signedIn: false, wanted: null };
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  const choice = account.getByRole("switch", { name: "Email me about Barefoot apps" });
+  await expect(choice).toBeChecked();
+  await account.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect(account.getByText("sam@dive.example")).toBeVisible();
+  await expect(choice).toBeChecked();
+  // Left as it was: the account can tell that it was not chosen.
+  expect(fake.choices).toEqual([{ wanted: true, chosen: false, wording: "choptima-1" }]);
+  await choice.click();
+  await expect(choice).not.toBeChecked();
+  expect(fake.choices.at(-1)).toEqual({ wanted: false, chosen: true, wording: "choptima-1" });
+  await page.reload();
+  await openAccount(page);
+  await expect(choice).not.toBeChecked();
+});
+
+test("turning the email switch off before signing in is kept, and a cancelled sign-in keeps nothing", async ({ page }) => {
+  const fake = { ...signedInAccount(), signedIn: false, wanted: null };
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  const choice = account.getByRole("switch", { name: "Email me about Barefoot apps" });
+  await choice.click();
+  fake.once.set("GET /api/auth/google/start", (route) => route.fulfill({ status: 303, headers: { location: "/?account=cancelled" } }));
+  await account.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect(page.getByText("Sign-in cancelled. Nothing changed.")).toBeVisible();
+  await choice.click();
+  await account.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect(account.getByText("sam@dive.example")).toBeVisible();
+  expect(fake.choices).toEqual([{ wanted: false, chosen: true, wording: "choptima-1" }]);
+});
+
+test("an account from before the email was asked for shows none, is not emailed, and can add it", async ({ page }) => {
+  const fake = { ...signedInAccount(), emails: {}, wanted: null } as FakeAccount;
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  await expect(account.getByText("No address from Google")).toBeVisible();
+  await expect(account.getByRole("switch", { name: "Email me about Barefoot apps" })).not.toBeChecked();
+  fake.emails = { google: "sam@dive.example" };
+  await account.getByRole("button", { name: "Add your email" }).click();
+  await expect(account.getByText("sam@dive.example")).toBeVisible();
+  expect(fake.choices).toEqual([]);
+});

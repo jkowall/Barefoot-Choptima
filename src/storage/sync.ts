@@ -22,6 +22,8 @@ import type { MutableKind, MutableRecords } from "./merge";
 import { MUTABLE, fail, getAll, getOne, isTombstone, ok, wrap } from "./records";
 import type { R } from "./records";
 import type { RepositoryOptions } from "./repository";
+import type { Shared } from "./shared";
+import type { SharedSetting } from "../sync/settings";
 import { DEVICE_KEY, RECORD_VERSION, STORES, SYNC_STATE_KEY } from "./schema";
 import type { AwaitedEntries, CellNotice, Exchanged, ExportDocument, HeldChange, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
 
@@ -44,6 +46,8 @@ export interface Batch {
   /** How many answers this device had taken in when the call was made. */
   readonly answers: number;
   readonly changes: readonly PushedChange[];
+  /** The shared settings that wait (section 13). An empty list asks for the account's. */
+  readonly settings?: readonly SharedSetting[];
 }
 
 /** What became of an answer. `ended`: it brought the last of what the server had. */
@@ -123,7 +127,7 @@ function parentOf(change: Pick<PulledChange, "kind" | "id">, body: Record<string
   return undefined;
 }
 
-export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "randomBytes">, core: Core, read: Transact, write: Transact) {
+export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "randomBytes">, core: Core, shared: Shared, read: Transact, write: Transact) {
   const { nowMs, randomBytes } = options;
   const { stateIn, queueingIn, queueRunEventIn, queueCellEventIn, republishIn, deleteAgainIn, mergeIn, deviceIn, observeIn, secondsIn, changeIn, eventsIn, allCellEventsIn, marksIn, putMarksIn, partsIn, missingIn, placeRunIn, linkRunIn, dropSpentDraftsIn, runDeletedIn } = core;
 
@@ -718,8 +722,10 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       if (!notice.ok) return notice;
       if (notice.value !== undefined) notices.push(notice.value);
     }
-    const waiting = await request(tx.objectStore("outbox").count());
-    return ok({ ...(state.value === undefined ? {} : { state: state.value }), waiting, held: held.value, seconds: seconds.value, unsent: unsent.value, notices });
+    const settings = await shared.overviewIn(tx, state.value?.accountId);
+    if (!settings.ok) return settings;
+    const waiting = (await request(tx.objectStore("outbox").count())) + settings.value.waiting;
+    return ok({ ...(state.value === undefined ? {} : { state: state.value }), ...(settings.value.shared === undefined ? {} : { shared: settings.value.shared }), waiting, held: held.value, seconds: seconds.value, unsent: unsent.value, notices });
   }
 
   /** All of a run that waits to be sent: its record, then its entries by stamp. */
@@ -850,7 +856,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
             if (full || changes.length === MAX_CHANGES_PER_PUSH) break;
           }
         }
-        return ok({ accountId, deviceId: meta.value.deviceId, cursor: state.value.cursor, answers: state.value.answers, changes });
+        const settings = await shared.waitingIn(tx, accountId);
+        if (!settings.ok) return settings;
+        return ok({ accountId, deviceId: meta.value.deviceId, cursor: state.value.cursor, answers: state.value.answers, changes, settings: settings.value });
       }),
 
     /** Whether any of these versions still waits to be sent. */
@@ -867,7 +875,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
      * before where the call began. An answer to a call made before the last one taken in says nothing
      * of what is still to come, so it ends nothing: where tabs cannot take turns, it can be the older.
      */
-    applyPage: ({ accountId, cursor: from, answers, changes: sent }: Batch, page: SyncPage): Promise<R<PageOutcome>> =>
+    applyPage: ({ accountId, cursor: from, answers, changes: sent, settings = [] }: Batch, page: SyncPage): Promise<R<PageOutcome>> =>
       write([...STORES], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
@@ -919,6 +927,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         if (!settled.ok) return settled;
         const again = await republishAgainIn(tx, collisions.value);
         if (!again.ok) return again;
+        // After the page's own settings record, so that its copy of the shared ones is the last word.
+        const taken = page.settings === undefined ? ok(false) : await shared.takeIn(tx, accountId, settings, page.settings);
+        if (!taken.ok) return taken;
         const finished = ended && state.value.step === "push" && (await request(tx.objectStore("outbox").count())) === 0;
         const { sentCells = {}, ...rest } = state.value;
         const sentNow = [...new Set([...(sentCells[accountId] ?? []), ...sent.filter(({ kind }) => kind === "cellEvent").map(({ id }) => id)])];
@@ -926,7 +937,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         if (!unsure.ok) return unsure;
         const sentTo = Object.entries({ ...sentCells, [accountId]: unsure.value }).filter(([, ids]) => ids.length > 0);
         await putStateIn(tx, { ...rest, ...(sentTo.length === 0 ? {} : { sentCells: Object.fromEntries(sentTo) }), cursor: Math.max(state.value.cursor, page.cursor), answers: state.value.answers + 1, ...(finished ? { syncedAt: new Date(nowMs()).toISOString() } : {}) });
-        return ok<PageOutcome>({ kind: page.changes.length > 0 || marks > 0 ? "applied" : "unchanged", ended });
+        return ok<PageOutcome>({ kind: page.changes.length > 0 || marks > 0 || taken.value ? "applied" : "unchanged", ended });
       }),
 
     /**

@@ -112,8 +112,12 @@ function Setup({ onBack, onLeave, kept, settings, accepted }: SetupProps) {
   const first = kept ?? settings;
   const syncs = useSyncs();
   const [generation, setGeneration] = useState<UnitGeneration | undefined>(first?.generation);
-  const [pressureUnit, setPressureUnit] = useState<PressureUnit | undefined>(first?.pressureUnit);
-  const [diverName, setDiverName] = useState(first?.diverName ?? "");
+  // Another Barefoot app can have set these in the account: they fill in what the diver has not touched.
+  const shared = useApp((state) => state.sync?.shared);
+  const [chosenUnit, setPressureUnit] = useState<PressureUnit | undefined>(first?.pressureUnit);
+  const pressureUnit = chosenUnit ?? shared?.pressureUnit;
+  const [typedName, setDiverName] = useState<string | undefined>(first?.diverName === "" ? undefined : first?.diverName);
+  const diverName = typedName ?? shared?.diverName ?? "";
   const [unitSerial, setUnitSerial] = useState((kept === undefined ? unitSerialOf(settings) : kept.unitSerial) ?? "");
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState(false);

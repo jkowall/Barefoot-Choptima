@@ -40,7 +40,10 @@ describe("two devices", () => {
     await phone.settle();
     await tablet.settle();
     await phone.settle();
+    // The phone took the newer name, and its copy of it in the record is one more version.
+    await tablet.settle();
     expect(await shared(phone)).toEqual(await shared(tablet));
+    expect(value(await phone.repo.readSettings())?.diverName).toBe("Bea");
     const settings = value(await tablet.repo.readSettings());
     expect(settings).toMatchObject({ pressureUnit: "psi", theme: "system", diverName: "Bea", unitSerial: "OC-7", generation: "gen2" });
     expect(value(await tablet.repo.readRunRecord(RUN))?.header).toEqual({ diver: "", unitSerial: "OC-7", location: "", buddy: "", surfacePressure: "1013" });

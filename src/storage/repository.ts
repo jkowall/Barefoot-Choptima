@@ -17,6 +17,7 @@ import { inTransaction, openDatabase, request, toStorageError } from "./idb";
 import { RETURN_DUE_PREFIX, draftSpent, fail, getAll, getOne, invalidInput, isTombstone, ok, returnDueKey, stepsSpentBy } from "./records";
 import type { Decoder, R } from "./records";
 import { DEVICE_KEY, DATABASE_NAME, DATABASE_VERSION, SETTINGS_KEY, STORES, upgrade } from "./schema";
+import { createShared } from "./shared";
 import { createSyncStore } from "./sync";
 import type { AppendOutcome, CellsRevision, ContentLookup, RunRevision, ExportDocument, ImportOptions, ImportReport, RunHold, RunSummary, Settings, SettingsChange, HeldChange, StepDraft, StoredCells, StoredRecords, StoredRun, StoredState, StoreName } from "./types";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./types";
@@ -58,7 +59,8 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
   const read = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readonly", work);
   const write = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => inTransaction(db, stores, "readwrite", work);
 
-  const sync = createSyncStore(options, core, read, write);
+  const shared = createShared(core, nowMs);
+  const sync = createSyncStore(options, core, shared, read, write);
 
   async function appendEventTo<T extends { readonly id: string; readonly hlc: Hlc }>(
     store: "runEvents" | "cellEvents",
@@ -144,7 +146,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     if (!cellRecords.ok) return cellRecords;
     const cellEvents = await allCellEventsIn(tx);
     if (!cellEvents.ok) return cellEvents;
-    const settings = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
+    const settings = await shared.settingsIn(tx);
     if (!settings.ok) return settings;
     const held = await getAll(tx, "held", asOwn<HeldChange>);
     if (!held.ok) return held;
@@ -526,17 +528,27 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
     deleteReminder: (id: string): Promise<R<ReminderRecord>> =>
       write([...STORES], (tx) => deleteIn(tx, "reminder", id)),
 
-    readSettings: (): Promise<R<Settings | undefined>> => read(["settings"], (tx) => getOne(tx, "settings", SETTINGS_KEY, asSettings)),
+    readSettings: (): Promise<R<Settings | undefined>> => read(["settings", "sync"], (tx) => shared.settingsIn(tx)),
 
     /**
      * Changes settings: `update` is given the record as stored and names the fields to set or remove,
      * all in one transaction, so a setting that another tab or an import changed meanwhile stays.
+     * The ones shared with the other Barefoot apps are read and kept apart (shared.ts).
      */
     changeSettings: (update: (stored: Settings | undefined) => SettingsChange): Promise<R<Settings>> =>
       write([...STORES], async (tx) => {
         const stored = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
         if (!stored.ok) return stored;
-        const change = update(stored.value);
+        const before = await shared.settingsIn(tx);
+        if (!before.ok) return before;
+        const own = await shared.changeIn(tx, before.value, update(before.value));
+        if (!own.ok) return own;
+        const change = own.value;
+        // Nothing is left for the record, as when only this device's own theme changed.
+        if (before.value !== undefined && Object.keys(change).length === 0) {
+          const kept = await shared.settingsIn(tx);
+          return kept.ok ? ok(kept.value ?? before.value) : kept;
+        }
         const next: Record<string, unknown> = { ...stored.value, ...change };
         // A threshold or a signal is a field of its own: one that is not named stays.
         // One named as undefined is removed, also when none is stored here: another copy may hold one.
@@ -549,8 +561,14 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         }
         // A serial of another generation is not shown, so the same one can be entered for this one.
         const serial = change.unitSerial === undefined ? [] : [["unitSerial", change.unitSerial] as const];
-        return changeIn(tx, "settings", SETTINGS_KEY, stored.value, new Map<string, unknown>([...changeBetween("settings", stored.value, next as unknown as Omit<Settings, "updated">), ...removed, ...serial]));
+        const written = await changeIn(tx, "settings", SETTINGS_KEY, stored.value, new Map<string, unknown>([...changeBetween("settings", stored.value, next as unknown as Omit<Settings, "updated">), ...removed, ...serial]));
+        if (!written.ok) return written;
+        const after = await shared.settingsIn(tx);
+        return after.ok ? ok(after.value ?? written.value) : after;
       }),
+
+    /** Keeps this device's theme out of the shared settings, or goes back to the shared one. Does nothing on a device that shares none. */
+    keepThemeApart: (apart: boolean): Promise<R<void>> => write(["settings", "sync"], (tx) => shared.keepThemeIn(tx, apart)),
 
     writeSettings: async (settings: Settings): Promise<R<{ readonly written: boolean; readonly record: Settings }>> =>
       invalidInput<{ readonly written: boolean; readonly record: Settings }>("settings", settingsProblems(settings)) ??

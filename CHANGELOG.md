@@ -61,6 +61,7 @@ Accounts and sync, maintenance reminders, cell trends, and the live 3D model at 
 
 - Signing in during the first setup now brings you back to setup, with what you had chosen, instead of to the safety notice you had already accepted.
 - On a phone, a message that fills the screen stays below the clock, and one longer than the screen opens at its start.
+- On an iPhone, a message with a text box, such as the reason for skipping a step, stays above the keyboard and below the clock while you type.
 - In both rig illustrations, the oxygen hoses now run through the rear webbing above the scrubber. The solenoid hose curves down the side to an elbow on the head.
 - In both generations, the illustrated mouthpiece now faces the wearer alongside the HUD or NERD 2, even with the diver hidden. Focus part shows the bite from behind the unit. The NERD 2 has a ribbed barrel, a recessed lens, side buttons and a hinged mount.
 - In both generations, the illustrated premix tube now runs through the scrubber and projects slightly past the threaded center tube.

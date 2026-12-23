@@ -1,13 +1,14 @@
 /**
  * First run: the way in for a diver whose records are already in an account. It shows only once the
- * server takes records, stays optional, and copies nothing by itself: signing in brings the diver
- * back here, and a second press brings the records, settings included, which can end first run.
+ * server takes records and stays optional. Signing in starts syncing (signInStart.ts), which brings the
+ * records, settings included, and can end first run. A diver who was signed in already presses once.
  */
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useState } from "react";
 import { ACCOUNT, OUTCOME_MESSAGES, PROVIDER_NAMES, PROVIDERS, clearAccountOutcome, createAccountClient, peekAccountOutcome, startUrl } from "../auth";
 import { Button, Callout } from "../ui";
 import { SyncOutcomeLine } from "./settings/SyncPanel";
+import { holdSignInStart } from "./signInStart";
 import { useApp } from "./store";
 import { beginSync, useSyncStatus } from "./sync";
 import { SYNC } from "./words";
@@ -54,15 +55,16 @@ export function FirstRunAccount({ onLeave }: { readonly onLeave: () => void }) {
       <h2 className="bf-panel__title" id="first-run-account">{SYNC.firstRunTitle}</h2>
       {outcome !== undefined && <Callout title={OUTCOME_MESSAGES[outcome].text} tone={OUTCOME_MESSAGES[outcome].tone} />}
       <p className="bf-panel__note">{standing === "signed-out" ? SYNC.firstRunBody : SYNC.firstRunSignedInBody}</p>
+      <p className="bf-field__hint">{SYNC.offer}</p>
+      <p className="bf-field__hint">{SYNC.offerDeletes}</p>
       {standing === "signed-out" ? (
         <div className="bf-account__buttons">
           {PROVIDERS.map((provider) => (
-            <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); onLeave(); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
+            <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); onLeave(); holdSignInStart(); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
           ))}
         </div>
       ) : (
         <>
-          <p className="bf-field__hint">{SYNC.offer}</p>
           <SyncOutcomeLine />
           {ended === "done" && settings?.generation === undefined && <p role="status">{SYNC.firstRunNone}</p>}
           <div className="bf-setting__actions">

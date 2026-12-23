@@ -128,8 +128,8 @@ test("starting to sync asks the browser to keep the data, and a device that sync
   await expect(keeping).toHaveCount(0);
 });
 
-/** Signs in from first run as the Worker does: the start leaves the page, and the provider's answer comes back to `/?account=<outcome>`. */
-async function signInFromFirstRun(made: Device, outcome: "signed-in" | "cancelled", cookie = ""): Promise<void> {
+/** Signs in as the Worker does: the start leaves the page, and the provider's answer comes back to `/?account=<outcome>`. */
+async function signIn(made: Device, outcome: "signed-in" | "cancelled", cookie = ""): Promise<void> {
   await made.page.route("**/api/auth/google/start", (route) => {
     made.cookie = cookie;
     return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Provider</title><a href="/?account=${outcome}">Continue</a>` });
@@ -138,7 +138,7 @@ async function signInFromFirstRun(made: Device, outcome: "signed-in" | "cancelle
   await made.page.getByRole("link", { name: "Continue" }).click();
 }
 
-test("signing in from first run comes back to setup with what was chosen, not to the notice", async ({ browser }) => {
+test("signing in from first run brings the records, and a cancelled one comes back to setup with what was chosen", async ({ browser }) => {
   const server = createServer();
   const phone = await device(browser, server, "account-1");
   await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
@@ -158,24 +158,57 @@ test("signing in from first run comes back to setup with what was chosen, not to
   await page.getByRole("radio", { name: "First generation" }).check({ force: true });
   await page.getByRole("textbox", { name: /^Diver name/ }).fill("Sam");
 
-  await signInFromFirstRun(tablet, "cancelled");
+  await signIn(tablet, "cancelled");
   await expect(setup).toBeVisible();
   await expect(offer).toContainText("Sign-in cancelled. Nothing changed.");
   await expect(page.getByRole("radio", { name: "First generation" })).toBeChecked();
   await expect(page.getByRole("textbox", { name: /^Diver name/ })).toHaveValue("Sam");
 
   await page.unroute("**/api/auth/google/start");
-  await signInFromFirstRun(tablet, "signed-in", await server.signIn("account-1"));
-  await expect(setup).toBeVisible();
-  await expect(notice).toHaveCount(0);
-  await expect(offer).toContainText("Signed in.");
-  await expect(offer).not.toContainText("Sign in to the account");
-  // Signing in alone brings and stores nothing.
-  expect(tablet.calls).not.toContain("POST /api/sync");
-  await offer.getByRole("button", { name: "Bring my records here" }).click();
+  await signIn(tablet, "signed-in", await server.signIn("account-1"));
+  // Signing in brings the records, and the settings among them end first run. Nothing more is pressed.
   await expect(page.getByRole("navigation").first()).toBeVisible();
   await page.goto("/#/cells");
   await expect(page.getByRole("button", { name: /A100/ })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test("signing in from Settings starts syncing, an address that says so does not, and another account is asked about", async ({ browser }) => {
+  const server = createServer();
+  const phone = await device(browser, server, undefined);
+  const { page } = phone;
+  await acceptAndSetUp(page, "Second generation", "bar", { offer: true });
+  await addCell(page, "A100");
+  let group = await openSetting(page, "Account");
+  await expect(group).toContainText("Signing in starts syncing this device.");
+  await expect(group).toContainText("Diver name, location, and buddy stay on this device.");
+  await expect(group).toContainText("Sync is not a backup.");
+  await accessible(page);
+  await signIn(phone, "cancelled");
+  await expect(page.getByText("Sign-in cancelled. Nothing changed.")).toBeVisible();
+
+  // Signed in, by an address that nothing here led to: the diver still chooses.
+  phone.cookie = await server.signIn("account-1");
+  await page.goto("/?account=signed-in");
+  group = await accountGroup(page);
+  await expect(group).toContainText("This device is signed in but does not sync yet.");
+  await expect(group.getByRole("button", { name: "Start syncing this device" })).toBeEnabled();
+  expect(phone.calls).not.toContain("POST /api/sync");
+
+  await group.getByRole("button", { name: "Sign out" }).click();
+  await page.unroute("**/api/auth/google/start");
+  await signIn(phone, "signed-in", await server.signIn("account-1"));
+  await expect(page.getByText("Last synced")).toBeVisible();
+  await expect.poll(() => server.rows().map((row) => row.kind).sort()).toEqual(["cellRecord", "settings"]);
+
+  // Another account: nothing goes there until the diver says so.
+  const sent = server.rows().length;
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.unroute("**/api/auth/google/start");
+  await signIn(phone, "signed-in", await server.signIn("account-2"));
+  await expect(page.getByText("This device last synced with another account")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add this device's records to this account" })).toBeEnabled();
+  expect(server.rows()).toHaveLength(sent);
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 });
 
@@ -184,7 +217,7 @@ test("going back to the notice after a sign-in asks for the acceptance again", a
   const { page } = phone;
   const notice = page.getByRole("heading", { level: 1, name: "Read this first" });
   await page.getByRole("button", { name: "I have read this and accept it" }).click();
-  await signInFromFirstRun(phone, "cancelled");
+  await signIn(phone, "cancelled");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(notice).toBeVisible();
   await page.reload();

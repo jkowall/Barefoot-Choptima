@@ -48,11 +48,11 @@ export const FIRST_RUN = {
   diverNameLabel: "Diver name",
   unitSerialLabel: "Unit serial",
   personalHint: "Optional. Kept on this device and in your own exports; this app sends it nowhere.",
-  serialHint: "Optional. Tells your runs apart from another unit's. Kept on this device and in your own exports, and sent only if you sign in and start syncing.",
+  serialHint: "Optional. Tells your runs apart from another unit's. Kept on this device and in your own exports, and sent only if you sign in.",
   restoreTitle: "Restoring records?",
   restoreBody: "If you have a JSON export of this app, for example from another browser or device, you can import it here instead of setting up again.",
   setupTitle: "Your unit",
-  setupIntro: "These choices are stored on this device. The app sends them nowhere unless you sign in and start syncing.",
+  setupIntro: "These choices are stored on this device. The app sends them nowhere unless you sign in.",
   generationLabel: "Unit generation",
   generationHint: "The lists differ between generations. Choose the generation of your unit. New runs use it.",
   generationOptions: { gen1: "First generation", gen2: "Second generation" },
@@ -717,10 +717,12 @@ export function conflictText(conflict: RunConflict): string {
 export const SYNC = {
   title: "Sync",
   /** Beside the sign-in buttons, once the server takes records. */
-  signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
-  accountHolds: "Once you start syncing in an app, the account also holds copies of that app's records.",
+  signInNote: "Signing in starts syncing this device. If it last synced with another account, the app asks you first.",
+  accountHolds: "The account also holds copies of the records from each app you sync.",
   offer: "Syncing copies this device's runs, readings, cells, reminders, and settings, the unit serial included, to your account on the server, and brings the account's records to this device. Diver name, location, and buddy stay on this device.",
   offerDeletes: "Sync is not a backup. A run, a cell, or a reminder deleted on one device is deleted on every device that syncs, and on the server.",
+  /** On a device that is signed in without syncing: signed in before the app worked this way, or the start did not go through. */
+  notStarted: "This device is signed in but does not sync yet.",
   start: "Start syncing this device",
   otherTitle: "This device last synced with another account",
   otherBody: "Nothing syncs until you choose. Sign out and sign in to the other account to go on with it, or add this device's records to this account.",
@@ -816,7 +818,7 @@ export const SYNC = {
   deleteEverywhere: "This device syncs, so it is deleted on your other devices and on the server too.",
   /** In first run, once the server takes records. */
   firstRunTitle: "Already use this app on another device?",
-  firstRunBody: "Sign in to the account that device syncs with. You can then bring its records and settings here. Otherwise, set up this device below.",
+  firstRunBody: "Sign in to the account that device syncs with. Its records and settings then come here, and this device syncs from then on. Otherwise, set up this device below.",
   /** In its place once signed in. */
   firstRunSignedInBody: "If another device syncs with this account, you can bring its records and settings here. Otherwise, set up this device below.",
   firstRunBring: "Bring my records here",

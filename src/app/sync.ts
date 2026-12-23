@@ -11,6 +11,7 @@ import { requestPersistentStorage } from "../platform/storageFacts";
 import type { Repository, SyncState } from "../storage";
 import { createSyncCall } from "../sync/call";
 import { browserLock, createSyncService, type SyncService, type SyncStatus } from "../sync/service";
+import { signInStartDone, signInStartWanted } from "./signInStart";
 import { reload, reloadSync, useApp } from "./store";
 
 /** This tab's own view of the sync: whether one runs, and how the last one ended. What is stored is in `useApp`'s `sync`. */
@@ -51,10 +52,11 @@ function createReader(): () => void {
 /** Starts watching for reasons to sync, once the repository is open. Returns how to stop. */
 export function startSync(store: Repository["sync"]): () => void {
   if (Capacitor.isNativePlatform()) return () => undefined;
+  const session = createAccountClient().session;
   const current = createSyncService({
     store,
     call: createSyncCall(),
-    session: createAccountClient().session,
+    session,
     exclusive: browserLock,
     changed: createReader(),
     progress: () => { void reloadSync(); },
@@ -70,8 +72,19 @@ export function startSync(store: Repository["sync"]): () => void {
   const stopListening = listenForOwnWrites(() => current.written());
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("online", onOnline);
-  current.returned();
+  let stopped = false;
+  /** Back from a sign-in: this device syncs with that account from now on, unless it last synced with another. Then the Account screen asks. */
+  const startSignedIn = async () => {
+    const signedIn = await session();
+    if (stopped) return;
+    signInStartDone();
+    if (signedIn.ok && signedIn.value.signedIn) await beginSync(signedIn.value.accountId);
+    else current.returned();
+  };
+  if (signInStartWanted()) void startSignedIn();
+  else current.returned();
   return () => {
+    stopped = true;
     stopListening();
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("online", onOnline);
@@ -81,13 +94,13 @@ export function startSync(store: Repository["sync"]): () => void {
 }
 
 /**
- * The diver chose to sync this device with the account shown. `from`: though it last synced with another, as sync's state on the screen that asked said.
+ * The diver chose to sync this device with this account, by signing in or by the button on a screen. `from`: though it last synced with another, as sync's state on the screen that asked said.
  * It also asks the browser to keep this site's storage, for what has not synced yet and the names
  * that never do. The sync does not wait for the answer or depend on it. Returns sync's
  * state after it, whichever account that names.
  */
 export async function beginSync(accountId: string, from?: SyncState): Promise<SyncState | undefined> {
-  // First, while the press still counts: a browser may show its question only then.
+  // First, while a press still counts: a browser may show its question only then.
   void requestPersistentStorage();
   await service?.begin(accountId, from);
   await reloadSync();

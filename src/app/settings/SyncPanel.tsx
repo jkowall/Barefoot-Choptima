@@ -1,6 +1,6 @@
 /**
- * Settings, Account: sync. It starts only when the diver presses the button here, for the account
- * shown, and asks again before this device's records go to another account
+ * Settings, Account: sync. Signing in starts it (signInStart.ts). On a device that was signed in without
+ * it, the button here does, for the account shown. It asks again before this device's records go to another account
  * (documentation/sync.md sections 7 and 9.3).
  */
 import { useState } from "react";
@@ -26,9 +26,10 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
     return (
       <div className="bf-account__part">
         <h2 className="bf-panel__title">{SYNC.title}</h2>
+        {!running && <p>{SYNC.notStarted}</p>}
         <p>{SYNC.offer}</p>
         <p>{SYNC.offerDeletes}</p>
-        {outcome !== undefined && <SyncOutcomeLine />}
+        <SyncOutcomeLine />
         <div className="bf-setting__actions">
           <Button disabled={held} onClick={() => void beginSync(accountId)} variant="secondary">{SYNC.start}</Button>
         </div>

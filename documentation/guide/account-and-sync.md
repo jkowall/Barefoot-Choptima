@@ -30,7 +30,7 @@ An account has room for 50 MB of Choptima records, about 800 full diving days. W
 
 ## Deleting
 
-Deleting a run, a cell, or a reminder on a device that syncs deletes it on your other devices and on the server. **Sync is not a backup.** For a copy of your own, export a file ([Settings](settings.md#export-and-import)).
+Deleting a run, a cell, or a reminder on a device that syncs deletes it on your other devices and on the server, once the deletion has synced. **Sync is not a backup.** For a copy of your own, export a file ([Settings](settings.md#export-and-import)).
 
 "Delete the account" in Settings > Account deletes the account for all three apps, and every record synced to it from any of them, from the server. Deleting it in one of the other apps does the same. The records on your devices stay there.
 

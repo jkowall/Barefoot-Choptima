@@ -679,6 +679,17 @@ describe("sessions and account deletion", () => {
       expect(db.raw.prepare("SELECT link_session_id, confirm_session_id FROM oauth_transactions").all()).toEqual([{ link_session_id: null, confirm_session_id: id }]);
     });
 
+    it("ends with the session that asked for it", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const start = await browser.request(`/api/auth/google/start?confirm=1&session=${await browser.sessionId()}`);
+      const params = new URL(start.headers.get("location")!).searchParams;
+      nextGoogleToken = () => google.sign(idClaims("https://accounts.google.com", "google-client", "g-sub", params.get("nonce")!));
+      await browser.write("/api/auth/signout", "POST");
+      expect(outcome(await browser.request(`/api/auth/google/callback?state=${params.get("state")!}&code=c`))).toBe("expired");
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+    });
+
     it("on one device allows nothing on another", async () => {
       const [left, mine] = [new Browser(), new Browser()];
       await left.signInWithGoogle("g-sub");
@@ -1337,19 +1348,18 @@ describe("sync transport", () => {
       expect(usage()).toBeUndefined();
     });
 
-    it("counts what was stored before the count began, and nobody's records but the account's own", async () => {
+    it("starts with what a Worker before the count stored, and is nobody's records but the account's own", async () => {
       const browser = new Browser();
       await browser.signInWithGoogle("g-sub");
       await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{}")] });
       const other = new Browser();
       await other.signInWithGoogle("other");
       await sync(other, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{\"a\":1}")] });
-      const all = () => db.raw.prepare("SELECT user_id, bytes FROM record_usage ORDER BY user_id").all();
-      const before = all();
-      db.raw.exec("DROP TABLE record_usage");
-      db.raw.exec(readFileSync(join(import.meta.dirname, "..", "migrations", "0005_record_usage.sql"), "utf8"));
-      expect(all()).toEqual(before);
-      expect(before.map((row) => row.bytes).sort()).toEqual([514, 519]);
+      db.raw.exec("DELETE FROM record_usage");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002", "{}")] });
+      expect(usage()).toBe(2 * 514);
+      await sync(other, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002", "{}")] });
+      expect(db.raw.prepare("SELECT bytes FROM record_usage ORDER BY bytes").all()).toEqual([{ bytes: 1028 }, { bytes: 1033 }]);
     });
   });
 
@@ -1363,7 +1373,7 @@ describe("sync transport", () => {
       return prepare(sql);
     };
     await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "r1", "0001", null), change("cellRecord", "c1", "0002")] });
-    const versions = [...statements].filter((sql) => sql.includes("record_versions") && !sql.startsWith("SELECT MAX(seq)")); // The highest is the index's last entry.
+    const versions = [...statements].filter((sql) => sql.includes("record_versions") && !sql.startsWith("SELECT MAX(seq)") && !sql.startsWith("INSERT INTO record_usage")); // The highest is the index's last entry, and the count of all is made once.
     expect(versions.length).toBeGreaterThanOrEqual(5);
     const plan = versions.flatMap((sql) => (db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { readonly detail: string }[]).map((row) => row.detail));
     const touches = plan.filter((line) => /^(SEARCH|SCAN) (record_versions|stored|gone)\b/.test(line));

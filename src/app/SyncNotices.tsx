@@ -7,7 +7,7 @@
 import type { RunHold, SyncOverview } from "../storage";
 import { Button, Callout } from "../ui";
 import { navigate } from "./hooks";
-import { useSyncStatus } from "./sync";
+import { useShownSyncStatus } from "./sync";
 import { dismissCellNotice, dismissReopened, openSettingsSection, useApp, type LoadedRun } from "./store";
 import { SYNC } from "./words";
 
@@ -19,7 +19,7 @@ export function hasSyncIssues(sync: SyncOverview | undefined): boolean {
 /** Today's one line about sync: that it waits for the diver, or that some records did not get through. */
 export function SyncLine() {
   const sync = useApp((state) => state.sync);
-  const { outcome } = useSyncStatus();
+  const { outcome } = useShownSyncStatus();
   const waitsForDiver = outcome === "signed-out" || outcome === "other-account" || outcome === "stamp-reused" || outcome === "full";
   const issues = hasSyncIssues(sync);
   if (sync?.state === undefined ? !issues : !waitsForDiver && !issues) return null;

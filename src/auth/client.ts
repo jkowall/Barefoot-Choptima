@@ -106,7 +106,7 @@ function sessionStateFrom(body: unknown): SessionState | undefined {
   if (body.signedIn !== true || typeof body.sessionId !== "string" || body.sessionId === "" || typeof body.accountId !== "string" || body.accountId === "") return undefined;
   const providers = providersFrom(body.providers);
   // A Worker that does not say needs no confirmation.
-  const confirmed = body.confirmed !== false;
+  const confirmed = body.confirmed === true;
   return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, accountId: body.accountId, confirmed, providers };
 }
 

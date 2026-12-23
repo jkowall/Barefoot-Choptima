@@ -176,7 +176,12 @@ function storing(env: Env, userId: string, request: SyncRequest, now: number, li
                   AND stored.parent = sent.value ->> 'id' AND stored.deleted = 0`;
   const deletions = JSON.stringify(request.changes.filter((change) => change.deleted));
   return [
-    env.DB.prepare("INSERT INTO record_usage (user_id, bytes) VALUES (?, 0) ON CONFLICT (user_id) DO UPDATE SET previous = bytes").bind(userId),
+    // The first push for an account counts all that it holds. Later ones find its row.
+    env.DB.prepare(
+      `INSERT INTO record_usage (user_id, bytes) SELECT ?1, (SELECT ${SIZE} FROM record_versions AS stored WHERE stored.user_id = ?1)
+       WHERE NOT EXISTS (SELECT 1 FROM record_usage WHERE user_id = ?1)`,
+    ).bind(userId),
+    env.DB.prepare("UPDATE record_usage SET previous = bytes WHERE user_id = ?").bind(userId),
     env.DB.prepare(count("-", underItsKeys)).bind(userId, changes, request.deviceId),
     env.DB.prepare(insert("sent.value ->> 'deleted' = 1")).bind(userId, changes, request.deviceId, now),
     env.DB.prepare(insert(live)).bind(userId, changes, request.deviceId, now),

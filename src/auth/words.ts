@@ -71,7 +71,7 @@ export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: 
   "signed-in": { tone: "info", text: "Signed in." },
   linked: { tone: "info", text: "The sign-in method is linked to the account that started the link." },
   cancelled: { tone: "info", text: "Sign-in cancelled. Nothing changed." },
-  expired: { tone: "caution", text: "The sign-in took longer than 10 minutes or was started in another browser. Nothing changed. Try again from here." },
+  expired: { tone: "caution", text: "That sign-in can no longer finish. It may have taken longer than 10 minutes, or been replaced by a newer one. Nothing changed. Try again from here." },
   failed: { tone: "caution", text: "The sign-in did not complete. Nothing changed." },
   uncertain: { tone: "caution", text: "The server had a problem before it could confirm the sign-in, so whether it was completed is not known. Check the account below, and try again if it is not as you expect." },
   "identity-in-use": { tone: "caution", text: "That sign-in belongs to another account, so it was not linked. Nothing changed." },

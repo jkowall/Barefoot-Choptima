@@ -116,7 +116,7 @@ describe("answers", () => {
       "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] }),
       "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }),
     });
-    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", confirmed: true, providers: ["apple", "google"] } });
+    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", confirmed: false, providers: ["apple", "google"] } });
     expect(await client.sessions()).toEqual({ ok: true, value: [{ id: "s1", app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] });
   });
 
@@ -131,7 +131,7 @@ describe("answers", () => {
     const read = (over: object) => stand({ "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["google"], ...over }) }).client.session();
     expect(await read({ confirmed: false })).toMatchObject({ ok: true, value: { confirmed: false } });
     expect(await read({ confirmed: true })).toMatchObject({ ok: true, value: { confirmed: true } });
-    expect(await read({})).toMatchObject({ ok: true, value: { confirmed: true } });
+    expect(await read({})).toMatchObject({ ok: true, value: { confirmed: false } });
   });
 
   it("refuse a shape they do not expect", async () => {

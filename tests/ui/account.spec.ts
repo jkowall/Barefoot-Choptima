@@ -183,7 +183,7 @@ test("an outcome in the address is shown once, then taken out of the address", a
   await page.goto("/?account=expired");
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeFocused();
   const account = page.getByRole("region", { name: "Account" });
-  await expect(account.getByRole("alert")).toHaveText(/took longer than 10 minutes or was started in another browser\. Nothing changed\./);
+  await expect(account.getByRole("alert")).toHaveText(/That sign-in can no longer finish\. .* Nothing changed\./);
   await expect(account.locator('.bf-callout[data-tone="caution"]')).toHaveCount(1);
   expect(new URL(page.url()).search).toBe("");
   // Another screen and back: the message is not shown again.

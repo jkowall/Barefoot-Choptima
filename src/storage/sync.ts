@@ -33,6 +33,9 @@ const NOTICE_PREFIX = "notice:";
 /** Room in a request for what surrounds its changes. */
 const REQUEST_SPARE_BYTES = 1024;
 
+/** What the next call sends: what waits, nothing, or the deletions that wait, at most `take` of them after the first `skip`. */
+export type Sending = "all" | "nothing" | { readonly skip: number; readonly take: number };
+
 /** One batch of a call: the cursor it pulls from and what it sends, both as stored. */
 export interface Batch {
   readonly accountId: string;
@@ -787,7 +790,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       }),
 
     /** The next call: the stored cursor and the oldest entries that wait, as many as one request takes (section 9.2). */
-    nextBatch: (accountId: string, sending: "all" | "deletions" | "nothing" = "all"): Promise<R<Batch | undefined>> =>
+    nextBatch: (accountId: string, sending: Sending = "all"): Promise<R<Batch | undefined>> =>
       write([...STORES], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
@@ -796,13 +799,15 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         if (!meta.ok) return meta;
         const changes: PushedChange[] = [];
         let bytes = REQUEST_SPARE_BYTES;
-        if (state.value.step === "push" && sending === "deletions") {
+        let skipped = 0;
+        if (state.value.step === "push" && typeof sending === "object") {
           for (const key of await request(tx.objectStore("outbox").index("hlc").getAllKeys())) {
             const entry = await getOne(tx, "outbox", key, asOwn<OutboxEntry>);
             if (!entry.ok) return entry;
             if (entry.value?.deleted !== true) continue;
+            if (skipped < sending.skip) { skipped += 1; continue; }
             changes.push(...sized([entry.value]).map(({ change }) => change));
-            if (changes.length === MAX_CHANGES_PER_PUSH) break;
+            if (changes.length === sending.take) break;
           }
         } else if (state.value.step === "push" && sending === "all") {
           const outbox = tx.objectStore("outbox");

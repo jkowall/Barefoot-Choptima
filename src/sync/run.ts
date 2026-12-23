@@ -5,7 +5,11 @@
  */
 import type { Repository, StorageError } from "../storage";
 import type { SyncCall } from "./call";
-import type { VersionKey } from "./transport";
+import type { Sending } from "../storage/sync";
+import { MAX_CHANGES_PER_PUSH, type VersionKey } from "./transport";
+
+/** Deletions in one push, once a push of more was refused by a full account. */
+const FEW_DELETIONS = 20;
 
 export type SyncResult =
   /** Everything the server had is here, and everything that waited is there. */
@@ -15,7 +19,7 @@ export type SyncResult =
   /** This device gave one stamp to two versions, and no copy of it explains that. Nothing is re-stamped to get past it. */
   | { readonly kind: "stamp-reused"; readonly conflicts: readonly VersionKey[] }
   | { readonly kind: "storage"; readonly error: StorageError }
-  /** Everything the server had is here, and so are this device's deletions there, but the account holds all it may. The rest waits here. */
+  /** Everything the server had is here, but the account has no room for all that waits here. The deletions that make room went. */
   | { readonly kind: "full" }
   | { readonly kind: "account-changed" | "signed-out" | "rate-limited" | "off" | "offline" | "server" | "stopped" };
 
@@ -46,9 +50,10 @@ export async function runSync({ store, call, accountId, replace = false, changed
   // After a refusal for a reused stamp: the entries it named, while empty calls bring the version
   // the server holds under it (section 9.5).
   let disputed: readonly VersionKey[] | undefined;
-  // Once the account is full only deletions go, which make room, and nothing once those are refused as
-  // well. Pages still come. When some deletions went, the rest is tried once more.
-  let sending: "all" | "deletions" | "nothing" = "all";
+  // Once the account is full only deletions go, which make room. A push of them is refused only when it
+  // makes an account that is far past its limit larger still, so the ones after it are tried as well, a
+  // few at a time. Pages still come. When some deletions went, the rest is tried once more.
+  let sending: Sending = "all";
   let freed = false;
   for (;;) {
     if (stopped()) return { kind: "stopped" };
@@ -56,6 +61,7 @@ export async function runSync({ store, call, accountId, replace = false, changed
     if (!next.ok) return { kind: "storage", error: next.error };
     // Another tab gave this device to another account meanwhile.
     if (next.value === undefined) return { kind: "account-changed" };
+    if (typeof sending === "object" && next.value.changes.length === 0) sending = "nothing";
     const batch = disputed === undefined ? next.value : { ...next.value, changes: [] };
     const result = await call(batch);
     switch (result.kind) {
@@ -65,7 +71,7 @@ export async function runSync({ store, call, accountId, replace = false, changed
         if (applied.value.kind === "dropped") return { kind: "account-changed" };
         if (applied.value.kind === "applied") changed();
         progress();
-        if (sending === "deletions" && batch.changes.length > 0) freed = true;
+        if (sending !== "all" && batch.changes.length > 0) freed = true;
         if (!applied.value.ended) break;
         if (disputed !== undefined) {
           const waiting = await store.waiting(disputed);
@@ -106,8 +112,9 @@ export async function runSync({ store, call, accountId, replace = false, changed
         break;
       case "full":
         // The server refused a call that stores nothing.
-        if (sending === "nothing" || batch.changes.length === 0) return { kind: "server" };
-        sending = sending === "all" ? "deletions" : "nothing";
+        if (batch.changes.length === 0) return { kind: "server" };
+        if (typeof sending !== "object") sending = { skip: 0, take: MAX_CHANGES_PER_PUSH };
+        else sending = { skip: sending.skip + (batch.changes.length > FEW_DELETIONS ? 0 : batch.changes.length), take: FEW_DELETIONS };
         break;
       default:
         return result;

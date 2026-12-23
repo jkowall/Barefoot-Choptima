@@ -7,11 +7,11 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 ### Changed
 
 - Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.
-- The list of sessions in Settings names Barefoot Blender or Barefoot Planner for a session in one of those apps, which share your account.
+- The list of sessions in Settings can name the Barefoot app a session is in, once that app records its name. Blender and Planner share your account.
 
 ### Security
 
-- Sign-in is stricter: it refuses a provider's answer that is also meant for another sign-in client, gives up on a provider that does not answer, limits requests from one connection sooner, and works only on the app's own address. A session records the Barefoot app it belongs to, and is refused in another once it does.
+- Sign-in is stricter: it refuses a provider's answer that is also meant for another sign-in client, gives up on a provider that does not answer, limits how many account requests one connection can make, and works only on the app's own address. A session records the Barefoot app it belongs to, and is refused in another once it does.
 
 ## [0.2.0] - 2026-12-22
 

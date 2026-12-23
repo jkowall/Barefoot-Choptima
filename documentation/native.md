@@ -14,7 +14,7 @@ The copied web build (`ios/App/App/public/`, `android/app/src/main/assets/public
 
 The name under the home screen icon is "BF Choptima" (`CFBundleDisplayName` in `ios/App/App/Info.plist`, `app_name` and `title_activity_main`, which the launcher shows, in `android/app/src/main/res/values/strings.xml`), because "Barefoot Choptima" is cut off there. The app's name everywhere else, the store listing included, stays "Barefoot Choptima" (owner's decision, 21 December 2026).
 
-Versions: iOS `MARKETING_VERSION` and Android `versionName` are `0.1.0`, matching `package.json`; the build numbers are 1. They move with the app version when store builds begin (phase 5).
+Versions: iOS `MARKETING_VERSION` and Android `versionName` are still `0.1.0`, and the build numbers are 1. They move with the app version when store builds begin (phase 5).
 
 Minimum platforms: iOS 16 and Android 8.0 (API 26). Android compiles and targets API 37.
 

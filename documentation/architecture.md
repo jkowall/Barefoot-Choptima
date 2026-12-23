@@ -2,7 +2,7 @@
 
 ## What exists today
 
-Barefoot Choptima is a React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`, with a small Worker for optional accounts and sync. It keeps every record in the browser. Accounts and sync are optional: without an account the app's only request to the backend in `worker/` is the check of `GET /api/health` in first run and the Account group, and no record is sent until the diver starts syncing the device. Version 0.1.0 is released, and `main` is live at https://choptima.barefootdive.app.
+Barefoot Choptima is a React 19 and strict TypeScript PWA built with Vite 8 and `vite-plugin-pwa`, with a small Worker for optional accounts and sync. It keeps every record in the browser. Accounts and sync are optional: without an account the app's only request to the backend in `worker/` is the check of `GET /api/health` in first run and the Account group, and no record is sent until the diver starts syncing the device. Version 0.2.0 is released, and `main` is live at https://choptima.barefootdive.app.
 
 | Area | Location | Notes |
 | --- | --- | --- |

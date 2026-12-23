@@ -8,7 +8,7 @@ A digital checklist for the Dive Rite O2ptima CM chest-mount rebreather (nicknam
 
 ## Status
 
-**The web app is live at https://choptima.barefootdive.app.** Version 0.1.0 was released on 21 December 2026, and every merge to `main` goes live, so the site also has what the [changelog](CHANGELOG.md) lists as unreleased. The iOS and Android apps build from this repository and are in neither store.
+**The web app is live at https://choptima.barefootdive.app.** The current release is 0.2.0, of 22 December 2026. Every merge to `main` goes live, so the site also has anything the [changelog](CHANGELOG.md) lists as unreleased. The iOS and Android apps build from this repository and are in neither store.
 
 The app keeps its records in the browser. An account is optional: signed in with Google or Apple, a diver can sync their own devices. Browser storage is not a backup; an export creates a file, which is a copy only once you save it somewhere other than the browser. See [ROADMAP.md](ROADMAP.md) for the phases.
 

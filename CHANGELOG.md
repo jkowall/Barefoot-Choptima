@@ -4,6 +4,10 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+Accounts and sync, maintenance reminders, cell trends, and the live 3D model at every step of a run.
+
 ### Added
 
 - Build step 3 groups gas readings by cylinder and shows calibration, low-oxygen and oxygen-enrichment cautions. The summary and build sheet also show them for earlier runs. Impossible percentages and helium without an oxygen reading prevent recording the step.
@@ -32,7 +36,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 - Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.
 - Every step of a run shows the parts it is about on the live 3D model, which takes the place of the still picture and the Show 3D button. Each step points to the right parts: one that reads the cylinder pressure highlights the gauge with the cylinder, the scrubber steps show the canister off the unit with its parts laid out, and the bag and hoses swell and draw in for the positive and negative checks. On a phone, Enlarge 3D gives the model the whole screen and all its controls. The still picture stays while the model loads, and on a device that cannot draw it. The model is an illustration and never shows the state of your unit.
 - Two lists have new names: Assembly is now Build, and Survival is now Quick check. Dive Rite's names stay in small print under them. Messages that said "a build" for either list now name both, and "stale-build setting" is now the age limit in Settings. The steps, their numbers, and your records are unchanged, and earlier runs show the new names too.
-- The oxygen step of Build and Quick check no longer has the four "slow to respond" boxes. A list started before this change keeps them, with anything you marked.
+- The oxygen step of Build and Quick check no longer has the four "slow to respond" boxes. A list started before this change keeps them, with anything you marked. For both generations, this is version 7 of the Build list and version 5 of the Quick check.
 - Your unit and your rig are one row in Settings, Unit and rig: the generation, serial, and pressure unit, then the bag color, oxygen cylinder, controller, displays, and scrubber, then the tanks, BCD, regulators, and stage cylinders. The unit serial moved there from Diver and unit, which is now Diver. The rig explorer no longer has an Equipment tab and links there instead.
 - A new design. A picture of your unit leads the screens, and in a run the picture shows the part the step is about. The default theme is dark throughout, with a soft light behind the unit. Text is larger, there are fewer boxes and small labels, and Sunlight is a true white. The pictures are illustrations and never show the state of your unit.
 - Build steps 9 and 10 show the canister off the unit, the EAC marked and going in or the canister filled with sorb, and the bore plug nut's orientation for each. The cartridge, bore plug nut, top plate and spring are modeled in more detail.
@@ -85,5 +89,6 @@ The first public web release.
 - Works offline after the first load and can be added to the Home Screen. The unofficial notice appears on first run and in Settings.
 - Privacy, terms, and support pages, and a documentation site with a user guide, a feature list, and the technical documents, linked from Settings and the support page.
 
-[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jkowall/Barefoot-Choptima/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jkowall/Barefoot-Choptima/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jkowall/Barefoot-Choptima/releases/tag/v0.1.0

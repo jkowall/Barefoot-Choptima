@@ -8,7 +8,7 @@ import { create } from "zustand";
 import { createAccountClient } from "../auth";
 import { listenForOwnWrites, tellOtherTabs } from "../platform/changes";
 import { requestPersistentStorage } from "../platform/storageFacts";
-import type { Repository } from "../storage";
+import type { Repository, SyncState } from "../storage";
 import { createSyncCall } from "../sync/call";
 import { browserLock, createSyncService, type SyncService, type SyncStatus } from "../sync/service";
 import { reload, reloadSync, useApp } from "./store";
@@ -16,11 +16,12 @@ import { reload, reloadSync, useApp } from "./store";
 /** This tab's own view of the sync: whether one runs, and how the last one ended. What is stored is in `useApp`'s `sync`. */
 export const useSyncStatus = create<SyncStatus>(() => ({ running: false }));
 
-/** The same, for a screen. Another tab, or a deletion, can clear all that waited since this tab found the account full. */
+/** The same, for a screen. Since this tab found the account full, another tab or a deletion can have cleared all that waited, or another tab can have moved this device to another account. */
 export function useShownSyncStatus(): SyncStatus {
   const status = useSyncStatus();
   const waiting = useApp((state) => state.sync?.waiting);
-  return status.outcome === "full" && waiting === 0 ? { running: status.running } : status;
+  const accountId = useApp((state) => state.sync?.state?.accountId);
+  return status.outcome === "full" && (waiting === 0 || status.fullAccount !== accountId) ? { running: status.running } : status;
 }
 
 let service: SyncService | undefined;
@@ -69,7 +70,7 @@ export function startSync(store: Repository["sync"]): () => void {
   const stopListening = listenForOwnWrites(() => current.written());
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("online", onOnline);
-  void current.now();
+  current.returned();
   return () => {
     stopListening();
     document.removeEventListener("visibilitychange", onVisibility);
@@ -80,19 +81,27 @@ export function startSync(store: Repository["sync"]): () => void {
 }
 
 /**
- * The diver chose to sync this device with the account shown. `replace`: though it last synced with another.
+ * The diver chose to sync this device with the account shown. `from`: though it last synced with another, as sync's state on the screen that asked said.
  * It also asks the browser to keep this site's storage, for what has not synced yet and the names
- * that never do. The sync does not wait for the answer or depend on it.
+ * that never do. The sync does not wait for the answer or depend on it. Returns sync's
+ * state after it, whichever account that names.
  */
-export async function beginSync(accountId: string, replace: boolean): Promise<void> {
+export async function beginSync(accountId: string, from?: SyncState): Promise<SyncState | undefined> {
   // First, while the press still counts: a browser may show its question only then.
   void requestPersistentStorage();
-  await service?.begin(accountId, replace);
+  await service?.begin(accountId, from);
+  await reloadSync();
+  return useApp.getState().sync?.state;
 }
 
 /** Syncs now. Does nothing on a device that never started. */
 export async function syncNow(): Promise<void> {
   await service?.now();
+}
+
+/** Syncs after something about the account changed. Shows nothing of it unless it does not go through. */
+export async function checkSync(): Promise<void> {
+  await service?.check();
 }
 
 /** Whether this device syncs, so that a deletion here reaches the diver's other devices too. */

@@ -234,7 +234,7 @@ test("a reopening on the other device is named in the runner before anything mor
 
   await phone.page.goto("/#/run");
   expect(await activeStepNumber(phone.page)).toBe(4);
-  await phone.page.clock.runFor(301_000);
+  await phone.page.clock.runFor(61_000);
   const notice = phone.page.locator(".bf-callout").filter({ hasText: "Another device reopened steps in this run" });
   await expect(notice.getByRole("listitem")).toHaveText([/^3\. /]);
   await accessible(phone.page);
@@ -393,12 +393,12 @@ test("what is recorded syncs by itself, and a signed-out browser keeps it for la
   await expect((await openMenu(phone.page, "Menu")).getByRole("button", { name: /^Account and sync/ })).toContainText("Last synced 8:00 AM");
   await phone.page.keyboard.press("Escape");
   await addCell(phone.page, "A1");
-  await phone.page.clock.runFor(6000);
+  await phone.page.clock.runFor(2000);
   await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(1);
   const cookie = phone.cookie;
   phone.cookie = "";
   await addCell(phone.page, "B2");
-  await phone.page.clock.runFor(6000);
+  await phone.page.clock.runFor(2000);
   await phone.page.goto("/#/today");
   await expect(paused(phone.page)).toBeVisible();
   // The menu's button says so on every screen.
@@ -410,6 +410,52 @@ test("what is recorded syncs by itself, and a signed-out browser keeps it for la
   await phone.page.reload();
   await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(2);
   await expect(phone.page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
+});
+
+test("two open devices follow each other with nothing pressed, and one that was offline catches up when it is back", async ({ browser }) => {
+  test.slow();
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
+  await startSyncing(phone.page);
+  const tablet = await device(browser, server, "account-1");
+  await tablet.page.getByRole("button", { name: "I have read this and accept it" }).click();
+  await tablet.page.getByRole("button", { name: "Bring my records here" }).click();
+  await expect(tablet.page.getByRole("navigation").first()).toBeVisible();
+  await tablet.page.goto("/#/cells");
+
+  await addCell(phone.page, "A1");
+  await phone.page.clock.runFor(1_500);
+  await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(1);
+  await tablet.page.clock.runFor(61_000);
+  await expect(tablet.page.getByRole("button", { name: /A1/ })).toBeVisible();
+
+  // Once it syncs, the regular syncs leave Account as it is, and look at nothing but the records.
+  const group = await accountGroup(tablet.page);
+  await expect(group).toContainText("This device syncs by itself while the app is open.");
+  const times = group.locator("dl.bf-account__times").first();
+  const synced = await times.innerText();
+  const before = tablet.calls.length;
+  await tablet.page.clock.runFor(61_000);
+  // The time of the last sync moves on once the answer is applied.
+  await expect(times).not.toHaveText(synced, { useInnerText: true });
+  expect(tablet.calls.slice(before)).toEqual(["GET /api/auth/session", "POST /api/sync"]);
+  await expect(group.getByRole("button", { name: "Sync now" })).toBeEnabled();
+
+  await tablet.page.goto("/#/cells");
+  await tablet.page.context().setOffline(true);
+  await tablet.page.route("**/api/sync", (route) => route.abort());
+  await addCell(phone.page, "B2");
+  await phone.page.clock.runFor(1_500);
+  await expect.poll(() => server.rows().filter((row) => row.kind === "cellRecord").length).toBe(2);
+  const failed = tablet.page.waitForEvent("requestfailed", (request) => request.url().endsWith("/api/sync"));
+  await tablet.page.clock.runFor(61_000);
+  await failed;
+  await expect(tablet.page.getByRole("button", { name: /B2/ })).toHaveCount(0);
+  await tablet.page.unroute("**/api/sync");
+  await tablet.page.context().setOffline(false);
+  // No time passes on its clock: coming online is enough.
+  await expect(tablet.page.getByRole("button", { name: /B2/ })).toBeVisible();
 });
 
 test("a full account says so, keeps the record on this device, and goes on once there is room", async ({ browser }) => {
@@ -455,7 +501,7 @@ test("a run deleted on another device while it is open says so, and no other run
   const runs = server.rows().filter((row) => row.kind === "runEvent" && row.body?.includes("assembly"));
   const { runId } = (JSON.parse(runs[0]?.body ?? "") as { value: { runId: string } }).value;
   server.db.raw.prepare("INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES ('account-1', 'runRecord', ?, ?, 'elsewhere', 1, NULL, 0)").run(runId, (runs[0]?.hlc ?? "").replace(/[^-]+$/, "elsewhere1"));
-  await phone.page.clock.runFor(301_000);
+  await phone.page.clock.runFor(61_000);
   await expect(phone.page.getByText("This run was deleted")).toBeVisible();
   await expect(activeCard(phone.page)).toHaveCount(0);
   await accessible(phone.page);
@@ -489,7 +535,7 @@ test("a finished run deleted on another device while a note is typed for it give
   const events = server.rows().filter((row) => row.kind === "runEvent" && row.body?.includes("assembly"));
   const { runId } = (JSON.parse(events[0]?.body ?? "") as { value: { runId: string } }).value;
   server.db.raw.prepare("INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES ('account-1', 'runRecord', ?, ?, 'elsewhere', 1, NULL, 0)").run(runId, (events[0]?.hlc ?? "").replace(/[^-]+$/, "elsewhere1"));
-  await page.clock.runFor(301_000);
+  await page.clock.runFor(61_000);
   await expect(page.getByText("This run was deleted")).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Go to Today" }).click();

@@ -23,7 +23,7 @@ import {
 import { Button, Callout, ConfirmDialog, DeleteIcon, type MessageTone } from "../../ui";
 import { formatFullDateTime } from "../format";
 import { openSettingsSection } from "../store";
-import { syncNow } from "../sync";
+import { checkSync } from "../sync";
 import { SYNC } from "../words";
 import { SyncIssues, SyncPanel } from "./SyncPanel";
 
@@ -199,14 +199,15 @@ export function useAccount(headingRef: RefObject<HTMLHeadingElement | null>): Ac
     setNotice(undefined);
     setAsking(false);
     const result = await run();
+    // On a device that syncs, this says at once that it is paused, or goes on, also once the diver has left
+    // this screen. Elsewhere it does nothing.
+    void checkSync();
     if (!mounted.current) return;
     showHeading(headingRef.current);
     noticeCount.current += 1;
     setNotice({ ...(result.ok ? done(result.value) : failureNotice(result.failure)), key: noticeCount.current });
     if (!result.ok && result.failure === "confirm-first") setAsking(true);
     setView({ kind: "checking", again: true });
-    // On a device that syncs, this says at once that it is paused, or goes on. Elsewhere it does nothing.
-    void syncNow();
     await refresh();
     if (mounted.current) setBusy(false);
   };

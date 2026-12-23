@@ -369,11 +369,14 @@ test("Build 17 and 20 replay both bag seals before the canister or hoses move", 
     await slider.press("End");
     await expect(label).toHaveText(part);
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Set by the slider, not by a pause in time: the motion runs in real time, and a slow machine pauses it late.
+    await slider.press("Home");
+    await slider.press("PageUp");
     await page.setViewportSize({ width: 390, height: 844 });
-    await motion.getByRole("button", { name: "Replay step motion" }).click();
-    await motion.getByRole("button", { name: "Pause step motion" }).click();
     await expect(label).toHaveText("Exhale seal");
     await expect(label).toBeInViewport({ ratio: 1 });
+    await motion.getByRole("button", { name: "Play step motion" }).click();
+    await motion.getByRole("button", { name: "Pause step motion" }).click();
     expect(await activeStepNumber(page)).toBe(step);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1440, height: 1024 });

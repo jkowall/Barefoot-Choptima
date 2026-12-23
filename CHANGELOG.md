@@ -4,6 +4,10 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ## [Unreleased]
 
+### Changed
+
+- Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.
+
 ## [0.2.0] - 2026-12-22
 
 Accounts and sync, maintenance reminders, cell trends, and the live 3D model at every step of a run.

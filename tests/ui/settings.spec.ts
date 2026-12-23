@@ -260,7 +260,7 @@ test("refuses a file stamped two days ahead, changes nothing, and imports it onl
   await here.close();
 });
 
-test("shows the storage line on Today while not installed and not persistent, and Settings shows the same facts", async ({ page }) => {
+test("shows the storage line on Today while not installed and not persistent, and Export and import asks the browser", async ({ page }) => {
   await stubStorage(page, false);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -273,12 +273,15 @@ test("shows the storage line on Today while not installed and not persistent, an
   await expect(line).toContainText("Your records are kept only in this browser");
   await expect(line.locator('[data-tone="caution"], [data-tone="alert"]')).toHaveCount(0);
   await line.getByRole("link", { name: "Keeping your records" }).click();
-  const storage = page.getByRole("region", { name: "Storage" });
-  await expect(storage).toContainText("A browser tab");
-  await expect(storage).toContainText("Not granted");
-  await expect(page.getByRole("heading", { level: 1, name: "Storage" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Export and import" })).toBeFocused();
+  const storage = page.getByRole("region", { name: "Keeping your records" });
+  await expect(storage).toContainText("The browser can remove this app's records");
+  await expect(storage).toContainText("Installing the app");
   await storage.getByRole("button", { name: "Ask the browser to keep this data" }).click();
-  await expect(storage).toContainText("The browser did not grant persistent storage.");
+  await expect(storage).toContainText("The browser did not agree.");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#settings-row-records")).toBeVisible();
+  await expect(page.locator("#settings-row-storage")).toHaveCount(0);
 });
 
 test("shows no storage line when storage is persistent", async ({ page }) => {
@@ -290,8 +293,10 @@ test("shows no storage line when storage is persistent", async ({ page }) => {
   await page.goto("/#/today");
   await expect(page.getByRole("region", { name: "Suggested next" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Keeping your records" })).toHaveCount(0);
-  await openSetting(page, "Storage");
-  await expect(page.getByRole("region", { name: "Storage" })).toContainText("Granted by the browser");
+  await openSetting(page, "Export and import");
+  const storage = page.getByRole("region", { name: "Keeping your records" });
+  await expect(storage).toContainText("The browser has agreed to keep this app's records.");
+  await expect(storage.getByRole("button")).toHaveCount(0);
 });
 
 test("shows a step completed in one tab in a second tab without a reload", async ({ context }) => {

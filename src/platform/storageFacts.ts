@@ -6,8 +6,7 @@
  *
  * A browser can remove what a site has stored, IndexedDB included, for example when the site has
  * not been opened for a while or the device is short of space. Installing the app and persistent
- * storage make that less likely; neither is a promise. Until sync exists, an exported file is the
- * only copy outside this browser.
+ * storage make that less likely; neither is a promise.
  */
 export type BrowserAnswer = "yes" | "no" | "unknown";
 

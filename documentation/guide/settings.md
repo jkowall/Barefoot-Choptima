@@ -51,15 +51,13 @@ Opens the Maintenance screen, where you set your own reminders, the cell order l
 
 Shows a QR code that holds this app's own address and nothing else: no name, serial, or record. "Print the tag" prints the code alone. Stick it on your unit, covered with clear tape or laminated. Scanning it with a phone camera opens the app on Today with a prompt to start or continue Preflight. Scanning starts nothing on its own.
 
-## Storage
-
-Shows whether the app is running as an installed app or in a browser tab, and whether the browser granted persistent storage. The statement beside it: a browser can remove what a site saves, for example when the site has not been opened for a while or the device is short of space; installing the app and requesting persistent storage can make that less likely, depending on the browser; and the app keeps no copy outside this browser until you export a file. The button "Ask the browser to keep this data" asks the browser and shows its answer ("The browser granted persistent storage", "The browser did not grant persistent storage", or that the browser offers no way to ask). Each browser decides by its own rules.
-
 ## Export and import
 
 ::: warning Browser storage is not a backup
 Clearing the site's data, or removing the app on a platform that clears its storage, removes the records. An export creates a file, which is a copy only once you save it somewhere other than this browser.
 :::
+
+On a device that does not sync, "Keeping your records" comes first. It says whether the browser has agreed to keep the app's records. If it has not, the browser can remove them, for example when you have not opened the app for a while or the device is short of space. Installing the app, or the button "Ask the browser to keep this data", makes that less likely. Each browser decides by its own rules, and some offer no way to ask. Once you start syncing, the app asks the browser by itself and this part goes away.
 
 - **"Export everything (JSON)".** Every run, cell, reminder, and setting, exactly as stored, in a file named `barefoot-choptima-YYYY-MM-DD.json` with the local date. This is the file you can import. The file is built in your browser and saved by it, and nothing is sent.
 - **"Export runs (CSV)".** One row per recorded value, as typed, for a spreadsheet, in a file named `barefoot-choptima-runs-YYYY-MM-DD.csv`. It cannot be imported and does not include settings. A spreadsheet may still reformat a value when it opens the file. To protect against formulas, a cell that starts with a formula character gets a leading apostrophe, while a plain number as typed is never changed.

@@ -38,7 +38,7 @@ Sign in on both and start syncing each one ([Account and sync](account-and-sync.
 
 ### Why does Today say my records are kept only in this browser?
 
-That line shows while the device holds at least one run or cell, the app is not installed, and the browser has not granted persistent storage. It opens Storage in Settings. See [Getting started](getting-started.md#keeping-your-records).
+That line shows while the device holds at least one run or cell and does not sync, the app is not installed, and the browser has not granted persistent storage. It opens Export and import in Settings. See [Getting started](getting-started.md#keeping-your-records).
 
 ### Can I import a CSV?
 

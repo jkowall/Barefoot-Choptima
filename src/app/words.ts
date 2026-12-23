@@ -11,7 +11,6 @@
 import { GAS_ENTRY_ERROR } from "../engine/gasMessages";
 import type { ChecklistKind } from "../checklists/types";
 import type { CommandError, RunConflict, RunEvent } from "../engine";
-import type { BrowserAnswer } from "../platform/storageFacts";
 
 export const APP_NAME = "Barefoot Choptima";
 
@@ -245,7 +244,7 @@ export const TODAY = {
   /** While a spare has no dates: nothing is said of when that one expires. */
   dueNoneUndated: (count: number) => `No cell in service or spare with a date is expired or within 60 days of expiry, and none is marked suspect. ${count === 1 ? "1 spare has" : `${String(count)} spares have`} no dates.`,
   dueNoCells: "No cells are registered on this device. The lists record readings by position without them.",
-  /** One line while the device holds records, the app is not installed, and storage is not persistent. */
+  /** One line while the device holds records and does not sync, the app is not installed, and storage is not persistent. */
   storageLine: "Your records are kept only in this browser, and the browser can remove them.",
   storageLink: "Keeping your records",
   position: (position: string) => `Position ${position}`,
@@ -761,7 +760,6 @@ export const SYNC = {
   storageStatement: "The browser's storage is not a backup. Clearing site data, or uninstalling the app on platforms that clear its storage, removes the records stored here.",
   /** On Today, for a run in progress that this device may hold only part of. */
   activeHold: "Some of its records from another device are missing here, so you cannot go on with it yet.",
-  storageLine: "Records that have not synced yet are only in this browser, and the browser can remove them.",
   heldTitle: "Some changes from your other devices are missing here",
   heldBody: "The app could not use them, so what you see here may be out of date.",
   held: {
@@ -1271,24 +1269,18 @@ export const SIBLINGS = {
   switcherNote: "The others open in a new tab. No record goes from one app to another.",
 } as const;
 
+/** In Export and import, on a device that does not sync. */
 export const STORAGE = {
-  title: "Storage",
-  installedLabel: "Running as",
-  installed: { yes: "An installed app", no: "A browser tab", unknown: "Not known: this browser does not say" } satisfies Record<BrowserAnswer, string>,
-  persistedLabel: "Persistent storage",
-  persisted: { yes: "Granted by the browser", no: "Not granted", unknown: "Not known: this browser does not say" } satisfies Record<BrowserAnswer, string>,
-  statement: [
-    "A browser can remove what a site saves, for example when the site has not been opened for a while or the device is short of space.",
-    "Installing the app and requesting persistent storage can make eviction less likely, depending on the browser.",
-    "This app keeps no copy outside this browser until you export a file.",
-  ],
+  title: "Keeping your records",
+  /** The browser has not agreed to keep them, or does not say. */
+  risk: "The browser can remove this app's records, for example when you have not opened the app for a while or the device is short of space.",
+  /** After `risk`: what helps, by whether the app runs installed. */
+  help: "Asking the browser to keep them makes that less likely.",
+  helpInstall: "Installing the app, or asking the browser to keep them, makes that less likely.",
   request: "Ask the browser to keep this data",
-  answerTitle: "The browser's answer",
-  answer: {
-    yes: "The browser granted persistent storage.",
-    no: "The browser did not grant persistent storage. Each browser decides by its own rules.",
-    unknown: "This browser offers no way to ask.",
-  } satisfies Record<BrowserAnswer, string>,
+  kept: "The browser has agreed to keep this app's records. Clearing the site's data still removes them.",
+  refused: "The browser did not agree. Each browser decides by its own rules. Export everything below and save the file somewhere else to have a copy.",
+  noAnswer: "This browser offers no way to ask. Export everything below and save the file somewhere else to have a copy.",
 } as const;
 
 export const EXPORT = {

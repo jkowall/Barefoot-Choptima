@@ -235,7 +235,7 @@ test("no built screen holds a verdict word", async ({ page }) => {
     ["history", async () => { await page.goto("/#/history"); }],
     ["build sheet", async () => { await page.goto("/#/history"); await page.locator(".bf-history__run").first().click(); }],
     ["settings", async () => { await page.goto("/#/settings"); }],
-    ...["Unit and rig", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Storage", "Export and import", "About"].map((row): [string, () => Promise<void>] => [`settings, ${row}`, async () => { await openSetting(page, row); }]),
+    ...["Unit and rig", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Export and import", "About"].map((row): [string, () => Promise<void>] => [`settings, ${row}`, async () => { await openSetting(page, row); }]),
   ];
   for (const [name, open] of screens) {
     await open();

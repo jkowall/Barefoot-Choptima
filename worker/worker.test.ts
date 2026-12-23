@@ -671,6 +671,14 @@ describe("sessions and account deletion", () => {
       expect((await browser.write("/api/account", "DELETE")).status).toBe(403);
     });
 
+    it("is stored apart from a link, so that a Worker that does not know it links nothing", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const id = await browser.sessionId();
+      await browser.request(`/api/auth/apple/start?confirm=1&session=${id}`);
+      expect(db.raw.prepare("SELECT link_session_id, confirm_session_id FROM oauth_transactions").all()).toEqual([{ link_session_id: null, confirm_session_id: id }]);
+    });
+
     it("on one device allows nothing on another", async () => {
       const [left, mine] = [new Browser(), new Browser()];
       await left.signInWithGoogle("g-sub");
@@ -1309,6 +1317,24 @@ describe("sync transport", () => {
       // Full to the last byte: a deletion alone still goes in, and makes room.
       expect((await limited([change("cellRecord", "c1", "0005", null)], before)).status).toBe(200);
       expect(usage()).toBe(counted());
+    });
+
+    it("is counted again before a push is refused, so that a Worker that did not count leaves nothing wrong", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{}")] });
+      // As after deletions that were not counted.
+      db.raw.exec("UPDATE record_usage SET bytes = 1000000000");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002", "{}")] });
+      expect(usage()).toBe(counted());
+    });
+
+    it("goes with the account", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{}")] });
+      expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
+      expect(usage()).toBeUndefined();
     });
 
     it("counts what was stored before the count began, and nobody's records but the account's own", async () => {

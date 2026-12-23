@@ -26,7 +26,7 @@ After that the app syncs by itself: when it opens, shortly after you record some
 
 ## If your account is full
 
-An account has room for 50 MB of Choptima records, about 800 full diving days. When it is full, Today and Settings > Account say so. What you record then stays on that device and does not reach your others, while their records still come to it. To make room, delete runs you no longer need. That deletes them on every device that syncs, so export a file first if you want to keep them.
+An account has room for 50 MB of Choptima records, about 800 full diving days. When there is no room for all that a device has to send, Today and Settings > Account say so. What you record then stays on that device and does not reach your others, while their records still come to it. To make room, delete runs you no longer need. That deletes them on every device that syncs, so export a file first if you want to keep them.
 
 ## Deleting
 

@@ -15,7 +15,9 @@ export const MAX_CHANGES_PER_PUSH = 200;
 export const PULL_PAGE = 100;
 /**
  * What one account may hold on the server, in bytes: each version's body, and VERSION_BYTES for the
- * rest of its row. A day of all four lists takes about 60,000, so this holds some 800 of them.
+ * rest of its row. A day of all four lists, each recorded once in full,
+ * was measured at about 58,000 (assembly 28,000, end of day 17,000, survival 7,000, preflight 6,000), so
+ * this holds some 800 of them.
  */
 export const MAX_ACCOUNT_BYTES = 50_000_000;
 /** Counted for each version besides its body. The migration that began the count uses the same number. */

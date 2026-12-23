@@ -369,7 +369,7 @@ test("linking names the account shown; after another tab signed in to another ac
   await expect(account.getByRole("button", { name: "Link Apple" })).toBeVisible();
   switchToAccountB(fake);
   await account.getByRole("button", { name: "Link Apple" }).click();
-  await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing was linked\. Check the account below and choose again\./);
+  await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing changed\. Check the account below and choose again\./);
   await expect(page).toHaveURL(/\/#\/settings$/);
   expect(fake.providers).toEqual(["apple"]);
   // The group shows account B now, and a link chosen for it goes through.
@@ -531,7 +531,7 @@ test("a sign-in that gets too old while the screen is open changes nothing, and 
   await account.getByRole("button", { name: "Delete the account" }).click();
   fake.confirmed = false;
   await page.getByRole("dialog").getByRole("button", { name: "Delete the account" }).click();
-  await expect(account.getByRole("alert").filter({ hasText: "Nothing changed, because your last sign-in was more than 10 minutes ago." })).toBeVisible();
+  await expect(account.getByRole("alert").filter({ hasText: "Nothing changed, because your last sign-in was not in the last 10 minutes." })).toBeVisible();
   await expect(ask).toBeVisible();
   expect(fake.signedIn).toBe(true);
 
@@ -542,7 +542,7 @@ test("a sign-in that gets too old while the screen is open changes nothing, and 
   await expect(account.getByRole("button", { name: "Link Apple" })).toBeEnabled();
   fake.confirmed = false;
   await account.getByRole("button", { name: "Link Apple" }).click();
-  await expect(account.getByRole("alert").filter({ hasText: "Nothing was linked, because your last sign-in was more than 10 minutes ago." })).toBeVisible();
+  await expect(account.getByRole("alert").filter({ hasText: "Nothing was linked, because your last sign-in was not in the last 10 minutes." })).toBeVisible();
   await expect(ask).toBeVisible();
   expect(fake.providers).toEqual(["google"]);
 });

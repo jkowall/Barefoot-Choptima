@@ -46,13 +46,13 @@ export async function runSync({ store, call, accountId, replace = false, changed
   // After a refusal for a reused stamp: the entries it named, while empty calls bring the version
   // the server holds under it (section 9.5).
   let disputed: readonly VersionKey[] | undefined;
-  // Once the account is full only deletions go, which make room, and pages still come. When some went,
-  // the rest is tried once more.
-  let full = false;
+  // Once the account is full only deletions go, which make room, and nothing once those are refused as
+  // well. Pages still come. When some deletions went, the rest is tried once more.
+  let sending: "all" | "deletions" | "nothing" = "all";
   let freed = false;
   for (;;) {
     if (stopped()) return { kind: "stopped" };
-    const next = await store.nextBatch(accountId, full);
+    const next = await store.nextBatch(accountId, sending);
     if (!next.ok) return { kind: "storage", error: next.error };
     // Another tab gave this device to another account meanwhile.
     if (next.value === undefined) return { kind: "account-changed" };
@@ -65,7 +65,7 @@ export async function runSync({ store, call, accountId, replace = false, changed
         if (applied.value.kind === "dropped") return { kind: "account-changed" };
         if (applied.value.kind === "applied") changed();
         progress();
-        if (full && batch.changes.length > 0) freed = true;
+        if (sending === "deletions" && batch.changes.length > 0) freed = true;
         if (!applied.value.ended) break;
         if (disputed !== undefined) {
           const waiting = await store.waiting(disputed);
@@ -78,12 +78,18 @@ export async function runSync({ store, call, accountId, replace = false, changed
         const filled = await store.fillOutbox(accountId);
         if (!filled.ok) return { kind: "storage", error: filled.error };
         if (filled.value === "dropped") return { kind: "account-changed" };
-        const left = await store.nextBatch(accountId, full);
+        const left = await store.nextBatch(accountId, sending);
         if (!left.ok) return { kind: "storage", error: left.error };
         if (left.value?.changes.length === 0) {
-          if (!full) return { kind: "done" };
-          if (!freed) return { kind: "full" };
-          full = false;
+          if (sending === "all") return { kind: "done" };
+          if (!freed) {
+            // A page can have taken away what waited, as another device's deletion does.
+            const waits = await store.nextBatch(accountId);
+            if (!waits.ok) return { kind: "storage", error: waits.error };
+            if (waits.value === undefined) return { kind: "account-changed" };
+            return { kind: waits.value.changes.length === 0 ? "done" : "full" };
+          }
+          sending = "all";
           freed = false;
         }
         break;
@@ -99,9 +105,9 @@ export async function runSync({ store, call, accountId, replace = false, changed
         disputed = result.conflicts;
         break;
       case "full":
-        // Not even deletions fit, or the server refused a call that stores nothing.
-        if (full) return result;
-        full = true;
+        // The server refused a call that stores nothing.
+        if (sending === "nothing" || batch.changes.length === 0) return { kind: "server" };
+        sending = sending === "all" ? "deletions" : "nothing";
         break;
       default:
         return result;

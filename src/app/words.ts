@@ -745,7 +745,7 @@ export const SYNC = {
     "rate-limited": "The server asked for a pause. The app tries again by itself.",
     storage: "This browser could not save what the server sent. The app tries again by itself. If it keeps happening, free some space on this device.",
     "account-changed": "Another tab signed in to a different account, so syncing stopped. Nothing was sent to that account.",
-    full: "Your account has no room for more Choptima records, so what you record here is not reaching your other devices. It stays on this device, and their records still come here. To make room, delete runs you no longer need. That deletes them on every device that syncs, so export a file first if you want to keep them.",
+    full: "Your account does not have room for all the Choptima records waiting here, so what you record here is not reaching your other devices. It stays on this device, and their records still come here. To make room, delete runs you no longer need. That deletes them on every device that syncs, so export a file first if you want to keep them.",
     off: "Syncing is switched off on the server for now. Your records stay on this device.",
     "signed-out": "Syncing is paused, because this browser is signed out. What you record waits on this device until you sign in again.",
     "other-account": "Syncing is paused, because this browser is signed in to another account than the one this device last synced with.",

@@ -57,8 +57,6 @@ export const OAUTH_COOKIE = "__Host-choptima_oauth";
 export const SESSION_HEADER = "x-choptima-session";
 /** A sign-in must come back from the provider within this long. */
 const TRANSACTION_TTL_MS = 600_000;
-/** Starts the state of a confirmation, so its callback knows it from a link. The state is stored, so nobody else can choose it. */
-const CONFIRM_STATE = "confirm.";
 /** Apple's form post: an ID token, a code, the state, and on first sign-in a small user object. */
 const MAX_APPLE_FORM_BYTES = 16_384;
 
@@ -68,6 +66,7 @@ interface TransactionRow {
   nonce: string;
   code_verifier: string | null;
   link_session_id: string | null;
+  confirm_session_id: string | null;
   created_at: number;
 }
 
@@ -140,8 +139,8 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
   if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return startRefused(env, "rate-limited");
 
   const now = deps.now();
-  /** The session a link or a confirmation is for. */
   let linkSessionId: string | null = null;
+  let confirmSessionId: string | null = null;
   const query = new URL(request.url).searchParams;
   const confirming = query.get("confirm") === "1";
   if (confirming || query.get("link") === "1") {
@@ -150,18 +149,19 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
     // Before any transaction exists: a link chosen for one account never starts for another.
     if (!names(query.get("session"), session)) return startRefused(env, "session-changed");
     if (!confirming && !session.confirmed) return startRefused(env, "confirm-first");
-    linkSessionId = session.id;
+    if (confirming) confirmSessionId = session.id;
+    else linkSessionId = session.id;
   }
 
   const binding = randomToken(32);
-  const state = `${confirming ? CONFIRM_STATE : ""}${randomToken(32)}`;
+  const state = randomToken(32);
   const nonce = randomToken(32);
   const codeVerifier = provider === "google" ? randomToken(48) : null;
   await env.DB.batch([
     env.DB.prepare("DELETE FROM oauth_transactions WHERE created_at < ?").bind(now - TRANSACTION_TTL_MS),
     env.DB.prepare(
-      "INSERT INTO oauth_transactions (id_hash, provider, state, nonce, code_verifier, link_session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).bind(await sha256Base64Url(binding), provider, state, nonce, codeVerifier, linkSessionId, now),
+      "INSERT INTO oauth_transactions (id_hash, provider, state, nonce, code_verifier, link_session_id, confirm_session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(await sha256Base64Url(binding), provider, state, nonce, codeVerifier, linkSessionId, confirmSessionId, now),
   ]);
 
   const location = authorizeUrl(env, provider, client, {
@@ -202,7 +202,7 @@ async function takeTransaction(
   // DELETE ... RETURNING reads and consumes the row in one statement, so of two callbacks racing
   // with the same cookie, only one gets the transaction.
   const row = await env.DB.prepare(
-    "DELETE FROM oauth_transactions WHERE id_hash = ? RETURNING provider, state, nonce, code_verifier, link_session_id, created_at",
+    "DELETE FROM oauth_transactions WHERE id_hash = ? RETURNING provider, state, nonce, code_verifier, link_session_id, confirm_session_id, created_at",
   )
     .bind(idHash)
     .first<TransactionRow>();
@@ -234,8 +234,8 @@ async function confirm(env: Env, provider: ProviderName, subject: string, sessio
  * Inserts never fail on a race: they ignore a conflict, and the outcome is read back from what was
  * stored.
  */
-async function finish(env: Env, provider: ProviderName, subject: string, { state, link_session_id: linkSessionId }: TransactionRow, now: number): Promise<Response> {
-  if (linkSessionId !== null && state.startsWith(CONFIRM_STATE)) return confirm(env, provider, subject, linkSessionId, now);
+async function finish(env: Env, provider: ProviderName, subject: string, { confirm_session_id: confirmSessionId, link_session_id: linkSessionId }: TransactionRow, now: number): Promise<Response> {
+  if (confirmSessionId !== null) return confirm(env, provider, subject, confirmSessionId, now);
   if (linkSessionId !== null) {
     // The session that started the link must still be signed in. Apple's cross-site POST carries no
     // session cookie, so the session is checked by the ID the transaction recorded.
@@ -334,7 +334,7 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM record_versions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM record_usage WHERE user_id = ?").bind(id),
-    env.DB.prepare("DELETE FROM oauth_transactions WHERE link_session_id IN (SELECT id FROM sessions WHERE user_id = ?)").bind(id),
+    env.DB.prepare("DELETE FROM oauth_transactions WHERE link_session_id IN (SELECT id FROM sessions WHERE user_id = ?1) OR confirm_session_id IN (SELECT id FROM sessions WHERE user_id = ?1)").bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM identities WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),

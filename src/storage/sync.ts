@@ -787,7 +787,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       }),
 
     /** The next call: the stored cursor and the oldest entries that wait, as many as one request takes (section 9.2). */
-    nextBatch: (accountId: string, deletionsOnly = false): Promise<R<Batch | undefined>> =>
+    nextBatch: (accountId: string, sending: "all" | "deletions" | "nothing" = "all"): Promise<R<Batch | undefined>> =>
       write([...STORES], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
@@ -796,7 +796,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
         if (!meta.ok) return meta;
         const changes: PushedChange[] = [];
         let bytes = REQUEST_SPARE_BYTES;
-        if (state.value.step === "push" && deletionsOnly) {
+        if (state.value.step === "push" && sending === "deletions") {
           for (const key of await request(tx.objectStore("outbox").index("hlc").getAllKeys())) {
             const entry = await getOne(tx, "outbox", key, asOwn<OutboxEntry>);
             if (!entry.ok) return entry;
@@ -804,7 +804,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
             changes.push(...sized([entry.value]).map(({ change }) => change));
             if (changes.length === MAX_CHANGES_PER_PUSH) break;
           }
-        } else if (state.value.step === "push") {
+        } else if (state.value.step === "push" && sending === "all") {
           const outbox = tx.objectStore("outbox");
           // By stamp, so a device that pulls part of it holds each device's earlier entries first. But
           // a run's record goes before its entries, whatever its stamp: a device that has these, and

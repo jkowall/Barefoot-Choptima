@@ -421,7 +421,7 @@ test("a full account says so, keeps the record on this device, and goes on once 
   await addCell(phone.page, "A100");
   const group = await accountGroup(phone.page);
   await group.getByRole("button", { name: "Sync now" }).click();
-  await expect(group).toContainText("Your account has no room for more Choptima records");
+  await expect(group).toContainText("Your account does not have room for all the Choptima records waiting here");
   await expect(group.locator("dl.bf-account__times").first()).not.toContainText(/Waiting to be sent\s*0/);
   expect(server.rows().map((row) => row.kind)).toEqual(["settings"]);
   await accessible(phone.page);

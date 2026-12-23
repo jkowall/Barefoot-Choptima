@@ -1,4 +1,5 @@
 /** Two and more devices through the real Worker: documentation/sync.md section 11.1. */
+import { DELETION_SPARE_BYTES } from "../src/sync/transport";
 import * as fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addNote, completeStep, foldRun, reopenStep, resumeRun, runStanding, skipStep } from "../src/engine";
@@ -255,6 +256,38 @@ describe("a full account", () => {
     expect((await overview(phone)).waiting).toBe(0);
     await tablet.settle();
     expect(await shared(tablet)).toEqual(await shared(phone));
+  });
+
+  it("far past its limit still takes what makes it smaller, and brings what others sent when it takes nothing", async () => {
+    const [phone, tablet] = [await world.device("phone"), await world.device("tablet")];
+    const large = await addCell(phone, "large");
+    await editCell(phone, large, { notes: "n".repeat(20_000) });
+    await phone.settle();
+    await addCell(tablet, "from-tablet");
+    await tablet.settle();
+    world.server.setAccountBytes(held() - DELETION_SPARE_BYTES - 1);
+
+    // A deletion of what the server never had makes nothing smaller there.
+    value(await phone.repo.deleteCell(await addCell(phone, "never sent")));
+    expect(await phone.sync()).toEqual({ kind: "full" });
+    expect(value(await phone.repo.listCellRecords()).map((cell) => cell.serial)).toContain("from-tablet");
+
+    value(await phone.repo.deleteCell(large));
+    await phone.sync();
+    expect(world.server.rows().filter((row) => row.id === large).map((row) => row.deleted)).toEqual([1]);
+  });
+
+  it("is not called full when another device's deletion took away all that waited", async () => {
+    const [phone, tablet] = [await world.device("phone"), await world.device("tablet")];
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    await tablet.settle();
+    value(await tablet.repo.deleteCell(cell));
+    await tablet.settle();
+    await editCell(phone, cell, { notes: "too late" });
+    world.server.setAccountBytes(1);
+    expect(await phone.sync()).toEqual({ kind: "done" });
+    expect((await overview(phone)).waiting).toBe(0);
   });
 });
 

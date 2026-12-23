@@ -6,8 +6,8 @@ import { addNote, completeStep, foldRun, reopenStep, resumeRun, runStanding, ski
 import type { RunEvent } from "../src/engine";
 import { foldCells } from "../src/engine/cells/fold";
 import { checklistText, definition } from "../src/engine/testing/fixtures";
-import { BASE_MS, addCell, as010, battery, command, context, createWorld, editCell, install, offline, overview, pushRaw, settleAll, shared, stampAt, start, value } from "./testing/devices";
-import type { Device, World } from "./testing/devices";
+import { BASE_MS, addCell, as010, battery, command, context, createServer, createWorld, editCell, install, offline, overview, pushRaw, settleAll, shared, stampAt, start, value } from "./testing/devices";
+import type { Device, Server, World } from "./testing/devices";
 
 const RUN = "0193e1a0-0000-7000-8000-0000000000f1";
 const content = { definition, text: checklistText };
@@ -384,6 +384,66 @@ describe("the account", () => {
     phone.cookie = cookie;
     await phone.settle();
     expect(world.server.rows()).toHaveLength(1);
+  });
+});
+
+describe("a server that starts again empty", () => {
+  /** Points a device at the new server, signed in there to the account it was given. */
+  async function moveTo(server: Server, device: Device, account: string): Promise<void> {
+    const cookie = await server.signIn(account);
+    device.account = account;
+    device.cookie = cookie;
+    device.network = async (_send, request) => server.fetch(cookie, "/api/sync", { method: "POST", headers: { "x-choptima-account": account }, body: JSON.stringify(request) });
+  }
+
+  it("gets everything back from the devices, deletions included, once each adds its records to the new account", async () => {
+    const [kept, gone] = [await addCell(phone, "S1"), await addCell(phone, "S2")];
+    await install(phone, kept, "1");
+    await start(phone, RUN);
+    await battery(phone, RUN);
+    await settleAll([phone, tablet]);
+    // The tablet has not heard of these two when the server changes.
+    value(await phone.repo.deleteCell(gone));
+    await phone.settle();
+    world.wait(1);
+    await editCell(tablet, kept, { notes: "spare" });
+
+    const fresh = createServer();
+    // The session from the old server is none here, so the devices stop and keep what they hold.
+    const before = await shared(tablet);
+    tablet.network = async (_send, request) => fresh.fetch(tablet.cookie, "/api/sync", { method: "POST", headers: { "x-choptima-account": tablet.account }, body: JSON.stringify(request) });
+    expect((await tablet.sync()).kind).toBe("signed-out");
+    expect(await shared(tablet)).toEqual(before);
+
+    for (const device of [phone, tablet]) {
+      await moveTo(fresh, device, "account-new");
+      expect(await device.sync()).toEqual({ kind: "other-account" });
+      expect(await device.sync({ replace: true })).toEqual({ kind: "done" });
+    }
+    await settleAll([phone, tablet]);
+    expect(await shared(phone)).toEqual(await shared(tablet));
+    for (const device of [phone, tablet]) {
+      expect(value(await device.repo.readCellRecord(kept))).toMatchObject({ serial: "S1", notes: "spare" });
+      expect(value(await device.repo.readCellRecord(gone))).toMatchObject({ deleted: true, serial: "" });
+      expect((await standing(device)).kind).toBe("clear");
+      expect(value(await device.repo.listEvents(RUN))).toHaveLength(2);
+    }
+    // A device that never synced before gets all of it from the new server.
+    const laptop = await world.device("laptop");
+    await moveTo(fresh, laptop, "account-new");
+    await laptop.settle();
+    await phone.settle();
+    expect(await shared(laptop)).toEqual(await shared(phone));
+  });
+
+  it("would miss what was sent before if the accounts were copied without their records", async () => {
+    // Why the new database starts empty, or with all of the old one, and never with the accounts alone.
+    await addCell(phone, "S1");
+    await phone.settle();
+    const fresh = createServer();
+    await moveTo(fresh, phone, phone.account);
+    await phone.settle();
+    expect(fresh.rows()).toEqual([]);
   });
 });
 

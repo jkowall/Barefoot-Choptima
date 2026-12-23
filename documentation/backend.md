@@ -61,10 +61,20 @@ Linking a sign-in method and deleting the account need a sign-in from the last 1
 
 ## One account, three apps
 
-The owner decided on December 22, 2026 that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner. Each app has its own Worker, session cookie, and sync table, and all of them bind the D1 database `barefoot-choptima`.
+The owner decided on December 22, 2026 that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner. Each app has its own Worker, session cookie, and sync table, and all of them bind the D1 database `barefoot`.
 
-- This repository owns `users`, `identities`, `sessions`, and `oauth_transactions`. A change to one of them must keep the other two apps' Workers working. Each of them keeps its own migration history, in its own `migrations_table`.
+- This repository owns `users`, `identities`, `sessions`, `oauth_transactions`, `account_settings`, and `email_choices`. A change to one of them must keep the other two apps' Workers working. Each of them keeps its own migration history, in its own `migrations_table`.
+- `account_settings`, `email_choices`, and the email columns of `identities` (migration `0006`) are for settings the three apps will share and for the account's email address. They are empty: this Worker reads and writes none of them yet, and still asks Google and Apple for no address.
 - No Worker names another app's sync table. Each of those tables references `users (id) ON DELETE CASCADE`, and D1 enforces foreign keys, so deleting the account from any of the apps deletes what all of them synced. The delete confirmation and the privacy page promise this. `worker/worker.test.ts` holds it, with stand-ins for the other apps' tables.
+
+### The move to `barefoot`
+
+The database was named `barefoot-choptima` first. D1 cannot rename one, so `barefoot` is a new database that starts empty, and nothing is copied into it.
+
+- Choptima's migrations go in first, through Wrangler, since the other apps' tables reference `users`. Tables made by hand leave no migration history, and the next deploy would then try to make them again and fail.
+- A sign-in on `barefoot` makes a new account with a new ID. A device that synced before keeps its records, stops, and asks. Once its diver adds its records to the new account, it sends everything it holds, deletions included. `worker/devices.test.ts` holds this.
+- Never copy the accounts without their records. A device whose account ID is still known takes what it sent before as still on the server, and does not send it again.
+- The device's own database, in IndexedDB, is also named `barefoot-choptima` ([Storage](storage.md)). It keeps that name: under another one the app would open an empty database.
 
 ## Trust boundary
 
@@ -104,7 +114,7 @@ The owner decided on December 22, 2026 that one account serves Barefoot Choptima
 
 | Name | Kind | Value or source |
 | --- | --- | --- |
-| `DB` | D1 binding | `barefoot-choptima` |
+| `DB` | D1 binding | `barefoot` |
 | `AUTH_LIMITER`, `SYNC_LIMITER`, `ACCOUNT_LIMITER` | Rate-limit bindings | Namespaces 1001, 1002, and 1011. A namespace is shared by every Worker in the Cloudflare account |
 | `APP_ORIGIN` | Variable | `https://choptima.barefootdive.app`; redirect URIs derive from it |
 | `AUTH_ENABLED`, `SYNC_ENABLED` | Variables | `"true"`, which turns each on; any other value turns it off, and sync also needs sign-in on |
@@ -118,14 +128,14 @@ Sign in with Apple on the web needs no secret: the ID token arrives in Apple's f
 
 These steps are the owner's. Each changes production.
 
-1. Apply the schema, migrations `0001` and `0002`: `npx wrangler d1 migrations apply barefoot-choptima --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy. Done on December 22, 2026.
+1. Apply the schema: `npx wrangler d1 migrations apply DB --remote`, and change the Workers Builds deploy command to the one in [deployment.md](deployment.md) so later migrations apply on deploy. Done on December 22, 2026.
 2. Google Cloud, "Choptima web" client: add the authorized redirect URI `https://choptima.barefootdive.app/api/auth/google/callback`. Done on December 22, 2026. The Google app can stay in "Testing": the sign-in asks only for `openid`, and Google lets any account sign in to such an app.
 3. Apple, Services ID `com.trimixblender.barefootchoptima.web`: turn on Sign in with Apple, add the domain `choptima.barefootdive.app` and the return URL `https://choptima.barefootdive.app/api/auth/apple/callback`. Done on December 22, 2026.
 4. `npx wrangler secret put GOOGLE_CLIENT_SECRET`, or add it as a secret in the Cloudflare dashboard. Done on December 22, 2026.
 5. Update the privacy policy, [permissions.md](permissions.md), and the store privacy labels for what an account holds, before anyone can sign in. The website's part was done on December 22, 2026. The store labels wait for the native apps.
 6. Set `AUTH_ENABLED` and `SYNC_ENABLED` to `"true"`, once everything in Sync, section 11, holds. The owner turned both on on December 22, 2026.
 
-For local development, put `APP_ORIGIN=http://localhost:8787` and the other values in a git-ignored `.dev.vars`, run `npx wrangler d1 migrations apply barefoot-choptima --local`, and register the localhost redirect URI with Google. Start it with `npx wrangler dev --host localhost:8787`: without `--host`, Wrangler gives the Worker the live address from `routes`, which is not `APP_ORIGIN`, and accounts read as off. Apple accepts only HTTPS return URLs.
+For local development, put `APP_ORIGIN=http://localhost:8787` and the other values in a git-ignored `.dev.vars`, run `npx wrangler d1 migrations apply DB --local`, and register the localhost redirect URI with Google. Start it with `npx wrangler dev --host localhost:8787`: without `--host`, Wrangler gives the Worker the live address from `routes`, which is not `APP_ORIGIN`, and accounts read as off. Apple accepts only HTTPS return URLs.
 
 ## Open items
 

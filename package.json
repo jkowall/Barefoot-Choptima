@@ -39,7 +39,7 @@
     "@capacitor/ios": "9.2.0",
     "@capacitor/share": "9.0.2",
     "@revenuecat/purchases-capacitor": "15.4.0",
-    "barefoot-design": "0.2.1",
+    "barefoot-design": "0.2.2",
     "qrcode-generator": "2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

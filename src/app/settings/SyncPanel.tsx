@@ -30,7 +30,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <p>{SYNC.offerDeletes}</p>
         {outcome !== undefined && <SyncOutcomeLine />}
         <div className="bf-setting__actions">
-          <Button disabled={held} onClick={() => void beginSync(accountId, false)} variant="secondary">{SYNC.start}</Button>
+          <Button disabled={held} onClick={() => void beginSync(accountId)} variant="secondary">{SYNC.start}</Button>
         </div>
       </div>
     );
@@ -51,7 +51,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
             const move = { from: state, to: accountId };
             setConfirming(false);
             setFailed(undefined);
-            void beginSync(accountId, true).then((moved) => { if (!moved) setFailed(move); });
+            void beginSync(accountId, state).then((moved) => { if (!moved) setFailed(move); });
           }}
           open={confirming}
           title={SYNC.otherConfirmTitle}

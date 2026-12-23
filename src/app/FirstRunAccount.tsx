@@ -66,7 +66,7 @@ export function FirstRunAccount({ onLeave }: { readonly onLeave: () => void }) {
           <SyncOutcomeLine />
           {ended === "done" && settings?.generation === undefined && <p role="status">{SYNC.firstRunNone}</p>}
           <div className="bf-setting__actions">
-            <Button disabled={running} onClick={() => void beginSync(standing.accountId, false)} variant="secondary">{SYNC.firstRunBring}</Button>
+            <Button disabled={running} onClick={() => void beginSync(standing.accountId)} variant="secondary">{SYNC.firstRunBring}</Button>
           </div>
         </>
       )}

@@ -109,7 +109,7 @@ describe("when this tab syncs", () => {
 
   it("starts for the account the diver saw, and then goes on every minute", async () => {
     const { world, service } = setUp();
-    await service.begin("a-1", false);
+    await service.begin("a-1");
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "done" });
     expect(world.calls).toHaveLength(1);
     await pass(REGULAR_MS);
@@ -118,7 +118,7 @@ describe("when this tab syncs", () => {
 
   it("does not start when another tab signed in to another account since", async () => {
     const { world, service } = setUp({ account: "a-2" });
-    await service.begin("a-1", false);
+    await service.begin("a-1");
     expect(world.calls).toEqual([]);
     expect(world.state).toBeUndefined();
     expect(world.statuses.at(-1)?.outcome).toBe("account-changed");
@@ -130,7 +130,7 @@ describe("when this tab syncs", () => {
     await pass(2 * REGULAR_MS);
     expect(world.calls).toEqual([]);
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
-    await service.begin("a-2", true);
+    await service.begin("a-2", synced);
     expect(world.calls.map((sent) => sent.accountId)).toEqual(["a-2"]);
   });
 
@@ -163,15 +163,17 @@ describe("when this tab syncs", () => {
     expect(world.statuses).toEqual([{ running: true }, { running: false, outcome: "done" }]);
     expect(world.sessions).toBe(1);
     await pass(3 * REGULAR_MS);
+    expect(world.sessions).toBe(1);
+    // Records go out only after a look.
     world.waiting = 1;
     service.written();
     await pass(AFTER_WRITE_MS);
     expect(world.calls).toHaveLength(5);
-    expect(world.sessions).toBe(1);
+    expect(world.sessions).toBe(2);
     expect(world.statuses.filter(({ running }) => running)).toHaveLength(1);
     world.state = { ...synced, step: "pull" };
     await pass(REGULAR_MS);
-    expect(world.sessions).toBe(2);
+    expect(world.sessions).toBe(3);
     expect(world.statuses.filter(({ running }) => running)).toHaveLength(2);
     service.close();
   });
@@ -232,7 +234,7 @@ describe("when this tab syncs", () => {
     const page = world.answer;
     // The server finds a-1 signed in again, and the look at the session gets no answer.
     world.answer = () => { world.session = { ok: false, failure: "refused" }; return Promise.resolve({ kind: "account-changed" }); };
-    await service.begin("a-2", true);
+    await service.begin("a-2", synced);
     expect(world.state?.accountId).toBe("a-2");
     expect(world.calls).toHaveLength(1);
     // Another tab moved this device back to a-1, and then a-2 signed in.
@@ -269,24 +271,24 @@ describe("when this tab syncs", () => {
     const { world, service } = setUp({ state: synced, account: "a-2" });
     // Neither a refused lock nor a session without an answer lets a later try use it.
     world.lockRefused = true;
-    await service.begin("a-2", true);
+    await service.begin("a-2", synced);
     world.lockRefused = false;
     await pass(FIRST_RETRY_MS);
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
     world.session = { ok: false, failure: "offline" };
-    await service.begin("a-2", true);
+    await service.begin("a-2", synced);
     world.session = undefined;
     await pass(2 * FIRST_RETRY_MS);
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
     // Another tab moves the device away and back at the last moment.
     world.beforeBegin = () => { world.state = { ...synced, answers: 5 }; };
-    await service.begin("a-2", true);
+    await service.begin("a-2", synced);
     world.beforeBegin = () => undefined;
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
     expect(world.state?.accountId).toBe("a-1");
     // Another tab moves the device to a third account while this one waits for the lock.
     world.beforeWork = () => { world.state = { ...synced, accountId: "a-3" }; };
-    await service.begin("a-2", true);
+    await service.begin("a-2", synced);
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
     expect(world.state?.accountId).toBe("a-3");
     expect(world.calls).toEqual([]);
@@ -322,6 +324,17 @@ describe("when this tab syncs", () => {
     await pass(REGULAR_MS);
     expect(world.calls).toHaveLength(2);
     service.close();
+  });
+
+  it("sends no record once the session is gone, though the last sync went through", async () => {
+    const { world, service } = setUp({ state: synced });
+    await service.now();
+    world.account = undefined;
+    world.waiting = 1;
+    service.written();
+    await pass(AFTER_WRITE_MS);
+    expect(world.calls).toHaveLength(1);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
   });
 
   it("looks at the session after an account change, also when a sync was under way", async () => {
@@ -468,7 +481,7 @@ describe("when this tab syncs", () => {
   it("still starts what the diver agreed to when the server first did not answer, and asks no faster than after any failure", async () => {
     const { world, service } = setUp();
     world.session = { ok: false, failure: "offline" };
-    await service.begin("a-1", false);
+    await service.begin("a-1");
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "offline" });
     await pass(FIRST_RETRY_MS - 1);
     expect(world.sessions).toBe(1);
@@ -483,7 +496,7 @@ describe("when this tab syncs", () => {
   it("forgets it once another account is signed in, and then asks nothing", async () => {
     const { world, service } = setUp();
     world.session = { ok: false, failure: "offline" };
-    await service.begin("a-1", false);
+    await service.begin("a-1");
     world.session = undefined;
     world.account = "a-2";
     await pass(FIRST_RETRY_MS);

@@ -41,8 +41,8 @@ export interface SyncServiceOptions {
 }
 
 export interface SyncService {
-  /** The diver chose to sync this device with this account, and with `replace`, to leave the last one. */
-  begin(accountId: string, replace: boolean): Promise<void>;
+  /** The diver chose to sync this device with this account, and with `from`, to leave the last one: sync's state as the screen that asked showed it. */
+  begin(accountId: string, from?: SyncState): Promise<void>;
   /** Syncs now, for example because the diver asked. Does nothing on a device that never started. */
   now(): Promise<void>;
   /** The diver changed something about the account. Syncs without showing it, and says so when the account is gone. */
@@ -76,12 +76,12 @@ const AGREED_WHILE: readonly SyncOutcome[] = ["offline", "server", "rate-limited
  * `replace`: to leave `from`, sync's state when the diver said so, and no other. Its count of answers
  * goes on when the device moves between accounts, so a move away and back since then is another one.
  */
-type Consent = { readonly accountId: string; readonly replace: false } | { readonly accountId: string; readonly replace: true; readonly from: SyncState | undefined };
+type Consent = { readonly accountId: string; readonly replace: false } | { readonly accountId: string; readonly replace: true; readonly from: SyncState };
 /** Why a sync is tried: something was written, the regular time or a return came, or the diver asked. */
 type Reason = "written" | "regular" | "asked";
 
-function stillAt(from: SyncState | undefined, state: SyncState | undefined): boolean {
-  return from !== undefined && state !== undefined && from.accountId === state.accountId && from.answers === state.answers;
+function stillAt(from: SyncState, state: SyncState | undefined): boolean {
+  return state !== undefined && from.accountId === state.accountId && from.answers === state.answers;
 }
 
 export function createSyncService(options: SyncServiceOptions): SyncService {
@@ -106,8 +106,9 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
    */
   let agreed: Consent & { readonly replace: false } | undefined;
   /**
-   * The last sync went through, so the next one that nobody asked for takes the account from sync's
-   * state and leaves out the look at the session: the server checks the account of every call.
+   * The last sync went through, so the next one that nobody asked for and that has nothing to send
+   * takes the account from sync's state and leaves out the look at the session: the server checks the
+   * account of every call. Records go out only after a look, since the diver can have signed out.
    */
   let accountConfirmed = false;
   /** The account that was full, and until when no sync but one the diver asks for tries it again. */
@@ -161,7 +162,7 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       return undefined;
     }
     const shown = reason === "asked" || state?.step !== "push";
-    if (accountConfirmed && !shown && state !== undefined && consent === undefined) return { accountId: state.accountId, shown };
+    if (accountConfirmed && waiting === 0 && !shown && state !== undefined && consent === undefined) return { accountId: state.accountId, shown };
     const signedIn = await session();
     if (!signedIn.ok) {
       const { failure } = signedIn;
@@ -198,7 +199,7 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       if (account.shown) report({ ...before, running: true });
       const result = await exclusive(
         // Another tab can have moved this device while this one waited for its turn, so storage compares again.
-        () => runSync({ store, call, accountId: account.accountId, replace: (consent?.replace === true ? consent.from : undefined) ?? false, passed, changed, progress, stopped: () => closed || interrupted }),
+        () => runSync({ store, call, accountId: account.accountId, replace: consent?.replace === true ? consent.from : false, passed, changed, progress, stopped: () => closed || interrupted }),
         reason === "asked",
       ).catch(() => ({ kind: "failed" as const }));
       if (result === "busy") {
@@ -293,11 +294,7 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   }
 
   return {
-    async begin(accountId, replace) {
-      if (!replace) return attempt("asked", { accountId, replace });
-      const overview = await store.overview();
-      return attempt("asked", { accountId, replace, from: overview.ok ? overview.value.state : undefined });
-    },
+    begin: (accountId, from) => attempt("asked", from === undefined ? { accountId, replace: false } : { accountId, replace: true, from }),
     now: () => attempt("asked"),
     async check() {
       interrupted = true;

@@ -219,11 +219,49 @@ describe("when this tab syncs", () => {
     service.close();
   });
 
+  it("never uses an answer to add the records to another account twice, whatever other tabs did since", async () => {
+    const { world, service } = setUp({ state: synced, account: "a-2" });
+    const page = world.answer;
+    // The server finds a-1 signed in again, and the look at the session gets no answer.
+    world.answer = () => { world.session = { ok: false, failure: "refused" }; return Promise.resolve({ kind: "account-changed" }); };
+    await service.begin("a-2", true);
+    expect(world.state?.accountId).toBe("a-2");
+    expect(world.calls).toHaveLength(1);
+    // Another tab moved this device back to a-1, and then a-2 signed in.
+    world.state = synced;
+    world.session = undefined;
+    world.answer = page;
+    service.returned();
+    await pass(0);
+    expect(world.state.accountId).toBe("a-1");
+    expect(world.calls).toHaveLength(1);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "other-account" });
+    service.close();
+  });
+
+  it("does not hold a write for the account that was full once this device syncs with another", async () => {
+    const { world, service } = setUp({ state: synced });
+    const page = world.answer;
+    world.answer = () => (world.calls.at(-1)?.changes.length === 0 ? page() : Promise.resolve({ kind: "full" }));
+    world.waiting = 1;
+    await service.now();
+    world.state = { ...synced, accountId: "a-2" };
+    world.account = "a-2";
+    world.answer = page;
+    const before = world.calls.length;
+    service.written();
+    await pass(AFTER_WRITE_MS);
+    expect(world.calls).toHaveLength(before + 1);
+    expect(world.calls.at(-1)?.accountId).toBe("a-2");
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "done" });
+    service.close();
+  });
+
   it("ends as a failure, and tries again, when the browser refuses the lock", async () => {
     const { world, service } = setUp({ state: synced });
     world.lockRefused = true;
     await service.now();
-    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "storage" });
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "failed" });
     world.lockRefused = false;
     await pass(FIRST_RETRY_MS);
     expect(world.calls).toHaveLength(1);

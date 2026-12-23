@@ -23,7 +23,7 @@ import {
 import { Button, Callout, ConfirmDialog, DeleteIcon, type MessageTone } from "../../ui";
 import { formatFullDateTime } from "../format";
 import { openSettingsSection } from "../store";
-import { syncNow } from "../sync";
+import { checkSync } from "../sync";
 import { SYNC } from "../words";
 import { SyncIssues, SyncPanel } from "./SyncPanel";
 
@@ -206,7 +206,7 @@ export function useAccount(headingRef: RefObject<HTMLHeadingElement | null>): Ac
     if (!result.ok && result.failure === "confirm-first") setAsking(true);
     setView({ kind: "checking", again: true });
     // On a device that syncs, this says at once that it is paused, or goes on. Elsewhere it does nothing.
-    void syncNow();
+    void checkSync();
     await refresh();
     if (mounted.current) setBusy(false);
   };

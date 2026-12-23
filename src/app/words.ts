@@ -745,6 +745,7 @@ export const SYNC = {
     server: "Syncing failed because of a problem on the server. Your records here are unchanged, and the app tries again by itself.",
     "rate-limited": "The server asked for a pause. The app tries again by itself.",
     storage: "This browser could not save what the server sent. The app tries again by itself. If it keeps happening, free some space on this device.",
+    failed: "Syncing stopped because of a problem in this browser. Your records on this device are unchanged, and the app tries again by itself.",
     "account-changed": "Another tab signed in to a different account, so syncing stopped. Nothing was sent to that account.",
     full: "Your account does not have room for all the Choptima records waiting here, so what you record here is not reaching your other devices. It stays on this device, and their records still come here. To make room, delete runs you no longer need. That deletes them on every device that syncs, so export a file first if you want to keep them.",
     off: "Syncing is switched off on the server for now. Your records stay on this device.",

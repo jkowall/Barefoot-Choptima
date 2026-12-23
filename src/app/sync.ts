@@ -95,6 +95,11 @@ export async function syncNow(): Promise<void> {
   await service?.now();
 }
 
+/** Syncs after something about the account changed. Shows nothing of it unless it does not go through. */
+export async function checkSync(): Promise<void> {
+  await service?.check();
+}
+
 /** Whether this device syncs, so that a deletion here reaches the diver's other devices too. */
 export function useSyncs(): boolean {
   return useApp((state) => state.sync?.state !== undefined);

@@ -434,8 +434,10 @@ test("two open devices follow each other with nothing pressed, and one that was 
   const group = await accountGroup(tablet.page);
   await expect(group).toContainText("This device syncs by itself while the app is open.");
   const before = tablet.calls.length;
+  const looked = tablet.page.waitForResponse("**/api/sync");
   await tablet.page.clock.runFor(61_000);
-  await expect.poll(() => tablet.calls.length).toBeGreaterThan(before);
+  await (await looked).finished();
+  await tablet.page.clock.runFor(1_000);
   expect(tablet.calls.slice(before)).toEqual(["POST /api/sync"]);
   await expect(group.getByRole("button", { name: "Sync now" })).toBeEnabled();
 

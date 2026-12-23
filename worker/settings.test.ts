@@ -357,6 +357,11 @@ describe("the shared settings", () => {
     value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar", generation: "gen2" })));
     value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
     expect(value(await phone.repo.exportAll()).settings).toMatchObject({ pressureUnit: "psi", generation: "gen2" });
+    await phone.settle();
+    // No version with the file's unit goes out on the way.
+    const sent = world.server.rows().filter(({ kind }) => kind === "settings").map(({ body }) => String(body));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('"pressureUnit":"psi"');
   });
 
   it("restored from a file before the first sync give way to any the account has, and fill in the others", async () => {

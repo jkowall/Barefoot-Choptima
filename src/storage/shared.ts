@@ -97,6 +97,12 @@ export function createShared(core: Core, nowMs: () => number) {
   const put = (tx: IDBTransaction, state: SharedState) => request(tx.objectStore("sync").put(wrap(state), SHARED_KEY));
   const recordIn = (tx: IDBTransaction) => getOne(tx, "settings", SETTINGS_KEY, asSettings);
 
+  /** Drops every version of the record that waits to be sent, for one written next to go in their place. */
+  async function unqueueIn(tx: IDBTransaction): Promise<void> {
+    const outbox = tx.objectStore("outbox");
+    for (const key of await request(outbox.index("record").getAllKeys(["settings", SETTINGS_KEY]))) await request(outbox.delete(key));
+  }
+
   /** Copies a change of the shared settings to the record, when there is one. */
   async function copyIn(tx: IDBTransaction, stored: Settings | undefined, change: SettingsChange): Promise<R<Settings | undefined>> {
     if (stored === undefined || Object.keys(change).length === 0) return ok(stored);
@@ -246,8 +252,7 @@ export function createShared(core: Core, nowMs: () => number) {
       if (theme?.waits !== true || settings.value === undefined) return ok(undefined);
       // One that still waited is this device's own from here on, so it leaves the record too, and every
       // version of it that waits to be sent.
-      const outbox = tx.objectStore("outbox");
-      for (const key of await request(outbox.index("record").getAllKeys(["settings", SETTINGS_KEY]))) await request(outbox.delete(key));
+      await unqueueIn(tx);
       const answered = theme.answered?.value;
       const written = await core.changeIn(tx, "settings", SETTINGS_KEY, settings.value, new Map([["theme", answered === "sunlight" ? "light-hc" : answered === "device" ? "system" : undefined]]));
       return written.ok ? ok(undefined) : written;
@@ -274,7 +279,11 @@ export function createShared(core: Core, nowMs: () => number) {
       if (!merged.ok || record.value !== undefined) return merged;
       const first = await recordIn(tx);
       if (!first.ok) return first;
-      const copied = await copyIn(tx, first.value, behind(first.value, state.value.values));
+      const change = behind(first.value, state.value.values);
+      if (Object.keys(change).length === 0) return merged;
+      // Only the version with the account's own settings is sent.
+      await unqueueIn(tx);
+      const copied = await copyIn(tx, first.value, change);
       return copied.ok ? merged : copied;
     },
 

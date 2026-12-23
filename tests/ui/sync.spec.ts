@@ -134,7 +134,7 @@ async function signIn(server: Server, made: Device, outcome: "signed-in" | "canc
   await made.page.route("**/api/auth/google/start", (route) => {
     // `then`: what another tab did before this one is back.
     made.cookie = then ?? cookie;
-    return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Provider</title><a href="/?${new URLSearchParams({ account: outcome, ...session }).toString().replace("&", "&amp;")}">Continue</a>` });
+    return route.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Provider</title><a href="/?${new URLSearchParams({ account: outcome, ...session }).toString().replaceAll("&", "&amp;")}">Continue</a>` });
   });
   await made.page.getByRole("button", { name: "Sign in with Google" }).click();
   await made.page.getByRole("link", { name: "Continue" }).click();

@@ -17,8 +17,8 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
   const sync = useApp((state) => state.sync);
   const { running, outcome } = useShownSyncStatus();
   const [confirming, setConfirming] = useState(false);
-  /** The diver chose to add the records here, and that try has ended. */
-  const [tried, setTried] = useState(false);
+  /** The move between two accounts that the diver chose and that did not begin. */
+  const [failed, setFailed] = useState<{ readonly from: string; readonly to: string } | undefined>(undefined);
   const state = sync?.state;
   const held = disabled || running;
 
@@ -42,12 +42,17 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <Callout actions={<Button disabled={held} onClick={() => setConfirming(true)} variant="secondary">{SYNC.otherAdd}</Button>} title={SYNC.otherTitle} tone="caution">
           <p>{SYNC.otherBody}</p>
         </Callout>
-        {tried && !running && <Callout announce title={SYNC.otherFailed} tone="caution" />}
+        {failed?.from === state.accountId && failed.to === accountId && !running && <Callout announce title={SYNC.otherFailed} tone="caution" />}
         <ConfirmDialog
           body={<>{SYNC.otherConfirmBody.map((line) => <p key={line}>{line}</p>)}</>}
           confirmLabel={SYNC.otherConfirm}
           onCancel={() => setConfirming(false)}
-          onConfirm={() => { setConfirming(false); setTried(false); void beginSync(accountId, true).then(() => setTried(true)); }}
+          onConfirm={() => { 
+            const move = { from: state.accountId, to: accountId };
+            setConfirming(false);
+            setFailed(undefined);
+            void beginSync(accountId, true).then((moved) => { if (!moved) setFailed(move); });
+          }}
           open={confirming}
           title={SYNC.otherConfirmTitle}
         />

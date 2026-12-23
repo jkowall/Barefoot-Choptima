@@ -272,6 +272,12 @@ describe("when this tab syncs", () => {
     world.session = undefined;
     await pass(2 * FIRST_RETRY_MS);
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
+    // Another tab moves the device away and back while the session's answer is on its way.
+    const begun = service.begin("a-2", true);
+    world.state = { ...synced, answers: 5 };
+    await begun;
+    expect(world.statuses.at(-1)?.outcome).toBe("other-account");
+    expect(world.state.accountId).toBe("a-1");
     // Another tab moves the device to a third account while this one waits for the lock.
     world.beforeWork = () => { world.state = { ...synced, accountId: "a-3" }; };
     await service.begin("a-2", true);
@@ -279,6 +285,23 @@ describe("when this tab syncs", () => {
     expect(world.state?.accountId).toBe("a-3");
     expect(world.calls).toEqual([]);
     service.close();
+  });
+
+  it("sends no further batch once the diver changed something about the account", async () => {
+    const { world, service } = setUp({ state: synced });
+    await service.now();
+    const page = world.answer;
+    let answer: () => void = () => undefined;
+    world.answer = () => new Promise((resolve) => { answer = () => void page().then(resolve); });
+    await pass(REGULAR_MS);
+    // Written while the call is out, so there is more to send after its answer.
+    world.waiting = 1;
+    world.account = undefined;
+    const checked = service.check();
+    answer();
+    await checked;
+    expect(world.calls).toHaveLength(2);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
   });
 
   it("looks at the session after an account change, also when a sync was under way", async () => {

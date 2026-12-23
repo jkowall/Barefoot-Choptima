@@ -437,7 +437,7 @@ test("two open devices follow each other with nothing pressed, and one that was 
   const synced = await times.innerText();
   const before = tablet.calls.length;
   await tablet.page.clock.runFor(61_000);
-  // The time of the last sync moves on once the whole of it is over.
+  // The time of the last sync moves on once the answer is applied.
   await expect(times).not.toHaveText(synced, { useInnerText: true });
   expect(tablet.calls.slice(before)).toEqual(["POST /api/sync"]);
   await expect(group.getByRole("button", { name: "Sync now" })).toBeEnabled();

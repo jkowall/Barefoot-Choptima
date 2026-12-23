@@ -439,7 +439,7 @@ test("two open devices follow each other with nothing pressed, and one that was 
   await tablet.page.clock.runFor(61_000);
   // The time of the last sync moves on once the answer is applied.
   await expect(times).not.toHaveText(synced, { useInnerText: true });
-  expect(tablet.calls.slice(before)).toEqual(["POST /api/sync"]);
+  expect(tablet.calls.slice(before)).toEqual(["GET /api/auth/session", "POST /api/sync"]);
   await expect(group.getByRole("button", { name: "Sync now" })).toBeEnabled();
 
   await tablet.page.goto("/#/cells");

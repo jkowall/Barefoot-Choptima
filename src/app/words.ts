@@ -732,7 +732,7 @@ export const SYNC = {
   ],
   otherConfirm: "Add them",
   /** The device still syncs with the other account after the diver chose to add its records here. */
-  otherFailed: "This device's records were not added to this account. Check your connection and try again.",
+  otherFailed: "This device is not set to sync with this account. Try again, and check your connection if this keeps happening.",
   running: "Syncing now.",
   lastSynced: "Last synced",
   neverFinished: "The first sync has not finished",

@@ -20,13 +20,15 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     account: "account" in options ? options.account : "a-1",
     session: undefined as Awaited<ReturnType<AccountClient["session"]>> | undefined,
     sessions: 0,
+    /** Runs while the session is looked at. */
+    beforeSession: () => undefined as void,
     calls: [] as Batch[],
     answer: (): Promise<CallResult> => Promise.resolve({ kind: "page", page: { accepted: 0, cursor: 1, more: false, changes: [] } }),
     lockedElsewhere: false,
     lockRefused: false,
-    /** Runs once a sync has the lock. */
     /** Runs while a batch is read. */
     beforeBatch: () => undefined as void,
+    /** Runs once a sync has the lock. */
     beforeWork: () => undefined as void,
     /** Runs just before the transaction that names the account. */
     beforeBegin: () => undefined as void,
@@ -54,6 +56,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     call: (sent) => { world.calls.push(sent); return world.answer(); },
     session: () => {
       world.sessions += 1;
+      world.beforeSession();
       if (world.session !== undefined) return Promise.resolve(world.session);
       return ok(world.account === undefined ? { signedIn: false } : { signedIn: true, sessionId: "s", accountId: world.account, confirmed: true, providers: [] });
     },
@@ -160,23 +163,22 @@ describe("when this tab syncs", () => {
     expect(world.calls).toHaveLength(3);
   });
 
-  it("shows a sync only when the diver asked or the first one is not finished, and looks at the session only then", async () => {
+  it("shows a sync only when the diver asked or the first one is not finished, and looks at the session before each", async () => {
     const { world, service } = setUp({ state: synced });
     await service.now();
     expect(world.statuses).toEqual([{ running: true }, { running: false, outcome: "done" }]);
     expect(world.sessions).toBe(1);
     await pass(3 * REGULAR_MS);
-    expect(world.sessions).toBe(1);
-    // Records go out only after a look.
+    expect(world.sessions).toBe(4);
     world.waiting = 1;
     service.written();
     await pass(AFTER_WRITE_MS);
     expect(world.calls).toHaveLength(5);
-    expect(world.sessions).toBe(2);
+    expect(world.sessions).toBe(5);
     expect(world.statuses.filter(({ running }) => running)).toHaveLength(1);
     world.state = { ...synced, step: "pull" };
     await pass(REGULAR_MS);
-    expect(world.sessions).toBe(3);
+    expect(world.sessions).toBe(6);
     expect(world.statuses.filter(({ running }) => running)).toHaveLength(2);
     service.close();
   });
@@ -204,11 +206,10 @@ describe("when this tab syncs", () => {
   it("asks the diver at once when the server finds another account signed in", async () => {
     const { world, service } = setUp({ state: synced });
     await service.now();
-    world.account = "a-2";
-    world.answer = () => Promise.resolve({ kind: "account-changed" });
+    world.answer = () => { world.account = "a-2"; return Promise.resolve({ kind: "account-changed" }); };
     await pass(REGULAR_MS);
     expect(world.calls).toHaveLength(2);
-    expect(world.sessions).toBe(2);
+    expect(world.sessions).toBe(3);
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "other-account" });
     await pass(4 * LONGEST_WAIT_MS);
     expect(world.calls).toHaveLength(2);
@@ -340,28 +341,33 @@ describe("when this tab syncs", () => {
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
   });
 
-  it("looks before it tries held changes again, and before it sends what came up during a sync", async () => {
+  it("tries no held change and sends nothing once the session is gone", async () => {
     const { world, service } = setUp({ state: synced });
     await service.now();
     let retries = 0;
     world.beforeRetry = () => { retries += 1; world.waiting = 1; };
     world.account = undefined;
-    // The one that began without a look has a record to send by its first call.
     await pass(REGULAR_MS);
-    expect(retries).toBe(1);
+    expect(retries).toBe(0);
     expect(world.calls).toHaveLength(1);
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
-    world.account = "a-1";
+  });
+
+  it("tries no held change and sends nothing when the diver signs out while the session is looked at", async () => {
+    const { world, service } = setUp({ state: synced });
     await service.now();
-    expect(world.calls).toHaveLength(2);
-    // With a change held, nothing is tried before the look.
-    world.held = [{} as HeldChange];
-    world.account = undefined;
-    const before = retries;
-    await pass(REGULAR_MS);
-    expect(retries).toBe(before);
-    expect(world.calls).toHaveLength(2);
+    let retries = 0;
+    world.beforeRetry = () => { retries += 1; };
+    world.waiting = 1;
+    let checked: Promise<void> | undefined;
+    // The first look still reads the old session, and answers after the sign-out. The second finds it gone.
+    world.beforeSession = () => { checked = service.check(); world.beforeSession = () => { world.account = undefined; }; };
+    service.written();
+    await pass(AFTER_WRITE_MS);
+    await checked;
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
+    expect(retries).toBe(0);
+    expect(world.calls).toHaveLength(1);
   });
 
   it("looks at the session after an account change, also when a sync was under way", async () => {

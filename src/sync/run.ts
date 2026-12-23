@@ -47,10 +47,13 @@ export async function runSync({ store, call, accountId, replace = false, passed 
   const begun = await store.beginAccount(accountId, replace);
   if (!begun.ok) return { kind: "storage", error: begun.error };
   if (begun.value === "other-account") return { kind: "other-account" };
+  // The other tabs learn that this device syncs now, or with another account, before anything arrives.
+  if (begun.value === "started") changed();
+  // The diver can have signed out while the session was looked at.
+  if (stopped()) return { kind: "stopped" };
   const retried = await store.retryHeld();
   if (!retried.ok) return { kind: "storage", error: retried.error };
-  // The other tabs learn that this device syncs now, or with another account, before anything arrives.
-  if (retried.value > 0 || begun.value === "started") changed();
+  if (retried.value > 0) changed();
 
   // After a refusal for a reused stamp: the entries it named, while empty calls bring the version
   // the server holds under it (section 9.5).

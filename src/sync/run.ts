@@ -8,8 +8,8 @@ import type { SyncCall } from "./call";
 import type { Sending } from "../storage/sync";
 import { MAX_CHANGES_PER_PUSH, type VersionKey } from "./transport";
 
-/** Deletions in one push, once a push of more was refused by a full account. */
-const FEW_DELETIONS = 20;
+/** Deletions tried one at a time in one sync, so that it stays well within the server's 60 calls a minute. */
+const MAX_SINGLE_DELETIONS = 30;
 
 export type SyncResult =
   /** Everything the server had is here, and everything that waited is there. */
@@ -30,6 +30,11 @@ export interface SyncRunOptions {
   readonly accountId: string;
   /** The diver chose to add this device's records to this account though it last synced with another. */
   readonly replace?: boolean;
+  /**
+   * How many of the deletions that wait a full account refused one by one, kept from one sync to the
+   * next so that each goes on where the last one stopped.
+   */
+  readonly passed?: { deletions: number };
   /** Called after each change to what is stored, so this tab and the others read again. */
   readonly changed: () => void;
   /** Called after each call, when what waits to be sent may have changed though no record did. */
@@ -38,7 +43,7 @@ export interface SyncRunOptions {
   readonly stopped?: () => boolean;
 }
 
-export async function runSync({ store, call, accountId, replace = false, changed, progress = () => undefined, stopped = () => false }: SyncRunOptions): Promise<SyncResult> {
+export async function runSync({ store, call, accountId, replace = false, passed = { deletions: 0 }, changed, progress = () => undefined, stopped = () => false }: SyncRunOptions): Promise<SyncResult> {
   const begun = await store.beginAccount(accountId, replace);
   if (!begun.ok) return { kind: "storage", error: begun.error };
   if (begun.value === "other-account") return { kind: "other-account" };
@@ -51,17 +56,21 @@ export async function runSync({ store, call, accountId, replace = false, changed
   // the server holds under it (section 9.5).
   let disputed: readonly VersionKey[] | undefined;
   // Once the account is full only deletions go, which make room. A push of them is refused only when it
-  // makes an account that is far past its limit larger still, so the ones after it are tried as well, a
-  // few at a time. Pages still come. When some deletions went, the rest is tried once more.
+  // makes an account that is far past its limit larger still. One of them can make room all the same, so
+  // then they go one at a time. Pages still come. When some deletions went, the rest is tried once more.
   let sending: Sending = "all";
   let freed = false;
+  let singles = 0;
   for (;;) {
     if (stopped()) return { kind: "stopped" };
     const next = await store.nextBatch(accountId, sending);
     if (!next.ok) return { kind: "storage", error: next.error };
     // Another tab gave this device to another account meanwhile.
     if (next.value === undefined) return { kind: "account-changed" };
-    if (typeof sending === "object" && next.value.changes.length === 0) sending = "nothing";
+    if (typeof sending === "object" && next.value.changes.length === 0) {
+      passed.deletions = 0;
+      sending = "nothing";
+    }
     const batch = disputed === undefined ? next.value : { ...next.value, changes: [] };
     const result = await call(batch);
     switch (result.kind) {
@@ -72,6 +81,7 @@ export async function runSync({ store, call, accountId, replace = false, changed
         if (applied.value.kind === "applied") changed();
         progress();
         if (sending !== "all" && batch.changes.length > 0) freed = true;
+        if (typeof sending === "object" && sending.take === 1 && ++singles >= MAX_SINGLE_DELETIONS) sending = "nothing";
         if (!applied.value.ended) break;
         if (disputed !== undefined) {
           const waiting = await store.waiting(disputed);
@@ -114,7 +124,13 @@ export async function runSync({ store, call, accountId, replace = false, changed
         // The server refused a call that stores nothing.
         if (batch.changes.length === 0) return { kind: "server" };
         if (typeof sending !== "object") sending = { skip: 0, take: MAX_CHANGES_PER_PUSH };
-        else sending = { skip: sending.skip + (batch.changes.length > FEW_DELETIONS ? 0 : batch.changes.length), take: FEW_DELETIONS };
+        else {
+          if (sending.take === 1) {
+            singles += 1;
+            passed.deletions += 1;
+          }
+          sending = singles >= MAX_SINGLE_DELETIONS ? "nothing" : { skip: passed.deletions, take: 1 };
+        }
         break;
       default:
         return result;

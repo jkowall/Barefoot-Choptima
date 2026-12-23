@@ -127,7 +127,7 @@ describe("answers", () => {
     expect(await list(7)).toEqual({ ok: false, failure: "server" });
   });
 
-  it("say whether the last sign-in is recent, and ask for none when the Worker does not say", async () => {
+  it("say whether the last sign-in is recent, and read as not recent when the Worker does not say", async () => {
     const read = (over: object) => stand({ "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["google"], ...over }) }).client.session();
     expect(await read({ confirmed: false })).toMatchObject({ ok: true, value: { confirmed: false } });
     expect(await read({ confirmed: true })).toMatchObject({ ok: true, value: { confirmed: true } });

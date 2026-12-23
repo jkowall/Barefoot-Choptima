@@ -277,16 +277,20 @@ describe("a full account", () => {
     expect(world.server.rows().filter((row) => row.id === large).map((row) => row.deleted)).toEqual([1]);
   });
 
-  it("far past its limit still takes a deletion that makes room when it waits behind ones that do not", async () => {
+  it.each([5, 60])("far past its limit still takes a deletion that makes room when it waits behind %i that do not", async (useless) => {
     const phone = await world.device("phone");
     const large = await addCell(phone, "large");
-    await editCell(phone, large, { notes: "n".repeat(20_000) });
+    await editCell(phone, large, { notes: "n".repeat(1_000) });
     await phone.settle();
-    for (let n = 0; n < 60; n += 1) value(await phone.repo.deleteCell(await addCell(phone, `never sent ${String(n)}`)));
+    for (let n = 0; n < useless; n += 1) value(await phone.repo.deleteCell(await addCell(phone, `never sent ${String(n)}`)));
     value(await phone.repo.deleteCell(large));
     world.server.setAccountBytes(held() - DELETION_SPARE_BYTES - 1);
-    // All in one push would make the account larger, and so would the first few alone.
-    expect(await phone.sync()).toEqual({ kind: "full" });
+    // All in one push would make the account larger. One at a time, each sync goes on where the last one stopped.
+    for (let n = 0; n < 5; n += 1) {
+      const before = phone.sent.length;
+      expect(await phone.sync()).toEqual({ kind: "full" });
+      expect(phone.sent.length - before).toBeLessThan(45);
+    }
     expect(world.server.rows().filter((row) => row.id === large).map((row) => row.deleted)).toEqual([1]);
   });
 

@@ -108,6 +108,7 @@ export function createWorld(server: Server = createServer()) {
       if (older !== undefined) await storeAsOlder(environment.factory, name, older);
       if (from !== undefined) await copyStorage(from, environment.factory, name);
       const repo = await environment.open();
+      const passed = { deletions: 0 };
       const device: Device = {
         name,
         repo,
@@ -123,6 +124,7 @@ export function createWorld(server: Server = createServer()) {
             store: repo.sync,
             accountId: device.account,
             replace,
+            passed,
             changed: () => {
               device.changes += 1;
             },

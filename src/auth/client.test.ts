@@ -117,7 +117,14 @@ describe("answers", () => {
       "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }),
     });
     expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] } });
-    expect(await client.sessions()).toEqual({ ok: true, value: [{ id: "s1", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] });
+    expect(await client.sessions()).toEqual({ ok: true, value: [{ id: "s1", app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] });
+  });
+
+  it("name the app each session is in, and take one that names none as this app's", async () => {
+    const list = (app: unknown) => stand({ "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", app, client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }) }).client.sessions();
+    expect(await list("blender")).toMatchObject({ ok: true, value: [{ app: "blender" }] });
+    expect(await list(undefined)).toMatchObject({ ok: true, value: [{ app: "choptima" }] });
+    expect(await list(7)).toEqual({ ok: false, failure: "server" });
   });
 
   it("refuse a shape they do not expect", async () => {
@@ -182,7 +189,7 @@ describe("startUrl", () => {
 });
 
 describe("listIsFor", () => {
-  const entry = (id: string, current: boolean) => ({ id, client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current });
+  const entry = (id: string, current: boolean) => ({ id, app: "choptima", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current });
 
   it("is true only when the list's one current session is the session that was read", () => {
     expect(listIsFor([entry("other", false), entry("s1", true)], "s1")).toBe(true);

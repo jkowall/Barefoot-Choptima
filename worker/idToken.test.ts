@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { base64UrlEncode } from "./encoding";
-import { clearKeyCache, verifyIdToken, type VerifyOptions } from "./idToken";
+import { PROVIDER_TIMEOUT_MS, clearKeyCache, verifyIdToken, type VerifyOptions } from "./idToken";
 import { createTestProvider, type TestProvider } from "./testing/tokens";
 
 const NOW = Date.UTC(2026, 11, 21, 12, 0, 0);
@@ -40,9 +40,22 @@ describe("verifyIdToken", () => {
     expect(result).toMatchObject({ ok: true, subject: "subject-1" });
   });
 
-  it("accepts an audience list that contains the client", async () => {
-    const result = await verifyIdToken(await provider.sign(claims({ aud: ["other", "client-1"] })), options());
-    expect(result.ok).toBe(true);
+  it("accepts an audience list and an authorized party that name only this app", async () => {
+    for (const own of [{ aud: ["client-1"] }, { azp: "client-1" }, { aud: ["client-1"], azp: "client-1" }]) {
+      expect((await verifyIdToken(await provider.sign(claims(own)), options())).ok).toBe(true);
+    }
+  });
+
+  it("refuses a token that is also for another app, or was issued to another client", async () => {
+    for (const shared of [{ aud: ["other", "client-1"] }, { aud: ["client-1", 7] }, { aud: [] }, { aud: undefined }, { azp: "other" }, { azp: "" }, { azp: null }]) {
+      expect(await verifyIdToken(await provider.sign(claims(shared)), options())).toEqual({ ok: false, reason: "audience" });
+    }
+  });
+
+  it("finds the signing key when a key of another kind has the same ID", async () => {
+    const decoys = [{ kty: "EC", kid: provider.kid }, { ...provider.jwks.keys[0], use: "enc" }];
+    const fetcher = async () => Response.json({ keys: [...decoys, ...provider.jwks.keys] });
+    expect((await verifyIdToken(await provider.sign(claims()), options({ fetcher }))).ok).toBe(true);
   });
 
   it.each([
@@ -97,6 +110,29 @@ describe("verifyIdToken", () => {
     const token = await provider.sign(claims());
     await Promise.all([verifyIdToken(token, options()), verifyIdToken(token, options()), verifyIdToken(token, options())]);
     expect(fetches).toBe(1);
+  });
+
+  describe("with a provider that never answers", () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("gives up after the limit, and the next sign-in asks again", async () => {
+      const token = await provider.sign(claims());
+      let signal: AbortSignal | null | undefined;
+      // It does not heed the signal either, as a fetch whose request was cancelled does not.
+      const silent: typeof fetch = (_url, init) => { signal = init?.signal; return new Promise(() => {}); };
+      const first = verifyIdToken(token, options({ fetcher: silent }));
+      await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS - 1);
+      const second = verifyIdToken(token, options());
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await first).toEqual({ ok: false, reason: "keys-unavailable" });
+      expect(signal?.aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(PROVIDER_TIMEOUT_MS);
+      expect(await second).toEqual({ ok: false, reason: "keys-unavailable" });
+      expect(fetches).toBe(0);
+      expect((await verifyIdToken(token, options())).ok).toBe(true);
+      expect(fetches).toBe(1);
+    });
   });
 
   it("caches the key set and refetches early for a new key ID at most once a minute", async () => {

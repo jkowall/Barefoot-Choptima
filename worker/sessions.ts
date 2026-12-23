@@ -12,6 +12,11 @@ import { randomToken, sha256Base64Url } from "./encoding";
 import { hostCookie, readCookie } from "./http";
 
 export const SESSION_COOKIE = "__Host-choptima_session";
+/**
+ * The three Barefoot apps share the sessions table. A session is good only in the app that made it,
+ * so a token taken from one opens nothing in another. The account can still list and end them all.
+ */
+export const SESSION_APP = "choptima";
 export const SESSION_DAYS = 90;
 const DAY_MS = 86_400_000;
 /** last_seen_at is written at most this often, to keep reads from turning into writes. */
@@ -33,9 +38,9 @@ export async function createSession(env: Env, userId: string, now: number): Prom
   const token = randomToken(32);
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO sessions (id, user_id, token_hash, client, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, 'web', ?, ?, ?)",
+    "INSERT INTO sessions (id, user_id, token_hash, app, client, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, 'web', ?, ?, ?)",
   )
-    .bind(id, userId, await sha256Base64Url(token), now, now, now + SESSION_DAYS * DAY_MS)
+    .bind(id, userId, await sha256Base64Url(token), SESSION_APP, now, now, now + SESSION_DAYS * DAY_MS)
     .run();
   const cookie = hostCookie(SESSION_COOKIE, token, { maxAgeSeconds: SESSION_DAYS * 86_400, sameSite: "Lax" });
   return { session: { id, userId }, cookie };
@@ -49,8 +54,8 @@ export async function createSession(env: Env, userId: string, now: number): Prom
 export async function currentSession(env: Env, request: Request, now: number): Promise<Session | null> {
   const token = readCookie(request, SESSION_COOKIE);
   if (token === null || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const row = await env.DB.prepare("SELECT id, user_id, expires_at, last_seen_at FROM sessions WHERE token_hash = ?")
-    .bind(await sha256Base64Url(token))
+  const row = await env.DB.prepare("SELECT id, user_id, expires_at, last_seen_at FROM sessions WHERE token_hash = ? AND app = ?")
+    .bind(await sha256Base64Url(token), SESSION_APP)
     .first<SessionRow>();
   if (row === null) return null;
   if (row.expires_at <= now) {

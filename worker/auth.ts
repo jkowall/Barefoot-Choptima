@@ -6,7 +6,7 @@
  * POST   /api/auth/apple/callback           Apple posts its ID token here
  * GET    /api/auth/session                  who is signed in, and with which providers
  * POST   /api/auth/signout                  end this session
- * GET    /api/account/sessions              this account's sessions
+ * GET    /api/account/sessions              this account's sessions, in every Barefoot app
  * DELETE /api/account/sessions/:id          end one session
  * DELETE /api/account/identities/:provider  unlink a provider, if another stays linked
  * DELETE /api/account                       delete the account and everything synced to it
@@ -33,7 +33,7 @@
  */
 import type { Env, RateLimit } from "./env";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
-import { error, hostCookie, isSameOrigin, json, readCookie, readLimitedText, redirect } from "./http";
+import { API_HEADERS, error, hostCookie, isSameOrigin, json, readCookie, readLimitedText, redirect } from "./http";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
 import { createSession, currentSession, type Session } from "./sessions";
 
@@ -71,7 +71,8 @@ export async function withinLimit(limiter: RateLimit | undefined, key: string): 
   return success;
 }
 
-function clientKey(request: Request): string {
+/** The address a request came from, as Cloudflare reports it. */
+export function clientKey(request: Request): string {
   return request.headers.get("cf-connecting-ip") ?? "unknown";
 }
 
@@ -155,10 +156,10 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
     nonce,
     codeChallenge: codeVerifier === null ? undefined : await sha256Base64Url(codeVerifier),
   });
-  // SameSite=None: Apple returns with a cross-site POST, which a Lax cookie would not accompany.
+  // SameSite=None for Apple, which returns with a cross-site POST that a Lax cookie would not accompany.
   // The cookie only names a single-use transaction; it grants nothing on its own.
-  const cookie = hostCookie(OAUTH_COOKIE, binding, { maxAgeSeconds: TRANSACTION_TTL_MS / 1000, sameSite: "None" });
-  const headers = new Headers({ location, "cache-control": "no-store", "referrer-policy": "no-referrer" });
+  const cookie = hostCookie(OAUTH_COOKIE, binding, { maxAgeSeconds: TRANSACTION_TTL_MS / 1000, sameSite: provider === "apple" ? "None" : "Lax" });
+  const headers = new Headers({ ...API_HEADERS, location });
   headers.append("set-cookie", cookie);
   return new Response(null, { status: 302, headers });
 }
@@ -319,6 +320,8 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
 export async function routeAuth(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
   const [area, first, second] = path;
   if (area !== "auth" && area !== "account") return null;
+  // No path has more than two parts after its area, and those that take fewer say so below.
+  if (path.length > 3) return error(404, "not-found");
   const method = request.method;
 
   if (area === "auth" && first !== undefined && isProviderName(first)) {
@@ -334,14 +337,16 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
 
   // Every write below is cookie-authenticated, so it must come from the app's own origin.
   if (method !== "GET" && !isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");
+  // Before the session is looked up, so that made-up tokens cannot keep the shared database busy.
+  if (!(await withinLimit(env.ACCOUNT_LIMITER, `account:${clientKey(request)}`))) return error(429, "rate-limited");
   const now = deps.now();
   const session = await currentSession(env, request, now);
 
-  if (area === "auth" && first === "session" && method === "GET") {
+  if (area === "auth" && first === "session" && second === undefined && method === "GET") {
     if (session === null) return json({ signedIn: false });
     return json({ signedIn: true, sessionId: session.id, accountId: session.userId, providers: await providersOf(env, session.userId) });
   }
-  if (area === "auth" && first === "signout" && method === "POST") {
+  if (area === "auth" && first === "signout" && second === undefined && method === "POST") {
     // With no session there is nothing to end, so the header is not needed.
     if (session !== null && !meantFor(request, session)) return error(409, "session-changed");
     if (session !== null) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(session.id).run();
@@ -355,13 +360,14 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
   if (first === undefined && method === "DELETE") return deleteAccount(env, session);
   if (first === "sessions" && second === undefined && method === "GET") {
     const { results } = await env.DB.prepare(
-      "SELECT id, client, created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
+      "SELECT id, app, client, created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
     )
       .bind(session.userId, now)
-      .all<{ id: string; client: string; created_at: number; last_seen_at: number; expires_at: number }>();
+      .all<{ id: string; app: string; client: string; created_at: number; last_seen_at: number; expires_at: number }>();
     return json({
       sessions: results.map((row) => ({
         id: row.id,
+        app: row.app,
         client: row.client,
         createdAt: row.created_at,
         lastSeenAt: row.last_seen_at,

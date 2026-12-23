@@ -2,7 +2,7 @@
  * Verification of provider ID tokens (OpenID Connect JWTs signed with RS256).
  *
  * A token is accepted only when its signature verifies against a key from the provider's JWKS,
- * its issuer and audience match, it has not expired, and its nonce equals the one this Worker
+ * its issuer matches, it was issued to this app alone, it has not expired, and its nonce equals the one this Worker
  * issued for the sign-in. Anything else is refused with a reason, and nothing from an unverified
  * token is used.
  */
@@ -25,6 +25,8 @@ export type VerifyResult =
 
 /** Clock skew allowed on exp and iat, in seconds. */
 const SKEW_SECONDS = 60;
+/** A provider that has not answered in full by then is given up, and the sign-in fails. */
+export const PROVIDER_TIMEOUT_MS = 5_000;
 /** Upper bound on a token's length; provider ID tokens are a few kilobytes at most. */
 const MAX_TOKEN_LENGTH = 16_384;
 
@@ -68,21 +70,49 @@ function decodeJson(segment: string): Record<string, unknown> | null {
 }
 
 function maxAgeMs(cacheControl: string | null): number {
-  const match = cacheControl?.match(/max-age=(\d+)/);
+  const match = cacheControl?.match(/(?:^|[\s,])max-age=(\d+)/i);
   if (!match) return DEFAULT_KEYS_TTL_MS;
   return Math.min(Number(match[1]) * 1000, 24 * DEFAULT_KEYS_TTL_MS);
 }
 
-function fetchKeys(url: string, fetcher: typeof fetch, now: number): Promise<CachedKeys> {
-  const pending = inFlight.get(url);
-  if (pending !== undefined) return pending;
-  const request = loadKeys(url, fetcher, now).finally(() => inFlight.delete(url));
-  inFlight.set(url, request);
-  return request;
+/**
+ * Runs `work`, which reads its whole answer inside, and rejects once PROVIDER_TIMEOUT_MS has passed
+ * whether or not `work` heeds the signal.
+ */
+export async function withTimeout<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("the provider did not answer in time"));
+      controller.abort();
+    }, PROVIDER_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work(controller.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-async function loadKeys(url: string, fetcher: typeof fetch, now: number): Promise<CachedKeys> {
-  const response = await fetcher(url, { headers: { accept: "application/json" } });
+async function fetchKeys(url: string, fetcher: typeof fetch, now: number): Promise<CachedKeys> {
+  let request = inFlight.get(url);
+  if (request === undefined) {
+    request = withTimeout((signal) => loadKeys(url, fetcher, now, signal));
+    inFlight.set(url, request);
+  }
+  const shared = request;
+  try {
+    // Each caller keeps its own time. The fetch belongs to the request that started it: if that
+    // request is cancelled, its fetch and its timer may never settle, and the others must not wait on it.
+    return await withTimeout(() => shared);
+  } finally {
+    if (inFlight.get(url) === shared) inFlight.delete(url);
+  }
+}
+
+async function loadKeys(url: string, fetcher: typeof fetch, now: number, signal: AbortSignal): Promise<CachedKeys> {
+  const response = await fetcher(url, { headers: { accept: "application/json" }, signal });
   if (!response.ok) throw new Error(`key set fetch failed: ${response.status}`);
   const body = (await response.json()) as { keys?: unknown };
   const keys = Array.isArray(body.keys) ? (body.keys as Jwk[]) : [];
@@ -91,14 +121,19 @@ async function loadKeys(url: string, fetcher: typeof fetch, now: number): Promis
   return cached;
 }
 
+/** The signing key with this ID. A key of another kind may share the ID. */
+function signingKey(keys: readonly Jwk[], kid: string): Jwk | undefined {
+  return keys.find((key) => key.kid === kid && key.kty === "RSA" && (key.use === undefined || key.use === "sig"));
+}
+
 async function findKey(url: string, kid: string, fetcher: typeof fetch, now: number): Promise<Jwk | undefined> {
   let cached = keyCache.get(url);
   if (cached === undefined || cached.expiresAt <= now) cached = await fetchKeys(url, fetcher, now);
-  let key = cached.keys.find((candidate) => candidate.kid === kid);
+  let key = signingKey(cached.keys, kid);
   // Providers rotate keys; an unknown key ID earns one early refetch, rate-limited.
   if (key === undefined && now - cached.fetchedAt >= MIN_REFETCH_MS) {
     cached = await fetchKeys(url, fetcher, now);
-    key = cached.keys.find((candidate) => candidate.kid === kid);
+    key = signingKey(cached.keys, kid);
   }
   return key;
 }
@@ -124,11 +159,10 @@ export async function verifyIdToken(token: string, options: VerifyOptions): Prom
   } catch {
     return { ok: false, reason: "keys-unavailable" };
   }
-  if (jwk === undefined || jwk.kty !== "RSA" || typeof jwk.n !== "string" || typeof jwk.e !== "string") {
+  if (jwk === undefined || typeof jwk.n !== "string" || typeof jwk.e !== "string") {
     return { ok: false, reason: "unknown-key" };
   }
   if (jwk.alg !== undefined && jwk.alg !== "RS256") return { ok: false, reason: "algorithm" };
-  if (jwk.use !== undefined && jwk.use !== "sig") return { ok: false, reason: "unknown-key" };
 
   const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
   let verified: boolean;
@@ -141,8 +175,10 @@ export async function verifyIdToken(token: string, options: VerifyOptions): Prom
   if (!verified) return { ok: false, reason: "signature" };
 
   if (typeof claims.iss !== "string" || !options.issuers.includes(claims.iss)) return { ok: false, reason: "issuer" };
-  const audiences = typeof claims.aud === "string" ? [claims.aud] : Array.isArray(claims.aud) ? claims.aud : [];
-  if (!audiences.some((audience) => typeof audience === "string" && options.audiences.includes(audience))) {
+  // Meant for this app alone: no other audience, and issued to no other client (`azp`).
+  const audiences: unknown[] = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  const isOurs = (client: unknown): boolean => typeof client === "string" && options.audiences.includes(client);
+  if (audiences.length === 0 || !audiences.every(isOurs) || (claims.azp !== undefined && !isOurs(claims.azp))) {
     return { ok: false, reason: "audience" };
   }
   const nowSeconds = now / 1000;

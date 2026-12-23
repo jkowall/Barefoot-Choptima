@@ -1310,7 +1310,7 @@ export const EXPORT = {
 
 export const IMPORT = {
   title: "Import",
-  intro: "Import a JSON export of this app. An import is all or nothing: any damaged record or conflicting event id aborts it without changing this device. For runs and cells, it merges the union of their events, keeps the later value of each run detail, cell detail, reminder field, and setting by its clock stamp, keeps the later draft, and applies any deletion record (tombstone) from either side permanently.",
+  intro: "Import a JSON export of this app. An import is all or nothing: any damaged record or conflicting event id aborts it without changing this device. For runs and cells, it merges the union of their events, keeps the later value of each run detail, cell detail, reminder field, and setting by its clock stamp, keeps the later draft, and applies any deletion record (tombstone) from either side permanently. On a device that syncs, a file does not change your name, theme, or pressure unit: your account has them.",
   choose: "Import a file",
   reading: "Reading the file",
   refusedTitle: "Not imported",

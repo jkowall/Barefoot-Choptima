@@ -759,9 +759,7 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!result.ok) return result;
         }
         if (doc.settings !== undefined) {
-          const settings = await shared.forImportIn(tx, doc.settings);
-          if (!settings.ok) return settings;
-          const result = tally(await mergeIn(tx, "settings", settings.value));
+          const result = tally(await shared.importIn(tx, doc.settings));
           if (!result.ok) return result;
         }
         const stamps = [...doc.runEvents, ...doc.cellEvents].map((event) => event.hlc);

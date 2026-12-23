@@ -313,6 +313,44 @@ describe("the shared settings", () => {
     expect(world.server.rows().map(({ body }) => body).join()).not.toMatch(/light-hc|Bea/);
   });
 
+  it("let a file be restored before setup on a device that syncs, though the account has a theme the file never set", async () => {
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "psi", idleGapThresholdSeconds: 900 })));
+    const file = value(await tablet.repo.exportAll());
+    fromBlender("theme", '"sunlight"', BASE_MS);
+    await phone.settle();
+    value(await phone.repo.importAll(file));
+    expect(await settings(phone)).toMatchObject({ theme: "light-hc", pressureUnit: "psi", idleGapThresholdSeconds: 900 });
+    expect(value(await phone.repo.exportAll()).settings).toMatchObject({ theme: "light-hc" });
+    await phone.settle();
+    expect(await waiting(phone)).toBe(0);
+  });
+
+  it("keep their own stamps when a file is imported, so its device never takes itself for a copy", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "bar" })));
+    await settleAll([phone, tablet]);
+    const id = async () => value(await tablet.repo.deviceId());
+    const before = await id();
+    world.wait(10);
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "psi", idleGapThresholdSeconds: 900 })));
+    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "bar", idleGapThresholdSeconds: 900 });
+    await phone.settle();
+    await settleAll([tablet, phone]);
+    expect(await id()).toBe(before);
+    expect(await settings(tablet)).toMatchObject({ pressureUnit: "psi" });
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "psi" });
+  });
+
+  it("are not changed by a file imported before the first sync of this version", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "bar", diverName: "Ada", theme: "light-hc" })));
+    await phone.settle();
+    await inStore(phone, "sync", (records) => records.delete("shared"));
+    world.wait(10);
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Bo", theme: "system" })));
+    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "bar", diverName: "Ada", theme: "light-hc" });
+  });
+
   it("are taken from a file by a new device that syncs already, as the account has them", async () => {
     fromBlender("units.pressure", '"psi"', 5);
     await phone.settle();

@@ -25,7 +25,7 @@ import type { RepositoryOptions } from "./repository";
 import type { Shared } from "./shared";
 import type { SharedSetting } from "../sync/settings";
 import { DEVICE_KEY, RECORD_VERSION, STORES, SYNC_STATE_KEY } from "./schema";
-import type { AwaitedEntries, CellNotice, Exchanged, ExportDocument, HeldChange, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
+import type { AwaitedEntries, CellNotice, Exchanged, ExportDocument, HeldChange, HeldReason, OutboxEntry, ParentKey, PartialRun, RunMarks, SecondVersion, Settings, StoreName, SyncOverview, SyncState, UnsentEntry, UnsentReason } from "./types";
 
 type Transact = <T>(stores: readonly StoreName[], work: (tx: IDBTransaction) => Promise<R<T>>) => Promise<R<T>>;
 
@@ -273,7 +273,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
       if (own && (stored.value === undefined || stored.value.updated < change.hlc || change.deleted)) intake.copy = true;
       else if (!change.deleted && (stored.value === undefined ? [...fieldStampsOf(version.kind, version.record).values()].some(mine) : !sameWrites(version.kind, stored.value, version.record, mine, intake.wholeUntil))) intake.copy = true;
     }
-    const merged = elsewhere ? await mergeIn(tx, version.kind, fromPull(version.kind, version.record), "import") : await mergeIn(tx, version.kind, version.record as never, "pull");
+    const merged = elsewhere && version.kind === "settings" ? await shared.importIn(tx, fromPull("settings", version.record as Settings))
+      : elsewhere ? await mergeIn(tx, version.kind, fromPull(version.kind, version.record), "import")
+      : await mergeIn(tx, version.kind, version.record as never, "pull");
     if (merged.ok) {
       if (version.kind === "runRecord") {
         const awaited = await awaitIn(tx, change.id, change.deleted ? [] : headsIn(body), intake, accounts);

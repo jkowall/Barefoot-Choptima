@@ -11,7 +11,7 @@ import { parseHlc } from "../engine";
 import type { SharedSetting } from "../sync/settings";
 import { asOwn } from "./core";
 import type { Core } from "./core";
-import { changeBetween, deviceStampsOf, fieldStampsOf } from "./merge";
+import { changeBetween, deviceStampsOf, fieldStampsOf, withFieldsOf } from "./merge";
 import { asSettings } from "./codec";
 import { request } from "./idb";
 import { getOne, ok, wrap } from "./records";
@@ -113,6 +113,23 @@ export function createShared(core: Core, nowMs: () => number) {
     return change as SettingsChange;
   }
 
+  /** What is kept for this account. */
+  async function stateFor(tx: IDBTransaction, accountId: string): Promise<R<SharedState>> {
+    const stored = await stateIn(tx);
+    if (!stored.ok) return stored;
+    if (stored.value?.accountId === accountId) return ok(stored.value);
+    // A version before shared settings began with this account. It told the diver that the name stays
+    // on this device, so a name waits here until the diver saves it.
+    const settings = await recordIn(tx);
+    if (!settings.ok) return settings;
+    const device = await core.deviceIn(tx);
+    if (!device.ok) return device;
+    const { name, ...others } = setHere(settings.value, device.value.deviceId);
+    const state: SharedState = { accountId, values: name?.value === null ? { ...others, name } : others };
+    await put(tx, state);
+    return ok(state);
+  }
+
   return {
     /** The settings as every screen reads them. */
     async settingsIn(tx: IDBTransaction): Promise<R<Settings | undefined>> {
@@ -176,21 +193,9 @@ export function createShared(core: Core, nowMs: () => number) {
 
     /** What waits to be sent to this account. */
     async waitingIn(tx: IDBTransaction, accountId: string): Promise<R<readonly SharedSetting[]>> {
-      const stored = await stateIn(tx);
-      if (!stored.ok) return stored;
-      let state = stored.value;
-      if (state?.accountId !== accountId) {
-        // A version before shared settings began with this account. It told the diver that the name stays
-        // on this device, so a name waits here until the diver saves it.
-        const settings = await recordIn(tx);
-        if (!settings.ok) return settings;
-        const device = await core.deviceIn(tx);
-        if (!device.ok) return device;
-        const { name, ...others } = setHere(settings.value, device.value.deviceId);
-        state = { accountId, values: name?.value === null ? { ...others, name } : others };
-        await put(tx, state);
-      }
-      return ok(Object.entries(state.values).flatMap(([name, { value, changedAt, waits }]) => (waits === true ? [{ name, value, changedAt }] : [])));
+      const state = await stateFor(tx, accountId);
+      if (!state.ok) return state;
+      return ok(Object.entries(state.value.values).flatMap(([name, { value, changedAt, waits }]) => (waits === true ? [{ name, value, changedAt }] : [])));
     },
 
     /**
@@ -249,23 +254,28 @@ export function createShared(core: Core, nowMs: () => number) {
     },
 
     /**
-     * The settings of an imported file as this device takes them in. While it shares settings, the
-     * account has the name, the theme, and the unit, and a file changes none of them: its times can be
-     * of when a device heard of a choice, and not of the choice. The rest of the file stands.
+     * Merges the settings of an imported file. While this device shares settings, the account has the
+     * name, the theme, and the unit, and a file changes none of them: its times can be of when a device
+     * heard of a choice, and not of the choice. The rest of the file stands. On a device that is not
+     * set up yet, one that the account does not have comes from the file.
      */
-    async forImportIn(tx: IDBTransaction, file: Settings): Promise<R<Settings>> {
-      const state = await stateIn(tx);
+    async importIn(tx: IDBTransaction, file: Settings): Promise<R<{ readonly written: boolean }>> {
+      const syncing = await core.stateIn(tx);
+      if (!syncing.ok) return syncing;
+      const state = syncing.value === undefined ? await stateIn(tx) : await stateFor(tx, syncing.value.accountId);
       if (!state.ok) return state;
-      if (state.value === undefined) return ok(file);
+      if (state.value === undefined) return core.mergeIn(tx, "settings", file);
       const record = await recordIn(tx);
       if (!record.ok) return record;
-      let result = file;
-      for (const { field, name, fromShared } of FIELDS) {
-        const kept = state.value.values[name];
-        if (record.value !== undefined) result = withField(result, field, record.value[field]);
-        else if (kept !== undefined) result = withField(result, field, fromShared(kept.value));
-      }
-      return ok(result);
+      const taken = record.value !== undefined ? withFieldsOf("settings", file, FIELDS.map(({ field }) => field), record.value)
+        : state.value.ownTheme !== undefined ? withFieldsOf("settings", file, ["theme"])
+        : file;
+      const merged = await core.mergeIn(tx, "settings", taken);
+      if (!merged.ok || record.value !== undefined) return merged;
+      const first = await recordIn(tx);
+      if (!first.ok) return first;
+      const copied = await copyIn(tx, first.value, behind(first.value, state.value.values));
+      return copied.ok ? merged : copied;
     },
 
     /** What screens need to know of it: nothing before this device shares its settings. */

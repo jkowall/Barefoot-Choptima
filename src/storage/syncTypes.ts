@@ -1,7 +1,7 @@
 /** What this device keeps for sync, beside the diver's records (documentation/sync.md sections 6, 8.6, and 9). None of it is synced. */
 import type { CellPosition } from "../checklists/types";
 import type { CellEvent } from "../engine/cells/types";
-import type { Hlc, Instant, RunEvent } from "../engine";
+import type { Hlc, Instant, PressureUnit, RunEvent } from "../engine";
 import type { PulledChange, PushedChange, SyncKind, TombstoneKind } from "../sync/transport";
 
 /** The record a version belongs to, by its kind and id. */
@@ -143,9 +143,20 @@ export interface CellNotice {
   readonly lost: number;
 }
 
+/** The settings this device shares with the other Barefoot apps (section 13), as setup and Settings need them. */
+export interface SharedOverview {
+  /** The theme is this device's own. */
+  readonly themeApart: boolean;
+  readonly diverName?: string;
+  readonly pressureUnit?: PressureUnit;
+}
+
 /** Everything sync has to show (section 7.1). */
 export interface SyncOverview {
   readonly state?: SyncState;
+  /** Present once this device shares settings with the account it syncs with. */
+  readonly shared?: SharedOverview;
+  /** Record versions and shared settings that the server does not have yet. */
   readonly waiting: number;
   readonly held: readonly HeldChange[];
   readonly seconds: readonly SecondVersion[];

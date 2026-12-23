@@ -15,7 +15,7 @@ for (const [size, viewport] of [["phone", { width: 375, height: 812 }], ["deskto
       await menuButton(page).click();
       await menu(page).getByRole("button", { name: "Add your name" }).click();
       await expect(menu(page)).toBeHidden();
-      await expect(page.getByRole("heading", { level: 1, name: "Diver" })).toBeFocused();
+      await expect(page.getByRole("heading", { level: 1, name: "Global settings" })).toBeFocused();
       await page.getByLabel("Diver name").fill("Sam de la Rivera");
       await page.getByRole("button", { name: "Save" }).click();
       await expect(page.getByRole("button", { name: "Menu, Sam de la Rivera" })).toHaveText("SR");

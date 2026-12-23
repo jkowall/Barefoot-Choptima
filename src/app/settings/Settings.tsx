@@ -28,7 +28,7 @@ import { navigate } from "../hooks";
 import { THRESHOLD_MAX, THRESHOLD_MIN } from "../limits";
 import { SIBLING_APPS } from "../siblings";
 import { BackLink } from "../StageLink";
-import { exportEverything, exportRunsCsv, idleThreshold, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
+import { exportEverything, exportRunsCsv, idleThreshold, keepThemeApart, openSettingsSection, signalSettings, staleThreshold, thresholds, trimmedOrAbsent, updateSettings, useApp, type SettingsSection, type SettingsUpdate } from "../store";
 import { useStorageFacts } from "../storageFacts";
 import { useSyncs } from "../sync";
 import { SubscriptionPanel } from "../subscription/Paywall";
@@ -174,8 +174,7 @@ function Group({ id, title, children }: { readonly id: string; readonly title: s
 const SECTION_TITLES: Readonly<Record<SettingsSection, string>> = {
   unit: SETTINGS.unitTitle,
   rig: SETTINGS.unitTitle,
-  appearance: APPEARANCE.title,
-  people: SETTINGS.peopleTitle,
+  global: APPEARANCE.title,
   times: SETTINGS.timesTitle,
   thresholds: SETTINGS.thresholdsTitle,
   signals: SETTINGS.signalsTitle,
@@ -242,8 +241,7 @@ export function SettingsScreen() {
             <RigSetup generation={settings.generation} start={section === "unit" ? "unit" : "parts"}><UnitFields settings={settings} /></RigSetup>
           </Panel>
         )}
-        {section === "appearance" && <AppearancePanel settings={settings} />}
-        {section === "people" && <DiverPanel settings={settings} />}
+        {section === "global" && <GlobalPanel settings={settings} />}
         {section === "times" && <TimesPanel settings={settings} />}
         {section === "thresholds" && <ThresholdsPanel settings={settings} />}
         {section === "signals" && <SignalsPanel settings={settings} />}
@@ -282,8 +280,7 @@ function SettingsList({ settings, account }: { readonly settings: Settings; read
   return (
     <ul className="bf-rows bf-settings__list">
       {row("unit", settings.generation === undefined ? "" : SETTINGS.values.unit(GENERATION_SHORT[settings.generation], settings.rig?.name ?? rigLabel(settings.rig ?? initialRig)))}
-      {row("appearance", APPEARANCE.themes[settings.theme ?? "dark"])}
-      {row("people", settings.diverName ?? SETTINGS.values.notEntered)}
+      {row("global", [...(settings.diverName === undefined ? [] : [settings.diverName]), APPEARANCE.themes[settings.theme ?? "dark"], settings.pressureUnit].join(", "))}
       {row("times", `${formatSpan(idleThreshold(settings))}, ${formatSpan(staleThreshold(settings))}`)}
       {row("thresholds", `${formatPercent(limits.betweenCells)}, ${formatPercent(limits.absolute)}`)}
       {row("signals", on.length === 0 ? SETTINGS.values.off : on.join(", "))}
@@ -383,17 +380,6 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
       {settings.unitSerial !== undefined && serial === "" && settings.unitSerialGeneration !== undefined && settings.generation !== undefined && (
         <p className="bf-field__hint">{SETTINGS.serialOfOther(settings.unitSerial, GENERATION_SHORT[settings.unitSerialGeneration], GENERATION_SHORT[settings.generation])}</p>
       )}
-      <SegmentedChoice
-        hint={SETTINGS.pressureHint}
-        label={FIRST_RUN.pressureLabel}
-        name="settings-pressure-unit"
-        onChange={(pressureUnit) => void save({ pressureUnit })}
-        options={[
-          { value: "bar", label: "bar" },
-          { value: "psi", label: "psi" },
-        ]}
-        value={settings.pressureUnit}
-      />
       <NotSaved failed={failed} />
       <ConfirmDialog
         body={<p>{pending === undefined ? "" : SETTINGS.generationBody(GENERATION_WORDS[pending])}</p>}
@@ -415,10 +401,17 @@ function UnitFields({ settings }: { readonly settings: Settings }) {
   );
 }
 
-function AppearancePanel({ settings }: { readonly settings: Settings }) {
+/** What the three Barefoot apps share: the diver's name, the theme, and the pressure unit. */
+function GlobalPanel({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
+  const shared = useApp((state) => state.sync?.shared);
+  const [apartFailed, setApartFailed] = useState(false);
+  // A device that synced before the apps shared a name was told that it stays there, so it asks first.
+  const nameApart = shared !== undefined && shared.diverName === undefined && settings.diverName !== undefined;
   return (
     <Panel>
+      <p>{shared === undefined ? APPEARANCE.notShared : APPEARANCE.shared}</p>
+      <TextSetting again={nameApart} field="diverName" hint={nameApart ? APPEARANCE.nameNotShared : FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" stored={settings.diverName ?? ""} />
       <SegmentedChoice
         hint={APPEARANCE.themeHint}
         label={APPEARANCE.themeLabel}
@@ -428,13 +421,29 @@ function AppearancePanel({ settings }: { readonly settings: Settings }) {
         options={THEME_SETTINGS.map((value) => ({ value, label: APPEARANCE.themes[value] }))}
         value={settings.theme ?? "dark"}
       />
-      <NotSaved failed={failed} />
+      {shared !== undefined && (
+        <Toggle checked={shared.themeApart} description={APPEARANCE.apartHint} label={APPEARANCE.apart} onChange={(apart) => void keepThemeApart(apart).then((error) => setApartFailed(error !== undefined))} />
+      )}
+      <SegmentedChoice
+        hint={SETTINGS.pressureHint}
+        label={FIRST_RUN.pressureLabel}
+        name="settings-pressure-unit"
+        onChange={(pressureUnit) => void save({ pressureUnit })}
+        options={[
+          { value: "bar", label: "bar" },
+          { value: "psi", label: "psi" },
+        ]}
+        value={settings.pressureUnit}
+      />
+      <NotSaved failed={failed || apartFailed} />
     </Panel>
   );
 }
 
 /** The diver's name or the unit's serial: one field with its own Save, trimmed, and removed when nothing is left. */
-function TextSetting({ field, stored, generation, label, hint, maxLength, name }: {
+function TextSetting({ again = false, field, stored, generation, label, hint, maxLength, name }: {
+  /** Saving it as it is does something too: it shares the name. */
+  readonly again?: boolean;
   readonly field: "diverName" | "unitSerial";
   readonly stored: string;
   /** For the serial: the generation of the unit it is typed for. It is not the serial of a unit of another. */
@@ -454,7 +463,7 @@ function TextSetting({ field, stored, generation, label, hint, maxLength, name }
     // Only what was typed over: the value can have changed in another tab, or on another device, and
     // a serial that is put back makes the builds of another unit count.
     const error = await updateSettings((record) => {
-      if (raw.trim() === stored) return {};
+      if (raw.trim() === stored && !again) return {};
       // Another generation can have been stored that this screen has not heard of yet.
       otherUnit = field === "unitSerial" && record?.generation !== generation;
       return otherUnit ? {} : { [field]: trimmedOrAbsent(raw) };
@@ -470,14 +479,6 @@ function TextSetting({ field, stored, generation, label, hint, maxLength, name }
         <OutcomeLine outcome={outcome} refused={SETTINGS.serialUnitChanged} />
       </div>
     </div>
-  );
-}
-
-function DiverPanel({ settings }: { readonly settings: Settings }) {
-  return (
-    <Panel>
-      <TextSetting field="diverName" hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" stored={settings.diverName ?? ""} />
-    </Panel>
   );
 }
 

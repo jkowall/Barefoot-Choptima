@@ -301,8 +301,8 @@ test("a run keeps the details recorded with it: a later change in Settings does 
   test.setTimeout(180_000);
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
-  await openSetting(page, "Diver");
-  const diver = page.getByRole("region", { name: "Diver" });
+  await openSetting(page, "Global settings");
+  const diver = page.getByRole("region", { name: "Global settings" });
   await diver.getByLabel("Diver name").fill("Ana Diver");
   await diver.getByRole("button", { name: "Save" }).click();
   await expect(diver.getByText("Saved.")).toBeVisible();

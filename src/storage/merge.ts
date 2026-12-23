@@ -266,6 +266,27 @@ function build<K extends MutableKind>(kind: K, from: MutableRecords[K], updated:
   } as unknown as MutableRecords[K];
 }
 
+/**
+ * A version with these fields as `from` has them, each value with its own stamp, or without them. A
+ * value never goes under the stamp of another version: that stamp's device would find something it
+ * did not write under it, and take itself for a copy (sync.md 9.5).
+ */
+export function withFieldsOf<K extends MutableKind>(kind: K, record: MutableRecords[K], names: readonly string[], from?: MutableRecords[K]): MutableRecords[K] {
+  const take = <T>(read: (version: MutableRecords[K]) => ReadonlyMap<string, T>): ReadonlyMap<string, T> => {
+    const [result, own] = [new Map(read(record)), from === undefined ? new Map<string, T>() : read(from)];
+    for (const name of names) {
+      const value = own.get(name);
+      if (value === undefined) result.delete(name);
+      else result.set(name, value);
+    }
+    return result;
+  };
+  return build(kind, record, record.updated, take<unknown>((version) => fieldValues(kind, version)), take((version) => fieldStampsOf(kind, version)), take((version) => deviceStampsOf(kind, version)));
+}
+
+/** The settings that sync and that a file does not change on a device that shares them (src/storage/shared.ts). */
+const KEPT_BY_IMPORT: readonly string[] = ["theme", "pressureUnit"];
+
 /** Which of two values comes first where nothing else tells them apart. */
 function firstByText(a: unknown, b: unknown): boolean {
   return canonicalJson(a) <= canonicalJson(b);
@@ -411,6 +432,9 @@ export function sameFields<K extends MutableKind>(kind: K, a: MutableRecords[K],
  * an older version can have brought that back since, so such a field by itself shows nothing.
  * And a field under such a stamp that came with an older one beside it was written alone, which this
  * installation did not do until then.
+ *
+ * The settings that an import leaves as they are on a device that shares them (sync.md section 13)
+ * say nothing by being older: that device took the rest of the write from a file, and not these.
  */
 export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecords[K], came: MutableRecords[K], isOwn: (stamp: Hlc) => boolean, wholeUntil?: Hlc): boolean {
   const [x, y] = [fieldValues(kind, stored), fieldValues(kind, came)];
@@ -418,7 +442,7 @@ export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecord
   const writes = new Set([came.updated, ...t.values()]);
   const { known, late } = RULES[kind];
   const wasWhole = (stamp: Hlc) => wholeUntil !== undefined && stamp <= wholeUntil;
-  const whole = known.filter((name) => !late.includes(name));
+  const whole = known.filter((name) => !late.includes(name) && !(kind === "settings" && KEPT_BY_IMPORT.includes(name)));
   const missed = (stamp: Hlc) => whole.some((name) => (s.get(name) ?? "") < stamp);
   const wroteAlone = (stamp: Hlc) => whole.some((name) => (t.get(name) ?? "") < stamp);
   for (const name of new Set([...s.keys(), ...t.keys()])) {
@@ -428,7 +452,7 @@ export function sameWrites<K extends MutableKind>(kind: K, stored: MutableRecord
         if ((mine === undefined || mine < theirs) && (!wasWhole(theirs) || known.includes(name))) return false;
         if (wasWhole(theirs) && (wroteAlone(theirs) || missed(theirs))) return false;
       }
-      if (mine !== undefined && isOwn(mine) && writes.has(mine) && (theirs === undefined || theirs < mine)) return false;
+      if (mine !== undefined && isOwn(mine) && writes.has(mine) && (theirs === undefined || theirs < mine) && !(kind === "settings" && KEPT_BY_IMPORT.includes(name))) return false;
     } else if (mine !== undefined && isOwn(mine) && canonicalJson([x.get(name) ?? null, x.has(name)]) !== canonicalJson([y.get(name) ?? null, y.has(name)])) return false;
   }
   return true;

@@ -24,7 +24,7 @@ The first time you open the app on a device, it shows two screens, and nothing e
 2. **Your unit.** You choose:
    - **Unit generation:** First generation or Second generation. There is no default, because the lists differ between generations and new runs use your choice.
    - **Pressure unit:** bar or psi. There is no default. Pressures are recorded in the unit you choose here, exactly as you type them. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A recorded value is never converted.
-   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. The diver name is sent nowhere, and the serial only if you sign in and start syncing. They appear on the printed [build sheet](history.md).
+   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. They are sent only if you sign in and start syncing. They appear on the printed [build sheet](history.md).
 
    "Save and continue" opens [Today](today.md).
 
@@ -32,7 +32,7 @@ If you already use the app on another device and want to sync, sign in from this
 
 If you already have a JSON export from this app, for example from another browser or device, the disclosure "Restoring records?" lets you import it here instead of setting up again. See [Settings and your records](settings.md).
 
-You can change the generation, the pressure unit, and the other choices later in Settings. A change of generation applies to runs you start afterwards, and runs already started keep theirs. A change of pressure unit applies to values you type from then on, including in a run that is already open. A value already typed but not yet recorded keeps the unit it shows until you clear it. Values already recorded keep the unit they were typed in and are never converted.
+You can change the generation, the pressure unit, and the other choices later in Settings. A change of generation applies to runs you start afterwards, and runs already started keep theirs. A change of pressure unit applies to runs that hold no pressure yet: a run keeps the unit of its first pressure, and no value is ever converted.
 
 ## Keeping your records
 

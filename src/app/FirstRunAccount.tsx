@@ -5,8 +5,9 @@
  */
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useState } from "react";
-import { ACCOUNT, OUTCOME_MESSAGES, PROVIDER_NAMES, PROVIDERS, clearAccountOutcome, createAccountClient, peekAccountOutcome, startUrl } from "../auth";
+import { ACCOUNT, OUTCOME_MESSAGES, PROVIDER_NAMES, PROVIDERS, clearAccountOutcome, createAccountClient, peekAccountOutcome, sendEmailChoice, startUrl } from "../auth";
 import { Button, Callout } from "../ui";
+import { useEmailSwitch } from "./settings/Email";
 import { SyncOutcomeLine } from "./settings/SyncPanel";
 import { useApp } from "./store";
 import { beginSync, useSyncStatus } from "./sync";
@@ -22,7 +23,9 @@ async function readStanding(): Promise<Standing> {
   if (health.accounts !== "on" || !health.sync) return "hidden";
   const session = await client.session();
   if (!session.ok) return "hidden";
-  return session.value.signedIn ? { accountId: session.value.accountId } : "signed-out";
+  if (!session.value.signedIn) return "signed-out";
+  void sendEmailChoice(client, session.value.sessionId);
+  return { accountId: session.value.accountId };
 }
 
 /** `onLeave` runs as a sign-in starts, just before the browser leaves the page. */
@@ -30,6 +33,7 @@ export function FirstRunAccount({ onLeave }: { readonly onLeave: () => void }) {
   const [standing, setStanding] = useState<Standing>("hidden");
   const [outcome] = useState(peekAccountOutcome);
   const [leaving, setLeaving] = useState(false);
+  const emailSwitch = useEmailSwitch();
   const { running, outcome: ended } = useSyncStatus();
   const settings = useApp((state) => state.settings);
 
@@ -55,11 +59,14 @@ export function FirstRunAccount({ onLeave }: { readonly onLeave: () => void }) {
       {outcome !== undefined && <Callout title={OUTCOME_MESSAGES[outcome].text} tone={OUTCOME_MESSAGES[outcome].tone} />}
       <p className="bf-panel__note">{standing === "signed-out" ? SYNC.firstRunBody : SYNC.firstRunSignedInBody}</p>
       {standing === "signed-out" ? (
-        <div className="bf-account__buttons">
-          {PROVIDERS.map((provider) => (
-            <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); onLeave(); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
-          ))}
-        </div>
+        <>
+          {emailSwitch.element}
+          <div className="bf-account__buttons">
+            {PROVIDERS.map((provider) => (
+              <Button disabled={leaving} key={provider} onClick={() => { setLeaving(true); emailSwitch.hold(); onLeave(); window.location.assign(startUrl(provider)); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
+            ))}
+          </div>
+        </>
       ) : (
         <>
           <p className="bf-field__hint">{SYNC.offer}</p>

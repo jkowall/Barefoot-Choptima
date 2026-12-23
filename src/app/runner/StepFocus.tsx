@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { addNote, cancelTimer, cellsByPosition, completeStep, foldCells, heldBy, reopenStep, skipStep, startTimer, stepWording, timerStatus, valuesForCompletion } from "../../engine";
-import type { CommandContext, CommandResult, FieldInput, RunState } from "../../engine";
+import type { CommandContext, CommandResult, FieldInput, PressureUnit, RunState } from "../../engine";
 import { SLOW_RESPONSE_NOTE } from "../../engine/cells/messages";
 import type { CellsRevision } from "../../storage";
 import { primeSignal } from "../../platform/signal";
@@ -26,6 +26,8 @@ export interface StepFocusProps {
   readonly inputs: Readonly<Record<string, FieldInput>>;
   readonly onInput: (stepId: string, fieldId: string, value: FieldInput) => void;
   readonly stale: boolean;
+  /** The unit this run records its pressures in. */
+  readonly pressureUnit: PressureUnit;
   readonly position: { readonly index: number; readonly total: number };
   /** The way to the step before this one. Going there records nothing. */
   readonly back?: ReactNode;
@@ -67,7 +69,7 @@ function inputsFor(visibleIds: readonly string[], inputs: Readonly<Record<string
   return values;
 }
 
-export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, position, back, onNext, progress, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
+export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, pressureUnit, position, back, onNext, progress, onCompleted, onReopenedWith, onRunChanged }: StepFocusProps) {
   const { definition, text } = content;
   const { settings, busy, deviceId, cellEvents, cellsRevision } = useApp();
   const [dialog, setDialog] = useState<Dialog>(undefined);
@@ -286,7 +288,7 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
           <StepFields
             inputs={inputs}
             onChange={(fieldId, value) => onInput(stepId, fieldId, value)}
-            pressureUnit={settings.pressureUnit}
+            pressureUnit={pressureUnit}
             state={state}
             step={step}
             text={text}

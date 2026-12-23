@@ -5,7 +5,7 @@ import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, EnlargeIcon, IconButton, ListIcon, OriginNote, ProgressStrip, RunIcon, ShrinkIcon, Stage, type StepVisualState } from "../../ui";
 import { ManualName } from "../ManualName";
-import { addedMarkFor, findStep, runTitle, type RunContent } from "../content";
+import { addedMarkFor, findStep, runPressureUnit, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { useReturnGap } from "../returnGap";
 import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
@@ -29,7 +29,7 @@ import { StepFocus } from "./StepFocus";
 import { StepModel } from "./StepModel";
 import { Summary } from "./Summary";
 import { UnheldRun } from "./UnheldRun";
-import { standingTyped, typedIn, withInput, type Typed } from "./typedFor";
+import { inRunUnit, standingTyped, typedIn, withInput, type Typed } from "./typedFor";
 import { initialRig } from "../../rig/config";
 
 export function Runner() {
@@ -497,15 +497,18 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   } else if (focusedId !== undefined) {
     const index = views.findIndex((candidate) => candidate.stepId === focusedId);
     const typed = standingTyped(findStep(definition, focusedId)?.step, drafts[focusedId], cellsByPosition(foldCells(cellEvents)));
+    const pressureUnit = runPressureUnit(run.events, Object.values(drafts).map((draft) => draft.values), settings?.pressureUnit ?? "bar");
+    const inUnit = inRunUnit(typed.values, pressureUnit);
     body = (
       <>
         {!anyCompleted && duePanel}
         {typed.replaced.length > 0 && <Callout announce title={ERRORS.readingReplacedTitle(typed.replaced.join(" and "))} tone="caution">{ERRORS.readingReplacedBody}</Callout>}
         {typed.unknown.length > 0 && <Callout announce title={ERRORS.readingUnknownTitle(typed.unknown.join(", "))} tone="caution">{ERRORS.readingUnknownBody}</Callout>}
+        {inUnit.other !== undefined && <Callout announce title={ERRORS.pressureUnitTitle(pressureUnit)} tone="caution">{ERRORS.pressureUnitBody(inUnit.other, pressureUnit)}</Callout>}
         <StepFocus
           back={backTo(views[index - 1]?.stepId)}
           content={content}
-          inputs={typed.values}
+          inputs={inUnit.values}
           key={focusedId}
           now={now}
           onCompleted={onCompleted}
@@ -518,6 +521,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
           onReopenedWith={onReopenedWith}
           onRunChanged={setError}
           position={{ index: index + 1, total: views.length }}
+          pressureUnit={pressureUnit}
           progress={strip}
           run={run}
           stale={stale.includes(focusedId)}

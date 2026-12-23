@@ -1,7 +1,8 @@
 /**
  * What the sync client and the Worker agree on (documentation/backend.md, Sync transport): the
- * kinds, the limits, and the shape of a call. No imports, so both sides can take it.
+ * kinds, the limits, and the shape of a call. It imports nothing but types, so both sides can take it.
  */
+import type { SharedSetting } from "./settings";
 
 /** The record kinds that sync (documentation/sync.md section 2). */
 export const SYNC_KINDS = ["runRecord", "runEvent", "cellRecord", "cellEvent", "settings", "reminder"] as const;
@@ -63,6 +64,10 @@ export interface SyncRequest {
   readonly deviceId: string;
   readonly cursor: number;
   readonly changes: readonly PushedChange[];
+  /** The shared settings changed here (settings.ts). Absent from a build before them, which is then sent none. */
+  readonly settings?: readonly SharedSetting[];
+  /** The device's own time as it makes the call, by which the server corrects the settings' times. */
+  readonly sentAt?: number;
 }
 
 /** Every answer to a call, a push's included. */
@@ -71,6 +76,8 @@ export interface SyncPage {
   readonly cursor: number;
   readonly more: boolean;
   readonly changes: readonly PulledChange[];
+  /** The shared settings the account holds, when the call named any or an empty list. */
+  readonly settings?: readonly SharedSetting[];
 }
 
 /** Names one version of a record in an answer that refuses it. */

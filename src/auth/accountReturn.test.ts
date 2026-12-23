@@ -29,6 +29,12 @@ describe("readAccountReturn", () => {
   });
 });
 
+describe("the session a sign-in names", () => {
+  it("is read and taken out of the address", () => {
+    expect(readAccountReturn({ pathname: "/", search: "?account=signed-in&session=s-1", hash: "" })).toEqual({ outcome: "signed-in", sessionId: "s-1", replaceWith: "/#/settings" });
+  });
+});
+
 describe("captureAccountReturn", () => {
   it("replaces the address once, without a history entry, and holds the outcome until it is cleared", () => {
     const replaced: string[] = [];
@@ -43,6 +49,19 @@ describe("captureAccountReturn", () => {
     expect(peekAccountOutcome()).toBe("signed-in");
     clearAccountOutcome();
     expect(peekAccountOutcome()).toBeUndefined();
+  });
+});
+
+describe("reloadAddress", () => {
+  it("brings the outcome back for a reload just after it came, also once its message was shown, and not later", async () => {
+    vi.resetModules();
+    const fresh = await import("./accountReturn");
+    const here = { pathname: "/", hash: "#/settings" };
+    expect(fresh.reloadAddress(here)).toBeUndefined();
+    fresh.captureAccountReturn({ location: { pathname: "/", search: "?account=signed-in&session=s-1", hash: "" }, history: { state: null, replaceState: () => undefined } } as unknown as Pick<Window, "location" | "history">);
+    fresh.clearAccountOutcome();
+    expect(fresh.reloadAddress(here)).toBe("/?account=signed-in&session=s-1#/settings");
+    expect(fresh.reloadAddress(here, Date.now() + 60_000)).toBeUndefined();
   });
 });
 

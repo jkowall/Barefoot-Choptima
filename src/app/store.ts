@@ -54,7 +54,7 @@ export type IssueOutcome =
 export type IssueFailure = Exclude<IssueOutcome, { readonly ok: true }>;
 
 /** The rows of Settings that open as screens of their own. Maintenance is a route. */
-export type SettingsSection = "unit" | "rig" | "appearance" | "people" | "times" | "thresholds" | "signals" | "account" | "subscription" | "tag" | "records" | "about";
+export type SettingsSection = "unit" | "rig" | "global" | "times" | "thresholds" | "signals" | "account" | "subscription" | "tag" | "records" | "about";
 
 export interface AppState {
   readonly phase: "loading" | "error" | "ready";
@@ -429,6 +429,19 @@ export function updateSettings(update: SettingsUpdate): Promise<StorageError | u
     // The ticket is taken once the write is stored, so a reload that started earlier, and may have
     // read the record before this write, cannot put that older record back.
     if (claim("settings", takeTicket())) useApp.setState({ settings: written.value });
+    // What this device shares with the other apps is kept with what sync keeps.
+    if (useApp.getState().sync?.shared !== undefined) await reloadSync();
+    return undefined;
+  });
+}
+
+/** Keeps this device's theme apart from the diver's other devices and apps, or goes back to the shared one. */
+export function keepThemeApart(apart: boolean): Promise<StorageError | undefined> {
+  return enqueue(async () => {
+    const kept = await repo().keepThemeApart(apart);
+    if (!kept.ok) return kept.error;
+    tellOtherTabs();
+    await reload();
     return undefined;
   });
 }

@@ -186,8 +186,8 @@ test("the theme setting switches the whole app, and Match device follows the dev
   await acceptAndSetUp(page, "Second generation");
   const root = page.locator("html");
   await expect(root).not.toHaveAttribute("data-theme");
-  await openSetting(page, "Appearance");
-  const appearance = page.getByRole("region", { name: "Appearance" });
+  await openSetting(page, "Global settings");
+  const appearance = page.getByRole("region", { name: "Global settings" });
   await appearance.getByRole("radio", { name: "Sunlight" }).click({ force: true });
   await expect(root).toHaveAttribute("data-theme", "light-hc");
   // The browser bar takes the color of the stage under it.
@@ -195,7 +195,7 @@ test("the theme setting switches the whole app, and Match device follows the dev
   // The choice is kept: a reload paints in it before the records open.
   await page.reload();
   await expect(root).toHaveAttribute("data-theme", "light-hc");
-  await openSetting(page, "Appearance");
+  await openSetting(page, "Global settings");
   await appearance.getByRole("radio", { name: "Match device" }).click({ force: true });
   await expect(root).not.toHaveAttribute("data-theme");
   await page.emulateMedia({ colorScheme: "light" });

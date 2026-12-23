@@ -215,3 +215,21 @@ describe("listIsFor", () => {
     expect(listIsFor([], "s1")).toBe(false);
   });
 });
+
+describe("the account's email", () => {
+  const answer = { addresses: [{ provider: "google", email: "a@b.example", verified: true, relay: false }], used: "google", wanted: null };
+  const read = { addresses: [{ provider: "google", email: "a@b.example", relay: false }], used: "google", wanted: null };
+
+  it("is read for the session shown, and each change is sent for it", async () => {
+    const { client, calls } = stand({ "GET /api/account/email": () => json(answer), "POST /api/account/email/choice": () => json({ ...answer, wanted: false }), "POST /api/account/email/provider": () => json(answer) });
+    expect(await client.email("s")).toEqual({ ok: true, value: read });
+    expect(await client.chooseEmail({ wanted: false, chosen: true, wording: "choptima-1" }, "s")).toEqual({ ok: true, value: { ...read, wanted: false } });
+    expect(await client.useEmailOf("google", "s")).toEqual({ ok: true, value: read });
+    for (const { init } of calls) expect(new Headers(init.headers).get(SESSION_HEADER)).toBe("s");
+    expect(calls.slice(1).map(({ init }) => JSON.parse(String(init.body)) as unknown)).toEqual([{ wanted: false, chosen: true, wording: "choptima-1" }, { provider: "google" }]);
+  });
+
+  it.each([{}, { ...answer, used: "other" }, { ...answer, wanted: 1 }, { ...answer, addresses: [{ provider: "google" }] }])("is not taken from an answer of another shape: %j", async (body) => {
+    expect(await stand({ "GET /api/account/email": () => json(body) }).client.email("s")).toEqual({ ok: false, failure: "server" });
+  });
+});

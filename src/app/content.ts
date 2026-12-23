@@ -29,7 +29,7 @@ import type {
   TextPack,
   UnitGeneration,
 } from "../checklists/types";
-import type { FieldInput, NumberUnit, PressureUnit, RecordedValue, RunState } from "../engine";
+import type { FieldInput, NumberUnit, PressureUnit, RecordedValue, RunEvent, RunState } from "../engine";
 import type { ContentLookup } from "../storage";
 import type { AddedStepView, FieldMarkView, StepNoteView } from "../ui";
 import type { MessageSeverity } from "../engine/cells/messages";
@@ -95,6 +95,21 @@ const UNIT_NAMES: Readonly<Record<NumberUnit, string>> = {
 /** The unit a number field records in. Pressure follows the diver's setting. */
 export function fieldUnit(field: NumberField, pressureUnit: PressureUnit): NumberUnit {
   return field.quantity === "pressure" ? pressureUnit : FIXED_UNITS[field.quantity];
+}
+
+/**
+ * The pressure unit of a run: the one of the first pressure ever recorded in it, also where that step
+ * was reopened since, or, before there is one, of a pressure typed in any of its steps. So a run stays
+ * in one unit when the setting changes meanwhile, which another device or another Barefoot app can do.
+ * A run with no pressure yet takes the setting.
+ */
+export function runPressureUnit(events: readonly RunEvent[], typed: readonly Readonly<Record<string, FieldInput>>[], setting: PressureUnit): PressureUnit {
+  for (const values of [...events.flatMap((event) => (event.type === "step.completed" ? [event.values] : [])), ...typed]) {
+    for (const value of Object.values(values)) {
+      if (value.kind === "number" && value.raw.trim() !== "" && (value.unit === "bar" || value.unit === "psi")) return value.unit;
+    }
+  }
+  return setting;
 }
 
 export function unitName(unit: NumberUnit): string {

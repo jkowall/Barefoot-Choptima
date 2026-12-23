@@ -28,6 +28,7 @@ const LAST_SEEN_RESOLUTION_MS = 3_600_000;
 export interface Session {
   readonly id: string;
   readonly userId: string;
+  readonly createdAt: number;
   /** Whether the person signed in, or confirmed it, within FRESH_SIGN_IN_MS. */
   readonly confirmed: boolean;
 }
@@ -51,7 +52,7 @@ export async function createSession(env: Env, userId: string, now: number): Prom
     .bind(id, userId, await sha256Base64Url(token), SESSION_APP, now, now, now + SESSION_DAYS * DAY_MS)
     .run();
   const cookie = hostCookie(SESSION_COOKIE, token, { maxAgeSeconds: SESSION_DAYS * 86_400, sameSite: "Lax" });
-  return { session: { id, userId, confirmed: true }, cookie };
+  return { session: { id, userId, createdAt: now, confirmed: true }, cookie };
 }
 
 /**
@@ -74,5 +75,5 @@ export async function currentSession(env: Env, request: Request, now: number): P
   if (now - row.last_seen_at >= LAST_SEEN_RESOLUTION_MS) {
     await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, row.id).run();
   }
-  return { id: row.id, userId: row.user_id, confirmed: now - (row.confirmed_at ?? row.created_at) < FRESH_SIGN_IN_MS };
+  return { id: row.id, userId: row.user_id, createdAt: row.created_at, confirmed: now - (row.confirmed_at ?? row.created_at) < FRESH_SIGN_IN_MS };
 }

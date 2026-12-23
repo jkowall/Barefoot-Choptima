@@ -16,7 +16,7 @@ Settings > Account shows the address your account has. "Email me about Barefoot 
 
 Signing in starts it. The screen says what is copied before you sign in, and there is nothing more to press. On a new device, first run asks "Already use this app on another device?". Sign in there, and your unit, settings, and records arrive.
 
-A device that was signed in before the app worked this way does not start by itself. Press "Start syncing this device" in Settings > Account. If a device last synced with another account, the app asks before anything goes to this one.
+A device that was signed in before the app worked this way does not start by itself, and a start can fail, for example without a connection. Then press "Start syncing this device" in Settings > Account. If a device last synced with another account, the app asks before anything goes to this one.
 
 - **What syncs:** runs with their readings and notes, cells, maintenance reminders, and settings, your unit's serial included. The serial lets each run count for its own unit on every device.
 - **What the Barefoot apps share:** your name, theme, and units, in every app and on every device you sync. The newest change wins. A theme can stay on one device: turn on "Only on this device" in Settings > Global settings.

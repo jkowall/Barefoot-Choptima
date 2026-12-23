@@ -11,7 +11,7 @@ import { requestPersistentStorage } from "../platform/storageFacts";
 import type { Repository, SyncState } from "../storage";
 import { createSyncCall } from "../sync/call";
 import { browserLock, createSyncService, type SyncService, type SyncStatus } from "../sync/service";
-import { signInStartDone, signInStartWanted } from "./signInStart";
+import { signInStartDone, signInStartSession } from "./signInStart";
 import { reload, reloadSync, useApp } from "./store";
 
 /** This tab's own view of the sync: whether one runs, and how the last one ended. What is stored is in `useApp`'s `sync`. */
@@ -74,14 +74,20 @@ export function startSync(store: Repository["sync"]): () => void {
   window.addEventListener("online", onOnline);
   let stopped = false;
   /** Back from a sign-in: this device syncs with that account from now on, unless it last synced with another. Then the Account screen asks. */
-  const startSignedIn = async () => {
+  const startSignedIn = async (sessionId: string) => {
+    // From the first moment, so that first run holds its form until the account's settings are here or do not come.
+    useSyncStatus.setState({ running: true }, true);
     const signedIn = await session();
     if (stopped) return;
-    signInStartDone();
-    if (signedIn.ok && signedIn.value.signedIn) await beginSync(signedIn.value.accountId);
-    else current.returned();
+    if (signedIn.ok && signedIn.value.signedIn && signedIn.value.sessionId === sessionId) await beginSync(signedIn.value.accountId);
+    else {
+      useSyncStatus.setState({ running: false }, true);
+      current.returned();
+    }
+    if (!stopped) signInStartDone();
   };
-  if (signInStartWanted()) void startSignedIn();
+  const returned = signInStartSession();
+  if (returned !== undefined) void startSignedIn(returned);
   else current.returned();
   return () => {
     stopped = true;

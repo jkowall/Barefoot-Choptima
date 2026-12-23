@@ -28,7 +28,7 @@ The first time you open the app on a device, it shows two screens, and nothing e
 
    "Save and continue" opens [Today](today.md).
 
-If you already use the app on another device and want to sync, sign in from this screen under "Already use this app on another device?" ([Account and sync](account-and-sync.md#starting-to-sync)). Signing in brings you back here with your choices kept.
+If you already use the app on another device and want to sync, sign in from this screen under "Already use this app on another device?" ([Account and sync](account-and-sync.md#starting-to-sync)). Signing in brings you back here and starts syncing. Settings from the account take the place of what you chose here. If it has none, your choices are kept.
 
 If you already have a JSON export from this app, for example from another browser or device, the disclosure "Restoring records?" lets you import it here instead of setting up again. See [Settings and your records](settings.md).
 

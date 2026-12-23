@@ -736,6 +736,7 @@ export const SYNC = {
   neverFinished: "The first sync has not finished",
   waiting: "Waiting to be sent",
   now: "Sync now",
+  automatic: "This device syncs by itself while the app is open. You don't need to press anything.",
   lastNote: "This device has everything the server had then. A device that has not synced since you last used it may still have records that are missing here, and they can change a run.",
   signOutNote: "Signing out stops syncing on this device. Its records stay here, and what you record waits until you sign in again.",
   /** How the last sync ended, when it did not finish. */

@@ -262,33 +262,6 @@ describe("the shared settings", () => {
     expect((await settings(phone))?.theme).toBe("system");
   });
 
-  it("send what an imported file changed later, and show what the export holds", async () => {
-    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
-    await phone.settle();
-    world.wait(20);
-    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar" })));
-    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
-    expect(await settings(phone)).toMatchObject({ pressureUnit: "bar" });
-    expect(value(await phone.repo.exportAll()).settings).toMatchObject({ pressureUnit: "bar" });
-    await phone.settle();
-    expect(held()).toEqual([{ name: "units.pressure", value: '"bar"', at: BASE_MS + 20_000, app: "choptima" }]);
-  });
-
-  it("stand against an older change in an imported file, in the record too", async () => {
-    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
-    await phone.settle();
-    world.wait(20);
-    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar", diverName: "Bea" })));
-    // Another app changed both later still, and this device knows it, while its record has not taken a copy.
-    await inStore(phone, "sync", (records) => {
-      const values = { name: { value: "Ada", changedAt: BASE_MS + 90_000 }, "units.pressure": { value: "psi", changedAt: BASE_MS + 90_000 } };
-      records.put({ v: 1, value: { accountId: "account-1", values } }, "shared");
-    });
-    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
-    for (const shown of [await settings(phone), value(await phone.repo.exportAll()).settings]) expect(shown).toMatchObject({ pressureUnit: "psi", diverName: "Ada" });
-    expect((await settings(phone))?.diverName).toBe("Ada");
-  });
-
   it("keep the name of a device from before settings were shared, also when it goes to another account first", async () => {
     value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
     await phone.settle();
@@ -323,31 +296,40 @@ describe("the shared settings", () => {
     expect(value(await phone.repo.exportAll()).settings?.theme).toBe("system");
   });
 
-  it("share what an imported file brings where the account has none, but no name", async () => {
+  it("are not changed by an imported file on a device that syncs, whose other settings are", async () => {
     value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
     await phone.settle();
-    world.wait(5);
-    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "psi", theme: "light-hc", diverName: "Ada" })));
+    value(await phone.repo.keepThemeApart(true));
+    world.wait(20);
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar", theme: "light-hc", diverName: "Bea", idleGapThresholdSeconds: 1200 })));
     value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
     await phone.settle();
-    expect(held().map(({ name, value: stored }) => [name, stored])).toEqual([["theme", '"sunlight"'], ["units.pressure", '"psi"']]);
-    expect(await settings(phone)).toMatchObject({ theme: "light-hc", diverName: "Ada" });
+    expect(held()).toEqual([{ name: "units.pressure", value: '"psi"', at: BASE_MS, app: "choptima" }]);
+    for (const shown of [await settings(phone), value(await phone.repo.exportAll()).settings]) {
+      expect(shown).toMatchObject({ pressureUnit: "psi", idleGapThresholdSeconds: 1200 });
+      expect(shown).not.toHaveProperty("theme");
+      expect(shown).not.toHaveProperty("diverName");
+    }
+    expect(world.server.rows().map(({ body }) => body).join()).not.toMatch(/light-hc|Bea/);
   });
 
-  it("let the later choice in an imported file win, though this device heard of the older one after it", async () => {
-    value(await phone.repo.changeSettings(() => ({ pressureUnit: "bar" })));
+  it("are taken from a file by a new device that syncs already, as the account has them", async () => {
+    fromBlender("units.pressure", '"psi"', 5);
     await phone.settle();
-    fromBlender("units.pressure", '"psi"', BASE_MS + 10_000);
-    world.wait(15);
-    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar" })));
-    const file = value(await tablet.repo.exportAll());
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar", generation: "gen2" })));
+    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
+    expect(value(await phone.repo.exportAll()).settings).toMatchObject({ pressureUnit: "psi", generation: "gen2" });
+  });
+
+  it("restored from a file before the first sync give way to any the account has, and fill in the others", async () => {
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar", theme: "light-hc", diverName: "Ada" })));
+    fromBlender("units.pressure", '"psi"', 5);
     world.wait(5);
+    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "bar", theme: "light-hc", diverName: "Ada" });
     await phone.settle();
-    expect(await settings(phone)).toMatchObject({ pressureUnit: "psi" });
-    value(await phone.repo.importAll(file));
-    await phone.settle();
-    expect(held()).toEqual([{ name: "units.pressure", value: '"bar"', at: BASE_MS + 15_000, app: "choptima" }]);
-    expect(value(await phone.repo.exportAll()).settings).toMatchObject({ pressureUnit: "bar" });
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "psi", theme: "light-hc", diverName: "Ada" });
+    expect(held().map(({ name, at }) => [name, at])).toEqual([["name", 0], ["theme", 0], ["units.pressure", 5]]);
   });
 
   it("are in the first record that setup makes, so an export has the theme on screen", async () => {

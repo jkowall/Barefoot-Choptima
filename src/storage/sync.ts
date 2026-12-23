@@ -783,7 +783,7 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
      * has is kept. Without it, another account is refused. `started`: the account is new here.
      */
     beginAccount: (accountId: string, replace: boolean): Promise<R<"started" | "ready" | "other-account">> =>
-      write(["sync", "outbox", "unsent", "settings"], async (tx) => {
+      write(["sync", "outbox", "unsent", "settings", "device"], async (tx) => {
         const state = await stateIn(tx);
         if (!state.ok) return state;
         if (state.value?.accountId === accountId) return ok("ready" as const);

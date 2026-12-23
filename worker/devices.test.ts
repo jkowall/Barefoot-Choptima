@@ -1293,10 +1293,10 @@ describe("a file from a device that held changes", () => {
     value(await phone.repo.changeRunHeader(RUN, { buddy: "Bo" }));
     await settleAll([phone, tablet]);
     world.wait(10);
-    value(await tablet.repo.changeSettings(() => ({ theme: "system" })));
+    value(await tablet.repo.changeSettings(() => ({ idleGapThresholdSeconds: 1200 })));
     value(await tablet.repo.changeRunHeader(RUN, { surfacePressure: "1013" }));
     value(await phone.repo.importAll(await copyOf(tablet)));
-    expect(value(await phone.repo.readSettings())).toMatchObject({ diverName: "Ada", theme: "system" });
+    expect(value(await phone.repo.readSettings())).toMatchObject({ diverName: "Ada", idleGapThresholdSeconds: 1200 });
     expect(value(await phone.repo.readRunRecord(RUN))?.header).toMatchObject({ buddy: "Bo", surfacePressure: "1013" });
   });
 });

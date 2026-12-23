@@ -759,12 +759,10 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
           if (!result.ok) return result;
         }
         if (doc.settings !== undefined) {
-          const before = await getOne(tx, "settings", SETTINGS_KEY, asSettings);
-          if (!before.ok) return before;
-          const result = tally(await mergeIn(tx, "settings", doc.settings));
+          const settings = await shared.forImportIn(tx, doc.settings);
+          if (!settings.ok) return settings;
+          const result = tally(await mergeIn(tx, "settings", settings.value));
           if (!result.ok) return result;
-          const taken = await shared.importedIn(tx, doc.settings, before.value);
-          if (!taken.ok) return taken;
         }
         const stamps = [...doc.runEvents, ...doc.cellEvents].map((event) => event.hlc);
         const highest = stamps.reduce<Hlc | undefined>((max, stamp) => (max === undefined || stamp > max ? stamp : max), undefined);

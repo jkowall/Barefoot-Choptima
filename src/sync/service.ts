@@ -197,16 +197,8 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     if ("accountId" in account) {
       if (account.shown) report({ ...before, running: true });
       const result = await exclusive(
-        async (): Promise<SyncResult> => {
-          let replace = false;
-          if (consent?.replace === true) {
-            // Another tab can have moved this device while this one waited for its turn.
-            const now = await store.overview();
-            if (!now.ok) return { kind: "storage", error: now.error };
-            replace = stillAt(consent.from, now.value.state);
-          }
-          return runSync({ store, call, accountId: account.accountId, replace, passed, changed, progress, stopped: () => closed || interrupted });
-        },
+        // Another tab can have moved this device while this one waited for its turn, so storage compares again.
+        () => runSync({ store, call, accountId: account.accountId, replace: (consent?.replace === true ? consent.from : undefined) ?? false, passed, changed, progress, stopped: () => closed || interrupted }),
         reason === "asked",
       ).catch(() => ({ kind: "failed" as const }));
       if (result === "busy") {
@@ -241,6 +233,10 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       case "done":
         failures = 0;
         finishedAt = Date.now();
+        regularIn(REGULAR_MS);
+        return;
+      case "stopped":
+        // The look at the session follows, and may find nothing to do out of view.
         regularIn(REGULAR_MS);
         return;
       case "full":

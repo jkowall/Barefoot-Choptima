@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountClient } from "../auth";
 import type { SyncState } from "../storage";
-import type { Batch } from "../storage/sync";
+import type { Batch, Replace } from "../storage/sync";
 import type { CallResult } from "./call";
 import { AFTER_WRITE_MS, BUSY_MS, FIRST_RETRY_MS, FRESH_MS, LONGEST_WAIT_MS, REGULAR_MS, createSyncService, type Exclusive, type SyncStatus } from "./service";
 
@@ -22,20 +22,26 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     lockedElsewhere: false,
     lockRefused: false,
     /** Runs once a sync has the lock. */
+    /** Runs while a batch is read. */
+    beforeBatch: () => undefined as void,
     beforeWork: () => undefined as void,
+    /** Runs just before the transaction that names the account. */
+    beforeBegin: () => undefined as void,
     visible: true,
     statuses: [] as SyncStatus[],
   };
   const batch = () => ({ accountId: world.state?.accountId ?? "", deviceId: "d", cursor: 0, answers: 0, changes: [] as Batch["changes"] });
   const store = {
     overview: () => ok({ ...(world.state === undefined ? {} : { state: world.state }), waiting: world.waiting, held: [], seconds: [], unsent: [], notices: [] }),
-    beginAccount: (accountId: string, replace: boolean) => {
-      if (world.state !== undefined && world.state.accountId !== accountId && !replace) return ok("other-account" as const);
+    beginAccount: (accountId: string, replace: Replace) => {
+      world.beforeBegin();
+      const allowed = typeof replace === "object" ? replace.accountId === world.state?.accountId && replace.answers === world.state.answers : replace;
+      if (world.state !== undefined && world.state.accountId !== accountId && !allowed) return ok("other-account" as const);
       if (world.state?.accountId !== accountId) world.state = { accountId, cursor: 0, step: "pull", answers: 0 };
       return ok("ready" as const);
     },
     retryHeld: () => ok(0),
-    nextBatch: (_: string, sending = "all") => ok({ ...batch(), changes: world.waiting > 0 && sending === "all" ? [{ kind: "settings" as const, id: "s", hlc: "1", deleted: false, body: "{}" }] : [] }),
+    nextBatch: (_: string, sending = "all") => (world.beforeBatch(), ok({ ...batch(), changes: world.waiting > 0 && sending === "all" ? [{ kind: "settings" as const, id: "s", hlc: "1", deleted: false, body: "{}" }] : [] })),
     applyPage: (sent: Batch) => { if (sent.changes.length > 0) world.waiting = 0; return ok({ kind: "unchanged" as const, ended: true }); },
     fillOutbox: () => ok("filled" as const),
   };
@@ -272,12 +278,12 @@ describe("when this tab syncs", () => {
     world.session = undefined;
     await pass(2 * FIRST_RETRY_MS);
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
-    // Another tab moves the device away and back while the session's answer is on its way.
-    const begun = service.begin("a-2", true);
-    world.state = { ...synced, answers: 5 };
-    await begun;
+    // Another tab moves the device away and back at the last moment.
+    world.beforeBegin = () => { world.state = { ...synced, answers: 5 }; };
+    await service.begin("a-2", true);
+    world.beforeBegin = () => undefined;
     expect(world.statuses.at(-1)?.outcome).toBe("other-account");
-    expect(world.state.accountId).toBe("a-1");
+    expect(world.state?.accountId).toBe("a-1");
     // Another tab moves the device to a third account while this one waits for the lock.
     world.beforeWork = () => { world.state = { ...synced, accountId: "a-3" }; };
     await service.begin("a-2", true);
@@ -302,6 +308,20 @@ describe("when this tab syncs", () => {
     await checked;
     expect(world.calls).toHaveLength(2);
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
+  });
+
+  it("sends nothing of a batch that was being read when the account changed, and keeps its regular time out of view", async () => {
+    const { world, service } = setUp({ state: synced });
+    await service.now();
+    let checked: Promise<void> | undefined;
+    world.beforeBatch = () => { world.beforeBatch = () => undefined; world.visible = false; checked = service.check(); };
+    await pass(REGULAR_MS);
+    await checked;
+    expect(world.calls).toHaveLength(1);
+    world.visible = true;
+    await pass(REGULAR_MS);
+    expect(world.calls).toHaveLength(2);
+    service.close();
   });
 
   it("looks at the session after an account change, also when a sync was under way", async () => {

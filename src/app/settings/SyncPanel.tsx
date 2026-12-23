@@ -4,7 +4,7 @@
  * (documentation/sync.md sections 7 and 9.3).
  */
 import { useState } from "react";
-import type { HeldReason, UnsentEntry } from "../../storage";
+import type { HeldReason, SyncState, UnsentEntry } from "../../storage";
 import { Button, Callout, ConfirmDialog } from "../../ui";
 import { formatDateTime } from "../format";
 import { navigate } from "../hooks";
@@ -17,8 +17,8 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
   const sync = useApp((state) => state.sync);
   const { running, outcome } = useShownSyncStatus();
   const [confirming, setConfirming] = useState(false);
-  /** The move between two accounts that the diver chose and that did not begin. */
-  const [failed, setFailed] = useState<{ readonly from: string; readonly to: string } | undefined>(undefined);
+  /** The move that the diver chose and that did not begin: from sync's state as it was, to an account. */
+  const [failed, setFailed] = useState<{ readonly from: SyncState; readonly to: string } | undefined>(undefined);
   const state = sync?.state;
   const held = disabled || running;
 
@@ -42,13 +42,13 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
         <Callout actions={<Button disabled={held} onClick={() => setConfirming(true)} variant="secondary">{SYNC.otherAdd}</Button>} title={SYNC.otherTitle} tone="caution">
           <p>{SYNC.otherBody}</p>
         </Callout>
-        {failed?.from === state.accountId && failed.to === accountId && !running && <Callout announce title={SYNC.otherFailed} tone="caution" />}
+        {failed?.from.accountId === state.accountId && failed.from.answers === state.answers && failed.to === accountId && !running && <Callout announce title={SYNC.otherFailed} tone="caution" />}
         <ConfirmDialog
           body={<>{SYNC.otherConfirmBody.map((line) => <p key={line}>{line}</p>)}</>}
           confirmLabel={SYNC.otherConfirm}
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
-            const move = { from: state.accountId, to: accountId };
+            const move = { from: state, to: accountId };
             setConfirming(false);
             setFailed(undefined);
             void beginSync(accountId, true).then((moved) => { if (!moved) setFailed(move); });

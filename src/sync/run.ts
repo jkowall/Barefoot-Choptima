@@ -5,7 +5,7 @@
  */
 import type { Repository, StorageError } from "../storage";
 import type { SyncCall } from "./call";
-import type { Sending } from "../storage/sync";
+import type { Replace, Sending } from "../storage/sync";
 import { MAX_CHANGES_PER_PUSH, type VersionKey } from "./transport";
 
 /** Deletions tried one at a time in one sync, so that it stays well within the server's 60 calls a minute. */
@@ -29,7 +29,7 @@ export interface SyncRunOptions {
   /** The account the browser is signed in to, as the session said when the sync began. */
   readonly accountId: string;
   /** The diver chose to add this device's records to this account though it last synced with another. */
-  readonly replace?: boolean;
+  readonly replace?: Replace;
   /**
    * How many of the deletions that wait a full account refused one by one, kept from one sync to the
    * next so that each goes on where the last one stopped.
@@ -67,6 +67,8 @@ export async function runSync({ store, call, accountId, replace = false, passed 
     if (!next.ok) return { kind: "storage", error: next.error };
     // Another tab gave this device to another account meanwhile.
     if (next.value === undefined) return { kind: "account-changed" };
+    // Again, since reading the batch took time.
+    if (stopped()) return { kind: "stopped" };
     if (typeof sending === "object" && next.value.changes.length === 0) {
       passed.deletions = 0;
       sending = "nothing";

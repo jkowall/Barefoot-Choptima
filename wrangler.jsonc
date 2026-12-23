@@ -28,7 +28,7 @@
       // The accounts database that Barefoot Choptima, Blender, and Planner share.
       "binding": "DB",
       "database_name": "barefoot",
-      "database_id": "ID-OF-THE-NEW-DATABASE",
+      "database_id": "c4d3f5a0-9d34-449d-9033-f65ad60c434d",
       "migrations_dir": "migrations"
     }
   ],

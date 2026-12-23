@@ -782,9 +782,9 @@ describe("sessions and account deletion", () => {
     await me.signInWithApple("me-apple", true);
     const [mine, theirs] = [await accountId(me), await accountId(them)];
     for (const id of [mine, theirs]) {
-      db.raw.prepare("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES (?, 'theme', '\"dark\"', NULL, 'blender')").run(id);
-      db.raw.prepare("INSERT INTO email_choices (user_id, wanted, chosen, created_at, app, wording) VALUES (?, 1, 0, 1, 'choptima', 'Email me')").run(id);
-      db.raw.prepare("UPDATE identities SET email = provider || '@example.com', email_verified = 1, email_relay = 0 WHERE user_id = ?").run(id);
+      db.raw.prepare("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES (?, 'theme', '\"dark\"', 0, 'blender')").run(id);
+      db.raw.prepare("INSERT INTO email_choices (user_id, wanted, chosen, created_at, app, wording) VALUES (?, 1, 0, 1, 'choptima', '1')").run(id);
+      db.raw.prepare("UPDATE identities SET email = provider || '@example.com', email_verified = 1, email_is_relay = 0 WHERE user_id = ?").run(id);
     }
     expect((await me.write("/api/account/identities/apple", "DELETE")).status).toBe(200);
     expect(db.raw.prepare("SELECT email FROM identities WHERE user_id = ?").all(mine)).toEqual([{ email: "google@example.com" }]);

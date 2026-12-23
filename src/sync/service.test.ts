@@ -21,6 +21,8 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     answer: (): Promise<CallResult> => Promise.resolve({ kind: "page", page: { accepted: 0, cursor: 1, more: false, changes: [] } }),
     lockedElsewhere: false,
     lockRefused: false,
+    /** Runs once a sync has the lock. */
+    beforeWork: () => undefined as void,
     visible: true,
     statuses: [] as SyncStatus[],
   };
@@ -37,7 +39,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     applyPage: (sent: Batch) => { if (sent.changes.length > 0) world.waiting = 0; return ok({ kind: "unchanged" as const, ended: true }); },
     fillOutbox: () => ok("filled" as const),
   };
-  const exclusive: Exclusive = (work, wait) => (world.lockRefused ? Promise.reject(new Error("refused")) : world.lockedElsewhere && !wait ? Promise.resolve("busy" as const) : work());
+  const exclusive: Exclusive = (work, wait) => (world.lockRefused ? Promise.reject(new Error("refused")) : world.lockedElsewhere && !wait ? Promise.resolve("busy" as const) : (world.beforeWork(), work()));
   const service = createSyncService({
     store: store as never,
     call: (sent) => { world.calls.push(sent); return world.answer(); },
@@ -80,7 +82,7 @@ describe("when this tab syncs", () => {
     world.answer = () => (world.calls.at(-1)?.changes.length === 0 ? page() : Promise.resolve({ kind: "full" }));
     world.waiting = 1;
     await service.now();
-    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "full" });
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "full", fullAccount: "a-1" });
     // One call with everything, one with deletions alone.
     expect(world.calls).toHaveLength(2);
     service.written();
@@ -254,6 +256,64 @@ describe("when this tab syncs", () => {
     expect(world.calls).toHaveLength(before + 1);
     expect(world.calls.at(-1)?.accountId).toBe("a-2");
     expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "done" });
+    service.close();
+  });
+
+  it("uses an answer to leave an account for one try, and only for the account it was said of", async () => {
+    const { world, service } = setUp({ state: synced, account: "a-2" });
+    // Neither a refused lock nor a session without an answer lets a later try use it.
+    world.lockRefused = true;
+    await service.begin("a-2", true);
+    world.lockRefused = false;
+    await pass(FIRST_RETRY_MS);
+    expect(world.statuses.at(-1)?.outcome).toBe("other-account");
+    world.session = { ok: false, failure: "offline" };
+    await service.begin("a-2", true);
+    world.session = undefined;
+    await pass(2 * FIRST_RETRY_MS);
+    expect(world.statuses.at(-1)?.outcome).toBe("other-account");
+    // Another tab moves the device to a third account while this one waits for the lock.
+    world.beforeWork = () => { world.state = { ...synced, accountId: "a-3" }; };
+    await service.begin("a-2", true);
+    expect(world.statuses.at(-1)?.outcome).toBe("other-account");
+    expect(world.state?.accountId).toBe("a-3");
+    expect(world.calls).toEqual([]);
+    service.close();
+  });
+
+  it("looks at the session after an account change, also when a sync was under way", async () => {
+    const { world, service } = setUp({ state: synced });
+    await service.now();
+    const page = world.answer;
+    let answer: () => void = () => undefined;
+    world.answer = () => new Promise((resolve) => { answer = () => void page().then(resolve); });
+    await pass(REGULAR_MS);
+    world.account = undefined;
+    const checked = service.check();
+    answer();
+    await checked;
+    // The one under way, and none after the sign-out.
+    expect(world.calls).toHaveLength(2);
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "signed-out" });
+  });
+
+  it("keeps the wait of a full account through a write and a hidden tab, and tries soon after another tab had the turn", async () => {
+    const { world, service } = setUp({ state: synced });
+    const page = world.answer;
+    world.answer = () => (world.calls.at(-1)?.changes.length === 0 ? page() : Promise.resolve({ kind: "full" }));
+    world.waiting = 1;
+    await service.now();
+    service.written();
+    world.visible = false;
+    service.leaving();
+    await pass(LONGEST_WAIT_MS - 1);
+    expect(world.calls).toHaveLength(2);
+    world.lockedElsewhere = true;
+    await pass(1);
+    expect(world.calls).toHaveLength(2);
+    world.lockedElsewhere = false;
+    await pass(BUSY_MS);
+    expect(world.calls).toHaveLength(4);
     service.close();
   });
 

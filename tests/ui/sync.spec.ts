@@ -433,11 +433,12 @@ test("two open devices follow each other with nothing pressed, and one that was 
   // Once it syncs, the regular syncs leave Account as it is, and look at nothing but the records.
   const group = await accountGroup(tablet.page);
   await expect(group).toContainText("This device syncs by itself while the app is open.");
+  const times = group.locator("dl.bf-account__times").first();
+  const synced = await times.innerText();
   const before = tablet.calls.length;
-  const looked = tablet.page.waitForResponse("**/api/sync");
   await tablet.page.clock.runFor(61_000);
-  await (await looked).finished();
-  await tablet.page.clock.runFor(1_000);
+  // The time of the last sync moves on once the whole of it is over.
+  await expect(times).not.toHaveText(synced, { useInnerText: true });
   expect(tablet.calls.slice(before)).toEqual(["POST /api/sync"]);
   await expect(group.getByRole("button", { name: "Sync now" })).toBeEnabled();
 

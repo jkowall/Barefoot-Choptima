@@ -16,11 +16,12 @@ import { reload, reloadSync, useApp } from "./store";
 /** This tab's own view of the sync: whether one runs, and how the last one ended. What is stored is in `useApp`'s `sync`. */
 export const useSyncStatus = create<SyncStatus>(() => ({ running: false }));
 
-/** The same, for a screen. Another tab, or a deletion, can clear all that waited since this tab found the account full. */
+/** The same, for a screen. Since this tab found the account full, another tab or a deletion can have cleared all that waited, or another tab can have moved this device to another account. */
 export function useShownSyncStatus(): SyncStatus {
   const status = useSyncStatus();
   const waiting = useApp((state) => state.sync?.waiting);
-  return status.outcome === "full" && waiting === 0 ? { running: status.running } : status;
+  const accountId = useApp((state) => state.sync?.state?.accountId);
+  return status.outcome === "full" && (waiting === 0 || status.fullAccount !== accountId) ? { running: status.running } : status;
 }
 
 let service: SyncService | undefined;

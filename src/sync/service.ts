@@ -18,6 +18,8 @@ export interface SyncStatus {
   /** A sync the diver asked for, or the first one, is under way. The regular ones are too frequent to show. */
   readonly running: boolean;
   readonly outcome?: SyncOutcome;
+  /** With `full`: the account that was. Another tab can have moved this device to one with room. */
+  readonly fullAccount?: string;
   readonly storageError?: StorageError;
 }
 
@@ -70,7 +72,8 @@ const WAITS_FOR_DIVER: readonly SyncOutcome[] = ["signed-out", "off", "other-acc
 /** Endings a later try gets past by itself, so what the diver agreed to still stands. */
 const AGREED_WHILE: readonly SyncOutcome[] = ["offline", "server", "rate-limited", "storage", "failed"];
 
-type Consent = { readonly accountId: string; readonly replace: boolean };
+/** `replace`: to leave `from`, the account this device synced with when the diver said so, and no other. */
+type Consent = { readonly accountId: string; readonly replace: false } | { readonly accountId: string; readonly replace: true; readonly from: string | undefined };
 /** Why a sync is tried: something was written, the regular time or a return came, or the diver asked. */
 type Reason = "written" | "regular" | "asked";
 
@@ -87,15 +90,19 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   let nextRegularAt: number | undefined;
   let closed = false;
   let status: SyncStatus = { running: false };
-  /** What the diver agreed to and no call could begin yet, as when the server did not answer. */
-  let agreed: Consent | undefined;
+  /**
+   * The account the diver agreed to start with, while no call could begin, as when the server did not
+   * answer. Never an answer to leave another account: that one is good for a single try, since another
+   * tab can move this device again before the next.
+   */
+  let agreed: Consent & { readonly replace: false } | undefined;
   /**
    * The last sync went through, so the next one that nobody asked for takes the account from sync's
    * state and leaves out the look at the session: the server checks the account of every call.
    */
   let accountConfirmed = false;
-  /** The account that was full. Another tab can have moved this device to one with room. */
-  let fullAccount: string | undefined;
+  /** The account that was full, and until when no sync but one the diver asks for tries it again. */
+  let full: { readonly accountId: string; readonly until: number } | undefined;
   /** Syncs the diver asked for that wait for the one under way. It reads as running until theirs has had its turn. */
   let asking = 0;
 
@@ -140,7 +147,10 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     if (!again && reason === "written" && waiting === 0 && state?.step === "push") return undefined;
     if (!again && reason === "regular" && !visible() && waiting === 0) return undefined;
     // It would send the same batch again to be refused.
-    if (reason !== "asked" && status.outcome === "full" && state?.accountId === fullAccount && nextRegularAt !== undefined && Date.now() < nextRegularAt) return undefined;
+    if (reason !== "asked" && full !== undefined && state?.accountId === full.accountId && Date.now() < full.until) {
+      nextRegularAt = full.until;
+      return undefined;
+    }
     const shown = reason === "asked" || state?.step !== "push";
     if (accountConfirmed && !shown && state !== undefined && consent === undefined) return { accountId: state.accountId, shown };
     const signedIn = await session();
@@ -152,15 +162,15 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     const { accountId } = signedIn.value;
     // What the diver agreed to was said of one account. Another tab may have signed in to another since.
     if (consent !== undefined && consent.accountId !== accountId) return { running: false, outcome: "account-changed" };
-    if (state !== undefined && state.accountId !== accountId && consent?.replace !== true) return { running: false, outcome: "other-account" };
+    if (state !== undefined && state.accountId !== accountId && !(consent?.replace === true && consent.from === state.accountId)) return { running: false, outcome: "other-account" };
     return { accountId, shown };
   }
 
   /** `again`: the last call of this sync found another account, so the session is looked at now. */
   async function sync(reason: Reason, given: Consent | undefined, again = false): Promise<void> {
     const before = status;
-    if (given !== undefined) agreed = given;
-    const consent = agreed;
+    if (given !== undefined) agreed = given.replace ? undefined : given;
+    const consent = given ?? agreed;
     const account = await accountFor(reason, consent, again);
     if (closed) return;
     if ((account === "not-started" || account === undefined) && status.running) report({ ...status, running: false });
@@ -170,14 +180,24 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       return;
     }
     if (account === undefined) {
-      if (nextRegularAt !== undefined && visible()) schedule(Math.max(0, nextRegularAt - Date.now()), "regular");
+      // Out of view only a time still ahead is kept: past it, the return to the app starts the next.
+      if (nextRegularAt !== undefined && (visible() || Date.now() < nextRegularAt)) schedule(Math.max(0, nextRegularAt - Date.now()), "regular");
       return;
     }
     let ended: SyncStatus;
     if ("accountId" in account) {
       if (account.shown) report({ ...before, running: true });
       const result = await exclusive(
-        () => runSync({ store, call, accountId: account.accountId, replace: consent?.replace ?? false, passed, changed, progress, stopped: () => closed }),
+        async (): Promise<SyncResult> => {
+          let replace = false;
+          if (consent?.replace === true) {
+            // Another tab can have moved this device while this one waited for its turn.
+            const now = await store.overview();
+            if (!now.ok) return { kind: "storage", error: now.error };
+            replace = now.value.state?.accountId === consent.from;
+          }
+          return runSync({ store, call, accountId: account.accountId, replace, passed, changed, progress, stopped: () => closed });
+        },
         reason === "asked",
       ).catch(() => ({ kind: "failed" as const }));
       if (result === "busy") {
@@ -188,16 +208,12 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
         return;
       }
       accountConfirmed = result.kind === "done";
-      fullAccount = result.kind === "full" ? account.accountId : undefined;
-      // What the diver agreed to is used up once sync's state names the account, before anything else is
-      // tried: after that another tab can have moved this device again, and only a new answer may undo it.
-      if (agreed !== undefined) {
-        const stored = result.kind === "storage" || result.kind === "failed" ? await store.overview() : undefined;
-        if (stored === undefined || (stored.ok && stored.value.state?.accountId === agreed.accountId)) agreed = undefined;
-      }
+      full = result.kind === "full" ? { accountId: account.accountId, until: Date.now() + LONGEST_WAIT_MS } : undefined;
+      // Once a sync began, sync's state says which account the diver agreed to.
+      if (result.kind !== "storage" && result.kind !== "failed") agreed = undefined;
       // The session says whether to ask the diver about another account. Once: the next one waits as after any failure.
       if (result.kind === "account-changed" && !again && !closed) return sync(reason, undefined, true);
-      ended = { running: false, outcome: result.kind, ...(result.kind === "storage" ? { storageError: result.error } : {}) };
+      ended = { running: false, outcome: result.kind, ...(result.kind === "storage" ? { storageError: result.error } : {}), ...(result.kind === "full" ? { fullAccount: account.accountId } : {}) };
     } else {
       accountConfirmed = false;
       ended = account;
@@ -272,9 +288,18 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   }
 
   return {
-    begin: (accountId, replace) => attempt("asked", { accountId, replace }),
+    async begin(accountId, replace) {
+      if (!replace) return attempt("asked", { accountId, replace });
+      const overview = await store.overview();
+      return attempt("asked", { accountId, replace, from: overview.ok ? overview.value.state?.accountId : undefined });
+    },
     now: () => attempt("asked"),
-    check: () => attempt("regular"),
+    async check() {
+      // One under way can have been answered before the change, and says nothing of the account since.
+      while (current !== undefined) await current;
+      accountConfirmed = false;
+      return attempt("regular");
+    },
     written() {
       if (!writesWait()) schedule(AFTER_WRITE_MS, "written");
     },

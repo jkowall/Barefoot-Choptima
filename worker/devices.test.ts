@@ -1,4 +1,5 @@
 /** Two and more devices through the real Worker: documentation/sync.md section 11.1. */
+import { DELETION_SPARE_BYTES } from "../src/sync/transport";
 import * as fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addNote, completeStep, foldRun, reopenStep, resumeRun, runStanding, skipStep } from "../src/engine";
@@ -227,6 +228,85 @@ describe("pushing", () => {
 function value2(device: Device): string {
   return device.sent[0]?.deviceId ?? "";
 }
+
+describe("a full account", () => {
+  const held = () => (world.server.db.raw.prepare("SELECT bytes FROM record_usage").get() as { readonly bytes: number }).bytes;
+
+  it("keeps what is new on its device, still brings what others sent, and goes on once a deletion makes room", async () => {
+    const [phone, tablet] = [await world.device("phone"), await world.device("tablet")];
+    const large = await addCell(phone, "large");
+    await editCell(phone, large, { notes: "n".repeat(20_000) });
+    await phone.settle();
+    await tablet.settle();
+    await addCell(tablet, "from-tablet");
+    await tablet.settle();
+    world.server.setAccountBytes(held() + 100);
+
+    const kept = await addCell(phone, "kept");
+    expect(await phone.sync()).toEqual({ kind: "full" });
+    // The other device's cell came, and what is new here waits.
+    expect(value(await phone.repo.listCellRecords()).map((cell) => cell.serial).sort()).toEqual(["from-tablet", "kept", "large"]);
+    expect((await overview(phone)).waiting).toBeGreaterThan(0);
+    expect(world.server.rows().some((row) => row.id === kept)).toBe(false);
+    // Nothing changed: it says the same again.
+    expect(await phone.sync()).toEqual({ kind: "full" });
+
+    value(await phone.repo.deleteCell(large));
+    expect(await phone.sync()).toEqual({ kind: "done" });
+    expect((await overview(phone)).waiting).toBe(0);
+    await tablet.settle();
+    expect(await shared(tablet)).toEqual(await shared(phone));
+  });
+
+  it("far past its limit still takes what makes it smaller, and brings what others sent when it takes nothing", async () => {
+    const [phone, tablet] = [await world.device("phone"), await world.device("tablet")];
+    const large = await addCell(phone, "large");
+    await editCell(phone, large, { notes: "n".repeat(20_000) });
+    await phone.settle();
+    await addCell(tablet, "from-tablet");
+    await tablet.settle();
+    world.server.setAccountBytes(held() - DELETION_SPARE_BYTES - 1);
+
+    // A deletion of what the server never had makes nothing smaller there.
+    value(await phone.repo.deleteCell(await addCell(phone, "never sent")));
+    expect(await phone.sync()).toEqual({ kind: "full" });
+    expect(value(await phone.repo.listCellRecords()).map((cell) => cell.serial)).toContain("from-tablet");
+
+    value(await phone.repo.deleteCell(large));
+    await phone.sync();
+    expect(world.server.rows().filter((row) => row.id === large).map((row) => row.deleted)).toEqual([1]);
+  });
+
+  it.each([5, 60])("far past its limit still takes a deletion that makes room when it waits behind %i that do not", async (useless) => {
+    const phone = await world.device("phone");
+    const large = await addCell(phone, "large");
+    await editCell(phone, large, { notes: "n".repeat(1_000) });
+    await phone.settle();
+    for (let n = 0; n < useless; n += 1) value(await phone.repo.deleteCell(await addCell(phone, `never sent ${String(n)}`)));
+    value(await phone.repo.deleteCell(large));
+    world.server.setAccountBytes(held() - DELETION_SPARE_BYTES - 1);
+    // All in one push would make the account larger. One at a time, each sync goes on where the last one stopped.
+    for (let n = 0; n < 5; n += 1) {
+      const before = phone.sent.length;
+      expect(await phone.sync()).toEqual({ kind: "full" });
+      expect(phone.sent.length - before).toBeLessThan(45);
+    }
+    expect(world.server.rows().filter((row) => row.id === large).map((row) => row.deleted)).toEqual([1]);
+  });
+
+  it("is not called full when another device's deletion took away all that waited", async () => {
+    const [phone, tablet] = [await world.device("phone"), await world.device("tablet")];
+    const cell = await addCell(phone, "S1");
+    await phone.settle();
+    await tablet.settle();
+    value(await tablet.repo.deleteCell(cell));
+    await tablet.settle();
+    await editCell(phone, cell, { notes: "too late" });
+    world.server.setAccountBytes(1);
+    expect(await phone.sync()).toEqual({ kind: "done" });
+    expect((await overview(phone)).waiting).toBe(0);
+  });
+});
 
 describe("the account", () => {
   it("another tab signs in to another account between the look at the session and the call: nothing is stored, returned, or lost", async () => {

@@ -23,7 +23,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     visible: true,
     statuses: [] as SyncStatus[],
   };
-  const batch = () => ({ accountId: world.state?.accountId ?? "", deviceId: "d", cursor: 0, answers: 0, changes: [] });
+  const batch = () => ({ accountId: world.state?.accountId ?? "", deviceId: "d", cursor: 0, answers: 0, changes: [] as Batch["changes"] });
   const store = {
     overview: () => ok({ ...(world.state === undefined ? {} : { state: world.state }), waiting: world.waiting, held: [], seconds: [], unsent: [], notices: [] }),
     beginAccount: (accountId: string, replace: boolean) => {
@@ -32,8 +32,8 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
       return ok("ready" as const);
     },
     retryHeld: () => ok(0),
-    nextBatch: () => ok(batch()),
-    applyPage: () => { world.waiting = 0; return ok({ kind: "unchanged" as const, ended: true }); },
+    nextBatch: (_: string, sending = "all") => ok({ ...batch(), changes: world.waiting > 0 && sending === "all" ? [{ kind: "settings" as const, id: "s", hlc: "1", deleted: false, body: "{}" }] : [] }),
+    applyPage: (sent: Batch) => { if (sent.changes.length > 0) world.waiting = 0; return ok({ kind: "unchanged" as const, ended: true }); },
     fillOutbox: () => ok("filled" as const),
   };
   const exclusive: Exclusive = (work, wait) => (world.lockedElsewhere && !wait ? Promise.resolve("busy" as const) : work());
@@ -43,7 +43,7 @@ function setUp(options: { readonly state?: SyncState; readonly account?: string 
     session: () => {
       world.sessions += 1;
       if (world.session !== undefined) return Promise.resolve(world.session);
-      return ok(world.account === undefined ? { signedIn: false } : { signedIn: true, sessionId: "s", accountId: world.account, providers: [] });
+      return ok(world.account === undefined ? { signedIn: false } : { signedIn: true, sessionId: "s", accountId: world.account, confirmed: true, providers: [] });
     },
     exclusive,
     changed: () => undefined,
@@ -70,6 +70,26 @@ describe("when this tab syncs", () => {
     expect(world.sessions).toBe(0);
     expect(world.calls).toEqual([]);
     expect(world.statuses).toEqual([]);
+  });
+
+  it("waits for the regular time when the account is full, whatever is written, unless the diver asks", async () => {
+    const { world, service } = setUp();
+    world.state = synced;
+    const page = world.answer;
+    world.answer = () => (world.calls.at(-1)?.changes.length === 0 ? page() : Promise.resolve({ kind: "full" }));
+    world.waiting = 1;
+    await service.now();
+    expect(world.statuses.at(-1)).toEqual({ running: false, outcome: "full" });
+    // One call with everything, one with deletions alone.
+    expect(world.calls).toHaveLength(2);
+    service.written();
+    await pass(REGULAR_MS - 1);
+    expect(world.calls).toHaveLength(2);
+    await pass(1);
+    expect(world.calls).toHaveLength(4);
+    await service.now();
+    expect(world.calls).toHaveLength(6);
+    service.close();
   });
 
   it("starts for the account the diver saw, and then goes on every few minutes", async () => {

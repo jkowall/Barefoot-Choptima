@@ -20,18 +20,24 @@ export const SESSION_COOKIE = "__Host-choptima_session";
 export const SESSION_APP = "choptima";
 export const SESSION_DAYS = 90;
 const DAY_MS = 86_400_000;
+/** A sign-in, or a confirmation of it, this recent allows what needs a fresh one: linking a method, deleting the account. */
+export const FRESH_SIGN_IN_MS = 600_000;
 /** last_seen_at is written at most this often, to keep reads from turning into writes. */
 const LAST_SEEN_RESOLUTION_MS = 3_600_000;
 
 export interface Session {
   readonly id: string;
   readonly userId: string;
+  /** Whether the person signed in, or confirmed it, within FRESH_SIGN_IN_MS. */
+  readonly confirmed: boolean;
 }
 
 interface SessionRow {
   id: string;
   user_id: string;
   app: string | null;
+  created_at: number;
+  confirmed_at: number | null;
   expires_at: number;
   last_seen_at: number;
 }
@@ -45,7 +51,7 @@ export async function createSession(env: Env, userId: string, now: number): Prom
     .bind(id, userId, await sha256Base64Url(token), SESSION_APP, now, now, now + SESSION_DAYS * DAY_MS)
     .run();
   const cookie = hostCookie(SESSION_COOKIE, token, { maxAgeSeconds: SESSION_DAYS * 86_400, sameSite: "Lax" });
-  return { session: { id, userId }, cookie };
+  return { session: { id, userId, confirmed: true }, cookie };
 }
 
 /**
@@ -56,7 +62,7 @@ export async function createSession(env: Env, userId: string, now: number): Prom
 export async function currentSession(env: Env, request: Request, now: number): Promise<Session | null> {
   const token = readCookie(request, SESSION_COOKIE);
   if (token === null || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const row = await env.DB.prepare("SELECT id, user_id, app, expires_at, last_seen_at FROM sessions WHERE token_hash = ? AND (app = ? OR app IS NULL)")
+  const row = await env.DB.prepare("SELECT id, user_id, app, created_at, confirmed_at, expires_at, last_seen_at FROM sessions WHERE token_hash = ? AND (app = ? OR app IS NULL)")
     .bind(await sha256Base64Url(token), SESSION_APP)
     .first<SessionRow>();
   if (row === null) return null;
@@ -68,5 +74,5 @@ export async function currentSession(env: Env, request: Request, now: number): P
   if (now - row.last_seen_at >= LAST_SEEN_RESOLUTION_MS) {
     await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, row.id).run();
   }
-  return { id: row.id, userId: row.user_id };
+  return { id: row.id, userId: row.user_id, confirmed: now - (row.confirmed_at ?? row.created_at) < FRESH_SIGN_IN_MS };
 }

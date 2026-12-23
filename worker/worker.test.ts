@@ -605,6 +605,108 @@ describe("sessions and account deletion", () => {
     expect(apps()).toEqual([{ id, app: "choptima" }, { id: "theirs", app: null }]);
   });
 
+  describe("a fresh sign-in", () => {
+    const OLD = 600_000;
+    /** Signs in again with `provider` as `subject`, to confirm the session the browser carries. */
+    async function confirm(browser: Browser, provider: "google" | "apple", subject: string): Promise<Response> {
+      const start = await browser.request(`/api/auth/${provider}/start?confirm=1&session=${await browser.sessionId()}`);
+      expect(start.status).toBe(302);
+      const params = new URL(start.headers.get("location")!).searchParams;
+      const [state, nonce] = [params.get("state")!, params.get("nonce")!];
+      if (provider === "google") {
+        nextGoogleToken = () => google.sign(idClaims("https://accounts.google.com", "google-client", subject, nonce));
+        return browser.request(`/api/auth/google/callback?state=${state}&code=c`);
+      }
+      const form = new URLSearchParams({ state, id_token: await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", subject, nonce)) });
+      return browser.request("/api/auth/apple/callback", { method: "POST", body: form, origin: "https://appleid.apple.com" });
+    }
+    const confirmed = async (browser: Browser) => ((await (await browser.request("/api/auth/session")).json()) as { confirmed: boolean }).confirmed;
+
+    it("is needed to delete the account and to link a method, once ten minutes have passed", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      clock += OLD - 1;
+      expect(await confirmed(browser)).toBe(true);
+      clock += 1;
+      expect(await confirmed(browser)).toBe(false);
+      const refused = await browser.write("/api/account", "DELETE");
+      expect([refused.status, await refused.json()]).toEqual([403, { error: "confirm-first" }]);
+      const link = await browser.request(await browser.startPath("apple", true));
+      expect(outcome(link)).toBe("confirm-first");
+      expect(link.headers.getSetCookie()).toEqual([]);
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 1 });
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM oauth_transactions").get()).toEqual({ n: 0 });
+      // Everything else goes on.
+      expect((await browser.request("/api/account/sessions")).status).toBe(200);
+    });
+
+    it("comes from any linked method, on the same session, and lasts ten minutes", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      expect(outcome(await browser.signInWithApple("a-sub", true))).toBe("linked");
+      const id = await browser.sessionId();
+      for (const [provider, subject] of [["google", "g-sub"], ["apple", "a-sub"]] as const) {
+        clock += OLD;
+        expect(await confirmed(browser)).toBe(false);
+        const answer = await confirm(browser, provider, subject);
+        expect(outcome(answer)).toBe("confirmed");
+        expect(answer.headers.getSetCookie()).toEqual([]);
+        expect(await confirmed(browser)).toBe(true);
+      }
+      expect(await browser.sessionId()).toBe(id);
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 1 });
+      expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
+    });
+
+    it("does not come from a sign-in that is not linked to the account, new or another account's, and links none", async () => {
+      await new Browser().signInWithApple("someone");
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      clock += OLD;
+      for (const [provider, subject] of [["google", "other-google"], ["apple", "someone"], ["apple", "new-apple"]] as const) {
+        expect(outcome(await confirm(browser, provider, subject))).toBe("confirm-other");
+        expect(await confirmed(browser)).toBe(false);
+      }
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM identities").get()).toEqual({ n: 2 });
+      expect((await browser.write("/api/account", "DELETE")).status).toBe(403);
+    });
+
+    it("is stored apart from a link, so that a Worker that does not know it links nothing", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const id = await browser.sessionId();
+      await browser.request(`/api/auth/apple/start?confirm=1&session=${id}`);
+      expect(db.raw.prepare("SELECT link_session_id, confirm_session_id FROM oauth_transactions").all()).toEqual([{ link_session_id: null, confirm_session_id: id }]);
+    });
+
+    it("ends with the session that asked for it", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const start = await browser.request(`/api/auth/google/start?confirm=1&session=${await browser.sessionId()}`);
+      const params = new URL(start.headers.get("location")!).searchParams;
+      nextGoogleToken = () => google.sign(idClaims("https://accounts.google.com", "google-client", "g-sub", params.get("nonce")!));
+      await browser.write("/api/auth/signout", "POST");
+      expect(outcome(await browser.request(`/api/auth/google/callback?state=${params.get("state")!}&code=c`))).toBe("expired");
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+    });
+
+    it("on one device allows nothing on another", async () => {
+      const [left, mine] = [new Browser(), new Browser()];
+      await left.signInWithGoogle("g-sub");
+      await mine.signInWithGoogle("g-sub");
+      clock += OLD;
+      expect(outcome(await confirm(mine, "google", "g-sub"))).toBe("confirmed");
+      expect((await left.write("/api/account", "DELETE")).status).toBe(403);
+    });
+
+    it("is asked for only by the browser's own session", async () => {
+      const browser = new Browser();
+      expect(outcome(await browser.request("/api/auth/google/start?confirm=1&session=x"))).toBe("signed-out");
+      await browser.signInWithGoogle("g-sub");
+      expect(outcome(await browser.request("/api/auth/google/start?confirm=1&session=x"))).toBe("session-changed");
+    });
+  });
+
   it("cannot revoke a session of another account", async () => {
     const mine = new Browser();
     const theirs = new Browser();
@@ -1178,6 +1280,89 @@ describe("sync transport", () => {
     });
   });
 
+  describe("what an account may hold", () => {
+    const usage = () => (db.raw.prepare("SELECT bytes FROM record_usage").get() as { bytes: number } | undefined)?.bytes;
+    const counted = () => (db.raw.prepare("SELECT COALESCE(SUM(512 + COALESCE(LENGTH(CAST(body AS BLOB)), 0)), 0) AS bytes FROM record_versions").get() as { bytes: number }).bytes;
+
+    it("is counted exactly through new versions, retries, and deletions", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const pushes = [
+        [change("runRecord", "r1", "0001", "\"\u00e9\u00e9\""), { ...change("runEvent", "e1", "0002", "{}"), parent: "r1" }, change("cellRecord", "c1", "0003")],
+        // A retry, a second version of a stored record, and one entry twice.
+        [change("runRecord", "r1", "0001", "\"\u00e9\u00e9\""), change("runRecord", "r1", "0004", "[1]"), change("runRecord", "r1", "0004", "[1]")],
+        // A deletion takes the record's versions and its events along, one that came with it included.
+        [{ ...change("runEvent", "e2", "0005", "{}"), parent: "r1" }, change("runRecord", "r1", "0006", null)],
+        [change("runRecord", "r1", "0006", null), change("runRecord", "r1", "0007", "[2]")],
+      ];
+      for (const changes of pushes) {
+        await sync(browser, { deviceId: "d1", cursor: 0, changes });
+        expect(usage()).toBe(counted());
+      }
+      expect(usage()).toBeGreaterThan(0);
+    });
+
+    it("refuses a push past the limit whole, and takes reads, retries, and deletions", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      const limited = async (changes: unknown[], accountBytes = 1200) => {
+        const cookie = `__Host-choptima_session=${browser.cookies.get("__Host-choptima_session")!}`;
+        const { accountId } = (await (await browser.request("/api/auth/session")).json()) as { accountId: string };
+        return handle(
+          new Request(`${ORIGIN}/api/sync`, { method: "POST", headers: { cookie, origin: ORIGIN, [ACCOUNT_HEADER]: accountId }, body: JSON.stringify({ deviceId: "d1", cursor: 0, changes }) }),
+          makeEnv(),
+          { now: () => clock, fetch: fakeFetch, accountBytes },
+        );
+      };
+      const first = [change("cellRecord", "c1", "0001", "{}"), change("cellRecord", "c2", "0002", "{}")];
+      expect((await limited(first)).status).toBe(200);
+      const before = usage();
+
+      const refused = await limited([change("cellRecord", "c3", "0003", "{}"), change("cellRecord", "c4", "0004", "{}")]);
+      expect([refused.status, await refused.json()]).toEqual([507, { error: "storage-full" }]);
+      expect(usage()).toBe(before);
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM record_versions").get()).toEqual({ n: 2 });
+
+      expect((await limited([])).status).toBe(200);
+      expect((await limited(first)).status).toBe(200);
+      // Full to the last byte: a deletion alone still goes in, and makes room.
+      expect((await limited([change("cellRecord", "c1", "0005", null)], before)).status).toBe(200);
+      expect(usage()).toBe(counted());
+    });
+
+    it("is counted again before a push is refused, so that a Worker that did not count leaves nothing wrong", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{}")] });
+      // As after deletions that were not counted.
+      db.raw.exec("UPDATE record_usage SET bytes = 1000000000");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002", "{}")] });
+      expect(usage()).toBe(counted());
+    });
+
+    it("goes with the account", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{}")] });
+      expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
+      expect(usage()).toBeUndefined();
+    });
+
+    it("starts with what a Worker before the count stored, and is nobody's records but the account's own", async () => {
+      const browser = new Browser();
+      await browser.signInWithGoogle("g-sub");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{}")] });
+      const other = new Browser();
+      await other.signInWithGoogle("other");
+      await sync(other, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c1", "0001", "{\"a\":1}")] });
+      db.raw.exec("DELETE FROM record_usage");
+      await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002", "{}")] });
+      expect(usage()).toBe(2 * 514);
+      await sync(other, { deviceId: "d1", cursor: 0, changes: [change("cellRecord", "c2", "0002", "{}")] });
+      expect(db.raw.prepare("SELECT bytes FROM record_usage ORDER BY bytes").all()).toEqual([{ bytes: 1028 }, { bytes: 1033 }]);
+    });
+  });
+
   it("finds what a push touches by its key, never by reading all the account holds", async () => {
     const browser = new Browser();
     await browser.signInWithGoogle("g-sub");
@@ -1188,7 +1373,7 @@ describe("sync transport", () => {
       return prepare(sql);
     };
     await sync(browser, { deviceId: "d1", cursor: 0, changes: [change("runRecord", "r1", "0001", null), change("cellRecord", "c1", "0002")] });
-    const versions = [...statements].filter((sql) => sql.includes("record_versions") && !sql.startsWith("SELECT MAX(seq)")); // The highest is the index's last entry.
+    const versions = [...statements].filter((sql) => sql.includes("record_versions") && !sql.startsWith("SELECT MAX(seq)") && !sql.startsWith("INSERT INTO record_usage")); // The highest is the index's last entry, and the count of all is made once.
     expect(versions.length).toBeGreaterThanOrEqual(5);
     const plan = versions.flatMap((sql) => (db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { readonly detail: string }[]).map((row) => row.detail));
     const touches = plan.filter((line) => /^(SEARCH|SCAN) (record_versions|stored|gone)\b/.test(line));

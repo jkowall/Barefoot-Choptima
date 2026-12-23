@@ -7,7 +7,7 @@
 import type { RunHold, SyncOverview } from "../storage";
 import { Button, Callout } from "../ui";
 import { navigate } from "./hooks";
-import { useSyncStatus } from "./sync";
+import { useShownSyncStatus } from "./sync";
 import { dismissCellNotice, dismissReopened, openSettingsSection, useApp, type LoadedRun } from "./store";
 import { SYNC } from "./words";
 
@@ -19,15 +19,15 @@ export function hasSyncIssues(sync: SyncOverview | undefined): boolean {
 /** Today's one line about sync: that it waits for the diver, or that some records did not get through. */
 export function SyncLine() {
   const sync = useApp((state) => state.sync);
-  const { outcome } = useSyncStatus();
-  const waitsForDiver = outcome === "signed-out" || outcome === "other-account" || outcome === "stamp-reused";
+  const { outcome } = useShownSyncStatus();
+  const waitsForDiver = outcome === "signed-out" || outcome === "other-account" || outcome === "stamp-reused" || outcome === "full";
   const issues = hasSyncIssues(sync);
   if (sync?.state === undefined ? !issues : !waitsForDiver && !issues) return null;
   const paused = sync?.state !== undefined && waitsForDiver;
   return (
     <Callout
       actions={<Button onClick={() => { openSettingsSection("account"); navigate("settings"); }} variant="secondary">{SYNC.toAccount}</Button>}
-      title={!paused ? SYNC.todayIssues : outcome === "stamp-reused" ? SYNC.todayStoppedTitle : SYNC.todayPausedTitle}
+      title={!paused ? SYNC.todayIssues : outcome === "stamp-reused" ? SYNC.todayStoppedTitle : outcome === "full" ? SYNC.todayFullTitle : SYNC.todayPausedTitle}
       tone="caution"
     >
       {paused && <p>{SYNC.outcomes[outcome]}</p>}

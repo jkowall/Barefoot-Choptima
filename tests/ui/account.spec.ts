@@ -14,6 +14,10 @@ interface FakeAccount {
   /** The session the browser's cookie carries. Another tab signing in changes it. */
   sessionId: string;
   accountId: string;
+  /** Whether the session's last sign-in is recent enough to link a method or delete the account. */
+  confirmed: boolean;
+  /** What signing in again ends as. */
+  confirmsAs: "confirmed" | "confirm-other";
   /** When set, the next request to this "METHOD /path" is answered by it instead (once). */
   readonly once: Map<string, (route: Route) => Promise<void>>;
   providers: string[];
@@ -31,6 +35,8 @@ function signedInAccount(): FakeAccount {
     signedIn: true,
     sessionId: "s-this",
     accountId: "a-this",
+    confirmed: true,
+    confirmsAs: "confirmed",
     once: new Map(),
     providers: ["google"],
     sessions: [
@@ -70,9 +76,15 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
     if (start !== null && method === "GET") {
       // The provider is skipped: the fake signs in or links at once and sends the browser back.
       const provider = start[1] ?? "";
+      if (url.searchParams.get("confirm") === "1") {
+        if (url.searchParams.get("session") !== account.sessionId) return route.fulfill({ status: 303, headers: { location: "/?account=session-changed" } });
+        if (account.confirmsAs === "confirmed") account.confirmed = true;
+        return route.fulfill({ status: 303, headers: { location: `/?account=${account.confirmsAs}` } });
+      }
       if (url.searchParams.get("link") === "1") {
         // As the Worker: a link starts only for the session the screen showed.
         if (url.searchParams.get("session") !== account.sessionId) return route.fulfill({ status: 303, headers: { location: "/?account=session-changed" } });
+        if (!account.confirmed) return route.fulfill({ status: 303, headers: { location: "/?account=confirm-first" } });
         if (!account.providers.includes(provider)) account.providers.push(provider);
         return route.fulfill({ status: 303, headers: { location: "/?account=linked" } });
       }
@@ -81,7 +93,7 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
       account.sessions = signedInAccount().sessions.slice(0, 1);
       return route.fulfill({ status: 303, headers: { location: "/?account=signed-in" } });
     }
-    if (path === "/api/auth/session") return reply(account.signedIn ? { signedIn: true, sessionId: account.sessionId, accountId: account.accountId, providers: account.providers } : { signedIn: false });
+    if (path === "/api/auth/session") return reply(account.signedIn ? { signedIn: true, sessionId: account.sessionId, accountId: account.accountId, confirmed: account.confirmed, providers: account.providers } : { signedIn: false });
     if (write && account.signedIn && shown !== account.sessionId) return reply({ error: "session-changed" }, 409);
     if (path === "/api/auth/signout" && method === "POST") {
       account.signedIn = false;
@@ -89,6 +101,7 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
     }
     if (!account.signedIn) return reply({ error: "signed-out" }, 401);
     if (path === "/api/account" && method === "DELETE") {
+      if (!account.confirmed) return reply({ error: "confirm-first" }, 403);
       account.signedIn = false;
       account.providers = [];
       account.sessions = [];
@@ -170,7 +183,7 @@ test("an outcome in the address is shown once, then taken out of the address", a
   await page.goto("/?account=expired");
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeFocused();
   const account = page.getByRole("region", { name: "Account" });
-  await expect(account.getByRole("alert")).toHaveText(/took longer than 10 minutes or was started in another browser\. Nothing changed\./);
+  await expect(account.getByRole("alert")).toHaveText(/That sign-in can no longer finish\. .* Nothing changed\./);
   await expect(account.locator('.bf-callout[data-tone="caution"]')).toHaveCount(1);
   expect(new URL(page.url()).search).toBe("");
   // Another screen and back: the message is not shown again.
@@ -356,7 +369,7 @@ test("linking names the account shown; after another tab signed in to another ac
   await expect(account.getByRole("button", { name: "Link Apple" })).toBeVisible();
   switchToAccountB(fake);
   await account.getByRole("button", { name: "Link Apple" }).click();
-  await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing was linked\. Check the account below and choose again\./);
+  await expect(account.getByRole("alert")).toHaveText(/another tab since the account was shown, so nothing changed\. Check the account below and choose again\./);
   await expect(page).toHaveURL(/\/#\/settings$/);
   expect(fake.providers).toEqual(["apple"]);
   // The group shows account B now, and a link chosen for it goes through.
@@ -456,9 +469,88 @@ test("deleting the account asks first, with no gold button and the focus on Canc
   await expect(page.getByRole("region", { name: "Unit and rig" }).getByRole("radio", { name: "Second generation" })).toBeChecked();
 });
 
+test("deleting the account after an older sign-in asks for a new one first, and then for the confirmation", async ({ page }) => {
+  const fake = { ...signedInAccount(), confirmed: false };
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  const dialog = page.getByRole("dialog", { name: "Delete the account for all three apps?" });
+  const ask = account.getByRole("alert").filter({ hasText: "Sign in again first" });
+  await expect(ask).toHaveCount(0);
+  await account.getByRole("button", { name: "Delete the account" }).click();
+  await expect(ask).toContainText("need a sign-in from the last 10 minutes");
+  await expect(dialog).toBeHidden();
+  // Only a method that is linked can confirm the account, and nothing here is gold.
+  await expect(account.getByRole("button", { name: /^Sign in again with/ })).toHaveText(["Sign in again with Google"]);
+  await expect(account.locator(".bf-button--primary")).toHaveCount(0);
+
+  await account.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
+  expect(fake.calls.some((entry) => entry.call.startsWith("DELETE ") || entry.call.includes("/start"))).toBe(false);
+
+  await account.getByRole("button", { name: "Delete the account" }).click();
+  await account.getByRole("button", { name: "Sign in again with Google" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/You signed in again\. For the next 10 minutes/);
+  await expect(page).toHaveURL(/\/#\/settings$/);
+  expect(fake.calls.filter((entry) => entry.call.includes("/start")).map((entry) => entry.call)).toEqual(["GET /api/auth/google/start?confirm=1&session=s-this"]);
+  // Signing in again deletes nothing by itself.
+  expect(fake.signedIn).toBe(true);
+  await account.getByRole("button", { name: "Delete the account" }).click();
+  await dialog.getByRole("button", { name: "Delete the account" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/The account is deleted for all three Barefoot apps\./);
+});
+
+test("linking after an older sign-in asks for a new one first, and a sign-in of another account does not count", async ({ page }) => {
+  const fake: FakeAccount = { ...signedInAccount(), confirmed: false, confirmsAs: "confirm-other" };
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  const again = account.getByRole("button", { name: "Sign in again with Google" });
+  await account.getByRole("button", { name: "Link Apple" }).click();
+  await again.click();
+  await expect(account.getByRole("alert").filter({ hasText: "That sign-in is not linked to this account. Nothing changed." })).toBeVisible();
+  expect(fake.providers).toEqual(["google"]);
+  // It asks again at once, and this time the right one signs in.
+  fake.confirmsAs = "confirmed";
+  await again.click();
+  await expect(account.getByRole("alert")).toHaveText(/You signed in again\./);
+  await account.getByRole("button", { name: "Link Apple" }).click();
+  await expect(account.getByRole("alert")).toHaveText(/The sign-in method is linked/);
+  expect(fake.providers).toEqual(["google", "apple"]);
+});
+
+test("a sign-in that gets too old while the screen is open changes nothing, and asks for a new one", async ({ page }) => {
+  const fake = signedInAccount();
+  await fakeApi(page, fake);
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  const account = await openAccount(page);
+  const ask = account.getByRole("alert").filter({ hasText: "Sign in again first" });
+  await account.getByRole("button", { name: "Delete the account" }).click();
+  fake.confirmed = false;
+  await page.getByRole("dialog").getByRole("button", { name: "Delete the account" }).click();
+  await expect(account.getByRole("alert").filter({ hasText: "Nothing changed, because your last sign-in was not in the last 10 minutes." })).toBeVisible();
+  await expect(ask).toBeVisible();
+  expect(fake.signedIn).toBe(true);
+
+  // The same for a link, which leaves the page and comes back.
+  fake.confirmed = true;
+  await page.reload();
+  await openAccount(page);
+  await expect(account.getByRole("button", { name: "Link Apple" })).toBeEnabled();
+  fake.confirmed = false;
+  await account.getByRole("button", { name: "Link Apple" }).click();
+  await expect(account.getByRole("alert").filter({ hasText: "Nothing was linked, because your last sign-in was not in the last 10 minutes." })).toBeVisible();
+  await expect(ask).toBeVisible();
+  expect(fake.providers).toEqual(["google"]);
+});
+
 for (const theme of ["Dark", "Sunlight"] as const) {
   test(`the signed-in Account group and its delete confirmation pass WCAG 2.2 AA checks in the ${theme} theme`, async ({ page }) => {
-    await fakeApi(page, signedInAccount());
+    const fake = signedInAccount();
+    await fakeApi(page, fake);
     await openFresh(page);
     await acceptAndSetUp(page, "Second generation");
     await openSetting(page, "Appearance");
@@ -472,5 +564,13 @@ for (const theme of ["Dark", "Sunlight"] as const) {
     await expect(page.getByRole("dialog", { name: "Delete the account for all three apps?" })).toBeVisible();
     const dialog = await new AxeBuilder({ page }).withTags(tags).include("dialog").analyze();
     expect(dialog.violations.map((violation) => violation.id)).toEqual([]);
+    await page.locator("[data-dialog-cancel]").click();
+    fake.confirmed = false;
+    await page.reload();
+    await openAccount(page);
+    await account.getByRole("button", { name: "Delete the account" }).click();
+    await expect(account.getByRole("alert").filter({ hasText: "Sign in again first" })).toBeVisible();
+    const asking = await new AxeBuilder({ page }).withTags(tags).include("main").analyze();
+    expect(asking.violations.map((violation) => violation.id)).toEqual([]);
   });
 }

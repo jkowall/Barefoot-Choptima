@@ -18,7 +18,7 @@ import { BAREFOOT_APPS, GUIDE_URL } from "./siblings";
 import { unitStill } from "./stills";
 import { openSettingsSection, updateSettings, useApp, type SettingsSection } from "./store";
 import { hasSyncIssues } from "./SyncNotices";
-import { useSyncStatus } from "./sync";
+import { useShownSyncStatus } from "./sync";
 import { APPEARANCE, ERRORS, FIRST_RUN, MENU, NAV, SETTINGS, SIBLINGS, STAGE, SYNC } from "./words";
 
 export type MenuKind = "diver" | "apps";
@@ -34,11 +34,12 @@ interface SyncState {
 
 function useSyncState(): SyncState {
   const sync = useApp((state) => state.sync);
-  const { running, outcome } = useSyncStatus();
+  const { running, outcome } = useShownSyncStatus();
   const issues = hasSyncIssues(sync);
   const state = sync?.state;
   if (state === undefined) return { syncs: false, line: issues ? MENU.issues : MENU.notSyncing, attention: issues };
   if (outcome === "stamp-reused") return { syncs: true, line: SYNC.todayStoppedTitle, attention: true };
+  if (outcome === "full") return { syncs: true, line: SYNC.todayFullTitle, attention: true };
   if (outcome === "signed-out" || outcome === "other-account") return { syncs: true, line: SYNC.todayPausedTitle, attention: true };
   if (issues) return { syncs: true, line: MENU.issues, attention: true };
   if (running) return { syncs: true, line: MENU.syncing, attention: false };

@@ -75,6 +75,7 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
   let current: Promise<void> | undefined;
   let writtenMeanwhile = false;
   let failures = 0;
+  const passed = { deletions: 0 };
   let finishedAt = Number.NEGATIVE_INFINITY;
   /** When the regular sync is due. Undefined when only the diver, or a return to the app, starts the next. */
   let nextRegularAt: number | undefined;
@@ -154,7 +155,7 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
     if ("accountId" in account) {
       report({ ...before, running: true });
       const result = await exclusive(
-        () => runSync({ store, call, accountId: account.accountId, replace: consent?.replace ?? false, changed, progress, stopped: () => closed }),
+        () => runSync({ store, call, accountId: account.accountId, replace: consent?.replace ?? false, passed, changed, progress, stopped: () => closed }),
         reason === "asked",
       );
       if (result === "busy") {
@@ -182,6 +183,12 @@ export function createSyncService(options: SyncServiceOptions): SyncService {
       case "done":
         failures = 0;
         finishedAt = Date.now();
+        regularIn(REGULAR_MS);
+        return;
+      case "full":
+        // Each write would send the same batch again to be refused, so they wait for the regular time.
+        cancel("written");
+        failures = 1;
         regularIn(REGULAR_MS);
         return;
       case "offline":

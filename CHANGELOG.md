@@ -13,6 +13,8 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 ### Security
 
 - Sign-in is stricter: it refuses a provider's answer that is also meant for another sign-in client, gives up on a provider that does not answer, limits how many account requests one connection can make, and works only on the app's own address. A session records the Barefoot app it belongs to, and is refused in another once it does.
+- Linking a sign-in method and deleting the account now need a sign-in from the last 10 minutes, and ask you to sign in again when yours is older.
+- An account has room for 50 MB of Choptima records, about 800 full diving days. When it is full, the app says so, keeps new records on the device, and still takes deletions that make room and your other devices' records.
 
 ## [0.2.0] - 2026-12-22
 

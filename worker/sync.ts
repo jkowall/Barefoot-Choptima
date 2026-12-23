@@ -4,7 +4,8 @@
  *
  * The server stores every pushed record version as it arrived and resolves nothing. Choosing between
  * versions is the job of the sync merge rules, which run on the device (documentation/sync.md). A
- * push is idempotent: the same version pushed twice is stored once. Every response, a push's
+ * push is idempotent: the same version pushed twice is stored once. A push that would take the account
+ * past its limit is answered 507 `storage-full` and stores nothing; one of deletions alone still goes in. Every response, a push's
  * included, is a page the client applies (sync.md, section 9.2).
  *
  * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body, parent? }] }, body a string or null,
@@ -15,7 +16,7 @@ import type { Env } from "./env";
 import { error, isSameOrigin, json, readJson } from "./http";
 import { currentSession } from "./sessions";
 import { authEnabled, clientKey, withinLimit, type Deps } from "./auth";
-import { ACCOUNT_HEADER, MAX_CHANGES_PER_PUSH, MAX_REQUEST_BYTES, PULL_PAGE, SYNC_KINDS, TOMBSTONE_KINDS, maxBodyBytes } from "../src/sync/transport";
+import { ACCOUNT_HEADER, DELETION_SPARE_BYTES, MAX_ACCOUNT_BYTES, MAX_CHANGES_PER_PUSH, MAX_REQUEST_BYTES, PULL_PAGE, SYNC_KINDS, TOMBSTONE_KINDS, VERSION_BYTES, maxBodyBytes } from "../src/sync/transport";
 import type { PushedChange, SyncKind, SyncPage, SyncRequest, VersionKey } from "../src/sync/transport";
 
 const ID_PATTERN = /^[A-Za-z0-9_:.-]{1,128}$/;
@@ -110,8 +111,25 @@ function repeatedKeys(request: SyncRequest): VersionKey[] {
   return conflicts;
 }
 
+/** What the versions a query names `stored` take up. */
+const SIZE = `COALESCE(SUM(${String(VERSION_BYTES)} + COALESCE(LENGTH(CAST(stored.body AS BLOB)), 0)), 0)`;
+
+/** Counts all that an account holds, for when its kept count is wrong (migrations/0005_record_usage.sql). */
+function recount(env: Env, userId: string) {
+  return env.DB.prepare(
+    `INSERT INTO record_usage (user_id, bytes) SELECT ?1, ${SIZE} FROM record_versions AS stored WHERE stored.user_id = ?1
+     ON CONFLICT (user_id) DO UPDATE SET bytes = excluded.bytes`,
+  ).bind(userId);
+}
+
+/** Which of the two CHECKs refused a push, or undefined for any other failure. */
+function refusal(cause: unknown): "full" | "conflict" | undefined {
+  if (!(cause instanceof Error) || !/CHECK constraint/i.test(cause.message)) return undefined;
+  return cause.message.includes("account_storage_limit") ? "full" : "conflict";
+}
+
 /**
- * Stores a push in one transaction, in three statements whatever its size. Each reads the push and
+ * Stores a push in one transaction, in a fixed number of statements whatever its size. Each reads the push and
  * looks its entries up by the table's key: CROSS JOIN keeps SQLite, which has no statistics here,
  * from reading everything the account holds for each of them (tested by plan in worker.test.ts).
  *
@@ -124,8 +142,13 @@ function repeatedKeys(request: SyncRequest): VersionKey[] {
  * A stored key with the same content is left as it is (a retry). A stored key with other content,
  * written by a request racing this one, sets deleted to 2, which the table's CHECK refuses, so the
  * whole batch rolls back and nothing from this push is stored.
+ *
+ * What the account takes up is counted in the same transaction (migrations/0005_record_usage.sql): the
+ * versions under the push's own keys before and after it, less those a deletion removes, so a retry adds
+ * nothing. When that is past `limit` and more than before, the last statement breaks that table's CHECK,
+ * and nothing is stored either. So an account past its limit can always send what makes it smaller.
  */
-function storing(env: Env, userId: string, request: SyncRequest, now: number) {
+function storing(env: Env, userId: string, request: SyncRequest, now: number, limit: number) {
   const insert = (which: string) => `INSERT INTO record_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at, parent)
       SELECT ?1, sent.value ->> 'kind', sent.value ->> 'id', sent.value ->> 'hlc', ?3, sent.value ->> 'deleted', sent.value ->> 'body', ?4, sent.value ->> 'parent'
       FROM json_each(?2) AS sent WHERE ${which} ORDER BY sent.key
@@ -139,22 +162,40 @@ function storing(env: Env, userId: string, request: SyncRequest, now: number) {
         AND NOT EXISTS (SELECT 1 FROM record_versions AS gone
           WHERE gone.user_id = ?1 AND gone.kind = CASE sent.value ->> 'kind' WHEN 'runEvent' THEN 'runRecord' WHEN 'cellEvent' THEN 'cellRecord' END
             AND gone.record_id = sent.value ->> 'parent' AND gone.deleted = 1)`;
-  return [
-    env.DB.prepare(insert("sent.value ->> 'deleted' = 1")).bind(userId, changes, request.deviceId, now),
-    env.DB.prepare(insert(live)).bind(userId, changes, request.deviceId, now),
-    ...(request.changes.some((change) => change.deleted)
-      ? [
-          env.DB.prepare(
-            `DELETE FROM record_versions WHERE seq IN (
-              SELECT stored.seq FROM json_each(?2) AS sent CROSS JOIN record_versions AS stored
+  // MAX: a version that a Worker from before the count stored is not in it.
+  const count = (sign: "+" | "-", which: string) => `UPDATE record_usage SET bytes = MAX(0, bytes ${sign} (SELECT ${SIZE} FROM record_versions AS stored WHERE stored.seq IN (${which}))) WHERE user_id = ?1`;
+  // By seq, so that an entry sent twice in one push counts once.
+  const underItsKeys = `SELECT stored.seq FROM json_each(?2) AS sent CROSS JOIN record_versions AS stored
+        ON stored.user_id = ?1 AND stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id'
+          AND stored.hlc = sent.value ->> 'hlc' AND stored.device_id = ?3`;
+  const removed = `SELECT stored.seq FROM json_each(?2) AS sent CROSS JOIN record_versions AS stored
                 ON stored.user_id = ?1 AND stored.kind = sent.value ->> 'kind' AND stored.record_id = sent.value ->> 'id' AND stored.deleted = 0
-              UNION ALL
+              UNION
               SELECT stored.seq FROM json_each(?2) AS sent CROSS JOIN record_versions AS stored
                 ON stored.user_id = ?1 AND stored.kind = CASE sent.value ->> 'kind' WHEN 'runRecord' THEN 'runEvent' WHEN 'cellRecord' THEN 'cellEvent' END
-                  AND stored.parent = sent.value ->> 'id' AND stored.deleted = 0)`,
-          ).bind(userId, JSON.stringify(request.changes.filter((change) => change.deleted))),
+                  AND stored.parent = sent.value ->> 'id' AND stored.deleted = 0`;
+  const deletions = JSON.stringify(request.changes.filter((change) => change.deleted));
+  return [
+    // The first push for an account counts all that it holds. Later ones find its row.
+    env.DB.prepare(
+      `INSERT INTO record_usage (user_id, bytes) SELECT ?1, (SELECT ${SIZE} FROM record_versions AS stored WHERE stored.user_id = ?1)
+       WHERE NOT EXISTS (SELECT 1 FROM record_usage WHERE user_id = ?1)`,
+    ).bind(userId),
+    env.DB.prepare("UPDATE record_usage SET previous = bytes WHERE user_id = ?").bind(userId),
+    env.DB.prepare(count("-", underItsKeys)).bind(userId, changes, request.deviceId),
+    env.DB.prepare(insert("sent.value ->> 'deleted' = 1")).bind(userId, changes, request.deviceId, now),
+    env.DB.prepare(insert(live)).bind(userId, changes, request.deviceId, now),
+    env.DB.prepare(count("+", underItsKeys)).bind(userId, changes, request.deviceId),
+    ...(request.changes.some((change) => change.deleted)
+      ? [
+          env.DB.prepare(count("-", removed)).bind(userId, deletions),
+          env.DB.prepare(`DELETE FROM record_versions WHERE seq IN (${removed})`).bind(userId, deletions),
         ]
       : []),
+    env.DB.prepare("UPDATE record_usage SET bytes = -1 WHERE user_id = ? AND bytes > ? AND bytes > previous").bind(
+      userId,
+      request.changes.every((change) => change.deleted) ? limit + DELETION_SPARE_BYTES : limit,
+    ),
   ];
 }
 
@@ -185,12 +226,24 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
     if (repeated.length > 0) return json({ error: "conflicting-version", conflicts: repeated }, 409);
     const conflicts = await conflictingVersions(env, session.userId, parsed);
     if (conflicts.length > 0) return json({ error: "conflicting-version", conflicts }, 409);
-    try {
-      await env.DB.batch(storing(env, session.userId, parsed, now));
-    } catch (cause) {
-      if (!(cause instanceof Error) || !/CHECK constraint/i.test(cause.message)) throw cause;
-      return json({ error: "conflicting-version", conflicts: await conflictingVersions(env, session.userId, parsed) }, 409);
+    const store = async () => {
+      try {
+        await env.DB.batch(storing(env, session.userId, parsed, now, deps.accountBytes ?? MAX_ACCOUNT_BYTES));
+        return undefined;
+      } catch (cause) {
+        const refused = refusal(cause);
+        if (refused === undefined) throw cause;
+        return refused;
+      }
+    };
+    let refused = await store();
+    if (refused === "full") {
+      // Never on a count that may be wrong.
+      await recount(env, session.userId).run();
+      refused = await store();
     }
+    if (refused === "full") return error(507, "storage-full");
+    if (refused === "conflict") return json({ error: "conflicting-version", conflicts: await conflictingVersions(env, session.userId, parsed) }, 409);
   }
 
   // The newest version at this moment bounds the page, so the cursor can move past this device's

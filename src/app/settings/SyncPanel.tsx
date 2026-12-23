@@ -9,13 +9,13 @@ import { Button, Callout, ConfirmDialog } from "../../ui";
 import { formatDateTime } from "../format";
 import { navigate } from "../hooks";
 import { acceptHeldAhead, selectCell, selectSheet, useApp } from "../store";
-import { beginSync, syncNow, useSyncStatus } from "../sync";
+import { beginSync, syncNow, useShownSyncStatus } from "../sync";
 import { hasSyncIssues } from "../SyncNotices";
 import { ERRORS, SYNC } from "../words";
 
 export function SyncPanel({ accountId, disabled }: { readonly accountId: string; readonly disabled: boolean }) {
   const sync = useApp((state) => state.sync);
-  const { running, outcome } = useSyncStatus();
+  const { running, outcome } = useShownSyncStatus();
   const [confirming, setConfirming] = useState(false);
   const state = sync?.state;
   const held = disabled || running;
@@ -70,7 +70,7 @@ export function SyncPanel({ accountId, disabled }: { readonly accountId: string;
 
 /** That a sync runs, or why the last one did not finish. Nothing after one that did: its time says so. */
 export function SyncOutcomeLine() {
-  const { running, outcome } = useSyncStatus();
+  const { running, outcome } = useShownSyncStatus();
   if (running) return <p className="bf-panel__note" role="status">{SYNC.running}</p>;
   if (outcome === undefined || outcome === "done" || outcome === "stopped") return null;
   return <Callout announce title={SYNC.outcomes[outcome]} tone="caution" />;

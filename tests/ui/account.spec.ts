@@ -221,16 +221,16 @@ test("signed in: linked methods, sessions with the current one marked, ending an
 
   const sessions = account.getByRole("listitem").filter({ hasText: "Last used" });
   await expect(sessions).toHaveCount(2);
-  await expect(sessions.filter({ hasText: "This browser" })).toHaveCount(1);
-  await expect(sessions.filter({ hasText: "This browser" }).getByRole("button")).toHaveCount(0);
-  await sessions.filter({ hasNotText: "This browser" }).getByRole("button", { name: "End this session" }).click();
+  await expect(sessions.filter({ hasText: "Choptima in this browser" })).toHaveCount(1);
+  await expect(sessions.filter({ hasText: "Choptima in this browser" }).getByRole("button")).toHaveCount(0);
+  await sessions.filter({ hasNotText: "Choptima in this browser" }).getByRole("button", { name: "End this session" }).click();
   await expect(account.getByRole("alert")).toHaveText(/The session is ended\./);
   await expect(account.getByRole("listitem").filter({ hasText: "Last used" })).toHaveCount(1);
   // The pressed control is gone: the focus is on the group's heading.
   await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 
   await account.getByRole("button", { name: "Sign out" }).click();
-  await expect(account.getByRole("alert")).toHaveText(/Signed out\. Records on this device stay\./);
+  await expect(account.getByRole("alert")).toHaveText(/Signed out of Choptima\. Records on this device stay\./);
   await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 
@@ -248,7 +248,7 @@ test("each result mounts its own alert, and the old controls stay out of reach u
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
-  const others = account.getByRole("listitem").filter({ hasText: "Last used" }).filter({ hasNotText: "This browser" });
+  const others = account.getByRole("listitem").filter({ hasText: "Last used" }).filter({ hasNotText: "Choptima in this browser" });
   await expect(others).toHaveCount(2);
   await others.first().getByRole("button", { name: "End this session" }).click();
   await expect(account.getByRole("alert")).toHaveText(/The session is ended\./);
@@ -279,7 +279,7 @@ test("going back to a page the browser kept shows no old controls until the acco
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
   await account.getByRole("button", { name: "Delete the account" }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete the account?" });
+  const dialog = page.getByRole("dialog", { name: "Delete the account for all three apps?" });
   await expect(dialog).toBeVisible();
   switchToAccountB(fake);
   let release: () => void = () => undefined;
@@ -329,7 +329,7 @@ test("a sign-in that changes between the two reads shows neither account, and ca
   await account.getByRole("button", { name: "Try again" }).click();
   await expect(account.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("Linked");
   await expect(account.getByRole("listitem").filter({ hasText: "Google" })).toContainText("Not linked");
-  await expect(account.getByRole("listitem").filter({ hasText: "This browser" })).toHaveCount(1);
+  await expect(account.getByRole("listitem").filter({ hasText: "Choptima in this browser" })).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1, name: "Account", exact: true })).toBeFocused();
 });
 
@@ -412,7 +412,7 @@ test("a delete confirmed after another tab signed in to another account deletes 
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
   await account.getByRole("button", { name: "Delete the account" }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete the account?" });
+  const dialog = page.getByRole("dialog", { name: "Delete the account for all three apps?" });
   await expect(dialog).toBeVisible();
   switchToAccountB(fake);
   await dialog.getByRole("button", { name: "Delete the account" }).click();
@@ -424,7 +424,7 @@ test("a delete confirmed after another tab signed in to another account deletes 
   await account.getByRole("button", { name: "Delete the account" }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Delete the account" }).click();
-  await expect(account.getByRole("alert")).toHaveText(/The account is deleted\./);
+  await expect(account.getByRole("alert")).toHaveText(/The account is deleted for all three Barefoot apps\./);
   expect(fake.calls.filter((entry) => entry.call === "DELETE /api/account")).toHaveLength(2);
 });
 
@@ -435,9 +435,9 @@ test("deleting the account asks first, with no gold button and the focus on Canc
   await acceptAndSetUp(page, "Second generation");
   const account = await openAccount(page);
   await account.getByRole("button", { name: "Delete the account" }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete the account?" });
-  await expect(dialog).toContainText("deleted from the server, with any copies of records synced to it. This cannot be undone.");
-  await expect(dialog).toContainText("Records on this device stay as they are.");
+  const dialog = page.getByRole("dialog", { name: "Delete the account for all three apps?" });
+  await expect(dialog).toContainText("every record synced to it from any of the three apps are deleted from the server. This cannot be undone.");
+  await expect(dialog).toContainText("Records on your devices stay as they are.");
   await expect(dialog.locator(".bf-button--primary")).toHaveCount(0);
   await expect(dialog.locator("[data-dialog-cancel]")).toBeFocused();
 
@@ -448,7 +448,7 @@ test("deleting the account asks first, with no gold button and the focus on Canc
 
   await account.getByRole("button", { name: "Delete the account" }).click();
   await dialog.getByRole("button", { name: "Delete the account" }).click();
-  await expect(account.getByRole("alert")).toHaveText(/The account is deleted\. Records on this device stay\./);
+  await expect(account.getByRole("alert")).toHaveText(/The account is deleted for all three Barefoot apps\. Records on your devices stay\./);
   await expect(account.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(fake.calls.filter((entry) => entry.call === "DELETE /api/account")).toHaveLength(1);
   // The settings record on this device is still there: the unit's screen shows its generation.
@@ -469,7 +469,7 @@ for (const theme of ["Dark", "Sunlight"] as const) {
     const group = await new AxeBuilder({ page }).withTags(tags).include("main").analyze();
     expect(group.violations.map((violation) => violation.id)).toEqual([]);
     await account.getByRole("button", { name: "Delete the account" }).click();
-    await expect(page.getByRole("dialog", { name: "Delete the account?" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Delete the account for all three apps?" })).toBeVisible();
     const dialog = await new AxeBuilder({ page }).withTags(tags).include("dialog").analyze();
     expect(dialog.violations.map((violation) => violation.id)).toEqual([]);
   });

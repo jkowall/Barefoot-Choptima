@@ -20,15 +20,17 @@ describe("the Account group's words", () => {
   });
 
   it("never say that signing in backs up or syncs a record", () => {
-    // Sync and backup are named only to say signing in does not do them, and once in the delete
-    // confirmation, for copies on the server, which the Worker deletes.
+    // Sync and backup are named only to say signing in does not do them, and beside the delete button
+    // and in its confirmation, for copies on the server, which the Worker deletes.
     const mentions = all.filter((text) => /\b(sync|synced|syncs|back(s)? up|backup)\b/i.test(text));
-    expect(mentions).toEqual([words.ACCOUNT.recordsStay, words.ACCOUNT.confirmBody[0]]);
+    expect(mentions).toEqual([words.ACCOUNT.recordsStay, words.ACCOUNT.deleteIntro, words.ACCOUNT.confirmBody[1]]);
     expect(words.ACCOUNT.recordsStay).toMatch(/^Signing in does not copy, back up, or sync/);
   });
 
-  it("say in the delete confirmation that records on this device stay", () => {
-    expect(words.ACCOUNT.confirmBody.join(" ")).toContain("Records on this device stay");
+  it("say in the delete confirmation that it covers all three apps, and that records on the devices stay", () => {
+    expect(words.ACCOUNT.confirmTitle).toContain("all three apps");
+    for (const app of ["Barefoot Choptima", "Barefoot Blender", "Barefoot Planner"]) expect(words.ACCOUNT.confirmBody.join(" ")).toContain(app);
+    expect(words.ACCOUNT.confirmBody.join(" ")).toContain("Records on your devices stay");
     expect(words.ACCOUNT.confirmBody.join(" ")).toContain("deleted from the server");
   });
 

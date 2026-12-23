@@ -285,6 +285,7 @@ export function AccountPanel({ account }: { readonly account: Account }) {
                 );
               })}
             </ul>
+            <p className="bf-panel__note">{ACCOUNT.methodsNote}</p>
             {view.providers.length === 1 && <p className="bf-panel__note">{ACCOUNT.unlinkHint}</p>}
           </div>
 

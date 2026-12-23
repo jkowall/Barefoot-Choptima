@@ -718,7 +718,7 @@ export const SYNC = {
   title: "Sync",
   /** Beside the sign-in buttons, once the server takes records. */
   signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
-  accountHolds: "Once you start syncing, the account also holds copies of your records.",
+  accountHolds: "Once you start syncing in an app, the account also holds copies of that app's records.",
   offer: "Syncing copies this device's runs, readings, cells, reminders, and settings, the unit serial included, to your account on the server, and brings the account's records to this device. Diver name, location, and buddy stay on this device.",
   offerDeletes: "Sync is not a backup. A run, a cell, or a reminder deleted on one device is deleted on every device that syncs, and on the server.",
   start: "Start syncing this device",
@@ -814,7 +814,7 @@ export const SYNC = {
   /** In its place once signed in. */
   firstRunSignedInBody: "If another device syncs with this account, you can bring its records and settings here. Otherwise, set up this device below.",
   firstRunBring: "Bring my records here",
-  firstRunNone: "The account holds no settings yet. Set up this device below.",
+  firstRunNone: "The account holds no Choptima settings yet. Set up this device below.",
 } as const;
 
 function changes(count: number): string {

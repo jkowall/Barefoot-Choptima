@@ -6,6 +6,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Changed
 
+- Account and the privacy page now say that one account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner, and that deleting it deletes it for all three, with everything any of them synced to it.
 - Storage is no longer a page of its own in Settings. Export and import now says whether the browser has agreed to keep your records and has the button that asks it to. A device that syncs shows neither, there or on Today, because the app asks the browser when you start syncing.
 - The list of sessions in Settings can name the Barefoot app a session is in, once that app records its name. Blender and Planner share your account.
 
@@ -66,6 +67,7 @@ Accounts and sync, maintenance reminders, cell trends, and the live 3D model at 
 
 - Signing in during the first setup now brings you back to setup, with what you had chosen, instead of to the safety notice you had already accepted.
 - On a phone, a message that fills the screen stays below the clock, and one longer than the screen opens at its start.
+- On an iPhone, a message with a text box, such as the reason for skipping a step, stays above the keyboard and below the clock while you type.
 - In both rig illustrations, the oxygen hoses now run through the rear webbing above the scrubber. The solenoid hose curves down the side to an elbow on the head.
 - In both generations, the illustrated mouthpiece now faces the wearer alongside the HUD or NERD 2, even with the diver hidden. Focus part shows the bite from behind the unit. The NERD 2 has a ribbed barrel, a recessed lens, side buttons and a hinged mount.
 - In both generations, the illustrated premix tube now runs through the scrubber and projects slightly past the threaded center tube.

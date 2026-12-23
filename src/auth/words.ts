@@ -1,6 +1,8 @@
 /**
- * The Account group's words. A draft for the owner's proofread. Nothing here says that signing in
- * copies, backs up, or syncs a record: no sync exists. `words.test.ts` holds that line.
+ * The Account group's words. A draft for the owner's proofread. One account serves Choptima, Blender,
+ * and Planner, so what these say of the account covers all three, and stays true while a sibling has
+ * no sign-in yet. Nothing here says that signing in copies, backs up, or syncs a record.
+ * `words.test.ts` holds both lines.
  */
 import type { AccountFailure, AccountOutcome, Provider } from "./types";
 import type { MessageTone } from "../ui";
@@ -18,7 +20,7 @@ export const ACCOUNT = {
   rereading: "Reading the account from the server again.",
   unavailable: "Accounts are not available yet. The app works fully without one.",
   /** What an account is, shown whenever sign-in is offered. */
-  intro: "An account is optional. It holds a random identifier, the ID each linked provider gives you, and your sessions. It holds no name and no email address.",
+  intro: "An account is optional. One account serves Barefoot Choptima, Barefoot Blender, and Barefoot Planner. You sign in to each app separately, once it offers sign-in. The account holds a random identifier, the ID each linked provider gives you, and your sessions. It holds no name and no email address.",
   recordsStay: "Signing in does not copy, back up, or sync your records. They stay in this browser only, as they do without an account.",
   signIn: (provider: string) => `Sign in with ${provider}`,
   signInHint: "Opens the provider's sign-in page, then brings you back here.",
@@ -28,11 +30,12 @@ export const ACCOUNT = {
   notLinked: "Not linked",
   link: (provider: string) => `Link ${provider}`,
   unlink: (provider: string) => `Unlink ${provider}`,
+  methodsNote: "Linking or unlinking a method changes how you sign in to all three Barefoot apps.",
   unlinkHint: "The last sign-in method cannot be unlinked. Deleting the account is the way to remove it.",
   sessionsTitle: "Sessions",
-  sessionsIntro: "Each browser signed in to this account. A session ends by itself 90 days after its sign-in.",
+  sessionsIntro: "Every sign-in to this account, from any of the three Barefoot apps. Each app has its own, even in the same browser. A session ends by itself 90 days after its sign-in.",
   sessionsFailed: "The list of sessions could not be read.",
-  thisBrowser: "This browser",
+  thisBrowser: "Choptima in this browser",
   /** Another Barefoot app's session by the app's name; any other by where it runs. */
   client: (client: string, app: string | null) => (app === "blender" ? "Barefoot Blender" : app === "planner" ? "Barefoot Planner" : (app === null || app === "choptima") && client === "web" ? "Web browser" : "Other app"),
   signedInAt: "Signed in",
@@ -40,12 +43,13 @@ export const ACCOUNT = {
   endsAt: "Ends",
   endSession: "End this session",
   signOut: "Sign out",
-  deleteIntro: "Deletes the account from the server. Records on this device stay.",
+  deleteIntro: "Deletes the account for all three Barefoot apps, with everything synced to it. Records on your devices stay.",
   deleteButton: "Delete the account",
-  confirmTitle: "Delete the account?",
+  confirmTitle: "Delete the account for all three apps?",
   confirmBody: [
-    "The account, its sign-in methods, and all its sessions are deleted from the server, with any copies of records synced to it. This cannot be undone.",
-    "Records on this device stay as they are.",
+    "Barefoot Choptima, Barefoot Blender, and Barefoot Planner share this account. Deleting it here deletes it for all three.",
+    "Its sign-in methods, all its sessions, and every record synced to it from any of the three apps are deleted from the server. This cannot be undone.",
+    "Records on your devices stay as they are.",
   ],
   confirmLabel: "Delete the account",
   tryAgain: "Try again",
@@ -75,10 +79,10 @@ export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: 
 
 /** After an action, what happened. */
 export const ACTION_MESSAGES = {
-  signedOut: "Signed out. Records on this device stay.",
+  signedOut: "Signed out of Choptima. Records on this device stay.",
   sessionEnded: "The session is ended.",
   unlinked: (provider: string) => `${provider} is unlinked.`,
-  deleted: "The account is deleted. Records on this device stay.",
+  deleted: "The account is deleted for all three Barefoot apps. Records on your devices stay.",
 } as const;
 
 /**

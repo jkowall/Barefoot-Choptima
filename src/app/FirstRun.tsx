@@ -10,7 +10,7 @@ import { navigate } from "./hooks";
 import { ImportPanel } from "./settings/ImportPanel";
 import { unitStill } from "./stills";
 import { trimmedOrAbsent, updateSettings, useApp } from "./store";
-import { useSyncs } from "./sync";
+import { useSyncs, useSyncStatus } from "./sync";
 import { unitSerialOf } from "./unit";
 import { ERRORS, FIRST_RUN, NOTICE_VERSION, STAGE } from "./words";
 
@@ -111,6 +111,8 @@ interface SetupProps {
 function Setup({ onBack, onLeave, kept, settings, accepted }: SetupProps) {
   const first = kept ?? settings;
   const syncs = useSyncs();
+  // What arrives completes or replaces these choices, so nothing is entered or saved over it meanwhile.
+  const arriving = useSyncStatus((state) => state.running);
   const [generation, setGeneration] = useState<UnitGeneration | undefined>(first?.generation);
   // Another Barefoot app can have set these in the account: they fill in what the diver has not touched.
   const shared = useApp((state) => state.sync?.shared);
@@ -158,7 +160,7 @@ function Setup({ onBack, onLeave, kept, settings, accepted }: SetupProps) {
       <section aria-label={FIRST_RUN.setupTitle} className="bf-screen bf-first-run">
         <p className="bf-first-run__intro">{syncs ? FIRST_RUN.setupIntroSyncs : FIRST_RUN.setupIntro}</p>
         <FirstRunAccount onLeave={() => onLeave({ generation, pressureUnit, diverName, unitSerial })} />
-        <div className="bf-first-run__fields">
+        <div className="bf-first-run__fields" inert={arriving}>
           <div ref={generationRef}>
             <SegmentedChoice
               hint={FIRST_RUN.generationHint}
@@ -194,9 +196,9 @@ function Setup({ onBack, onLeave, kept, settings, accepted }: SetupProps) {
         <p className="bf-first-run__storage">{syncs ? FIRST_RUN.storageNoteSyncs : FIRST_RUN.storageNote}</p>
         <div className="bf-action-row">
           <Button className="bf-back" icon={<ChevronLeftIcon />} onClick={() => onBack({ generation, pressureUnit, diverName, unitSerial })} size="large" variant="secondary">{FIRST_RUN.back}</Button>
-          <Button disabled={saving} onClick={() => void save()} size="large" variant="primary">{FIRST_RUN.finish}</Button>
+          <Button disabled={saving || arriving} onClick={() => void save()} size="large" variant="primary">{FIRST_RUN.finish}</Button>
         </div>
-        <details className="bf-disclosure">
+        <details className="bf-disclosure" inert={arriving}>
           <summary className="bf-disclosure__summary">
             <ChevronRightIcon className="bf-icon bf-disclosure__chevron" />
             <span>{FIRST_RUN.restoreTitle}</span>

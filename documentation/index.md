@@ -33,7 +33,7 @@ features:
   - title: Status and history
     details: Status charts each cell's readings, the oxygen-to-air ratio, battery voltages, and cylinder pressure over time. History keeps the runs this device holds, with a printable build sheet. Counts, printing, and a cell's history cover only the records this device holds.
   - title: Private, offline, open source
-    details: No tracking, and an account only if you want one. Records stay in your browser unless you start syncing, the app works offline once loaded, and the code is on GitHub under Apache 2.0.
+    details: No tracking, and an account only if you want one. Records stay in your browser unless you sign in to sync them, the app works offline once loaded, and the code is on GitHub under Apache 2.0.
 ---
 
 ::: info Unofficial

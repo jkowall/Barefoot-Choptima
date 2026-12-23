@@ -32,6 +32,7 @@
 .bf-first-run__points { display: grid; margin: 0; padding: 0; list-style: none; }
 .bf-first-run__points li { padding: var(--bf-space-3) 0; border-top: 1px solid var(--bf-line); font-size: 1.0625rem; line-height: 1.45; }
 .bf-first-run__fields { display: grid; gap: var(--bf-space-6); }
+.bf-first-run__fields[inert] { opacity: 0.55; }
 .bf-first-run__storage { color: var(--bf-text-muted); font-size: var(--bf-text-sm); }
 @media (min-width: 600px) {
   .bf-first-run .bf-action-row { max-width: 36rem; }

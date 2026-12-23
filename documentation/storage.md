@@ -169,7 +169,7 @@ One record, keyed `"settings"`, merged field by field (Merging, above). Each thr
 | `cellOrderLeadDays` | optional whole number from 1 to 365 (`CELL_ORDER_LEAD_MIN_DAYS`, `CELL_ORDER_LEAD_MAX_DAYS`) | none: no cell order reminder |
 
 - The codec checks every field when the record is written, read, and imported, and names the field in the problem. A record with a field out of bounds is refused like any other invalid record. Text that is not trimmed is refused, not trimmed: the writer trims it.
-- `diverName` and `unitSerial` go on the printed build sheet. They are personal data. The name stays on this device and in the diver's own exports until the diver starts syncing: then it is shared with the diver's other devices and the other Barefoot apps through the account (sync.md section 13). The serial stays here too until the diver starts syncing this device: then it goes to the diver's other devices by way of the server, in the settings and in each run's record (sync.md 2.5).
+- `diverName` and `unitSerial` go on the printed build sheet. They are personal data. The name stays on this device and in the diver's own exports until the diver signs in, which starts syncing: then it is shared with the diver's other devices and the other Barefoot apps through the account (sync.md section 13). The serial stays here too until then: it goes to the diver's other devices by way of the server, in the settings and in each run's record (sync.md 2.5).
 - Both exports carry the settings in the JSON document. The CSV of runs does not include settings.
 
 ## What local storage is not

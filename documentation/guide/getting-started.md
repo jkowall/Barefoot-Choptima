@@ -12,7 +12,7 @@ Barefoot Choptima is not affiliated with or endorsed by Dive Rite. The manufactu
 - Each list runs one step at a time. The app records what you typed and when.
 - Every list links to the manufacturer's official document, which stays the authority. The step wording in the app is this project's own, keyed to the official step numbers. It is not the manufacturer's text.
 - Cells, status charts, and a history of runs with a printable build sheet.
-- Your records stay in your browser. They leave the device only when you export or print them, or once you sign in and start syncing. An account is optional ([Account and sync](account-and-sync.md)).
+- Your records stay in your browser. They leave the device only when you export or print them, or once you sign in, which starts syncing. An account is optional ([Account and sync](account-and-sync.md)).
 
 The official documents the lists follow are the [O2ptima CM user manual, first generation (Rev D, August 2022)](https://www.diverite.com/wp-content/uploads/2020/03/O2ptima-CMCL-User-Manual-Rev-D-August-2022.pdf), the [standalone Assembly checklist (August 2024)](https://diverite.com/wp-content/uploads/2024/08/O2ptima-CM-Assembly-Checklist.pdf), and the [second generation user manual (Rev E, November 2026)](https://diverite.com/wp-content/uploads/2023/11/O2ptima-CM-2nd-Gen-User-Manual-.pdf).
 
@@ -24,11 +24,11 @@ The first time you open the app on a device, it shows two screens, and nothing e
 2. **Your unit.** You choose:
    - **Unit generation:** First generation or Second generation. There is no default, because the lists differ between generations and new runs use your choice.
    - **Pressure unit:** bar or psi. There is no default. Pressures are recorded in the unit you choose here, exactly as you type them. The official Assembly list's blank at step 26 is in bar, and the app records the unit you chose. A recorded value is never converted.
-   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. They are sent only if you sign in and start syncing. They appear on the printed [build sheet](history.md).
+   - **Diver name** and **Unit serial**, both optional. They are kept on this device and in your own exports. They are sent only if you sign in. They appear on the printed [build sheet](history.md).
 
    "Save and continue" opens [Today](today.md).
 
-If you already use the app on another device and want to sync, sign in from this screen under "Already use this app on another device?" ([Account and sync](account-and-sync.md#starting-to-sync)). Signing in brings you back here with your choices kept.
+If you already use the app on another device and want to sync, sign in from this screen under "Already use this app on another device?" ([Account and sync](account-and-sync.md#starting-to-sync)). Signing in brings you back here and starts syncing. Settings from the account take the place of what you chose here. If it has none, your choices are kept.
 
 If you already have a JSON export from this app, for example from another browser or device, the disclosure "Restoring records?" lets you import it here instead of setting up again. See [Settings and your records](settings.md).
 

@@ -23,6 +23,7 @@ import {
 import { Button, Callout, ConfirmDialog, DeleteIcon, type MessageTone } from "../../ui";
 import { formatFullDateTime } from "../format";
 import { openSettingsSection } from "../store";
+import { captureSignInStart, holdSignInStart } from "../signInStart";
 import { checkSync } from "../sync";
 import { SYNC } from "../words";
 import { EmailPart, useEmailSwitch } from "./Email";
@@ -31,6 +32,7 @@ import { SyncIssues, SyncPanel } from "./SyncPanel";
 // A return from a provider lands on /?account=<outcome>. Read it as the app loads, before the first
 // render, so the address is clean and Settings opens on this screen with the outcome waiting for it.
 captureAccountReturn();
+captureSignInStart();
 if (peekAccountOutcome() !== undefined) openSettingsSection("account");
 
 const client: AccountClient = createAccountClient();
@@ -290,12 +292,12 @@ export function AccountPanel({ account }: { readonly account: Account }) {
       )}
       {view.kind === "signed-out" && (
         <>
-          <p>{ACCOUNT.intro}{view.sync && ` ${SYNC.accountHolds}`}</p>
-          <p>{view.sync ? SYNC.signInNote : ACCOUNT.recordsStay}</p>
+          <p>{ACCOUNT.intro}</p>
+          {view.sync ? <><p>{SYNC.signInNote}</p><p>{SYNC.offer}</p><p>{SYNC.offerDeletes}</p></> : <p>{ACCOUNT.recordsStay}</p>}
           {emailSwitch.element}
           <div className="bf-account__buttons">
             {PROVIDERS.map((provider) => (
-              <Button disabled={busy} key={provider} onClick={() => { emailSwitch.hold(); signIn(provider); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
+              <Button disabled={busy} key={provider} onClick={() => { emailSwitch.hold(); if (view.sync) holdSignInStart(); signIn(provider); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
             ))}
           </div>
           <p className="bf-panel__note">{ACCOUNT.signInHint}</p>

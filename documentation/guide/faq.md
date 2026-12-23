@@ -26,7 +26,7 @@ No. After the first load the app works offline, and everything but syncing works
 
 ### Where are my records?
 
-In your browser, on this device, in IndexedDB. Your records leave the device only when you export or print them, or once you sign in and start syncing it: then your account on the server holds copies too. The hosted website may count page views, as the privacy page says. See [Settings and your records](settings.md).
+In your browser, on this device, in IndexedDB. Your records leave the device only when you export or print them, or once you sign in, which starts syncing: then your account on the server holds copies too. The hosted website may count page views, as the privacy page says. See [Settings and your records](settings.md).
 
 ### My records disappeared. What happened?
 
@@ -34,7 +34,7 @@ Whether and when a browser removes what a site saves depends on the browser and 
 
 ### How do I move records to another device or browser?
 
-Sign in on both and start syncing each one ([Account and sync](account-and-sync.md)). Without an account, export everything (JSON) on one and import the file on the other. Without syncing, records are not shared between browsers or profiles on the same device either. An import keeps every event from both sides and, where both hold a copy of the same record, keeps each field's later change. It applies a deletion record from either side, so a deleted run or cell stays deleted. An export creates a file, which is a copy only once you save it somewhere other than the browser.
+Sign in on both ([Account and sync](account-and-sync.md)). Without an account, export everything (JSON) on one and import the file on the other. Without syncing, records are not shared between browsers or profiles on the same device either. An import keeps every event from both sides and, where both hold a copy of the same record, keeps each field's later change. It applies a deletion record from either side, so a deleted run or cell stays deleted. An export creates a file, which is a copy only once you save it somewhere other than the browser.
 
 ### Why does Today say my records are kept only in this browser?
 

@@ -101,7 +101,7 @@ See [Settings and your records](guide/settings.md).
 - An optional account, with Google or Apple, that syncs your own devices on the website. Each device syncs only after you start it there. A run's diver, location, and buddy never sync. The account keeps the email address Google or Apple gives, and a switch, on unless you turn it off, says whether you want emails about the Barefoot apps.
 - A run that two devices each went on with apart reads "Records clash", and one that is here only in part "Records incomplete". Neither counts as a finished list, and nothing is joined or chosen for you.
 - You can end sessions and delete the account in Settings. See [Account and sync](guide/account-and-sync.md).
-- Records stay in the browser unless you sign in and start syncing the device. Without that, records leave the device only when you export or print them. The hosted website may count page views. Browser storage is not a backup, and an export is a copy only once you save the file somewhere else.
+- Records stay in the browser unless you sign in, which starts syncing the device. Without that, records leave the device only when you export or print them. The hosted website may count page views. Browser storage is not a backup, and an export is a copy only once you save the file somewhere else.
 - Open source under Apache 2.0.
 
 ## What it does not do

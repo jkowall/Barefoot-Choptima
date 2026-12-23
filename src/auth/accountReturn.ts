@@ -51,6 +51,7 @@ let held: AccountOutcome | undefined;
 let taken = false;
 /** The query this page load came back with, and when, for `reloadAddress`. */
 let cameWith: { readonly query: string; readonly at: number } | undefined;
+let signedInAs: string | undefined;
 
 /** How long after coming back a reload of the app's own still shows the outcome. */
 const RELOAD_KEEPS_MS = 30_000;
@@ -64,6 +65,7 @@ export function captureAccountReturn(win: Pick<Window, "location" | "history"> |
   taken = true;
   const { outcome, sessionId, replaceWith } = readAccountReturn(win.location);
   held = outcome;
+  if (outcome === "signed-in") signedInAs = sessionId;
   if (outcome !== undefined) {
     settleEmailChoice(outcome, sessionId);
     cameWith = { query: new URLSearchParams({ [PARAM]: outcome, ...(sessionId === undefined ? {} : { [SESSION_PARAM]: sessionId }) }).toString(), at: Date.now() };
@@ -89,6 +91,11 @@ export function reloadAddress({ pathname, hash }: Pick<AddressParts, "pathname" 
 /** The outcome this page load came back with, if any, without taking it. */
 export function peekAccountOutcome(): AccountOutcome | undefined {
   return held;
+}
+
+/** The session that the sign-in this page load came back from opened. Undefined after anything else. */
+export function returnedSession(): string | undefined {
+  return signedInAs;
 }
 
 /** Forgets the outcome once its message is on screen, so opening Settings again does not repeat it. */

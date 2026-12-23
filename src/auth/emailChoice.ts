@@ -14,11 +14,13 @@ export interface EmailChoice {
   /** Whether the person set it. False when they were shown the default and left it. */
   readonly chosen: boolean;
   readonly wording: string;
+  /** It was made beside the sign-in buttons, so it gives way to any made since that sign-in. */
+  readonly signIn?: boolean;
 }
 
 interface Held extends EmailChoice {
-  /** The sign-in it was made for has come back. Until then the account in this browser is another. */
-  readonly signedIn?: boolean;
+  /** The session of the sign-in it was made for, once that has come back. It goes to no other. */
+  readonly sessionId?: string;
 }
 
 function storage(): Storage | undefined {
@@ -53,16 +55,18 @@ export function holdEmailChoice(wanted: boolean, chosen: boolean): void {
 }
 
 /** The provider sent the browser back: the choice stands only if that signed in. */
-export function settleEmailChoice(outcome: AccountOutcome): void {
+export function settleEmailChoice(outcome: AccountOutcome, sessionId: string | undefined): void {
   const held = read();
-  if (held !== undefined) write(outcome === "signed-in" ? { ...held, signedIn: true } : undefined);
+  if (held !== undefined) write(outcome === "signed-in" && sessionId !== undefined ? { ...held, sessionId } : undefined);
 }
 
-/** Sends the held choice to the account just signed in to. One that could not be sent is tried again the next time. */
+/** Sends the held choice to the account just signed in to. One that could not be sent is tried again while that sign-in lasts. */
 export async function sendEmailChoice(client: Pick<AccountClient, "chooseEmail">, sessionId: string): Promise<void> {
   const held = read();
-  if (held?.signedIn !== true) return;
+  if (held?.sessionId === undefined) return;
+  // Another tab signed in since, perhaps to another account.
+  if (held.sessionId !== sessionId) return write(undefined);
   const { wanted, chosen, wording } = held;
-  const sent = await client.chooseEmail({ wanted, chosen, wording }, sessionId);
+  const sent = await client.chooseEmail({ wanted, chosen, wording, signIn: true }, sessionId);
   if (sent.ok || (sent.failure !== "offline" && sent.failure !== "server" && sent.failure !== "rate-limited")) write(undefined);
 }

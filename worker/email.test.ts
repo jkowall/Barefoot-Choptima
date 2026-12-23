@@ -14,16 +14,17 @@ async function setUp() {
   const env: Env = { ASSETS: { fetch: async () => new Response("") }, DB: db, APP_ORIGIN: ORIGIN, AUTH_ENABLED: "true", SYNC_ENABLED: "true" };
   db.raw.exec("INSERT INTO users (id, created_at) VALUES ('u', 1); INSERT INTO identities (provider, subject, user_id, created_at) VALUES ('google', 'g', 'u', 1), ('apple', 'a', 'u', 2)");
   const { session, cookie } = await createSession(env, "u", 1000);
+  let time = 1000;
   const call = async (method: string, path = "", body?: unknown, headers: Record<string, string> = {}) => {
     const response = await handle(
       new Request(`${ORIGIN}/api/account/${path}`, { method, headers: { cookie: cookie.split(";")[0] ?? "", origin: ORIGIN, [SESSION_HEADER]: session.id, ...headers }, body: body === undefined ? null : JSON.stringify(body) }),
       env,
-      { now: () => 1000, fetch },
+      { now: () => time, fetch },
     );
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
   const give = (provider: "google" | "apple", address: string) => keepEmail(env, provider, provider === "google" ? "g" : "a", { address, verified: true, relay: provider === "apple" }).run();
-  return { db, call, give };
+  return { db, call, give, at: (ms: number) => { time = ms; } };
 }
 
 describe("an address from a sign-in", () => {
@@ -101,5 +102,18 @@ describe("/api/account/email", () => {
     await call("POST", "email/choice", { wanted: true, chosen: true, wording: "choptima-1" });
     expect((await call("DELETE", "")).body).toEqual({ deleted: true });
     for (const table of ["account_settings", "email_choices", "identities", "users"]) expect(db.raw.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
+  });
+
+  it("lets a choice made at sign-in that arrives late or twice give way to one made since", async () => {
+    const { db, call, at } = await setUp();
+    db.raw.exec("INSERT INTO email_choices (user_id, wanted, chosen, created_at, app, wording) VALUES ('u', 0, 1, 500, 'blender', 'x')");
+    const atSignIn = { wanted: true, chosen: true, wording: "choptima-1", signIn: true };
+    // It replaces one from before the sign-in.
+    expect((await call("POST", "email/choice", atSignIn)).body.wanted).toBe(true);
+    at(2000);
+    expect((await call("POST", "email/choice", { ...atSignIn, wanted: false, signIn: undefined })).body.wanted).toBe(false);
+    at(3000);
+    expect((await call("POST", "email/choice", atSignIn)).body.wanted).toBe(false);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM email_choices").get()).toEqual({ n: 3 });
   });
 });

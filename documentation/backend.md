@@ -36,7 +36,7 @@ The sign-in screens are the Account group in Settings: sign in with Google or Ap
 | `DELETE /api/account/sessions/:id` | Ends one session (another device's, or this one) |
 | `DELETE /api/account/identities/:provider` | Unlinks a provider. The last one cannot be unlinked; deleting the account is the way out |
 | `GET /api/account/email` | `{ addresses, used, wanted }`: the address each linked provider gave, which one is used, and whether the diver wants emails (`null`: never asked) |
-| `POST /api/account/email/choice` | Records `{ wanted, chosen, wording }` |
+| `POST /api/account/email/choice` | Records `{ wanted, chosen, wording, signIn? }`. One made beside the sign-in buttons (`signIn`) gives way to any choice made since that sign-in, so sending it late or twice changes nothing. A sign-in's redirect names its session (`/?account=signed-in&session=<id>`), and the app sends that choice to this session only |
 | `POST /api/account/email/provider` | Picks which linked provider's address is used |
 | `DELETE /api/account` | Deletes the account for all three Barefoot apps: its identities, its sessions, and every synced record version, the other apps' included (see [One account, three apps](#one-account-three-apps)). Needs [a fresh sign-in](#a-fresh-sign-in) |
 | `POST /api/sync` | Pushes a device's changes and pulls other devices' changes after a cursor |

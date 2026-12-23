@@ -19,29 +19,39 @@ describe("the email choice made beside the sign-in buttons", () => {
     // The account signed in to before the provider answered is another.
     await sendEmailChoice(client, "s-old");
     expect(client.chooseEmail).not.toHaveBeenCalled();
-    settleEmailChoice("signed-in");
+    settleEmailChoice("signed-in", "s-new");
     await sendEmailChoice(client, "s-new");
     await sendEmailChoice(client, "s-new");
-    expect(client.chooseEmail.mock.calls).toEqual([[{ wanted: true, chosen: false, wording: EMAIL_WORDING }, "s-new"]]);
+    expect(client.chooseEmail.mock.calls).toEqual([[{ wanted: true, chosen: false, wording: EMAIL_WORDING, signIn: true }, "s-new"]]);
   });
 
   it.each(["cancelled", "failed", "linked"] as const)("is dropped when the sign-in ended as %s", async (outcome) => {
     const client = clientThat(done);
     holdEmailChoice(false, true);
-    settleEmailChoice(outcome);
-    settleEmailChoice("signed-in");
+    settleEmailChoice(outcome, undefined);
+    settleEmailChoice("signed-in", "s");
     await sendEmailChoice(client, "s");
     expect(client.chooseEmail).not.toHaveBeenCalled();
   });
 
   it("is tried again after no answer, and not after a refusal", async () => {
     holdEmailChoice(false, true);
-    settleEmailChoice("signed-in");
+    settleEmailChoice("signed-in", "s");
     await sendEmailChoice(clientThat({ ok: false, failure: "offline" }), "s");
     const refused = clientThat({ ok: false, failure: "session-changed" });
     await sendEmailChoice(refused, "s");
     expect(refused.chooseEmail).toHaveBeenCalledTimes(1);
     await sendEmailChoice(refused, "s");
     expect(refused.chooseEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([["at once", false], ["after a try that got no answer", true]] as const)("never goes to an account that another tab signed in to since, %s", async (_when, tried) => {
+    const client = clientThat(done);
+    holdEmailChoice(true, true);
+    settleEmailChoice("signed-in", "s-a");
+    if (tried) await sendEmailChoice(clientThat({ ok: false, failure: "offline" }), "s-a");
+    await sendEmailChoice(client, "s-b");
+    await sendEmailChoice(client, "s-a");
+    expect(client.chooseEmail).not.toHaveBeenCalled();
   });
 });

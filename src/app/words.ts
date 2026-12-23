@@ -138,6 +138,7 @@ export const APPEARANCE = {
   /** Above them, on a device that syncs, and on one that does not. */
   shared: "These apply to every Barefoot app you sync, on all your devices. The newest change wins.",
   notShared: "These apply to this device. Once you sign in and start syncing, they are the same in every Barefoot app you sync.",
+  nameNotShared: "This name is only on this device. Save it to use it in every Barefoot app you sync.",
   apart: "Only on this device",
   apartHint: "Keeps this device's theme to itself, for example Sunlight on deck. Turn it off to use the shared theme again.",
   themeLabel: "Theme",

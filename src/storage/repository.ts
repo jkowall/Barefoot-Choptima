@@ -761,6 +761,8 @@ function createRepository(db: IDBDatabase, options: RepositoryOptions) {
         if (doc.settings !== undefined) {
           const result = tally(await mergeIn(tx, "settings", doc.settings));
           if (!result.ok) return result;
+          const taken = await shared.importedIn(tx);
+          if (!taken.ok) return taken;
         }
         const stamps = [...doc.runEvents, ...doc.cellEvents].map((event) => event.hlc);
         const highest = stamps.reduce<Hlc | undefined>((max, stamp) => (max === undefined || stamp > max ? stamp : max), undefined);

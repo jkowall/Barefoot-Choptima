@@ -302,11 +302,13 @@ Name, theme, and units belong to the account and not to one app. They live in `a
 | `units.pressure` | `bar`, `psi` | `pressureUnit` |
 | `units.depth`, `units.temperature`, `units.cylinder` | `m` or `ft`, `c` or `f`, `l` or `cuft` | not used here |
 
-1. **The newest change wins,** setting by setting, by `changedAt` in milliseconds. The Worker stores a time ahead of its own clock as its own, takes a change only when it is strictly newer than the stored one, and answers with what is stored, which the app takes (`worker/settings.ts`).
+1. **The newest change wins,** setting by setting, by `changedAt` in milliseconds. The Worker stores no time ahead of its own clock. The call carries the device's time (`sentAt`), and the changes of a device whose clock is ahead are moved back by as much, so a change sent again after a lost answer keeps the time it first had. It takes a change only when it is strictly newer than the stored one, and answers with what is stored, which the app takes (`worker/settings.ts`).
 2. **An app sends** the later of its own time and the stored time plus 1 ms, so a change made on a device whose clock is behind still counts.
 3. **Only once syncing has started** on the device. Signing in alone sends none.
-4. **On first joining,** a device sends only what the diver set, never a default, with the time it was changed, or 0 when none was kept. What the account already holds then wins.
+4. **On first joining,** a device sends only what the diver set, never a default, with the time it was changed, or 0 when none was kept. What the account already holds then wins. A theme or a name that is absent was cleared by the diver only if it was changed on its own; a record written whole, as version 0.1.0 did, says nothing of it.
+   - **A device that synced before settings were shared** was told that the name stays on it. Its name is not sent until the diver saves it, and Settings says so.
+   - **On going to another account,** nothing is sent of what this device used with the last one, since it can have come from that account. The device takes what the new account holds and shows its own for the rest.
 5. **An unknown name or value** is ignored on both sides and never deleted (`src/sync/settings.ts`).
-6. **"Only on this device"** keeps a theme apart: it is neither sent nor replaced.
-7. **On the device,** the shared values, their times, and what still waits are one entry, `"shared"`, in the `sync` store (`src/storage/shared.ts`). They are laid over the settings record when it is read, and copied into it, so an export and a build without this part read the same values.
-8. **A run keeps its unit.** A run that holds a pressure goes on in that pressure's unit, whatever the shared one becomes. A value already recorded is never converted.
+6. **"Only on this device"** keeps a theme apart: it is neither sent nor replaced. One that still waited to be sent when the diver turned this on is not sent either.
+7. **On the device,** the shared values, their times, and what still waits are one entry, `"shared"`, in the `sync` store (`src/storage/shared.ts`). They are laid over the settings record when it is read, and copied into it, so an export and a build without this part read the same values. A field that an imported file changed later than the shared one is a change made here, and is sent; an earlier one gives way.
+8. **A run keeps its unit.** A run goes on in the unit of the first pressure recorded in it, also where that step was reopened, or else of one typed in any of its steps, whatever the shared one becomes. A value already recorded is never converted.

@@ -429,6 +429,8 @@ export function updateSettings(update: SettingsUpdate): Promise<StorageError | u
     // The ticket is taken once the write is stored, so a reload that started earlier, and may have
     // read the record before this write, cannot put that older record back.
     if (claim("settings", takeTicket())) useApp.setState({ settings: written.value });
+    // What this device shares with the other apps is kept with what sync keeps.
+    if (useApp.getState().sync?.shared !== undefined) await reloadSync();
     return undefined;
   });
 }

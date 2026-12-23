@@ -66,6 +66,8 @@ export interface SyncRequest {
   readonly changes: readonly PushedChange[];
   /** The shared settings changed here (settings.ts). Absent from a build before them, which is then sent none. */
   readonly settings?: readonly SharedSetting[];
+  /** The device's own time as it makes the call, by which the server corrects the settings' times. */
+  readonly sentAt?: number;
 }
 
 /** Every answer to a call, a push's included. */

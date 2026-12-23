@@ -537,3 +537,36 @@ test("name, theme, and unit follow to the other device, and a theme can stay on 
   await settings.getByRole("switch", { name: "Only on this device" }).click();
   await expect(tablet.page.locator("html")).toHaveAttribute("data-theme", "light-hc");
 });
+
+test("a device that synced before names were shared says that its name stays there, and shares it once saved", async ({ browser }) => {
+  const server = createServer();
+  const phone = await device(browser, server, "account-1");
+  await acceptAndSetUp(phone.page, "Second generation", "bar", { offer: true });
+  let settings = await openSetting(phone.page, "Global settings");
+  await settings.getByLabel("Diver name").fill("Ana");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings.getByText("Saved.")).toBeVisible();
+  await startSyncing(phone.page);
+  // As the version before left it.
+  server.db.raw.exec("DELETE FROM account_settings");
+  await phone.page.evaluate(() => new Promise<void>((resolve) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onsuccess = () => {
+      const tx = open.result.transaction("sync", "readwrite");
+      tx.objectStore("sync").delete("shared");
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+    };
+  }));
+  await phone.page.reload();
+  await sync(phone.page);
+  const names = () => server.db.raw.prepare("SELECT value FROM account_settings WHERE name = 'name'").all().map((row) => ({ ...row }));
+  expect(names()).toEqual([]);
+  settings = await openSetting(phone.page, "Global settings");
+  await expect(settings.getByLabel("Diver name")).toHaveValue("Ana");
+  await expect(settings.getByText("This name is only on this device.")).toBeVisible();
+  await accessible(phone.page);
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings.getByText("This name is only on this device.")).toHaveCount(0);
+  await sync(phone.page);
+  expect(names()).toEqual([{ value: '"Ana"' }]);
+});

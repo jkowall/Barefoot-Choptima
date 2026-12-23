@@ -5,7 +5,7 @@ import type { FieldInput } from "../../engine";
 import { useWakeLock } from "../../platform/wakeLock";
 import { AddedBadge, Button, Callout, ChevronLeftIcon, ConfirmDialog, EmptyState, EnlargeIcon, IconButton, ListIcon, OriginNote, ProgressStrip, RunIcon, ShrinkIcon, Stage, type StepVisualState } from "../../ui";
 import { ManualName } from "../ManualName";
-import { addedMarkFor, findStep, runTitle, type RunContent } from "../content";
+import { addedMarkFor, findStep, runPressureUnit, runTitle, type RunContent } from "../content";
 import { useNow, navigate } from "../hooks";
 import { useReturnGap } from "../returnGap";
 import { deleteSpentDrafts, draftsSettled, issueOn, listDrafts, reloadRun, selectRun, thresholds, useApp, writeDraft, type LoadedRun } from "../store";
@@ -518,6 +518,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
           onReopenedWith={onReopenedWith}
           onRunChanged={setError}
           position={{ index: index + 1, total: views.length }}
+          pressureUnit={runPressureUnit(run.events, [typed.values, ...Object.values(drafts).map((draft) => draft.values)], settings?.pressureUnit ?? "bar")}
           progress={strip}
           run={run}
           stale={stale.includes(focusedId)}

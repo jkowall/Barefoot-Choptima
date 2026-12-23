@@ -93,8 +93,8 @@ export function clientKey(request: Request): string {
  * transaction cookie is left alone whatever the outcome, also once its transaction is used up: a
  * sign-in started in another tab may have replaced it, also while the provider was being asked.
  */
-function backToApp(env: Env, outcome: string, cookies: string[]): Response {
-  return redirect(`${env.APP_ORIGIN}/?account=${encodeURIComponent(outcome)}`, cookies);
+function backToApp(env: Env, outcome: string, cookies: string[], sessionId?: string): Response {
+  return redirect(`${env.APP_ORIGIN}/?${new URLSearchParams({ account: outcome, ...(sessionId === undefined ? {} : { session: sessionId }) }).toString()}`, cookies);
 }
 
 /**
@@ -269,8 +269,9 @@ async function finish(env: Env, provider: ProviderName, subject: string, { confi
     if (userId !== newUserId) await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(newUserId).run();
     if (userId === null) return backToApp(env, "failed", []);
   }
-  const { cookie } = await createSession(env, userId, now);
-  return backToApp(env, "signed-in", [cookie]);
+  const { session, cookie } = await createSession(env, userId, now);
+  // Named, so that what the person chose before this sign-in goes to its account and to no other.
+  return backToApp(env, "signed-in", [cookie], session.id);
 }
 
 /** An outcome after which the identity that signed in is one of the account's. */

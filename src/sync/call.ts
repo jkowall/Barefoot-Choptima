@@ -82,7 +82,7 @@ export function createSyncCall(options: CallOptions = {}): SyncCall {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     try {
-      const request: SyncRequest = { deviceId: batch.deviceId, cursor: batch.cursor, changes: batch.changes, ...(batch.settings === undefined ? {} : { settings: batch.settings }) };
+      const request: SyncRequest = { deviceId: batch.deviceId, cursor: batch.cursor, changes: batch.changes, ...(batch.settings === undefined ? {} : { settings: batch.settings }), ...(batch.sentAt === undefined ? {} : { sentAt: batch.sentAt }) };
       const answer = async (): Promise<Response> => fetchImpl(url, {
         method: "POST",
         credentials: "same-origin",

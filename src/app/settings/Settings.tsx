@@ -406,10 +406,12 @@ function GlobalPanel({ settings }: { readonly settings: Settings }) {
   const { failed, save } = useSave();
   const shared = useApp((state) => state.sync?.shared);
   const [apartFailed, setApartFailed] = useState(false);
+  // A device that synced before the apps shared a name was told that it stays there, so it asks first.
+  const nameApart = shared !== undefined && shared.diverName === undefined && settings.diverName !== undefined;
   return (
     <Panel>
       <p>{shared === undefined ? APPEARANCE.notShared : APPEARANCE.shared}</p>
-      <TextSetting field="diverName" hint={FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" stored={settings.diverName ?? ""} />
+      <TextSetting again={nameApart} field="diverName" hint={nameApart ? APPEARANCE.nameNotShared : FIRST_RUN.personalHint} label={FIRST_RUN.diverNameLabel} maxLength={DIVER_NAME_MAX_LENGTH} name="settings-diver-name" stored={settings.diverName ?? ""} />
       <SegmentedChoice
         hint={APPEARANCE.themeHint}
         label={APPEARANCE.themeLabel}
@@ -439,7 +441,9 @@ function GlobalPanel({ settings }: { readonly settings: Settings }) {
 }
 
 /** The diver's name or the unit's serial: one field with its own Save, trimmed, and removed when nothing is left. */
-function TextSetting({ field, stored, generation, label, hint, maxLength, name }: {
+function TextSetting({ again = false, field, stored, generation, label, hint, maxLength, name }: {
+  /** Saving it as it is does something too: it shares the name. */
+  readonly again?: boolean;
   readonly field: "diverName" | "unitSerial";
   readonly stored: string;
   /** For the serial: the generation of the unit it is typed for. It is not the serial of a unit of another. */
@@ -459,7 +463,7 @@ function TextSetting({ field, stored, generation, label, hint, maxLength, name }
     // Only what was typed over: the value can have changed in another tab, or on another device, and
     // a serial that is put back makes the builds of another unit count.
     const error = await updateSettings((record) => {
-      if (raw.trim() === stored) return {};
+      if (raw.trim() === stored && !again) return {};
       // Another generation can have been stored that this screen has not heard of yet.
       otherUnit = field === "unitSerial" && record?.generation !== generation;
       return otherUnit ? {} : { [field]: trimmedOrAbsent(raw) };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADDED_STEP_MARK } from "../checklists";
-import type { RunState } from "../engine";
+import type { RunEvent } from "../engine";
 import { addedMarkFor, currentContent, runPressureUnit } from "./content";
 
 describe("addedMarkFor", () => {
@@ -24,19 +24,20 @@ describe("addedMarkFor", () => {
 
 describe("runPressureUnit", () => {
   const pressure = (raw: string, unit: "bar" | "psi") => ({ kind: "number", raw, unit }) as const;
-  const run = (steps: Record<string, unknown>) => ({ steps }) as unknown as RunState;
+  const completed = (values: Record<string, unknown>) => ({ type: "step.completed", values }) as unknown as RunEvent;
+  const reopened = { type: "step.reopened" } as unknown as RunEvent;
 
   it("is the unit of the run's first recorded pressure, whatever is set now", () => {
-    const state = run({
-      later: { completedAt: "2026-12-23T10:05:00.000Z", values: { o2: pressure("140", "bar") } },
-      first: { completedAt: "2026-12-23T10:00:00.000Z", values: { mv: { kind: "number", raw: "10", unit: "mV" }, o2: pressure("2000", "psi") } },
-      pending: { values: {} },
-    });
-    expect(runPressureUnit(state, {}, "bar")).toBe("psi");
+    const events = [completed({ mv: { kind: "number", raw: "10", unit: "mV" }, o2: pressure("2000", "psi") }), completed({ o2: pressure("140", "bar") })];
+    expect(runPressureUnit(events, [{ o2: pressure("140", "bar") }], "bar")).toBe("psi");
   });
 
-  it("is the unit of what is typed in the step before any is recorded, and else the setting", () => {
-    expect(runPressureUnit(run({}), { o2: pressure("2000", "psi") }, "bar")).toBe("psi");
-    expect(runPressureUnit(run({}), { o2: pressure("", "psi") }, "bar")).toBe("bar");
+  it("stays when the only step with a pressure is reopened", () => {
+    expect(runPressureUnit([completed({ o2: pressure("2000", "psi") }), reopened], [{}], "bar")).toBe("psi");
+  });
+
+  it("is the unit of what is typed in any step before one is recorded, and else the setting", () => {
+    expect(runPressureUnit([], [{}, { o2: pressure("2000", "psi") }], "bar")).toBe("psi");
+    expect(runPressureUnit([], [{ o2: pressure("", "psi") }], "bar")).toBe("bar");
   });
 });

@@ -1,6 +1,7 @@
 /** The settings the three Barefoot apps share, from device to device through the real Worker (documentation/sync.md section 13). */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Settings } from "../src/storage";
+import { SETTINGS_KEY } from "../src/storage/schema";
 import { BASE_MS, createWorld, settleAll, value } from "./testing/devices";
 import type { Device, World } from "./testing/devices";
 
@@ -21,6 +22,18 @@ const fromBlender = (name: string, stored: string | null, at: number) =>
   world.server.db.raw
     .prepare("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES ('account-1', ?, ?, ?, 'blender') ON CONFLICT (user_id, name) DO UPDATE SET value = excluded.value, changed_at = excluded.changed_at, app = excluded.app")
     .run(name, stored, at);
+
+/** Changes what a device stores behind its back, to stand in for an earlier version's writes. */
+const inStore = (device: Device, store: string, work: (records: IDBObjectStore) => void) =>
+  new Promise<void>((resolve, reject) => {
+    const open = device.factory.open(device.name);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction(store, "readwrite");
+      work(tx.objectStore(store));
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+    };
+  });
 
 describe("the shared settings", () => {
   it("send what the diver set, with when, and never a default", async () => {
@@ -157,14 +170,123 @@ describe("the shared settings", () => {
     expect(await settings(phone)).not.toHaveProperty("theme");
   });
 
-  it("go to another account with the times they had", async () => {
-    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
+  it("never go from one account to another, which brings its own", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
+    fromBlender("theme", '"sunlight"', BASE_MS + 5000);
     await phone.settle();
-    world.wait(9);
+    world.server.db.raw.exec("INSERT OR IGNORE INTO users (id, created_at) VALUES ('account-2', 1)");
     phone.account = "account-2";
     phone.cookie = await world.server.signIn("account-2");
+    world.server.db.raw.exec("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES ('account-2', 'units.pressure', '\"bar\"', 5, 'blender')");
     expect((await phone.sync({ replace: true })).kind).toBe("done");
-    expect(world.server.db.raw.prepare("SELECT changed_at AS at FROM account_settings WHERE user_id = 'account-2'").all().map((row) => ({ ...row }))).toEqual([{ at: BASE_MS }]);
+    await phone.settle();
+    const theirs = () => world.server.db.raw.prepare("SELECT name, value FROM account_settings WHERE user_id = 'account-2' ORDER BY name").all().map((row) => ({ ...row }));
+    expect(theirs()).toEqual([{ name: "units.pressure", value: '"bar"' }]);
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "bar", diverName: "Ada" });
+    // Saved again, the name is this account's too.
+    value(await phone.repo.changeSettings(() => ({ diverName: "Ada" })));
+    await phone.settle();
+    expect(theirs()).toContainEqual({ name: "name", value: '"Ada"' });
+  });
+
+  it("keep the name on a device that synced before settings were shared, until it is saved again", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
+    await phone.settle();
+    // As the version before left it: synced, with nothing shared yet.
+    world.server.db.raw.exec("DELETE FROM account_settings");
+    await inStore(phone, "sync", (records) => void records.delete("shared"));
+    await phone.settle();
+    expect(held().map(({ name }) => name)).toEqual(["units.pressure"]);
+    expect(await settings(phone)).toMatchObject({ diverName: "Ada" });
+    expect(value(await phone.repo.sync.overview()).shared).not.toHaveProperty("diverName");
+    value(await phone.repo.changeSettings(() => ({ diverName: "Ada" })));
+    await phone.settle();
+    expect(held()).toContainEqual({ name: "name", value: '"Ada"', at: BASE_MS, app: "choptima" });
+  });
+
+  it("send a name cleared before the first sync, so an older one does not come back", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
+    world.wait(3);
+    value(await phone.repo.changeSettings(() => ({ diverName: undefined })));
+    fromBlender("name", '"Old"', BASE_MS + 1);
+    await phone.settle();
+    expect(await settings(phone)).not.toHaveProperty("diverName");
+    expect(held()).toContainEqual({ name: "name", value: null, at: BASE_MS + 3000, app: "choptima" });
+  });
+
+  it.each([["as it was", false], ["written again since", true]] as const)("send no default theme from a record of version 0.1.0, %s", async (_how, again) => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
+    const old = { ...(await settings(phone)) } as Record<string, unknown>;
+    delete old.fieldStamps;
+    await inStore(phone, "settings", (records) => void records.put({ v: 1, value: old }, SETTINGS_KEY));
+    if (again) {
+      world.wait(4);
+      value(await phone.repo.changeSettings(() => ({ idleGapThresholdSeconds: 1200 })));
+    }
+    fromBlender("theme", '"sunlight"', 1);
+    await phone.settle();
+    expect((await settings(phone))?.theme).toBe("light-hc");
+    expect(held()).toContainEqual({ name: "theme", value: '"sunlight"', at: 1, app: "blender" });
+  });
+
+  it("keep the time of a change sent again, so a newer one made meanwhile stays, though this clock is ahead", async () => {
+    const start = Date.now();
+    world.setSkew(phone, Math.floor((start - BASE_MS) / 1000) + 90);
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
+    phone.network = async (send) => { await send(); throw new TypeError("no answer"); };
+    await phone.sync();
+    phone.network = (send) => send();
+    const [first] = held() as unknown as readonly { readonly at: number }[];
+    fromBlender("units.pressure", '"bar"', (first?.at ?? 0) + 1000);
+    vi.spyOn(Date, "now").mockImplementation(() => start + 120_000);
+    world.wait(120);
+    try {
+      await phone.settle();
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "bar" });
+  });
+
+  it("do not send a theme that still waited when the diver kept it on this device", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
+    await phone.settle();
+    fromBlender("theme", '"device"', BASE_MS + 1);
+    world.wait(5);
+    value(await phone.repo.changeSettings(() => ({ theme: "light-hc" })));
+    value(await phone.repo.keepThemeApart(true));
+    await phone.settle();
+    expect(held()).toContainEqual({ name: "theme", value: '"device"', at: BASE_MS + 1, app: "blender" });
+    expect((await settings(phone))?.theme).toBe("light-hc");
+    value(await phone.repo.keepThemeApart(false));
+    expect((await settings(phone))?.theme).toBe("system");
+  });
+
+  it("send what an imported file changed later, and show what the export holds", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi" })));
+    await phone.settle();
+    world.wait(20);
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar" })));
+    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
+    expect(await settings(phone)).toMatchObject({ pressureUnit: "bar" });
+    expect(value(await phone.repo.exportAll()).settings).toMatchObject({ pressureUnit: "bar" });
+    await phone.settle();
+    expect(held()).toEqual([{ name: "units.pressure", value: '"bar"', at: BASE_MS + 20_000, app: "choptima" }]);
+  });
+
+  it("stand against an older change in an imported file, in the record too", async () => {
+    value(await phone.repo.changeSettings(() => ({ pressureUnit: "psi", diverName: "Ada" })));
+    await phone.settle();
+    world.wait(20);
+    value(await tablet.repo.changeSettings(() => ({ pressureUnit: "bar", diverName: "Bea" })));
+    // Another app changed both later still, and this device knows it, while its record has not taken a copy.
+    await inStore(phone, "sync", (records) => {
+      const values = { name: { value: "Ada", changedAt: BASE_MS + 90_000 }, "units.pressure": { value: "psi", changedAt: BASE_MS + 90_000 } };
+      records.put({ v: 1, value: { accountId: "account-1", values } }, "shared");
+    });
+    value(await phone.repo.importAll(value(await tablet.repo.exportAll())));
+    for (const shown of [await settings(phone), value(await phone.repo.exportAll()).settings]) expect(shown).toMatchObject({ pressureUnit: "psi", diverName: "Ada" });
+    expect((await settings(phone))?.diverName).toBe("Ada");
   });
 
   it("are known before the settings record is, for setup, whose empty name clears nothing", async () => {

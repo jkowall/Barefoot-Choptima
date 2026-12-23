@@ -199,7 +199,7 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
     unlink: (provider, shown) => request("DELETE", `/account/identities/${provider}`, (body) => (isRecord(body) ? providersFrom(body.providers) : undefined), shown),
     deleteAccount: (shown) => request("DELETE", "/account", (body) => (isRecord(body) && body.deleted === true ? null : undefined), shown),
     email: (shown) => request("GET", "/account/email", emailFrom, shown),
-    chooseEmail: ({ wanted, chosen, wording }, shown) => request("POST", "/account/email/choice", emailFrom, shown, { wanted, chosen, wording }),
+    chooseEmail: ({ wanted, chosen, wording, signIn }, shown) => request("POST", "/account/email/choice", emailFrom, shown, { wanted, chosen, wording, ...(signIn === true ? { signIn } : {}) }),
     useEmailOf: (provider, shown) => request("POST", "/account/email/provider", emailFrom, shown, { provider }),
   };
 }

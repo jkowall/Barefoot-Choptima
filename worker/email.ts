@@ -2,7 +2,7 @@
  * The account's email addresses and the choice about being emailed. No email is sent from here.
  *
  * GET  /api/account/email           each sign-in method's address, which one is used, and the choice
- * POST /api/account/email/choice    { wanted, chosen, wording }: adds a row to email_choices
+ * POST /api/account/email/choice    { wanted, chosen, wording, signIn? }: adds a row to email_choices
  * POST /api/account/email/provider  { provider }: which method's address to use, when there are two
  *
  * An address only says where the person can be reached: accounts are found by (provider, subject) and
@@ -84,14 +84,15 @@ export async function routeEmail(request: Request, env: Env, session: Session, p
   const body = typeof read === "object" && read !== null ? (read as Record<string, unknown>) : {};
 
   if (what === "choice") {
-    const { wanted, chosen, wording } = body;
+    const { wanted, chosen, wording, signIn } = body;
     if (typeof wanted !== "boolean" || typeof chosen !== "boolean" || typeof wording !== "string" || !WORDING_PATTERN.test(wording)) return error(400, "invalid-body");
-    // A default that was only left as it was never replaces what the account says already.
+    // A default that was only left as it was never replaces what the account says already. One made
+    // beside the sign-in buttons (`signIn`) can arrive late or twice: it gives way to any since that sign-in.
     await env.DB.prepare(
       `INSERT INTO email_choices (user_id, wanted, chosen, created_at, app, wording) SELECT ?1, ?2, ?3, ?4, ?5, ?6
-       WHERE ?3 = 1 OR NOT EXISTS (SELECT 1 FROM email_choices WHERE user_id = ?1)`,
+       WHERE NOT EXISTS (SELECT 1 FROM email_choices WHERE user_id = ?1 AND created_at >= ?7)`,
     )
-      .bind(session.userId, wanted ? 1 : 0, chosen ? 1 : 0, now, SESSION_APP, wording)
+      .bind(session.userId, wanted ? 1 : 0, chosen ? 1 : 0, now, SESSION_APP, wording, !chosen ? 0 : signIn === true ? session.createdAt : Number.MAX_SAFE_INTEGER)
       .run();
     return emailOf(env, session.userId);
   }

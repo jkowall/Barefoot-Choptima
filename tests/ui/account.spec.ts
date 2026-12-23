@@ -98,7 +98,7 @@ async function fakeApi(page: Page, account: FakeAccount): Promise<void> {
       account.signedIn = true;
       account.providers = [provider];
       account.sessions = signedInAccount().sessions.slice(0, 1);
-      return route.fulfill({ status: 303, headers: { location: "/?account=signed-in" } });
+      return route.fulfill({ status: 303, headers: { location: `/?account=signed-in&session=${account.sessionId}` } });
     }
     if (path === "/api/auth/session") return reply(account.signedIn ? { signedIn: true, sessionId: account.sessionId, accountId: account.accountId, confirmed: account.confirmed, providers: account.providers } : { signedIn: false });
     if (write && account.signedIn && shown !== account.sessionId) return reply({ error: "session-changed" }, 409);
@@ -607,7 +607,7 @@ test("the email switch beside the sign-in buttons is on, and what it says goes t
   await expect(account.getByText("sam@dive.example")).toBeVisible();
   await expect(choice).toBeChecked();
   // Left as it was: the account can tell that it was not chosen.
-  expect(fake.choices).toEqual([{ wanted: true, chosen: false, wording: "choptima-1" }]);
+  expect(fake.choices).toEqual([{ wanted: true, chosen: false, wording: "choptima-1", signIn: true }]);
   await choice.click();
   await expect(choice).not.toBeChecked();
   expect(fake.choices.at(-1)).toEqual({ wanted: false, chosen: true, wording: "choptima-1" });
@@ -630,7 +630,7 @@ test("turning the email switch off before signing in is kept, and a cancelled si
   await choice.click();
   await account.getByRole("button", { name: "Sign in with Google" }).click();
   await expect(account.getByText("sam@dive.example")).toBeVisible();
-  expect(fake.choices).toEqual([{ wanted: false, chosen: true, wording: "choptima-1" }]);
+  expect(fake.choices).toEqual([{ wanted: false, chosen: true, wording: "choptima-1", signIn: true }]);
 });
 
 test("an account from before the email was asked for shows none, is not emailed, and can add it", async ({ page }) => {

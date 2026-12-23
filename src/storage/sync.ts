@@ -48,6 +48,8 @@ export interface Batch {
   readonly changes: readonly PushedChange[];
   /** The shared settings that wait (section 13). An empty list asks for the account's. */
   readonly settings?: readonly SharedSetting[];
+  /** This device's time as the call is made, in Unix milliseconds. */
+  readonly sentAt?: number;
 }
 
 /** What became of an answer. `ended`: it brought the last of what the server had. */
@@ -856,9 +858,9 @@ export function createSyncStore(options: Pick<RepositoryOptions, "nowMs" | "rand
             if (full || changes.length === MAX_CHANGES_PER_PUSH) break;
           }
         }
-        const settings = await shared.waitingIn(tx, accountId);
+        const settings = await shared.waitingIn(tx, accountId, state.value.cursor === 0 && state.value.syncedAt === undefined);
         if (!settings.ok) return settings;
-        return ok({ accountId, deviceId: meta.value.deviceId, cursor: state.value.cursor, answers: state.value.answers, changes, settings: settings.value });
+        return ok({ accountId, deviceId: meta.value.deviceId, cursor: state.value.cursor, answers: state.value.answers, changes, settings: settings.value, sentAt: nowMs() });
       }),
 
     /** Whether any of these versions still waits to be sent. */

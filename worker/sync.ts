@@ -11,7 +11,7 @@
  * The settings that the three Barefoot apps share travel in the same call (settings.ts). A call that names
  * `settings`, if only an empty list, is answered with those the account holds.
  *
- * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body, parent? }], settings?: [{ name, value, changedAt }] },
+ * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body, parent? }], settings?: [{ name, value, changedAt }], sentAt? },
  *           body a string or null, with the account the call is for in the X-Choptima-Account header
  * Response: { accepted, cursor, changes: [{ seq, kind, id, hlc, deviceId, deleted, body }], more, settings? }
  */
@@ -73,7 +73,7 @@ export function parseSyncRequest(value: unknown): SyncRequest | { readonly probl
     changes.push(change);
   }
   const settings = readSettings(input.settings);
-  return { deviceId: input.deviceId, cursor: input.cursor, changes, ...(settings === undefined ? {} : { settings }) };
+  return { deviceId: input.deviceId, cursor: input.cursor, changes, ...(settings === undefined ? {} : { settings }), ...(Number.isSafeInteger(input.sentAt) ? { sentAt: input.sentAt as number } : {}) };
 }
 
 interface VersionRow {
@@ -227,7 +227,7 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
   }
 
   // On their own, so that they arrive although the account has no room for the records beside them.
-  if (parsed.settings !== undefined) await storeSettings(env, session.userId, parsed.settings, now);
+  if (parsed.settings !== undefined) await storeSettings(env, session.userId, parsed.settings, parsed.sentAt ?? now, now);
 
   if (parsed.changes.length > 0) {
     const repeated = repeatedKeys(parsed);

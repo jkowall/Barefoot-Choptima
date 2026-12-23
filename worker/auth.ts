@@ -10,6 +10,7 @@
  * GET    /api/account/sessions              this account's sessions, in every Barefoot app
  * DELETE /api/account/sessions/:id          end one session
  * DELETE /api/account/identities/:provider  unlink a provider, if another stays linked
+ *        /api/account/email                 the account's addresses, and whether to email them (email.ts)
  * DELETE /api/account                       delete the account and everything synced to it
  *
  * Every write that ends or changes a session or the account names the session it was meant for in
@@ -38,9 +39,11 @@
  * nothing and authenticates nothing; it goes when a sign-in replaces it or it expires.
  */
 import type { Env, RateLimit } from "./env";
+import { emailFrom, forgetProvider, keepEmail, routeEmail } from "./email";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
 import { API_HEADERS, error, hostCookie, isSameOrigin, json, readCookie, readLimitedText, redirect } from "./http";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
+import type { VerifyResult } from "./idToken";
 import { createSession, currentSession, type Session } from "./sessions";
 
 export interface Deps {
@@ -90,8 +93,8 @@ export function clientKey(request: Request): string {
  * transaction cookie is left alone whatever the outcome, also once its transaction is used up: a
  * sign-in started in another tab may have replaced it, also while the provider was being asked.
  */
-function backToApp(env: Env, outcome: string, cookies: string[]): Response {
-  return redirect(`${env.APP_ORIGIN}/?account=${encodeURIComponent(outcome)}`, cookies);
+function backToApp(env: Env, outcome: string, cookies: string[], sessionId?: string): Response {
+  return redirect(`${env.APP_ORIGIN}/?${new URLSearchParams({ account: outcome, ...(sessionId === undefined ? {} : { session: sessionId }) }).toString()}`, cookies);
 }
 
 /**
@@ -266,17 +269,26 @@ async function finish(env: Env, provider: ProviderName, subject: string, { confi
     if (userId !== newUserId) await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(newUserId).run();
     if (userId === null) return backToApp(env, "failed", []);
   }
-  const { cookie } = await createSession(env, userId, now);
-  return backToApp(env, "signed-in", [cookie]);
+  const { session, cookie } = await createSession(env, userId, now);
+  // Named, so that what the person chose before this sign-in goes to its account and to no other.
+  return backToApp(env, "signed-in", [cookie], session.id);
 }
+
+/** An outcome after which the identity that signed in is one of the account's. */
+const OF_THE_ACCOUNT = ["signed-in", "linked", "confirmed"];
 
 /**
  * `finish`, for when the database fails part way: a write may have been stored although its answer
  * was lost, so the app must not be told that nothing changed.
  */
-async function finishSafely(env: Env, provider: ProviderName, subject: string, transaction: TransactionRow, now: number): Promise<Response> {
+async function finishSafely(env: Env, provider: ProviderName, identity: VerifyResult & { readonly ok: true }, transaction: TransactionRow, now: number): Promise<Response> {
   try {
-    return await finish(env, provider, subject, transaction, now);
+    const answer = await finish(env, provider, identity.subject, transaction, now);
+    const email = emailFrom(identity.claims);
+    const outcome = new URL(answer.headers.get("location") ?? env.APP_ORIGIN).searchParams.get("account") ?? "";
+    // The sign-in stands without its address, which the next one brings again.
+    if (email !== undefined && OF_THE_ACCOUNT.includes(outcome)) await keepEmail(env, provider, identity.subject, email).run().catch(logFailure);
+    return answer;
   } catch (cause) {
     logFailure(cause);
     return backToApp(env, "uncertain", []);
@@ -294,7 +306,7 @@ async function googleCallback(request: Request, env: Env, deps: Deps): Promise<R
   if (code === null) return backToApp(env, query.get("error") === "access_denied" ? "cancelled" : "failed", []);
   const result = await googleIdentity(env, code, transaction.code_verifier, transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
-  return finishSafely(env, "google", result.subject, transaction, now);
+  return finishSafely(env, "google", result, transaction, now);
 }
 
 async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -312,7 +324,7 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
   if (field("error") !== "") return backToApp(env, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed", []);
   const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
   if (!result.ok) return backToApp(env, "failed", []);
-  return finishSafely(env, "apple", result.subject, transaction, now);
+  return finishSafely(env, "apple", result, transaction, now);
 }
 
 /** True when the write names the session its cookie carries. */
@@ -334,6 +346,8 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM record_versions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM record_usage WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM account_settings WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM email_choices WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM oauth_transactions WHERE link_session_id IN (SELECT id FROM sessions WHERE user_id = ?1) OR confirm_session_id IN (SELECT id FROM sessions WHERE user_id = ?1)").bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM identities WHERE user_id = ?").bind(id),
@@ -381,9 +395,11 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
   if (area === "auth") return error(404, "not-found");
 
   if (session === null) return error(401, "signed-out");
-  if (method !== "GET" && !meantFor(request, session)) return error(409, "session-changed");
+  // The email address too, though it is only read: it must never be shown as another account's.
+  if ((method !== "GET" || first === "email") && !meantFor(request, session)) return error(409, "session-changed");
 
   if (first === undefined && method === "DELETE") return session.confirmed ? deleteAccount(env, session) : error(403, "confirm-first");
+  if (first === "email") return routeEmail(request, env, session, path.slice(2), now);
   if (first === "sessions" && second === undefined && method === "GET") {
     const { results } = await env.DB.prepare(
       "SELECT id, app, client, created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
@@ -410,13 +426,13 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
   if (first === "identities" && second !== undefined && isProviderName(second) && method === "DELETE") {
     // The last sign-in method cannot be removed; deleting the account is the way out. The count is
     // part of the DELETE, so two unlinks racing cannot remove both.
-    const { meta } = await env.DB.prepare(
-      "DELETE FROM identities WHERE user_id = ? AND provider = ? AND (SELECT COUNT(*) FROM identities WHERE user_id = ?) > 1",
-    )
-      .bind(session.userId, second, session.userId)
-      .run();
+    // The address goes with its row, and so does the choice to use it.
+    const [unlinked] = await env.DB.batch([
+      env.DB.prepare("DELETE FROM identities WHERE user_id = ? AND provider = ? AND (SELECT COUNT(*) FROM identities WHERE user_id = ?) > 1").bind(session.userId, second, session.userId),
+      forgetProvider(env, session.userId, second),
+    ]);
     const providers = await providersOf(env, session.userId);
-    if (meta.changes === 0) return error(providers.includes(second) ? 409 : 404, providers.includes(second) ? "last-identity" : "not-found");
+    if (unlinked?.meta.changes === 0) return error(providers.includes(second) ? 409 : 404, providers.includes(second) ? "last-identity" : "not-found");
     return json({ providers });
   }
   return error(404, "not-found");

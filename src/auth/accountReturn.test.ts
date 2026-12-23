@@ -29,6 +29,12 @@ describe("readAccountReturn", () => {
   });
 });
 
+describe("the session a sign-in names", () => {
+  it("is read and taken out of the address", () => {
+    expect(readAccountReturn({ pathname: "/", search: "?account=signed-in&session=s-1", hash: "" })).toEqual({ outcome: "signed-in", sessionId: "s-1", replaceWith: "/#/settings" });
+  });
+});
+
 describe("captureAccountReturn", () => {
   it("replaces the address once, without a history entry, and holds the outcome until it is cleared", () => {
     const replaced: string[] = [];

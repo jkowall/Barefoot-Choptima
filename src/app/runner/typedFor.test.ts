@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FieldInput } from "../../engine";
 import { currentContent } from "../content";
-import { standingTyped, typedIn, withInput } from "./typedFor";
+import { inRunUnit, standingTyped, typedIn, withInput } from "./typedFor";
 
 const { definition } = currentContent("survival", "gen2");
 const step = definition.sections.flatMap((section) => section.steps).find((candidate) => candidate.fields.some((field) => "cell" in field && field.cell !== undefined));
@@ -36,5 +36,15 @@ describe("what is typed for a cell", () => {
       expect(left).toEqual({ [fieldAt("2")]: number(" "), [other]: number("8.0") });
       expect([replaced, unknown]).toEqual([[], ["1"]]);
     }
+  });
+});
+
+describe("a pressure typed in the other unit than the run's", () => {
+  const pressure = (raw: string, unit: "bar" | "psi"): FieldInput => ({ kind: "number", raw, unit });
+
+  it("is typed again and never converted, and the rest of the step stands", () => {
+    const values = { start: pressure("196", "bar"), end: pressure("", "bar"), volts: number("50") };
+    expect(inRunUnit(values, "psi")).toEqual({ values: { end: values.end, volts: values.volts }, other: "bar" });
+    expect(inRunUnit(values, "bar")).toEqual({ values });
   });
 });

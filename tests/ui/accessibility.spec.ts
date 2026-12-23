@@ -11,15 +11,15 @@ test.use(withModel);
 
 const SCREENS = ["today", "maintenance", "cells", "status", "history", "settings", "explorer"] as const;
 /** The rows of Settings that open as screens in a browser. */
-const SETTINGS_ROWS = ["Unit and rig", "Appearance", "Diver", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Export and import", "About"] as const;
+const SETTINGS_ROWS = ["Unit and rig", "Global settings", "Time limits", "Cell check thresholds", "Timer signals", "Account", "Preflight tag", "Export and import", "About"] as const;
 
 for (const width of [375, 1440]) {
   test(`navigation keeps its contrast from the first frame of a theme change at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openFresh(page);
     await acceptAndSetUp(page, "Second generation");
-    await openSetting(page, "Appearance");
-    const appearance = page.getByRole("region", { name: "Appearance" });
+    await openSetting(page, "Global settings");
+    const appearance = page.getByRole("region", { name: "Global settings" });
     await appearance.getByRole("radio", { name: "Match device" }).click({ force: true });
     await expect(appearance.getByRole("radio", { name: "Match device" })).toBeChecked();
     await page.goto("/#/today");
@@ -73,8 +73,8 @@ for (const theme of ["Dark", "Sunlight"] as const) {
   test(`every main screen passes WCAG 2.2 AA checks in the ${theme} theme`, async ({ page }) => {
     await openFresh(page);
     await acceptAndSetUp(page, "Second generation");
-    await openSetting(page, "Appearance");
-    await page.getByRole("region", { name: "Appearance" }).getByRole("radio", { name: theme }).click({ force: true });
+    await openSetting(page, "Global settings");
+    await page.getByRole("region", { name: "Global settings" }).getByRole("radio", { name: theme }).click({ force: true });
     await page.goto("/#/maintenance");
     await page.getByRole("button", { name: "Add a reminder" }).click();
     await check(page, "reminder form");

@@ -104,12 +104,12 @@ class Browser {
   }
 
   /** Runs a whole Google sign-in, with the provider returning `subject`. */
-  async signInWithGoogle(subject: string, link = false): Promise<Response> {
+  async signInWithGoogle(subject: string, link = false, more: Record<string, unknown> = {}): Promise<Response> {
     const start = await this.request(await this.startPath("google", link));
     expect(start.status).toBe(302);
     const authorize = new URL(start.headers.get("location")!);
     const nonce = authorize.searchParams.get("nonce")!;
-    nextGoogleToken = () => google.sign(idClaims("https://accounts.google.com", "google-client", subject, nonce));
+    nextGoogleToken = () => google.sign({ ...idClaims("https://accounts.google.com", "google-client", subject, nonce), ...more });
     return this.request(`/api/auth/google/callback?state=${authorize.searchParams.get("state")}&code=auth-code`);
   }
 
@@ -261,12 +261,38 @@ describe("routing and switches", () => {
   });
 });
 
+describe("the email address a sign-in brings", () => {
+  const stored = () => db.raw.prepare("SELECT subject, email, email_verified AS verified, email_is_relay AS relay FROM identities ORDER BY created_at, subject").all().map((row) => ({ ...row }));
+
+  it("is kept beside the method, replaced by a newer one, and kept when none comes", async () => {
+    await new Browser().signInWithGoogle("g", false, { email: "old@b.example", email_verified: true });
+    expect(stored()).toEqual([{ subject: "g", email: "old@b.example", verified: 1, relay: 0 }]);
+    await new Browser().signInWithGoogle("g", false, { email: "new@b.example", email_verified: true });
+    await new Browser().signInWithGoogle("g");
+    expect(stored()).toEqual([{ subject: "g", email: "new@b.example", verified: 1, relay: 0 }]);
+  });
+
+  it("never joins two accounts that have the same one", async () => {
+    await new Browser().signInWithGoogle("g1", false, { email: "a@b.example", email_verified: true });
+    await new Browser().signInWithGoogle("g2", false, { email: "a@b.example", email_verified: true });
+    expect(db.raw.prepare("SELECT COUNT(*) AS count FROM users").get()).toMatchObject({ count: 2 });
+  });
+
+  it("is not taken when the sign-in did not become the account's", async () => {
+    await new Browser().signInWithGoogle("g1", false, { email: "a@b.example" });
+    const other = new Browser();
+    await other.signInWithApple("a1");
+    expect(outcome(await other.signInWithGoogle("g1", true, { email: "changed@b.example" }))).toBe("identity-in-use");
+    expect(stored()).toContainEqual({ subject: "g1", email: "a@b.example", verified: 0, relay: 0 });
+  });
+});
+
 describe("Google sign-in", () => {
-  it("sends the user to Google with PKCE, state, nonce, and no profile scope", async () => {
+  it("sends the user to Google with PKCE, state, nonce, and only the email scope", async () => {
     const start = await new Browser().request("/api/auth/google/start");
     const url = new URL(start.headers.get("location")!);
     expect(url.origin + url.pathname).toBe(GOOGLE.authorizeUrl);
-    expect(url.searchParams.get("scope")).toBe("openid");
+    expect(url.searchParams.get("scope")).toBe("openid email");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/google/callback`);
     expect(start.headers.get("set-cookie")).toMatch(/^__Host-choptima_oauth=.*Secure; HttpOnly; SameSite=Lax$/);
@@ -394,11 +420,11 @@ describe("Google sign-in", () => {
 });
 
 describe("Sign in with Apple", () => {
-  it("uses form_post and asks for no name or email", async () => {
+  it("uses form_post and asks for the email address but no name", async () => {
     const start = await new Browser().request("/api/auth/apple/start");
     const url = new URL(start.headers.get("location")!);
     expect(url.searchParams.get("response_mode")).toBe("form_post");
-    expect(url.searchParams.has("scope")).toBe(false);
+    expect(url.searchParams.get("scope")).toBe("email");
     // Apple returns with a cross-site POST, which a Lax cookie would not accompany.
     expect(start.headers.get("set-cookie")).toMatch(/^__Host-choptima_oauth=.*SameSite=None$/);
   });

@@ -157,7 +157,7 @@ function DiverMenu({ settings, onClose }: { readonly settings: Settings; readonl
         <div className="bf-menu__who">
           <Avatar large settings={settings} />
           {settings.diverName === undefined
-            ? <button className="bf-menu__name bf-menu__name--add" onClick={() => go("people")} type="button">{MENU.addName}</button>
+            ? <button className="bf-menu__name bf-menu__name--add" onClick={() => go("global")} type="button">{MENU.addName}</button>
             : <p className="bf-menu__name">{settings.diverName}</p>}
           {generation !== undefined && (
             <p className="bf-menu__rig">

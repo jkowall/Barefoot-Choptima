@@ -7,7 +7,8 @@
  * Sign-in itself is not a request here: it is a full-page navigation to `startUrl`, and the
  * provider sends the browser back to `/?account=<outcome>` (see accountReturn.ts).
  */
-import { isProvider, type AccountFailure, type AccountResult, type AccountSession, type Health, type Provider, type SessionState } from "./types";
+import type { EmailChoice } from "./emailChoice";
+import { isProvider, type AccountEmail, type AccountFailure, type AccountResult, type AccountSession, type Health, type Provider, type SessionState } from "./types";
 
 /**
  * The header every account write carries: the session the app showed when the person chose the
@@ -41,6 +42,11 @@ export interface AccountClient {
   /** Unlinks a provider; the value is the providers still linked. */
   unlink(provider: Provider, shown: string): Promise<AccountResult<readonly Provider[]>>;
   deleteAccount(shown: string): Promise<AccountResult<null>>;
+  /** The account's email. This read names the session too: an address is never shown for another account. */
+  email(shown: string): Promise<AccountResult<AccountEmail>>;
+  chooseEmail(choice: EmailChoice, shown: string): Promise<AccountResult<AccountEmail>>;
+  /** Uses the address of this sign-in method. */
+  useEmailOf(provider: Provider, shown: string): Promise<AccountResult<AccountEmail>>;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -124,6 +130,14 @@ function sessionsFrom(body: unknown): readonly AccountSession[] | undefined {
   return sessions.every((session) => session !== undefined) ? (sessions as AccountSession[]) : undefined;
 }
 
+function emailFrom(body: unknown): AccountEmail | undefined {
+  if (!isRecord(body) || !Array.isArray(body.addresses)) return undefined;
+  const { addresses, used, wanted } = body;
+  const read = addresses.map((entry: unknown) => (isRecord(entry) && isProvider(entry.provider) && typeof entry.email === "string" ? { provider: entry.provider, email: entry.email, relay: entry.relay === true } : undefined));
+  if (!read.every((entry) => entry !== undefined) || (used !== null && !isProvider(used)) || (wanted !== null && typeof wanted !== "boolean")) return undefined;
+  return { addresses: read, used, wanted };
+}
+
 export function createAccountClient(options: AccountClientOptions = {}): AccountClient {
   // Called through a wrapper: the browser's fetch refuses to run detached from the window.
   const fetchImpl: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
@@ -131,7 +145,7 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   /** One request: its status and its JSON body, or offline when it did not answer in full in time. */
-  async function call(method: "GET" | "POST" | "DELETE", path: string, shown?: string): Promise<{ readonly status: number; readonly body: unknown } | "offline"> {
+  async function call(method: "GET" | "POST" | "DELETE", path: string, shown?: string, sent?: unknown): Promise<{ readonly status: number; readonly body: unknown } | "offline"> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -140,7 +154,8 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
-        headers: shown === undefined ? { accept: "application/json" } : { accept: "application/json", [SESSION_HEADER]: shown },
+        headers: { accept: "application/json", ...(shown === undefined ? {} : { [SESSION_HEADER]: shown }), ...(sent === undefined ? {} : { "content-type": "application/json" }) },
+        ...(sent === undefined ? {} : { body: JSON.stringify(sent) }),
         signal: controller.signal,
       });
       let body: unknown = undefined;
@@ -162,8 +177,8 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
     }
   }
 
-  async function request<T>(method: "GET" | "POST" | "DELETE", path: string, read: (body: unknown) => T | undefined, shown?: string): Promise<AccountResult<T>> {
-    const answer = await call(method, path, shown);
+  async function request<T>(method: "GET" | "POST" | "DELETE", path: string, read: (body: unknown) => T | undefined, shown?: string, sent?: unknown): Promise<AccountResult<T>> {
+    const answer = await call(method, path, shown, sent);
     if (answer === "offline") return { ok: false, failure: "offline" };
     if (answer.status !== 200) return { ok: false, failure: failureOf(answer.status, isRecord(answer.body) ? answer.body.error : undefined) };
     const value = read(answer.body);
@@ -183,5 +198,8 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
     endSession: (id, shown) => request("DELETE", `/account/sessions/${encodeURIComponent(id)}`, (body) => (isRecord(body) && body.revoked === true ? null : undefined), shown),
     unlink: (provider, shown) => request("DELETE", `/account/identities/${provider}`, (body) => (isRecord(body) ? providersFrom(body.providers) : undefined), shown),
     deleteAccount: (shown) => request("DELETE", "/account", (body) => (isRecord(body) && body.deleted === true ? null : undefined), shown),
+    email: (shown) => request("GET", "/account/email", emailFrom, shown),
+    chooseEmail: ({ wanted, chosen, wording, signIn }, shown) => request("POST", "/account/email/choice", emailFrom, shown, { wanted, chosen, wording, ...(signIn === true ? { signIn } : {}) }),
+    useEmailOf: (provider, shown) => request("POST", "/account/email/provider", emailFrom, shown, { provider }),
   };
 }

@@ -40,7 +40,10 @@ describe("two devices", () => {
     await phone.settle();
     await tablet.settle();
     await phone.settle();
+    // The phone took the newer name, and its copy of it in the record is one more version.
+    await tablet.settle();
     expect(await shared(phone)).toEqual(await shared(tablet));
+    expect(value(await phone.repo.readSettings())?.diverName).toBe("Bea");
     const settings = value(await tablet.repo.readSettings());
     expect(settings).toMatchObject({ pressureUnit: "psi", theme: "system", diverName: "Bea", unitSerial: "OC-7", generation: "gen2" });
     expect(value(await tablet.repo.readRunRecord(RUN))?.header).toEqual({ diver: "", unitSerial: "OC-7", location: "", buddy: "", surfacePressure: "1013" });
@@ -1301,10 +1304,10 @@ describe("a file from a device that held changes", () => {
     value(await phone.repo.changeRunHeader(RUN, { buddy: "Bo" }));
     await settleAll([phone, tablet]);
     world.wait(10);
-    value(await tablet.repo.changeSettings(() => ({ theme: "system" })));
+    value(await tablet.repo.changeSettings(() => ({ idleGapThresholdSeconds: 1200 })));
     value(await tablet.repo.changeRunHeader(RUN, { surfacePressure: "1013" }));
     value(await phone.repo.importAll(await copyOf(tablet)));
-    expect(value(await phone.repo.readSettings())).toMatchObject({ diverName: "Ada", theme: "system" });
+    expect(value(await phone.repo.readSettings())).toMatchObject({ diverName: "Ada", idleGapThresholdSeconds: 1200 });
     expect(value(await phone.repo.readRunRecord(RUN))?.header).toMatchObject({ buddy: "Bo", surfacePressure: "1013" });
   });
 });

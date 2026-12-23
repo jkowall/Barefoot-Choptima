@@ -43,7 +43,7 @@ There are no notifications today.
 **Privacy stance**
 
 - No ads, no analytics SDKs in the app, and no cross-app tracking.
-- Records leave your device only when you export or print them, or once you sign in and start syncing the device. Then the project's server holds copies, until you delete them or the account.
+- Records leave your device only when you export or print them, or once you sign in, which starts syncing the device. Then the project's server holds copies, until you delete them or the account.
 - The website may use cookieless Cloudflare Web Analytics page counts.
 
 ## Development quickstart

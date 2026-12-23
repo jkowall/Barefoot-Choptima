@@ -26,6 +26,7 @@ import { openSettingsSection } from "../store";
 import { captureSignInStart, holdSignInStart } from "../signInStart";
 import { checkSync } from "../sync";
 import { SYNC } from "../words";
+import { EmailPart, useEmailSwitch } from "./Email";
 import { SyncIssues, SyncPanel } from "./SyncPanel";
 
 // A return from a provider lands on /?account=<outcome>. Read it as the app loads, before the first
@@ -246,6 +247,7 @@ export function accountValue({ view }: Account): string {
  * does not answer, or the sign-in changes while the account is read, it offers to ask again.
  */
 export function AccountPanel({ account }: { readonly account: Account }) {
+  const emailSwitch = useEmailSwitch();
   const { view, busy, notice, confirmingFor, setConfirmingFor, signInFirst, setSignInFirst, signInAgain, act, signIn, tryAgain } = account;
   return (
     <>
@@ -290,11 +292,12 @@ export function AccountPanel({ account }: { readonly account: Account }) {
       )}
       {view.kind === "signed-out" && (
         <>
-          <p>{ACCOUNT.intro}{view.sync && ` ${SYNC.accountHolds}`}</p>
+          <p>{ACCOUNT.intro}</p>
           {view.sync ? <><p>{SYNC.signInNote}</p><p>{SYNC.offer}</p><p>{SYNC.offerDeletes}</p></> : <p>{ACCOUNT.recordsStay}</p>}
+          {emailSwitch.element}
           <div className="bf-account__buttons">
             {PROVIDERS.map((provider) => (
-              <Button disabled={busy} key={provider} onClick={() => { if (view.sync) holdSignInStart(); signIn(provider); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
+              <Button disabled={busy} key={provider} onClick={() => { emailSwitch.hold(); if (view.sync) holdSignInStart(); signIn(provider); }} variant="secondary">{ACCOUNT.signIn(PROVIDER_NAMES[provider])}</Button>
             ))}
           </div>
           <p className="bf-panel__note">{ACCOUNT.signInHint}</p>
@@ -331,6 +334,8 @@ export function AccountPanel({ account }: { readonly account: Account }) {
             <p className="bf-panel__note">{ACCOUNT.methodsNote}</p>
             {view.providers.length === 1 && <p className="bf-panel__note">{ACCOUNT.unlinkHint}</p>}
           </div>
+
+          <EmailPart client={client} disabled={busy} key={view.sessionId} onSignInAgain={(provider) => signInAgain(provider, view.sessionId)} providers={view.providers} sessionId={view.sessionId} />
 
           <div className="bf-account__part">
             <h2 className="bf-panel__title">{ACCOUNT.sessionsTitle}</h2>

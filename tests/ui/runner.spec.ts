@@ -1143,3 +1143,65 @@ test("reopening step 14 from the recheck after a gap moves the focus to step 13,
   for (const number of [13, 14, 15, 16, 27]) await expect(overviewRow(page, number)).not.toContainText("Done");
   await expect(overviewRow(page, 12)).toContainText("Done");
 });
+
+test("a run keeps the unit of its first pressure when the setting changes, also once that step is reopened", async ({ page }) => {
+  test.slow();
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Build");
+  await runUntil(page, "26");
+  await fillValues(page, { "oxygen-pressure": "196" });
+  const settings = await openSetting(page, "Global settings");
+  await settings.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
+  await expect(settings.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await page.goto("/#/run");
+  await expect(activeCard(page)).toContainText("bar");
+  await expect(activeCard(page)).not.toContainText("psi");
+  await activeCard(page).getByRole("button", { name: "Complete step 26" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 26).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: /Reopen/ }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: /Reopen/ }).click();
+  await expect(activeCard(page).locator('input[name="oxygen-pressure"]')).toBeVisible();
+  await expect(activeCard(page)).toContainText("bar");
+  await expect(activeCard(page)).not.toContainText("psi");
+});
+
+test("a pressure typed in the other unit than the run records in is asked for again, not recorded", async ({ page }) => {
+  test.slow();
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Build");
+  await runUntil(page, "26");
+  await completeActive(page);
+  await page.getByRole("button", { name: "All steps" }).click();
+  await overviewRow(page, 26).locator(".bf-step-row__hit").click();
+  await page.getByRole("button", { name: "Reopen to correct" }).click();
+  await page.getByRole("button", { name: "Reopen the step" }).click();
+  await fillValues(page, { "oxygen-pressure": "2850" });
+  await expectDraftsSaved(page, { "oxygen-pressure": "2850" });
+  // As when it was typed in psi before the run's first pressure arrived from another device, in bar.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const open = indexedDB.open("barefoot-choptima");
+    open.onsuccess = () => {
+      const tx = open.result.transaction("drafts", "readwrite");
+      tx.objectStore("drafts").openCursor().onsuccess = (event) => {
+        const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
+        if (cursor === null) return;
+        cursor.update(JSON.parse(JSON.stringify(cursor.value).replaceAll('"unit":"bar"', '"unit":"psi"')));
+        cursor.continue();
+      };
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+    };
+  }));
+  await page.reload();
+  await expect(page.getByText("Type the pressure again in bar")).toBeVisible();
+  const field = activeCard(page).locator('input[name="oxygen-pressure"]');
+  await expect(field).toHaveValue("");
+  await expect(activeCard(page).getByRole("button", { name: "Complete step 26" })).toBeDisabled();
+  await field.fill("196");
+  await expect(page.getByText("Type the pressure again in bar")).toHaveCount(0);
+  await activeCard(page).getByRole("button", { name: "Complete step 26" }).click();
+  await page.getByRole("button", { name: "All steps" }).click();
+  await expect(overviewRow(page, 26)).toContainText("196 bar");
+});

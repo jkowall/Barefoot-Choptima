@@ -14,7 +14,7 @@
         Barefoot Choptima is a checklist for the Dive Rite O2ptima CM rebreather. It is an unofficial
         project and is not affiliated with or endorsed by Dive Rite. It does not use ads, tracking
         pixels, or cross-app tracking. An account is optional. Your records
-        leave your device only when you export them or start syncing. The website uses cookieless, aggregate page-view analytics, described
+        leave your device only when you export them or sign in, which starts syncing. The website uses cookieless, aggregate page-view analytics, described
         below.
       </p>
 
@@ -22,14 +22,14 @@
         <h2>Data stored on your device</h2>
         <p>
           The app keeps its records in your browser, in this site's storage on your device. All of it stays
-          there unless you sign in and start syncing the device (see Accounts and sync, below). Without an
+          there unless you sign in, which starts syncing the device (see Accounts and sync, below). Without an
           account, the app makes no network request beyond loading its own files, except that on the
           website, first run and Settings ask this site's own server whether accounts are available. That
           request carries none of your records. The app stores these kinds of data:
         </p>
         <ul>
           <li>
-            Settings: your unit generation, pressure unit, time limits, cell check thresholds, timer signal
+            Settings: your unit generation, pressure unit, theme, time limits, cell check thresholds, timer signal
             choices, the optional diver name and unit serial you enter, and the time you acknowledged the
             first-run notice.
           </li>
@@ -73,16 +73,34 @@
           own privacy policies. This app never sees your password.
         </p>
         <p>
+          Signing in to Barefoot Choptima starts syncing that device: the records on it are copied to the
+          server, and your account's records come to it. The sign-in screen says so before you sign in. If
+          the device last synced with another account, the app asks you first. A device that was signed in
+          before signing in did this syncs only once you press Start syncing this device. Signing out stops
+          syncing, and what is on the server stays there until you delete it.
+        </p>
+        <p>
           One account serves three apps from this project: Barefoot Choptima, Barefoot Blender, and Barefoot
           Planner. You sign in to each app separately, once it offers sign-in. Each app syncs only its own
-          records and does not read those of the others.
+          records and does not read those of the others. Your name, theme, and units are the exception: the
+          apps you sync share them, so that a change in one shows in the others.
         </p>
         <p>What the server keeps for an account:</p>
         <ul>
           <li>A random account number, and when the account was made.</li>
           <li>
-            The identifier that Google or Apple gives these apps for you, and when you linked it. The app does
-            not ask for your name or email address, and stores neither.
+            The identifier that Google or Apple gives these apps for you, and when you linked it. The account
+            is recognized by this identifier, never by your email address.
+          </li>
+          <li>
+            The email address that Google or Apple gives when you sign in, whether they say it is verified,
+            and whether it is a private address from Apple's Hide My Email. The app asks them for the
+            address and not for your name. Apple does not always give one, and the account works without it.
+          </li>
+          <li>
+            Whether you want emails about the Barefoot apps: each time this was set, whether you chose it or
+            left it as it was, in which app, and which wording you were shown. If you link both Google and
+            Apple, also which address to use if you pick one.
           </li>
           <li>
             Your sessions: when you signed in to each app in each browser, when you last signed in again
@@ -90,24 +108,37 @@
             key that keeps you signed in is stored only in scrambled form.
           </li>
           <li>
-            Once you start syncing a device, and not before: copies of its runs with every value, time, and
+            Once a device syncs, and not before: copies of its runs with every value, time, and
             note in them, its cells, its reminders, and its settings, your unit's serial number included,
             with a random identifier for the device that sent them, and how much space they take up.
           </li>
           <li>
-            If you also start syncing in Barefoot Blender or Barefoot Planner: copies of what you sync there,
+            Once a device syncs in any of the three apps: the name you entered in Settings, your
+            theme, and your units, with when each was changed and in which app. A theme you keep "Only on this
+            device" is not shared.
+          </li>
+          <li>
+            If you also sync in Barefoot Blender or Barefoot Planner: copies of what you sync there,
             as that app's own privacy page describes.
           </li>
         </ul>
         <p>
-          The diver name in Settings, and the Diver, Location, and Buddy fields of a run, are never synced.
-          Entries you have not completed are not synced either.
+          The Diver, Location, and Buddy fields of a run are never synced. Entries you have not completed are
+          not synced either.
         </p>
         <p>
-          The records are used to bring your devices in step and for nothing else. They are not sold,
-          shared, or used for advertising. Cloudflare hosts the server and the database, and processes the
-          data for this project. The records are encrypted on the way and where they are stored, but not so
+          The records and settings are used to bring your devices and apps in step and for nothing else. Your
+          email address is used to show you which account you are signed in to, to contact you about your
+          account, and, while you allow it, to send you news about the Barefoot apps. None of this is sold,
+          shared with anyone else, or used for other companies' advertising. Cloudflare hosts the server and the
+          database, and processes the data for this project. The records are encrypted on the way and where they are stored, but not so
           that this project could not read them.
+        </p>
+        <p>
+          The switch "Email me about Barefoot apps" is beside the sign-in buttons and is on unless you turn it
+          off. You can turn it off or on at any time under Account in Settings, and that applies to all three
+          apps. An account that was never shown the switch gets no such emails. Unlinking Google or Apple
+          deletes the address it gave.
         </p>
         <p>
           Signing in sets two cookies, both needed for it: one that keeps you signed in for up to 90 days,
@@ -118,8 +149,8 @@
           A run, cell, or reminder that you delete on a device that syncs is deleted on the server once that
           device has synced the deletion. Only a mark that it was deleted stays, without its content, so that your other devices delete it too. To
           delete everything the server holds, use Delete the account in Settings. It deletes the account for
-          all three apps: its sign-in methods, its sessions, and every record synced to it from Barefoot
-          Choptima, Barefoot Blender, or Barefoot Planner. Deleting the account in one of the other two apps
+          all three apps: its sign-in methods, its email addresses and email choices, its shared settings, its
+          sessions, and every record synced to it from Barefoot Choptima, Barefoot Blender, or Barefoot Planner. Deleting the account in one of the other two apps
           does the same. The records on your devices stay there. Cloudflare keeps the database's history for
           up to 30 days, so that it can be restored after a failure, and deleted data leaves that history
           after that time.
@@ -159,7 +190,7 @@
         <p>
           Barefoot Choptima does not collect health data, location data, biometric data, or dive profiles.
           The location field of a run is text you type; it is not read from your device, and it is not
-          synced. Checklist records you create stay on your device unless you start syncing.
+          synced. Checklist records you create stay on your device unless you sign in.
         </p>
       </section>
 

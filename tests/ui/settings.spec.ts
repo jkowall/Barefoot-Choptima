@@ -71,14 +71,16 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await unit.getByRole("radio", { name: "First generation" }).click({ force: true });
   await confirm.getByRole("button", { name: "Use the first generation lists" }).click();
   await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
-  // The pressure unit writes on one tap.
-  await unit.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
-  await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
   await unit.getByLabel("Unit serial").fill(" CM-0042 ");
   await unit.getByRole("button", { name: "Save" }).click();
   await expect(unit.getByText("Saved.")).toBeVisible();
-  await openSetting(page, "Diver");
-  const people = page.getByRole("region", { name: "Diver" });
+  await openSetting(page, "Global settings");
+  const people = page.getByRole("region", { name: "Global settings" });
+  // The pressure unit writes on one tap.
+  await people.getByRole("radio", { name: "psi", exact: true }).click({ force: true });
+  await expect(people.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  // Nothing is shared here, so there is nothing to keep apart.
+  await expect(people.getByRole("switch", { name: "Only on this device" })).toHaveCount(0);
   await people.getByLabel("Diver name").fill("  Ana Diver  ");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByText("Saved.")).toBeVisible();
@@ -103,15 +105,15 @@ test("keeps every setting across a reload, stores a name trimmed, and refuses a 
   await page.reload();
   await openSettings(page);
   // The list says what each row is set to.
-  for (const row of ["Unit and rig Gen 1, Independent doubles · 2 × LP50", "Diver Ana Diver", "Time limits 45 min, 12 h", "Cell check thresholds 4%, 6.5%", "Timer signals Off"]) {
+  for (const row of ["Unit and rig Gen 1, Independent doubles · 2 × LP50", "Global settings Ana Diver, Dark, psi", "Time limits 45 min, 12 h", "Cell check thresholds 4%, 6.5%", "Timer signals Off"]) {
     await expect(page.getByRole("button", { name: row, exact: true })).toBeVisible();
   }
   await openSetting(page, "Unit and rig");
   await expect(unit.getByRole("radio", { name: "First generation" })).toBeChecked();
-  await expect(unit.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
   await expect(unit.getByLabel("Unit serial")).toHaveValue("CM-0042");
-  await openSetting(page, "Diver");
+  await openSetting(page, "Global settings");
   await expect(people.getByLabel("Diver name")).toHaveValue("Ana Diver");
+  await expect(people.getByRole("radio", { name: "psi", exact: true })).toBeChecked();
   await openSetting(page, "Time limits");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Idle gap before a recheck")).toHaveValue("45");
   await expect(page.getByRole("region", { name: "Time limits" }).getByLabel("Age limit for a Build or Quick check")).toHaveValue("12");
@@ -137,8 +139,8 @@ test("a row of Settings opens as its own screen, and going back returns to the l
   await expect(page).toHaveURL(/#\/settings$/);
   await page.getByRole("main").getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Time limits / })).toBeFocused();
-  await page.getByRole("button", { name: /^Appearance / }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeFocused();
+  await page.getByRole("button", { name: /^Global settings / }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Global settings" })).toBeFocused();
   await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
@@ -171,7 +173,8 @@ test("goes straight to Today once the notice is accepted, and shows it again for
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await openSetting(page, "Unit and rig");
   await expect(page.getByRole("region", { name: "Unit and rig" }).getByRole("radio", { name: "First generation" })).toBeChecked();
-  await expect(page.getByRole("region", { name: "Unit and rig" }).getByRole("radio", { name: "psi", exact: true })).toBeChecked();
+  await openSetting(page, "Global settings");
+  await expect(page.getByRole("region", { name: "Global settings" }).getByRole("radio", { name: "psi", exact: true })).toBeChecked();
 });
 
 test("exports everything, and an import on a cleared device restores the same runs, cells, and settings", async ({ page }) => {
@@ -648,14 +651,14 @@ test("a name saved in a tab that has not heard of a new unit serial leaves the s
   await people.getByLabel("Unit serial").fill("CM-0001 ");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByLabel("Unit serial")).toHaveValue("CM-0002");
-  await openSetting(first, "Diver");
+  await openSetting(first, "Global settings");
   await people.getByLabel("Diver name").fill("Ana");
   await people.getByRole("button", { name: "Save" }).click();
   await expect(people.getByText("Saved.")).toBeVisible();
   await second.reload();
   await openSetting(second, "Unit and rig");
   await expect(there.getByLabel("Unit serial")).toHaveValue("CM-0002");
-  await openSetting(second, "Diver");
+  await openSetting(second, "Global settings");
   await expect(there.getByLabel("Diver name")).toHaveValue("Ana");
 });
 

@@ -19,6 +19,7 @@ import { acknowledgementText, acknowledgementTitle } from "../acknowledgements";
 import { outcomeMessage, OutcomeCallout, type ScreenMessage } from "../outcome";
 import { NAV, RUNNER, STAGE, SUGGESTION_REASONS, SUMMARY, TODAY } from "../words";
 import { unitStill } from "../stills";
+import { useUnitModel } from "../unitModel";
 import { analyzeGas } from "../../engine/gas";
 import { GasNotices } from "./GasNotices";
 import { Overview } from "./Overview";
@@ -53,6 +54,7 @@ export function Summary({ run, content, message }: {
   const [error, setError] = useState<ScreenMessage | undefined>(undefined);
   const { definition, text } = content;
   const state = run.state;
+  const model = useUnitModel(state.generation, settings?.rig);
   const outcome = runOutcome(definition, text, state);
   const title = runTitle(text, state.sectionIds);
   const views = orderedSteps(definition, state);
@@ -114,6 +116,7 @@ export function Summary({ run, content, message }: {
       <Stage
         heading={heading}
         illustration={STAGE.illustration}
+        model={model}
         picture={unitStill(state.generation, settings?.rig?.unit)}
         size="short"
         title={NAV.run}

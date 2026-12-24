@@ -11,6 +11,7 @@ import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, seconds
 import { clockNow, navigate, useNow } from "./hooks";
 import { startList } from "./start";
 import { unitStill } from "./stills";
+import { useUnitModel } from "./unitModel";
 import { BUILD_KINDS, currentUnitRuns, lastBuild, nextList, startBasis, type StartBasis } from "./startBasis";
 import { useReturnGap } from "./returnGap";
 import { noteOpenedFromTag, openSettingsSection, selectRun, staleThreshold, useApp, type LoadedRun } from "./store";
@@ -64,6 +65,7 @@ export function Today() {
   // First run guarantees a generation before Today shows; no screen assumes one.
   const generation = settings?.generation;
   const staleSeconds = staleThreshold(settings);
+  const model = useUnitModel(generation, settings?.rig);
   // Another unit's lists say nothing about this one: not its build, nor where its diver is in the day,
   // and none stands in the way of a caution about this one.
   const unitRuns = currentUnitRuns({ runs, ...(settings === undefined ? {} : { settings }) });
@@ -165,6 +167,7 @@ export function Today() {
         <Stage
           illustration={STAGE.illustration}
           lead={<TodayFigures due={due} facts={facts} run={going[0]} />}
+          model={model}
           picture={unitStill(generation, settings?.rig?.unit)}
           title={TODAY.title}
         />

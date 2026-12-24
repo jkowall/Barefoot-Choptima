@@ -25,6 +25,7 @@ import { cellsUncertain, cellsWithoutDetails, existingCells, othersWithoutDetail
 import { hidesRecords, lastOf, latestShownUnknown, newerUnresolvedDiveTime, newerUnresolvedFinish, newerUnresolvedReading } from "../omitted";
 import { displayValue } from "../runner/values";
 import { partsStill } from "../stills";
+import { useUnitModel } from "../unitModel";
 import { exploreFrom, selectCell, selectSheet, thresholds, useApp, type CellEntry, type LoadedRun } from "../store";
 import { fieldMinimum, rangeWords, runsInRange, seriesPoints, statsRuns, STATUS_RANGES, type FlagWords, type StatusRange } from "../stats";
 import { LIST_NAMES, CELLS, DIVE_LOG, NAV, SIBLINGS, STAGE, STATUS } from "../words";
@@ -72,6 +73,7 @@ const WHOLE_RECORD: ReadonlySet<StatusView> = new Set(["positions", "dive-log", 
 export function Status() {
   const { runs, cells, cellEvents, settings, statusRecords } = useApp();
   const uncertain = useApp(cellsUncertain);
+  const model = useUnitModel(settings?.generation, settings?.rig, true);
   const now = useNow(60_000);
   const [range, setRange] = useState<StatusRange>("90d");
   const [view, setView] = useState<StatusView>(statusRecords === undefined ? "oxygen" : RECORD_VIEWS[statusRecords]);
@@ -100,6 +102,7 @@ export function Status() {
       <Stage
         actions={<Button icon={<ModelIcon />} onClick={() => { exploreFrom("status"); navigate("explorer"); }} variant="secondary">{STAGE.explore}</Button>}
         illustration={STAGE.illustration}
+        model={model}
         picture={partsStill(generation)}
         size="short"
         title={NAV.status}

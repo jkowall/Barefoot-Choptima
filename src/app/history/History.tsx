@@ -18,6 +18,7 @@ import { isUnresolved, standingOf } from "../standing";
 import { HeldNotice } from "../SyncNotices";
 import { useSyncs } from "../sync";
 import { unitStill } from "../stills";
+import { useUnitModel } from "../unitModel";
 import { deleteRun, selectSheet, showUnitReport, thresholds, useApp, type LoadedRun } from "../store";
 import { canPrint } from "../../platform/print";
 import { ERRORS, GENERATION_SHORT, HISTORY, NAV, REPORT, RUNNER, SHEET, STAGE, SUMMARY, SYNC, TODAY, UNHELD } from "../words";
@@ -70,6 +71,7 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
   const settings = useApp((state) => state.settings);
   const now = useNow(60_000);
   const cellCount = useApp((state) => state.cells.length);
+  const model = useUnitModel(settings?.generation, settings?.rig);
   const today = localCalendarDate(now);
   const report = <Button icon={<DocumentIcon />} onClick={() => showUnitReport(true)} variant="secondary">{REPORT.open}</Button>;
   if (runs.length === 0) {
@@ -78,6 +80,7 @@ function RunList({ runs }: { readonly runs: readonly LoadedRun[] }) {
         <Stage
           {...(cellCount > 0 ? { actions: report } : {})}
           illustration={STAGE.illustration}
+          model={model}
           picture={settings?.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)}
           size="short"
           title={NAV.history}

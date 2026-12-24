@@ -11,6 +11,7 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Changed
 
+- Today, first-time setup, Status, History, and a run's summary show your unit in live 3D, as each step of a run does. The still picture shows while the model loads. A browser that cannot draw 3D, or says it would be very slow, keeps the still picture on these screens and in a run, with no Retry button there.
 - Settings has one page, Global settings, for your name, theme, and pressure unit. It replaces Appearance and Diver, and the pressure unit is no longer under Unit and rig.
 - An app update that arrives just as you come back from signing in no longer closes the Account screen.
 - A run keeps the unit of its first pressure. A change of pressure unit applies to runs that hold none yet.

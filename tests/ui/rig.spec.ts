@@ -29,6 +29,18 @@ async function withoutWebGL(page: Page) {
   });
 }
 
+/** A browser that says it would draw 3D far too slowly, as one without a graphics card does. */
+async function slowWebGL(page: Page) {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value(this: HTMLCanvasElement, type: string, options?: WebGLContextAttributes) {
+        return type === "webgl2" && options?.failIfMajorPerformanceCaveat ? null : Reflect.apply(original, this, [type, options]);
+      },
+    });
+  });
+}
+
 /** Starts a list from Today, whose card also starts the one that comes next. */
 const startList = (page: Page, list: string) => page.getByRole("region", { name: "All lists" }).getByRole("button", { name: `Start ${list}`, exact: true }).click();
 /** The stage of a run, with the model once it is there, and the words under it. */
@@ -497,21 +509,70 @@ test("a run without WebGL keeps the still picture of each step's parts, and goes
   await acceptAndSetUp(page, "Second generation");
   await startList(page, "Quick check");
   const picture = stage(page).locator("img");
-  await expect(stage(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
   await expect(shown(page)).toHaveText("Scrubber");
   const scrubber = await picture.getAttribute("src");
   await completeActive(page, SURVIVAL_VALUES);
   await expect(shown(page)).toHaveText("Oxygen cylinder, Gauge");
   await expect(picture).toBeVisible();
   expect(await picture.getAttribute("src")).not.toBe(scrubber);
-  await stage(page).getByRole("button", { name: "Retry 3D" }).click();
-  await expect(stage(page).getByRole("button", { name: "Retry 3D" })).toBeVisible();
-  await expect(picture).toBeVisible();
-  await expect(page.getByRole("button", { name: "Enlarge 3D" })).toHaveCount(0);
+  // The device cannot draw the model, so nothing offers it.
+  await expect(stage(page).locator("canvas")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /3D$/ })).toHaveCount(0);
   await completeActive(page, SURVIVAL_VALUES);
   await expect(shown(page)).toHaveText("DSV, Hoses");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test("setup, Today, Status, and History show the live unit, and a phone's setup loads none", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  test.skip(!await drawn(page), "Requires WebGL 2.");
+  await live(page);
+  await expect(stage(page)).toContainText("Illustration only");
+  await page.getByRole("button", { name: "I have read this and accept it" }).click();
+  await page.getByRole("radio", { name: "Second generation" }).check({ force: true });
+  await expect(stage(page).locator(".bf-stage__figure")).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await live(page);
+  await page.getByRole("radio", { name: "bar", exact: true }).check({ force: true });
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await live(page);
+  await expect(stage(page).locator("img")).toHaveCount(0);
+  // Beside Today the wheel scrolls the page, as it did over the picture.
+  await stage(page).locator("canvas").hover();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const screen of ["status", "history"]) {
+    await page.goto(`/#/${screen}`);
+    await expect(page.getByRole("heading", { level: 1, name: new RegExp(screen, "i") })).toBeVisible();
+    // The address keeps the scroll of the screen before, and a model out of sight does not load.
+    await page.evaluate(() => { scrollTo(0, 0); });
+    await live(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  }
+});
+
+for (const [device, limit] of [["without WebGL", withoutWebGL], ["that draws 3D too slowly", slowWebGL]] as const) {
+  test(`a browser ${device} keeps the still picture on every screen, and offers no 3D there`, async ({ page }) => {
+    await limit(page);
+    await page.goto("/");
+    await expect(stage(page).locator("img.bf-stage__picture")).toBeVisible();
+    await acceptAndSetUp(page, "Second generation");
+    await expect(stage(page).locator("img")).toBeVisible();
+    // Longer than a model waits before it loads.
+    await page.waitForTimeout(1000);
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await startList(page, "Quick check");
+    await expect(shown(page)).toHaveText("Scrubber");
+    await page.waitForTimeout(1000);
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await expect(stage(page).getByRole("button", { name: /3D$/ })).toHaveCount(0);
+  });
+}
 
 test("a phone that takes the graphics from a run gets the still picture, and the model again when the page returns", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

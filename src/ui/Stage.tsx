@@ -45,7 +45,7 @@ export interface StageProps {
    * the column beside the panel, in a run and in setup.
    */
   readonly size?: "fill" | "short" | "band";
-  /** The interactive model, in the picture's place once it is live. Until then, and without WebGL, the picture shows. */
+  /** The interactive model, in the picture's place once it is live. Until then, and where the device cannot draw it, the picture shows. */
   readonly model?: StageModel;
   /** Something in place of the picture, such as the row of cells. */
   readonly children?: ReactNode;

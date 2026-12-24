@@ -15,7 +15,7 @@ Everything here runs on the device. The app makes no network request beyond load
 - `src/app/words.ts` holds the app's own words. Words about a step, a timer, a cell, a reading, or a range flag come from `src/checklists/`, `src/engine/cells/messages.ts`, and `src/engine/rangeMessages.ts`. Text length limits are in `src/app/limits.ts`.
 - Browser facts live under `src/platform/`: `storageFacts.ts` (installed, persistent storage, and the request for it; "unknown" where a browser does not say), `changes.ts` (the message between tabs), `lastExport.ts` (the time of the last export on this device), and `signal.ts`.
 - Screen styles are in `src/styles/screens.css`, loaded with the app root.
-- Every screen starts with a `Stage` (`src/ui/Stage.tsx`): its title, its buttons, and on Today, on Cells, and in setup a still picture, chosen in `src/app/stills.ts`. In a run the live 3D model takes the picture's place. Either one is an illustration, says so, and carries no state. See `design.md`.
+- Every screen starts with a `Stage` (`src/ui/Stage.tsx`): its title, its buttons, and a picture of the unit: the live 3D model (`src/app/unitModel.tsx`, and `src/app/runner/StepModel.tsx` in a run), or a still picture chosen in `src/app/stills.ts` while it loads and where the browser cannot draw it. Cells has still pictures only. Either one is an illustration, says so, and carries no state. See `design.md`.
 
 ## More than one tab
 

@@ -9,6 +9,7 @@ import { clearHeldFirstRun, holdFirstRun, readHeldFirstRun } from "./firstRunHel
 import { navigate } from "./hooks";
 import { ImportPanel } from "./settings/ImportPanel";
 import { unitStill } from "./stills";
+import { useUnitModel } from "./unitModel";
 import { trimmedOrAbsent, updateSettings, useApp } from "./store";
 import { useSyncs, useSyncStatus } from "./sync";
 import { unitSerialOf } from "./unit";
@@ -72,11 +73,13 @@ export function FirstRun() {
 }
 
 function Acknowledge({ onAccept, again, failed }: { readonly onAccept: () => void; readonly again: boolean; readonly failed: boolean }) {
+  const model = useUnitModel("gen2");
   return (
     <div className="bf-first">
       <Stage
         illustration={STAGE.illustration}
         lead={<img alt="Barefoot Choptima" className="bf-first-run__logo" height={140} src="/logo.webp" width={140} />}
+        model={model}
         picture={unitStill("gen2")}
         size="short"
       />
@@ -124,6 +127,7 @@ function Setup({ onBack, onLeave, kept, settings, accepted }: SetupProps) {
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const model = useUnitModel(generation, settings?.rig);
   const generationRef = useRef<HTMLDivElement>(null);
   const pressureRef = useRef<HTMLDivElement>(null);
 
@@ -153,6 +157,7 @@ function Setup({ onBack, onLeave, kept, settings, accepted }: SetupProps) {
     <>
       <Stage
         illustration={STAGE.illustration}
+        model={model}
         picture={generation === undefined ? undefined : unitStill(generation, settings?.rig?.unit)}
         size="band"
         title={FIRST_RUN.setupTitle}

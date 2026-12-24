@@ -20,6 +20,7 @@ import { cellsWithoutDetails, dueCells } from "../due";
 import { localCalendarDate } from "../format";
 import { BackLink } from "../StageLink";
 import { stepStill, unitStill } from "../stills";
+import { useUnitModel } from "../unitModel";
 import { scrubberMedia, stepCaption } from "./modelView";
 import { Overview } from "./Overview";
 import { chosenRunGone, pickRun } from "./pickRun";
@@ -31,10 +32,12 @@ import { Summary } from "./Summary";
 import { UnheldRun } from "./UnheldRun";
 import { inRunUnit, standingTyped, typedIn, withInput, type Typed } from "./typedFor";
 import { initialRig } from "../../rig/config";
+import { drawsModel } from "../../rig/webgl";
 
 export function Runner() {
   const { runs, currentRunId, settings } = useApp();
   const run = pickRun(runs, currentRunId);
+  const model = useUnitModel(settings?.generation, settings?.rig);
   // The runner's message lives here, above the active run and its summary: an action refused
   // because another tab finished or abandoned the run reloads it as ended, and the summary that
   // replaces the active run must still say that nothing was recorded.
@@ -58,7 +61,7 @@ export function Runner() {
   if (gone) {
     return (
       <>
-        <Stage illustration={STAGE.illustration} picture={settings.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)} size="short" title={NAV.run} />
+        <Stage illustration={STAGE.illustration} model={model} picture={settings.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)} size="short" title={NAV.run} />
         <div className="bf-screen">
           <Callout actions={<Button onClick={() => { selectRun(undefined); navigate("today"); }} variant="primary">{RUNNER.goToday}</Button>} announce title={RUNNER.deletedTitle} tone="caution">
             <p>{RUNNER.deletedBody}</p>
@@ -70,7 +73,7 @@ export function Runner() {
   if (run === undefined) {
     return (
       <>
-        <Stage illustration={STAGE.illustration} picture={settings.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)} size="short" title={NAV.run} />
+        <Stage illustration={STAGE.illustration} model={model} picture={settings.generation === undefined ? undefined : unitStill(settings.generation, settings.rig?.unit)} size="short" title={NAV.run} />
         <div className="bf-screen">
           <EmptyState action={<Button onClick={() => navigate("today")} variant="primary">{RUNNER.goToday}</Button>} icon={<RunIcon />} title={RUNNER.noRun}>
             {RUNNER.noRunBody}
@@ -105,6 +108,8 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const now = useNow();
   const { definition, text } = content;
   const state = run.state;
+  const unitModel = useUnitModel(state.generation, settings?.rig);
+  const [draws] = useState(drawsModel);
   const [view, setView] = useState<"step" | "overview">("step");
   const [modelLive, setModelLive] = useState(false);
   const [largeModel, setLargeModel] = useState(false);
@@ -268,6 +273,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
       heading={title}
       illustration={STAGE.illustration}
       note={<><span>{GENERATION_SHORT[state.generation]}</span><ManualName kind={state.kind} />{!unresolved && <span className="bf-runner__count">{count}</span>}</>}
+      model={unitModel}
       picture={unitStill(state.generation, settings?.rig?.unit)}
       size="band"
       title={NAV.run}
@@ -546,12 +552,12 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
           />
         )}
         illustration={STAGE.illustration}
-        model={{
+        model={draws ? {
           content: <StepModel generation={state.generation} media={scrubber.media} onLive={setModelLive} rig={rig} step={shownId} />,
           large: largeModel,
           live: modelLive,
           ...stepCaption(state.generation, shownId, rig, scrubber),
-        }}
+        } : undefined}
         named={picture.label !== STAGE.wholeUnit}
         picture={picture}
         title={NAV.run}

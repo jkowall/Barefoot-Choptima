@@ -50,7 +50,7 @@ Today:
 - React 19 and strict TypeScript 6
 - Zustand for app state and IndexedDB (through `src/storage/`) for records
 - Vite 8 with `vite-plugin-pwa`
-- Three.js for the 3D model, loaded only by a screen that shows it: a run, the rig explorer, and Settings
+- Three.js for the 3D model, loaded only by a screen that shows it, and only where the browser can draw it (`drawsModel` in `src/rig/webgl.ts`)
 - qrcode-generator for the Preflight tag, rendered locally as SVG
 - Vitest for unit tests, Playwright for browser smoke tests
 - Vanilla CSS: `src/index.css` imports the shared design, `barefoot-design`, then `src/styles/`; its typefaces are bundled locally
@@ -184,8 +184,9 @@ Color is a safety signal on this checklist. Take every color from the tokens of 
 
 ### The 3D rig explorer
 
-- The explorer is an illustration of the unit. It never verifies fit, installation, or a step, and it records and completes nothing. Wherever it is shown, it says it is an illustration. In a run the live model is the picture at every step, and it is never needed to complete one: without WebGL the step keeps its still picture.
-- Still pictures of the model lead the app's screens (`src/rig/stills/`, drawn by `scripts/render-rig-stills.mjs`, chosen in `src/app/stills.ts`). The same rule covers them: each says it is an illustration, and none shows a state. A step's picture comes from the step-to-part map below. In a run it holds the live model's place until the model is ready.
+- The explorer is an illustration of the unit. It never verifies fit, installation, or a step, and it records and completes nothing. Wherever it is shown, it says it is an illustration. In a run the live model is the picture at every step, and it is never needed to complete one: where the browser cannot draw it, the step keeps its still picture.
+- The whole unit is live on every other stage that pictures it (`src/app/unitModel.tsx`), with the still picture in its place until it is ready and on a browser that cannot draw it. The cells and the diver's menu keep small still pictures.
+- Still pictures of the model stand in for it (`src/rig/stills/`, drawn by `scripts/render-rig-stills.mjs`, chosen in `src/app/stills.ts`). The same rule covers them: each says it is an illustration, and none shows a state. A step's picture comes from the step-to-part map below.
 - Its motion illustrations are the owner's decision (20 December 2026 for Assembly's steps, 22 December 2026 for the canister in its parts and for the loop in the pressure checks) and the only place the app shows parts going together or coming apart. Each one is approximate and states no value, limit, or interval. The loop's swelling and drawing in names the check it illustrates and never shows a result. The step-note rule is unchanged: a note never says how to perform a step.
 - Adding, changing, or removing a motion illustration, or changing which part a step points to (`src/rig/parts.ts`, `src/rig/guide.ts`), needs the owner's review before release.
 - Highlights in the model follow the color rules above and take their colors from the tokens of `barefoot-design`. The model's physical finishes (fabric, metal, rubber, lighting) depict equipment and carry no state meaning; the bag colors a diver can choose are the `--bf-rig-*` tokens. Besides the model they are used in one place, the disc behind the diver's initials on the menu button, and never red there.

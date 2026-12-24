@@ -127,6 +127,10 @@
 .bf-stage[data-model] .bf-stage__figure { top: calc(66px + env(safe-area-inset-top)); display: flex; flex-direction: column; }
 .bf-stage__view { position: relative; min-height: 0; flex: 1 1 0; }
 .bf-stage[data-model] .bf-stage__picture { top: 0; bottom: 0; height: 100%; }
+/* Beside figures, the model stands to the right too. */
+.bf-stage[data-model][data-lead] .bf-stage__view { margin-left: 32%; }
+.bf-stage[data-model][data-lead] .bf-stage__picture { top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
+.bf-stage[data-model][data-lead]:not([data-bar]) .bf-stage__figure { top: calc(20px + env(safe-area-inset-top)); }
 /* An instrument on its cable still stands on the stage's edge, behind the words. */
 .bf-stage[data-model] .bf-stage__figure[data-grounded] .bf-stage__view { position: static; }
 .bf-stage[data-model] .bf-stage__figure[data-grounded] .bf-stage__picture { height: 100%; }
@@ -142,12 +146,18 @@
 @media (max-width: 899px) {
   /* A band shows no picture on a phone, so it needs no light. */
   .bf-stage[data-size="band"] { background-image: none; }
+  .bf-stage[data-model][data-size="band"] .bf-stage__figure { display: none; }
+  /* A screen that offers no larger model leaves its small stage to the unit. A finger turns it. */
+  .bf-stage[data-model]:not(:has(.bf-stage__corner)) .rig-preview .rig-camera { display: none; }
+  .bf-stage[data-model]:not(:has(.bf-stage__corner)) .rig-step .rig-preview canvas { height: 100%; }
 }
 @media (max-width: 599px), (max-width: 899px) and (max-height: 699px) {
   /* Made large, the model has the whole screen. */
   .bf-stage[data-size][data-large] { min-height: max(100svh, 22rem); }
   /* The model's two controls stand at the end of that row. */
   .bf-stage[data-model] .bf-stage__caption { padding-right: calc(max(var(--bf-space-4), env(safe-area-inset-right)) + 2 * (var(--bf-control-h) + var(--bf-space-2))); row-gap: 2px; }
+  /* A screen that offers no larger model has no controls there. */
+  .bf-stage[data-model]:not(:has(.bf-stage__corner)) .bf-stage__caption { min-height: 0; padding-right: max(var(--bf-space-4), env(safe-area-inset-right)); }
   .bf-stage[data-model]:not([data-large]) .bf-stage__source { display: none; }
 }
 @media (min-width: 560px) and (max-width: 899px) and (max-height: 499px) {
@@ -231,6 +241,7 @@
   .bf-shell[data-stage="side"][data-focused] .bf-stage[data-bar] .bf-stage__title { font-size: var(--bf-text-xl); }
 
   .bf-stage[data-size="band"] .bf-stage__figure { display: block; }
+  .bf-stage[data-model][data-size="band"] .bf-stage__figure { display: flex; }
   /* The picture takes what its caption and control leave free. */
   .bf-stage:not([data-lead]) .bf-stage__figure { position: relative; inset: auto; min-height: 0; flex: 1 1 auto; }
   .bf-stage:not([data-lead]) .bf-stage__picture,
@@ -247,6 +258,10 @@
   /* The picture starts where the figures end: they are dark type, and the unit is black. */
   .bf-stage[data-lead] .bf-stage__picture,
   .bf-stage[data-lead]:not([data-bar]) .bf-stage__picture { top: var(--bf-space-6); right: var(--bf-space-3); bottom: 3rem; left: 11.5rem; width: calc(100% - 11.5rem - var(--bf-space-3)); height: calc(100% - 4.5rem); }
+  .bf-stage[data-model][data-lead] .bf-stage__figure { top: var(--bf-space-6); }
+  .bf-stage[data-model][data-lead] .bf-stage__view { margin: 0 0 0 11.5rem; }
+  .bf-stage[data-model][data-lead] .bf-stage__picture { inset: 0; width: 100%; height: 100%; }
+  .bf-stage[data-model][data-lead] .bf-stage__caption { padding: var(--bf-space-2) var(--bf-space-6) var(--bf-space-5); }
   .bf-stage__lead { width: 10.5rem; align-content: space-evenly; font-size: var(--bf-text-md); }
   .bf-stage__number { font-size: 4.5rem; }
   .bf-stage__number--rest { font-size: 2.25rem; }

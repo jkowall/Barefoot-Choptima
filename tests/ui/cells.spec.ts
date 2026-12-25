@@ -168,13 +168,45 @@ test("shows a cell within 60 days of expiry on Today and above the first step of
   await addCell(page, "D-060", { label: "2027-01-31" });
   await install(page, "D-060", "2");
   await page.goto("/#/today");
-  await expect(page.getByRole("region", { name: "Cells due" })).toContainText("D-060");
+  // One short row on Today, which opens the cell's page, where the rest is.
+  const row = page.getByRole("region", { name: "Cells due" }).getByRole("button", { name: /^Position 2 Serial D-060 .*Expires within 60 days/ });
+  await expect(row).toContainText("Expires on Jan 31, 2027. Plan the replacement.");
+  await expect(row).not.toContainText(/Basis|Not entered/);
+  await row.click();
+  await expect(page.locator(".bf-cell-page__status")).toContainText("In service at position 2");
+  await expect(page.getByRole("region", { name: "Expiry" })).toContainText("label as typed: 2027-01-31");
+  await page.goto("/#/today");
   await page.getByRole("region", { name: "All lists" }).getByRole("button", { name: "Start Quick check", exact: true }).click();
   const due = page.getByRole("region", { name: "Cells in service that are due" });
   await expect(due).toContainText("D-060");
   // It stays at the top of the list of steps for the whole run.
   await page.getByRole("button", { name: "All steps" }).click();
   await expect(due).toContainText("D-060");
+});
+
+test("lists several due cells on Today with the most urgent first, and says once what the undated ones need", async ({ page }) => {
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await addCell(page, "U-1");
+  await install(page, "U-1", "1");
+  await addCell(page, "U-2");
+  await install(page, "U-2", "2");
+  await addCell(page, "S-1", { label: "2028-06", unpackaged: "2026-10-01" });
+  await page.getByRole("button", { name: "Mark suspect" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Slow in oxygen");
+  await dialog.getByRole("button", { name: "Mark suspect" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/#/today");
+  const due = page.getByRole("region", { name: "Cells due" });
+  await expect(due.getByRole("listitem")).toHaveCount(3);
+  await expect(due.getByRole("listitem").first()).toContainText("Replace a suspect cell before diving.");
+  await expect(due.getByRole("listitem").first()).toContainText("S-1");
+  await expect(due.getByText("Enter the dates from the cell label and the day you opened the package.")).toHaveCount(1);
+  // The picture's flag names the same cell the list starts with.
+  await expect(page.locator(".bf-stage__flag")).toContainText("Spare");
+  const { violations } = await new AxeBuilder({ page }).include('[aria-labelledby="today-due"]').analyze();
+  expect(violations).toEqual([]);
 });
 
 test("suggests a manufacture month from a serial's date code for the diver to confirm", async ({ page }) => {

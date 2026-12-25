@@ -5,7 +5,7 @@
  */
 import { CELL_POSITIONS, cellExpiry, expiryLevel, foldCells } from "../engine";
 import type { CellPosition } from "../checklists/types";
-import type { CellEvent, CellState, ExpiryLevel } from "../engine";
+import type { CalendarDate, CellEvent, CellState, ExpiryLevel } from "../engine";
 import { describeExpiry, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import type { ExpiryMessage, Notice } from "../engine/cells/messages";
 import type { HeldChange } from "../storage";
@@ -18,6 +18,8 @@ export interface DueCell {
   readonly entry: CellEntry;
   readonly position?: CellPosition;
   readonly expiry?: ExpiryMessage;
+  /** The day it expires, when the expiry is due and a date is known. */
+  readonly expiresOn?: CalendarDate;
   readonly suspect?: Notice;
 }
 
@@ -36,10 +38,24 @@ export function dueCells(cells: readonly CellEntry[], today: string): readonly D
       entry,
       ...(state.position === undefined ? {} : { position: state.position }),
       ...(expiryDue ? { expiry: describeExpiry(expiry, level, state.status, record.doNotUseAfter) } : {}),
+      ...(expiryDue && expiry.expiresOn !== undefined ? { expiresOn: expiry.expiresOn } : {}),
       ...(state.suspect ? { suspect: SUSPECT_CELL_NOTE } : {}),
     });
   }
   return due.sort((a, b) => POSITION_ORDER.indexOf(a.position ?? "z") - POSITION_ORDER.indexOf(b.position ?? "z") || (a.entry.record.serial < b.entry.record.serial ? -1 : 1));
+}
+
+/** Suspect and expired cells, then the ones with a date coming, then the ones with none. */
+function urgency({ suspect, expiry, expiresOn }: DueCell): number {
+  if (suspect?.severity === "alert" || expiry?.severity === "alert") return 0;
+  return expiresOn === undefined ? 2 : 1;
+}
+
+/** Today's order: the most urgent first, a cell in service before a spare, then the earlier date. Cells alike in all three keep their order. */
+export function mostUrgentFirst(due: readonly DueCell[]): readonly DueCell[] {
+  const spare = ({ position }: DueCell) => (position === undefined ? 1 : 0);
+  const date = ({ expiresOn }: DueCell) => expiresOn ?? "9999";
+  return [...due].sort((a, b) => urgency(a) - urgency(b) || spare(a) - spare(b) || (date(a) === date(b) ? 0 : date(a) < date(b) ? -1 : 1));
 }
 
 /**

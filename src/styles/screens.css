@@ -96,7 +96,15 @@
 .bf-facts__value--text { min-width: 0; font-family: var(--bf-font-sans); font-size: var(--bf-text-md); overflow-wrap: anywhere; white-space: pre-wrap; }
 .bf-facts__when { color: var(--bf-text-muted); font-size: var(--bf-text-sm); white-space: nowrap; }
 
-/* Today: cells due. */
+/* Today: cells due, a row each. The state ends the first line, and the line under it takes the width. On a phone the serial stands under the position, so the states line up. */
+.bf-due-row__cell { display: grid; min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 600px) {
+  .bf-due-row__cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--bf-space-3); }
+}
+.bf-due-row__state { display: flex; flex-wrap: wrap; gap: var(--bf-space-1) var(--bf-space-2); margin-left: auto; }
+.bf-due-row__line { flex: 1 0 100%; font-size: var(--bf-text-base); line-height: 1.4; }
+
+/* A build's cells due, and Today's maintenance due: each with its message. */
 .bf-due { display: grid; gap: var(--bf-space-4); margin: 0; padding: 0; list-style: none; }
 .bf-due__item { display: grid; gap: var(--bf-space-2); }
 .bf-due__cell { display: flex; flex-wrap: wrap; gap: var(--bf-space-1) var(--bf-space-3); font-weight: 600; }

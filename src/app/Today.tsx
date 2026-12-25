@@ -3,10 +3,10 @@ import type { ChecklistKind, UnitGeneration } from "../checklists/types";
 import { compareInstants, nextStep, progress } from "../engine";
 import { AddedBadge, Button, Callout, CautionIcon, CheckIcon, ChevronRightIcon, ConfirmDialog, ExternalIcon, OriginNote, severityTone, Stage, StatusBadge } from "../ui";
 import { dayLists, type DayList } from "./day";
-import { DueCellList, MissingCellDetails } from "./DueCells";
+import { DueCellRows, MissingCellDetails } from "./DueCells";
 import { showStorageLine, useStorageFacts } from "./storageFacts";
 import { addedMarkFor, currentContent, isNewerContent, listTitle, runTitle, titleOfRun } from "./content";
-import { cellsUncertain, dueCells, undatedCells, type DueCell } from "./due";
+import { cellsUncertain, dueCells, mostUrgentFirst, undatedCells, type DueCell } from "./due";
 import { formatDateTime, formatSpan, formatTimeOrDay, localCalendarDate, secondsBetween, splitSpan } from "./format";
 import { clockNow, navigate, useNow } from "./hooks";
 import { startList } from "./start";
@@ -84,7 +84,7 @@ export function Today() {
     : [CONFLICT.todayTitle, CONFLICT.todayBody];
   const suggestion = nextList({ runs, ...(settings === undefined ? {} : { settings }) }, now);
   const today = localCalendarDate(now);
-  const due = dueCells(cells, today);
+  const due = mostUrgentFirst(dueCells(cells, today));
   const undated = undatedCells(cells, today).length;
   const active = runs
     .filter((run) => run.state.status === "active")
@@ -208,7 +208,7 @@ export function Today() {
           <h2 className="bf-panel__title" id="today-due" tabIndex={-1}>{TODAY.dueTitle}</h2>
           <MissingCellDetails />
           {due.length > 0 ? (
-            <DueCellList due={due} />
+            <DueCellRows due={due} />
           ) : uncertain ? null : (
             <p className="bf-panel__empty">{cells.length === 0 ? TODAY.dueNoCells : undated === 0 ? TODAY.dueNone : TODAY.dueNoneUndated(undated)}</p>
           )}

@@ -17,7 +17,7 @@ Barefoot Choptima is a digital checklist for the Dive Rite O2ptima CM chest-moun
 - Timers for the two Build pressure tests and the prebreathe. The official list gives minimum durations for the pressure tests and a 5-minute prebreathe, and the app's 300-second prebreathe minimum is its own completion rule. A tone and vibration at the minimum run only while the app is open and active in this version, and finishing early takes an override with a written reason.
 - Back and Next step to look through the list. Looking back records nothing and keeps what you typed.
 - Skip with a reason, reopen to correct, and notes on the run.
-- Pause points between sections.
+- Sections that name the part of the list you are in. The run goes straight from one to the next.
 - A hold after an idle gap, with a recheck of the steps that need it. A timed step, and the Quick check's oxygen flush and calibration, are reopened and done again, never confirmed. In a Build the pressure tests are repeated only while step 26 is not yet completed or skipped, the prebreathe is not marked, and a timer that is still running is untouched.
 - The Build's oxygen flush, calibration, and cell readings in oxygen (steps 13 to 15) cannot be completed out of order. Reopening the flush or the calibration returns steps 13 to 15 and every completed or skipped step after step 15 to pending, because calibrating again takes the assembled unit apart. It also stops a timer running on a later step and clears readings typed for those steps but not yet recorded, and no later step can be completed until steps 13 to 15 are done again. During an idle hold the run can still be abandoned.
 - "Why" notes on steps: this app's explanation of why a step matters, with sources, and never how to do it.
@@ -57,7 +57,7 @@ See [Status](guide/status.md).
 - An illustrative 3D model of both generations on a screen of its own, opened from Today or Status, and the same model live at every step of a run, centered on the parts the step is about.
 - 20 component groups to inspect, space out, and set aside, a diver shown prone or upright, and a choice of tanks, BCD, bag color, oxygen source, and instruments. You can save up to ten setups and switch between them in Settings.
 - Regulators on the back-gas or sidemount cylinders, which you can hide, and up to three slung AL40 or AL80 bailout or stage cylinders on the diver's left, each with its own regulator and a label band showing your own text.
-- Short motion illustrations for 19 steps, with play, pause, and a position slider: the canister in its parts, joins in Build, and the loop swelling and drawing in at the pressure checks. They are approximate, and the model cannot verify fit or installation.
+- Short motion illustrations for 20 steps, with play, pause, and a position slider: the canister and the loop in their parts, joins in Build, and the loop swelling and drawing in at the pressure checks. They are approximate, and the model cannot verify fit or installation.
 
 See [3D rig explorer](rig.md).
 

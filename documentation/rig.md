@@ -77,7 +77,7 @@ What is in the canister comes from the run's own scrubber record. A list that do
 
 On a phone the model takes the place of the picture and shows two buttons beside its caption: play, where the step has a motion, and **Enlarge 3D**, which gives it the whole screen and adds the position slider and the camera buttons. While it is small, a finger that moves up or down scrolls the page and one that moves across turns the model. Under 900 px the mouse wheel scrolls the page too. Beside the step, from 900 px, it zooms the model.
 
-Nineteen steps have short illustrations. The camera frames the full travel of the parts. **Pause**, **Play**, **Replay** and the position slider control the illustration. Playback waits for the model to come into view. With reduced motion, camera changes are immediate and the model starts in its final pose. The slider remains available for manual inspection.
+Twenty steps have short illustrations. The camera frames the full travel of the parts. **Pause**, **Play**, **Replay** and the position slider control the illustration. Playback waits for the model to come into view. With reduced motion, camera changes are immediate and the model starts in its final pose. The slider remains available for manual inspection.
 
 | Step | Illustrated movement |
 | --- | --- |
@@ -88,12 +88,13 @@ Nineteen steps have short illustrations. The camera frames the full travel of th
 | Build 12 | A close-up of the lid seal, then the water trap highlighted on its own. Only the lid moves and turns. The head stays in place. |
 | Build 16 | Water trap tubes in the bag cutaway |
 | Build 17 | Close-ups of the two lower counterlung seals on the bag, then the assembled canister moving into place |
+| Build 18 | The DSV and both hoses alone, coming apart and staying apart, because the step looks them over before they go together |
 | Build 19 | Hose ends at the DSV |
 | Build 20 | Close-ups of the two hose connections on the bag, then the loop hoses moving into place |
 | Build 21 | Display plugs and tethered electronics |
 | Build 22 | Oxygen hose couplings |
 | Build 23 | Rear cover and straps, onboard bottle and regulator. Offboard omits this illustration. |
-| Build 24 and 25, and the third item of the Quick check | The bag and hoses drawing in for the negative check, and swelling for the positive one. The Quick check item shows the positive one first, as its wording does. |
+| Build 24 and 25, and the third item of the Quick check | The bag and hoses drawing in for the negative check, and swelling for the positive one. The Quick check item shows the positive one first, as its wording does. The view closes in on the loop and the top of the bag. |
 | Taking the loop apart in Post Dive | The DSV, both hoses and the water trap tubes coming away from the bag |
 
 The canister is mounted at step 17 of a Build, so the steps on it before that show it off the unit and leave out the diver, BCD and tanks. The flush at step 13 shows it closed, without a motion.

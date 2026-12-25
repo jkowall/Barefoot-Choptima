@@ -43,7 +43,8 @@ const VIEWS = {
   // One of the four cells: the first in the picture of them all.
   cell: part("cells", { firstQuarter: true }),
   // What the runner shows for a step that covers several parts.
-  valves: moment("adv-and-mavs", "cartridge"), "cylinder-gauge": moment("oxygen-on", "cartridge"), loop: moment("inspect-loop-parts", "cartridge"),
+  valves: moment("adv-and-mavs", "cartridge"), "cylinder-gauge": moment("oxygen-on", "cartridge"), loop: moment("soak-loop-parts", "cartridge"),
+  "loop-parts": moment("inspect-loop-parts", "cartridge", 100),
   controls: moment("handsets-and-hud", "cartridge"), canister: moment("oxygen-flush", "cartridge"),
   "canister-empty": moment("inspect-canister", "cartridge", 100),
   "canister-eac": moment("scrubber-installed", "cartridge", 100), "canister-sorb": moment("scrubber-installed", "granular", 100),

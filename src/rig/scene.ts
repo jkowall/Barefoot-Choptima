@@ -387,7 +387,8 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     if (bench) return bench.includes(item.selection.part) && item.selection.part !== "bag";
     if (last?.step === "cover-and-cylinder") return item.selection.part === "oxygen" || item.motions.includes("cover");
     if (last?.step === "oxygen-supply") return item.motions.some(id => id === "solenoidEnd" || id === "mavEnd");
-    if (last?.cue?.breath) return !!last.cue.uses?.includes(item.selection.part);
+    // Close in on the loop and the top of the bag, down to the foot of the water traps: there the swelling shows.
+    if (last?.cue?.breath) return ["dsv", "loopHoses", "counterlungs"].includes(item.selection.part);
     const own = item.selection.part;
     // Leave room above the bite for the optics on the same barrel.
     if (detail) return own === part && item.selection.detail === detail;
@@ -437,7 +438,7 @@ export async function createScene(canvas: HTMLCanvasElement, wanted: () => boole
     if (bounds.isEmpty()) bounds.copy(projectedBounds(world, angle, undefined, worn.diver));
     if (bounds.isEmpty()) return;
     const display = selection && !selection.detail && (selection.part === "controller" || selection.part === "hud");
-    const coverage = canisterStep(last.step) || last.cue?.apart ? .93 : last.cue?.breath ? .8 : inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
+    const coverage = canisterStep(last.step) || last.cue?.apart ? .93 : last.cue?.breath ? .82 : inspectCover ? .61 : !selection ? .915 : last.cue ? .78 : last.isolated ? .84 : .65;
     const overview = fit(bounds, angle, ratio, coverage);
     if (selection && !last.isolated) {
       const minSpan = display ? .155 : selection.part === "dsv" ? .205 : .115;

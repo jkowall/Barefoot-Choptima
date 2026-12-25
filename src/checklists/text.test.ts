@@ -166,9 +166,10 @@ describe("wording rules", () => {
     for (const step of stepsOf(checklist)) {
       for (const field of step.fields) {
         const hint = text.steps[step.id]?.fields?.[field.id]?.hint ?? "";
-        expect({ field: field.id, asks: hint.endsWith("App recording aid: type the decimal when the display shows one.") }).toEqual({
+        expect({ field: field.id, asks: /type the decimal when the display shows one/i.test(hint) }).toEqual({
           field: field.id,
-          asks: field.role === "cell-mv",
+          // Assembly shows it once above the four boxes. The hint of cell 3H, under its box, does not repeat it.
+          asks: field.role === "cell-mv" && !(checklist.kind === "assembly" && field.id === "cell-3h-mv"),
         });
       }
     }
@@ -435,13 +436,15 @@ describe("official values in the wording", () => {
   test.each(UNIT_GENERATIONS)("assembly %s states every value the official list states", (generation) => {
     const detail = (stepId: string) => stepText("assembly", generation, stepId).detail ?? "";
     const action = (stepId: string) => stepText("assembly", generation, stepId).action;
-    expect(detail("cells-in-air")).toContain("10 to 14 mV");
-    expect(detail("cells-in-air")).toContain("Analytical Industries");
-    expect(detail("battery-voltages")).toContain("7.6 V");
+    // The value of a field is said once, by its box, and not in the step's detail too.
+    const hint = (stepId: string, fieldId: string) => stepText("assembly", generation, stepId).fields?.[fieldId]?.hint ?? "";
+    for (const cell of ["cell-1-mv", "cell-2-mv", "cell-3c-mv"]) {
+      expect(hint("cells-in-air", cell)).toContain("10 to 14 mV for Analytical Industries cells");
+      expect(hint("cells-in-oxygen", cell)).toContain("50 to 62 mV for Analytical Industries cells");
+    }
+    expect(hint("battery-voltages", "external-volts")).toContain("7.6 V");
+    expect(hint("battery-voltages", "internal-volts")).toContain("depends on the battery type");
     expect(detail("battery-voltages")).toContain("0.19");
-    expect(detail("battery-voltages")).toContain("depends on the battery type");
-    expect(detail("cells-in-oxygen")).toContain("50 to 62 mV");
-    expect(detail("cells-in-oxygen")).toContain("Analytical Industries");
     expect(detail("negative-test")).toContain("at least 30 seconds");
     expect(detail("positive-test")).toContain("at least 2 minutes");
     expect(action("prebreathe")).toContain("5 minutes");
@@ -460,12 +463,7 @@ describe("official values in the wording", () => {
     }
     expect([...numbers].sort()).toEqual(
       [
-        "cells-in-air:10",
-        "cells-in-air:14",
-        "battery-voltages:7.6",
         "battery-voltages:0.19",
-        "cells-in-oxygen:50",
-        "cells-in-oxygen:62",
         "negative-test:30",
         "positive-test:2",
         "prebreathe:5",
@@ -570,9 +568,8 @@ describe("what differs between the generations", () => {
 
   test.each(UNIT_GENERATIONS)("assembly %s oxygen-on names the official bar blank and the app unit setting", (generation) => {
     const hint = stepText("assembly", generation, "oxygen-on").fields?.["oxygen-pressure"]?.hint ?? "";
-    expect(hint).toContain("Assembly checklist prints bar");
-    expect(hint).toContain("unit chosen in Settings");
-    expect(hint).toContain("exactly as typed");
+    expect(hint).toContain("manufacturer's checklist prints bar");
+    expect(hint).toContain("unit you chose in Settings");
   });
 
   test.each(UNIT_GENERATIONS)("survival %s internal battery hint names the Assembly list origin", (generation) => {

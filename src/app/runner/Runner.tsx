@@ -114,7 +114,6 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const [modelLive, setModelLive] = useState(false);
   const [largeModel, setLargeModel] = useState(false);
   const [focus, setFocus] = useState<string | undefined>(undefined);
-  const [pause, setPause] = useState<string | undefined>(undefined);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [abandoning, setAbandoning] = useState(false);
   // The steps whose latest draft write failed: what was typed for them is kept only in this tab, so
@@ -195,7 +194,6 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     if (seen?.runId !== run.runId) return;
     if ([...ids].some((id) => !seen.ids.has(id))) {
       setFocus(undefined);
-      setPause(undefined);
     }
   }, [run.events, run.runId]);
 
@@ -241,7 +239,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     focusRef.current?.focus({ preventScroll: true });
     // Each step starts at the top, with its picture and its action in view.
     window.scrollTo(0, 0);
-  }, [focusedId, pause, view]);
+  }, [focusedId, view]);
 
   const abandon = async () => {
     setAbandoning(false);
@@ -336,14 +334,13 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   }
 
-  // The steps reopened together are run again in order: the earliest of them takes the focus, and
-  // any pause point goes. A reopening from the recheck after a gap does the same, so a step chosen
+  // The steps reopened together are run again in order: the earliest of them takes the
+  // focus. A reopening from the recheck after a gap does the same, so a step chosen
   // before the gap, such as the prebreathe, does not stay in focus while steps before it are pending.
   const onReopenedWith = (stepIds: readonly string[]) => {
     setError(undefined);
     const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state ?? state;
     setFocus(orderedSteps(definition, latest).find((candidate) => stepIds.includes(candidate.stepId))?.stepId);
-    setPause(undefined);
   };
 
   const recheck = stepsToReverify(definition, state);
@@ -361,12 +358,11 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     );
   }
 
-  // Called once the completion or skip is recorded. By then the run's new state has already
-  // rendered with the next pending step in focus, so these updates are applied at once: left to a
-  // later render, the next section's first step would show before its pause point replaced it.
+  // Called once the completion or skip is recorded. The run goes straight to its next pending step,
+  // also when that step starts another section: its card names the section.
   // The view stays as the diver left it. A step completes only from the step view, so the view is
   // the list of steps here only when the diver opened it while the completion was being saved:
-  // the list stays open, with the next step or the pause point behind it.
+  // the list stays open, with the next step behind it.
   const onCompleted = (stepId: string, how: "completed" | "skipped") => {
     flushSync(() => {
       // A message about an earlier action that was not recorded no longer applies.
@@ -377,15 +373,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
         setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== stepId)));
         markUnsaved([stepId], false);
       }
-      const latest = useApp.getState().runs.find((candidate) => candidate.runId === run.runId)?.state;
       setFocus(undefined);
-      if (latest === undefined) return;
-      const after = orderedSteps(definition, latest);
-      const section = views.find((candidate) => candidate.stepId === stepId)?.sectionId;
-      const sectionOpen = after.some((candidate) => candidate.sectionId === section && candidate.status === "pending");
-      const upcoming = nextStep(definition, latest);
-      if (section !== undefined && !sectionOpen && upcoming !== undefined && upcoming.sectionId !== section) setPause(section);
-      else setPause(undefined);
     });
   };
 
@@ -428,7 +416,7 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
           <div className="bf-runner__focus" ref={focusRef} tabIndex={-1}>
             {duePanel}
             <RunDetails key={run.runId} onRefused={(why) => setError({ title: ERRORS.notSavedTitle, body: why === "ended" ? ERRORS.detailsEndedBody : ERRORS.detailsUnresolvedBody, tone: "caution" })} run={run} />
-            <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setPause(undefined); setView("step"); }} stale={stale} state={state} />
+            <Overview content={content} focusedId={focusedId} onOpen={(stepId) => { setFocus(stepId); setView("step"); }} stale={stale} state={state} />
             <div className="bf-runner__footer">
               <Button disabled={busy} onClick={() => setAbandoning(true)} variant="secondary">{RUNNER.abandon}</Button>
             </div>
@@ -445,16 +433,14 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
     const view = stepId === undefined ? undefined : views.find((candidate) => candidate.stepId === stepId);
     if (view === undefined) return undefined;
     return (
-      <Button className="bf-back" disabled={busy} icon={<ChevronLeftIcon />} onClick={() => { setPause(undefined); setFocus(view.stepId); }} size="large" variant="secondary">
+      <Button className="bf-back" disabled={busy} icon={<ChevronLeftIcon />} onClick={() => setFocus(view.stepId)} size="large" variant="secondary">
         {RUNNER.back}<span className="bf-sr-only"> {RUNNER.backTo(RUNNER.stepLabel(view.officialNumber, views.indexOf(view) + 1))}</span>
       </Button>
     );
   };
 
-  const atStep = pause === undefined && !(focus === undefined && next === undefined && stale.length === 0);
-  // Between sections the stage shows what comes next; at a step, the part the step is about.
-  const picturedId = pause === undefined ? focusedId : next?.stepId;
-  const shownId = atStep || pause !== undefined ? picturedId : undefined;
+  const atStep = !(focus === undefined && next === undefined && stale.length === 0);
+  const shownId = atStep ? focusedId : undefined;
   const rig = settings?.rig ?? initialRig;
   const scrubber = scrubberMedia(run, runs, rig);
   const picture = stepStill(state.generation, shownId, rig.unit, scrubber.media);
@@ -462,36 +448,13 @@ function ActiveRun({ run, content, error, setError }: ActiveRunProps) {
   const progressLine = <p className="bf-sr-only bf-runner__count">{count}</p>;
 
   let body;
-  if (pause !== undefined && next !== undefined) {
-    const done = views.filter((candidate) => candidate.sectionId === pause);
-    const nextSection = text.sections[next.sectionId]?.title ?? next.sectionId;
-    const nextAdded = addedMarkFor(content, next.stepId);
+  if (focus === undefined && next === undefined && stale.length === 0) {
     body = (
-      <section aria-labelledby="pause-title" className="bf-pause">
-        {strip}
-        <h2 id="pause-title">{RUNNER.pauseTitle(text.sections[pause]?.title ?? pause)}</h2>
-        <p>{RUNNER.pauseDone(done.filter((candidate) => candidate.status === "completed").length, done.filter((candidate) => candidate.status === "skipped").length)}</p>
-        <p className="bf-pause__next">
-          <span>{RUNNER.pauseNext}</span>
-          <span>{nextSection}</span>
-          <span className="bf-pause__step">{next.officialNumber !== null && <span className="bf-reading">{next.officialNumber}</span>}{text.steps[next.stepId]?.action}{nextAdded && <AddedBadge label={nextAdded.label} />}</span>
-          {nextAdded?.note && <OriginNote note={nextAdded.note} />}
-        </p>
-        <div className="bf-pause__actions">
-          <div className="bf-action-row">
-            {backTo(done.at(-1)?.stepId)}
-            <Button onClick={() => setPause(undefined)} size="large" variant="primary">{RUNNER.pauseContinue(nextSection)}</Button>
-          </div>
-        </div>
-      </section>
-    );
-  } else if (focus === undefined && next === undefined && stale.length === 0) {
-    body = (
-      <section aria-labelledby="finish-title" className="bf-pause">
+      <section aria-labelledby="finish-title" className="bf-finish">
         {strip}
         <h2 id="finish-title">{RUNNER.finishTitle}</h2>
         <p>{RUNNER.finishBody}</p>
-        <div className="bf-pause__actions">
+        <div className="bf-finish__actions">
           <div className="bf-action-row">
             {backTo(views.at(-1)?.stepId)}
             <Button disabled={busy} onClick={() => void finish()} size="large" variant="primary">{RUNNER.finish(title)}</Button>
@@ -578,7 +541,7 @@ function NextSteps({ content, steps }: { readonly content: RunContent; readonly 
   if (steps.length === 0) return null;
   return (
     <section aria-labelledby="next-steps" className="bf-next-steps">
-      <h2 id="next-steps">{RUNNER.pauseNext}</h2>
+      <h2 id="next-steps">{RUNNER.nextSteps}</h2>
       <ul>
         {steps.map((step) => {
           const added = addedMarkFor(content, step.stepId);

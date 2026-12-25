@@ -33,6 +33,8 @@
  *   the new one (`released.ts`), so a run made with it can still be shown as it was run.
  * - The owner's decision of 22 December 2026 to remove the four "slow to respond" marks from the
  *   oxygen step moved Assembly to structure and text version 7 and Survival to version 5 of each.
+ * - The owner's decision of 24 December 2026 to say each thing once in a Build step moved Assembly
+ *   to text version 8, with no change to its structure.
  */
 import type { TextPackId } from "./types";
 
@@ -67,6 +69,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
         { version: 5, hash: "6dec771cf563b97f44eaf556ab0dcb412677c52519e4b16514ecf9ebf8ec5555" },
         { version: 6, hash: "a374b2885e72f236eb78facb808ccaae7a2571033e5d72042406e881cb644211" },
         { version: 7, hash: "a23fba9105ac002c45c8e21f1438149c1e74cb77facabe6ffd514e960b744fa5" },
+        { version: 8, hash: "16d0bda1d736b40edf93237fee7f45a4aa7f9178e262e1b4eede231ca29910a7" },
       ],
     },
   },
@@ -89,6 +92,7 @@ export const CONTENT_MANIFEST: Readonly<Record<string, ChecklistManifest>> = {
         { version: 5, hash: "85ff9778c221e1ac13a8331afaa25c555cb3a11aefbef0cd9b5789957a195301" },
         { version: 6, hash: "454568f387a1d2bafd9cb752a30a06890a9034c9665bbeb4e170061f601f471b" },
         { version: 7, hash: "e7d53c5dad9d35775473315469b6b99c4cbcac858d33e4cb3f93c59a81c82347" },
+        { version: 8, hash: "265a20a0dbc60ba62c98a5601d8bf652792df385611e0c443518238685e182dd" },
       ],
     },
   },

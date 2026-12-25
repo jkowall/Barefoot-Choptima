@@ -124,9 +124,8 @@ export function StepFocus({ run, content, stepId, now, inputs, onInput, stale, p
     const done = await run1((context, current) =>
       completeStep(definition, current, { stepId, values: given, cellsByPosition: installed, ...(overrideReason === undefined ? {} : { overrideReason }) }, context), namesCells ? cellsRevision : undefined);
     if (done) {
-      // What comes next is decided before the stored draft is deleted: the run already shows the
-      // completion, and waiting on the delete would show the next step before a pause point. Only a
-      // draft this completion spent is deleted: one typed since, after a reopen in another tab, stays.
+      // The run already shows the completion, so the screen moves on before the stored draft is
+      // deleted. Only a draft this completion spent is deleted: one typed since, after a reopen in another tab, stays.
       onCompleted(stepId, "completed");
       await deleteSpentDrafts(run.runId, [stepId]);
     }

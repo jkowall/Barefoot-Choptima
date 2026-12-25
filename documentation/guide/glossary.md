@@ -10,7 +10,7 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 
 **Anomaly.** An event the run record could not apply, for example a second start event or an event after the run ended. Anomalies are always shown, never dropped. See [History and build sheets](history.md).
 
-**Build.** The full list for putting the unit together, called Assembly in Dive Rite's manual: 30 steps, in five pause-point sections, with three timers.
+**Build.** The full list for putting the unit together, called Assembly in Dive Rite's manual: 30 steps, in five sections, with three timers.
 
 **Between cells.** The first cell check threshold, default 3%. It compares each measured cell's oxygen-to-air ratio with the others: with three or more measured cells against their median, with two only by the size of their difference, and with one not at all. See [Cells](cells.md#the-cell-check).
 
@@ -39,8 +39,6 @@ The app's terms, as the app uses them. For the O2ptima CM's own terms, use the m
 **Oxygen-control check.** The label of the prebreathe timer. It is not a CO2 test or a scrubber test.
 
 **Override.** Finishing a timed step before its minimum, with a reason written to the run log.
-
-**Pause point.** A stop at the end of a section where the app says what was done and what comes next.
 
 **Position.** Where a cell sits: 1, 2, 3C, or 3H.
 

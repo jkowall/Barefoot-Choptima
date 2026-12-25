@@ -114,7 +114,7 @@ test("Back looks at the steps before, records nothing, and keeps what was typed"
   await expect(place).toHaveText("Step 3 of 30");
 });
 
-test("Back works at a pause point and at the finish panel", async ({ page }) => {
+test("Back works across sections and at the finish panel", async ({ page }) => {
   test.slow();
   await openFresh(page);
   await acceptAndSetUp(page, "Second generation");
@@ -122,13 +122,15 @@ test("Back works at a pause point and at the finish panel", async ({ page }) => 
   const card = page.locator(".bf-step-card");
   const back = page.getByRole("button", { name: /^Back to step \d+$/ });
   const next = card.getByRole("button", { name: "Next step" });
-  const onward = page.getByRole("button", { name: /^Continue to / });
   const finish = page.getByRole("heading", { name: "Every step is done or skipped" });
-  for (let guard = 0; guard < 30 && !(await onward.isVisible()); guard += 1) await completeActive(page);
-  await expect(onward).toBeVisible();
+  // Step 6 ends the first section. The run goes straight on to step 7, in the next one.
+  await runUntil(page, "6");
+  await completeActive(page);
+  await expect(card).toHaveAttribute("data-state", "active");
+  await expect(card.locator(".bf-step-card__context")).toHaveText("Build, Scrubber canister");
+  await expect(card.locator(".bf-step-card__position")).toHaveText("Step 7 of 30");
   await back.click();
   await expect(card).toHaveAttribute("data-state", "completed");
-  await expect(onward).toHaveCount(0);
   await next.click();
   await expect(card).toHaveAttribute("data-state", "active");
   await runToFinish(page);
@@ -136,6 +138,28 @@ test("Back works at a pause point and at the finish panel", async ({ page }) => 
   await expect(card).toHaveAttribute("data-state", "completed");
   await next.click();
   await expect(finish).toBeVisible();
+});
+
+test("on a phone the main action stays in view at every step, and covers no field reached by keyboard", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFresh(page);
+  await acceptAndSetUp(page, "Second generation");
+  await startList(page, "Start Build");
+  for (let step = 1; step <= 30; step += 1) {
+    await runUntil(page, String(step));
+    const main = activeCard(page).locator(".bf-action-row .bf-button--primary");
+    await expect(main, `step ${String(step)}`).toBeInViewport({ ratio: 1 });
+    if (step === 4) {
+      const row = activeCard(page).locator(".bf-action-row");
+      const last = activeCard(page).locator('input[name="cell-3h-mv"]');
+      for (let presses = 0; presses < 12 && !(await last.evaluate((input) => input === document.activeElement)); presses += 1) await page.keyboard.press("Tab");
+      await expect(last).toBeFocused();
+      const field = await last.boundingBox();
+      const cover = await row.boundingBox();
+      expect((field?.y ?? 0) + (field?.height ?? 0)).toBeLessThanOrEqual(cover?.y ?? 0);
+    }
+  }
 });
 
 for (const generation of ["First generation", "Second generation"] as const) {
@@ -750,7 +774,7 @@ test("keeps the sample Build summary short at phone width", async ({ page }) => 
   expect(height).toBeLessThan(5400);
 });
 
-test("the last step of a section hands over to its pause point without showing the next step first", async ({ page }) => {
+test("the last step of a section hands over to the next section's first step, and shows nothing between", async ({ page }) => {
   type Probe = { screens: string[]; sampling: boolean; holding: boolean; held: boolean };
   const typed = { "cell-1-mv": "56.4", "cell-2-mv": "55.9", "cell-3c-mv": "57.0" };
   await openFresh(page);
@@ -774,7 +798,7 @@ test("the last step of a section hands over to its pause point without showing t
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       const card = document.querySelector('article.bf-step-card[data-state="active"]');
-      const screen = document.getElementById("pause-title") !== null ? "pause" : (card?.getAttribute("aria-label") ?? "none").split(":")[0] ?? "none";
+      const screen = (card?.getAttribute("aria-label") ?? "none").split(":")[0] ?? "none";
       if (probe.screens.at(-1) !== screen) probe.screens.push(screen);
       if (probe.sampling) channel.port2.postMessage(null);
     };
@@ -792,16 +816,16 @@ test("the last step of a section hands over to its pause point without showing t
     };
   });
   await activeCard(page).getByRole("button", { name: "Complete step 15" }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as Probe).screens.some((screen) => screen === "pause" || screen === "Step 16"))).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Probe).screens.includes("Step 16"))).toBe(true);
   expect(await page.evaluate(() => (window as unknown as Probe).held)).toBe(true);
   await page.evaluate(() => { (window as unknown as Probe).holding = false; });
-  await expect(page.locator("#pause-title")).toBeVisible();
+  await expect(page.locator(".bf-step-card__context")).toHaveText("Build, Loop and oxygen supply");
   const screens = await page.evaluate(() => {
     const probe = window as unknown as Probe;
     probe.sampling = false;
     return probe.screens;
   });
-  expect(screens).toEqual(["Step 15", "pause"]);
+  expect(screens).toEqual(["Step 15", "Step 16"]);
 });
 
 test("a completion saved after the list of steps opens leaves the list open", async ({ page }) => {

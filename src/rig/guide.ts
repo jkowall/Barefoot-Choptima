@@ -143,6 +143,17 @@ const pressure = (breath: NonNullable<Cue["breath"]>, label: Cue["label"], durat
   ({ tracks: [], breath, label, duration, extremes, uses: bagAndLoop });
 const positive = "Positive", negative = "Negative";
 
+// The same for the loop before it is assembled: the DSV and the hoses alone, close up.
+const loopParts: Cue = {
+  apart: true, label: "Parts", duration: 2200,
+  bench: ["loopHoses", "dsv"],
+  tracks: [
+    { targets: [{ part: "dsv" }], offset: [0, .05, .03], during: [0, .6] },
+    { targets: [{ part: "loopHoses", detail: "Inhale hose" }], offset: [.05, -.02, 0], during: [.2, 1] },
+    { targets: [{ part: "loopHoses", detail: "Exhale hose" }], offset: [-.05, -.02, 0], during: [.2, 1] },
+  ],
+};
+
 const loopApart: Cue = {
   apart: true, label: "Parts", duration: 2600,
   bench: ["bag", "counterlungs", "loopHoses", "dsv", "oxygenMav", "diluent", "opv"],
@@ -194,6 +205,7 @@ export const cues: Readonly<Record<string, Cue>> = {
   "scrubber-record": canisterApart({ lit: media }),
   "scrubber-installed": canisterApart({ lit: [...media, { part: "scrubber", detail: "Bore plug nut" }, { part: "head", detail: "Premix tube" }] }),
   "scrubber-out": canisterApart({ lit: media }),
+  "inspect-loop-parts": loopParts,
   "disassemble-loop": loopApart,
   "negative-test": pressure(t => -ease(t, [0, .8]), negative, 2600, []),
   "positive-test": pressure(t => ease(t, [0, .8]), positive, 2600, []),

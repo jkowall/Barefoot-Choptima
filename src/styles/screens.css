@@ -144,14 +144,11 @@
 .bf-runner__footer { display: flex; justify-content: flex-start; padding-top: var(--bf-space-4); }
 .bf-runner__stack { display: grid; gap: var(--bf-space-4); }
 
-/* A pause point between sections, and the end of the list: the step's own layout. */
-.bf-pause { display: grid; max-width: 48rem; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.bf-pause h2 { font-size: 2rem; font-weight: 600; line-height: 1.15; }
-.bf-pause p { max-width: var(--bf-measure); font-size: 1.0625rem; line-height: 1.45; }
-.bf-pause__next { display: grid; gap: var(--bf-space-1); padding-top: var(--bf-space-3); border-top: 1px solid var(--bf-line); }
-.bf-pause__next > span:first-child { color: var(--bf-text-muted); font-size: var(--bf-text-sm); font-weight: 600; }
-.bf-pause__step { display: flex; flex-wrap: wrap; gap: var(--bf-space-1) var(--bf-space-2); color: var(--bf-text-muted); }
-.bf-pause__actions { display: grid; gap: var(--bf-space-2); }
+/* The end of the list: the step's own layout. */
+.bf-finish { display: grid; max-width: 48rem; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.bf-finish h2 { font-size: 2rem; font-weight: 600; line-height: 1.15; }
+.bf-finish p { max-width: var(--bf-measure); font-size: 1.0625rem; line-height: 1.45; }
+.bf-finish__actions { display: grid; gap: var(--bf-space-2); }
 /* What comes after the step in focus. Only where the panel has room under it. */
 .bf-next-steps { display: none; }
 @media (min-width: 900px) and (min-height: 640px) {
@@ -163,9 +160,9 @@
   .bf-next-steps__number { font-variant-numeric: tabular-nums; }
 }
 @media (min-width: 900px) {
-  .bf-pause { gap: var(--bf-space-6); }
-  .bf-pause h2 { font-size: var(--bf-text-step); }
-  .bf-pause__actions { max-width: 36rem; }
+  .bf-finish { gap: var(--bf-space-6); }
+  .bf-finish h2 { font-size: var(--bf-text-step); }
+  .bf-finish__actions { max-width: 36rem; }
 }
 
 /* The overview: the list's sections, each with how many of its steps are done or skipped. */

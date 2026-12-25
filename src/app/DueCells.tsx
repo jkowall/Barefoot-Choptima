@@ -1,14 +1,15 @@
 /**
- * The lines for cells that are due: a position or spare, the serial, the suspect note with its
- * reason, and the expiry message. Shared by Today and by a build (above its first step, and at the
- * top of its list of steps). Every word and severity comes from the cell wording module through
+ * The cells that are due. Today lists them as short rows that open the cell's page
+ * (`DueCellRows`); a build shows each one's full lines (`DueCellList`), above its first step and at
+ * the top of its list of steps. Every word and severity comes from the cell wording module through
  * `dueCells`; an empty action line is not shown.
  */
 import { Fragment } from "react";
-import { Callout, severityTone } from "../ui";
-import { SUSPECT_CELL_NOTE } from "../engine/cells/messages";
+import { Callout, ChevronRightIcon, severityTone, StatusBadge } from "../ui";
+import { REPLACEMENT_RULE_NOTE, SUSPECT_CELL_NOTE } from "../engine/cells/messages";
 import { cellsWithoutDetails, othersWithoutDetails, type DueCell } from "./due";
-import { useApp } from "./store";
+import { navigate } from "./hooks";
+import { selectCell, useApp } from "./store";
 import { CELLS, SYNC, TODAY } from "./words";
 
 /** A cell in service whose details have not come here: it can be past its date, and no other line would say so, nor that it is marked suspect. And a change to a cell that is held here, which can be to its dates. */
@@ -35,6 +36,42 @@ export function MissingCellDetails({ inServiceOnly = false }: { readonly inServi
         </Callout>
       ))}
       {unmarked > 0 && <Callout title={CELLS.noDetailsSparesTitle(unmarked)} tone="caution">{CELLS.noDetailsSparesBody}</Callout>}
+    </>
+  );
+}
+
+/**
+ * Today's rows: which cell, its state in a badge, the date, and what to do. What the date rests on,
+ * the dates not entered, and the reason a cell is suspect are on the cell's page, which the row
+ * opens. Cells with no date share one line that says what to enter, under the last of them.
+ */
+export function DueCellRows({ due }: { readonly due: readonly DueCell[] }) {
+  const enterDates = due.find(({ expiry, expiresOn }) => expiry !== undefined && expiresOn === undefined)?.expiry?.action;
+  return (
+    <>
+      <ul className="bf-rows">
+        {due.map(({ entry: { record }, position, suspect, expiry, expiresOn }) => (
+          <li key={record.id}>
+            {/* The content names the button, so its state and what to do are announced with the cell. */}
+            <button className="bf-row" onClick={() => { selectCell(record.id); navigate("cells"); }} type="button">
+              <span className="bf-row__body bf-due-row">
+                <span className="bf-due-row__cell">
+                  <span className="bf-row__title">{position === undefined ? TODAY.spare : TODAY.position(position)} </span>
+                  <span className="bf-row__note"><span className="bf-sr-only">{TODAY.serial} </span>{record.serial} </span>
+                </span>
+                <span className="bf-due-row__state">
+                  {suspect && <StatusBadge tone={severityTone(suspect.severity)}>{CELLS.suspect}</StatusBadge>}
+                  {expiry && <StatusBadge tone={severityTone(expiry.severity)}>{expiry.headline}</StatusBadge>}
+                </span>
+                {suspect && <span className="bf-due-row__line">{REPLACEMENT_RULE_NOTE.text} </span>}
+                {expiry && expiresOn !== undefined && <span className="bf-due-row__line">{expiry.detail} {expiry.action}</span>}
+              </span>
+              <ChevronRightIcon className="bf-icon bf-row__chevron" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {enterDates !== undefined && <p className="bf-panel__note">{enterDates}</p>}
     </>
   );
 }

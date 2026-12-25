@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CellRecord, CellState } from "../engine";
-import { cellsUncertain, cellsWithoutDetails, dueCells, othersWithoutDetails, undatedCells } from "./due";
+import { cellsUncertain, cellsWithoutDetails, dueCells, mostUrgentFirst, othersWithoutDetails, undatedCells } from "./due";
 import type { CellEntry } from "./store";
 
 const TODAY = "2026-12-19";
@@ -27,6 +27,19 @@ describe("cells due on Today", () => {
       cell("undated", undefined),
     ], TODAY);
     expect(due.map((entry) => entry.entry.record.serial).sort()).toEqual(["expired", "spare", "suspect", "undated"]);
+  });
+
+  it("puts suspect and expired cells first, those in service before spares, then the earliest date, then the undated", () => {
+    const spare = { status: "spare", position: undefined } as const;
+    const due = mostUrgentFirst(dueCells([
+      cell("undated", undefined, { position: "1" }),
+      cell("in-60", "2027-02-10", { position: "2" }),
+      cell("in-30", "2027-01-10", { position: "3C" }),
+      cell("expired", "2026-12-01", { position: "3H" }),
+      cell("spare-soon", "2026-12-22", spare),
+      cell("spare-suspect", "2028-01-01", { ...spare, suspect: true }),
+    ], TODAY));
+    expect(due.map(({ entry }) => entry.record.serial)).toEqual(["expired", "spare-suspect", "in-30", "in-60", "spare-soon", "undated"]);
   });
 
   it("never lists a retired cell", () => {

@@ -54,7 +54,7 @@ The "Cells due" group lists registered cells that are:
 
 A retired cell is never listed. If no cells are registered, the group says the lists record readings by position without them. If none is due, it says so in plain words and does not call anything good.
 
-Each line carries the cell's position, serial, and the expiry message from the app's cell wording. See [Cells](cells.md) for how expiry is worked out.
+Each cell is one row: its position, its serial, its state, the date it expires, and what to do. Suspect and expired cells come first, then the ones with a date coming, then the ones with no dates. Within each group a cell in service comes before a spare. Press a row to open the cell's page, which shows what the date rests on, any date not entered, and why the cell is marked suspect. See [Cells](cells.md) for how expiry is worked out.
 
 Starting a Build or Quick check with an expired cell in service opens a confirmation, "Start with an expired cell?". Confirming records the acknowledgement in the run with the time and the cell. It is recorded and shown on the build sheet, and it does not block the run.
 

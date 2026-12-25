@@ -48,7 +48,7 @@ describe("read-only assembly illustrations", () => {
     for (const generation of UNIT_GENERATIONS) {
       const shipped = CHECKLISTS.filter(list => list.generation === generation);
       expect(Object.fromEntries(shipped.map(list => [list.kind, list.sections.flatMap(s => s.steps).filter(s => cues[s.id]).map(s => s.officialNumber ?? s.id)]))).toEqual({
-        assembly: [7, 8, 9, 10, 11, 12, 16, 17, 19, 20, 21, 22, 23, 24, 25],
+        assembly: [7, 8, 9, 10, 11, 12, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
         survival: ["scrubber-installed", "valves-and-pressure-checks"],
         preflight: [],
         postDive: ["scrubber-out", "disassemble-loop"],

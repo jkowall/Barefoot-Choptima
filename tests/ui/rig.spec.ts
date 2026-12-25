@@ -349,7 +349,6 @@ test("Build replays each seal separately and keeps the bottle name accessible on
     await page.setViewportSize({ width: 1440, height: 1024 });
     await completeActive(page);
   }
-  await page.getByRole("button", { name: "Continue to Oxygen calibration" }).click();
   await expect(preview.getByRole("group", { name: "Step motion" })).toHaveCount(0);
   expect(await activeStepNumber(page)).toBe(13);
 });
@@ -394,8 +393,9 @@ test("Build 17 and 20 replay both bag seals before the canister or hoses move", 
     await page.setViewportSize({ width: 1440, height: 1024 });
     await expect(slider).toHaveValue("100");
     await completeActive(page);
-    if (step === 17) await expect(motion).toHaveCount(0);
-    else await expect(motion).toHaveAccessibleDescription("");
+    // Step 18 lays the loop's parts apart, with no seal in it.
+    if (step === 17) await expect(label).toHaveText("Parts");
+    await expect(motion).toHaveAccessibleDescription("");
   }
 });
 

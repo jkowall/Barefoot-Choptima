@@ -196,24 +196,19 @@ export async function completeActive(page: Page, values: StepValues = ASSEMBLY_V
   const complete = card.getByRole("button", { name: /^Complete (step \d+|this step)( again)?$/ });
   await expect(complete).toBeEnabled();
   await complete.click();
-  // Focus moves on: to the next step, a pause point, or the finish panel. The card is read in one
+  // Focus moves on: to the next step or the finish panel. The card is read in one
   // snapshot that never waits: reading it with getAttribute after a count could wait forever on a
-  // card that unmounted in between (a pause point replaced it), and toPass never retries a wait.
+  // card that unmounted in between (the finish panel replaced it), and toPass never retries a wait.
   await expect.poll(async () => {
     const cards = await activeCard(page).evaluateAll((elements) => elements.map((element) => `${element.getAttribute("aria-label") ?? ""} ${element.querySelector(".bf-step-card__position")?.textContent ?? ""}`));
     return cards[0] ?? "moved";
   }).not.toBe(`${String(before)} ${String(place)}`);
 }
 
-/** Walks the list in focus to its finish panel, continuing at each pause point. */
+/** Walks the list in focus to its finish panel. */
 export async function runToFinish(page: Page, values?: StepValues): Promise<void> {
   for (let guard = 0; guard < 80; guard += 1) {
     if (await page.getByRole("heading", { name: "Every step is done or skipped" }).isVisible()) return;
-    const onward = page.getByRole("button", { name: /^Continue to / });
-    if (await onward.isVisible()) {
-      await onward.click();
-      continue;
-    }
     await completeActive(page, values);
   }
   throw new Error("The list did not reach its finish panel.");
@@ -222,11 +217,6 @@ export async function runToFinish(page: Page, values?: StepValues): Promise<void
 /** Completes steps until the step with this key is in focus. */
 export async function runUntil(page: Page, key: string, values?: StepValues): Promise<void> {
   for (let guard = 0; guard < 80; guard += 1) {
-    const onward = page.getByRole("button", { name: /^Continue to / });
-    if (await onward.isVisible()) {
-      await onward.click();
-      continue;
-    }
     if (await activeCard(page).count() > 0 && await activeStepKey(page) === key) return;
     await completeActive(page, values);
   }

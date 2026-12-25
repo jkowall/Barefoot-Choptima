@@ -14,7 +14,7 @@
 import { ASSEMBLY_GEN1, ASSEMBLY_GEN2 } from "./assembly";
 import { cellSlowResponseFields } from "./fields";
 import { SURVIVAL_GEN1, SURVIVAL_GEN2 } from "./survival";
-import { ASSEMBLY_GEN1_TEXT, ASSEMBLY_GEN2_TEXT } from "./text/originalAssembly";
+import { ASSEMBLY_GEN1_TEXT_7, ASSEMBLY_GEN2_TEXT_7 } from "./text/originalAssembly7";
 import { SURVIVAL_GEN1_TEXT, SURVIVAL_GEN2_TEXT } from "./text/originalSurvival";
 import { CELL_SLOW_RESPONSE_TEXT } from "./text/sharedText";
 import type { ChecklistDefinition, ChecklistText, ContentRef, TextPackId } from "./types";
@@ -33,10 +33,12 @@ export const RELEASED_CONTENT: readonly ContentRef[] = [
   { checklistId: "assembly.gen2", structureVersion: 7, textPackId: "original", textVersion: 7 },
   { checklistId: "survival.gen1", structureVersion: 5, textPackId: "original", textVersion: 5 },
   { checklistId: "survival.gen2", structureVersion: 5, textPackId: "original", textVersion: 5 },
+  { checklistId: "assembly.gen1", structureVersion: 7, textPackId: "original", textVersion: 8 },
+  { checklistId: "assembly.gen2", structureVersion: 7, textPackId: "original", textVersion: 8 },
 ];
 
 /*
- * Version 0.1.0's Assembly and Survival differ from the ones that replaced them only by the four
+ * Version 0.1.0's Assembly and Survival differ from the ones that first replaced them only by the four
  * "slow to respond" marks on the oxygen step, so they are built from those by putting the marks
  * back. The manifest's hashes pin the result. A later change to either list breaks that: write these
  * versions out in full then.
@@ -72,8 +74,10 @@ export const REPLACED_CHECKLISTS: readonly ChecklistDefinition[] = [
 
 /** Released wording that a newer text version replaced. */
 export const REPLACED_TEXTS: readonly { readonly packId: TextPackId; readonly text: ChecklistText }[] = [
-  { packId: "original", text: withSlowMarkText(ASSEMBLY_GEN1_TEXT, ASSEMBLY_STEP, 6) },
-  { packId: "original", text: withSlowMarkText(ASSEMBLY_GEN2_TEXT, ASSEMBLY_STEP, 6) },
+  { packId: "original", text: withSlowMarkText(ASSEMBLY_GEN1_TEXT_7, ASSEMBLY_STEP, 6) },
+  { packId: "original", text: withSlowMarkText(ASSEMBLY_GEN2_TEXT_7, ASSEMBLY_STEP, 6) },
+  { packId: "original", text: ASSEMBLY_GEN1_TEXT_7 },
+  { packId: "original", text: ASSEMBLY_GEN2_TEXT_7 },
   { packId: "original", text: withSlowMarkText(SURVIVAL_GEN1_TEXT, SURVIVAL_STEP, 4) },
   { packId: "original", text: withSlowMarkText(SURVIVAL_GEN2_TEXT, SURVIVAL_STEP, 4) },
 ];

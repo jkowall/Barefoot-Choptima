@@ -11,6 +11,9 @@ All notable changes to Barefoot Choptima are recorded here. The format follows [
 
 ### Changed
 
+- Running a list on a phone or tablet is quicker. The main button stays in view at every step, and the last step of a section leads straight to the next section, with no screen between.
+- Build steps say each thing once: a range or minimum stands by its box, and steps 3, 4, 5, 8, 15, and 26 have fewer words. No value, step, or number changed. A Build already under way keeps its earlier words.
+- Build step 18 shows the mouthpiece and hoses apart in 3D, and the pressure checks show the loop larger.
 - Today, first-time setup, Status, History, and a run's summary show your unit in live 3D, as each step of a run does. The still picture shows while the model loads. A browser that cannot draw 3D, or says it would be very slow, keeps the still picture on these screens and in a run, with no Retry button there.
 - Settings has one page, Global settings, for your name, theme, and pressure unit. It replaces Appearance and Diver, and the pressure unit is no longer under Unit and rig.
 - An app update that arrives just as you come back from signing in no longer closes the Account screen.

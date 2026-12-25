@@ -36,7 +36,7 @@ describe.each(GENERATIONS)("the %s stills", (generation) => {
     expect(gauge.src).not.toBe(partStill(generation, "regulator").src);
     const loop = stepStill(generation, "negative-test");
     expect([loop.label, stepStill(generation, "positive-test")]).toEqual(["DSV, Hoses", loop]);
-    expect(new Set(["cylinder-contents", "handsets-and-hud", "negative-test", "adv-and-mavs", "oxygen-flush", "inspect-canister"].map((step) => stepStill(generation, step).src)).size).toBe(6);
+    expect(new Set(["cylinder-contents", "handsets-and-hud", "negative-test", "adv-and-mavs", "oxygen-flush", "inspect-canister", "inspect-loop-parts"].map((step) => stepStill(generation, step).src)).size).toBe(7);
   });
 
   it("has a second picture for Sunlight of the parts drawn inside a see-through unit, and of no other", () => {

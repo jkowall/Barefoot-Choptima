@@ -6,7 +6,7 @@ The runner is where you work through a list. It shows one step at a time, record
 
 | List | What the app says it is for | Steps |
 | --- | --- | --- |
-| Build (Assembly in the manual) | The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list. | 30, in five pause-point sections |
+| Build (Assembly in the manual) | The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list. | 30, in five sections |
 | Quick check (Survival in the manual) | The short list of critical checks before every dive, for a diver current on the unit. | 6 |
 | Preflight | Geared up and about to enter the water. Run it before every dive. | 6 |
 | Post Dive | After every dive, once you are out of the water, then once more at the end of the diving day. | 18 on Gen 1, 19 on Gen 2, in two sections |
@@ -29,7 +29,7 @@ In a Build, steps 13 to 15 (the oxygen flush, the calibration, and the cell read
 
 ## Typed readings and range flags
 
-A required reading must be typed before the step can be completed. The button stays unavailable, with the reason beside it, until the values are in: "Type a value for [fields] to complete this step." An optional reading may be left blank, such as cell 3H, the leak-down pressures, and the Post Dive battery readings.
+A required reading must be typed before the step can be completed. The button stays unavailable, with the reason beside it, until the values are in: "Still needed: [fields]." An optional reading may be left blank, such as cell 3H, the leak-down pressures, and the Post Dive battery readings.
 
 - Numbers are typed as text and stored exactly as typed. The app never rounds, pads, converts, or reformats what you type. Display formatting does not change the stored value.
 - Type the number as the display shows it: digits with at most one decimal point or comma. Type the decimal on a cell millivolt reading when your display shows one.
@@ -69,9 +69,9 @@ The app labels the prebreathe timer as an oxygen-control check. It is not a CO2 
 - **Reopen to correct** returns a completed or skipped step to pending. Its earlier completion stays in the run log. A reason is optional. Completing it again records the new values, and the build sheet says how many times the step was completed. In a Build, reopening step 13 or 14 returns steps 13 to 15 and every completed or skipped step after step 15 that applies to pending, because calibrating again takes the assembled unit apart. A timer running on a later step stops, and readings you typed for those steps but did not record are cleared. The run continues from step 13, and no step after step 15 takes values, can be completed, or has its timer started until steps 13 to 15 are done again. Step 15 takes its readings only after steps 13 and 14 are done. The reopen dialog says which steps come back before you confirm. Reopening step 15 alone reopens only step 15, and confirming step 14 after an idle gap reopens nothing.
 - **Add a note** adds a note to the run, exactly as written, with the time. Notes are limited to 2,000 characters. A note can still be added after a run is finished.
 
-## Pause points
+## Sections
 
-When a section has no pending step left and the next step is in another section, the runner stops at a pause point. It says how many steps in the section were completed or skipped and what comes next, and offers a button to continue. A Build has five sections, which the app added so there are places to pause: Preparation, Scrubber canister, Oxygen calibration, Loop and oxygen supply, and Tests and final checks. They never reorder or renumber a step.
+A Build has five sections, which the app added: Preparation, Scrubber canister, Oxygen calibration, Loop and oxygen supply, and Tests and final checks. The step names its section, and the last step of one leads straight to the first step of the next. The sections never reorder or renumber a step.
 
 ## The return after an idle gap
 
@@ -103,7 +103,7 @@ The app marks anything the manufacturer's list for your generation does not have
 - **One added step.** On a second generation unit, the Post Dive section "Right after the dive" has a power-down step after the six printed items. The printed list has no such item, and the first generation list does. The step shows its mark and a sentence saying where it comes from.
 - **Added fields.** A field is added when the official item prints no blank for the value, for example the fourth cell position 3H, the leak-down pressures at Build step 27, and the fields on a Quick check and Post Dive. The mark sits beside the field's label. A step in which every field is added says so once.
 - **Added or applied ranges.** On a Quick check, which prints no ranges, the app applies the manufacturer's Assembly ranges to the same readings, and the flag says so. Where no official list prints a range for a reading (cell 3H), the app applies one, and the flag says so.
-- **Pause points, timer labels, and rechecks** are also this app's.
+- **Sections, timer labels, and rechecks** are also this app's.
 
 [Checklist content](../checklist-content.md) lists every addition and why it is there.
 

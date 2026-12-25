@@ -107,6 +107,9 @@ const TOGETHER: Partial<Record<PartId, string>> = {
   oxygen: "cylinder-gauge", controller: "controls", scrubber: "canister", dsv: "loop", loopHoses: "loop", diluent: "valves",
 };
 
+/** The steps that look over several parts before they go together, each with its picture of them apart. */
+const IN_PARTS: Partial<Record<string, string>> = { "inspect-canister": "canister-empty", "inspect-loop-parts": "loop-parts" };
+
 /**
  * The part a checklist step is about, or the whole unit for a step with no part of its own.
  * The runner shows it until the 3D model is ready, and where the device cannot draw one.
@@ -121,7 +124,7 @@ export function stepStill(generation: UnitGeneration, stepId: string | undefined
   const together = first !== undefined && covered.length > 1 ? TOGETHER[first] : undefined;
   if (together !== undefined) {
     return covered.some((part) => replaced(part, unit)) ? unitStill(generation, unit)
-      : { src: file(generation, stepId === "inspect-canister" ? "canister-empty" : together), label: covered.map((part) => shortNames[part]).join(", ") };
+      : { src: file(generation, (stepId === undefined ? undefined : IN_PARTS[stepId]) ?? together), label: covered.map((part) => shortNames[part]).join(", ") };
   }
   const pictured = PICTURED.find((part) => part === first);
   return pictured === undefined || replaced(pictured, unit) ? unitStill(generation, unit) : partStill(generation, pictured);

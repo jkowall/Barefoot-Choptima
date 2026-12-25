@@ -76,6 +76,17 @@ export function cellMillivoltText(gas: ReadingGas, borrowedFromAssembly = false)
   };
 }
 
+/** The same for Assembly, whose list prints the range. Each thing is said once: the step's detail does not repeat it. */
+export function assemblyMillivoltText(gas: ReadingGas): Readonly<Record<string, FieldText>> {
+  const range = `${RANGE_BY_GAS[gas]}. Type the decimal when the display shows one: this app's cell check uses it.`;
+  return {
+    "cell-1-mv": { label: "Cell 1", hint: range },
+    "cell-2-mv": { label: "Cell 2", hint: range },
+    "cell-3c-mv": { label: "Cell 3C (controller)", hint: range },
+    "cell-3h-mv": { label: "Cell 3H (HUD)", hint: `Optional, for a HUD-side display that shows millivolts. This app applies ${gas === "air" ? "10 to 14 mV" : "50 to 62 mV"} to it.` },
+  };
+}
+
 /** Shown only by the released versions that had these marks (`released.ts`). */
 export const CELL_SLOW_RESPONSE_TEXT: Readonly<Record<string, FieldText>> = {
   "cell-1-slow": { label: "Cell 1 slow to respond" },

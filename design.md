@@ -164,7 +164,7 @@ A theme is one attribute on the root element: no attribute or `data-theme="dark"
 - In a run, Today and All steps stand in the row the navigation has elsewhere and stay there while the step scrolls. A run also lists the next two steps when the window is tall enough.
 - The rig explorer is a screen of its own that fills the window: the model, its controls, and the way back. It has no navigation and no stage.
 - The active navigation item has a bar and heavier type, not only a color. A run shows no navigation.
-- The step's primary action spans the panel, within thumb reach on a phone, with Back at the start of its row. From 1400 px Skip, Add a note, and Why share the row. A pause point, the finish panel, and setup have Back in the same place.
+- The step's primary action spans the panel, within thumb reach on a phone, with Back at the start of its row. Under 900 px that row stays in view at the bottom of the screen while a long step scrolls beneath it. From 1400 px Skip, Add a note, and Why share the row. The finish panel and setup have Back in the same place.
 - Keyboard scrolling stops clear of the navigation (`scroll-padding` in the base styles of `barefoot-design`).
 
 ## Charts and stat tiles

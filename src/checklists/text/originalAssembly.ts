@@ -4,7 +4,7 @@
  */
 import type { ChecklistText, StepText, UnitGeneration } from "../types";
 import {
-  cellMillivoltText,
+  assemblyMillivoltText,
   EXTERNAL_BATTERY_TEXT,
   INTERNAL_BATTERY_TEXT,
 } from "./sharedText";
@@ -36,8 +36,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     },
     "analyze-gas": {
       action: "Analyze the oxygen, diluent, and bailout gases, and record the results.",
-      detail:
-        "Analyze the oxygen, diluent, and any bailout gases carried. The record holds O2 for the oxygen cylinder, and O2 and He for diluent and a second bailout gas. A carbon monoxide check is also recommended.",
+      detail: "Include any bailout gases carried. A carbon monoxide check is also recommended.",
       fields: {
         "oxygen-o2": { label: "Oxygen cylinder: O2 %" },
         "diluent-o2": { label: "Bailout 1 (diluent): O2 %" },
@@ -48,14 +47,13 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     },
     "cells-in-air": {
       action: "Turn on the handset, check each cell in air, and record the readings.",
-      detail:
-        "Check the oxygen cell display with the cells in ambient air. Expected for Analytical Industries cells: 10 to 14 mV.",
-      fields: cellMillivoltText("air"),
+      detail: "Check the oxygen cell display with the cells in ambient air.",
+      fields: assemblyMillivoltText("air"),
     },
     "battery-voltages": {
       action: "Fire the solenoid, check both battery voltages, and record them.",
       detail:
-        "Switch to the low setpoint so the oxygen solenoid fires. External minimum: 7.6 V. Internal minimum: depends on the battery type. Then return the setpoint to 0.19.",
+        "Switch to the low setpoint so the oxygen solenoid fires. After the readings, return the setpoint to 0.19.",
       fields: { "external-volts": EXTERNAL_BATTERY_TEXT, "internal-volts": INTERNAL_BATTERY_TEXT },
     },
     "hud-check": {
@@ -68,7 +66,6 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     },
     "scrubber-record": {
       action: "Record the scrubber.",
-      detail: "EAC or sorb, and the sorb type. New or used, and the minutes already used.",
       fields: {
         kind: { label: "Scrubber", options: { eac: "EAC", sorb: "Sorb" } },
         "sorb-type": { label: "Sorb type" },
@@ -118,8 +115,8 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
     "cells-in-oxygen": {
       action: "Check and record each cell in oxygen.",
       detail:
-        "Read the millivolts while the canister is full of oxygen. Expected for Analytical Industries cells: 50 to 62 mV. Check that the readings hold steady.",
-      fields: cellMillivoltText("oxygen"),
+        "Read the millivolts while the canister is full of oxygen. Check that the readings hold steady.",
+      fields: assemblyMillivoltText("oxygen"),
     },
     "water-trap-tubes": {
       action: "Fit a water trap tube into each counterlung.",
@@ -172,7 +169,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
       fields: {
         "oxygen-pressure": {
           label: "Oxygen cylinder pressure",
-          hint: "The manufacturer's Assembly checklist prints bar for this blank. This app records the pressure in the unit chosen in Settings, exactly as typed.",
+          hint: "The manufacturer's checklist prints bar here. This app uses the unit you chose in Settings.",
         },
       },
     },
@@ -203,7 +200,7 @@ function assemblySteps(generation: UnitGeneration): Readonly<Record<string, Step
 function assemblyText(generation: UnitGeneration): ChecklistText {
   return {
     checklistId: `assembly.${generation}`,
-    textVersion: 7,
+    textVersion: 8,
     title: "Assembly",
     purpose:
       "The full build, start to finish. For training, for a return after time away, or for every build if you prefer the long list.",

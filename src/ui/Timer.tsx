@@ -40,7 +40,7 @@ export function Timer({ label, minimumSeconds, startedAt, endedAt, now, override
   switch (view.phase) {
     case "idle":
       digits = minimum;
-      caption = "Minimum. Start the timer as the step begins.";
+      caption = "Start the timer as the step begins.";
       break;
     case "running":
       digits = formatDuration(view.remainingSeconds);
@@ -67,7 +67,7 @@ export function Timer({ label, minimumSeconds, startedAt, endedAt, now, override
         {PHASE_BADGES[view.phase]()}
       </header>
       <div className="bf-timer__readout">
-        <span className="bf-timer__digits" role="timer" aria-label={`${caption}: ${spokenDuration(view.phase === "reached" ? view.overSeconds : view.phase === "running" ? view.remainingSeconds : view.phase === "idle" ? minimumSeconds : view.elapsedSeconds)}`}>
+        <span className="bf-timer__digits" role="timer" aria-label={`${view.phase === "idle" ? "Minimum" : caption}: ${spokenDuration(view.phase === "reached" ? view.overSeconds : view.phase === "running" ? view.remainingSeconds : view.phase === "idle" ? minimumSeconds : view.elapsedSeconds)}`}>
           {digits}
         </span>
         <span className="bf-timer__caption">{caption}</span>
